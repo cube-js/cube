@@ -3,6 +3,206 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.48](https://github.com/cube-js/cube/compare/v1.8.47...v1.8.48) (2026-12-27)
+
+### Bug Fixes
+
+- **cubestore:** Exclude the period start from rolling windows that end before it ([#14497](https://github.com/cube-js/cube/issues/14497)) ([aea27b4](https://github.com/cube-js/cube/commit/aea27b4416136983af6eb950ad21056003e22be6))
+- **cubestore:** Keep metastore changes when a snapshot upload fails ([#14505](https://github.com/cube-js/cube/issues/14505)) ([f480a15](https://github.com/cube-js/cube/commit/f480a15edb539990ef920af49c889cd81ccc45ac))
+- **cubestore:** Keep metastore changes when the router restarts soon after start ([#14503](https://github.com/cube-js/cube/issues/14503)) ([e3bfb42](https://github.com/cube-js/cube/commit/e3bfb42833d9dd8a10cdcedc3665365000bdd6af))
+- **cubestore:** Run unions planned by routers on DataFusion 46 ([#14527](https://github.com/cube-js/cube/issues/14527)) ([c462095](https://github.com/cube-js/cube/commit/c46209556fcce1043cb7137154d06232b4a499c9))
+- **cubestore:** Take decimals as floats in ROUND, FLOOR and other math functions ([#14506](https://github.com/cube-js/cube/issues/14506)) ([fa12b84](https://github.com/cube-js/cube/commit/fa12b8420a7c0036c9ed338761dcfb8753ae2b10))
+
+### Features
+
+- **cubestore:** Send a version with query plans ([#14529](https://github.com/cube-js/cube/issues/14529)) ([f2c6500](https://github.com/cube-js/cube/commit/f2c6500cac6cbe71bf18bc6ee4b29f75c9107fce))
+- **cubestore:** Support the Postgres dialect over WebSocket ([#14522](https://github.com/cube-js/cube/issues/14522)) ([ef8c24f](https://github.com/cube-js/cube/commit/ef8c24f4f420bf7ee97848ee6266b46c14f7be3c))
+- **cubestore:** Upgrade to DataFusion 55.2.0 and Arrow 59.3.2 ([#14492](https://github.com/cube-js/cube/issues/14492)) ([e1c90c1](https://github.com/cube-js/cube/commit/e1c90c1018da9cee0efb016f0051d17edc3140e0))
+
+## [1.8.47](https://github.com/cube-js/cube/compare/v1.8.46...v1.8.47) (2026-12-23)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.46](https://github.com/cube-js/cube/compare/v1.8.45...v1.8.46) (2026-12-21)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.45](https://github.com/cube-js/cube/compare/v1.8.44...v1.8.45) (2026-12-18)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.44](https://github.com/cube-js/cube/compare/v1.8.43...v1.8.44) (2026-12-16)
+
+### Bug Fixes
+
+- **cubestore:** Shrink select plans fanned out to workers ([#14005](https://github.com/cube-js/cube/issues/14005)) ([93ded4f](https://github.com/cube-js/cube/commit/93ded4fe6118eab7a982931a5875052b86c1c90e))
+
+## [1.8.43](https://github.com/cube-js/cube/compare/v1.8.42...v1.8.43) (2026-12-16)
+
+### Bug Fixes
+
+- **schema-compiler:** Start custom granularity buckets at or before their rows ([#13920](https://github.com/cube-js/cube/issues/13920)) ([e31b1a6](https://github.com/cube-js/cube/commit/e31b1a6cd54ba76ed2e126482b2a9d4c6784aad2))
+
+### Performance Improvements
+
+- **cubestore:** Bound import index build memory ([#12819](https://github.com/cube-js/cube/issues/12819)) ([08967ea](https://github.com/cube-js/cube/commit/08967ea8a258936ddaad3d6697e8052b3c3bf5e0))
+
+## [1.8.42](https://github.com/cube-js/cube/compare/v1.8.41...v1.8.42) (2026-12-14)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.41](https://github.com/cube-js/cube/compare/v1.8.40...v1.8.41) (2026-12-14)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.40](https://github.com/cube-js/cube/compare/v1.8.39...v1.8.40) (2026-12-13)
+
+### Features
+
+- **cubestore:** Drop x86_64-apple-darwin (Intel macOS) builds ([#13474](https://github.com/cube-js/cube/issues/13474)) ([6422d34](https://github.com/cube-js/cube/commit/6422d34ae2dfa15a57dd2070862fec1b24de5e15))
+
+## [1.8.39](https://github.com/cube-js/cube/compare/v1.8.38...v1.8.39) (2026-12-11)
+
+### Bug Fixes
+
+- **cubestore:** Do not abort on a wide UNION ALL time series ([#13434](https://github.com/cube-js/cube/issues/13434)) ([b098afd](https://github.com/cube-js/cube/commit/b098afd1d58cfd95c411d872d29f5b6f21756659))
+
+## [1.8.38](https://github.com/cube-js/cube/compare/v1.8.37...v1.8.38) (2026-12-09)
+
+### Bug Fixes
+
+- **cubestore:** Retry obtaining S3 credentials at startup ([#13416](https://github.com/cube-js/cube/issues/13416)) ([474ec2d](https://github.com/cube-js/cube/commit/474ec2d36980101583889baa1998406507ea5edb))
+
+### Features
+
+- **cubestore:** Add CUBESTORE_QUEUE_MAX_SIZE to cap pending items per queue ([#13275](https://github.com/cube-js/cube/issues/13275)) ([c5874e3](https://github.com/cube-js/cube/commit/c5874e3522e1b64575b58034c5cd9bb195d25f21))
+- **cubestore:** Migrate Kafka client from rdkafka to confluent-kafka ([#13336](https://github.com/cube-js/cube/issues/13336)) ([b84f270](https://github.com/cube-js/cube/commit/b84f27059640a0d481efe651287d54855f053b48))
+- **cubestore:** Upgrade Rust toolchain to nightly-2026-11-07 ([#13333](https://github.com/cube-js/cube/issues/13333)) ([b534ff4](https://github.com/cube-js/cube/commit/b534ff41ea089951509b6572799312cf6f6ee659))
+
+## [1.8.37](https://github.com/cube-js/cube/compare/v1.8.36...v1.8.37) (2026-12-02)
+
+### Bug Fixes
+
+- **cubestore:** Cap the memory held by undelivered websocket results ([#13236](https://github.com/cube-js/cube/issues/13236)) ([be67318](https://github.com/cube-js/cube/commit/be6731802ac6f7310d6b457f11542eb883906d77))
+
+### Features
+
+- **cubestore:** Support CACHE REMOVE by prefix ([#13183](https://github.com/cube-js/cube/issues/13183)) ([2f72c8f](https://github.com/cube-js/cube/commit/2f72c8f18d1a80feb0207ba3bb418bfe86851f11))
+
+## [1.8.36](https://github.com/cube-js/cube/compare/v1.8.35...v1.8.36) (2026-12-01)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.35](https://github.com/cube-js/cube/compare/v1.8.34...v1.8.35) (2026-11-27)
+
+### Bug Fixes
+
+- **cubestore:** Reject unknown values for CUBESTORE*LOCATION*\* security flags ([#12945](https://github.com/cube-js/cube/issues/12945)) ([7fce7f7](https://github.com/cube-js/cube/commit/7fce7f74136e3042e71229da0b74521e63dbba5a))
+
+### Features
+
+- **cubestore:** Metastore-side chunk, GC, scheduler-lag and streaming metrics ([#12884](https://github.com/cube-js/cube/issues/12884)) ([68e5ce5](https://github.com/cube-js/cube/commit/68e5ce5a94070db883f8ae49007b1bdb00aff718))
+
+### Performance Improvements
+
+- **cubestore:** Cut per-chunk cost of scans over many in-memory chunks ([#12926](https://github.com/cube-js/cube/issues/12926)) ([78c0647](https://github.com/cube-js/cube/commit/78c0647884f2f18b40b9f513c1e1edc455547b8b))
+
+## [1.8.34](https://github.com/cube-js/cube/compare/v1.8.33...v1.8.34) (2026-11-24)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.33](https://github.com/cube-js/cube/compare/v1.8.32...v1.8.33) (2026-11-23)
+
+### Features
+
+- **cubestore:** Run Docker image as non-root cubestore user ([#12915](https://github.com/cube-js/cube/issues/12915)) ([789a8bf](https://github.com/cube-js/cube/commit/789a8bfe16201ce32b0654fc7e321070814a3522))
+
+## [1.8.32](https://github.com/cube-js/cube/compare/v1.8.31...v1.8.32) (2026-11-21)
+
+### Features
+
+- **cubestore:** Process identity, liveness and failure metrics ([#12878](https://github.com/cube-js/cube/issues/12878)) ([59c5594](https://github.com/cube-js/cube/commit/59c559491ec8a1a7f940fa598a7b38400267e2f4))
+
+## [1.8.31](https://github.com/cube-js/cube/compare/v1.8.30...v1.8.31) (2026-11-20)
+
+### Bug Fixes
+
+- **cubestore:** Keep in-memory compaction and chunk GC alive under load ([#12767](https://github.com/cube-js/cube/issues/12767)) ([fd7c40e](https://github.com/cube-js/cube/commit/fd7c40e939ecdc0bef6e799e213a9b106e5442bf))
+
+## [1.8.30](https://github.com/cube-js/cube/compare/v1.8.29...v1.8.30) (2026-11-19)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.29](https://github.com/cube-js/cube/compare/v1.8.28...v1.8.29) (2026-11-19)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.28](https://github.com/cube-js/cube/compare/v1.8.27...v1.8.28) (2026-11-18)
+
+### Bug Fixes
+
+- **cubestore:** Don't kill RWLoop threads when telemetry tracks errors outside of a Tokio runtime ([#12416](https://github.com/cube-js/cube/issues/12416)), closes [#12415](https://github.com/cube-js/cube/issues/12415)
+
+### BREAKING CHANGES
+
+- **cubestore:** cubestore::telemetry::agent_event_spawn is renamed to
+  track_agent_event; track_event and EventSender::track_event(\_object) are no
+  longer async.
+
+## [1.8.27](https://github.com/cube-js/cube/compare/v1.8.26...v1.8.27) (2026-11-17)
+
+### Features
+
+- **cubestore:** Allowlist hosts for http(s) import locations ([#12820](https://github.com/cube-js/cube/issues/12820)) ([cdeb005](https://github.com/cube-js/cube/commit/cdeb00598d5e28ca9310dc9106ac0f9724c83c68))
+
+## [1.8.26](https://github.com/cube-js/cube/compare/v1.8.25...v1.8.26) (2026-11-15)
+
+### Bug Fixes
+
+- **cubestore:** Push LIMIT to workers for queries without ORDER BY and GROUP BY ([#12778](https://github.com/cube-js/cube/issues/12778)) ([8f63d9d](https://github.com/cube-js/cube/commit/8f63d9d6f2168ed84afae0e5149dc9bd3aa4c694))
+
+## [1.8.25](https://github.com/cube-js/cube/compare/v1.8.24...v1.8.25) (2026-11-14)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.24](https://github.com/cube-js/cube/compare/v1.8.23...v1.8.24) (2026-11-14)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.23](https://github.com/cube-js/cube/compare/v1.8.22...v1.8.23) (2026-11-13)
+
+### Bug Fixes
+
+- **cubestore:** Disable local filesystem imports by default ([#12779](https://github.com/cube-js/cube/issues/12779)) ([bcbe7fd](https://github.com/cube-js/cube/commit/bcbe7fd7f5c7d204a928fdf589a93c2eb0df7c72))
+- **cubestore:** Keep a queued query a client still waits for from being orphaned ([#12761](https://github.com/cube-js/cube/issues/12761)) ([1b0e81f](https://github.com/cube-js/cube/commit/1b0e81ffd9f13fa72ebcf39766b7c1da82d057ce)), closes [cube-js/cube#12755](https://github.com/cube-js/cube/issues/12755)
+- **cubestore:** Reject path traversal in temp uploads and remote fs paths ([#12773](https://github.com/cube-js/cube/issues/12773)) ([5c18c87](https://github.com/cube-js/cube/commit/5c18c8761a22b68f5d3e45cc2cea685257243738))
+
+## [1.8.22](https://github.com/cube-js/cube/compare/v1.8.21...v1.8.22) (2026-11-11)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.21](https://github.com/cube-js/cube/compare/v1.8.20...v1.8.21) (2026-11-09)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.20](https://github.com/cube-js/cube/compare/v1.8.19...v1.8.20) (2026-11-06)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.19](https://github.com/cube-js/cube/compare/v1.8.18...v1.8.19) (2026-11-05)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
+## [1.8.18](https://github.com/cube-js/cube/compare/v1.8.17...v1.8.18) (2026-11-03)
+
+### Bug Fixes
+
+- **cubestore:** Update OpenTelemetry to 0.32 and drop the unused SDK crates ([#12530](https://github.com/cube-js/cube/issues/12530)) ([e9f0a90](https://github.com/cube-js/cube/commit/e9f0a904c0a17e16030be6ee636e305d63d3e481))
+
+## [1.8.17](https://github.com/cube-js/cube/compare/v1.8.16...v1.8.17) (2026-11-02)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore
+
 ## [1.8.16](https://github.com/cube-js/cube/compare/v1.8.15...v1.8.16) (2026-10-31)
 
 **Note:** Version bump only for package @cubejs-backend/cubestore

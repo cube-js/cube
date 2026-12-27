@@ -1,0 +1,8 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/pre_aggregations/view_composite_measures.rs
+assertion_line: 129
+expression: result
+---
+sales__refund_rate     | sales__ordered
+-----------------------+---------------
+0.23636363636363636364 | 550.00

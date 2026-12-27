@@ -2,8 +2,10 @@
 !package.json
 !tsconfig.base.json
 !tsconfig.json
-!rollup.config.js
+!rollup.config.mjs
 !yarn.lock
+!.yarnrc.yml
+!.yarn/releases/
 !lerna.json
 !packages/
 !rust/cubestore/js-wrapper/

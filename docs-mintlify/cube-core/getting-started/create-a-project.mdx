@@ -1,120 +1,226 @@
 ---
 title: Create a project
-description: In this step, we will create a Cube Core project on your computer, connect a data source, and generate data models.
+description: Start Cube Core on your computer with Docker Compose, connect a database in Playground, and generate a data model from a table.
 ---
 
 import DevModeWarning from '/snippets/dev-mode-warning.mdx';
 
-## Scaffold a project
+In this step, you start Cube Core with Docker Compose, connect it to a database in
+[Playground][ref-playground], and generate a data model from the `orders` table.
 
-Start by opening your terminal to create a new folder for the project, then
-create a `docker-compose.yml` file within it:
+## Start Cube Core
+
+Create a folder for the project:
 
 ```bash
 mkdir my-first-cube-project
 cd my-first-cube-project
-touch docker-compose.yml
 ```
 
-Open the `docker-compose.yml` file and add the following content:
+In this folder, create a `docker-compose.yml` file with the following content:
 
 ```yaml
 services:
   cube:
     image: cubejs/cube:latest
     ports:
-      - 4000:4000
-      - 15432:15432
+      - 127.0.0.1:4000:4000
+      - 127.0.0.1:15432:15432
     environment:
       - CUBEJS_DEV_MODE=true
     volumes:
       - .:/cube/conf
 ```
 
-Note that we're setting the [`CUBEJS_DEV_MODE`](/reference/configuration/environment-variables#cubejs_dev_mode) environment variable to `true` to
-enable [development mode](/reference/configuration/environment-variables#cubejs_dev_mode). This is
-handy for local development but not suitable for
-[production](/cube-core/running-in-production).
+This file runs the latest Cube Core release with the following settings:
+
+- **Port `4000`**, on your computer only, serves Playground and the REST (JSON)
+  and GraphQL APIs.
+- **Port `15432`**, on your computer only, serves the [SQL API][ref-sql-api].
+- **[`CUBEJS_DEV_MODE`][ref-dev-mode]** turns on development mode, which
+  serves Playground and picks up changes to data model files without a
+  restart.
+- **The volume** mounts the project folder as `/cube/conf`, so the
+  configuration and data model files that Playground writes land in this
+  folder.
 
 <DevModeWarning />
 
-<Info>
-
-If you're using Linux as the Docker host OS, you'll also need to add
-`network_mode: 'host'` to your `docker-compose.yml`.
-
-</Info>
-
-## Start the development server
-
-From the newly-created project directory, run the following command to start
-Cube:
+Start Cube Core from the project folder:
 
 ```bash
 docker compose up -d
 ```
 
-<Info>
+To check that it's running, read its log:
 
-Using Windows? Remember to use [PowerShell][powershell-docs] or
-[WSL2][wsl2-docs] to run the command below.
+```bash
+docker compose logs cube
+```
 
-</Info>
+The log ends with lines like these:
 
-## Connect a data source
+```text
+🦅 Dev environment available at http://localhost:4000
+🔗 Cube SQL (pg) is listening on 0.0.0.0:15432
+🚀 Cube API server (1.8.41) is listening on 4000
+```
 
-Head to [http://localhost:4000](http://localhost:4000) to open the [Developer
-Playground][ref-devtools-playground].
+## Connect a database
 
-The Playground has a database connection wizard that loads when Cube is first
-started up and no `.env` file is found. After database credentials have been set
-up, an `.env` file will automatically be created and populated with credentials.
+Open [http://localhost:4000](http://localhost:4000). Until you connect a
+database, Playground opens on a connection wizard. Select the type of your
+database:
 
 <Frame>
-  <img src="https://ucarecdn.com/fb36b103-1102-488d-a4aa-f0a44cd0b8ea/" />
+  <img src="https://lgo0ecceic.ucarecd.net/0a938bbc-ddbc-4c12-8516-0ccbe8c57dd6/-/format/auto/-/quality/smart/cube-core-wizard-database-type.png" alt="Playground connection wizard with the database types, including PostgreSQL, MySQL and AWS Redshift" />
 </Frame>
 
-<Info>
-
-Want to use a sample database instead? Select **PostgreSQL** and use the
-credentials below:
-
-<br />
+To follow this tutorial with a sample database, select **PostgreSQL** and enter
+these credentials:
 
 | Field    | Value              |
 | -------- | ------------------ |
-| Host     | `demo-db.cube.dev` |
+| Hostname | `demo-db.cube.dev` |
 | Port     | `5432`             |
 | Database | `ecom`             |
 | Username | `cube`             |
 | Password | `12345`            |
 
-</Info>
-
-After selecting the data source, enter valid credentials for it and
-click **Apply**. Check the [Connecting to Databases][ref-conf-db] page
-for more details on specific data sources.
+Then click **Apply**:
 
 <Frame>
-  <img src="https://ucarecdn.com/ca898215-9d0a-4bae-ad2b-33fd89a525f8/" />
+  <img src="https://lgo0ecceic.ucarecd.net/d429fdb1-a62e-4174-be76-3d248d9211b9/-/format/auto/-/quality/smart/cube-core-wizard-credentials.png" alt="PostgreSQL credentials form in the connection wizard with the Hostname, Port, Database, Username and Password fields and the Apply button" />
 </Frame>
 
-You should see tables available to you from the configured database; select the
-`orders` table. After selecting the table, click **Generate Data Model**
-and pick either **YAML** (recommended) or **JavaScript** format:
+To use your own database instead, enter its credentials. Its page under [Data
+sources][ref-data-sources] lists what each field means for that database. If your
+database runs on your computer, see [Troubleshooting](#troubleshooting).
+
+Playground saves the credentials as environment variables in a `.env` file in
+the project folder, and Cube Core reads this file each time it starts:
+
+```dotenv
+CUBEJS_DB_HOST=demo-db.cube.dev
+CUBEJS_DB_PORT=5432
+CUBEJS_DB_NAME=ecom
+CUBEJS_DB_USER=cube
+CUBEJS_DB_PASS=12345
+CUBEJS_DB_TYPE=postgres
+# ...
+```
+
+To change the connection later, edit `.env` and restart Cube Core:
+
+```bash
+docker compose restart
+```
+
+The [environment variables reference][ref-env-vars] lists the variables you can
+set there. If your database isn't in the wizard, set its variables in `.env`
+yourself, as its page under [Data sources][ref-data-sources] shows.
+
+## Generate a data model
+
+After you connect a database, Playground opens the **Data Model** tab with the
+database's tables, grouped by schema. You can generate a cube for each table you
+select, and then edit the files by hand.
+
+1. Expand the `public` schema and select the `orders` table.
+2. Click **Generate Data Model** and pick **YAML**.
 
 <Frame>
-  <img src="https://ucarecdn.com/c43d0904-d744-429b-96a8-af7a8db959e0/" />
+  <img src="https://lgo0ecceic.ucarecd.net/9be4ce99-2da5-4d27-b830-f3dda33bffda/-/format/auto/-/quality/smart/cube-core-generate-data-model.png" alt="Data Model tab with the public schema expanded and the Generate Data Model menu open with the YAML and JavaScript formats" />
 </Frame>
 
-Finally, click **Build** in the dialog, which should take you to
-the **Build** page.
+Playground writes the data model files and lists them on the **Files** tab. In
+the dialog that confirms it, click **Build** to open the **Playground** tab:
 
-You're now ready for the next step, [querying the
-data][ref-getting-started-core-query-cube].
+<Frame>
+  <img src="https://lgo0ecceic.ucarecd.net/65ebf148-ff74-45ee-b881-ec0e423097a1/-/format/auto/-/quality/smart/cube-core-generated-dialog.png" alt="Dialog that confirms the data model files were generated, with the Close and Build buttons, over the Files tab listing cubes/orders.yml and views/example_view.yml" />
+</Frame>
 
-[powershell-docs]: https://learn.microsoft.com/en-us/powershell/
-[ref-conf-db]: /admin/connect-to-data/data-sources
-[ref-getting-started-core-query-cube]: /cube-core/getting-started/query-data
-[ref-devtools-playground]: /docs/explore-analyze/playground
-[wsl2-docs]: https://learn.microsoft.com/en-us/windows/wsl/install
+The files are in the `model` folder of the project:
+
+- `model/cubes/orders.yml` holds the `orders` cube.
+- `model/views/example_view.yml` holds an example [view][ref-views], commented
+  out.
+
+```yaml title="model/cubes/orders.yml"
+cubes:
+  - name: orders
+    sql_table: public.orders
+    data_source: default
+
+    joins: []
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: status
+        sql: status
+        type: string
+
+      - name: created_at
+        sql: created_at
+        type: time
+
+      - name: completed_at
+        sql: completed_at
+        type: time
+
+    measures:
+      - name: count
+        type: count
+
+      - name: number
+        sql: number
+        type: sum
+
+    pre_aggregations:
+      # Pre-aggregation definitions go here.
+      # Learn more in the documentation: https://docs.cube.dev/docs/pre-aggregations/getting-started-pre-aggregations
+```
+
+To learn what each parameter does, see [Data modeling][ref-data-modeling].
+Next, [query the data][ref-query-data].
+
+## Troubleshooting
+
+### Playground can't connect to a database on your computer
+
+Inside the container, `localhost` is the container itself, not your computer.
+Enter `host.docker.internal` as the hostname instead, on any operating system.
+The tip next to the credentials form suggests `localhost` and host network mode
+on Linux. With this `docker-compose.yml`, use `host.docker.internal` as
+described below instead.
+
+On Linux, first map `host.docker.internal` to your computer in
+`docker-compose.yml`, then restart Cube Core with `docker compose up -d`:
+
+```yaml
+services:
+  cube:
+    image: cubejs/cube:latest
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    # ...
+```
+
+On Linux, `host.docker.internal` points to the address of your computer on
+Docker's network, not to `127.0.0.1`. So the database must also accept
+connections from Docker's networks. For example, in PostgreSQL, set
+`listen_addresses` to `'*'` in `postgresql.conf` and allow `172.16.0.0/12` in
+`pg_hba.conf`.
+
+[ref-playground]: /docs/explore-analyze/playground
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
+[ref-data-sources]: /admin/connect-to-data/data-sources
+[ref-env-vars]: /reference/configuration/environment-variables
+[ref-views]: /docs/data-modeling/views
+[ref-data-modeling]: /docs/data-modeling/overview
+[ref-query-data]: /cube-core/getting-started/query-data

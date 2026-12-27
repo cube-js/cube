@@ -75,7 +75,8 @@ export type QueryTabsProps = {
   query: Query | null;
   children: (
     tab: QueryTab,
-    saveTab: (tab: Omit<QueryTab, 'id'>) => void
+    saveTab: (tab: Omit<QueryTab, 'id'>) => void,
+    isActive: boolean
   ) => ReactNode;
   sidebar?: ReactNode | null;
   onTabChange?: (tab: QueryTab) => void;
@@ -263,10 +264,10 @@ export function QueryTabs({
     return (tabs.length + 1).toString();
   }
 
-  function handleTabSave(tab: Omit<QueryTab, 'id'>) {
+  function handleTabSave(tabId: string, tab: Omit<QueryTab, 'id'>) {
     saveTabs({
       ...queryTabs,
-      tabs: tabs.map((currentTab) => (activeId === currentTab.id
+      tabs: tabs.map((currentTab) => (tabId === currentTab.id
         ? {
           ...currentTab,
           ...tab,
@@ -383,7 +384,7 @@ export function QueryTabs({
             )
           }
         >
-          {children(tab, handleTabSave)}
+          {children(tab, (nextTab) => handleTabSave(tab.id, nextTab), tab.id === activeId)}
           {drilldownConfig.query ? (
             <DrilldownModal
               query={drilldownConfig.query}

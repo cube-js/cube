@@ -137,10 +137,13 @@ export type ContextToAppIdFn = (context: RequestContext) => string | Promise<str
 export type ContextToGroupsFn = (context: RequestContext) => string[] | Promise<string[]>;
 export type ContextToOrchestratorIdFn = (context: RequestContext) => string | Promise<string>;
 export type ContextToCubeStoreRouterIdFn = (context: RequestContext) => string | Promise<string>;
+export type ContextToPreAggregationOrchestratorIdFn = (context: RequestContext) => string | Promise<string>;
 
 export type OrchestratorOptionsFn = (context: RequestContext) => OrchestratorOptions | Promise<OrchestratorOptions>;
 
 export type PreAggregationsSchemaFn = (context: RequestContext) => string | Promise<string>;
+
+export type CubeStorePreAggregationsSchemaFn = (context: RequestContext) => string | undefined | Promise<string | undefined>;
 
 export type ScheduledRefreshTimeZonesFn = (context: RequestContext) => string[] | Promise<string[]>;
 
@@ -207,6 +210,12 @@ export interface CreateOptions {
   contextToGroups?: ContextToGroupsFn;
   contextToOrchestratorId?: ContextToOrchestratorIdFn;
   contextToCubeStoreRouterId?: ContextToCubeStoreRouterIdFn;
+  /**
+   * Id the pre-aggregation queues and caches of an orchestrator are keyed by. Defaults to
+   * `contextToOrchestratorId`, or to `contextToCubeStoreRouterId` when
+   * `CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER` is set.
+   */
+  contextToPreAggregationOrchestratorId?: ContextToPreAggregationOrchestratorIdFn;
   contextToApiScopes?: ContextToApiScopesFn;
   repositoryFactory?: (context: RequestContext) => SchemaFileRepository;
   checkAuth?: CheckAuthFn;
@@ -218,6 +227,11 @@ export interface CreateOptions {
   queryTransformer?: QueryRewriteFn;
   queryRewrite?: QueryRewriteFn;
   preAggregationsSchema?: string | PreAggregationsSchemaFn;
+  /**
+   * Schema of the pre-aggregation tables Cube Store holds. Unset: `preAggregationsSchema`.
+   * Tables built in the data source keep `preAggregationsSchema`.
+   */
+  cubeStorePreAggregationsSchema?: string | CubeStorePreAggregationsSchemaFn;
   schemaVersion?: (context: RequestContext) => string | Promise<string>;
   extendContext?: ExtendContextFn;
   scheduledRefreshTimer?: boolean | number;

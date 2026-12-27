@@ -54,20 +54,9 @@ pub struct TransportRequest {
 #[derive(Debug, Serialize)]
 pub struct TransportAuthRequest {
     pub id: String,
-    pub meta: Option<LoadRequestMeta>,
+    pub meta: LoadRequestMeta,
     pub protocol: String,
     pub method: String,
-}
-
-impl From<(TransportRequest, SqlAuthServiceAuthenticateRequest)> for TransportAuthRequest {
-    fn from((t, a): (TransportRequest, SqlAuthServiceAuthenticateRequest)) -> Self {
-        Self {
-            id: t.id,
-            meta: t.meta,
-            protocol: a.protocol,
-            method: a.method,
-        }
-    }
 }
 
 #[derive(Debug, Serialize)]
@@ -134,6 +123,10 @@ impl AuthContext for NativeSQLAuthContext {
     fn security_context(&self) -> Option<&serde_json::Value> {
         self.security_context.as_ref()
     }
+
+    fn superuser(&self) -> bool {
+        self.superuser
+    }
 }
 
 #[async_trait]
@@ -148,10 +141,17 @@ impl SqlAuthService for NodeBridgeAuthService {
 
         let request_id = Uuid::new_v4().to_string();
 
+        let mut meta = LoadRequestMeta::new(
+            request.protocol.clone(),
+            "sql".to_string(),
+            request.app_name,
+        );
+        meta.set_database(request.database);
+
         let extra = serde_json::to_string(&CheckSQLAuthTransportRequest {
             request: TransportAuthRequest {
                 id: format!("{}-span-1", request_id),
-                meta: None,
+                meta,
                 protocol: request.protocol,
                 method: request.method,
             },
@@ -271,3 +271,38 @@ impl GatewayAuthService for NodeBridgeAuthService {
 }
 
 di_service!(NodeBridgeAuthService, [SqlAuthService, GatewayAuthService]);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check_auth_payload(client_ip: Option<&str>) -> Result<String, CubeError> {
+        Ok(serde_json::to_string(&CheckAuthTransportRequest {
+            request: GatewayCheckAuthRequest {
+                protocol: "xmla".to_string(),
+                client_ip: client_ip.map(str::to_string),
+            },
+            token: "token".to_string(),
+        })?)
+    }
+
+    #[test]
+    fn check_auth_request_carries_client_ip() -> Result<(), CubeError> {
+        assert_eq!(
+            check_auth_payload(Some("127.0.0.1"))?,
+            r#"{"request":{"protocol":"xmla","ip":"127.0.0.1"},"token":"token"}"#
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn check_auth_request_omits_unknown_client_ip() -> Result<(), CubeError> {
+        assert_eq!(
+            check_auth_payload(None)?,
+            r#"{"request":{"protocol":"xmla"},"token":"token"}"#
+        );
+
+        Ok(())
+    }
+}

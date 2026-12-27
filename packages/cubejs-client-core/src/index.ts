@@ -60,7 +60,9 @@ export type LoadMethodOptions = {
   signal?: AbortSignal;
 
   /**
-   * Client provided request ID, if client wants to track request onb their own
+   * Client provided request ID, if client wants to track request on their own.
+   * For security, it must be unique and unpredictable, e.g., a random UUID.
+   * When omitted, a random UUID is generated.
    */
   baseRequestId?: string;
 };
@@ -122,6 +124,33 @@ export type MetaMethodOptions = LoadMethodOptions & {
   onlyViews?: boolean;
 };
 
+/**
+ * How the SQL API binds a parameter value: as a literal of that type, or with
+ * `expr`, as a SQL expression given in a string. An `expr` value is SQL, not
+ * data, so untrusted input belongs in a literal type.
+ */
+export type CubeSqlParamType = 'number' | 'string' | 'time' | 'boolean' | 'expr';
+
+/**
+ * A value for one `:name` placeholder in a SQL API query.
+ */
+export type CubeSqlParam = {
+  /** The placeholder's name, without the leading colon. */
+  name: string;
+  value: string | number | boolean | null;
+  type: CubeSqlParamType;
+};
+
+/**
+ * One `:name` placeholder of a SQL API query, with the type its surroundings
+ * expect. `unknown` when nothing around it settles the type; never `expr`,
+ * which is a binding choice rather than something a query implies.
+ */
+export type CubeSqlParamDescription = {
+  name: string;
+  type: Exclude<CubeSqlParamType, 'expr'> | 'unknown';
+};
+
 export type CubeSqlOptions = LoadMethodOptions & {
   /**
    * Query timeout in milliseconds
@@ -133,6 +162,12 @@ export type CubeSqlOptions = LoadMethodOptions & {
    * verbatim. When omitted, the deployment's default time zone is used.
    */
   timezone?: string;
+  /**
+   * Values for the query's `:name` placeholders, bound by the server rather
+   * than spliced into the SQL text. Servers older than 1.8.23 reject a request
+   * that carries this field, so it is sent only when set.
+   */
+  params?: CubeSqlParam[];
 };
 
 export type CubeSqlSchemaColumn = {
@@ -202,6 +237,28 @@ interface BodyResponse {
 let mutexCounter = 0;
 
 const MUTEX_ERROR = 'Mutex has been changed';
+
+// Cube never answers 200 with an empty body, but Chrome reads one as an empty string, with no
+// error, when it is longer than a string can be (about 512 MB)
+const EMPTY_RESPONSE_MESSAGE = 'The response is empty or too large to read. If the result is large, limit the number of rows or select fewer columns.';
+
+/** The message for a `response.text()` that threw. */
+function readErrorMessage(error: any): string {
+  // Node.js throws where Chrome returns an empty string
+  if (error?.code === 'ERR_STRING_TOO_LONG') {
+    return EMPTY_RESPONSE_MESSAGE;
+  }
+
+  if (error?.name === 'TimeoutError') {
+    return 'timeout';
+  }
+
+  if (error?.name === 'AbortError') {
+    return 'aborted';
+  }
+
+  return `Failed to read the response: ${error?.message || error}`;
+}
 
 function mutexPromise<T>(promise: Promise<T>): Promise<T | null> {
   return promise
@@ -423,8 +480,16 @@ class CubeApi {
       response = (response as Response);
       let body: BodyResponse = {};
       let text = '';
+      let unreadable: string | null = null;
       try {
         text = await response.text();
+        if (!text) {
+          unreadable = EMPTY_RESPONSE_MESSAGE;
+        }
+      } catch (e) {
+        unreadable = readErrorMessage(e);
+      }
+      try {
         body = JSON.parse(text);
       } catch (_) {
         body.error = text;
@@ -447,6 +512,8 @@ class CubeApi {
       let error: RequestError | null = null;
       if (response.status !== 200) {
         error = new RequestError(body.error || (response as any).error || '', body, response.status);
+      } else if (unreadable) {
+        error = new RequestError(unreadable, body, response.status);
       } else {
         try {
           result = toResult(body);
@@ -817,6 +884,29 @@ class CubeApi {
     );
   }
 
+  public cubeSqlParams(sqlQuery: string, options?: LoadMethodOptions): Promise<CubeSqlParamDescription[]>;
+
+  public cubeSqlParams(sqlQuery: string, options: LoadMethodOptions, callback?: LoadMethodCallback<CubeSqlParamDescription[]>): UnsubscribeObj;
+
+  /**
+   * List the `:name` placeholders of a SQL API query in the order they first
+   * appear, each with the type its surroundings expect. Plans the query without
+   * running it. Needs a server of 1.8.23 or later.
+   */
+  public cubeSqlParams(sqlQuery: string, options?: LoadMethodOptions, callback?: LoadMethodCallback<CubeSqlParamDescription[]>): Promise<CubeSqlParamDescription[]> | UnsubscribeObj {
+    return this.loadMethod(
+      () => this.request('cubesql/params', {
+        query: sqlQuery,
+        method: 'POST',
+        signal: options?.signal,
+        baseRequestId: options?.baseRequestId,
+      }),
+      (response: { params: CubeSqlParamDescription[] }) => response.params,
+      options,
+      callback
+    );
+  }
+
   public cubeSql(sqlQuery: string, options?: CubeSqlOptions): Promise<CubeSqlResult>;
 
   public cubeSql(sqlQuery: string, options?: CubeSqlOptions, callback?: LoadMethodCallback<CubeSqlResult>): UnsubscribeObj;
@@ -842,6 +932,10 @@ class CubeApi {
 
         if (options?.timezone) {
           cubesqlParams.timezone = options.timezone;
+        }
+
+        if (options?.params) {
+          cubesqlParams.params = options.params;
         }
 
         const request = this.request('cubesql', cubesqlParams);
@@ -937,6 +1031,7 @@ class CubeApi {
         query: sqlQuery,
         cache: options?.cache,
         timezone: options?.timezone,
+        params: options?.params,
       }
     });
 

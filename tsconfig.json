@@ -128,10 +128,10 @@
       "path": "packages/cubejs-testing-drivers"
     },
     {
-      "path": "packages/cubejs-cli"
+      "path": "packages/cubejs-dbt-schema-extension"
     },
     {
-      "path": "packages/cubejs-dbt-schema-extension"
+      "path": "packages/cubejs-model-schema"
     }
   ]
 }

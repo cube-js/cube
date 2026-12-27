@@ -1,14 +1,6 @@
 use super::super::deps::{symbol_deps, DepVisitor, DepVisitorMut, SymbolDeps};
-use crate::planner::filter::FilterItem;
-use crate::{
-    cube_bridge::{
-        case_switch_definition::CaseSwitchDefinition as NativeCaseSwitchDefinition,
-        case_variant::CaseVariant, string_or_sql::StringOrSql,
-    },
-    planner::{
-        symbols::transforms::find_value_restriction, Compiler, CubeId, MemberSymbol, SqlCall,
-    },
-};
+use super::QueryNodeContext;
+use crate::planner::{MemberSymbol, QueryContextCondition, SqlCall};
 use cubenativeutils::CubeError;
 use itertools::Itertools;
 use std::ops::ControlFlow;
@@ -136,35 +128,19 @@ symbol_deps! {
 }
 
 impl CaseSwitchDefinition {
-    pub fn try_new(
-        cube_id: &CubeId,
-        definition: Rc<dyn NativeCaseSwitchDefinition>,
-        compiler: &mut Compiler,
-    ) -> Result<Self, CubeError> {
-        let switch_sql = compiler.compile_sql_call(&cube_id, definition.switch()?)?;
-        let switch = if let Some(member) = switch_sql.resolve_direct_reference() {
-            CaseSwitchItem::Member(member)
-        } else {
-            CaseSwitchItem::Sql(switch_sql)
-        };
-
-        let items = definition
-            .when()?
-            .iter()
-            .map(|item| -> Result<_, CubeError> {
-                let sql = compiler.compile_sql_call(&cube_id, item.sql()?)?;
-                let value = item.static_data().value.clone();
-                Ok(CaseSwitchWhenItem { sql, value })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let else_sql = compiler.compile_sql_call(&cube_id, definition.else_sql()?.sql()?)?;
-        let mut res = CaseSwitchDefinition {
+    /// Drops the branches the switch member's declared values can never reach.
+    pub fn new(
+        switch: CaseSwitchItem,
+        items: Vec<CaseSwitchWhenItem>,
+        else_sql: Option<Rc<SqlCall>>,
+    ) -> Self {
+        let mut res = Self {
             switch,
             items,
-            else_sql: Some(else_sql),
+            else_sql,
         };
         res.remove_unreachable_branches();
-        Ok(res)
+        res
     }
 
     pub fn is_single_value(&self) -> bool {
@@ -202,7 +178,7 @@ impl CaseSwitchDefinition {
 
     fn get_switch_values(&self) -> Option<Vec<String>> {
         if let CaseSwitchItem::Member(member) = &self.switch {
-            if let Ok(switch_dim) = member.peel_refs().as_dimension() {
+            if let Ok(switch_dim) = member.clone().resolve_reference_chain().as_dimension() {
                 if switch_dim.is_switch() {
                     return Some(switch_dim.values().to_vec());
                 }
@@ -231,39 +207,89 @@ impl CaseSwitchDefinition {
         }
     }
 
-    fn apply_static_filter(&self, filters: &Vec<FilterItem>) -> Option<CaseSwitchDefinition> {
-        if let CaseSwitchItem::Member(switch_member) = &self.switch {
-            if let Some(values) = find_value_restriction(filters, switch_member) {
-                let values = if let Some(values_from_switch) = self.get_switch_values() {
-                    values_from_switch
-                        .into_iter()
-                        .filter(|v| values.contains(v))
-                        .collect_vec()
-                } else {
-                    values
-                };
-                if !values.is_empty() {
-                    let items = self
-                        .items
-                        .iter()
-                        .filter(|itm| values.contains(&itm.value))
-                        .cloned()
-                        .collect_vec();
-                    let all_values_in_case = self.items.iter().map(|itm| &itm.value).collect_vec();
-                    let else_sql = if values.iter().all(|v| all_values_in_case.contains(&v)) {
-                        None
-                    } else {
-                        self.else_sql.clone()
-                    };
-                    return Some(Self {
-                        switch: self.switch.clone(),
-                        items,
-                        else_sql,
-                    });
-                }
+    /// The definition with only the branches the switch reaches when it takes one
+    /// of `values`; `None` when it can take none of them.
+    fn keep_values(&self, values: &[String]) -> Option<Self> {
+        let values = match self.get_switch_values() {
+            Some(switch_values) => switch_values
+                .into_iter()
+                .filter(|v| values.contains(v))
+                .collect_vec(),
+            None => values.to_vec(),
+        };
+        if values.is_empty() {
+            return None;
+        }
+        let items = self
+            .items
+            .iter()
+            .filter(|itm| values.contains(&itm.value))
+            .cloned()
+            .collect_vec();
+        let has_branch = |value: &String| self.items.iter().any(|itm| &itm.value == value);
+        let else_sql = if values.iter().all(has_branch) {
+            None
+        } else {
+            self.else_sql.clone()
+        };
+        Some(Self {
+            switch: self.switch.clone(),
+            items,
+            else_sql,
+        })
+    }
+}
+
+/// A `case.when` branch guarded by a QUERY_CONTEXT condition: checked against the query
+/// node, not a row value.
+#[derive(Clone)]
+pub struct CaseContextWhenItem {
+    pub condition: QueryContextCondition,
+    pub sql: Rc<SqlCall>,
+}
+
+symbol_deps! {
+    CaseContextWhenItem {
+        condition: skip,
+        sql: dep,
+    }
+}
+
+#[derive(Clone)]
+pub struct CaseContextDefinition {
+    pub items: Vec<CaseContextWhenItem>,
+    pub else_sql: Rc<SqlCall>,
+}
+
+symbol_deps! {
+    CaseContextDefinition {
+        items: dep,
+        else_sql: dep,
+    }
+}
+
+impl CaseContextDefinition {
+    /// The branch `node` takes: the first condition that holds, else the `else` branch.
+    pub fn resolve(&self, node: &QueryNodeContext) -> Result<Rc<SqlCall>, CubeError> {
+        for item in self.items.iter() {
+            if item.condition.holds(node)? {
+                return Ok(item.sql.clone());
             }
         }
-        None
+        Ok(self.else_sql.clone())
+    }
+
+    fn iter_sql_calls(&self) -> Box<dyn Iterator<Item = &Rc<SqlCall>> + '_> {
+        Box::new(
+            self.items
+                .iter()
+                .map(|item| &item.sql)
+                .chain(std::iter::once(&self.else_sql)),
+        )
+    }
+
+    fn is_owned_by_cube(&self) -> bool {
+        self.iter_sql_calls().any(|sql| sql.is_owned_by_cube())
     }
 }
 
@@ -275,52 +301,16 @@ impl CaseSwitchDefinition {
 ///   ELSE sql END`. `switch` may resolve to a direct reference to
 ///   another dimension (typically a `type: switch` dimension whose
 ///   `values` drive the branches).
+/// - `CaseContext` — a branch per QUERY_CONTEXT condition, chosen by the
+///   query node the member is computed in; it renders only once resolved.
 #[derive(Clone)]
 pub enum Case {
     Case(CaseDefinition),
     CaseSwitch(CaseSwitchDefinition),
+    CaseContext(CaseContextDefinition),
 }
 
 impl Case {
-    pub fn try_new(
-        cube_id: &CubeId,
-        definition: CaseVariant,
-        compiler: &mut Compiler,
-    ) -> Result<Self, CubeError> {
-        let res = match definition {
-            CaseVariant::Case(case_definition) => {
-                let items = case_definition
-                    .when()?
-                    .iter()
-                    .map(|item| -> Result<_, CubeError> {
-                        let sql = compiler.compile_sql_call(&cube_id, item.sql()?)?;
-                        let label = match item.label()? {
-                            StringOrSql::String(s) => CaseLabel::String(s.clone()),
-                            StringOrSql::MemberSql(sql_struct) => {
-                                let sql = compiler.compile_sql_call(&cube_id, sql_struct.sql()?)?;
-                                CaseLabel::Sql(sql)
-                            }
-                        };
-                        Ok(CaseWhenItem { sql, label })
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-
-                let else_label = match case_definition.else_label()?.label()? {
-                    StringOrSql::String(s) => CaseLabel::String(s.clone()),
-                    StringOrSql::MemberSql(sql_struct) => {
-                        let sql = compiler.compile_sql_call(&cube_id, sql_struct.sql()?)?;
-                        CaseLabel::Sql(sql)
-                    }
-                };
-                Case::Case(CaseDefinition { items, else_label })
-            }
-            CaseVariant::CaseSwitch(case_definition) => Case::CaseSwitch(
-                CaseSwitchDefinition::try_new(cube_id, case_definition.clone(), compiler)?,
-            ),
-        };
-        Ok(res)
-    }
-
     pub fn case_switch_dimension(&self) -> Option<Rc<MemberSymbol>> {
         if let Case::CaseSwitch(case) = &self {
             if let CaseSwitchItem::Member(member) = &case.switch {
@@ -330,17 +320,18 @@ impl Case {
         None
     }
 
-    pub fn apply_static_filter(&self, filters: &Vec<FilterItem>) -> Option<Self> {
+    /// A `switch` case with only the branches it reaches when its switch takes one
+    /// of `values`; `None` when there is nothing to prune by.
+    pub fn keep_values(&self, values: &[String]) -> Option<Self> {
         match self {
-            Case::Case(_) => None,
-            Case::CaseSwitch(case) => case
-                .apply_static_filter(filters)
-                .map(|r| Case::CaseSwitch(r)),
+            Case::Case(_) | Case::CaseContext(_) => None,
+            Case::CaseSwitch(case) => case.keep_values(values).map(Case::CaseSwitch),
         }
     }
+
     pub fn is_single_value(&self) -> bool {
         match self {
-            Case::Case(_) => false,
+            Case::Case(_) | Case::CaseContext(_) => false,
             Case::CaseSwitch(case) => case.is_single_value(),
         }
     }
@@ -349,12 +340,14 @@ impl Case {
         match self {
             Case::Case(case) => Box::new(case.iter_sql_calls()),
             Case::CaseSwitch(case) => Box::new(case.iter_sql_calls()),
+            Case::CaseContext(case) => Box::new(case.iter_sql_calls()),
         }
     }
     pub fn is_owned_by_cube(&self) -> bool {
         match self {
             Case::Case(case) => case.is_owned_by_cube(),
             Case::CaseSwitch(case) => case.is_owned_by_cube(),
+            Case::CaseContext(case) => case.is_owned_by_cube(),
         }
     }
 }
@@ -364,6 +357,7 @@ impl SymbolDeps for Case {
         match self {
             Case::Case(def) => def.visit_deps(visitor),
             Case::CaseSwitch(def) => def.visit_deps(visitor),
+            Case::CaseContext(def) => def.visit_deps(visitor),
         }
     }
 
@@ -371,6 +365,7 @@ impl SymbolDeps for Case {
         match self {
             Case::Case(def) => def.visit_deps_mut(visitor),
             Case::CaseSwitch(def) => def.visit_deps_mut(visitor),
+            Case::CaseContext(def) => def.visit_deps_mut(visitor),
         }
     }
 }
@@ -423,6 +418,19 @@ impl crate::utils::debug::DebugSql for Case {
                     result.push_str(&format!("  ELSE {}\n", else_sql_str));
                 }
 
+                result.push_str("END");
+                result
+            }
+            Case::CaseContext(case) => {
+                let mut result = "CASE QUERY_CONTEXT\n".to_string();
+                for (index, when) in case.items.iter().enumerate() {
+                    let then = when.sql.debug_sql(expand_deps);
+                    result.push_str(&format!("  WHEN context[{}] THEN {}\n", index, then));
+                }
+                result.push_str(&format!(
+                    "  ELSE {}\n",
+                    case.else_sql.debug_sql(expand_deps)
+                ));
                 result.push_str("END");
                 result
             }

@@ -1,26 +1,25 @@
 ---
 title: Microsoft Entra ID SSO
-description: Set up single sign-on for Cube Cloud using Microsoft Entra ID with SAML authentication and SCIM provisioning.
+description: Connect Cube to Microsoft Entra ID so that your team signs in with their Entra accounts and Cube users follow your directory.
 ---
-
- Microsoft Entra ID
-
-Cube Cloud supports authenticating users through [Microsoft Entra
-ID][ext-ms-entra-id] (formerly Azure Active Directory), which is
-useful when you want your users to access Cube Cloud using single sign-on.
 
 <Note>
 
-Available on [Enterprise plan](https://cube.dev/pricing).
+Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
-## Setup guides
+Connect Cube to [Microsoft Entra ID][ext-ms-entra-id] to manage access to Cube
+in your directory. Set up SAML first so that your team signs in with their Entra
+accounts. Then add SCIM so that Entra creates, updates and deactivates Cube
+users and syncs their groups.
 
 <CardGroup cols={2}>
   <Card title="SAML" img="https://static.cube.dev/icons/azure.svg" href="/admin/sso/microsoft-entra-id/saml">
+    Sign in to Cube with Entra accounts.
   </Card>
   <Card title="SCIM" img="https://static.cube.dev/icons/azure.svg" href="/admin/sso/microsoft-entra-id/scim">
+    Create and deactivate Cube users from Entra.
   </Card>
 </CardGroup>
 

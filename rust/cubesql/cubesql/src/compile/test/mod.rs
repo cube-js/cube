@@ -47,7 +47,11 @@ pub mod test_cube_join_views;
 #[cfg(test)]
 pub mod test_cube_scan;
 #[cfg(test)]
+pub mod test_database_meta;
+#[cfg(test)]
 pub mod test_df_execution;
+#[cfg(test)]
+pub mod test_extended_protocol;
 #[cfg(test)]
 pub mod test_filters;
 #[cfg(test)]
@@ -126,6 +130,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                     format_description: None,
                     currency: None,
                     cumulative: None,
+                    synthetic: None,
                 },
                 CubeMetaMeasure {
                     name: "KibanaSampleDataEcommerce.maxPrice".to_string(),
@@ -140,6 +145,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                     format_description: None,
                     currency: None,
                     cumulative: None,
+                    synthetic: None,
                 },
                 CubeMetaMeasure {
                     name: "KibanaSampleDataEcommerce.sumPrice".to_string(),
@@ -154,6 +160,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                     format_description: None,
                     currency: None,
                     cumulative: None,
+                    synthetic: None,
                 },
                 CubeMetaMeasure {
                     name: "KibanaSampleDataEcommerce.minPrice".to_string(),
@@ -168,6 +175,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                     format_description: None,
                     currency: None,
                     cumulative: None,
+                    synthetic: None,
                 },
                 CubeMetaMeasure {
                     name: "KibanaSampleDataEcommerce.avgPrice".to_string(),
@@ -182,6 +190,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                     format_description: None,
                     currency: None,
                     cumulative: None,
+                    synthetic: None,
                 },
                 CubeMetaMeasure {
                     name: "KibanaSampleDataEcommerce.countDistinct".to_string(),
@@ -196,6 +205,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                     format_description: None,
                     currency: None,
                     cumulative: None,
+                    synthetic: None,
                 },
             ],
             segments: vec![
@@ -259,6 +269,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                     format_description: None,
                     currency: None,
                     cumulative: None,
+                    synthetic: None,
                 },
                 CubeMetaMeasure {
                     name: "Logs.agentCountApprox".to_string(),
@@ -273,6 +284,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                     format_description: None,
                     currency: None,
                     cumulative: None,
+                    synthetic: None,
                 },
             ],
             segments: vec![],
@@ -304,6 +316,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                 format_description: None,
                 currency: None,
                 cumulative: None,
+                synthetic: None,
             }],
             segments: vec![],
             joins: None,
@@ -338,6 +351,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                     format_description: None,
                     currency: None,
                     cumulative: None,
+                    synthetic: None,
                 })
                 .chain(
                     vec![
@@ -354,6 +368,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                             format_description: None,
                             currency: None,
                             cumulative: None,
+                            synthetic: None,
                         },
                         CubeMetaMeasure {
                             name: "WideCube.maxPrice".to_string(),
@@ -368,6 +383,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                             format_description: None,
                             currency: None,
                             cumulative: None,
+                            synthetic: None,
                         },
                         CubeMetaMeasure {
                             name: "WideCube.minPrice".to_string(),
@@ -382,6 +398,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                             format_description: None,
                             currency: None,
                             cumulative: None,
+                            synthetic: None,
                         },
                         CubeMetaMeasure {
                             name: "WideCube.avgPrice".to_string(),
@@ -396,6 +413,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                             format_description: None,
                             currency: None,
                             cumulative: None,
+                            synthetic: None,
                         },
                         CubeMetaMeasure {
                             name: "WideCube.countDistinct".to_string(),
@@ -410,6 +428,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                             format_description: None,
                             currency: None,
                             cumulative: None,
+                            synthetic: None,
                         },
                     ]
                     .into_iter(),
@@ -467,6 +486,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                             format_description: None,
                             currency: None,
                             cumulative: None,
+                            synthetic: None,
                         },
                         CubeMetaMeasure {
                             name: format!("MultiTypeCube.measure_str{}", i),
@@ -481,6 +501,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                             format_description: None,
                             currency: None,
                             cumulative: None,
+                            synthetic: None,
                         },
                         CubeMetaMeasure {
                             name: format!("MultiTypeCube.measure_date{}", i),
@@ -495,6 +516,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                             format_description: None,
                             currency: None,
                             cumulative: None,
+                            synthetic: None,
                         },
                     ]
                 })
@@ -513,6 +535,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                             format_description: None,
                             currency: None,
                             cumulative: None,
+                            synthetic: None,
                         },
                         CubeMetaMeasure {
                             name: "MultiTypeCube.maxPrice".to_string(),
@@ -527,6 +550,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                             format_description: None,
                             currency: None,
                             cumulative: None,
+                            synthetic: None,
                         },
                         CubeMetaMeasure {
                             name: "MultiTypeCube.minPrice".to_string(),
@@ -541,6 +565,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                             format_description: None,
                             currency: None,
                             cumulative: None,
+                            synthetic: None,
                         },
                         CubeMetaMeasure {
                             name: "MultiTypeCube.avgPrice".to_string(),
@@ -555,6 +580,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                             format_description: None,
                             currency: None,
                             cumulative: None,
+                            synthetic: None,
                         },
                         CubeMetaMeasure {
                             name: "MultiTypeCube.countDistinct".to_string(),
@@ -569,6 +595,7 @@ pub fn get_test_meta() -> Vec<CubeMeta> {
                             format_description: None,
                             currency: None,
                             cumulative: None,
+                            synthetic: None,
                         },
                     ]
                     .into_iter(),
@@ -604,6 +631,7 @@ pub fn get_string_cube_meta() -> Vec<CubeMeta> {
             currency: None,
             alias_member: None,
             cumulative: None,
+            synthetic: None,
         }],
         segments: vec![],
         joins: None,
@@ -635,6 +663,7 @@ pub fn get_sixteen_char_member_cube() -> Vec<CubeMeta> {
                 currency: None,
                 alias_member: None,
                 cumulative: None,
+                synthetic: None,
             },
             CubeMetaMeasure {
                 name: "SixteenChar.sixteen_charchar_foo".to_string(),
@@ -649,6 +678,7 @@ pub fn get_sixteen_char_member_cube() -> Vec<CubeMeta> {
                 currency: None,
                 alias_member: None,
                 cumulative: None,
+                synthetic: None,
             },
             CubeMetaMeasure {
                 name: "SixteenChar.sixteen_charchar_bar".to_string(),
@@ -663,6 +693,7 @@ pub fn get_sixteen_char_member_cube() -> Vec<CubeMeta> {
                 currency: None,
                 alias_member: None,
                 cumulative: None,
+                synthetic: None,
             },
         ],
         segments: vec![],
@@ -1011,6 +1042,7 @@ pub fn get_test_tenant_ctx_with_multi_data_source_view_and_templates(
         format_description: None,
         currency: None,
         cumulative: None,
+        synthetic: None,
     };
 
     let mut meta = get_test_meta();
@@ -1194,6 +1226,9 @@ struct TestConnectionTransport {
     // description of that pre-aggregation; `None` matches every query
     cube_store_pre_aggregation_mocks:
         tokio::sync::Mutex<Vec<(Option<TransportLoadRequestQuery>, serde_json::Value)>>,
+    // Cubes that Cube would serve from a pre-aggregation in the data source, with the
+    // description of that pre-aggregation
+    source_pre_aggregation_mocks: tokio::sync::Mutex<Vec<(String, serde_json::Value)>>,
     sql_calls: tokio::sync::Mutex<Vec<TestTransportSqlCall>>,
     // The batches of Cube queries the rewrite asked about, in order
     pre_aggregation_match_calls: tokio::sync::Mutex<Vec<Vec<TransportLoadRequestQuery>>>,
@@ -1208,6 +1243,7 @@ impl TestConnectionTransport {
             load_mocks: tokio::sync::Mutex::new(vec![]),
             load_calls: tokio::sync::Mutex::new(vec![]),
             cube_store_pre_aggregation_mocks: tokio::sync::Mutex::new(vec![]),
+            source_pre_aggregation_mocks: tokio::sync::Mutex::new(vec![]),
             sql_calls: tokio::sync::Mutex::new(vec![]),
             pre_aggregation_match_calls: tokio::sync::Mutex::new(vec![]),
             load_state_events: tokio::sync::Mutex::new(vec![]),
@@ -1276,6 +1312,43 @@ impl TestConnectionTransport {
             .push((req, pre_aggregation));
     }
 
+    async fn source_pre_aggregations_for(
+        &self,
+        query: &TransportLoadRequestQuery,
+    ) -> Vec<serde_json::Value> {
+        // A member is a path or, pushed to Cube, an expression naming its cube
+        let cubes = query
+            .measures
+            .iter()
+            .chain(query.dimensions.iter())
+            .flatten()
+            .filter_map(
+                |member| match serde_json::from_str::<serde_json::Value>(member) {
+                    Ok(expr) => expr.get("cubeName")?.as_str().map(str::to_string),
+                    Err(_) => member.split('.').next().map(str::to_string),
+                },
+            )
+            .collect::<std::collections::HashSet<_>>();
+        self.source_pre_aggregation_mocks
+            .lock()
+            .await
+            .iter()
+            .filter(|(cube, _)| cubes.contains(cube))
+            .map(|(_, pre_aggregation)| pre_aggregation.clone())
+            .collect()
+    }
+
+    pub async fn add_source_pre_aggregation_mock(
+        &self,
+        cube: String,
+        pre_aggregation: serde_json::Value,
+    ) {
+        self.source_pre_aggregation_mocks
+            .lock()
+            .await
+            .push((cube, pre_aggregation));
+    }
+
     pub async fn add_cube_load_mock(
         &self,
         req: TransportLoadRequestQuery,
@@ -1332,10 +1405,15 @@ impl TransportService for TestConnectionTransport {
                 serde_json::to_string_pretty(&inputs).unwrap()
             ),
         };
+        let external = pre_aggregation.is_some();
+        let pre_aggregations = match pre_aggregation {
+            Some(pre_aggregation) => vec![pre_aggregation],
+            None => self.source_pre_aggregations_for(&query).await,
+        };
         Ok(SqlResponse {
             sql: SqlQuery::new(sql, expression_params.unwrap_or_default()),
-            external: pre_aggregation.is_some(),
-            pre_aggregations: pre_aggregation.into_iter().collect(),
+            external,
+            pre_aggregations,
         })
     }
 
@@ -1542,6 +1620,19 @@ impl TestContext {
         }
     }
 
+    pub fn with_session(&self, session: Arc<Session>) -> Self {
+        TestContext {
+            meta: self.meta.clone(),
+            transport: self.transport.clone(),
+            config_obj: self.config_obj.clone(),
+            session,
+        }
+    }
+
+    pub fn session(&self) -> &Arc<Session> {
+        &self.session
+    }
+
     pub async fn add_cube_load_mock(
         &self,
         mut req: TransportLoadRequestQuery,
@@ -1602,6 +1693,18 @@ impl TestContext {
             .await
     }
 
+    /// Makes the transport answer `sql()` for a query over `cube` with the pre-aggregation
+    /// in the data source described by `pre_aggregation`
+    pub async fn add_source_pre_aggregation_mock(
+        &self,
+        cube: &str,
+        pre_aggregation: serde_json::Value,
+    ) {
+        self.transport
+            .add_source_pre_aggregation_mock(cube.to_string(), pre_aggregation)
+            .await
+    }
+
     pub async fn convert_sql_to_cube_query(&self, query: &str) -> CompilationResult<QueryPlan> {
         // TODO push to_string() deeper
         convert_sql_to_cube_query(&query.to_string(), self.meta.clone(), self.session.clone()).await
@@ -1633,10 +1736,10 @@ impl TestContext {
                     let batches = df.collect().await?;
                     let frame = batches_to_dataframe(&df.schema().into(), batches)?;
 
-                    output.push(frame.print());
+                    output.push(frame.print()?);
                 }
                 QueryPlan::MetaTabular(flags, frame) => {
-                    output.push(frame.print());
+                    output.push(frame.print()?);
                     output_flags = flags;
                 }
                 QueryPlan::CreateTempTable(_, _, _, _, _)

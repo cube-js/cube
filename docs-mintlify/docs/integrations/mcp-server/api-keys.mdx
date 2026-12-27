@@ -1,0 +1,295 @@
+---
+title: Authenticate with an API key
+description: Connect a cloud agent, scheduled job or backend app to the MCP server without a browser sign-in, by sending a Cube API key or a token you request with it.
+---
+
+A cloud agent, a scheduled job or your own backend app can't complete a browser sign-in.
+It can call the MCP server's [tools][ref-tools] with a Cube [API key][ref-api-keys]
+instead, in one of two ways:
+
+- [Send the API key itself](#send-the-api-key) from a client that takes only a fixed
+  credential, such as a cloud agent. The client acts as the key's owner, and there is no
+  token to renew.
+- [Request a token](#endpoints) with the key from your own code, to
+  [act as another user](#act-as-another-user), to
+  [limit access to some tools](#limit-a-token-to-specific-tools), or to use a
+  region-specific endpoint. A token lasts up to an hour.
+
+## Prerequisites
+
+- [API keys][ref-api-keys] are enabled for your account. If they aren't,
+  **Admin → API keys** shows an admin an **Upgrade to &lt;plan&gt;** or **Contact us**
+  button instead of your account's keys.
+- The key isn't limited to particular deployments or to
+  [specific endpoints](/admin/account-billing/api-keys#endpoint-scope).
+- The key belongs to an admin, or
+  [every user can create API keys](/admin/account-billing/api-keys#personal-api-keys). To
+  act as another user, it must be an admin's.
+
+## Send the API key itself {#send-the-api-key}
+
+In your client's settings for the MCP server:
+
+- Set the URL to the single endpoint, `https://cubecloud.dev/mcp`. On your own console
+  domain, it's `https://<your-console-domain>/mcp`. A region-specific endpoint accepts only
+  a [token](#endpoints), which a client with a fixed credential can't renew.
+- Add the header `Authorization: Bearer <API key>`.
+
+The client acts as the key's owner. To give it less access than yours, use a service
+user's key, which works only while
+[every user can create API keys](/admin/account-billing/api-keys#personal-api-keys).
+Create a Cube user for the client with only the role it needs, sign in to Cube as that
+user, and [create the key](/admin/account-billing/api-keys#create-an-api-key) there. A
+[custom role](/admin/users-and-permissions/custom-roles) needs **Access deployment** and
+**Access AI agents** on the deployment to use the MCP server, and **Sign in to Cube
+Platform** to create the key.
+
+For example, a scheduled job can ask Cube a question through Claude Code. Save this
+configuration as `mcp.json`. Claude Code fills in the key from the `CUBE_API_KEY`
+environment variable:
+
+```json
+{
+  "mcpServers": {
+    "cube-mcp-server": {
+      "type": "http",
+      "url": "https://cubecloud.dev/mcp",
+      "headers": {
+        "Authorization": "Bearer ${CUBE_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+Then run Claude Code with it. `--allowedTools` lets it call the read-only
+[`chat`][ref-chat] tool without asking you:
+
+```bash
+claude -p "Ask Cube how many orders there are by status." \
+  --mcp-config mcp.json \
+  --allowedTools "mcp__cube-mcp-server__chat"
+```
+
+### Cut off a key {#cut-off-a-key}
+
+If the key leaks, or the client no longer needs it, [delete the key][ref-delete-api-keys].
+The single endpoint stops accepting it within about a minute. A token already requested
+with the key keeps working until it expires, up to an hour.
+
+## Request a token {#endpoints}
+
+Request the token from the token endpoint that matches the MCP endpoint you will call.
+Use the single endpoint unless you need a region-specific one, as
+[Endpoints][ref-endpoints] describes:
+
+| | Single endpoint | Region-specific endpoint |
+| --- | --- | --- |
+| MCP endpoint | `https://cubecloud.dev/mcp` | `https://<host>/api/mcp` |
+| Token endpoint | `https://cubecloud.dev/mcp/oauth/token` | `https://<host>/oauth/token` |
+| Discovery | `https://cubecloud.dev/.well-known/oauth-authorization-server` | `https://<host>/.well-known/oauth-authorization-server` |
+
+For your own console domain, replace `https://cubecloud.dev` with that domain. For a
+region-specific endpoint, copy the host from **Admin → MCP server**. In the token request,
+set `resource` to the MCP endpoint you will call. The client authenticates with
+`client_id=cube-api-key` and `client_secret=<Cube API key>`, sent as HTTP Basic or as form
+fields.
+
+A token lasts up to one hour, or less if the key expires sooner. There is no refresh
+token: request a new one when it expires.
+
+The examples below use the single endpoint and read the key from `CUBE_API_KEY`:
+
+```bash
+export MCP_URL="https://cubecloud.dev/mcp"
+export TOKEN_URL="https://cubecloud.dev/mcp/oauth/token"
+```
+
+### Act as the key's owner
+
+The `client_credentials` grant returns a token that acts as the API key's owner. To limit
+what the token can do, request it with [a service user's key](#send-the-api-key):
+
+```bash
+curl -s "$TOKEN_URL" \
+  -d grant_type=client_credentials \
+  --data-urlencode "resource=$MCP_URL" \
+  -d client_id=cube-api-key \
+  --data-urlencode "client_secret=$CUBE_API_KEY"
+```
+
+```json
+{
+  "access_token": "eyJhbGciOi...",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "scope": "mcp-agent-access"
+}
+```
+
+### Act as another user
+
+The `urn:ietf:params:oauth:grant-type:token-exchange` grant
+([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)) lets an admin's key act as any
+existing Cube user, admins included. You can use it to serve each user of your app with
+their own permissions and data access. Name the user by email in `subject_token`:
+
+```bash
+curl -s "$TOKEN_URL" \
+  -u "cube-api-key:$CUBE_API_KEY" \
+  -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+  --data-urlencode "resource=$MCP_URL" \
+  --data-urlencode "subject_token=user@example.com" \
+  -d subject_token_type=urn:cube:params:oauth:token-type:email
+```
+
+The response also includes
+`"issued_token_type": "urn:ietf:params:oauth:token-type:access_token"`. Deactivated users
+and unknown emails are refused. If your account has the [Audit Log][ref-audit-log]
+enabled, it records every token issued this way.
+
+### Limit a token to specific tools
+
+To let a token use only some tools, add a `tool:<name>` entry to `scope` for each one.
+Other tools are neither listed nor callable. This works with either grant:
+
+```bash
+curl -s "$TOKEN_URL" \
+  -u "cube-api-key:$CUBE_API_KEY" \
+  -d grant_type=client_credentials \
+  --data-urlencode "resource=$MCP_URL" \
+  --data-urlencode "scope=mcp-agent-access tool:run_query tool:search_data_model"
+```
+
+- Name each tool as the [Tools][ref-tools] page does.
+- Cube doesn't check the names, so a misspelled tool is unavailable.
+- `mcp-agent-access` is optional here and doesn't widen the limit.
+- Tools an admin has [disabled][ref-disable-tools] stay unavailable, even if the scope
+  names them.
+- A tool-limited token works only with the MCP endpoints, not with Cube's other APIs.
+
+`tool:chat` gives the token everything the agent can do through
+[`chat`][ref-chat]: it can query any data the user can access, even if the scope leaves
+out `run_query`. A `chat` turn is read-only, so it can't change anything in Cube.
+
+### Call the MCP server
+
+Send the token as `Authorization: Bearer <token>` to the MCP endpoint. Start with an
+`initialize` request: the server opens a session and returns its ID in the
+`mcp-session-id` header. Send that header on every later request. The example below
+negotiates protocol version `2025-11-25` and lists the tools. For a region-specific
+endpoint, set `MCP_URL` and `TOKEN_URL` to the matching URLs in
+[Request a token](#endpoints).
+
+```bash
+TOKEN=$(curl -s "$TOKEN_URL" \
+  -u "cube-api-key:$CUBE_API_KEY" \
+  -d grant_type=client_credentials \
+  --data-urlencode "resource=$MCP_URL" | jq -r .access_token)
+
+SESSION_ID=$(curl -s -D - -o /dev/null "$MCP_URL" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"my-backend","version":"1.0.0"}}}' \
+  | awk 'tolower($1) == "mcp-session-id:" { print $2 }' | tr -d '\r')
+
+curl -s "$MCP_URL" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "mcp-session-id: $SESSION_ID" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+```
+
+With the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk),
+pass the token to the Streamable HTTP transport, which handles the session for you:
+
+```typescript
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+const mcpUrl = "https://cubecloud.dev/mcp";
+const tokenUrl = "https://cubecloud.dev/mcp/oauth/token";
+
+const tokenResponse = await fetch(tokenUrl, {
+  method: "POST",
+  body: new URLSearchParams({
+    grant_type: "client_credentials",
+    resource: mcpUrl,
+    client_id: "cube-api-key",
+    client_secret: process.env.CUBE_API_KEY!,
+  }),
+});
+if (!tokenResponse.ok) {
+  throw new Error(`Token request failed: ${await tokenResponse.text()}`);
+}
+const { access_token } = await tokenResponse.json();
+
+const transport = new StreamableHTTPClientTransport(new URL(mcpUrl), {
+  requestInit: { headers: { Authorization: `Bearer ${access_token}` } },
+});
+const client = new Client({ name: "my-backend", version: "1.0.0" });
+await client.connect(transport);
+
+const { tools } = await client.listTools();
+console.log(tools.map((tool) => tool.name));
+```
+
+A `chat` call often runs longer than a client's default request timeout, so set a longer
+one for it. Node.js also drops a request that gets no response for 5 minutes. Raise that
+limit too, with the [`undici`](https://www.npmjs.com/package/undici) package:
+
+```typescript
+import { Agent, setGlobalDispatcher } from "undici";
+
+const timeout = 10 * 60 * 1000;
+setGlobalDispatcher(new Agent({ headersTimeout: timeout }));
+
+const result = await client.callTool(
+  { name: "chat", arguments: { input: "How many orders are there by status?" } },
+  undefined,
+  { timeout }
+);
+console.log(result.content);
+```
+
+For a long `run_query` or `run_source_query` call, you can pass `onprogress` and
+`resetTimeoutOnProgress: true` instead of a longer timeout, as [Timeouts][ref-timeouts]
+describes.
+
+## Errors
+
+When you send the API key itself and the MCP endpoint doesn't accept it, the response has
+one of these statuses, with the reason in `error.message`:
+
+| Status | Cause | What to do |
+| --- | --- | --- |
+| 401 | `Invalid API key`: the key is incomplete, deleted or expired, or its owner is deactivated. | Copy the whole key, or create a new one. |
+| 401 | `Invalid API key`, although the key is complete and active: API keys aren't enabled for your account, or the key's owner isn't an admin and your account doesn't let every user create API keys. | Check the [prerequisites](#prerequisites). Use an admin's key, or ask an admin to [let every user create API keys](/admin/account-billing/api-keys#personal-api-keys). |
+| 401 | `Unauthorized`: the endpoint is region-specific, or the header doesn't hold a Cube API key. | Use the single endpoint, and check the header. |
+| 403 | The key is limited to particular deployments or to specific endpoints. | Use a key with **All deployments** and **All endpoints**. |
+| 403 | `No available deployment is configured for MCP.`: the key's owner can't reach any deployment through the MCP server. | Give the owner **Access deployment** on a deployment that [the MCP server can reach](/docs/integrations/mcp-server#2-configure-deployment-access). |
+| 403 | The single endpoint is turned off for your account. | If your client can request tokens, [request one](#endpoints) for a region-specific endpoint. Otherwise, ask the [Cube support team](/admin/account-billing/support) to turn the single endpoint on. |
+| 403 | Your account is suspended. | Contact the [Cube support team](/admin/account-billing/support). |
+| 503 | Cube can't check the key at the moment. | Try again. |
+
+The token endpoint returns these errors:
+
+| `error` | Status | Cause |
+| --- | --- | --- |
+| `invalid_client` | 401 | `client_id` isn't `cube-api-key`, or Cube refuses the API key for one of the `Invalid API key` causes above. |
+| `unauthorized_client` | 400 | The key is valid, but the single endpoint is turned off for your account. Use a region-specific endpoint, with the host from **Admin → MCP server**. |
+| `invalid_request` | 400 | `subject_token` is missing or unknown, or `subject_token_type` is wrong. |
+| `invalid_scope` | 400 | `scope` was sent more than once. |
+| `access_denied` | 403 | The request isn't allowed: for example, a key that isn't an admin's names a user, the key is limited to particular deployments or to specific endpoints, or the user is deactivated. |
+| `invalid_target` | 400 | `resource` isn't a Cube MCP endpoint, or it serves no deployment you can reach. |
+
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-delete-api-keys]: /admin/account-billing/api-keys#delete-api-keys
+[ref-audit-log]: /admin/monitoring/audit-log
+[ref-tools]: /docs/integrations/mcp-server/tools
+[ref-chat]: /docs/integrations/mcp-server/tools#deployments-and-chat
+[ref-timeouts]: /docs/integrations/mcp-server/tools#timeouts
+[ref-endpoints]: /docs/integrations/mcp-server#endpoints
+[ref-disable-tools]: /docs/integrations/mcp-server#3-disable-tools

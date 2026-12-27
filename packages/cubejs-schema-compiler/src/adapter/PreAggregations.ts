@@ -83,6 +83,18 @@ export type PreAggregationForQuery = {
   sqlAlias?: string;
 };
 
+/**
+ * What a description is built for: a matched rollup (PreAggregationForQuery),
+ * or the originalSql pre-aggregation of a cube the query reads.
+ */
+export type PreAggregationForDescription = {
+  preAggregationName: string;
+  cube: string;
+  preAggregation: EvaluatedPreAggregationDefinition;
+  references: PreAggregationReferences;
+  sqlAlias?: string;
+};
+
 export type PreAggregationForQueryWithTableName = PreAggregationForQuery & {
   tableName: string;
 };
@@ -221,7 +233,7 @@ export class PreAggregations {
   }
 
   private preAggregationDescriptionsForUsageInfos(usageInfos: PreAggregationUsageInfo[]): FullPreAggregationDescription[] {
-    return usageInfos.flatMap(usageInfo => {
+    const usageDescriptions = usageInfos.flatMap(usageInfo => {
       const preAggObj = this.getRollupPreAggregationByName(usageInfo.cubeName, usageInfo.preAggregationName);
       if (!preAggObj || !('preAggregationName' in preAggObj)) {
         return [];
@@ -240,7 +252,13 @@ export class PreAggregations {
 
       return descriptions.map(desc => {
         if (unbounded && desc.matchedTimeDimensionDateRange) {
-          return { ...desc, usageMapping: usageInfo.usages, matchedTimeDimensionDateRange: undefined };
+          return {
+            ...desc,
+            usageMapping: usageInfo.usages,
+            matchedTimeDimensionDateRange: undefined,
+            // A usage reads dates before or after the query's date range
+            dateRangeUnresolved: desc.fallbackToSourceOutsideBuildRange || undefined,
+          };
         }
         return {
           ...desc,
@@ -249,6 +267,39 @@ export class PreAggregations {
         };
       });
     });
+
+    return PreAggregations.mergeDescriptionsByTable(usageDescriptions);
+  }
+
+  // A rollup read both on its own and as a rollupJoin leg gets a description from each usage;
+  // they are later deduplicated by table, so one has to carry the usages of all of them.
+  protected static mergeDescriptionsByTable(descriptions: FullPreAggregationDescription[]): FullPreAggregationDescription[] {
+    const byTable = new Map<string, FullPreAggregationDescription>();
+
+    for (const desc of descriptions) {
+      const known = byTable.get(desc.tableName);
+      if (!known) {
+        byTable.set(desc.tableName, desc);
+      } else {
+        const knownRange = known.matchedTimeDimensionDateRange;
+        const range = desc.matchedTimeDimensionDateRange;
+        // The query falls back only if every usage may: a rollup join or lambda leg may not
+        const fallback = Boolean(known.fallbackToSourceOutsideBuildRange && desc.fallbackToSourceOutsideBuildRange);
+        byTable.set(desc.tableName, {
+          ...known,
+          usageMapping: { ...known.usageMapping, ...desc.usageMapping },
+          matchedTimeDimensionDateRange: knownRange && range
+            ? PreAggregations.mergeUsageDateRanges({ known: { dateRange: knownRange }, desc: { dateRange: range } })
+            : undefined,
+          fallbackToSourceOutsideBuildRange: fallback || undefined,
+          dateRangeUnresolved: fallback && (
+            known.dateRangeUnresolved || desc.dateRangeUnresolved || Boolean(knownRange) !== Boolean(range)
+          ) || undefined,
+        });
+      }
+    }
+
+    return [...byTable.values()];
   }
 
   private static mergeUsageDateRanges(usages: Record<string, UsageDateRangeInfo>): [string, string] | null {
@@ -271,13 +322,24 @@ export class PreAggregations {
   }
 
   private preAggregationDescriptionsFor(foundPreAggregation: PreAggregationForQuery): FullPreAggregationDescription[] {
-    let preAggregations: PreAggregationForQuery[] = [foundPreAggregation];
-    if (foundPreAggregation.preAggregation.type === 'rollupJoin') {
-      preAggregations = foundPreAggregation.preAggregationsToJoin || [];
-    } else if (foundPreAggregation.preAggregation.type === 'rollupLambda') {
-      preAggregations = foundPreAggregation.referencedPreAggregations || [];
+    const { type } = foundPreAggregation.preAggregation;
+    if (type !== 'rollupJoin' && type !== 'rollupLambda') {
+      return this.descriptionsOfRollups([foundPreAggregation]);
     }
 
+    const descriptions = this.descriptionsOfRollups(
+      (type === 'rollupJoin' ? foundPreAggregation.preAggregationsToJoin : foundPreAggregation.referencedPreAggregations) || []
+    );
+    // Only a rollup that serves the query on its own falls back to the data source: a rollup join
+    // may read other data sources, and a rollup lambda reads the data source past its last rollup.
+    return descriptions.map(desc => (
+      desc.fallbackToSourceOutsideBuildRange
+        ? { ...desc, fallbackToSourceOutsideBuildRange: undefined, dateRangeUnresolved: undefined }
+        : desc
+    ));
+  }
+
+  protected descriptionsOfRollups(preAggregations: PreAggregationForQuery[]): FullPreAggregationDescription[] {
     return preAggregations.map(preAggregation => {
       if (this.canPartitionsBeUsed(preAggregation)) {
         const { dimension, partitionDimension } = this.partitionDimension(preAggregation);
@@ -329,19 +391,61 @@ export class PreAggregations {
     return { dimension, partitionDimension };
   }
 
-  protected preAggregationDescriptionsForRecursive(cube: string, foundPreAggregation: PreAggregationForQuery): FullPreAggregationDescription[] {
+  protected preAggregationDescriptionsForRecursive(cube: string, foundPreAggregation: PreAggregationForDescription): FullPreAggregationDescription[] {
     const query = this.queryForSqlEvaluation(cube, foundPreAggregation);
     const descriptions = query !== this.query ? query.preAggregations.preAggregationsDescription() : [];
-    return descriptions.concat(this.preAggregationDescriptionFor(cube, foundPreAggregation, query));
+    return descriptions.concat(this.withWatermarksBuiltFrom(this.preAggregationDescriptionFor(cube, foundPreAggregation, query), descriptions));
   }
 
-  protected queryForSqlEvaluation(cube: string, foundPreAggregation: PreAggregationForQuery): BaseQuery {
+  /**
+   * A table built from the tables of `dependencies` holds their data, so it's rebuilt for a new
+   * watermark one of them is built with: its own SQL reads their tables, not WATERMARKS.
+   */
+  protected withWatermarksBuiltFrom(
+    description: FullPreAggregationDescription,
+    dependencies: FullPreAggregationDescription[],
+  ): FullPreAggregationDescription {
+    const builtWithWatermarks = this.query.watermarkQueries(
+      ...dependencies.flatMap(d => [d.loadSql, d.sql].map(sqlAndParams => (sqlAndParams as unknown[] | undefined)?.[1] as unknown[] | undefined))
+    );
+    this.assertGatedByGroupsOf(description.preAggregationId, description.refreshGroups, builtWithWatermarks);
+    const missing = Object.values(builtWithWatermarks || {})
+      .map(({ query }) => query)
+      .filter(watermarkQuery => !description.invalidateKeyQueries.some((q: unknown) => R.equals(q, watermarkQuery)));
+    return missing.length ? { ...description, invalidateKeyQueries: description.invalidateKeyQueries.concat(missing) } : description;
+  }
+
+  /**
+   * Each group's snapshot gates only its members: a member built with another group's watermark
+   * would be served mixed across that one's values.
+   */
+  protected assertGatedByGroupsOf(
+    preAggregationId: string,
+    refreshGroups: { id: string }[] | undefined,
+    builtWithWatermarks: Record<string, unknown> | null | undefined,
+  ) {
+    const ids = (refreshGroups || []).map(({ id }) => id);
+    const otherGroup = ids.length && Object.keys(builtWithWatermarks || {}).find(id => !ids.includes(id));
+    if (otherGroup) {
+      throw new UserError(
+        `Pre-aggregation '${preAggregationId}' is built with the watermark of refresh group '${otherGroup}': add it to its refresh_group`
+      );
+    }
+  }
+
+  protected queryForSqlEvaluation(cube: string, foundPreAggregation: PreAggregationForDescription): BaseQuery {
     const { preAggregation, references } = foundPreAggregation;
     if (preAggregation.type === 'rollup') {
       // Matching has already evaluated the references, evaluating them again builds a query for the join tree
       return this.rollupPreAggregationQuery(cube, preAggregation, {}, references);
     }
-    return this.query.preAggregationQueryForSqlEvaluation(cube, preAggregation);
+    const query = this.query.preAggregationQueryForSqlEvaluation(cube, preAggregation);
+    if (query === this.query && this.query.queryDataSources().length > 1) {
+      // originalSql: the user query renders in the dialect of its first data source, and its data source
+      // getter reads this very description. Evaluate on a query of the cube's dialect, as the refresh scheduler does.
+      return this.originalSqlPreAggregationQuery(cube, preAggregation);
+    }
+    return query;
   }
 
   private hasCumulativeMeasures(): boolean {
@@ -378,7 +482,7 @@ export class PreAggregations {
     return [];
   }
 
-  public matchedTimeDimensionDateRangeFor(foundPreAggregation: PreAggregationForQuery): [string, string] | undefined {
+  public matchedTimeDimensionDateRangeFor(foundPreAggregation: PreAggregationForDescription): [string, string] | undefined {
     if (!foundPreAggregation.preAggregation.partitionGranularity) {
       return undefined;
     }
@@ -394,18 +498,35 @@ export class PreAggregations {
       undefined;
   }
 
+  /**
+   * Whether the query limits the rollup's time dimension by dates that `matchedTimeDimensionDateRangeFor()`
+   * gives no range for: with a cumulative measure, or a filter other than a top-level `inDateRange`.
+   * Such a query can read dates outside the build range of the rollup.
+   */
+  protected limitsTimeDimension(foundPreAggregation: PreAggregationForDescription): boolean {
+    // A group filter's members are its leaf filters, at any depth
+    const leafFilters: unknown[] = R.flatten((this.query.filters || []).map(
+      filter => (filter instanceof BaseGroupFilter ? filter.getMembers() : filter)
+    ));
+    return this.query.timeDimensions.some(
+      td => td.dateRange && this.isTimeDimensionReference(foundPreAggregation, td.dimension)
+    ) || leafFilters.some(filter => filter instanceof BaseFilter && filter.isDateOperator() &&
+      this.isTimeDimensionReference(foundPreAggregation, filter.dimension));
+  }
+
   // TODO support all date operators
-  public dateRangeFiltersFor(foundPreAggregation: PreAggregationForQuery): BaseFilter[] {
+  public dateRangeFiltersFor(foundPreAggregation: PreAggregationForDescription): BaseFilter[] {
     return (this.query.filters || []).filter((filter): filter is BaseFilter => filter.isDateOperator() &&
       'camelizeOperator' in filter &&
       filter.camelizeOperator === 'inDateRange' &&
       this.isTimeDimensionReference(foundPreAggregation, filter.dimension));
   }
 
-  private isTimeDimensionReference(foundPreAggregation: PreAggregationForQuery, dimension: string): boolean {
+  private isTimeDimensionReference(foundPreAggregation: PreAggregationForDescription, dimension: string): boolean {
+    const { preAggregation, references } = foundPreAggregation;
     const timeDimensionsReference =
-      foundPreAggregation.preAggregation.rollupLambdaTimeDimensionsReference ||
-      foundPreAggregation.references.timeDimensions;
+      (preAggregation.type !== 'originalSql' && preAggregation.rollupLambdaTimeDimensionsReference) ||
+      references.timeDimensions;
 
     // timeDimensionsReference[*].dimension can contain full join path, so we should trim it
     const referenceDimension = CubeSymbols.joinHintFromPath(timeDimensionsReference[0].dimension).path;
@@ -463,25 +584,38 @@ export class PreAggregations {
 
   protected preAggregationDescriptionFor(
     cube: string,
-    foundPreAggregation: PreAggregationForQuery,
+    foundPreAggregation: PreAggregationForDescription,
     queryForSqlEvaluation: BaseQuery
   ): FullPreAggregationDescription {
     const { preAggregationName, preAggregation, references } = foundPreAggregation;
 
     const tableName = this.preAggregationTableName(cube, preAggregationName, preAggregation);
-    const invalidateKeyQueries = this.query.preAggregationInvalidateKeyQueries(cube, preAggregation, preAggregationName, queryForSqlEvaluation);
+    // originalSql refresh keys are cube-level, render them in the dialect its SQL is evaluated in
+    const invalidateKeyQuery = preAggregation.type === 'originalSql' ? queryForSqlEvaluation : this.query;
+    // Resolved into `cube.group` paths by CubeEvaluator
+    const refreshGroupIds = ([] as string[]).concat(preAggregation.refreshGroup || []);
+    const invalidateKeyQueries = invalidateKeyQuery.preAggregationInvalidateKeyQueries(cube, preAggregation, preAggregationName, queryForSqlEvaluation);
     // Atm this is only defined in KsqlQuery but without it partitions are recreated on every refresh
-    const partitionInvalidateKeyQueries = queryForSqlEvaluation.partitionInvalidateKeyQueries?.(cube, preAggregation);
+    const partitionInvalidateKeyQueries = queryForSqlEvaluation.partitionInvalidateKeyQueries?.(cube, preAggregation) as unknown[][] | undefined;
+    if (partitionInvalidateKeyQueries && refreshGroupIds.length) {
+      // Its partitions are real time, so they are never refreshed together with the group's
+      throw new UserError(
+        `Streaming pre-aggregation '${cube}.${preAggregationName}' can't be in refresh group '${refreshGroupIds[0]}'`
+      );
+    }
 
-    const uniqueKeyColumnsDefault = () => null;
-    const uniqueKeyColumns = (({
-      rollup: () => queryForSqlEvaluation.preAggregationUniqueKeyColumns(cube, preAggregation),
-      originalSql: () => preAggregation.uniqueKeyColumns || null
-    } as Record<string, () => string[] | null>)[preAggregation.type] || uniqueKeyColumnsDefault)();
+    let uniqueKeyColumns: string[] | null = null;
+    if (preAggregation.type === 'rollup') {
+      uniqueKeyColumns = queryForSqlEvaluation.preAggregationUniqueKeyColumns(cube, preAggregation);
+    } else if (preAggregation.type === 'originalSql') {
+      uniqueKeyColumns = preAggregation.uniqueKeyColumns || null;
+    }
+    const rollup = preAggregation.type === 'originalSql' ? undefined : preAggregation;
+    const matchedTimeDimensionDateRange = this.matchedTimeDimensionDateRangeFor(foundPreAggregation);
 
     const aggregationsColumns = this.aggregationsColumns(preAggregation, queryForSqlEvaluation);
 
-    return {
+    const description: FullPreAggregationDescription = {
       preAggregationId: `${cube}.${preAggregationName}`,
       timezone: this.query.options?.timezone,
       timestampFormat: queryForSqlEvaluation.timestampFormat(),
@@ -492,7 +626,9 @@ export class PreAggregations {
       type: preAggregation.type,
       external: preAggregation.external,
       previewSql: queryForSqlEvaluation.preAggregationPreviewSql(tableName),
-      preAggregationsSchema: queryForSqlEvaluation.preAggregationSchema(),
+      preAggregationsSchema: queryForSqlEvaluation.preAggregationSchemaFor(cube, preAggregation.sqlAlias || preAggregationName),
+      sourcePreAggregationsSchema: queryForSqlEvaluation.preAggregationSchema(),
+      cubeStorePreAggregationsSchema: queryForSqlEvaluation.cubeStorePreAggregationSchema(),
       loadSql: queryForSqlEvaluation.preAggregationLoadSql(cube, preAggregation, tableName),
       sql: queryForSqlEvaluation.preAggregationSql(cube, preAggregation),
       outputColumnTypes: queryForSqlEvaluation.preAggregationOutputColumnTypes(cube, preAggregation),
@@ -509,7 +645,9 @@ export class PreAggregations {
       preAggregationStartEndQueries:
         (preAggregation.partitionGranularity || references.timeDimensions[0]?.granularity) &&
         this.refreshRangeQuery(cube).preAggregationStartEndQueries(cube, preAggregation),
-      matchedTimeDimensionDateRange: this.matchedTimeDimensionDateRangeFor(foundPreAggregation),
+      matchedTimeDimensionDateRange,
+      dateRangeUnresolved: rollup?.fallbackToSourceOutsideBuildRange && !matchedTimeDimensionDateRange &&
+        this.limitsTimeDimension(foundPreAggregation) || undefined,
       indexesSql: Object.keys(preAggregation.indexes || {})
         .map(
           index => {
@@ -541,13 +679,63 @@ export class PreAggregations {
         ),
       readOnly: preAggregation.readOnly || queryForSqlEvaluation.preAggregationReadOnly(cube, preAggregation),
       streamOffset: preAggregation.streamOffset,
-      unionWithSourceData: preAggregation.unionWithSourceData,
-      rollupLambdaId: preAggregation.rollupLambdaId,
-      lastRollupLambda: preAggregation.lastRollupLambda,
+      unionWithSourceData: rollup?.unionWithSourceData,
+      fallbackToSourceOutsideBuildRange: rollup?.fallbackToSourceOutsideBuildRange,
+      rollupLambdaId: rollup?.rollupLambdaId,
+      lastRollupLambda: rollup?.lastRollupLambda,
+      refreshGroups: refreshGroupIds.length ? refreshGroupIds.map(id => ({
+        id,
+        invalidateKeyQueries: this.query.refreshGroupInvalidateKeyQueries(id),
+        version: this.query.refreshGroupVersion(id),
+      })) : undefined,
+    };
+    // The queries of the groups whose WATERMARKS the pre-aggregation reads, run before it is
+    const watermarks = this.query.watermarkQueries(
+      ...[description.loadSql, description.sql, ...description.invalidateKeyQueries, ...(description.preAggregationStartEndQueries || [])]
+        .map(sqlAndParams => (sqlAndParams as unknown[] | undefined)?.[1] as unknown[] | undefined)
+    );
+    if (!watermarks) {
+      return description;
+    }
+    // A watermark is a param: one the table's data is built with versions the table, so a new one
+    // rebuilds it. One only a refresh key reads rebuilds it when that key's value changes.
+    const builtWithWatermarks = this.query.watermarkQueries(
+      (description.loadSql as unknown[])?.[1] as unknown[] | undefined,
+      (description.sql as unknown[])?.[1] as unknown[] | undefined,
+    );
+    this.assertGatedByGroupsOf(`${cube}.${preAggregationName}`, description.refreshGroups, builtWithWatermarks);
+    return {
+      ...description,
+      invalidateKeyQueries: invalidateKeyQueries.concat(Object.values(builtWithWatermarks || {}).map(({ query }) => query)),
+      watermarks,
     };
   }
 
-  private preAggregationTableName(cube: string, preAggregationName: string, preAggregation: PreAggregationDefinitionExtended | PreAggregationForQuery, skipSchema: boolean = false): string {
+  /**
+   * What a pre-aggregation of a refresh group is built as: its table name, SQL, column types and
+   * indexes. A change to any of them changes the group's version.
+   */
+  public refreshGroupMemberStructure(cube: string, preAggregationName: string): unknown[] {
+    const preAggregation = this.query.cubeEvaluator.preAggregationsForCube(cube)[preAggregationName];
+    const found = {
+      preAggregationName,
+      preAggregation,
+      cube,
+      references: this.evaluateAllReferences(cube, preAggregation, preAggregationName),
+    };
+    const query = this.queryForSqlEvaluation(cube, found);
+    const tableName = this.preAggregationTableName(cube, preAggregationName, preAggregation);
+    return [
+      tableName,
+      query.preAggregationLoadSql(cube, preAggregation, tableName),
+      query.preAggregationOutputColumnTypes(cube, preAggregation),
+      Object.entries(preAggregation.indexes || {}).map(([name, index]) => [name, index.type, query.evaluateIndexColumns(cube, index)]),
+      preAggregation.uniqueKeyColumns,
+      preAggregation.streamOffset,
+    ];
+  }
+
+  private preAggregationTableName(cube: string, preAggregationName: string, preAggregation: { sqlAlias?: string }, skipSchema: boolean = false): string {
     const name = preAggregation.sqlAlias || preAggregationName;
     return this.query.preAggregationTableName(
       cube,
@@ -557,21 +745,26 @@ export class PreAggregations {
   }
 
   public findPreAggregationToUseForCube(cube: string): PreAggregationForCube | null {
-    const preAggregates = this.query.cubeEvaluator.preAggregationsForCube(cube);
-    const originalSqlPreAggregations = R.pipe(
-      R.toPairs,
-      R.filter(([, a]) => a.type === 'originalSql')
-    )(preAggregates);
-    if (originalSqlPreAggregations.length) {
-      const [preAggregationName, preAggregation] = originalSqlPreAggregations[0];
-      return {
-        preAggregationName,
-        preAggregation,
-        cube,
-        references: this.evaluateAllReferences(cube, preAggregation, preAggregationName)
-      };
+    const originalSqlPreAggregation = this.originalSqlPreAggregationForCube(cube);
+    if (!originalSqlPreAggregation) {
+      return null;
     }
-    return null;
+    const [preAggregationName, preAggregation] = originalSqlPreAggregation;
+    // A Cube Store table can only be read when every cube of the query is in Cube Store
+    if (preAggregation.external && !this.preAggregationCubes().every(c => this.originalSqlPreAggregationForCube(c)?.[1].external)) {
+      return null;
+    }
+    return {
+      preAggregationName,
+      preAggregation,
+      cube,
+      references: this.evaluateAllReferences(cube, preAggregation, preAggregationName)
+    };
+  }
+
+  protected originalSqlPreAggregationForCube(cube: string): [string, PreAggregationDefinitionExtended] | undefined {
+    return Object.entries(this.query.cubeEvaluator.preAggregationsForCube(cube))
+      .find(([, a]: [string, EvaluatedPreAggregationDefinition]) => a.type === 'originalSql');
   }
 
   public static transformQueryToCanUseForm(query: BaseQuery): TransformedQuery {
@@ -637,7 +830,7 @@ export class PreAggregations {
         R.uniq,
       )(measures);
 
-    function allValuesEq1(map: Map<string, number> | Set<string> | null) {
+    function allValuesEq1(map: Map<string, number> | null) {
       if (!map) {
         return false;
       }
@@ -680,13 +873,14 @@ export class PreAggregations {
     const granularityHierarchies = query.granularityHierarchies();
     const hasMultipliedMeasures = query.fullKeyQueryAggregateMeasures({ hasMultipliedForPreAggregation: true }).multipliedMeasures.length > 0;
 
-    let filterDimensionsSingleValueEqual: Map<string, number> | Set<string> | null = this.collectFilterDimensionsWithSingleValueEqual(
+    const singleValueEqualCounts: Map<string, number> | null = this.collectFilterDimensionsWithSingleValueEqual(
       query.filters,
       dimensionsList.concat(segmentsList).reduce((map, d) => map.set(d, 1), new Map()),
     );
 
-    filterDimensionsSingleValueEqual =
-      allValuesEq1(filterDimensionsSingleValueEqual) ? new Set(filterDimensionsSingleValueEqual?.keys()) : null;
+    // An array, not a Set: the API returns the transformed query as JSON, and the Rollup Designer sends it back
+    const filterDimensionsSingleValueEqual: string[] | null =
+      singleValueEqualCounts && allValuesEq1(singleValueEqualCounts) ? [...singleValueEqualCounts.keys()] : null;
 
     return {
       sortedDimensions,
@@ -797,14 +991,10 @@ export class PreAggregations {
       ) || []
     );
 
-    const filterDimensionsSingleValueEqual: Set<string> =
-      transformedQuery.filterDimensionsSingleValueEqual && (transformedQuery.filterDimensionsSingleValueEqual instanceof Set
-        ? transformedQuery.filterDimensionsSingleValueEqual
-        : new Set(
-          Object.keys(
-            transformedQuery.filterDimensionsSingleValueEqual || {},
-          )
-        ));
+    const singleValueEqual = transformedQuery.filterDimensionsSingleValueEqual;
+    const filterDimensionsSingleValueEqual: Set<string> | null = Array.isArray(singleValueEqual) || singleValueEqual instanceof Set
+      ? new Set(singleValueEqual)
+      : null;
 
     const backAlias = (references: ([string, string | undefined] | string)[]) => references.map(r => (
       Array.isArray(r) ?
@@ -1029,8 +1219,12 @@ export class PreAggregations {
    */
   public findPreAggregationForQuery(): PreAggregationForQuery | undefined {
     if (this.preAggregationMatch === undefined) {
-      if (this.query.useNativeSqlPlanner && this.query.canUseNativeSqlPlannerPreAggregation) {
+      if (this.query.options.disableRollupPreAggregations) {
+        this.preAggregationMatch = null;
+      } else if (this.query.useNativeSqlPlanner && this.query.canUseNativeSqlPlannerPreAggregation) {
         this.preAggregationMatch = this.query.findPreAggregationForQueryRust() ?? null;
+      } else if (this.query.readsFilteredSubQueryDimension()) {
+        this.preAggregationMatch = null;
       } else {
         this.preAggregationMatch =
           this
@@ -1472,6 +1666,7 @@ export class PreAggregations {
         offset: null,
         timeDimensions: aggregation.partitionTimeDimensions,
         preAggregationQuery: true,
+        dataSource: this.query.cubeDataSource(cube),
       }
     );
   }

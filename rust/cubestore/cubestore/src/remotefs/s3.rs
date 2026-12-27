@@ -1,14 +1,16 @@
 use crate::app_metrics;
 use crate::di_service;
 use crate::remotefs::ExtendedRemoteFs;
-use crate::remotefs::{CommonRemoteFsUtils, LocalDirRemoteFs, RemoteFile, RemoteFs};
+use crate::remotefs::{
+    join_remote_path, CommonRemoteFsUtils, LocalDirRemoteFs, RemoteFile, RemoteFs,
+};
 use crate::util::lock::acquire_lock;
 use crate::CubeError;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use datafusion::cube_ext;
 use futures::stream::BoxStream;
-use log::{debug, info};
+use log::{debug, info, warn};
 use regex::{NoExpand, Regex};
 use s3::creds::Credentials;
 use s3::{Bucket, Region};
@@ -17,7 +19,7 @@ use std::fmt;
 use std::fmt::Formatter;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 use tempfile::{NamedTempFile, PathPersistError};
 use tokio::fs;
 use tokio::fs::File;
@@ -65,32 +67,47 @@ impl S3RemoteFs {
         let token_file = env::var("CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE").ok();
         let role_arn = env::var("CUBESTORE_AWS_ROLE_ARN").ok();
 
-        let credentials = if let (Some(ref tf), Some(ref arn)) = (&token_file, &role_arn) {
-            // Web identity mode: read JWT from file and exchange via STS.
-            let jwt = std::fs::read_to_string(tf).map_err(|e| {
-                CubeError::internal(format!(
-                    "Failed to read web identity token file '{}': {}",
-                    tf, e
-                ))
-            })?;
+        if let (Some(_), Some(arn)) = (&token_file, &role_arn) {
             info!(
                 "Using web identity token file for S3 credentials (role={})",
                 arn
             );
-            Credentials::from_sts(arn, "cubestore", &jwt).map_err(|e| {
-                CubeError::internal(format!("STS AssumeRoleWithWebIdentity failed: {}", e))
-            })?
-        } else {
-            // Static credentials mode (or credential chain fallback).
-            Credentials::new(
-                access_key.as_deref(),
-                secret_key.as_deref(),
-                None,
-                None,
-                None,
-            )
-            .map_err(|e| CubeError::internal(format!("Failed to create S3 credentials: {}", e)))?
-        };
+        }
+
+        let started = Instant::now();
+        let credentials = retry_with_backoff(
+            creds_startup_retry_window_from_env(),
+            CREDS_RETRY_INITIAL_BACKOFF,
+            CREDS_RETRY_MAX_BACKOFF,
+            std::thread::sleep,
+            || started.elapsed(),
+            || match (&token_file, &role_arn) {
+                // Web identity mode: exchange the JWT via STS. The file is re-read on every attempt,
+                // since the kubelet may rotate the token while startup retries.
+                (Some(tf), Some(arn)) => {
+                    let jwt = std::fs::read_to_string(tf).map_err(|e| {
+                        CubeError::internal(format!(
+                            "Failed to read web identity token file '{}': {}",
+                            tf, e
+                        ))
+                    })?;
+                    Credentials::from_sts(arn, "cubestore", &jwt).map_err(|e| {
+                        CubeError::internal(format!("STS AssumeRoleWithWebIdentity failed: {}", e))
+                    })
+                }
+                // Static credentials mode (or credential chain fallback).
+                _ => Credentials::new(
+                    access_key.as_deref(),
+                    secret_key.as_deref(),
+                    None,
+                    None,
+                    None,
+                )
+                .map_err(|e| {
+                    CubeError::internal(format!("Failed to create S3 credentials: {}", e))
+                }),
+            },
+        )?;
 
         let initial_expiration = credentials_expiration(&credentials);
 
@@ -123,6 +140,48 @@ impl S3RemoteFs {
         );
 
         Ok(fs)
+    }
+}
+
+// A failed startup panics the process, so it rides out a short STS / instance metadata outage.
+const DEFAULT_CREDS_STARTUP_RETRY_WINDOW: Duration = Duration::from_secs(30);
+const CREDS_RETRY_INITIAL_BACKOFF: Duration = Duration::from_secs(1);
+const CREDS_RETRY_MAX_BACKOFF: Duration = Duration::from_secs(8);
+
+fn creds_startup_retry_window_from_env() -> Duration {
+    let mut secs = DEFAULT_CREDS_STARTUP_RETRY_WINDOW.as_secs();
+    if let Ok(s) = std::env::var("CUBESTORE_AWS_CREDS_STARTUP_RETRY_SECS") {
+        match s.parse::<u64>() {
+            Ok(i) => secs = i,
+            Err(e) => log::error!("Could not parse CUBESTORE_AWS_CREDS_STARTUP_RETRY_SECS. Retrying for {} seconds. Error: {}", secs, e),
+        };
+    };
+    Duration::from_secs(secs)
+}
+
+// No new attempt starts once `elapsed` reaches `window`; a zero window makes a single attempt.
+fn retry_with_backoff<T, E: fmt::Display>(
+    window: Duration,
+    initial_backoff: Duration,
+    max_backoff: Duration,
+    mut sleep: impl FnMut(Duration),
+    mut elapsed: impl FnMut() -> Duration,
+    mut attempt: impl FnMut() -> Result<T, E>,
+) -> Result<T, E> {
+    let mut backoff = initial_backoff;
+    loop {
+        let e = match attempt() {
+            Ok(v) => return Ok(v),
+            Err(e) => e,
+        };
+        let left = window.saturating_sub(elapsed());
+        if left.is_zero() {
+            return Err(e);
+        }
+        let delay = backoff.min(left);
+        warn!("{}. Retrying in {:?}.", e, delay);
+        sleep(delay);
+        backoff = (backoff * 2).min(max_backoff);
     }
 }
 
@@ -378,6 +437,7 @@ impl RemoteFs for S3RemoteFs {
         temp_upload_path: String,
         remote_path: String,
     ) -> Result<u64, CubeError> {
+        let local_path = join_remote_path(&self.dir, &remote_path)?;
         {
             app_metrics::REMOTE_FS_OPERATION_CORE.add_with_tags(
                 1,
@@ -408,7 +468,6 @@ impl RemoteFs for S3RemoteFs {
         let size = fs::metadata(&temp_upload_path).await?.len();
         self.check_upload_file(remote_path.clone(), size).await?;
 
-        let local_path = self.dir.as_path().join(&remote_path);
         if Path::new(&temp_upload_path) != local_path {
             fs::create_dir_all(local_path.parent().unwrap())
                 .await
@@ -429,7 +488,7 @@ impl RemoteFs for S3RemoteFs {
         remote_path: String,
         _expected_file_size: Option<u64>,
     ) -> Result<String, CubeError> {
-        let local_file = self.dir.as_path().join(&remote_path);
+        let local_file = join_remote_path(&self.dir, &remote_path)?;
         let local_dir = local_file.parent().unwrap();
         let downloads_dir = local_dir.join("downloads");
 
@@ -479,6 +538,7 @@ impl RemoteFs for S3RemoteFs {
     }
 
     async fn delete_file(&self, remote_path: String) -> Result<(), CubeError> {
+        let local = join_remote_path(&self.dir, &remote_path)?;
         app_metrics::REMOTE_FS_OPERATION_CORE.add_with_tags(
             1,
             Some(&vec![
@@ -500,7 +560,6 @@ impl RemoteFs for S3RemoteFs {
         }
 
         let _guard = acquire_lock("delete file", self.delete_mut.lock()).await?;
-        let local = self.dir.as_path().join(&remote_path);
         if fs::metadata(local.clone()).await.is_ok() {
             fs::remove_file(local.clone()).await?;
             LocalDirRemoteFs::remove_empty_paths(self.dir.as_path().to_path_buf(), local.clone())
@@ -539,7 +598,7 @@ impl RemoteFs for S3RemoteFs {
     }
 
     async fn local_file(&self, remote_path: String) -> Result<String, CubeError> {
-        let buf = self.dir.join(remote_path);
+        let buf = join_remote_path(&self.dir, &remote_path)?;
         fs::create_dir_all(buf.parent().unwrap()).await?;
         Ok(buf.to_str().unwrap().to_string())
     }
@@ -660,6 +719,71 @@ impl S3RemoteFs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn retry_for(
+        window: Duration,
+        attempt_takes: Duration,
+        mut results: Vec<Result<u32, &'static str>>,
+    ) -> (Result<u32, &'static str>, Vec<Duration>, usize) {
+        let clock = std::cell::Cell::new(Duration::ZERO);
+        let mut sleeps = Vec::new();
+        let mut attempts = 0;
+        results.reverse();
+        let res = retry_with_backoff(
+            window,
+            Duration::from_secs(1),
+            Duration::from_secs(4),
+            |d| {
+                sleeps.push(d);
+                clock.set(clock.get() + d);
+            },
+            || clock.get(),
+            || {
+                attempts += 1;
+                clock.set(clock.get() + attempt_takes);
+                results.pop().unwrap_or(Err("still failing"))
+            },
+        );
+        (res, sleeps, attempts)
+    }
+
+    #[test]
+    fn sts_retry_recovers_from_a_transient_failure() {
+        let (res, sleeps, attempts) = retry_for(
+            Duration::from_secs(60),
+            Duration::ZERO,
+            vec![Err("missing field"), Err("missing field"), Ok(7)],
+        );
+        assert_eq!(res, Ok(7));
+        assert_eq!(attempts, 3);
+        assert_eq!(sleeps, vec![Duration::from_secs(1), Duration::from_secs(2)]);
+    }
+
+    #[test]
+    fn sts_retry_returns_the_error_once_the_window_is_spent() {
+        let (res, sleeps, attempts) = retry_for(Duration::from_secs(10), Duration::ZERO, vec![]);
+        assert_eq!(res, Err("still failing"));
+        // The backoff doubles, is capped at 4 s, and the last sleep is trimmed to the window.
+        assert_eq!(sleeps, [1, 2, 4, 3].map(Duration::from_secs).to_vec());
+        assert_eq!(attempts, 5);
+    }
+
+    #[test]
+    fn sts_retry_with_zero_window_makes_one_attempt() {
+        let (res, sleeps, attempts) = retry_for(Duration::ZERO, Duration::ZERO, vec![]);
+        assert_eq!(res, Err("still failing"));
+        assert!(sleeps.is_empty());
+        assert_eq!(attempts, 1);
+    }
+
+    #[test]
+    fn sts_retry_window_counts_the_time_attempts_take() {
+        let (res, sleeps, attempts) =
+            retry_for(Duration::from_secs(30), Duration::from_secs(20), vec![]);
+        assert_eq!(res, Err("still failing"));
+        assert_eq!(sleeps, vec![Duration::from_secs(1)]);
+        assert_eq!(attempts, 2);
+    }
 
     const NOW: Duration = Duration::from_secs(1_800_000_000);
     const TOKEN_FILE_MTIME: Duration = Duration::from_secs(1_000);

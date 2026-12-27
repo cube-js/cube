@@ -3,6 +3,542 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.48](https://github.com/cube-js/cube/compare/v1.8.47...v1.8.48) (2026-12-27)
+
+### Bug Fixes
+
+- **bigquery-driver:** Turn read-only mode off by default ([#14462](https://github.com/cube-js/cube/issues/14462)) ([a272c4b](https://github.com/cube-js/cube/commit/a272c4bd49dd5994f9adcb170332377914e1c71d))
+- **client-core:** Say when a response is too large to read or was interrupted ([#14445](https://github.com/cube-js/cube/issues/14445)) ([4f2ca3e](https://github.com/cube-js/cube/commit/4f2ca3e3d856d05f1521641d219cb066d5c4d27a))
+- **cubesql:** Push down timestamp +/- month interval to BigQuery via DATETIME ([#13421](https://github.com/cube-js/cube/issues/13421)) ([c10e891](https://github.com/cube-js/cube/commit/c10e891bc67948e0ba69d889f2846722d93030a3))
+- **cubestore:** Exclude the period start from rolling windows that end before it ([#14497](https://github.com/cube-js/cube/issues/14497)) ([aea27b4](https://github.com/cube-js/cube/commit/aea27b4416136983af6eb950ad21056003e22be6))
+- **cubestore:** Keep metastore changes when a snapshot upload fails ([#14505](https://github.com/cube-js/cube/issues/14505)) ([f480a15](https://github.com/cube-js/cube/commit/f480a15edb539990ef920af49c889cd81ccc45ac))
+- **cubestore:** Keep metastore changes when the router restarts soon after start ([#14503](https://github.com/cube-js/cube/issues/14503)) ([e3bfb42](https://github.com/cube-js/cube/commit/e3bfb42833d9dd8a10cdcedc3665365000bdd6af))
+- **cubestore:** Run unions planned by routers on DataFusion 46 ([#14527](https://github.com/cube-js/cube/issues/14527)) ([c462095](https://github.com/cube-js/cube/commit/c46209556fcce1043cb7137154d06232b4a499c9))
+- **cubestore:** Take decimals as floats in ROUND, FLOOR and other math functions ([#14506](https://github.com/cube-js/cube/issues/14506)) ([fa12b84](https://github.com/cube-js/cube/commit/fa12b8420a7c0036c9ed338761dcfb8753ae2b10))
+- **tesseract:** Refresh rollups over cubes that join each other ([#14531](https://github.com/cube-js/cube/issues/14531)) ([5b6ad0d](https://github.com/cube-js/cube/commit/5b6ad0d95646bccf252d9e20753cf4546c9b43f3))
+
+### Features
+
+- **cubestore:** Send a version with query plans ([#14529](https://github.com/cube-js/cube/issues/14529)) ([f2c6500](https://github.com/cube-js/cube/commit/f2c6500cac6cbe71bf18bc6ee4b29f75c9107fce))
+- **cubestore:** Support the Postgres dialect over WebSocket ([#14522](https://github.com/cube-js/cube/issues/14522)) ([ef8c24f](https://github.com/cube-js/cube/commit/ef8c24f4f420bf7ee97848ee6266b46c14f7be3c))
+- **cubestore:** Upgrade to DataFusion 55.2.0 and Arrow 59.3.2 ([#14492](https://github.com/cube-js/cube/issues/14492)) ([e1c90c1](https://github.com/cube-js/cube/commit/e1c90c1018da9cee0efb016f0051d17edc3140e0))
+
+## [1.8.47](https://github.com/cube-js/cube/compare/v1.8.46...v1.8.47) (2026-12-23)
+
+### Bug Fixes
+
+- **api-gateway:** Respect use and alg declared by JWKs ([#14280](https://github.com/cube-js/cube/issues/14280)) ([189175a](https://github.com/cube-js/cube/commit/189175a634ba10f853fc827b5f12b85e5a0f130f))
+- **cubesql:** Return an error when a query stream closes before its end ([#14413](https://github.com/cube-js/cube/issues/14413)) ([a8f0af3](https://github.com/cube-js/cube/commit/a8f0af38a588be960c83b44f49b903fb25700935)), closes [#13931](https://github.com/cube-js/cube/issues/13931)
+- **cubesql:** Return an error when a SQL API query over HTTP panics ([#14339](https://github.com/cube-js/cube/issues/14339)) ([00a41db](https://github.com/cube-js/cube/commit/00a41dba8676b54836f392aa6353b1bc42405c8d))
+- **query-orchestrator:** Destroy idle query streams with an error, make the idle time configurable ([#13931](https://github.com/cube-js/cube/issues/13931)) ([b679deb](https://github.com/cube-js/cube/commit/b679debc023fed6087762a2c0257c36836d0894f)), closes [#13923](https://github.com/cube-js/cube/issues/13923)
+- **redshift-driver:** Report the actual error when the connection test fails ([#14342](https://github.com/cube-js/cube/issues/14342)) ([0e87681](https://github.com/cube-js/cube/commit/0e87681ca5c6dd80ccd880ee345ea26c94f038f6)), closes [postgres#default](https://github.com/postgres/issues/default) [#8847](https://github.com/cube-js/cube/issues/8847)
+- **schema-compiler:** Apply access policies to members read in sub-query join conditions ([#14336](https://github.com/cube-js/cube/issues/14336)) ([05562cc](https://github.com/cube-js/cube/commit/05562cce44e4eaad89e27d98709b40eacbefafde))
+- **tesseract:** Drop an unreachable else of a case that switches on a calc group through a reference ([#14337](https://github.com/cube-js/cube/issues/14337)) ([4e6b18a](https://github.com/cube-js/cube/commit/4e6b18a612dbf5eb6fb52ac7c62ec3b048ca0868))
+- **tesseract:** Fix SQL granularity matching, multiplied counts with sql and case switches on a reference ([#14331](https://github.com/cube-js/cube/issues/14331)) ([bf592bd](https://github.com/cube-js/cube/commit/bf592bdb19d47a2232dcd47cfb22df01b68383b2))
+
+### Features
+
+- **redshift-driver:** Support IAM auth for Redshift Serverless ([#14416](https://github.com/cube-js/cube/issues/14416)) ([3fcb9f2](https://github.com/cube-js/cube/commit/3fcb9f2ca381bc8752913e497b0f598aad148186))
+- **schema-compiler:** Fall back to the data source outside a rollup's build range ([#13981](https://github.com/cube-js/cube/issues/13981)) ([dce0881](https://github.com/cube-js/cube/commit/dce088177ef393fd4ec6094466103947d6118898))
+
+### Performance Improvements
+
+- **cubesql:** Cut rewrite e-graph memory and allocations ([#14028](https://github.com/cube-js/cube/issues/14028)) ([b3daf4a](https://github.com/cube-js/cube/commit/b3daf4a7ec77147bd3e7a1426aaa36aaebc75457))
+
+## [1.8.46](https://github.com/cube-js/cube/compare/v1.8.45...v1.8.46) (2026-12-21)
+
+### Bug Fixes
+
+- **api-gateway:** Require the dev-token scope for /cubejs-system/v1 routes ([#14272](https://github.com/cube-js/cube/issues/14272)) ([82dd148](https://github.com/cube-js/cube/commit/82dd148c1e2bbf6f35747ad3335facc6f0ae8048))
+- **playground:** Bump monaco-editor in Chart Prototyping to 0.58 ([#14278](https://github.com/cube-js/cube/issues/14278)) ([591bfab](https://github.com/cube-js/cube/commit/591bfab46e5f7a2fd220481e29ddbc6b15a7f9dd))
+- **tesseract:** Name a segment's columns after its cube's sql_alias ([#14077](https://github.com/cube-js/cube/issues/14077)) ([280c5eb](https://github.com/cube-js/cube/commit/280c5eb68b49828374c610a866812cc0e77a988b))
+
+### Features
+
+- **bigquery-driver:** Build pre-aggregations in read-only mode by default ([#14049](https://github.com/cube-js/cube/issues/14049)) ([b5715bd](https://github.com/cube-js/cube/commit/b5715bd987d3e4fc8f7cef154febe65b03893fd1))
+
+## [1.8.45](https://github.com/cube-js/cube/compare/v1.8.44...v1.8.45) (2026-12-18)
+
+### Bug Fixes
+
+- **server-core:** Allow views whose join path crosses a cube with hidden join keys ([#13386](https://github.com/cube-js/cube/issues/13386)) ([0271ea2](https://github.com/cube-js/cube/commit/0271ea2aac38ff419f4a7d68ddb2f6984723c437))
+- **tesseract:** Count each shared dimension remap along its own join path ([#14036](https://github.com/cube-js/cube/issues/14036)) ([b5698a6](https://github.com/cube-js/cube/commit/b5698a674acb009f6fe9d1622285edf810419e3a))
+- **tesseract:** Give each view include's time series a unique name ([#14044](https://github.com/cube-js/cube/issues/14044)) ([97b2830](https://github.com/cube-js/cube/commit/97b2830ece13e959bd040ad77fdbf08a3af1a0e1))
+
+### Features
+
+- **schema-compiler:** Allow default filters on shared view dimensions ([#14047](https://github.com/cube-js/cube/issues/14047)) ([4711140](https://github.com/cube-js/cube/commit/47111406788e503f6e0522d51e4522074761c533))
+
+## [1.8.44](https://github.com/cube-js/cube/compare/v1.8.43...v1.8.44) (2026-12-16)
+
+### Bug Fixes
+
+- **cube-cli:** Describe `deployments create --unmanaged` and `--cloud-provider` as the API accepts them ([#14018](https://github.com/cube-js/cube/issues/14018)) ([3647e0b](https://github.com/cube-js/cube/commit/3647e0b1654468202c43799220b31fff82c68614))
+- **cubestore:** Shrink select plans fanned out to workers ([#14005](https://github.com/cube-js/cube/issues/14005)) ([93ded4f](https://github.com/cube-js/cube/commit/93ded4fe6118eab7a982931a5875052b86c1c90e))
+
+## [1.8.43](https://github.com/cube-js/cube/compare/v1.8.42...v1.8.43) (2026-12-16)
+
+### Bug Fixes
+
+- **cube-cli:** Make `cube logs` read production logs by default ([#13794](https://github.com/cube-js/cube/issues/13794)) ([9c905ff](https://github.com/cube-js/cube/commit/9c905ffa5998c4d27a8b1755e8791d453555225c))
+- **cube-cli:** Require --user or --general-access in policies set-user ([#13810](https://github.com/cube-js/cube/issues/13810)) ([6545afe](https://github.com/cube-js/cube/commit/6545afe89c61bfcc757110ed5f9dade78a885ab4))
+- **playground:** Apply Use WebSockets and Use Subscription in the downloaded Chart Prototyping app ([#13906](https://github.com/cube-js/cube/issues/13906)) ([b06a3e4](https://github.com/cube-js/cube/commit/b06a3e4805f6aa5a0f94b39b7a084099fe985bf2))
+- **playground:** Frontend Integrations snippets query the current data model ([#13889](https://github.com/cube-js/cube/issues/13889)) ([936de06](https://github.com/cube-js/cube/commit/936de066208421214b20604926341a46c4cbc900))
+- **playground:** Open the Rollup Designer with the query on screen ([#13890](https://github.com/cube-js/cube/issues/13890)) ([2e4cc58](https://github.com/cube-js/cube/commit/2e4cc58231490c001fb52b7d1730d8374fad5109))
+- **playground:** Start the Rollup Designer on the format of the cube's file ([#13888](https://github.com/cube-js/cube/issues/13888)) ([89aeb88](https://github.com/cube-js/cube/commit/89aeb88436c36163c8e62df860b0354027df7cc0))
+- **query-orchestrator:** Forward stream errors on pre-aggregation import ([#12865](https://github.com/cube-js/cube/issues/12865)) ([1285b2f](https://github.com/cube-js/cube/commit/1285b2f60e73af438d4c1cc028ec70e186d5711b)), closes [#10877](https://github.com/cube-js/cube/issues/10877)
+- **schema-compiler:** Keep the HLL sketch in a rolling window's leaf over Snowflake, BigQuery and Presto rollups ([#12935](https://github.com/cube-js/cube/issues/12935)) ([b83c855](https://github.com/cube-js/cube/commit/b83c85599ca1d9fda1d053db3be80657db424ab1))
+- **schema-compiler:** Start custom granularity buckets at or before their rows ([#13920](https://github.com/cube-js/cube/issues/13920)) ([e31b1a6](https://github.com/cube-js/cube/commit/e31b1a6cd54ba76ed2e126482b2a9d4c6784aad2))
+- **server-core:** Answer Query Compatibility in the Rollup Designer instead of returning 500 ([#13887](https://github.com/cube-js/cube/issues/13887)) ([b920239](https://github.com/cube-js/cube/commit/b9202390a38fb9097d4ad7fbc6485112bacd7dc3))
+- **tesseract:** Apply calendar time shifts in joins that reference the calendar date at a granularity ([#13919](https://github.com/cube-js/cube/issues/13919)) ([3c91bad](https://github.com/cube-js/cube/commit/3c91bad11e9977b6982bdfdfc2e6a0d75e4e9b71)), closes [#13875](https://github.com/cube-js/cube/issues/13875)
+- **tesseract:** Evaluate calculated measures over their components in the multiplied measure subquery ([#13437](https://github.com/cube-js/cube/issues/13437)) ([4968d7c](https://github.com/cube-js/cube/commit/4968d7c4a7554aa3a6ec7522573ac6e68d9e8dea)), closes [#7738](https://github.com/cube-js/cube/issues/7738)
+- **tesseract:** Keep filter.exclude and keep_only from narrowing OR filter groups ([#12902](https://github.com/cube-js/cube/issues/12902)) ([2c196aa](https://github.com/cube-js/cube/commit/2c196aab3322819f131b2967036b665ffd8af70e))
+- **tesseract:** Return no rows for a reversed date range on Pinot ([#13895](https://github.com/cube-js/cube/issues/13895)) ([0dc93a3](https://github.com/cube-js/cube/commit/0dc93a38a732a3c8522eca2166117c901e4e50f6))
+- **vue3:** Keep timezone in QueryBuilder query ([#14008](https://github.com/cube-js/cube/issues/14008)) ([5ecf045](https://github.com/cube-js/cube/commit/5ecf045c462c0f0d4bae429eada723ad2516bccd)), closes [#10027](https://github.com/cube-js/cube/issues/10027)
+
+### Features
+
+- **cubesql:** Expose the client database name in SQL API request meta ([#10935](https://github.com/cube-js/cube/issues/10935)) ([d582b3d](https://github.com/cube-js/cube/commit/d582b3d1b24caf751d077bf9d364fbe98b267af4)), closes [#10934](https://github.com/cube-js/cube/issues/10934)
+- **server-core:** Apply access policies inside sub-query dimensions ([#13916](https://github.com/cube-js/cube/issues/13916)) ([037301a](https://github.com/cube-js/cube/commit/037301ad4221552c258d7f5ab11010aaa44a7faa))
+
+### Performance Improvements
+
+- **cubestore:** Bound import index build memory ([#12819](https://github.com/cube-js/cube/issues/12819)) ([08967ea](https://github.com/cube-js/cube/commit/08967ea8a258936ddaad3d6697e8052b3c3bf5e0))
+
+## [1.8.42](https://github.com/cube-js/cube/compare/v1.8.41...v1.8.42) (2026-12-14)
+
+### Bug Fixes
+
+- **cube-cli:** List agent skills in the `cube agents skills` table ([#13803](https://github.com/cube-js/cube/issues/13803)) ([782c627](https://github.com/cube-js/cube/commit/782c6276675fdaa6633041ad9390f7889e978ed5))
+- **cube-cli:** List only the resource types `policies` accepts ([#13805](https://github.com/cube-js/cube/issues/13805)) ([108ef22](https://github.com/cube-js/cube/commit/108ef2209956bfcfe02aa22f18a4513aa3c749b3))
+- **cube-cli:** Move a report to the workspace root with `reports update --folder 0` ([#13799](https://github.com/cube-js/cube/issues/13799)) ([5693783](https://github.com/cube-js/cube/commit/5693783009f6332fe79e94ee0b6723f04d1863fe))
+- **cube-cli:** Say "session expired" only when the credential is refused ([#13796](https://github.com/cube-js/cube/issues/13796)) ([a5c714e](https://github.com/cube-js/cube/commit/a5c714e3fb95e2a90b546d52fc7ae71d055697d4))
+- **cube-cli:** Set a value with `attributes values set --value` ([#13808](https://github.com/cube-js/cube/issues/13808)) ([d11b7be](https://github.com/cube-js/cube/commit/d11b7be50046b4902f536c39ffae3e2e4b55055d))
+- **cube-cli:** Show a folder's parent in the FOLDER column of `workspace list` ([#13797](https://github.com/cube-js/cube/issues/13797)) ([3450105](https://github.com/cube-js/cube/commit/3450105bee4259145e004a4c96492d560a3811d6))
+- **cube-cli:** Suggest `cube login --name` for an unknown --context ([#13795](https://github.com/cube-js/cube/issues/13795)) ([1dbde8b](https://github.com/cube-js/cube/commit/1dbde8bf874cf63a5b36ccdd594c82d30b4dd0ca))
+- **docker:** Don't move latest, jdk and non-avx tags on LTS patch releases ([#13896](https://github.com/cube-js/cube/issues/13896)) ([29568b7](https://github.com/cube-js/cube/commit/29568b7c79bb6a938eb8950aea0a4687c4212ec3)), closes [#13897](https://github.com/cube-js/cube/issues/13897)
+- **server-core:** Stop writing deprecated variables to .env from the connection wizard ([#13886](https://github.com/cube-js/cube/issues/13886)) ([41fc28c](https://github.com/cube-js/cube/commit/41fc28cda7a620fbd43169225d9a1009fcf45bf9))
+- **tesseract:** Push FILTER_PARAMS down through join aliases ([#13467](https://github.com/cube-js/cube/issues/13467)) ([c3d4d66](https://github.com/cube-js/cube/commit/c3d4d66b075e73e4b2567365bcf03ca081f7d743))
+
+### Features
+
+- **native:** Drop x86_64-apple-darwin builds ([#13473](https://github.com/cube-js/cube/issues/13473)) ([7114c1e](https://github.com/cube-js/cube/commit/7114c1ef530989b2071b00ac023b955082800787))
+- **query-orchestrator:** Record a build as running only when its table can be incomplete, and report partitions' watermarks ([#13872](https://github.com/cube-js/cube/issues/13872)) ([d98493e](https://github.com/cube-js/cube/commit/d98493e95d38d004ca00e673457ebb498f3efe44))
+
+## [1.8.41](https://github.com/cube-js/cube/compare/v1.8.40...v1.8.41) (2026-12-14)
+
+### Bug Fixes
+
+- **server-core:** Let an explicit CUBEJS_DEV_MODE=false override devServer: true ([#13657](https://github.com/cube-js/cube/issues/13657)) ([b75b6d1](https://github.com/cube-js/cube/commit/b75b6d1f2dd7972b22993569c63772be2ee66dbf))
+- **server-core:** Record refresh group snapshots after manual pre-aggregation builds ([#13792](https://github.com/cube-js/cube/issues/13792)) ([c8b65c2](https://github.com/cube-js/cube/commit/c8b65c23a5d2ae9e666d4ee8e36282e8529e2d91))
+
+## [1.8.40](https://github.com/cube-js/cube/compare/v1.8.39...v1.8.40) (2026-12-13)
+
+### Bug Fixes
+
+- **tesseract:** Render case and geo dimensions over a rollup's stored inputs ([#13534](https://github.com/cube-js/cube/issues/13534)) ([06f1ad2](https://github.com/cube-js/cube/commit/06f1ad2e99ca9c14c6f41c47b02e4137c92867a1))
+
+### Features
+
+- Add refresh groups with watermarks to serve pre-aggregations from the same completed refresh ([#13426](https://github.com/cube-js/cube/issues/13426)) ([c38c3d2](https://github.com/cube-js/cube/commit/c38c3d22ec4a77336865c391868f3126036fe287))
+- **cubestore:** Drop x86_64-apple-darwin (Intel macOS) builds ([#13474](https://github.com/cube-js/cube/issues/13474)) ([6422d34](https://github.com/cube-js/cube/commit/6422d34ae2dfa15a57dd2070862fec1b24de5e15))
+- **schema-compiler:** Named drill queries on measures ([#12729](https://github.com/cube-js/cube/issues/12729)) ([dbb8fb1](https://github.com/cube-js/cube/commit/dbb8fb1518ef6989225348fc35ad67e152c4ad9b))
+
+## [1.8.39](https://github.com/cube-js/cube/compare/v1.8.38...v1.8.39) (2026-12-11)
+
+### Bug Fixes
+
+- **client-core:** Align TableColumn type and format with Annotation ([#13449](https://github.com/cube-js/cube/issues/13449)) ([e1be8da](https://github.com/cube-js/cube/commit/e1be8da1766dcabd6e12caafd595781796ff5ebe)), closes [#9976](https://github.com/cube-js/cube/issues/9976)
+- **client-core:** Set the type of compareDateRange and blending time columns ([#13463](https://github.com/cube-js/cube/issues/13463)) ([4dff040](https://github.com/cube-js/cube/commit/4dff040ab96d09b4c9189421717a121c2c15eba1)), closes [#13449](https://github.com/cube-js/cube/issues/13449)
+- **cubestore:** Do not abort on a wide UNION ALL time series ([#13434](https://github.com/cube-js/cube/issues/13434)) ([b098afd](https://github.com/cube-js/cube/commit/b098afd1d58cfd95c411d872d29f5b6f21756659))
+- **schema-compiler:** Report the file name for errors of every compiler ([#13429](https://github.com/cube-js/cube/issues/13429)) ([7d091a3](https://github.com/cube-js/cube/commit/7d091a3bf9bf1e1a4cadb3825033ebdb6c08a920)), closes [#13415](https://github.com/cube-js/cube/issues/13415) [#13450](https://github.com/cube-js/cube/issues/13450) [#13415](https://github.com/cube-js/cube/issues/13415) [#13414](https://github.com/cube-js/cube/issues/13414)
+- **schema-compiler:** Report thrown compile errors per cube with the file name, and drop errors that only follow from a failed cube ([#13450](https://github.com/cube-js/cube/issues/13450)) ([8ae4817](https://github.com/cube-js/cube/commit/8ae4817dea9ed43195a7613ce6df5da67a98a464))
+- **tesseract:** Don't read param markers as dollar-quoted strings ([#13461](https://github.com/cube-js/cube/issues/13461)) ([4f9c3a7](https://github.com/cube-js/cube/commit/4f9c3a762b1411c8108c61980ad8bb3f23542f17)), closes [#11502](https://github.com/cube-js/cube/issues/11502) [#13458](https://github.com/cube-js/cube/issues/13458)
+
+### Features
+
+- **tesseract:** Add shared view dimensions remapped per include ([#12998](https://github.com/cube-js/cube/issues/12998)) ([364198c](https://github.com/cube-js/cube/commit/364198ca586134652444cffbc82d720c824e9879))
+
+### Performance Improvements
+
+- **schema-compiler:** Cache funcArguments by function identity ([#13452](https://github.com/cube-js/cube/issues/13452)) ([e513242](https://github.com/cube-js/cube/commit/e513242c81d0aa4fcfb17b7e3a087612669bc527))
+
+## [1.8.38](https://github.com/cube-js/cube/compare/v1.8.37...v1.8.38) (2026-12-09)
+
+### Bug Fixes
+
+- **backend-shared:** Return an empty time series for reversed date ranges ([#13263](https://github.com/cube-js/cube/issues/13263)) ([520b26f](https://github.com/cube-js/cube/commit/520b26fade2850c2955f71f722339084f186a21f))
+- **cubesql,tesseract:** Apply multi-stage filter directives to wrapped filters ([#13164](https://github.com/cube-js/cube/issues/13164)) ([fb0f3c7](https://github.com/cube-js/cube/commit/fb0f3c79e9ae3b6a4db31c6930017493dbf0eabf))
+- **cubesql:** Keep each alias of a cube joined twice ([#13264](https://github.com/cube-js/cube/issues/13264)) ([806f046](https://github.com/cube-js/cube/commit/806f0467f8cca53a7272489f74dcceb01fbd0011))
+- **cubesql:** Keep grouping dimensions when regrouping a CubeScan by a measure ([#13425](https://github.com/cube-js/cube/issues/13425)) ([b3469e8](https://github.com/cube-js/cube/commit/b3469e8afe80c9df3282e1be49690d4aeb1b2b6f))
+- **cubesql:** Stop rewrites from nesting selects over a regrouping ([#13422](https://github.com/cube-js/cube/issues/13422)) ([2a072d2](https://github.com/cube-js/cube/commit/2a072d28f36b452f44e0b313acd11b3ab08383cc))
+- **cubesql:** Support Postgres OPERATOR() syntax and LIKE operators ([#13423](https://github.com/cube-js/cube/issues/13423)) ([4972181](https://github.com/cube-js/cube/commit/49721812513a1c9689036e2b80ff6da80e71afca))
+- **cubestore:** Retry obtaining S3 credentials at startup ([#13416](https://github.com/cube-js/cube/issues/13416)) ([474ec2d](https://github.com/cube-js/cube/commit/474ec2d36980101583889baa1998406507ea5edb))
+- **schema-compiler:** Read an external originalSql pre-aggregation only when the whole query runs in Cube Store ([#12971](https://github.com/cube-js/cube/issues/12971)) ([305ee9d](https://github.com/cube-js/cube/commit/305ee9d204e4bb307eb0cf820e3c31327d2f187a)), closes [#1181](https://github.com/cube-js/cube/issues/1181)
+- **schema-compiler:** Report the file name for cube validation errors ([#13415](https://github.com/cube-js/cube/issues/13415)) ([eb636f2](https://github.com/cube-js/cube/commit/eb636f24d3b68383bd218f84001478ea282cd481)), closes [#13414](https://github.com/cube-js/cube/issues/13414)
+- **schema-compiler:** Report YAML syntax errors as compile errors with the file name ([#13418](https://github.com/cube-js/cube/issues/13418)) ([1b0b22f](https://github.com/cube-js/cube/commit/1b0b22fcd0c903d2461c64a3782f37d42c34300f)), closes [#13417](https://github.com/cube-js/cube/issues/13417)
+- **server-core:** Apply cube member-level access to members read directly next to a view ([#12690](https://github.com/cube-js/cube/issues/12690)) ([25ed9a9](https://github.com/cube-js/cube/commit/25ed9a979d5ba79d758c6d388d7000b039bc55a1)), closes [#12726](https://github.com/cube-js/cube/issues/12726)
+- **tesseract:** Keep param markers in identifiers out of param allocation ([#13303](https://github.com/cube-js/cube/issues/13303)) ([585ee14](https://github.com/cube-js/cube/commit/585ee14caec3e0ea9c9bb7c88bbe8a2b26a7c7c0))
+- **tesseract:** Keep view members aliasing one dimension in separate columns ([#12941](https://github.com/cube-js/cube/issues/12941)) ([0134f24](https://github.com/cube-js/cube/commit/0134f243c5d5dc52f5185f690b418e89207d2531))
+- **tesseract:** Qualify switch values column in filters ([#12969](https://github.com/cube-js/cube/issues/12969)) ([eaa769c](https://github.com/cube-js/cube/commit/eaa769c99e60b96190182dc46eff3df6738c5dca))
+
+### Features
+
+- **cubesql:** Show the unparsable value in response conversion errors ([#13411](https://github.com/cube-js/cube/issues/13411)) ([688d86b](https://github.com/cube-js/cube/commit/688d86ba12e6299d0242f93a573c01f69a2e2869))
+- **cubestore:** Add CUBESTORE_QUEUE_MAX_SIZE to cap pending items per queue ([#13275](https://github.com/cube-js/cube/issues/13275)) ([c5874e3](https://github.com/cube-js/cube/commit/c5874e3522e1b64575b58034c5cd9bb195d25f21))
+- **cubestore:** Migrate Kafka client from rdkafka to confluent-kafka ([#13336](https://github.com/cube-js/cube/issues/13336)) ([b84f270](https://github.com/cube-js/cube/commit/b84f27059640a0d481efe651287d54855f053b48))
+- **cubestore:** Upgrade Rust toolchain to nightly-2026-11-07 ([#13333](https://github.com/cube-js/cube/issues/13333)) ([b534ff4](https://github.com/cube-js/cube/commit/b534ff41ea089951509b6572799312cf6f6ee659))
+- **server-core:** Add cubeStorePreAggregationsSchema to keep Cube Store tables in their own schema ([#13311](https://github.com/cube-js/cube/issues/13311)) ([596edea](https://github.com/cube-js/cube/commit/596edeab491ad53b5950fc38f568d444cbde48a0))
+
+## [1.8.37](https://github.com/cube-js/cube/compare/v1.8.36...v1.8.37) (2026-12-02)
+
+### Bug Fixes
+
+- **cubesql:** Fix ARRAY_AGG(DISTINCT), keep late /v1/cubesql errors in stream ([#13213](https://github.com/cube-js/cube/issues/13213)) ([88e1be4](https://github.com/cube-js/cube/commit/88e1be4f8f2c723dd16f3c3445a70908b56518de)), closes [#13031](https://github.com/cube-js/cube/issues/13031)
+- **cubesql:** Serialize lists of dates, timestamps, decimals and intervals ([#13180](https://github.com/cube-js/cube/issues/13180)) ([f5c893b](https://github.com/cube-js/cube/commit/f5c893b7524fa1010563a7a414915a1cd7824055)), closes [#13030](https://github.com/cube-js/cube/issues/13030)
+- **cubestore-driver:** Format queries with Cube Store lexing rules ([#13182](https://github.com/cube-js/cube/issues/13182)) ([c3ee9be](https://github.com/cube-js/cube/commit/c3ee9bef64f74bb743d7f3b752e7a703ca5dd175))
+- **cubestore:** Cap the memory held by undelivered websocket results ([#13236](https://github.com/cube-js/cube/issues/13236)) ([be67318](https://github.com/cube-js/cube/commit/be6731802ac6f7310d6b457f11542eb883906d77))
+- **mysql-aurora-serverless-driver:** Keep a literal ? in quoted SQL text ([#13184](https://github.com/cube-js/cube/issues/13184))
+
+### Features
+
+- **cube-cli:** Add `--access-policy-mode` to `cube dbx-mv target set` ([#13219](https://github.com/cube-js/cube/issues/13219)) ([0640606](https://github.com/cube-js/cube/commit/0640606a6cea1491804b6dc305e02b10b339bfaf))
+- **cubesql:** Authentication timeout for SQL API connections ([#13185](https://github.com/cube-js/cube/issues/13185)) ([01a5d93](https://github.com/cube-js/cube/commit/01a5d93254a7edb9917420f6e30a91b94fff7d5f))
+- **cubestore:** Support CACHE REMOVE by prefix ([#13183](https://github.com/cube-js/cube/issues/13183)) ([2f72c8f](https://github.com/cube-js/cube/commit/2f72c8f18d1a80feb0207ba3bb418bfe86851f11))
+
+### Performance Improvements
+
+- **server-core:** Stop computing the query stage on Continue wait ([#13259](https://github.com/cube-js/cube/issues/13259)) ([b99a9bb](https://github.com/cube-js/cube/commit/b99a9bbfe064ad82d85a072909efe68167c7e8c7)), closes [#5729](https://github.com/cube-js/cube/issues/5729)
+
+### BREAKING CHANGES
+
+- **mysql-aurora-serverless-driver:** `AuroraServerlessMySqlDriver.query()` no longer converts
+  `?` placeholders, pass `:b0`, `:b1`, ... instead. A deployment that returns
+  this driver from `driverFactory` must use the `mysqlauroraserverless`
+  database type so that the matching dialect is picked.
+
+## [1.8.36](https://github.com/cube-js/cube/compare/v1.8.35...v1.8.36) (2026-12-01)
+
+### Bug Fixes
+
+- **api-gateway:** Keep a WS subscription dropped when unsubscribed during a load ([#13154](https://github.com/cube-js/cube/issues/13154)) ([c48a8a7](https://github.com/cube-js/cube/commit/c48a8a72f6b6bb410a59e986486e4a6787190dfe))
+- **api-gateway:** Load source database rollups read by SQL API sub-queries ([#13053](https://github.com/cube-js/cube/issues/13053)) ([7a79a10](https://github.com/cube-js/cube/commit/7a79a10076f61a2342e9995447d9bc8ce1825679))
+- **schema-compiler:** Terminate transpiler worker pool on failed compile ([#13147](https://github.com/cube-js/cube/issues/13147)) ([40328aa](https://github.com/cube-js/cube/commit/40328aad61be61348708f6acbc56e949661ea3d4))
+- Stream SQL API queries from the data source, not Cube Store ([#12954](https://github.com/cube-js/cube/issues/12954)) ([b3e435b](https://github.com/cube-js/cube/commit/b3e435b6f0a91642f6fca09109fe65e4ba665d00)), closes [#12862](https://github.com/cube-js/cube/issues/12862)
+
+### Features
+
+- Remove cubejs-cli package ([#13072](https://github.com/cube-js/cube/issues/13072)) ([f91fd33](https://github.com/cube-js/cube/commit/f91fd33f153f6f4dd5534c9e555bbbf26d95b5d0))
+
+### Performance Improvements
+
+- **cubesql:** Balance long OR chains to speed up filter rewrites ([#13165](https://github.com/cube-js/cube/issues/13165)) ([19ed1d0](https://github.com/cube-js/cube/commit/19ed1d0676786651fe0bac4f886ba948a9d39177))
+- **server-core:** Load DevServer on demand, keep Babel out of startup ([#13168](https://github.com/cube-js/cube/issues/13168)) ([48698d0](https://github.com/cube-js/cube/commit/48698d00097c31fd1609006bd5d60837334fedd2))
+
+### BREAKING CHANGES
+
+- **server-core:** the converters are no longer exported from the
+  @cubejs-backend/schema-compiler package root; import them from
+  `@cubejs-backend/schema-compiler/converters`.
+
+## [1.8.35](https://github.com/cube-js/cube/compare/v1.8.34...v1.8.35) (2026-11-27)
+
+### Bug Fixes
+
+- **cubesql:** Keep join subquery pre-aggregations in push-to-Cube SQL ([#12993](https://github.com/cube-js/cube/issues/12993)) ([2eb008a](https://github.com/cube-js/cube/commit/2eb008a9250c3612b816764a575ce273da853f2b))
+- **cubesql:** Keep Tableau Sunday-start week instead of Monday `week` ([#13019](https://github.com/cube-js/cube/issues/13019)) ([239b228](https://github.com/cube-js/cube/commit/239b228f68f1215f344022af1de972372687d4ae))
+- **cubesql:** Return an error for UNION branches with different column counts ([#12996](https://github.com/cube-js/cube/issues/12996)) ([4779711](https://github.com/cube-js/cube/commit/477971143a8300af7cdae2186383a759a348dbf7))
+- **cubesql:** support MSSQL space-trimmed filters ([#12083](https://github.com/cube-js/cube/issues/12083)) ([115c9ec](https://github.com/cube-js/cube/commit/115c9ec145f1a7e549f75ac64c8074aa539b34c9)), closes [#12082](https://github.com/cube-js/cube/issues/12082)
+- **cubestore:** Reject unknown values for CUBESTORE*LOCATION*\* security flags ([#12945](https://github.com/cube-js/cube/issues/12945)) ([7fce7f7](https://github.com/cube-js/cube/commit/7fce7f74136e3042e71229da0b74521e63dbba5a))
+- **query-orchestrator:** Report drivers without stream() support on streaming queries ([#13002](https://github.com/cube-js/cube/issues/13002)) ([bd9b109](https://github.com/cube-js/cube/commit/bd9b109d0f016ef4670e484b1c13b3aa497e4c72))
+- **schema-compiler:** Keep week components of an interval on Oracle ([#12905](https://github.com/cube-js/cube/issues/12905)) ([a47d9b7](https://github.com/cube-js/cube/commit/a47d9b7e6fddfeea5ab681894c68924f2dc6db87))
+- **schema-compiler:** Render negative interval offsets on Redshift and Oracle without a `--` comment ([#12904](https://github.com/cube-js/cube/issues/12904)) ([d678a31](https://github.com/cube-js/cube/commit/d678a3116caa4ea62c2da1b33ab841e5f136db72)), closes [#11474](https://github.com/cube-js/cube/issues/11474)
+- **schema-compiler:** Render week and quarter intervals as SQLite modifiers ([#12906](https://github.com/cube-js/cube/issues/12906)) ([f550853](https://github.com/cube-js/cube/commit/f550853acda1ffc96f59687857dbb23a5d71dbcc))
+- **schema-compiler:** Resolve join_path in nested view folders ([#12881](https://github.com/cube-js/cube/issues/12881)) ([a7a1bc4](https://github.com/cube-js/cube/commit/a7a1bc418e109895e3f559b69ba46866c447302b))
+- **server-core:** Keep conditional masks for multi-stage filter directives ([#12929](https://github.com/cube-js/cube/issues/12929)) ([fc09f95](https://github.com/cube-js/cube/commit/fc09f953b971fcd6c76a2084b8a3cd03472d2ebf)), closes [#12711](https://github.com/cube-js/cube/issues/12711)
+- **server-core:** Prove conditional mask range bounds only on number dimensions ([#13017](https://github.com/cube-js/cube/issues/13017)) ([77f6280](https://github.com/cube-js/cube/commit/77f628021699b81a18601306823f82e6fb384550)), closes [#12711](https://github.com/cube-js/cube/issues/12711)
+- **tesseract:** Apply OR filter groups mixing multi-stage dimensions with other members ([#12899](https://github.com/cube-js/cube/issues/12899)) ([5e7917c](https://github.com/cube-js/cube/commit/5e7917cebffad2821e8ec7b32484358dfc182f2e))
+- **tesseract:** Keep GROUP BY on plain-aggregate multi-stage stages in ungrouped queries ([#12897](https://github.com/cube-js/cube/issues/12897)) ([234d8c9](https://github.com/cube-js/cube/commit/234d8c950da182e6cc1293365e837ac23d32add4)), closes [#11328](https://github.com/cube-js/cube/issues/11328) [#11327](https://github.com/cube-js/cube/issues/11327)
+- **tesseract:** Keep the HLL sketch in a rolling window's leaf over a Postgres rollup ([#12908](https://github.com/cube-js/cube/issues/12908)) ([0020831](https://github.com/cube-js/cube/commit/0020831c725b1f149df269f60f409519ea1edf09))
+- **tesseract:** Reject non-decimal values in filters on number members ([#13041](https://github.com/cube-js/cube/issues/13041))
+- **tesseract:** Return the row value of a count under an ungrouped time shift ([#12907](https://github.com/cube-js/cube/issues/12907)) ([f9e4ced](https://github.com/cube-js/cube/commit/f9e4cedad5198fb7b17c6f3116a2b56c39859aee))
+
+### Features
+
+- **cube-cli:** Show a failed view's Databricks error class and statement in the dbx-mv run table ([#12994](https://github.com/cube-js/cube/issues/12994)) ([7d0c01e](https://github.com/cube-js/cube/commit/7d0c01eae820a6631a1b55e78e63de8b11e2244b))
+- **cubesql:** Name the data source of each pushed-down scan in EXPLAIN ([#12966](https://github.com/cube-js/cube/issues/12966)) ([17d1203](https://github.com/cube-js/cube/commit/17d1203965c115243eb112f43d05a9a3d8174ea7))
+- **cubestore:** Metastore-side chunk, GC, scheduler-lag and streaming metrics ([#12884](https://github.com/cube-js/cube/issues/12884)) ([68e5ce5](https://github.com/cube-js/cube/commit/68e5ce5a94070db883f8ae49007b1bdb00aff718))
+- **pinot-driver:** Send request id as clientQueryId ([#12999](https://github.com/cube-js/cube/issues/12999)) ([a56b684](https://github.com/cube-js/cube/commit/a56b684b8c45e36598eb3814870981ef221e5026))
+- **pinot-driver:** Support applicationName and workloadName query options ([#13014](https://github.com/cube-js/cube/issues/13014)) ([a86c70e](https://github.com/cube-js/cube/commit/a86c70ed2fb09021f123843bf4fc8e3796dad3c0))
+- **pinot-driver:** Support streaming via broker cursors ([#13016](https://github.com/cube-js/cube/issues/13016)) ([0935310](https://github.com/cube-js/cube/commit/09353101301f6303f9af55a30eba2f156e46513b))
+- **schema-compiler:** Support dynamic measure formats via format.sql ([#12457](https://github.com/cube-js/cube/issues/12457)) ([141ce3a](https://github.com/cube-js/cube/commit/141ce3a24732ddccf6b15fbb6e0ed6f8706e4bf5))
+- **snowflake-driver:** Support object queryTag merged with request id ([#13065](https://github.com/cube-js/cube/issues/13065)) ([d5c9856](https://github.com/cube-js/cube/commit/d5c9856b893ad8bebdd3516c53608bd9511efdf6))
+
+### Performance Improvements
+
+- **cubestore:** Cut per-chunk cost of scans over many in-memory chunks ([#12926](https://github.com/cube-js/cube/issues/12926)) ([78c0647](https://github.com/cube-js/cube/commit/78c0647884f2f18b40b9f513c1e1edc455547b8b))
+
+### BREAKING CHANGES
+
+- **tesseract:** a measure declared `type: number` is held to number values
+  even when its SQL returns text or a date, e.g. `MAX({CUBE}.created_at)`
+  declared as `type: number` and filtered with `gt '2024-01-01'` now fails with
+  a user error; declare such measures as `type: time` or `type: string`.
+
+## [1.8.34](https://github.com/cube-js/cube/compare/v1.8.33...v1.8.34) (2026-11-24)
+
+### Features
+
+- **client-core:** Send SQL parameters from cubeSql and add cubeSqlParams (CUB-8806) ([#12914](https://github.com/cube-js/cube/issues/12914)) ([f74471a](https://github.com/cube-js/cube/commit/f74471a62d08446ce4638213ca7b3ec604080747))
+
+## [1.8.33](https://github.com/cube-js/cube/compare/v1.8.32...v1.8.33) (2026-11-23)
+
+### Bug Fixes
+
+- **cubesql:** Discard Bind after a failed Parse until Sync ([#12844](https://github.com/cube-js/cube/issues/12844)) ([fce3161](https://github.com/cube-js/cube/commit/fce3161a389957a5d63ef4ad0b8cd7cfd32342b1)), closes [#10962](https://github.com/cube-js/cube/issues/10962) [#10013](https://github.com/cube-js/cube/issues/10013)
+- **cubesql:** Fix NULL handling in CASE, aggregates, subqueries and outer joins ([#12846](https://github.com/cube-js/cube/issues/12846)) ([c887494](https://github.com/cube-js/cube/commit/c88749447491deed3be6b80a9282b4696932fdcd))
+- **cubesql:** Keep JS event loop delays out of SQL API planning time ([#12845](https://github.com/cube-js/cube/issues/12845)) ([f694d9c](https://github.com/cube-js/cube/commit/f694d9ca0ace8dcb7ade474e9e93508c87e21f9f))
+- **cubesql:** Support pg_catalog.pg_opclass for SQLAlchemy 2.x index reflection ([#12843](https://github.com/cube-js/cube/issues/12843)) ([0838523](https://github.com/cube-js/cube/commit/0838523c699539b8900b146b511a53aba233ec07)), closes [#12725](https://github.com/cube-js/cube/issues/12725)
+- **server-core:** Keep conditional masks for reversed date ranges and time-shifted measures ([#12711](https://github.com/cube-js/cube/issues/12711)) ([c01233a](https://github.com/cube-js/cube/commit/c01233a4bf646f077a918762e2b265c25d1c7d8e))
+
+### Features
+
+- **clickhouse-driver:** Support OIDC / temporary AWS credentials for the S3 export bucket ([#12924](https://github.com/cube-js/cube/issues/12924)) ([a4aa688](https://github.com/cube-js/cube/commit/a4aa688ce7ed8a335112a3d17a85a38aae149c5c)), closes [#11143](https://github.com/cube-js/cube/issues/11143) [#11143](https://github.com/cube-js/cube/issues/11143)
+- **cube-cli:** Add `cube dbx-mv` to manage Databricks Metric View targets, sync and promote ([#12912](https://github.com/cube-js/cube/issues/12912)) ([a53e66c](https://github.com/cube-js/cube/commit/a53e66c271eea00747152c1fc565a1804b404e5b)), closes [cube-js/cube#12876](https://github.com/cube-js/cube/issues/12876)
+- **cubestore:** Run Docker image as non-root cubestore user ([#12915](https://github.com/cube-js/cube/issues/12915)) ([789a8bf](https://github.com/cube-js/cube/commit/789a8bfe16201ce32b0654fc7e321070814a3522))
+
+## [1.8.32](https://github.com/cube-js/cube/compare/v1.8.31...v1.8.32) (2026-11-21)
+
+### Bug Fixes
+
+- **api-gateway:** Don't fail SQL API errors when log redaction fails ([#12889](https://github.com/cube-js/cube/issues/12889)) ([a22816f](https://github.com/cube-js/cube/commit/a22816f0d13277f694c25ae4e8e447a04044905b))
+- **query-orchestrator:** Share every pre-aggregation cache key under the pre-aggregation orchestrator id ([#12871](https://github.com/cube-js/cube/issues/12871)) ([c8c884c](https://github.com/cube-js/cube/commit/c8c884c6d850d8764f6721a5ca2a678f5c72085a)), closes [#12808](https://github.com/cube-js/cube/issues/12808)
+
+### Features
+
+- **api-gateway:** Add force and dry-run options to the pre-aggregation jobs API ([#12882](https://github.com/cube-js/cube/issues/12882)) ([67f452a](https://github.com/cube-js/cube/commit/67f452ae60da39b7f68f2eba0aa56e8c2e02ebbf))
+- **cube-cli:** Add query-history command ([#12890](https://github.com/cube-js/cube/issues/12890)) ([b6188ce](https://github.com/cube-js/cube/commit/b6188ced57682f9ff856df67af535ab119063963))
+- **cubestore:** Process identity, liveness and failure metrics ([#12878](https://github.com/cube-js/cube/issues/12878)) ([59c5594](https://github.com/cube-js/cube/commit/59c559491ec8a1a7f940fa598a7b38400267e2f4))
+
+## [1.8.31](https://github.com/cube-js/cube/compare/v1.8.30...v1.8.31) (2026-11-20)
+
+### Bug Fixes
+
+- **cubestore:** Keep in-memory compaction and chunk GC alive under load ([#12767](https://github.com/cube-js/cube/issues/12767)) ([fd7c40e](https://github.com/cube-js/cube/commit/fd7c40e939ecdc0bef6e799e213a9b106e5442bf))
+- **tesseract:** Match rollups storing a time dimension also as a plain dimension ([#12866](https://github.com/cube-js/cube/issues/12866)) ([fcfde87](https://github.com/cube-js/cube/commit/fcfde87d5eae08c4e7d14a5cc7f0e11d9bc2d4a1)), closes [#12578](https://github.com/cube-js/cube/issues/12578)
+
+## [1.8.30](https://github.com/cube-js/cube/compare/v1.8.29...v1.8.30) (2026-11-19)
+
+### Bug Fixes
+
+- **tesseract:** Build Cube Store LIKE patterns with CONCAT instead of || ([#12858](https://github.com/cube-js/cube/issues/12858)) ([2613f2c](https://github.com/cube-js/cube/commit/2613f2cf0c6fca1374d12b627f73a6f88f691ec6))
+
+## [1.8.29](https://github.com/cube-js/cube/compare/v1.8.28...v1.8.29) (2026-11-19)
+
+### Bug Fixes
+
+- **bigquery-driver:** Forward mid-stream errors in SQL API stream mode ([#10877](https://github.com/cube-js/cube/issues/10877)) ([e2b4c67](https://github.com/cube-js/cube/commit/e2b4c6726d1a0d712cf0ad7cc8b164d469d19e28)), closes [#10875](https://github.com/cube-js/cube/issues/10875)
+
+### Performance Improvements
+
+- **jdbc-driver:** Read result sets in JVM-side batches (up to 20x faster) ([#12849](https://github.com/cube-js/cube/issues/12849)) ([77d9d6f](https://github.com/cube-js/cube/commit/77d9d6f38873739a967e0173f92f745666d3482e))
+
+## [1.8.28](https://github.com/cube-js/cube/compare/v1.8.27...v1.8.28) (2026-11-18)
+
+### Bug Fixes
+
+- **api-gateway:** Build the GraphQL schema from members visible to the caller ([#12833](https://github.com/cube-js/cube/issues/12833)) ([974dc5a](https://github.com/cube-js/cube/commit/974dc5a9c880916c0206bf0eefc4f0c6ecdfbcda)), closes [#10590](https://github.com/cube-js/cube/issues/10590)
+- **api-gateway:** Run extendContext on pre-aggregation job contexts ([#12579](https://github.com/cube-js/cube/issues/12579)) ([0373cfc](https://github.com/cube-js/cube/commit/0373cfc0cfe8916f328883e5fe12c2feb1a2d501))
+- **bigquery-driver:** Test the connection with one dataset, not all of them ([#12854](https://github.com/cube-js/cube/issues/12854)) ([3009c60](https://github.com/cube-js/cube/commit/3009c60b86951c8d1b71c8cf2fb9b1df3d09fd2a)), closes [#12750](https://github.com/cube-js/cube/issues/12750)
+- **cubesql:** Plan SELECT \* over wide views without per-member rewrites ([#12722](https://github.com/cube-js/cube/issues/12722)) ([989e114](https://github.com/cube-js/cube/commit/989e114572d0f7c19b126982ca0849895b44d25a)), closes [#12669](https://github.com/cube-js/cube/issues/12669)
+- **cubestore:** Don't kill RWLoop threads when telemetry tracks errors outside of a Tokio runtime ([#12416](https://github.com/cube-js/cube/issues/12416)), closes [#12415](https://github.com/cube-js/cube/issues/12415)
+- **server-core:** Time out data source connection tests in health probes ([#12750](https://github.com/cube-js/cube/issues/12750)) ([0ad7027](https://github.com/cube-js/cube/commit/0ad7027b01b51ef53ec9f23bfc0d3b20204ae527))
+- **tesseract:** Don't propagate a filter into a sub_query dimension whose join it needs ([#12586](https://github.com/cube-js/cube/issues/12586)) ([0d0bd95](https://github.com/cube-js/cube/commit/0d0bd95756bf2098f977963cd76f882e47c0aace)), closes [#8081](https://github.com/cube-js/cube/issues/8081)
+- **tesseract:** Don't serve non-additive rolling windows from rollups ([#12584](https://github.com/cube-js/cube/issues/12584)) ([0aeb908](https://github.com/cube-js/cube/commit/0aeb908a8fcaf64356259e74118d7fde29aa478c)), closes [#7730](https://github.com/cube-js/cube/issues/7730)
+- **tesseract:** Read the matching column of a rollup storing several granularities ([#12578](https://github.com/cube-js/cube/issues/12578)) ([3a80bb9](https://github.com/cube-js/cube/commit/3a80bb90d093322eb3a1a6d0d88243f9f35b809b)), closes [#9495](https://github.com/cube-js/cube/issues/9495)
+
+### Features
+
+- **schema-compiler:** QUERY_CONTEXT conditions in measure case ([#12473](https://github.com/cube-js/cube/issues/12473)) ([8441639](https://github.com/cube-js/cube/commit/8441639c7a5d42aefaaa5156b0aed8d35adb2fb2))
+- **server-core:** Add contextToPreAggregationOrchestratorId ([#12808](https://github.com/cube-js/cube/issues/12808)) ([2ae7d97](https://github.com/cube-js/cube/commit/2ae7d97b9b284132b69afed1a62f6ecd3a89b31c))
+
+### BREAKING CHANGES
+
+- **cubestore:** cubestore::telemetry::agent_event_spawn is renamed to
+  track_agent_event; track_event and EventSender::track_event(\_object) are no
+  longer async.
+
+## [1.8.27](https://github.com/cube-js/cube/compare/v1.8.26...v1.8.27) (2026-11-17)
+
+### Bug Fixes
+
+- **api-gateway:** Bump graphql to 15.11 to bound fragment validation ([#12823](https://github.com/cube-js/cube/issues/12823)) ([0da7aad](https://github.com/cube-js/cube/commit/0da7aadd25e0b25ba02fe666b51445c99ba6af1f))
+- **api-gateway:** Correct GraphQL request normalization ([#12822](https://github.com/cube-js/cube/issues/12822)) ([96c6354](https://github.com/cube-js/cube/commit/96c6354c7ac9160dde5b5dab4b2be1c1bb5d0a25))
+- **client-react:** Accept string filter members in QueryBuilder ([#12804](https://github.com/cube-js/cube/issues/12804)) ([008a269](https://github.com/cube-js/cube/commit/008a2691050a668d363550362f3d4abf2c3d9fd3)), closes [#7383](https://github.com/cube-js/cube/issues/7383)
+- **cubesql:** Fix generate_series overflow, non-finite float and NULL edges ([#12821](https://github.com/cube-js/cube/issues/12821)) ([7e63200](https://github.com/cube-js/cube/commit/7e6320006281260f3970ac5d1eb4def963134975))
+- **duckdb-driver:** Bump @duckdb/node-api to 1.5.6 for current time zone rules, thanks [@clementperon](https://github.com/clementperon) ([#12789](https://github.com/cube-js/cube/issues/12789)) ([9773cd9](https://github.com/cube-js/cube/commit/9773cd96e279a5f9b14c098f75bc0b3eecc1f4e5))
+- **playground:** Generate valid GraphQL for a repeated member in an AND/OR group ([#12824](https://github.com/cube-js/cube/issues/12824)) ([244a5fd](https://github.com/cube-js/cube/commit/244a5fd4486ff698fd8d5ec8de0fdf2c799fc92e)), closes [#12823](https://github.com/cube-js/cube/issues/12823)
+- **tesseract:** Apply time shifts correctly to a joined cube's time dimension ([#12592](https://github.com/cube-js/cube/issues/12592)) ([1fc9445](https://github.com/cube-js/cube/commit/1fc9445821e6aaa4a9b63fab90307c3d238409bb)), closes [#12009](https://github.com/cube-js/cube/issues/12009)
+- **tesseract:** Build subquery dimension join aliases from sql_alias ([#12581](https://github.com/cube-js/cube/issues/12581)) ([8e85a2e](https://github.com/cube-js/cube/commit/8e85a2edec21bee7e1f1a52a723750cc8e96bd34)), closes [#8561](https://github.com/cube-js/cube/issues/8561)
+- **tesseract:** Don't serve calc-group-only queries from a rollup ([#12582](https://github.com/cube-js/cube/issues/12582)) ([f2e354f](https://github.com/cube-js/cube/commit/f2e354f4ade2d29d4c157f596c82a597ef4c5830))
+- **tesseract:** Keep every usage of a rollup that is also a rollupJoin leg ([#12593](https://github.com/cube-js/cube/issues/12593)) ([4d69632](https://github.com/cube-js/cube/commit/4d69632c9af26b30870ee04cd0b2366163e2481d)), closes [#11124](https://github.com/cube-js/cube/issues/11124)
+
+### Features
+
+- **cubestore:** Allowlist hosts for http(s) import locations ([#12820](https://github.com/cube-js/cube/issues/12820)) ([cdeb005](https://github.com/cube-js/cube/commit/cdeb00598d5e28ca9310dc9106ac0f9724c83c68))
+
+## [1.8.26](https://github.com/cube-js/cube/compare/v1.8.25...v1.8.26) (2026-11-15)
+
+### Bug Fixes
+
+- **cubestore:** Push LIMIT to workers for queries without ORDER BY and GROUP BY ([#12778](https://github.com/cube-js/cube/issues/12778)) ([8f63d9d](https://github.com/cube-js/cube/commit/8f63d9d6f2168ed84afae0e5149dc9bd3aa4c694))
+- **tesseract:** Match filter members' join paths against pre-aggregations ([#12803](https://github.com/cube-js/cube/issues/12803)) ([d334efa](https://github.com/cube-js/cube/commit/d334efa01bddacf3b7b9383781bf1f3092236d02))
+
+## [1.8.25](https://github.com/cube-js/cube/compare/v1.8.24...v1.8.25) (2026-11-14)
+
+### Performance Improvements
+
+- **tesseract:** Share scans and fuse calculations across multi-stage measures ([#12783](https://github.com/cube-js/cube/issues/12783)) ([8f7aa59](https://github.com/cube-js/cube/commit/8f7aa59b07f29ba2c154239fab12021440d80d6d))
+
+## [1.8.24](https://github.com/cube-js/cube/compare/v1.8.23...v1.8.24) (2026-11-14)
+
+### Performance Improvements
+
+- **server-core:** Run context functions at most once per request ([#12788](https://github.com/cube-js/cube/issues/12788)) ([8f44deb](https://github.com/cube-js/cube/commit/8f44debbde849fee4673d71ccf33815350e89386))
+
+## [1.8.23](https://github.com/cube-js/cube/compare/v1.8.22...v1.8.23) (2026-11-13)
+
+### Bug Fixes
+
+- **api-gateway:** Allow only one WS authorization at a time per connection ([#12748](https://github.com/cube-js/cube/issues/12748)) ([220a1b5](https://github.com/cube-js/cube/commit/220a1b52a7ab3112711f2e8beea8483294dba3e5))
+- **cubesql:** Don't push LIMIT 0 into ungrouped CubeScan of all members ([#12717](https://github.com/cube-js/cube/issues/12717)) ([893d5c5](https://github.com/cube-js/cube/commit/893d5c510550ae830be19b78b23c283c8e4819bc))
+- **cubesql:** Fix COUNT over NULL and reject aggregate FILTER ([#12724](https://github.com/cube-js/cube/issues/12724)) ([935e9b0](https://github.com/cube-js/cube/commit/935e9b01d187edb5dfc81523ab5f9642fac9231d))
+- **cubesql:** Fix duplicate field error for repeated operands with ORDER BY ([#12716](https://github.com/cube-js/cube/issues/12716)) ([7143039](https://github.com/cube-js/cube/commit/71430397544c8278e596fffbed9a11c2781db3d2))
+- **cubesql:** Hide other users' query text in pg_stat_activity ([#12720](https://github.com/cube-js/cube/issues/12720)) ([904eeda](https://github.com/cube-js/cube/commit/904eeda0908475a22ba69f91f33d22f521806291))
+- **cubesql:** Load order-only members of ordered CubeScans ([#12611](https://github.com/cube-js/cube/issues/12611)) ([eb065c6](https://github.com/cube-js/cube/commit/eb065c6cc4c4b5e2e6d70cca5ce7f81d93dab7db))
+- **cubesql:** Reject malformed Bind parameters instead of panicking ([#12770](https://github.com/cube-js/cube/issues/12770)) ([28483c9](https://github.com/cube-js/cube/commit/28483c928e321b3cc9d96dd01079af1ecd84388e))
+- **cubestore:** Disable local filesystem imports by default ([#12779](https://github.com/cube-js/cube/issues/12779)) ([bcbe7fd](https://github.com/cube-js/cube/commit/bcbe7fd7f5c7d204a928fdf589a93c2eb0df7c72))
+- **cubestore:** Keep a queued query a client still waits for from being orphaned ([#12761](https://github.com/cube-js/cube/issues/12761)) ([1b0e81f](https://github.com/cube-js/cube/commit/1b0e81ffd9f13fa72ebcf39766b7c1da82d057ce)), closes [cube-js/cube#12755](https://github.com/cube-js/cube/issues/12755)
+- **cubestore:** Reject path traversal in temp uploads and remote fs paths ([#12773](https://github.com/cube-js/cube/issues/12773)) ([5c18c87](https://github.com/cube-js/cube/commit/5c18c8761a22b68f5d3e45cc2cea685257243738))
+- **snowflake-driver:** Hide connection details on connection error ([#12774](https://github.com/cube-js/cube/issues/12774)) ([faa4348](https://github.com/cube-js/cube/commit/faa4348b03bd92e73610bbd59fe0ed60548ed0f8))
+
+### Features
+
+- **cubesql:** Push down APPROX_DISTINCT aggregate ([#12713](https://github.com/cube-js/cube/issues/12713)) ([edb6b66](https://github.com/cube-js/cube/commit/edb6b66ae26c6d1bfb137fd7bf806caf99343f3a))
+- **cubesql:** Support :name parameters in /v1/cubesql ([#12612](https://github.com/cube-js/cube/issues/12612)) ([6ee7550](https://github.com/cube-js/cube/commit/6ee75508b4fd0bc5333b10290b8c541a217332fc))
+- **docker:** Security upgrade Node.js from 24.22.1 to 24.22.3 ([#12745](https://github.com/cube-js/cube/issues/12745)) ([8b2fc0a](https://github.com/cube-js/cube/commit/8b2fc0a81baa0db9da76517a1e4e5a89a841c138))
+- **model-schema:** Ship types for the manifest the package returns ([#12751](https://github.com/cube-js/cube/issues/12751)) ([2cf5ed9](https://github.com/cube-js/cube/commit/2cf5ed927914c768814e45a944773872b781981c))
+- Replace sqlstring with shared SQL formatter ([#12742](https://github.com/cube-js/cube/issues/12742)) ([28ef461](https://github.com/cube-js/cube/commit/28ef46136051a5d92c1a456a738f148ea0bedfbf))
+
+### Performance Improvements
+
+- **cubesql:** Cut memory use of SQL API query planning ([#12719](https://github.com/cube-js/cube/issues/12719)) ([9ea33c3](https://github.com/cube-js/cube/commit/9ea33c35641b2c9a6c25328526cbdc64f570fb07))
+
+## [1.8.22](https://github.com/cube-js/cube/compare/v1.8.21...v1.8.22) (2026-11-11)
+
+### Bug Fixes
+
+- **api-gateway:** Improve WS message validation ([#12712](https://github.com/cube-js/cube/issues/12712)) ([e167248](https://github.com/cube-js/cube/commit/e167248f24e7837b6b417345300fb0a3c7b8d506))
+- **backend-shared:** Harden SQL parameter interpolation ([#11576](https://github.com/cube-js/cube/issues/11576)) ([cf12bc6](https://github.com/cube-js/cube/commit/cf12bc6ec51e83db8f6c08a88a4a8473ab8d291f))
+- **clickhouse-driver:** Kill cancelled queries and drop half-built tables ([#12337](https://github.com/cube-js/cube/issues/12337)) ([63d5d26](https://github.com/cube-js/cube/commit/63d5d2672c2b75a3c72305f12b68b1f413787a37))
+- **cubesql:** Describe parameterized statements without asking Cube at Parse ([#12668](https://github.com/cube-js/cube/issues/12668)) ([56723bc](https://github.com/cube-js/cube/commit/56723bcee9a8e1c5bbe9be0d11bc8b2774c75dcf)), closes [#12459](https://github.com/cube-js/cube/issues/12459)
+- **cubesql:** Raise default CUBESQL_REWRITE_MAX_NODES to 100000 ([#12669](https://github.com/cube-js/cube/issues/12669)) ([8e945ab](https://github.com/cube-js/cube/commit/8e945ab92bfa73c4f0aa0489e6c73585075136e5))
+- **cubesql:** Support `DATEDIFF` push down for DuckDB ([#12665](https://github.com/cube-js/cube/issues/12665)) ([4b43bf8](https://github.com/cube-js/cube/commit/4b43bf875b97bc0e95358c725fa38bb6bac7c3fc))
+- **oracle-driver:** Build in-database pre-aggregations ([#12601](https://github.com/cube-js/cube/issues/12601)) ([3bde433](https://github.com/cube-js/cube/commit/3bde43370d0bce10b3e8c3c68afa1496cd910303)), closes [#3127](https://github.com/cube-js/cube/issues/3127)
+- **schema-compiler:** Fix stack overflow on cross data source originalSql joins ([#12621](https://github.com/cube-js/cube/issues/12621)) ([54c367d](https://github.com/cube-js/cube/commit/54c367def8585769c06f03fc75bf2ce0ba52ad28)), closes [#12571](https://github.com/cube-js/cube/issues/12571)
+- **schema-compiler:** Keep boolean dimensions and segments boolean in ClickHouse pre-aggregations ([#12598](https://github.com/cube-js/cube/issues/12598)) ([27e426c](https://github.com/cube-js/cube/commit/27e426cac0ebba535434e6ae268bac7f5c03aeb3)), closes [#9494](https://github.com/cube-js/cube/issues/9494)
+- **tesseract:** Bind partition range of a time series as params ([#12576](https://github.com/cube-js/cube/issues/12576)) ([764482d](https://github.com/cube-js/cube/commit/764482d8fe07c6b04c8c0e8f3e42ede029d5151f)), closes [#12375](https://github.com/cube-js/cube/issues/12375)
+- **tesseract:** Match week rollups for trailing week rolling windows ([#12585](https://github.com/cube-js/cube/issues/12585)) ([4aba94b](https://github.com/cube-js/cube/commit/4aba94b4904e922350b18cc63d853fa44c06d5f2)), closes [#8580](https://github.com/cube-js/cube/issues/8580) [#7863](https://github.com/cube-js/cube/issues/7863)
+- **tesseract:** Order by a non-selected measure over a multi-fact query ([#12583](https://github.com/cube-js/cube/issues/12583)) ([e09d8da](https://github.com/cube-js/cube/commit/e09d8da3a234d468bce85d2614042c3c97a45491)), closes [#7803](https://github.com/cube-js/cube/issues/7803)
+- **tesseract:** Plan the FROM and calc groups of a query explicitly ([#12710](https://github.com/cube-js/cube/issues/12710)) ([d07f879](https://github.com/cube-js/cube/commit/d07f87906e96f25f2fecb833e7b2a5ea04742493))
+
+### Features
+
+- **cubesql:** Push down TRIM and SPLIT_PART ([#12666](https://github.com/cube-js/cube/issues/12666)) ([38a8279](https://github.com/cube-js/cube/commit/38a8279381759c3a8389b2d10f952623bfd637da))
+- **cubestore:** Publish multi-arch Docker images ([#12098](https://github.com/cube-js/cube/issues/12098)) ([d6b684a](https://github.com/cube-js/cube/commit/d6b684a7ec608c29ed928f7c3fae0f48c016e11b))
+- **model-schema:** Publish the package with every release, with the manifest's hash in index.json ([#12708](https://github.com/cube-js/cube/issues/12708)) ([6226b4a](https://github.com/cube-js/cube/commit/6226b4a606f07db347c3cf0fa8634050d01b2bc7))
+
+### BREAKING CHANGES
+
+- **backend-shared:** a `?` in code position that is not a placeholder throws
+  when values are bound (on ClickHouse use `if(cond, a, b)` instead of the
+  ternary operator). A placeholder inside a comment is no longer substituted,
+  so a commented-out FILTER_PARAMS fails with a parameter count mismatch. A
+  plain object bound as a parameter throws.
+
+## [1.8.21](https://github.com/cube-js/cube/compare/v1.8.20...v1.8.21) (2026-11-09)
+
+### Bug Fixes
+
+- **tesseract:** Plan a rolling window over its stage's state ([#12643](https://github.com/cube-js/cube/issues/12643)) ([5120fa3](https://github.com/cube-js/cube/commit/5120fa39267d24b0fbb1cadc22e9c2147c593fac))
+
+### Features
+
+- **cubesql:** Upgrade DataFusion to Arrow 60 ([#12550](https://github.com/cube-js/cube/issues/12550)) ([c5d6fea](https://github.com/cube-js/cube/commit/c5d6fead08eac71a1df986c884ce108c4ba56c09)), closes [cube-js/arrow-datafusion#233](https://github.com/cube-js/arrow-datafusion/issues/233)
+- Upgrade pyo3 to 0.29 ([#12606](https://github.com/cube-js/cube/issues/12606)) ([15ad7e5](https://github.com/cube-js/cube/commit/15ad7e55989da338fd3b6a91e5bbd63e2581e8d2))
+
+## [1.8.20](https://github.com/cube-js/cube/compare/v1.8.19...v1.8.20) (2026-11-06)
+
+### Bug Fixes
+
+- **api-gateway:** Stricter validation for member expressions ([#12626](https://github.com/cube-js/cube/issues/12626)) ([52060fd](https://github.com/cube-js/cube/commit/52060fdea92e956fb213c444f25e3325c5b28b2d))
+- **tesseract:** Specialize symbols against the query that computes them ([#12639](https://github.com/cube-js/cube/issues/12639)) ([76d63a6](https://github.com/cube-js/cube/commit/76d63a6443cced460b81c11a116be587dd92c91a))
+
+### Performance Improvements
+
+- **server-core:** Skip views when the refresh scheduler warms cube refresh keys ([#12631](https://github.com/cube-js/cube/issues/12631)) ([ae1bcb4](https://github.com/cube-js/cube/commit/ae1bcb432157873b09aab6db4804ab3a0824e34b))
+
+## [1.8.19](https://github.com/cube-js/cube/compare/v1.8.18...v1.8.19) (2026-11-05)
+
+### Bug Fixes
+
+- **duckdb-driver:** Map HUGEINT and unsigned integer columns to Cube Store types ([#12599](https://github.com/cube-js/cube/issues/12599)) ([778f84e](https://github.com/cube-js/cube/commit/778f84ebe875915f4d7212c68bdfbb2933ad7136)), closes [#7127](https://github.com/cube-js/cube/issues/7127)
+- Escape quote characters in SQL identifiers ([#12622](https://github.com/cube-js/cube/issues/12622)) ([cc12c27](https://github.com/cube-js/cube/commit/cc12c27809e7ead38040428ce5dffb8b47c2c32c))
+- **schema-compiler:** Cast whole-number BigQuery filter values to INT64 ([#12600](https://github.com/cube-js/cube/issues/12600)) ([c56e60b](https://github.com/cube-js/cube/commit/c56e60b27731178a7dd5e63e68d6acbacc664778)), closes [#10083](https://github.com/cube-js/cube/issues/10083)
+- **schema-compiler:** Keep milliseconds in ClickHouse time range bounds ([#12597](https://github.com/cube-js/cube/issues/12597)) ([6288330](https://github.com/cube-js/cube/commit/6288330d28b5a210b1ae50f3ac97ca91c456dcbf)), closes [#10326](https://github.com/cube-js/cube/issues/10326)
+- **schema-compiler:** Keep sub-second precision of ClickHouse raw time dimensions ([#12596](https://github.com/cube-js/cube/issues/12596)) ([fc119d4](https://github.com/cube-js/cube/commit/fc119d4345f9b667e50bb3154226d91171440d79)), closes [#9051](https://github.com/cube-js/cube/issues/9051)
+- **schema-compiler:** Keep the offset of unordered MSSQL queries ([#12588](https://github.com/cube-js/cube/issues/12588)) ([282f569](https://github.com/cube-js/cube/commit/282f56966f1ce4e8eb7835e752d71758ddf27b1b)), closes [#7392](https://github.com/cube-js/cube/issues/7392)
+- **schema-compiler:** Start MSSQL weeks on Monday ([#12595](https://github.com/cube-js/cube/issues/12595)) ([19c3b45](https://github.com/cube-js/cube/commit/19c3b45bf6bd878b06f193d627401232f97e772a)), closes [#7758](https://github.com/cube-js/cube/issues/7758)
+- **server-core:** Don't expand partitions to list pre-aggregations ([#12617](https://github.com/cube-js/cube/issues/12617)) ([9a7337c](https://github.com/cube-js/cube/commit/9a7337cd9c760785138d3fa23fb6e0942420cf9f))
+- **tesseract:** Read ungrouped multi-fact measures from one scan of the widest tree ([#12594](https://github.com/cube-js/cube/issues/12594)) ([2870353](https://github.com/cube-js/cube/commit/28703536b8ecaed6d4602dd952de66e7fdd279e3))
+- **tesseract:** Render a case dimension without when branches as its else value ([#12590](https://github.com/cube-js/cube/issues/12590)) ([0ccc43b](https://github.com/cube-js/cube/commit/0ccc43b59f82b0740067f5e3e2f98e73e651d649)), closes [#6158](https://github.com/cube-js/cube/issues/6158)
+- **tesseract:** Suffix every leg of a rollupJoin scanned more than once ([#12577](https://github.com/cube-js/cube/issues/12577)) ([ef48cd2](https://github.com/cube-js/cube/commit/ef48cd2015493130869e79abbf2c2129b6980573)), closes [#12531](https://github.com/cube-js/cube/issues/12531)
+
+### Features
+
+- **schema-compiler:** Expose switch dimension values in /v1/meta ([#12225](https://github.com/cube-js/cube/issues/12225)) ([53d7e73](https://github.com/cube-js/cube/commit/53d7e73de1bbd114072299df241b4c4312484ace))
+
+## [1.8.18](https://github.com/cube-js/cube/compare/v1.8.17...v1.8.18) (2026-11-03)
+
+### Bug Fixes
+
+- **cubestore:** Update OpenTelemetry to 0.32 and drop the unused SDK crates ([#12530](https://github.com/cube-js/cube/issues/12530)) ([e9f0a90](https://github.com/cube-js/cube/commit/e9f0a904c0a17e16030be6ee636e305d63d3e481))
+- **tesseract:** Read sub-query dimensions from their own subquery ([#12569](https://github.com/cube-js/cube/issues/12569)) ([3fb3372](https://github.com/cube-js/cube/commit/3fb3372026b4709c70b09dbfd636862c3dd2d6fe))
+
+### Features
+
+- **model-schema:** Generate a JSON Schema of the YAML model language from CubeValidator ([#12511](https://github.com/cube-js/cube/issues/12511)) ([929b0d3](https://github.com/cube-js/cube/commit/929b0d363c71c23e280a581c301fc2083cb5a4b6))
+- **model-schema:** Generate a JSON Schema of the YAML model language from CubeValidator ([#12562](https://github.com/cube-js/cube/issues/12562)) ([aa82f87](https://github.com/cube-js/cube/commit/aa82f8756301b5afa8c5100413b0c03108381313)), closes [#12511](https://github.com/cube-js/cube/issues/12511) [#12561](https://github.com/cube-js/cube/issues/12561)
+
+### Performance Improvements
+
+- **cubesql:** Deserialize streamed columnar chunks straight into Arrow builders ([#12556](https://github.com/cube-js/cube/issues/12556)) ([20d7246](https://github.com/cube-js/cube/commit/20d724651d97b6ad162eaede74e5caf47780f87d))
+- **schema-compiler:** Deduplicate join tree edges by reference ([#12560](https://github.com/cube-js/cube/issues/12560)) ([26c703f](https://github.com/cube-js/cube/commit/26c703f1cf35e549f9b7b208216c35058b71266e))
+
+## [1.8.17](https://github.com/cube-js/cube/compare/v1.8.16...v1.8.17) (2026-11-02)
+
+### Bug Fixes
+
+- **tesseract:** Rolling base buckets honour custom granularity origins ([#12549](https://github.com/cube-js/cube/issues/12549)) ([a2ec6b3](https://github.com/cube-js/cube/commit/a2ec6b37949ca431216d7cb38c0223ebf1f7ac6e))
+
+### Features
+
+- **cubesql:** Support responseFormat columnar for /v1/cubesql ([#12503](https://github.com/cube-js/cube/issues/12503)) ([0ef0e62](https://github.com/cube-js/cube/commit/0ef0e628f7e60de3aa116e0b28d064568146ac33))
+
+### Performance Improvements
+
+- **backend-native:** Move stream chunk parsing off the JS main thread ([#12520](https://github.com/cube-js/cube/issues/12520)) ([a15c1fd](https://github.com/cube-js/cube/commit/a15c1fd65582690d213e8a22a0fcbeaea40df2d0))
+
 ## [1.8.16](https://github.com/cube-js/cube/compare/v1.8.15...v1.8.16) (2026-10-31)
 
 ### Bug Fixes

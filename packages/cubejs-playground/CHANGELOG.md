@@ -3,6 +3,143 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.48](https://github.com/cube-js/cube/compare/v1.8.47...v1.8.48) (2026-12-27)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.47](https://github.com/cube-js/cube/compare/v1.8.46...v1.8.47) (2026-12-23)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.46](https://github.com/cube-js/cube/compare/v1.8.45...v1.8.46) (2026-12-21)
+
+### Bug Fixes
+
+- **playground:** Bump monaco-editor in Chart Prototyping to 0.58 ([#14278](https://github.com/cube-js/cube/issues/14278)) ([591bfab](https://github.com/cube-js/cube/commit/591bfab46e5f7a2fd220481e29ddbc6b15a7f9dd))
+
+## [1.8.45](https://github.com/cube-js/cube/compare/v1.8.44...v1.8.45) (2026-12-18)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.44](https://github.com/cube-js/cube/compare/v1.8.43...v1.8.44) (2026-12-16)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.43](https://github.com/cube-js/cube/compare/v1.8.42...v1.8.43) (2026-12-16)
+
+### Bug Fixes
+
+- **playground:** Apply Use WebSockets and Use Subscription in the downloaded Chart Prototyping app ([#13906](https://github.com/cube-js/cube/issues/13906)) ([b06a3e4](https://github.com/cube-js/cube/commit/b06a3e4805f6aa5a0f94b39b7a084099fe985bf2))
+- **playground:** Frontend Integrations snippets query the current data model ([#13889](https://github.com/cube-js/cube/issues/13889)) ([936de06](https://github.com/cube-js/cube/commit/936de066208421214b20604926341a46c4cbc900))
+- **playground:** Open the Rollup Designer with the query on screen ([#13890](https://github.com/cube-js/cube/issues/13890)) ([2e4cc58](https://github.com/cube-js/cube/commit/2e4cc58231490c001fb52b7d1730d8374fad5109))
+- **playground:** Start the Rollup Designer on the format of the cube's file ([#13888](https://github.com/cube-js/cube/issues/13888)) ([89aeb88](https://github.com/cube-js/cube/commit/89aeb88436c36163c8e62df860b0354027df7cc0))
+
+## [1.8.42](https://github.com/cube-js/cube/compare/v1.8.41...v1.8.42) (2026-12-14)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.41](https://github.com/cube-js/cube/compare/v1.8.40...v1.8.41) (2026-12-14)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.40](https://github.com/cube-js/cube/compare/v1.8.39...v1.8.40) (2026-12-13)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.39](https://github.com/cube-js/cube/compare/v1.8.38...v1.8.39) (2026-12-11)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.38](https://github.com/cube-js/cube/compare/v1.8.37...v1.8.38) (2026-12-09)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.37](https://github.com/cube-js/cube/compare/v1.8.36...v1.8.37) (2026-12-02)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.36](https://github.com/cube-js/cube/compare/v1.8.35...v1.8.36) (2026-12-01)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.35](https://github.com/cube-js/cube/compare/v1.8.34...v1.8.35) (2026-11-27)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.34](https://github.com/cube-js/cube/compare/v1.8.33...v1.8.34) (2026-11-24)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.33](https://github.com/cube-js/cube/compare/v1.8.32...v1.8.33) (2026-11-23)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.32](https://github.com/cube-js/cube/compare/v1.8.31...v1.8.32) (2026-11-21)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.31](https://github.com/cube-js/cube/compare/v1.8.30...v1.8.31) (2026-11-20)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.30](https://github.com/cube-js/cube/compare/v1.8.29...v1.8.30) (2026-11-19)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.29](https://github.com/cube-js/cube/compare/v1.8.28...v1.8.29) (2026-11-19)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.28](https://github.com/cube-js/cube/compare/v1.8.27...v1.8.28) (2026-11-18)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.27](https://github.com/cube-js/cube/compare/v1.8.26...v1.8.27) (2026-11-17)
+
+### Bug Fixes
+
+- **playground:** Generate valid GraphQL for a repeated member in an AND/OR group ([#12824](https://github.com/cube-js/cube/issues/12824)) ([244a5fd](https://github.com/cube-js/cube/commit/244a5fd4486ff698fd8d5ec8de0fdf2c799fc92e)), closes [#12823](https://github.com/cube-js/cube/issues/12823)
+
+## [1.8.26](https://github.com/cube-js/cube/compare/v1.8.25...v1.8.26) (2026-11-15)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.25](https://github.com/cube-js/cube/compare/v1.8.24...v1.8.25) (2026-11-14)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.24](https://github.com/cube-js/cube/compare/v1.8.23...v1.8.24) (2026-11-14)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.23](https://github.com/cube-js/cube/compare/v1.8.22...v1.8.23) (2026-11-13)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.22](https://github.com/cube-js/cube/compare/v1.8.21...v1.8.22) (2026-11-11)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.21](https://github.com/cube-js/cube/compare/v1.8.20...v1.8.21) (2026-11-09)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.20](https://github.com/cube-js/cube/compare/v1.8.19...v1.8.20) (2026-11-06)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.19](https://github.com/cube-js/cube/compare/v1.8.18...v1.8.19) (2026-11-05)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.18](https://github.com/cube-js/cube/compare/v1.8.17...v1.8.18) (2026-11-03)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
+## [1.8.17](https://github.com/cube-js/cube/compare/v1.8.16...v1.8.17) (2026-11-02)
+
+**Note:** Version bump only for package @cubejs-client/playground
+
 ## [1.8.16](https://github.com/cube-js/cube/compare/v1.8.15...v1.8.16) (2026-10-31)
 
 **Note:** Version bump only for package @cubejs-client/playground

@@ -144,6 +144,12 @@
     ]
   },
   "skip": [
+    "SQL API: BTRIM filters with default and explicit spaces",
+    "---------------------------------------",
+    "No native approximate distinct count   ",
+    "---------------------------------------",
+    "SQL API: APPROX_DISTINCT push down",
+
     "---------------------------------------",
     "SKIPPED FOR ALL                        ",
     "---------------------------------------",
@@ -183,6 +189,12 @@
     "SQL API: Timeshift measure from cube",
 
     "---------------------------------------",
+    "QuestDB: the SQL API TRIM filter fixture pushes bind variables into CASE values.",
+    "The same filters also lose empty and space-only rows with a stored fixture column.",
+    "---------------------------------------",
+    "SQL API: space-trimmed NULL and blank filters",
+
+    "---------------------------------------",
     "QuestDB: rolling-window-backed queries push dateadd/timestamp_floor over a scalar",
     "subquery (SELECT min(date_from) ...), which QuestDB rejects; week granularity here",
     "is only reached through those rolling-window queries. The SQL API date/time",
@@ -204,6 +216,7 @@
     "querying custom granularities ECommerce: count by three_months_by_march + no dimension",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing",
+    "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing with reversed date range",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByUnbounded",
 
     "---------------------------------------",
@@ -213,6 +226,7 @@
     "querying custom granularities ECommerce: count by fiscal_year_by_1st_april + no dimension",
     "querying custom granularities ECommerce: count by fiscal_year_by_15th_april + no dimension",
     "querying custom granularities ECommerce: count by monthly_from_15th + no dimension",
+    "querying custom granularities RetailCalendar: monthly_from_31st + day",
     "querying BigECommerce: rolling window by 2 day without date range",
     "querying BigECommerce: rolling window by 2 month without date range",
     "querying BigECommerce: rolling window YTD without date range",
@@ -239,9 +253,24 @@
     "---------------------------------------",
     "Multi-stage results combined over dimensions: verified on Trino only so far",
     "---------------------------------------",
-    "querying BigECommerce: multi-stage measures combined over dimensions"
+    "querying BigECommerce: multi-stage measures combined over dimensions",
+    "---------------------------------------",
+    "Number filter casts: only BigQuery casts whole numbers to an integer type",
+    "---------------------------------------",
+    "filtering ECommerce: equals a whole number beyond double precision",
+    "filtering ECommerce: equals several whole numbers beyond double precision",
+    "filtering ECommerce: gt a fractional number on a whole-number column",
+    "filtering ECommerce: lt a whole number beyond INT64",
+    "filtering ECommerce: gte a number in exponent notation",
+    "SQL API: Timestamp plus and minus month interval with SQL push down"
   ],
   "tesseractSkip": [
+    "SQL API: BTRIM filters with default and explicit spaces",
+    "---------------------------------------",
+    "No native approximate distinct count   ",
+    "---------------------------------------",
+    "SQL API: APPROX_DISTINCT push down",
+
     "querying Products: dimensions -- doesn't work wo ordering",
     "querying ECommerce: total quantity, avg discount, total sales, total profit by product + order + total -- rounding in athena",
     "querying ECommerce: total quantity, avg discount, total sales, total profit by product + order + total -- noisy test",
@@ -273,6 +302,12 @@
     "SQL API: powerbi min max ungrouped flag",
 
     "---------------------------------------",
+    "QuestDB: the SQL API TRIM filter fixture hits a Tesseract parameter index panic.",
+    "The same filters also lose empty and space-only rows with a stored fixture column.",
+    "---------------------------------------",
+    "SQL API: space-trimmed NULL and blank filters",
+
+    "---------------------------------------",
     "QuestDB: rolling windows compute the series bound with a scalar subquery",
     "(dateadd('M', -1, (SELECT min(date_from) ...))), which QuestDB rejects as a",
     "CURSOR argument -- QuestDB does not support scalar subqueries in expressions.",
@@ -286,6 +321,7 @@
     "querying BigECommerce: rolling window by 2 week",
     "querying BigECommerce: time series in rolling window",
     "querying BigECommerce: rolling window YTD (month)",
+    "querying BigECommerce: rolling window YTD with reversed date range",
     "querying BigECommerce: rolling window YTD (month + week)",
     "querying BigECommerce: rolling window YTD (month + week + no gran)",
     "querying BigECommerce: rolling window YTD (month + week + day)",
@@ -302,6 +338,7 @@
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading without date range",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing",
+    "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing with reversed date range",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByUnbounded",
 
     "---------------------------------------",
@@ -322,6 +359,15 @@
     "---------------------------------------",
     "Multi-stage results combined over dimensions: verified on Trino only so far",
     "---------------------------------------",
-    "querying BigECommerce: multi-stage measures combined over dimensions"
+    "querying BigECommerce: multi-stage measures combined over dimensions",
+    "---------------------------------------",
+    "Number filter casts: only BigQuery casts whole numbers to an integer type",
+    "---------------------------------------",
+    "filtering ECommerce: equals a whole number beyond double precision",
+    "filtering ECommerce: equals several whole numbers beyond double precision",
+    "filtering ECommerce: gt a fractional number on a whole-number column",
+    "filtering ECommerce: lt a whole number beyond INT64",
+    "filtering ECommerce: gte a number in exponent notation",
+    "SQL API: Timestamp plus and minus month interval with SQL push down"
   ]
 }

@@ -21,8 +21,10 @@ import {
   internalExceptions,
   INVALID_REQUEST_ID_MESSAGE,
   isValidRequestId,
+  memoizeByObject,
   pinPreAggregationsSchema,
   releasePreAggregationsSchemaPin,
+  resolveDevMode,
   track,
   FileRepository,
   SchemaFileRepository,
@@ -32,12 +34,13 @@ import {
 import type { Application as ExpressApplication, Response as ExpressResponse, NextFunction as ExpressNextFunction } from 'express';
 
 import { BaseDriver, DriverFactoryByDataSource } from '@cubejs-backend/query-orchestrator';
+import { CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
 import type { Request as ApiGatewayRequest, SubscriptionServer, WebSocketSendMessageFn } from '@cubejs-backend/api-gateway';
 
 import { RefreshScheduler, ScheduledRefreshOptions } from './RefreshScheduler';
 import { OrchestratorApi, OrchestratorApiOptions } from './OrchestratorApi';
 import { CompilerApi, type CompilerApiOptions } from './CompilerApi';
-import { DevServer } from './DevServer';
+import type { DevServer } from './DevServer';
 import { agentCollect } from './agentCollect';
 import { OrchestratorStorage } from './OrchestratorStorage';
 import { createLogger } from './logger';
@@ -62,12 +65,14 @@ import type {
   OrchestratorOptionsFn,
   OrchestratorInitedOptions,
   PreAggregationsSchemaFn,
+  CubeStorePreAggregationsSchemaFn,
   RequestContext,
   DriverContext,
   LoggerFn,
   DriverConfig,
   ScheduledRefreshTimeZonesFn,
   ContextToCubeStoreRouterIdFn,
+  ContextToPreAggregationOrchestratorIdFn,
   LoggerFnParams,
 } from './types';
 import {
@@ -156,7 +161,11 @@ export class CubejsServerCore {
 
   protected readonly contextToCubeStoreRouterId: ContextToCubeStoreRouterIdFn | null;
 
+  protected readonly contextToPreAggregationOrchestratorId: ContextToPreAggregationOrchestratorIdFn;
+
   protected readonly preAggregationsSchema: PreAggregationsSchemaFn;
+
+  protected readonly cubeStorePreAggregationsSchema: CubeStorePreAggregationsSchemaFn;
 
   /**
    * This instance's share of the process-wide pre-aggregation schema pin, when it took
@@ -203,10 +212,7 @@ export class CubejsServerCore {
   ) {
     this.coreServerVersion = version;
 
-    // Same resolution the gateway and OptsHandler do, so a `devServer: true` embedder
-    // gets the dev logger and unredacted SQL, and a `devServer: false` one gets neither
-    // from the env var alone
-    const devMode = opts.devServer ?? getEnv('devMode');
+    const devMode = resolveDevMode(opts.devServer);
 
     const logger = opts.logger || createLogger(
       !devMode,
@@ -225,6 +231,7 @@ export class CubejsServerCore {
     this.contextToDbType = this.options.dbType;
     this.contextToExternalDbType = wrapToFnIfNeeded(this.options.externalDbType);
     this.preAggregationsSchema = wrapToFnIfNeeded(this.options.preAggregationsSchema);
+    this.cubeStorePreAggregationsSchema = wrapToFnIfNeeded(this.options.cubeStorePreAggregationsSchema);
     this.orchestratorOptions = wrapToFnIfNeeded(this.options.orchestratorOptions);
     this.scheduledRefreshTimeZones = wrapToFnIfNeeded(this.options.scheduledRefreshTimeZones || []);
 
@@ -236,8 +243,10 @@ export class CubejsServerCore {
       dispose: (v) => v.dispose(),
     });
 
+    // A request reaches the context functions through many code paths, while they can be costly
+    // user code, so each runs once per request context
     if (this.options.contextToAppId) {
-      this.contextToAppId = this.options.contextToAppId;
+      this.contextToAppId = memoizeByObject(this.options.contextToAppId);
       this.standalone = false;
     }
 
@@ -247,8 +256,13 @@ export class CubejsServerCore {
       throw new Error('contextToDataSourceId has been deprecated and removed. Use contextToOrchestratorId instead.');
     }
 
-    this.contextToOrchestratorId = this.options.contextToOrchestratorId || (() => 'STANDALONE');
-    this.contextToCubeStoreRouterId = this.options.contextToCubeStoreRouterId;
+    this.contextToOrchestratorId = this.options.contextToOrchestratorId
+      ? memoizeByObject(this.options.contextToOrchestratorId)
+      : () => 'STANDALONE';
+    this.contextToCubeStoreRouterId = this.options.contextToCubeStoreRouterId
+      ? memoizeByObject(this.options.contextToCubeStoreRouterId)
+      : this.options.contextToCubeStoreRouterId;
+    this.contextToPreAggregationOrchestratorId = this.resolveContextToPreAggregationOrchestratorId();
 
     // proactively free up old cache values occasionally
     if (this.options.maxCompilerCacheKeepAlive) {
@@ -300,7 +314,10 @@ export class CubejsServerCore {
     }
 
     if (this.options.devServer) {
-      this.devServer = new DevServer(this, {
+      // Required on demand: DevServer pulls in Babel through the schema converters
+      // eslint-disable-next-line global-require,@typescript-eslint/no-require-imports
+      const { DevServer: DevServerClass } = require('./DevServer') as typeof import('./DevServer');
+      this.devServer = new DevServerClass(this, {
         dockerVersion: getEnv('dockerImageVersion'),
         externalDbTypeFn: this.contextToExternalDbType,
         isReadyForQueryProcessing: this.isReadyForQueryProcessing.bind(this)
@@ -576,6 +593,7 @@ export class CubejsServerCore {
           schemaVersion: currentSchemaVersion,
           contextToGroups: this.options.contextToGroups,
           preAggregationsSchema: await this.preAggregationsSchema(context),
+          cubeStorePreAggregationsSchema: await this.cubeStorePreAggregationsSchema(context),
           context,
           allowJsDuplicatePropsInSchema: this.options.allowJsDuplicatePropsInSchema,
           allowNodeRequire: this.options.allowNodeRequire,
@@ -672,6 +690,18 @@ export class CubejsServerCore {
     this.startScheduledRefreshTimer();
   }
 
+  protected resolveContextToPreAggregationOrchestratorId(): ContextToPreAggregationOrchestratorIdFn {
+    if (this.options.contextToPreAggregationOrchestratorId) {
+      return memoizeByObject(this.options.contextToPreAggregationOrchestratorId);
+    }
+
+    if (this.contextToCubeStoreRouterId && getEnv('preAggregationsOrchestratorIdFromRouter')) {
+      return this.contextToCubeStoreRouterId;
+    }
+
+    return this.contextToOrchestratorId;
+  }
+
   public async getOrchestratorApi(context: RequestContext): Promise<OrchestratorApi> {
     const orchestratorId = await this.contextToOrchestratorId(context);
 
@@ -715,6 +745,12 @@ export class CubejsServerCore {
 
     const contextToDbType: DbTypeInternalFn = this.contextToDbType.bind(this);
     const externalDbType = this.contextToExternalDbType(context);
+    // An orchestrator is cached by its own id, so its pre-aggregation id comes from
+    // the context that built it, as its other per-context options do
+    const preAggregationOrchestratorId = `${await this.contextToPreAggregationOrchestratorId(context)}`;
+    // Every query asks for the type of its data source, and the default `dbType` calls
+    // `driverFactory` to answer, but the answer depends only on this orchestrator's context
+    const dbTypeByDataSource = new Map<string, ReturnType<DbTypeInternalFn>>();
 
     // orchestrator options can be empty, if user didn't define it.
     // so we are adding default and configuring queues concurrency.
@@ -723,6 +759,42 @@ export class CubejsServerCore {
         context,
         (await this.orchestratorOptions(context)) || {},
       );
+
+    const externalDriverFactory = this.options.externalDriverFactory && (async () => {
+      if (externalPreAggregationsDriverPromise) {
+        return externalPreAggregationsDriverPromise;
+      }
+
+      // eslint-disable-next-line no-return-assign
+      return externalPreAggregationsDriverPromise = (async () => {
+        let driver: BaseDriver | null = null;
+
+        try {
+          driver = await this.options.externalDriverFactory(context);
+          if (typeof driver === 'object' && driver != null) {
+            if (driver.setLogger) {
+              driver.setLogger(this.logger);
+            }
+
+            await driver.testConnection();
+
+            return driver;
+          }
+
+          throw new Error(
+            `Unexpected return type, externalDriverFactory must return driver, actual: ${getRealType(driver)}`
+          );
+        } catch (e) {
+          externalPreAggregationsDriverPromise = null;
+
+          if (driver) {
+            await driver.release();
+          }
+
+          throw e;
+        }
+      })();
+    });
 
     const orchestratorApi = this.createOrchestratorApi(
       /**
@@ -746,6 +818,7 @@ export class CubejsServerCore {
 
         driverPromise[factoryKey] = (async () => {
           let driver: BaseDriver | null = null;
+          let sharesExternalDriver = false;
 
           try {
             driver = await this.resolveDriver(
@@ -755,7 +828,16 @@ export class CubejsServerCore {
                 preAggregations: usePreAgg || false,
               },
               orchestratorOptions,
+              externalDbType === 'cubestore' && externalDriverFactory ? async () => {
+                sharesExternalDriver = true;
+                return externalDriverFactory();
+              } : undefined,
             );
+
+            if (sharesExternalDriver) {
+              // Has a logger and a tested connection already
+              return driver;
+            }
 
             if (typeof driver === 'object' && driver != null) {
               if (driver.setLogger) {
@@ -793,48 +875,25 @@ export class CubejsServerCore {
         return driverPromise[factoryKey];
       },
       {
-        externalDriverFactory: this.options.externalDriverFactory && (async () => {
-          if (externalPreAggregationsDriverPromise) {
-            return externalPreAggregationsDriverPromise;
+        externalDriverFactory,
+        contextToDbType: (dataSource) => {
+          let dbType = dbTypeByDataSource.get(dataSource);
+          if (!dbType) {
+            dbType = Promise.resolve(contextToDbType({ ...context, dataSource }));
+            dbTypeByDataSource.set(dataSource, dbType);
+            dbType.catch(() => dbTypeByDataSource.delete(dataSource));
           }
-
-          // eslint-disable-next-line no-return-assign
-          return externalPreAggregationsDriverPromise = (async () => {
-            let driver: BaseDriver | null = null;
-
-            try {
-              driver = await this.options.externalDriverFactory(context);
-              if (typeof driver === 'object' && driver != null) {
-                if (driver.setLogger) {
-                  driver.setLogger(this.logger);
-                }
-
-                await driver.testConnection();
-
-                return driver;
-              }
-
-              throw new Error(
-                `Unexpected return type, externalDriverFactory must return driver, actual: ${getRealType(driver)}`
-              );
-            } catch (e) {
-              externalPreAggregationsDriverPromise = null;
-
-              if (driver) {
-                await driver.release();
-              }
-
-              throw e;
-            }
-          })();
-        }),
-        contextToDbType: async (dataSource) => contextToDbType({
-          ...context,
-          dataSource
-        }),
+          return dbType;
+        },
         // speedup with cache
         contextToExternalDbType: () => externalDbType,
         redisPrefix: orchestratorId,
+        // Set whenever a pre-aggregation id is configured, even one equal to this orchestrator's,
+        // so it waits for the others sharing it. Unset by default, so `orchestratorOptions.redisPrefix`
+        // still keys the pre-aggregation queues and caches
+        preAggregationsRedisPrefix: this.contextToPreAggregationOrchestratorId !== this.contextToOrchestratorId
+          ? preAggregationOrchestratorId
+          : undefined,
         skipExternalCacheAndQueue: externalDbType === 'cubestore',
         cacheAndQueueDriver: this.options.cacheAndQueueDriver,
         ...orchestratorOptions,
@@ -862,6 +921,7 @@ export class CubejsServerCore {
       logger: this.logger,
       externalDbType: options.externalDbType,
       preAggregationsSchema: options.preAggregationsSchema,
+      cubeStorePreAggregationsSchema: options.cubeStorePreAggregationsSchema,
       allowUngroupedWithoutPrimaryKey:
           this.options.allowUngroupedWithoutPrimaryKey ||
           getEnv('allowUngroupedWithoutPrimaryKey'),
@@ -936,8 +996,14 @@ export class CubejsServerCore {
     );
   };
 
+  protected refreshScheduler: RefreshScheduler | undefined;
+
+  // One per server: the scheduler keeps refresh group throttles and caches across passes
   protected getRefreshScheduler() {
-    return new RefreshScheduler(this);
+    if (!this.refreshScheduler) {
+      this.refreshScheduler = new RefreshScheduler(this);
+    }
+    return this.refreshScheduler;
   }
 
   /**
@@ -1000,7 +1066,14 @@ export class CubejsServerCore {
   ): Promise<BaseDriver> {
     // TODO (buntarb): this works fine without multiple data sources.
     if (!this.driver) {
-      const driver = await this.resolveDriver(context, options);
+      const { externalDriverFactory } = this.options;
+      const driver = await this.resolveDriver(
+        context,
+        options,
+        externalDriverFactory && this.contextToExternalDbType(context) === 'cubestore' ?
+          async () => externalDriverFactory(context) :
+          undefined,
+      );
       await driver.testConnection(); // TODO mutex
       this.driver = driver;
     }
@@ -1008,17 +1081,29 @@ export class CubejsServerCore {
   }
 
   /**
-   * Resolve driver by the data source.
+   * Resolve driver by the data source. A Cube Store data source with no connection settings of
+   * its own gets the driver of `cubeStoreDriver`, the one Cube uses for pre-aggregations.
    */
   public async resolveDriver(
     context: DriverContext,
     options?: OrchestratorInitedOptions,
+    cubeStoreDriver?: () => Promise<BaseDriver>,
   ): Promise<BaseDriver> {
     const val = await this.options.driverFactory(context);
     if (isDriver(val)) {
       return <BaseDriver>val;
     } else {
       const { type, ...rest } = <DriverConfig>val;
+      const { url, host, port, user, password } = rest as Record<string, unknown>;
+      const preAggregations = context.preAggregations || false;
+
+      if (
+        type === 'cubestore' && cubeStoreDriver && !(url || host || port || user || password) &&
+        !CubeStoreDriver.hasDataSourceConnection(assertDataSource(context.dataSource), preAggregations)
+      ) {
+        return cubeStoreDriver();
+      }
+
       const opts = Object.keys(rest).length
         ? rest
         : {
@@ -1027,7 +1112,7 @@ export class CubejsServerCore {
           testConnectionTimeout: options?.testConnectionTimeout,
         };
       opts.dataSource = assertDataSource(context.dataSource);
-      opts.preAggregations = context.preAggregations || false;
+      opts.preAggregations = preAggregations;
       return CubejsServerCore.createDriver(type, opts);
     }
   }

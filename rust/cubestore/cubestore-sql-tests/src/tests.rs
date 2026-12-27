@@ -7,7 +7,9 @@ use cubestore::metastore::{Column, ColumnType};
 use cubestore::queryplanner::physical_plan_flags::PhysicalPlanFlags;
 use cubestore::queryplanner::pretty_printers::{pp_phys_plan, pp_phys_plan_ext, PPOptions};
 use cubestore::queryplanner::MIN_TOPK_STREAM_ROWS;
-use cubestore::sql::{timestamp_from_string, InlineTable, SqlQueryContext};
+use cubestore::sql::{
+    timestamp_from_string, InlineTable, QueryParameter, SqlDialect, SqlQueryContext,
+};
 use cubestore::store::DataFrame;
 use cubestore::table::{Row, TableValue, TimestampValue};
 use cubestore::util::decimal::Decimal;
@@ -28,7 +30,7 @@ use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::join;
 
-pub type TestFn = Box<
+pub type TestFn = Arc<
     dyn Fn(Box<dyn SqlClient>) -> Pin<Box<dyn Future<Output = Result<(), CubeError>> + Send>>
         + Send
         + Sync
@@ -45,7 +47,9 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("refresh_selects", refresh_selects),
         t("negative_numbers", negative_numbers),
         t("negative_decimal", negative_decimal),
+        t("negative_decimal_scale", negative_decimal_scale),
         t("decimal_math", decimal_math),
+        t("math_functions_on_decimals", math_functions_on_decimals),
         t("custom_types", custom_types),
         t("group_by_boolean", group_by_boolean),
         t("group_by_decimal", group_by_decimal),
@@ -147,6 +151,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("hyperloglog_postgres", hyperloglog_postgres),
         t("hyperloglog_snowflake", hyperloglog_snowflake),
         t("hyperloglog_databricks", hyperloglog_databricks),
+        t("approx_set", approx_set),
         t("xirr", xirr),
         t(
             "aggregate_index_hll_databricks",
@@ -188,6 +193,10 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t(
             "rolling_window_query_timestamps",
             rolling_window_query_timestamps,
+        ),
+        t(
+            "rolling_window_cast_dimension",
+            rolling_window_cast_dimension,
         ),
         t(
             "rolling_window_query_timestamps_exceeded",
@@ -273,6 +282,10 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             global_aggregate_unique_key_keeps_merge,
         ),
         t("prefilter_chunks_shared_scan", prefilter_chunks_shared_scan),
+        t(
+            "merged_in_memory_chunks_dedup",
+            merged_in_memory_chunks_dedup,
+        ),
         t("divide_by_zero", divide_by_zero),
         t(
             "filter_multiple_in_for_decimal",
@@ -309,6 +322,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("cache_compaction", cache_compaction),
         t("cache_set_nx", cache_set_nx),
         t("cache_prefix_keys", cache_prefix_keys),
+        t("cache_remove_prefix", cache_remove_prefix),
         t("queue_list_v1", queue_list_v1),
         t("queue_full_workflow_v1", queue_full_workflow_v1),
         t("queue_full_workflow_v2", queue_full_workflow_v2),
@@ -355,6 +369,10 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             "nested_aggregate_limit_does_not_truncate",
             nested_aggregate_limit_does_not_truncate,
         ),
+        t(
+            "limit_pushdown_no_order_by_no_group_by",
+            limit_pushdown_no_order_by_no_group_by,
+        ),
         t("limit_pushdown_group", limit_pushdown_group),
         t("limit_pushdown_group_having", limit_pushdown_group_having),
         t(
@@ -390,6 +408,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("sys_cachestore_healthcheck", sys_cachestore_healthcheck),
         t("join_multi_partition_small", join_multi_partition_small),
         t("join_multi_partition_large", join_multi_partition_large),
+        t("postgres_dialect", postgres_dialect),
     ];
 
     let test_list = if prefix == "migration" {
@@ -407,7 +426,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
     where
         F: Future<Output = Result<(), CubeError>> + Send + 'static,
     {
-        (name, Box::new(move |c| Box::pin(f(c))))
+        (name, Arc::new(move |c| Box::pin(f(c))))
     }
 }
 
@@ -456,7 +475,9 @@ lazy_static::lazy_static! {
         // New tests
         "join_multi_partition_small",
         "join_multi_partition_large",
+        "postgres_dialect",
         "decimal_math",
+        "math_functions_on_decimals",
         "planning_filter_multiple_in_for_decimal",
         "planning_numeric_cast",
         "create_table_with_csv_no_header",
@@ -473,6 +494,7 @@ lazy_static::lazy_static! {
         "limit_pushdown_group_null_appended",
         "limit_pushdown_group_null_order_first",
         "prefilter_chunks_shared_scan",
+        "merged_in_memory_chunks_dedup",
         "planning_topk_hash_aggregate",
         "topk_hash_aggregate_trim",
         "queue_add_and_retrieve",
@@ -480,6 +502,7 @@ lazy_static::lazy_static! {
         "queue_add_external_id_max_len",
         "nested_aggregate_limit_does_not_truncate",
         "limit_pushdown_group_having_ordered",
+        "limit_pushdown_no_order_by_no_group_by",
     ].into_iter().map(ToOwned::to_owned).collect();
 }
 
@@ -634,6 +657,20 @@ async fn negative_decimal(service: Box<dyn SqlClient>) -> Result<(), CubeError> 
     Ok(())
 }
 
+async fn negative_decimal_scale(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    let err = service
+        .exec_query("CREATE TABLE s.t(x decimal(10, -2))")
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("Decimal scale can't be negative"),
+        "unexpected error: {}",
+        err
+    );
+    Ok(())
+}
+
 async fn decimal_math(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
     service.exec_query("CREATE SCHEMA foo").await?;
     service
@@ -674,6 +711,55 @@ async fn decimal_math(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
             .map(mk_row)
             .collect::<Vec<_>>()
     );
+    Ok(())
+}
+
+async fn math_functions_on_decimals(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA foo").await?;
+    service
+        .exec_query("CREATE TABLE foo.t (id int, d decimal(28, 5), e decimal(18, 2))")
+        .await?;
+    service
+        .exec_query("INSERT INTO foo.t (id, d, e) VALUES (1, 1.26, 2.5), (2, 2.71, 1), (3, 5, 40)")
+        .await?;
+
+    // `round` is compared with a decimal. The common type of the two has scale 15.
+    let decimal = |tenths: i128| Decimal::new(tenths * 10i128.pow(14));
+    let percent = "round((sum(d) / nullif(sum(e), 0) * 100)::numeric, 1)";
+    let r = service
+        .exec_query(&format!(
+            "SELECT id, {percent} p, \
+                CASE WHEN {percent} IS NULL THEN NULL ELSE least({percent}, max(e)) END l, \
+                greatest({percent}, max(e)) g \
+             FROM foo.t GROUP BY 1 HAVING {percent} > 12 ORDER BY 1 LIMIT 10"
+        ))
+        .await?;
+    assert_eq!(
+        to_rows(&r),
+        rows(&[
+            (1, 50.4, decimal(25), decimal(504)),
+            (2, 271.0, decimal(10), decimal(2710)),
+            (3, 12.5, decimal(125), decimal(400)),
+        ])
+    );
+
+    let r = service
+        .exec_query(
+            "SELECT sum(round(d, 1)), sum(round(d)), sum(trunc(d, 1)), sum(trunc(d)), \
+                sum(ceil(d)), sum(floor(d)), sum(round(id, -1)) \
+             FROM foo.t",
+        )
+        .await?;
+    let sums = [9.0, 9.0, 8.9, 8.0, 10.0, 8.0, 0.0];
+    assert_eq!(
+        to_rows(&r),
+        vec![sums.map(|f: f64| TableValue::Float(f.into())).to_vec()]
+    );
+
+    let r = service
+        .exec_query("SELECT floor(d / 5) * 5 bucket, count(*) FROM foo.t GROUP BY 1 ORDER BY 1")
+        .await?;
+    assert_eq!(to_rows(&r), rows(&[(0.0, 2), (5.0, 1)]));
     Ok(())
 }
 
@@ -1318,10 +1404,9 @@ async fn planning_numeric_cast(service: Box<dyn SqlClient>) -> Result<(), CubeEr
         \n      ClusterSend, partitions: [[1]]\
         \n        CoalescePartitions\
         \n          LinearPartialAggregate\
-        \n            Projection, []\
-        \n              Filter, predicate: department_id@0 = 3 OR department_id@0 = 5\
-        \n                Scan, index: default:1:[1], fields: [department_id], predicate: department_id = Int64(3) OR department_id = Int64(5)\
-        \n                  Empty";
+        \n            Filter, predicate: department_id@0 = 3 OR department_id@0 = 5\
+        \n              Scan, index: default:1:[1], fields: [department_id], predicate: department_id = Int64(3) OR department_id = Int64(5)\
+        \n                Empty";
     assert_eq!(
         expected,
         pp_phys_plan_ext(
@@ -2979,6 +3064,97 @@ async fn hyperloglog_snowflake(service: Box<dyn SqlClient>) -> Result<(), CubeEr
     Ok(())
 }
 
+async fn approx_set(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA hll").await?;
+    service
+        .exec_query("CREATE TABLE hll.visits (page text, visitor int, name text)")
+        .await?;
+    service
+        .exec_query("CREATE TABLE hll.rollup (page text, visitors bytes)")
+        .await?;
+
+    // 3000 visitors of `a`, 40 of them come again and to `b`. Nobody has a known name on `c`.
+    let mut rows = Vec::new();
+    for i in 0..3000 {
+        rows.push(format!("('a', {i}, 'v{i}')"));
+    }
+    for i in 0..40 {
+        rows.push(format!("('a', {i}, 'v{i}')"));
+        rows.push(format!("('b', {i}, 'v{i}')"));
+        rows.push(format!("('c', {i}, NULL)"));
+    }
+    for chunk in rows.chunks(1000) {
+        service
+            .exec_query(&format!(
+                "INSERT INTO hll.visits (page, visitor, name) VALUES {}",
+                chunk.join(", ")
+            ))
+            .await?;
+    }
+
+    let result = service
+        .exec_query(
+            "SELECT page, cardinality(approx_set(name)), cardinality(approx_set(visitor)) \
+             FROM hll.visits GROUP BY 1 ORDER BY 1",
+        )
+        .await?;
+    let count = |rows: &[Vec<TableValue>], row: usize, column: usize| match &rows[row][column] {
+        TableValue::Int(v) => *v,
+        v => panic!("expected a count, got {v:?}"),
+    };
+    let rows = to_rows(&result);
+    let a = count(&rows, 0, 1);
+    assert!((2850..=3150).contains(&a), "{a} is too far from 3000");
+    let a = count(&rows, 0, 2);
+    assert!((2850..=3150).contains(&a), "{a} is too far from 3000");
+    assert_eq!(count(&rows, 1, 1), 40);
+    assert_eq!(count(&rows, 1, 2), 40);
+    assert_eq!(count(&rows, 2, 1), 0);
+    assert_eq!(count(&rows, 2, 2), 40);
+
+    // Values are compared as strings.
+    let result = service
+        .exec_query("SELECT cardinality(approx_set(visitor)) FROM hll.visits")
+        .await?;
+    let total = count(&to_rows(&result), 0, 0);
+    let result = service
+        .exec_query("SELECT cardinality(approx_set(CAST(visitor AS varchar))) FROM hll.visits")
+        .await?;
+    assert_eq!(count(&to_rows(&result), 0, 0), total);
+
+    // Stored sketches give the same result as one sketch of all rows.
+    let result = service
+        .exec_query("SELECT page, approx_set(visitor) FROM hll.visits GROUP BY 1 ORDER BY 1")
+        .await?;
+    let sketches = to_rows(&result)
+        .into_iter()
+        .map(|row| match row.as_slice() {
+            [TableValue::String(page), TableValue::Bytes(sketch)] => {
+                let sketch: String = sketch.iter().map(|b| format!("{b:02X}")).collect();
+                format!("('{page}', X'{sketch}')")
+            }
+            row => panic!("unexpected row {row:?}"),
+        })
+        .collect::<Vec<_>>();
+    service
+        .exec_query(&format!(
+            "INSERT INTO hll.rollup (page, visitors) VALUES {}",
+            sketches.join(", ")
+        ))
+        .await?;
+    let result = service
+        .exec_query("SELECT cardinality(merge(visitors)) FROM hll.rollup")
+        .await?;
+    assert_eq!(count(&to_rows(&result), 0, 0), total);
+
+    // No rows.
+    let result = service
+        .exec_query("SELECT cardinality(approx_set(visitor)) FROM hll.visits WHERE page = 'd'")
+        .await?;
+    assert_eq!(to_rows(&result), vec![vec![TableValue::Int(0)]]);
+    Ok(())
+}
+
 async fn hyperloglog_databricks(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
     service.exec_query("CREATE SCHEMA s").await?;
     service
@@ -3590,10 +3766,9 @@ async fn planning_hints(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
         "CoalescePartitions, single_vals: [1]\
         \n  Worker, single_vals: [1]\
         \n    CoalescePartitions, single_vals: [1]\
-        \n      Projection, [id3, id2], single_vals: [1]\
-        \n        Filter, single_vals: [0]\
-        \n          Scan, index: default:1:[1], fields: [id2, id3]\
-        \n            Empty"
+        \n      Filter, single_vals: [1]\
+        \n        Scan, index: default:1:[1], fields: [id2, id3]\
+        \n          Empty"
     );
 
     // Removing single value columns should keep the sort order of the rest.
@@ -3957,7 +4132,7 @@ async fn planning_simple(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
         pp_phys_plan(p.worker.as_ref()),
         "GlobalLimit, n: 10\
         \n  Worker\
-        \n    Filter\
+        \n    Filter, fetch: 10\
         \n      Scan, index: default:1:[1], fields: [id, amount]\
         \n        Sort\
         \n          Empty"
@@ -4693,8 +4868,6 @@ async fn planning_topk_hll(service: Box<dyn SqlClient>) -> Result<(), CubeError>
                          LIMIT 3",
         )
         .await?;
-    let mut show_hints = PPOptions::default();
-    show_hints.show_filters = true;
     assert_eq!(
         pp_phys_plan(p.worker.as_ref()),
         "Projection, [url, cardinality(merge(Data.hits)@1):hits]\
@@ -5599,7 +5772,7 @@ LIMIT
         )
         .await
         ?;
-    assert_eq!(to_rows(&r), rows(&[(1, 40), (5, 5)]));
+    assert_eq!(to_rows(&r), rows(&[(1, 17), (5, 5)]));
 
     // Dimension values not in the input data.
     let r = service
@@ -5692,13 +5865,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, "john", 10),
-            (1, "sara", 7),
-            (3, "john", 30),
-            (3, "sara", 10),
-            (5, "john", 20),
-            (5, "sara", 3),
-            (5, "timmy", 5)
+            (1, None, None),
+            (3, Some("john"), Some(10)),
+            (3, Some("sara"), Some(7)),
+            (5, Some("john"), Some(20)),
+            (5, Some("sara"), Some(3))
         ])
     );
 
@@ -5744,11 +5915,9 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, "john", 10),
-            (1, "sara", 7),
-            (3, "john", 20),
-            (3, "sara", 3),
-            (5, "timmy", 5)
+            (1, None as Option<&str>, None as Option<i64>),
+            (3, None, None),
+            (5, None, None)
         ])
     );
 
@@ -5795,13 +5964,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, Some("john"), Some(10)),
-            (1, Some("sara"), Some(7)),
+            (1, None as Option<&str>, None as Option<i64>),
             (2, None, None),
-            (3, Some("john"), Some(20)),
-            (3, Some("sara"), Some(3)),
+            (3, None, None),
             (4, None, None),
-            (5, Some("timmy"), Some(5))
+            (5, None, None)
         ])
     );
 
@@ -6229,7 +6396,10 @@ LIMIT
         )
         .await
         ?;
-    assert_eq!(to_rows(&r), rows(&[(10, 10.), (15, 15.), (25, 25.)]));
+    assert_eq!(
+        to_rows(&r),
+        rows(&[(Some(10), Some(10.)), (Some(20), Some(20.)), (None, None)])
+    );
     Ok(())
 }
 
@@ -6256,9 +6426,7 @@ async fn rolling_window_query_timestamps(service: Box<dyn SqlClient>) -> Result<
         .collect_vec();
     jan.insert(0, jan[1]); // jan[i] will correspond to i-th day of the month.
 
-    let r = service
-        .exec_query(
-            "SELECT
+    let query = "SELECT
   q_0.`orders__created_at_day`,
   `orders__rolling_number` `orders__rolling_number`
 FROM
@@ -6288,23 +6456,22 @@ FROM
 ORDER BY
   1 ASC
 LIMIT
-  5000",
-        )
-        .await
-        ?;
+  5000";
+    // The rewrite has to match a dotted alias and a timestamp column that is cast to the series'
+    // finer unit.
+    assert_plan_contains(&service, query, "RollingWindowAgg").await?;
+    let r = service.exec_query(query).await?;
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (jan[1], 17),
-            (jan[2], 17),
-            (jan[3], 23),
-            (jan[4], 23),
-            (jan[5], 5)
+            (jan[1], None),
+            (jan[2], Some(17)),
+            (jan[3], None),
+            (jan[4], Some(23)),
+            (jan[5], None)
         ])
     );
-    let r = service
-        .exec_query(
-            "SELECT
+    let query = "SELECT
   q_0.`orders__created_at_day`,
   `orders__rolling_number` `orders__rolling_number`
 FROM
@@ -6334,19 +6501,135 @@ FROM
 ORDER BY
   1 ASC
 LIMIT
-  5000",
-        )
-        .await
-        ?;
+  5000";
+    assert_plan_contains(&service, query, "RollingWindowAgg").await?;
+    let r = service.exec_query(query).await?;
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (jan[1], 17),
-            (jan[2], 23),
-            (jan[3], 23),
-            (jan[4], 5),
-            (jan[5], 5)
+            (jan[1], None),
+            (jan[2], Some(23)),
+            (jan[3], None),
+            (jan[4], Some(5)),
+            (jan[5], None)
         ])
+    );
+    // Cube generates the series as a `UNION ALL` of literals. `date_to` is pruned when unused.
+    let midnight = [
+        ("2021-01-01T00:00:00.000", "2021-01-01T23:59:59.999"),
+        ("2021-01-02T00:00:00.000", "2021-01-02T23:59:59.999"),
+        ("2021-01-03T00:00:00.000", "2021-01-03T23:59:59.999"),
+        ("2021-01-04T00:00:00.000", "2021-01-04T23:59:59.999"),
+        ("2021-01-05T00:00:00.000", "2021-01-05T23:59:59.999"),
+    ];
+    let noon = [
+        ("2020-12-31T12:00:00.000", "2021-01-01T11:59:59.999"),
+        ("2021-01-01T12:00:00.000", "2021-01-02T11:59:59.999"),
+        ("2021-01-02T12:00:00.000", "2021-01-03T11:59:59.999"),
+        ("2021-01-03T12:00:00.000", "2021-01-04T11:59:59.999"),
+        ("2021-01-04T12:00:00.000", "2021-01-05T11:59:59.999"),
+    ];
+    let query = |periods: &[(&str, &str)], condition: &str| {
+        let series = periods
+            .iter()
+            .map(|(from, to)| {
+                format!(
+                    "select to_timestamp('{}') date_from, to_timestamp('{}') date_to",
+                    from, to
+                )
+            })
+            .join(" UNION ALL ");
+        format!(
+            "SELECT `series`.`date_from` `day`, sum(`base`.`n`) `n` \
+             FROM ({}) AS `series` \
+             LEFT JOIN (SELECT day, n FROM s.data) AS `base` ON {} \
+             GROUP BY 1 ORDER BY 1",
+            series, condition
+        )
+    };
+    let day_before = "`base`.`day` >= `series`.`date_from` - INTERVAL '1 day' \
+                      AND `base`.`day` < `series`.`date_from`";
+    for (periods, condition, expected) in [
+        // The window ends before the period: only `date_from` is used.
+        (midnight, day_before, [None, Some(17), None, Some(23), None]),
+        // Rows fall inside the periods rather than on their start.
+        (noon, day_before, [None, Some(17), None, Some(23), None]),
+        (
+            midnight,
+            "`base`.`day` < `series`.`date_from`",
+            [None, Some(17), Some(17), Some(40), Some(40)],
+        ),
+        // The window ends with the period: the join only uses `date_to`.
+        (
+            midnight,
+            "`base`.`day` <= `series`.`date_to`",
+            [Some(17), Some(17), Some(40), Some(40), Some(45)],
+        ),
+        (
+            midnight,
+            "`base`.`day` > `series`.`date_to` - INTERVAL '1 day' \
+             AND `base`.`day` <= `series`.`date_to`",
+            [Some(17), None, Some(23), None, Some(5)],
+        ),
+    ] {
+        let r = service.exec_query(&query(&periods, condition)).await?;
+        let sums = to_rows(&r)
+            .into_iter()
+            .map(|row| row[1].clone())
+            .collect_vec();
+        let expected = expected
+            .into_iter()
+            .map(|n| n.map_or(TableValue::Null, TableValue::Int))
+            .collect_vec();
+        assert_eq!(sums, expected, "{:?}, {}", periods, condition);
+    }
+    Ok(())
+}
+
+async fn rolling_window_cast_dimension(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.data(ts timestamp, n int)")
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO s.data(ts, n) VALUES \
+             ('2021-01-01T12:00:00Z', 1), \
+             ('2021-01-02T12:00:00Z', 10), \
+             ('2021-01-03T12:00:00Z', 100)",
+        )
+        .await?;
+
+    // The cast to DATE decides which rows match: each row belongs to the window that ends at the
+    // start of its own day.
+    let r = service
+        .exec_query(
+            "SELECT q_0.`day`, `total` FROM (
+  SELECT
+    `series`.`date_from` `day`,
+    sum(`total`) `total`
+  FROM
+    (
+      SELECT
+        date_from as `date_from`,
+        date_from + INTERVAL '1 DAY' AS `date_to`
+      FROM (
+        select unnest(generate_series(to_timestamp('2021-01-01T00:00:00Z'), to_timestamp('2021-01-03T00:00:00Z'), INTERVAL '1 day'))
+      ) AS series(date_from)
+    ) AS `series`
+    LEFT JOIN (
+      SELECT ts `ts`, SUM(n) `total` FROM s.data GROUP BY 1
+    ) AS `base` ON CAST(`base`.`ts` AS DATE) > `series`.`date_from` - INTERVAL '2 day'
+    AND CAST(`base`.`ts` AS DATE) <= `series`.`date_from`
+  GROUP BY 1
+) as q_0
+ORDER BY 1 ASC",
+        )
+        .await?;
+    let day = |d| timestamp_from_string(&format!("2021-01-{:02}T00:00:00.000Z", d)).unwrap();
+    assert_eq!(
+        to_rows(&r),
+        rows(&[(day(1), 1), (day(2), 11), (day(3), 110)])
     );
     Ok(())
 }
@@ -6422,10 +6705,9 @@ LIMIT
             (1, None, None),
             (2, None, None),
             (3, None, None),
-            (4, Some("john"), Some(10)),
-            (4, Some("sara"), Some(7)),
-            (5, Some("john"), Some(19)),
-            (5, Some("sara"), Some(10))
+            (4, None, None),
+            (5, Some("john"), Some(10)),
+            (5, Some("sara"), Some(7))
         ])
     );
     Ok(())
@@ -6504,11 +6786,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, 17, Some(17)),
-            (2, 17, None),
-            (3, 23, Some(23)),
-            (4, 23, None),
-            (5, 5, Some(5))
+            (1, None, Some(17)),
+            (2, Some(17), None),
+            (3, None, Some(23)),
+            (4, Some(23), None),
+            (5, None, Some(5))
         ])
     );
 
@@ -6571,11 +6853,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, 17, Some(40)),
-            (2, 17, None),
-            (3, 23, None),
-            (4, 23, None),
-            (5, 5, Some(5))
+            (1, None, Some(40)),
+            (2, Some(17), None),
+            (3, None, None),
+            (4, Some(23), None),
+            (5, None, Some(5))
         ])
     );
 
@@ -6721,11 +7003,11 @@ LIMIT
         rows(&[
             (9, None, None),
             (10, None, None),
-            (11, Some(17), Some(17)),
+            (11, None, Some(17)),
             (12, Some(17), None),
-            (13, Some(23), Some(23)),
+            (13, None, Some(23)),
             (14, Some(23), None),
-            (15, Some(5), Some(5))
+            (15, None, Some(5))
         ])
     );
     Ok(())
@@ -6814,11 +7096,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (jan[1], 17, Some(17)),
-            (jan[2], 17, None),
-            (jan[3], 23, Some(23)),
-            (jan[4], 23, None),
-            (jan[5], 5, Some(5))
+            (jan[1], None, Some(17)),
+            (jan[2], Some(17), None),
+            (jan[3], None, Some(23)),
+            (jan[4], Some(23), None),
+            (jan[5], None, Some(5))
         ])
     );
     Ok(())
@@ -6990,11 +7272,11 @@ LIMIT
         to_rows(&r),
         rows(&[
             // 2021-01-01T00:00:00.000Z
-            (TimestampValue::new(1609459200000000000), 17, Some(45)),
+            (TimestampValue::new(1609459200000000000), None, Some(45)),
             // 2021-04-01T00:00:00.000Z
-            (TimestampValue::new(1617235200000000000), 50, Some(5)),
+            (TimestampValue::new(1617235200000000000), Some(45), Some(5)),
             // 2021-07-01T00:00:00.000Z
-            (TimestampValue::new(1625097600000000000), 50, None),
+            (TimestampValue::new(1625097600000000000), Some(50), None),
         ])
     );
     Ok(())
@@ -7557,6 +7839,13 @@ async fn date_bin(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
         "2023-11-15T01:00:00Z",
         "2024-01-20T01:00:00Z",
         "2023-09-20T01:00:00Z",
+    )
+    .await?;
+    check_fn(
+        "1 month",
+        "2020-11-30T00:00:00Z",
+        "2019-12-31T00:00:00Z",
+        "2020-11-30T00:00:00Z",
     )
     .await?;
     check_fn(
@@ -8551,6 +8840,42 @@ async fn prefilter_chunks_shared_scan(service: Box<dyn SqlClient>) -> Result<(),
     Ok(())
 }
 
+async fn merged_in_memory_chunks_dedup(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.Events (k int, ts int, val text) unique key (k)")
+        .await?;
+    // Each insert is a separate in-memory chunk of the same partition; newer versions of a key
+    // land in later chunks, some with a smaller `ts` than the version they replace.
+    service
+        .exec_query(
+            "INSERT INTO s.Events (k, ts, val, __seq) VALUES (1, 100, 'a1', 1), (2, 200, 'b1', 2), (3, 300, 'c1', 3)",
+        )
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO s.Events (k, ts, val, __seq) VALUES (2, 50, 'b2', 4), (4, 400, 'd1', 5)",
+        )
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO s.Events (k, ts, val, __seq) VALUES (1, 500, 'a2', 6), (3, 10, 'c2', 7), (5, 250, 'e1', 8)",
+        )
+        .await?;
+
+    let r = service
+        .exec_query("SELECT count(*), sum(ts) FROM s.Events")
+        .await?;
+    assert_eq!(to_rows(&r), rows(&[(5, 1210)]));
+
+    // Stale versions (3, 300, 'c1') and (2, 200, 'b1') would win this top-k if they survived.
+    let r = service
+        .exec_query("SELECT k, val FROM s.Events WHERE ts > 40 ORDER BY ts DESC LIMIT 3")
+        .await?;
+    assert_eq!(to_rows(&r), rows(&[(1, "a2"), (4, "d1"), (5, "e1")]));
+    Ok(())
+}
+
 async fn divide_by_zero(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
     service.exec_query("CREATE SCHEMA s").await?;
     service.exec_query("CREATE TABLE s.t(i int, z int)").await?;
@@ -8612,11 +8937,10 @@ async fn planning_filter_multiple_in_for_decimal(
         \n      ClusterSend, partitions: [[1]]\
         \n        CoalescePartitions\
         \n          LinearPartialAggregate\
-        \n            Projection, []\
-        \n              Filter, predicate: i@0 = Some(200000),18,5 OR i@0 = Some(300000),18,5\
-        \n                Scan, index: default:1:[1], fields: *, predicate: i = Decimal128(Some(200000),18,5) OR i = Decimal128(Some(300000),18,5)\
-        \n                  Sort\
-        \n                    Empty";
+        \n            Filter, predicate: i@0 = 2.00000 OR i@0 = 3.00000\
+        \n              Scan, index: default:1:[1], fields: *, predicate: i = Decimal128(2.00000,18,5) OR i = Decimal128(3.00000,18,5)\
+        \n                Sort\
+        \n                  Empty";
 
     assert_eq!(
         expected,
@@ -9094,6 +9418,109 @@ async fn aggregate_index_decimal_overflow(service: Box<dyn SqlClient>) -> Result
     Ok(())
 }
 
+async fn postgres_dialect(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    let postgres = SqlQueryContext::default().with_dialect(SqlDialect::Postgres);
+    let exec = |query: &'static str| service.exec_query_with_context(postgres.clone(), query);
+
+    exec("CREATE SCHEMA pg").await?;
+    exec(r#"CREATE TABLE "pg"."Files" ("Path" text, "size" int)"#).await?;
+    exec(r#"INSERT INTO "pg"."Files" ("Path", "size") VALUES ('C:\new', 1), (E'a\tb', 2), ('it''s', 3)"#)
+        .await?;
+
+    let result =
+        exec(r#"SELECT "Path", "size"::text AS "text" FROM "pg"."Files" ORDER BY "size""#).await?;
+    assert_eq!(
+        to_rows(&result),
+        rows(&[("C:\\new", "1"), ("a\tb", "2"), ("it's", "3")])
+    );
+
+    // The same text reads differently per dialect, so neither may get the other's cached result.
+    let query = r#"SELECT "size" FROM "pg"."Files" WHERE "Path" = 'C:\new'"#;
+    assert_eq!(to_rows(&*exec(query).await?), rows(&[1]));
+    assert_eq!(service.exec_query(query).await?.get_rows().len(), 0);
+    assert_eq!(to_rows(&*exec(query).await?), rows(&[1]));
+
+    assert!(exec("SELECT `size` FROM pg.`Files`").await.is_err());
+    let result = service
+        .exec_query("SELECT `size` FROM pg.`Files` ORDER BY 1")
+        .await?;
+    assert_eq!(to_rows(&result), rows(&[1, 2, 3]));
+
+    let parameters = Some(vec![
+        QueryParameter::StringValue("value".to_string()),
+        QueryParameter::StringValue("pg:key".to_string()),
+    ]);
+    service
+        .exec_query_with_context(postgres.with_parameters(&parameters), "CACHE SET $2 $1")
+        .await?;
+    let result = exec("CACHE GET 'pg:key'").await?;
+    assert_eq!(to_rows(&result), rows(&["value"]));
+
+    let exec_with = |query: &'static str, parameters: Vec<QueryParameter>| {
+        service.exec_query_with_context(postgres.with_parameters(&Some(parameters)), query)
+    };
+    exec("CREATE TABLE PG.Numbers (Id int, Name text, Amount decimal, At timestamp)").await?;
+    exec_with(
+        "INSERT INTO pg.numbers (ID, name, amount, at) VALUES ($1, $2, $3, $4), ($5, $6, $6, $6)",
+        vec![
+            QueryParameter::Int64Value(-1),
+            QueryParameter::StringValue("One".to_string()),
+            QueryParameter::Float64Value(-1.5),
+            QueryParameter::StringValue("2024-05-01T00:00:00.000Z".to_string()),
+            QueryParameter::Int64Value(2),
+            QueryParameter::Null,
+        ],
+    )
+    .await?;
+    let result = service
+        .exec_query("SELECT `id`, `name`, `amount` < -1.4 FROM pg.numbers ORDER BY 1")
+        .await?;
+    assert_eq!(
+        result.get_rows(),
+        &vec![
+            Row::new(vec![
+                TableValue::Int(-1),
+                TableValue::String("One".to_string()),
+                TableValue::Boolean(true),
+            ]),
+            Row::new(vec![TableValue::Int(2), TableValue::Null, TableValue::Null]),
+        ]
+    );
+
+    // Same text, different parameters: the cached result of one must not answer the other.
+    let query = "SELECT Name FROM Pg.Numbers WHERE Id = $1 LIMIT $2";
+    let limit = || QueryParameter::StringValue("5".to_string());
+    for _ in 0..2 {
+        let result = exec_with(query, vec![QueryParameter::Int64Value(-1), limit()]).await?;
+        assert_eq!(to_rows(&result), rows(&["One"]));
+        let result = exec_with(query, vec![QueryParameter::Int64Value(7), limit()]).await?;
+        assert_eq!(result.get_rows().len(), 0);
+    }
+    let result = exec_with(
+        "SELECT 10 / $1, 2 ^ 3, FLOOR(1.5), EXTRACT('YEAR' FROM at) FROM pg.numbers WHERE at < $2",
+        vec![
+            QueryParameter::Float64Value(4.0),
+            QueryParameter::StringValue("2025-01-01T00:00:00.000Z".to_string()),
+        ],
+    )
+    .await?;
+    assert_eq!(
+        result.get_rows(),
+        &vec![Row::new(vec![
+            TableValue::Float(2.5.into()),
+            TableValue::Int(8),
+            TableValue::Float(1.0.into()),
+            TableValue::Int(2024),
+        ])]
+    );
+
+    exec(r#"DROP TABLE "pg"."Files""#).await?;
+    exec("DROP TABLE PG.Numbers").await?;
+    exec(r#"DROP SCHEMA "pg""#).await?;
+
+    Ok(())
+}
+
 async fn inline_tables(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
     service.exec_query("CREATE SCHEMA Foo").await?;
     service
@@ -9514,6 +9941,121 @@ async fn nested_aggregate_limit_does_not_truncate(
     Ok(())
 }
 
+// A bare LIMIT over plain rows may be cut on every worker: whichever rows come back, they must be
+// real, distinct, pass the WHERE, and number exactly what the query asks for.
+async fn limit_pushdown_no_order_by_no_group_by(
+    service: Box<dyn SqlClient>,
+) -> Result<(), CubeError> {
+    const ROWS: i64 = 100;
+    // The worker fetch lands in the chunk merge when there is one to stop early, and in the
+    // filter when the query has one.
+    const WORKER_LIMIT: &[&str] = &["GlobalLimit", "MergeSort, fetch:", "Filter, fetch:"];
+
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.plain (id int, v int)")
+        .await?;
+    // One chunk per insert.
+    for chunk in 0..4 {
+        let values = (chunk * 25..(chunk + 1) * 25)
+            .map(|id| format!("({}, {})", id, id * 3))
+            .join(", ");
+        service
+            .exec_query(&format!("INSERT INTO s.plain (id, v) VALUES {}", values))
+            .await?;
+    }
+
+    let ids = |rows: &[Row], min_id: i64| -> Vec<i64> {
+        let mut ids = Vec::new();
+        for row in rows {
+            match row.values().as_slice() {
+                [TableValue::Int(id), TableValue::Int(v)] => {
+                    assert!((min_id..ROWS).contains(id), "{:?}", rows);
+                    assert_eq!(*v, id * 3, "{:?}", rows);
+                    ids.push(*id);
+                }
+                _ => panic!("unexpected row in {:?}", rows),
+            }
+        }
+        assert_eq!(ids.iter().unique().count(), ids.len(), "{:?}", rows);
+        ids
+    };
+
+    for (limit, offset, expected_len) in [
+        (10, 0, 10),
+        (10, 20, 10),
+        (10, 95, 5),
+        (1000, 0, 100),
+        (1000, 40, 60),
+    ] {
+        let found = assert_limit_pushdown_using_search_strings(
+            &service,
+            &format!(
+                "SELECT id, v FROM s.plain LIMIT {} OFFSET {}",
+                limit, offset
+            ),
+            None,
+            true,
+            WORKER_LIMIT,
+        )
+        .await?;
+        assert_eq!(
+            ids(&found, 0).len(),
+            expected_len,
+            "LIMIT {} OFFSET {}",
+            limit,
+            offset
+        );
+    }
+
+    // Only the last chunk matches, so a cut taken before the filter would come back short.
+    let found = assert_limit_pushdown_using_search_strings(
+        &service,
+        "SELECT id, v FROM s.plain WHERE v >= 270 LIMIT 5",
+        None,
+        true,
+        WORKER_LIMIT,
+    )
+    .await?;
+    assert_eq!(ids(&found, 90).len(), 5);
+
+    let r = service
+        .exec_query("SELECT id, v FROM s.plain WHERE v >= 291 LIMIT 5")
+        .await?;
+    assert_eq!(ids(r.get_rows(), 97).len(), 3);
+
+    let r = service
+        .exec_query("SELECT id, v FROM s.plain ORDER BY v DESC LIMIT 3")
+        .await?;
+    assert_eq!(ids(r.get_rows(), 0), vec![99, 98, 97]);
+
+    // Any 80 of the 100 rows hold at least 30 even ids, so the outer limit is always filled.
+    let r = service
+        .exec_query(
+            "SELECT id, v FROM (SELECT id, v FROM s.plain LIMIT 80) i \
+             WHERE id % 2 = 0 LIMIT 20",
+        )
+        .await?;
+    let even = ids(r.get_rows(), 0);
+    assert_eq!(even.len(), 20);
+    assert!(even.iter().all(|id| id % 2 == 0), "{:?}", even);
+
+    let r = service
+        .exec_query("SELECT count(id) FROM (SELECT id FROM s.plain LIMIT 60 OFFSET 30) i")
+        .await?;
+    assert_eq!(to_rows(&r), rows(&[60]));
+
+    let r = service
+        .exec_query(
+            "SELECT id, v FROM (SELECT id, v FROM s.plain LIMIT 60 OFFSET 30) i \
+             ORDER BY v LIMIT 40",
+        )
+        .await?;
+    assert_eq!(ids(r.get_rows(), 0).len(), 40);
+
+    Ok(())
+}
+
 async fn assert_limit_pushdown_using_search_strings(
     service: &Box<dyn SqlClient>,
     query: &str,
@@ -9795,6 +10337,55 @@ async fn cache_prefix_keys(service: Box<dyn SqlClient>) -> Result<(), CubeError>
             Row::new(vec![TableValue::String("locks:key3".to_string())]),
         ]
     );
+    Ok(())
+}
+
+async fn cache_remove_prefix(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CACHE SET 'locks:key1' '1';").await?;
+    service.exec_query("CACHE SET 'locks:key2' '2';").await?;
+    service.exec_query("CACHE SET 'locks:key3' '3';").await?;
+    service
+        .exec_query("CACHE SET 'locks:nested:key1' '4';")
+        .await?;
+    service.exec_query("CACHE SET 'other:key1' '5';").await?;
+
+    let remove_response = service.exec_query("CACHE REMOVE 'locks:*'").await?;
+    assert_eq!(
+        remove_response.get_columns(),
+        &vec![Column::new("count".to_string(), ColumnType::Int, 0),]
+    );
+    assert_eq!(
+        remove_response.get_rows(),
+        &vec![Row::new(vec![TableValue::Int(3)])]
+    );
+
+    let keys_response = service.exec_query("CACHE KEYS 'locks'").await?;
+    assert_eq!(keys_response.get_rows(), &vec![]);
+
+    let err = service
+        .exec_query("CACHE REMOVE 'other*'")
+        .await
+        .expect_err("a wildcard other than prefix:* must be rejected");
+    assert!(err.message.contains("'prefix:*'"), "{}", err.message);
+
+    let get_response = service.exec_query("CACHE GET 'locks:nested:key1'").await?;
+    assert_eq!(
+        get_response.get_rows(),
+        &vec![Row::new(vec![TableValue::String("4".to_string())])]
+    );
+
+    let get_response = service.exec_query("CACHE GET 'other:key1'").await?;
+    assert_eq!(
+        get_response.get_rows(),
+        &vec![Row::new(vec![TableValue::String("5".to_string())])]
+    );
+
+    let remove_response = service.exec_query("CACHE REMOVE 'locks:*'").await?;
+    assert_eq!(
+        remove_response.get_rows(),
+        &vec![Row::new(vec![TableValue::Int(0)])]
+    );
+
     Ok(())
 }
 

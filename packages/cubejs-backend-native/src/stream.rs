@@ -1,10 +1,11 @@
 use cubesql::compile::engine::df::scan::{
-    transform_response, JsonColumnarValueObject, MemberField, RecordBatch, SchemaRef,
+    deserialize_columnar_chunk, MemberField, RecordBatch, SchemaRef,
 };
 
 use std::cell::RefCell;
 use std::future::Future;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use std::vec;
@@ -22,7 +23,7 @@ use log::trace;
 
 use crate::utils::bind_method;
 
-use tokio::sync::mpsc::{channel as mpsc_channel, Receiver, Sender};
+use tokio::sync::mpsc::{channel as mpsc_channel, error::TrySendError, Receiver, Sender};
 
 type Chunk = Option<Result<RecordBatch, CubeError>>;
 
@@ -158,7 +159,9 @@ pub struct JsWriteStream {
     ready_sender: Mutex<Option<oneshot::Sender<Result<(), CubeError>>>>,
     tokio_handle: tokio::runtime::Handle,
     schema: SchemaRef,
-    member_fields: Vec<MemberField>,
+    member_fields: Arc<Vec<MemberField>>,
+    /// Row count of the last chunk: JS sends full chunks of one size, so it sizes the next one
+    rows_hint: Arc<AtomicUsize>,
 }
 
 impl Finalize for JsWriteStream {}
@@ -189,11 +192,25 @@ impl JsWriteStream {
         Ok(obj)
     }
 
-    fn push_chunk(&self, chunk: RecordBatch) -> impl Future<Output = Result<(), CubeError>> {
+    /// Parsing and the Arrow conversion run inside the returned future on a tokio worker,
+    /// so the JS main thread only pays for copying the chunk out of the JS buffer.
+    fn push_chunk(&self, chunk: Vec<u8>) -> impl Future<Output = Result<(), CubeError>> {
         let sender = self.sender.clone();
+        let schema = self.schema.clone();
+        let member_fields = self.member_fields.clone();
+        let rows_hint = self.rows_hint.clone();
         async move {
+            let batch = deserialize_columnar_chunk(
+                &chunk,
+                schema,
+                &member_fields,
+                rows_hint.load(Ordering::Relaxed),
+            )?;
+            drop(chunk);
+            rows_hint.store(batch.num_rows(), Ordering::Relaxed);
+
             sender
-                .send(Some(Ok(chunk)))
+                .send(Some(Ok(batch)))
                 .await
                 .map_err(|e| CubeError::internal(format!("Can't send to channel: {}", e)))
         }
@@ -219,7 +236,15 @@ impl JsWriteStream {
         if let Some(ready_sender) = self.ready_sender.lock().unwrap().take() {
             let _ = ready_sender.send(Err(CubeError::internal(err.to_string())));
         }
-        let _ = self.sender.try_send(Some(Err(CubeError::internal(err))));
+        // A slow reader leaves the channel full, and the error has to reach it all the same
+        if let Err(TrySendError::Full(message)) =
+            self.sender.try_send(Some(Err(CubeError::internal(err))))
+        {
+            let sender = self.sender.clone();
+            self.tokio_handle.spawn(async move {
+                let _ = sender.send(message).await;
+            });
+        }
     }
 }
 
@@ -263,19 +288,9 @@ fn js_stream_push_chunk(mut cx: FunctionContext) -> JsResult<JsUndefined> {
         .downcast_or_throw::<JsBox<JsWriteStream>, _>(&mut cx)?;
     let callback = cx.argument::<JsFunction>(1)?.root(&mut cx);
 
-    let chunk_buffer = cx.argument::<JsBuffer>(0)?;
-    let mut value_object =
-        match serde_json::from_slice::<JsonColumnarValueObject>(chunk_buffer.as_slice(&cx)) {
-            Ok(v) => v,
-            Err(e) => return cx.throw_error(format!("Can't parse columnar chunk JSON: {}", e)),
-        };
-    let value =
-        match transform_response(&mut value_object, this.schema.clone(), &this.member_fields) {
-            Ok(value) => value,
-            Err(e) => return cx.throw_error(e.message),
-        };
+    let chunk = cx.argument::<JsBuffer>(0)?.as_slice(&cx).to_vec();
 
-    let future = this.push_chunk(value);
+    let future = this.push_chunk(chunk);
     wait_for_future_and_execute_callback(this.tokio_handle.clone(), cx.channel(), callback, future);
 
     Ok(cx.undefined())
@@ -349,7 +364,8 @@ pub async fn call_js_with_stream_as_callback(
                 ready_sender: Mutex::new(Some(ready_sender)),
                 tokio_handle,
                 schema,
-                member_fields,
+                member_fields: Arc::new(member_fields),
+                rows_hint: Arc::new(AtomicUsize::new(0)),
             };
             let this = cx.undefined();
             let args: Vec<Handle<_>> = vec![
@@ -371,4 +387,39 @@ pub async fn call_js_with_stream_as_callback(
     ready_receiver.await??;
 
     Ok(receiver)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cubesql::compile::engine::df::scan::Schema;
+
+    #[tokio::test]
+    async fn reject_reaches_a_reader_which_left_the_channel_full() {
+        let schema: SchemaRef = Arc::new(Schema::empty());
+        let (sender, mut receiver) = mpsc_channel::<Chunk>(1);
+        sender
+            .try_send(Some(Ok(RecordBatch::new_empty(schema.clone()))))
+            .unwrap();
+
+        let stream = JsWriteStream {
+            sender,
+            ready_sender: Mutex::new(None),
+            tokio_handle: tokio::runtime::Handle::current(),
+            schema,
+            member_fields: Arc::new(vec![]),
+            rows_hint: Arc::new(AtomicUsize::new(0)),
+        };
+        stream.reject("boom".to_string());
+        // Closes the channel once the error is delivered, so a dropped error fails the test
+        // instead of hanging it
+        drop(stream);
+
+        assert!(matches!(receiver.recv().await, Some(Some(Ok(_)))));
+        match receiver.recv().await {
+            Some(Some(Err(err))) => assert!(err.message.contains("boom"), "{}", err.message),
+            other => panic!("expected the error, got {:?}", other),
+        }
+        assert!(receiver.recv().await.is_none());
+    }
 }

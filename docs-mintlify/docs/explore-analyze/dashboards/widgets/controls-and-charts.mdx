@@ -1,0 +1,295 @@
+---
+title: Controls and charts
+description: Choose which charts a dashboard control applies to, map it onto another member, and find out why a control doesn't affect a chart.
+---
+
+You can see which charts a filter, time granularity switcher or field switcher
+applies to, turn it off or map it to another member for one chart, and fix a
+chart that can't take it.
+
+By default:
+
+- **A filter** applies to every [chart][ref-charts] on its own semantic view.
+- **A switcher** applies to the charts on its own semantic view whose query has
+  a member it can change.
+- **A filter that [fills a parameter](#parameter-filters)** applies to every
+  chart whose SQL uses the parameter, on any semantic view.
+- **A control [in a tab](#controls-in-a-tab)** applies only to the charts in that
+  tab.
+
+To change this for one chart, use its [Controls mapping](#controls-mapping). A
+[parent control][ref-parent-controls] never applies to a chart itself. It sets
+the values of other controls, and those apply to charts.
+
+## See which charts a control applies to {#which-charts-a-control-applies-to}
+
+To see which charts a control applies to, hover the mapping icon in its header,
+or move keyboard focus onto it. Those charts are outlined, and the tooltip counts
+them. On a dashboard with [tabs][ref-layout-tabs], the count leaves out the charts
+on tabs that aren't open. On a published dashboard, hover the control to show the
+icon.
+
+{/* TODO: video — which charts a control applies to (GTM-344) */}
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-applies-to-charts-light.png" alt="Published dashboard with the State filter's mapping icon hovered and its tooltip, Applies to 2 of 3 charts., with the Orders over time and Orders by state charts outlined and Orders by status not" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-applies-to-charts-dark.png" alt="Published dashboard with the State filter's mapping icon hovered and its tooltip, Applies to 2 of 3 charts., with the Orders over time and Orders by state charts outlined and Orders by status not" />
+</Frame>
+
+In the [dashboard builder][ref-dashboards], click the icon to open the control's
+settings, where [**Applies to charts**](#applies-to-charts) lists the charts. To
+see the reverse, hover the controls icon of a chart: the controls that apply to
+it are outlined.
+
+A control applies to a chart only when it can change what the chart shows:
+
+- **[Filter][ref-filters]:** the chart is on the filter's semantic view, or you
+  mapped the filter to a member of the chart's view.
+- **[Filter that fills a parameter](#parameter-filters):** the chart's SQL uses
+  the parameter.
+- **[Time granularity switcher][ref-time-granularity-switcher]:** the chart's
+  query has the switcher's time dimension or, on the same semantic view, any
+  other time dimension grouped by a granularity. If you mapped the switcher for
+  the chart, only the dimension you picked counts.
+- **[Field switcher][ref-field-switcher]:** the chart's query has the member the
+  switcher replaces. If you mapped the switcher for the chart, only the member
+  you picked counts. For the exceptions, see [When a chart can't take the
+  switch][ref-cant-take-the-switch].
+
+A chart on an [advanced query](#advanced-queries) takes only filters.
+
+### Turn a control off from its settings {#applies-to-charts}
+
+In the dashboard builder, use **Applies to charts** in a control's settings to
+check or change its charts in one place. It lists the charts the control applies
+to, on every tab. A chart on a tab that isn't open has the tab's name after its
+own, as in *Orders by city · Cities*. Each chart has two buttons:
+
+- **Unmap from** *chart name* turns the control off for that chart when you
+  **Save** the control's settings. Another chart of the same report keeps the
+  control.
+- **Configure controls mapping:** *chart name* opens the chart's [Controls
+  mapping](#controls-mapping), where you can map the control to another member.
+  Save any changes to the control's settings first. Otherwise, Cube [asks you to
+  discard them][ref-unsaved-changes].
+
+To apply the control to a chart that isn't listed, open that chart's Controls
+mapping, and turn the control on or map it there.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/applies-to-charts-light.png" alt="Configure filter sidebar for the State filter with Driven by parent listing Region and, below it, Applies to charts listing Orders over time and Orders by state · States, each with its unmap and Controls mapping buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/applies-to-charts-dark.png" alt="Configure filter sidebar for the State filter with Driven by parent listing Region and, below it, Applies to charts listing Orders over time and Orders by state · States, each with its unmap and Controls mapping buttons" />
+</Frame>
+
+## Choose which controls apply to a chart {#controls-mapping}
+
+Use a chart's **Controls mapping** to turn a control off for that chart, or to
+apply a control from another semantic view to it. For example, a filter on the
+order date can filter a chart of customers by their sign-up date.
+
+1. In the dashboard builder, click the controls icon at the top of the chart, or
+   open the chart's gear menu (`⚙`) and choose **Controls mapping**.
+2. To map a control, pick a member of the chart's semantic view in the control's
+   card. To turn the control off or back on, choose **Disable** or **Enable** in
+   the card's menu (`⋮`). **Edit** in the same menu opens the control's settings.
+3. Click **Save mappings**. Until then, nothing changes on the chart. **Cancel**
+   drops your changes, and if you leave any other way, Cube [asks you to
+   confirm][ref-unsaved-changes] first. A mapping suggestion you haven't touched
+   doesn't count as a change.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-mapping-panel-light.png" alt="Map controls sidebar for the Orders by status chart, with the Status, State and Created at controls each mapped automatically" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-mapping-panel-dark.png" alt="Map controls sidebar for the Orders by status chart, with the Status, State and Created at controls each mapped automatically" />
+</Frame>
+
+Each control's picker lists only the members you can map it to: dimensions for a
+filter, time dimensions for a time granularity switcher, and dimensions or
+measures for a field switcher, depending on its **Field type**. For a filter, pick
+a dimension of the same type as the filter's own. With another type, the chart's
+query can [fail](#incompatible-controls).
+
+A control that uses a [calculated dimension][ref-calculated-dimensions] has no
+picker: it applies only to charts on its own semantic view, and you can only turn
+it off.
+
+The card says how the control is mapped:
+
+| Status | What it means | What you can do |
+|---|---|---|
+| **Mapped automatically** | The control is on the chart's semantic view and uses its own member. | To apply the control to a different member, pick it. |
+| **Manually mapped** | Someone picked the member for this chart, or the [Workbook Agent][ref-workbook-agent] did. | On the control's own semantic view, pick the control's own member to go back to the automatic mapping. On another view, disable the control to stop it from applying. |
+| **Mapping suggestion** | The control is on another semantic view, and one member of the chart's view has the same name and type. It's picked for you but doesn't apply yet. | Check that the member means the same thing on both views, then save. Otherwise, pick another member or disable the control. |
+| **Can't map automatically** | The control is on another semantic view, and there's no member to suggest. The control doesn't apply to the chart. | Pick a member, or leave it. |
+
+**Save mappings** applies every suggestion in the panel, not only the ones you
+looked at.
+
+You can also ask the [Workbook Agent][ref-workbook-agent] to map a control to
+another member for a chart, or to turn a filter off for it.
+
+### Connect a chart you add from another semantic view {#connect-a-new-chart}
+
+Controls that target a member don't apply to a chart from another semantic view
+until you map them. When you select such a chart in the **Charts** picker and
+Cube has a mapping suggestion for it, you see a prompt. Click **Review…** to open
+the chart's Controls mapping with the suggestions picked, or **Dismiss** to leave
+the chart as it is. If you see no prompt, open Controls mapping yourself.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f93af9d7-6223-4c1e-8398-efa1b281efb1/-/format/auto/-/quality/smart/mapping-prompt-light.png" alt="Chart not connected to all filters prompt with the Review… and Dismiss buttons in the dashboard builder toolbar" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d7c5e2c1-fa39-4006-a9ec-1f678c396137/-/format/auto/-/quality/smart/mapping-prompt-dark.png" alt="Chart not connected to all filters prompt with the Review… and Dismiss buttons in the dashboard builder toolbar" />
+</Frame>
+
+### Turn off a filter that fills a parameter {#parameter-filters}
+
+A [filter that fills a SQL parameter][ref-filling-a-sql-parameter] needs no
+mapping: it applies to every chart whose SQL uses the parameter (`:name`). Only
+those charts have a card for it in **Controls mapping**.
+
+To leave a chart out, choose **Disable** in the menu (`⋮`) of the filter's card.
+The chart then runs with its own value of the parameter.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c14b6a25-9aba-4756-bfc0-8a13074b9402/-/format/auto/-/quality/smart/param-card-light.png" alt="Controls mapping card for the Status filter reading Fills parameter Status, with its ⋮ menu open on Edit and Disable" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6eff4b96-75a3-4029-add5-a364fa152dcb/-/format/auto/-/quality/smart/param-card-dark.png" alt="Controls mapping card for the Status filter reading Fills parameter Status, with its ⋮ menu open on Edit and Disable" />
+</Frame>
+
+### Filter charts on advanced queries {#advanced-queries}
+
+A chart on an [advanced query][ref-advanced-queries] takes filters when its query
+names exactly one semantic view. You map them and turn them off as on any other
+chart, and they also work on published and embedded dashboards.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-mapping-advanced-query-v2-light.png"
+    alt="Controls mapping for a chart on an advanced query, with the Status filter mapped automatically to the Status dimension and the chart showing only the selected statuses"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-mapping-advanced-query-v2-dark.png"
+    alt="Controls mapping for a chart on an advanced query, with the Status filter mapped automatically to the Status dimension and the chart showing only the selected statuses"
+  />
+</Frame>
+
+These controls don't apply to it, and its controls icon counts them as not
+applied:
+
+- [Time granularity switchers][ref-time-granularity-switcher] and [field
+  switchers][ref-field-switcher]
+- Filters on a [calculated dimension][ref-calculated-dimensions]
+- Filters with a condition that such a query can't take, such as `top`, `bottom`,
+  `is not` with a specific date, or a `not contains` that [matches
+  case][ref-matching-case]
+- Filters mapped to a member whose type doesn't take their condition, such as
+  `contains` on a number
+
+The chart leaves out only these controls, and its other filters still apply.
+
+If the query names several semantic views, or none, only [filters that fill a
+parameter](#parameter-filters) apply.
+
+Filters on members need Cube Core 1.8.9 or newer on the deployment. On an older
+version, or when Cube fails to add even one filter that isn't in the list above,
+the chart skips every filter on a member. It shows unfiltered data and a [warning
+icon](#incompatible-controls), both in the builder and on the published dashboard.
+Filters that fill a parameter still apply.
+
+## Give a tab its own controls {#controls-in-a-tab}
+
+Place a control in a tab when only that tab's charts should change. A tab takes
+controls inside a grid or a stack, as described in [Tabs][ref-layout-tabs]. A
+control outside the tabs applies to the charts on every tab.
+
+{/* TODO: video — a control in a tab applies only to that tab's charts (GTM-344) */}
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-in-a-tab-light.png" alt="Published dashboard with a tabs container whose Overview tab holds a Status filter set to completed above an Orders by status chart showing only completed, and an Orders by status chart below the tabs showing every status" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-in-a-tab-dark.png" alt="Published dashboard with a tabs container whose Overview tab holds a Status filter set to completed above an Orders by status chart showing only completed, and an Orders by status chart below the tabs showing every status" />
+</Frame>
+
+- **Tabs in tabs.** A control in an outer tab also applies to the charts of the
+  tabs nested in it.
+- **Same report in two tabs.** Each chart takes the controls of its own tab and
+  has its own Controls mapping.
+- **Same field in two tabs.** Each filter keeps its own value. See [Filters on one
+  field in different tabs][ref-filters-in-different-tabs].
+
+You can't map a control to a chart outside its tab. To apply it to the whole
+dashboard, move it out of the tab.
+
+## Fix a chart that skips a control or shows an error {#incompatible-controls}
+
+If a chart ignores a control and shows no warning icon, open its [Controls
+mapping](#controls-mapping):
+
+- **The control isn't mapped yet.** If its card says **Mapping suggestion**, check
+  the suggested member. If it says **Can't map automatically**, pick a member.
+  Then click **Save mappings**.
+- **The control is disabled.** Choose **Enable** in the card's menu (`⋮`), then
+  click **Save mappings**.
+- **A switcher is mapped, but the chart's query has no member it can change.** Add
+  one in the workbook, or map the switcher to a member the query has.
+- **The control has no card.** It's [in another tab](#controls-in-a-tab), it fills
+  a parameter that the chart's SQL doesn't use, or it uses a calculated dimension
+  of another semantic view. A [parent control][ref-parent-controls] never has a
+  card: check the controls it drives instead.
+- **The chart is on an advanced query.** Switchers and some filters never apply to
+  it. See [Filter charts on advanced queries](#advanced-queries).
+
+Before you publish, set values in the filters and switchers, and look for warning
+icons in the dashboard builder. A chart that skips a control usually still shows
+data there, but viewers can see an error instead. The table below says what they
+see in each case.
+
+Hover the icon to see the reason, and click it to open the chart's Controls
+mapping. Viewers see an icon only when they hover the chart, and can't click it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-light.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-dark.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
+</Frame>
+
+| Icon | What the chart skipped | What viewers see | How to fix it |
+|---|---|---|---|
+| Crossed-out filter | Every filter on a member, because the query fails with one of them. For example, a text filter is mapped to a number or time dimension. | An error instead of the chart. | Map the filter to a member of the same type, or disable it for the chart. |
+| Crossed-out filter | Every filter on a member, because the deployment's Cube Core version can't filter an [advanced query](#advanced-queries), or because Cube failed to add at least one of the filters. Filters that such a query never takes, such as `top`, don't cause this. | Unfiltered data, with the icon. | Hover the icon in the builder. If the reason names Cube Core 1.8.9, [upgrade the deployment][ref-cube-version]. If its [update channel][ref-update-channels] has no such version yet, switch the channel first. For any other reason, disable the filter that can't be added, so that the others apply, or change the query. |
+| Crossed-out filter | Only a `top` or `bottom` filter, because it doesn't match the chart's Top N field. See [when they match][ref-chart-leaves-out-top-n-filter]. | Data without that filter, with the icon. | Map the filter to the dimension of the Top N field, if the field ranks across the whole report. Otherwise, disable the filter for the chart or change the field. |
+| Crossed-out filter, purple | The dashboard's filters, because Cube can't apply them to the input SQL of a [Python chart][ref-python-charts]. In the builder, the chart shows the result saved with its report. | The script's result without the filters that Cube can't apply, with the icon in red. | This icon isn't clickable. Open **Controls mapping** from the chart's gear menu (`⚙`), and map the filter to another member or disable it. If the input SQL is an [advanced query](#advanced-queries), the deployment also needs Cube Core 1.8.9 or newer. |
+| Warning triangle | Every filter on a member, because an [advanced query](#advanced-queries) doesn't name exactly one semantic view, or the chart is from a [Source SQL tab][ref-source-sql]. The icon shows even if the dashboard has no filters. | Data without those filters, and no icon. On a Source SQL chart, only viewers with the **Query data sources with SQL** permission see data. | For an advanced query, use a filter that fills a parameter, or change the query. For a Source SQL tab, build the chart on a semantic query instead. |
+| Crossed-out clock | The time granularity switcher, because Cube can't change the chart's query to the picked granularity. In the builder, the chart keeps its own granularity. | An error instead of the chart. | Map the switcher to another time dimension, or disable it for the chart. |
+| Crossed-out sliders, red | The field switcher, or a period comparison that can't follow it. | The same chart as in the builder, with the icon in purple. | Map the switcher to another member of the chart's query, or disable it for the chart. For the causes, see [When a chart can't take the switch][ref-cant-take-the-switch]. |
+| Crossed-out sliders, red | A period comparison that isn't offered at the picked granularity. | The same chart as in the builder, with the icon in purple. | Switch to the granularity the tooltip names. See [Keep period comparisons when viewers switch][ref-period-comparisons]. |
+
+An amber controls icon isn't an error. It means that only some of the controls
+apply to the chart, or none if the icon is crossed out.
+
+When you finish checking, set each control back to the value viewers should start
+with. By default, [filters][ref-default-values] and
+[switchers][ref-switcher-opens-on] on the published dashboard open on the value you
+leave in the builder. Then publish the dashboard.
+
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
+[ref-calculated-dimensions]: /docs/explore-analyze/dashboards/widgets/filters#calculated-dimensions
+[ref-cant-take-the-switch]: /docs/explore-analyze/dashboards/widgets/switchers#when-a-chart-cant-take-the-switch
+[ref-chart-leaves-out-top-n-filter]: /docs/explore-analyze/dashboards/widgets/filters#chart-leaves-out-top-n-filter
+[ref-charts]: /docs/explore-analyze/dashboards/widgets/charts
+[ref-cube-version]: /admin/deployment/cube-version
+[ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-default-values]: /docs/explore-analyze/dashboards/widgets/filters#default-values
+[ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
+[ref-filling-a-sql-parameter]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
+[ref-filters]: /docs/explore-analyze/dashboards/widgets/filters
+[ref-filters-in-different-tabs]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#filters-on-one-field-in-different-tabs
+[ref-layout-tabs]: /docs/explore-analyze/dashboards/widgets/layout#tabs
+[ref-matching-case]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#matching-case
+[ref-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls
+[ref-period-comparisons]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-period-comparisons
+[ref-python-charts]: /docs/explore-analyze/workbooks/python-analysis
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#using-a-source-sql-tab-on-a-dashboard
+[ref-switcher-opens-on]: /docs/explore-analyze/dashboards/widgets/switchers#which-value-a-switcher-opens-on
+[ref-time-granularity-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher
+[ref-unsaved-changes]: /docs/explore-analyze/dashboards/widgets/controls#unsaved-changes
+[ref-update-channels]: /admin/deployment/cube-version#update-channels
+[ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent

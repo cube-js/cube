@@ -1,0 +1,38 @@
+cubes:
+  - name: orders
+    # Reads the table as of the load the refresh group's tables are built for
+    sql: >
+      SELECT * FROM iceberg.etl.orders
+      FOR TIMESTAMP AS OF CAST({WATERMARKS.loads} AS timestamp(6) with time zone)
+    refresh_group: loads
+    refresh_groups:
+      - name: loads
+        # The ETL records a load once it has written all of its rows
+        watermark:
+          # A default, so that WATERMARKS.loads has a value before the first load
+          sql: >
+            SELECT CAST(COALESCE(max(loaded_at), CURRENT_TIMESTAMP)
+            AS varchar) FROM iceberg.etl.loads
+          every: 1 second
+
+    measures:
+      - name: count
+        type: count
+      - name: amount
+        sql: amount
+        type: sum
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+        public: true
+
+    pre_aggregations:
+      - name: totals
+        measures:
+          - count
+          - amount
+        refresh_key:
+          every: 1 hour

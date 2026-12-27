@@ -4,9 +4,10 @@ import { FROM_PARTITION_RANGE, MAX_SOURCE_ROW_LIMIT } from '@cubejs-backend/shar
 import { Compilers } from '../../src/compiler/PrepareCompiler';
 import { prepareJsCompiler, prepareYamlCompiler } from './PrepareCompiler';
 import { createECommerceSchema, createSchemaYaml } from './utils';
-import { PostgresQuery, queryClass, QueryFactory } from '../../src';
+import { CubeStoreQuery, MysqlQuery, PostgresQuery, queryClass, QueryFactory } from '../../src';
 import { RedshiftQuery } from '../../src/adapter/RedshiftQuery';
 import {
+  FullPreAggregationDescription,
   PreAggregationForQuery,
   PreAggregations,
   PreAggregationUsageInfo,
@@ -16,6 +17,10 @@ class OpenedPreAggregations extends PreAggregations {
   public declare preAggregationMatch: PreAggregationForQuery | null | undefined;
 
   public declare preAggregationUsageInfos: PreAggregationUsageInfo[] | undefined;
+
+  public static mergeDescriptionsByTable(descriptions: FullPreAggregationDescription[]): FullPreAggregationDescription[] {
+    return super.mergeDescriptionsByTable(descriptions);
+  }
 }
 
 class OpenedPostgresQuery extends PostgresQuery {
@@ -1081,6 +1086,250 @@ describe('pre-aggregations', () => {
     });
 
     expect(query.externalPreAggregationQuery()).toBe(external);
+  });
+
+  // https://github.com/cube-js/cube/issues/12571
+  it('cross data source join over external originalSql pre-aggregations', async () => {
+    const compilers = prepareJsCompiler(
+      `
+        cube(\`employees\`, {
+          dataSource: \`mysql\`,
+          sql: \`SELECT * FROM employees\`,
+
+          preAggregations: {
+            main: {
+              type: \`originalSql\`,
+              external: true,
+            },
+          },
+
+          joins: {
+            department_map: {
+              relationship: \`many_to_one\`,
+              sql: \`\${CUBE}.department = \${department_map.source_value}\`,
+            },
+          },
+
+          measures: {
+            count: {
+              type: \`count\`,
+            },
+          },
+
+          dimensions: {
+            id: {
+              sql: \`id\`,
+              type: \`string\`,
+              primaryKey: true,
+            },
+            department: {
+              sql: \`COALESCE(\${department_map.value}, \${CUBE}.department)\`,
+              type: \`string\`,
+            },
+          },
+        });
+
+        cube(\`department_map\`, {
+          sql: \`SELECT existing_value AS source_value, new_value AS value FROM mapping WHERE \${SECURITY_CONTEXT.tenantId.filter('tenant_id')}\`,
+
+          preAggregations: {
+            main: {
+              type: \`originalSql\`,
+              external: true,
+            },
+          },
+
+          dimensions: {
+            source_value: {
+              sql: \`source_value\`,
+              type: \`string\`,
+              primaryKey: true,
+            },
+            value: {
+              sql: \`value\`,
+              type: \`string\`,
+            },
+          },
+        });
+      `
+    );
+
+    await compilers.compiler.compile();
+
+    const queryOptions = {
+      externalQueryClass: PostgresQuery,
+      queryFactory: new QueryFactory({ default: PostgresQuery, mysql: MysqlQuery }),
+      contextSymbols: { securityContext: { tenantId: 'tenant_1' } },
+    };
+    // The user query takes the dialect of its first data source
+    const query = new MysqlQuery(compilers, {
+      ...queryOptions,
+      measures: ['employees.count'],
+      dimensions: ['employees.department'],
+    });
+
+    expect(query.externalPreAggregationQuery()).toBe(true);
+
+    const descriptions = query.preAggregations.preAggregationsDescription();
+    expect(descriptions.map(p => [p.preAggregationId, p.dataSource]).sort()).toEqual([
+      ['department_map.main', 'default'],
+      ['employees.main', 'mysql'],
+    ]);
+
+    // Same SQL as the refresh scheduler builds from a query of the cube's own dialect
+    const ownQuery = new PostgresQuery(compilers, {
+      ...queryOptions,
+      dimensions: ['department_map.value'],
+    });
+    const [ownDescription] = ownQuery.preAggregations.preAggregationsDescription();
+    const description = descriptions.find(p => p.preAggregationId === 'department_map.main');
+    expect(description).toEqual(ownDescription);
+    expect(description?.loadSql[0]).toContain('tenant_id = $1');
+    expect(description?.loadSql[1]).toEqual(['tenant_1']);
+  });
+
+  describe('external originalSql pre-aggregation joined to a cube read from the source database', () => {
+    const compilers = prepareJsCompiler(`
+      cube('t1', {
+        sql: 'SELECT * FROM analytics_db.t1',
+        joins: {
+          companies: {
+            relationship: 'many_to_one',
+            sql: \`\${CUBE}.company_id = \${companies}.id\`,
+          },
+          regions: {
+            relationship: 'many_to_one',
+            sql: \`\${CUBE}.region_id = \${regions}.id\`,
+          },
+        },
+        measures: {
+          sales: { sql: 'sales', type: 'sum' },
+        },
+        dimensions: {
+          id: { sql: 'id', type: 'number', primaryKey: true },
+          report_date: { sql: 'report_date', type: 'time' },
+        },
+      });
+
+      cube('companies', {
+        sql: 'SELECT * FROM analytics_db.companies',
+        joins: {
+          countries: {
+            relationship: 'many_to_one',
+            sql: \`\${CUBE}.country_id = \${countries}.id\`,
+          },
+        },
+        measures: {
+          count: { type: 'count' },
+        },
+        dimensions: {
+          id: { sql: 'id', type: 'number', primaryKey: true },
+          company_id: { sql: 'company_id', type: 'string' },
+        },
+        preAggregations: {
+          main: {
+            type: 'originalSql',
+            external: true,
+          },
+        },
+      });
+
+      cube('countries', {
+        sql: 'SELECT * FROM analytics_db.countries',
+        dimensions: {
+          id: { sql: 'id', type: 'number', primaryKey: true },
+          name: { sql: 'name', type: 'string' },
+        },
+        preAggregations: {
+          main: {
+            type: 'originalSql',
+            external: true,
+          },
+        },
+      });
+
+      cube('regions', {
+        sql: 'SELECT * FROM analytics_db.regions',
+        dimensions: {
+          id: { sql: 'id', type: 'number', primaryKey: true },
+          name: { sql: 'name', type: 'string' },
+        },
+        preAggregations: {
+          main: {
+            type: 'originalSql',
+          },
+        },
+      });
+    `);
+
+    const buildQuery = (query: Record<string, unknown>) => new PostgresQuery(compilers, {
+      externalQueryClass: PostgresQuery,
+      timezone: 'UTC',
+      ...query,
+    });
+
+    beforeAll(() => compilers.compiler.compile());
+
+    it('reads the joined cube from the source database', () => {
+      const query = buildQuery({
+        measures: ['t1.sales'],
+        timeDimensions: [{ dimension: 't1.report_date', granularity: 'day', dateRange: ['2020-01-01', '2020-01-31'] }],
+        filters: [{ member: 'companies.company_id', operator: 'equals', values: ['1'] }],
+      });
+
+      expect(query.externalPreAggregationQuery()).toBe(false);
+      expect(query.preAggregations.preAggregationsDescription()).toEqual([]);
+
+      const [sql] = query.buildSqlAndParams();
+      expect(sql).not.toContain('companies_main');
+      expect(sql).toContain('analytics_db.companies');
+      expect(sql).toContain('analytics_db.t1');
+    });
+
+    it('keeps a source-database originalSql pre-aggregation next to a raw cube', () => {
+      const query = buildQuery({
+        measures: ['t1.sales'],
+        dimensions: ['regions.name', 'companies.company_id'],
+      });
+
+      expect(query.externalPreAggregationQuery()).toBe(false);
+      expect(query.preAggregations.preAggregationsDescription().map(p => p.preAggregationId)).toEqual(['regions.main']);
+
+      const [sql] = query.buildSqlAndParams();
+      expect(sql).toContain('regions_main');
+      expect(sql).not.toContain('companies_main');
+      expect(sql).toContain('analytics_db.companies');
+    });
+
+    it('reads a cube on its own from its external originalSql pre-aggregation', () => {
+      const query = buildQuery({
+        measures: ['companies.count'],
+        dimensions: ['companies.company_id'],
+      });
+
+      expect(query.externalPreAggregationQuery()).toBe(true);
+      expect(query.preAggregations.preAggregationsDescription().map(p => p.preAggregationId)).toEqual(['companies.main']);
+
+      const [sql] = query.buildSqlAndParams();
+      expect(sql).toContain('companies_main');
+      expect(sql).not.toContain('analytics_db.companies');
+    });
+
+    it('joins two cubes that both read their external originalSql pre-aggregations', () => {
+      const query = buildQuery({
+        measures: ['companies.count'],
+        dimensions: ['countries.name'],
+      });
+
+      expect(query.externalPreAggregationQuery()).toBe(true);
+      expect(query.preAggregations.preAggregationsDescription().map(p => p.preAggregationId).sort())
+        .toEqual(['companies.main', 'countries.main']);
+
+      const [sql] = query.buildSqlAndParams();
+      expect(sql).toContain('companies_main');
+      expect(sql).toContain('countries_main');
+      expect(sql).not.toContain('analytics_db.');
+    });
   });
 
   describe('pre-aggregation time dimension date range', () => {
@@ -2234,5 +2483,664 @@ cubes:
       expect(external).toEqual(false);
       expect(matchOnlyRuns).toEqual(0);
     });
+  });
+
+  // A streamed query compiles with external pre-aggregations disabled: Cube Store can't stream
+  describe('disableExternalPreAggregations', () => {
+    const compilers = prepareJsCompiler(`
+      cube('visits', {
+        sql: \`SELECT 1 AS id, 'a' AS source, 'b' AS browser\`,
+        measures: { count: { type: 'count' } },
+        dimensions: {
+          id: { sql: 'id', type: 'number', primaryKey: true },
+          source: { sql: 'source', type: 'string' },
+          browser: { sql: 'browser', type: 'string' },
+        },
+        preAggregations: {
+          bySource: { measures: [CUBE.count], dimensions: [CUBE.source], external: true },
+          byBrowser: { measures: [CUBE.count], dimensions: [CUBE.browser], external: false },
+        },
+      });
+    `);
+
+    beforeAll(async () => {
+      await compilers.compile();
+    });
+
+    const build = (useNativeSqlPlanner: boolean, dimension: string, disableExternalPreAggregations: boolean) => {
+      const query = compilers.createQuery(PostgresQuery, {
+        measures: ['visits.count'],
+        dimensions: [dimension],
+        timezone: 'UTC',
+        preAggregationsSchema: '',
+        externalQueryClass: PostgresQuery,
+        useNativeSqlPlanner,
+        disableExternalPreAggregations,
+      } as any);
+      const [sql] = query.buildSqlAndParams();
+      return {
+        sql,
+        external: query.externalPreAggregationQuery(),
+        preAggregations: query.preAggregations.preAggregationsDescription().map(p => p.tableName),
+      };
+    };
+
+    for (const useNativeSqlPlanner of [true, false]) {
+      const planner = useNativeSqlPlanner ? 'tesseract' : 'legacy';
+
+      it(`[${planner}] reads the source instead of a Cube Store pre-aggregation`, () => {
+        const { sql, external, preAggregations } = build(useNativeSqlPlanner, 'visits.source', true);
+
+        expect(sql).not.toContain('visits_by_source');
+        expect(external).toEqual(false);
+        expect(preAggregations).toEqual([]);
+      });
+
+      it(`[${planner}] still reads a Cube Store pre-aggregation when allowed`, () => {
+        const { sql, external } = build(useNativeSqlPlanner, 'visits.source', false);
+
+        expect(sql).toContain('visits_by_source');
+        expect(external).toEqual(true);
+      });
+
+      it(`[${planner}] still reads a pre-aggregation in the data source`, () => {
+        const { sql, external } = build(useNativeSqlPlanner, 'visits.browser', true);
+
+        expect(sql).toContain('visits_by_browser');
+        expect(external).toEqual(false);
+      });
+    }
+  });
+
+  describe('fallback_to_source_outside_build_range', () => {
+    const schema = (preAggregation: string) => `
+      cubes:
+        - name: visits
+          sql: SELECT * FROM visits
+          measures:
+            - name: count
+              type: count
+            - name: running_count
+              type: count
+              rolling_window:
+                trailing: unbounded
+          dimensions:
+            - name: id
+              sql: id
+              type: number
+              primary_key: true
+            - name: source
+              sql: source
+              type: string
+            - name: created_at
+              sql: created_at
+              type: time
+          pre_aggregations:
+            - name: source_table
+              type: original_sql
+              external: false
+${preAggregation}
+    `;
+    const compilers = prepareYamlCompiler(schema(`
+            - name: daily
+              measures:
+                - count
+                - running_count
+              dimensions:
+                - source
+              time_dimension: created_at
+              granularity: day
+              partition_granularity: month
+              fallback_to_source_outside_build_range: true
+    `));
+
+    beforeAll(async () => {
+      await compilers.compile();
+    });
+
+    const build = (useNativeSqlPlanner: boolean, disableRollupPreAggregations: boolean) => {
+      const query = compilers.createQuery(PostgresQuery, {
+        measures: ['visits.count'],
+        dimensions: ['visits.source'],
+        timeDimensions: [{
+          dimension: 'visits.created_at',
+          granularity: 'day',
+          dateRange: ['2024-01-01', '2024-01-31'],
+        }],
+        timezone: 'UTC',
+        preAggregationsSchema: '',
+        useNativeSqlPlanner,
+        disableRollupPreAggregations,
+      });
+      const [sql] = query.buildSqlAndParams();
+      return { sql, preAggregations: query.preAggregations.preAggregationsDescription() };
+    };
+
+    for (const useNativeSqlPlanner of [true, false]) {
+      const planner = useNativeSqlPlanner ? 'tesseract' : 'legacy';
+
+      it(`[${planner}] the rollup's description carries the option`, () => {
+        const { sql, preAggregations } = build(useNativeSqlPlanner, false);
+
+        expect(sql).toContain('visits_daily');
+        expect(preAggregations.map(p => [p.tableName, p.fallbackToSourceOutsideBuildRange]))
+          .toEqual([['visits_daily', true]]);
+        expect(preAggregations[0].matchedTimeDimensionDateRange)
+          .toEqual(['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999']);
+      });
+
+      it(`[${planner}] the query without rollups reads the cube's original_sql pre-aggregation`, () => {
+        const { sql, preAggregations } = build(useNativeSqlPlanner, true);
+
+        expect(sql).not.toContain('visits_daily');
+        expect(sql).toContain('visits_source_table');
+        expect(preAggregations.map(p => p.tableName)).toEqual(['visits_source_table']);
+      });
+
+      it(`[${planner}] a date filter the rollup has no range for leaves the date range unresolved`, () => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timeDimensions: [{ dimension: 'visits.created_at', granularity: 'day' }],
+          filters: [{ member: 'visits.created_at', operator: 'afterDate', values: ['2024-01-01'] }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const description = query.preAggregations.preAggregationsDescription()
+          .find(p => p.tableName === 'visits_daily');
+
+        if (!useNativeSqlPlanner) {
+          // The legacy planner doesn't match the rollup to a date filter other than inDateRange
+          expect(description).toBeUndefined();
+          return;
+        }
+        expect(description.matchedTimeDimensionDateRange).toBeUndefined();
+        expect(description.dateRangeUnresolved).toBe(true);
+      });
+
+      it.each([
+        { operator: 'gt', values: ['2024-01-01'] },
+        { operator: 'gte', values: ['2024-01-01'] },
+        { operator: 'lt', values: ['2024-01-31'] },
+        { operator: 'equals', values: ['2024-01-15T00:00:00.000'] },
+      ])(`[${planner}] a query with a $operator filter on the time dimension doesn't read the rollup`, (filter) => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timeDimensions: [{ dimension: 'visits.created_at', granularity: 'day' }],
+          filters: [{ member: 'visits.created_at', ...filter }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const description = query.preAggregations.preAggregationsDescription()
+          .find(p => p.tableName === 'visits_daily');
+
+        // Only date operators mark the range unresolved: a planner that matches the rollup to such a
+        // filter has to extend limitsTimeDimension() first
+        expect(description).toBeUndefined();
+      });
+
+      it(`[${planner}] a rolling window over the date range leaves the date range unresolved`, () => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.running_count'],
+          timeDimensions: [{
+            dimension: 'visits.created_at',
+            granularity: 'day',
+            dateRange: ['2024-01-01', '2024-01-31'],
+          }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const description = query.preAggregations.preAggregationsDescription()
+          .find(p => p.tableName === 'visits_daily');
+
+        // The window reads every date before the range
+        expect(description.matchedTimeDimensionDateRange).toBeUndefined();
+        expect(description.dateRangeUnresolved).toBe(true);
+      });
+
+      it(`[${planner}] a date range inside a group filter leaves the date range unresolved`, () => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timeDimensions: [{ dimension: 'visits.created_at', granularity: 'day' }],
+          filters: [{
+            or: [
+              { member: 'visits.created_at', operator: 'inDateRange', values: ['2024-01-01', '2024-01-31'] },
+              { member: 'visits.source', operator: 'equals', values: ['google'] },
+            ],
+          }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const description = query.preAggregations.preAggregationsDescription()
+          .find(p => p.tableName === 'visits_daily');
+
+        if (!useNativeSqlPlanner) {
+          // The legacy planner doesn't match the rollup to a group filter
+          expect(description).toBeUndefined();
+          return;
+        }
+        expect(description.matchedTimeDimensionDateRange).toBeUndefined();
+        expect(description.dateRangeUnresolved).toBe(true);
+      });
+
+      it(`[${planner}] a query without a date range reads the rollup`, () => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const [description] = query.preAggregations.preAggregationsDescription();
+
+        expect(description.tableName).toEqual('visits_daily');
+        expect(description.dateRangeUnresolved).toBeUndefined();
+      });
+
+      it(`[${planner}] a rollup read through a rollup_lambda doesn't fall back`, async () => {
+        const lambdaCompilers = prepareYamlCompiler(schema(`
+            - name: lambda
+              type: rollup_lambda
+              rollups:
+                - daily
+            - name: daily
+              measures:
+                - count
+              dimensions:
+                - source
+              time_dimension: created_at
+              granularity: day
+              partition_granularity: month
+              fallback_to_source_outside_build_range: true
+        `));
+        await lambdaCompilers.compiler.compile();
+        const query = lambdaCompilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timeDimensions: [{
+            dimension: 'visits.created_at',
+            granularity: 'day',
+            dateRange: ['2024-01-01', '2024-01-31'],
+          }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const [description] = query.preAggregations.preAggregationsDescription();
+
+        expect(description.tableName).toEqual('visits_daily');
+        expect(description.rollupLambdaId).toEqual('visits.lambda');
+        expect(description.fallbackToSourceOutsideBuildRange).toBeUndefined();
+      });
+    }
+
+    describe('usages of the rollup in a Tesseract query', () => {
+      // The usages Tesseract reports for a multi-stage query, set after matching as it fills them
+      const descriptionFor = (usages: Record<string, unknown>) => {
+        const query = compilers.createQuery(OpenedPostgresQuery, {
+          measures: ['visits.count'],
+          timeDimensions: [{
+            dimension: 'visits.created_at',
+            granularity: 'day',
+            dateRange: ['2024-01-01', '2024-01-31'],
+          }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner: true,
+        });
+        const { preAggregations } = query;
+        expect(preAggregations.findPreAggregationForQuery()).toBeDefined();
+        preAggregations.preAggregationUsageInfos = [{
+          cubeName: 'visits',
+          preAggregationName: 'daily',
+          external: false,
+          usages,
+        } as unknown as PreAggregationUsageInfo];
+        return preAggregations.preAggregationsDescription().find(p => p.tableName === 'visits_daily');
+      };
+      const queryRange: [string, string] = ['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999'];
+
+      it('compares the range a time shift reads with the build range', () => {
+        const description = descriptionFor({
+          main: { dateRange: queryRange },
+          prior_year: { dateRange: ['2023-01-01T00:00:00.000', '2023-01-31T23:59:59.999'] },
+        });
+
+        expect(description.matchedTimeDimensionDateRange)
+          .toEqual(['2023-01-01T00:00:00.000', '2024-01-31T23:59:59.999']);
+        expect(description.dateRangeUnresolved).toBeUndefined();
+      });
+
+      it('leaves the date range unresolved for an unbounded usage', () => {
+        const description = descriptionFor({
+          main: { dateRange: queryRange },
+          running: { unbounded: true },
+        });
+
+        expect(description.matchedTimeDimensionDateRange).toBeUndefined();
+        expect(description.dateRangeUnresolved).toBe(true);
+      });
+    });
+
+    describe('merging the descriptions of one table across usages', () => {
+      const description = (fallback: boolean, matchedTimeDimensionDateRange?: [string, string]) => ({
+        tableName: 'visits_daily',
+        usageMapping: {},
+        fallbackToSourceOutsideBuildRange: fallback || undefined,
+        matchedTimeDimensionDateRange,
+      });
+      const range: [string, string] = ['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999'];
+
+      it('doesn\'t fall back when a rollup join or lambda leg reads the table, in either order', () => {
+        for (const descriptions of [
+          [description(true, range), description(false, range)],
+          [description(false, range), description(true, range)],
+        ]) {
+          const [merged] = OpenedPreAggregations.mergeDescriptionsByTable(descriptions);
+          expect(merged.fallbackToSourceOutsideBuildRange).toBeUndefined();
+          expect(merged.dateRangeUnresolved).toBeUndefined();
+        }
+      });
+
+      it('leaves the date range unresolved when only one usage has one', () => {
+        for (const descriptions of [
+          [description(true, range), description(true)],
+          [description(true), description(true, range)],
+        ]) {
+          const [merged] = OpenedPreAggregations.mergeDescriptionsByTable(descriptions);
+          expect(merged.fallbackToSourceOutsideBuildRange).toBe(true);
+          expect(merged.matchedTimeDimensionDateRange).toBeUndefined();
+          expect(merged.dateRangeUnresolved).toBe(true);
+        }
+      });
+    });
+
+    it('takes effect only with partition_granularity', async () => {
+      const { compiler } = prepareYamlCompiler(schema(`
+            - name: daily
+              measures:
+                - count
+              time_dimension: created_at
+              granularity: day
+              fallback_to_source_outside_build_range: true
+      `));
+
+      await expect(compiler.compile()).rejects.toThrow(
+        /Pre-aggregation 'visits.daily' sets fallback_to_source_outside_build_range, which takes effect only with partition_granularity/
+      );
+    });
+  });
+
+  describe('rollupJoin leg read on its own by another part of the query', () => {
+    const compilers = prepareYamlCompiler(`
+cubes:
+  - name: PrimaryCube
+    sql: "SELECT 1 AS id, 1 AS secondary_id, 'done' AS action_status"
+    data_source: default
+    joins:
+      - name: SecondaryCube
+        relationship: many_to_one
+        sql: "{CUBE.secondary_id} = {SecondaryCube.id}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: secondary_id
+        sql: secondary_id
+        type: number
+      - name: action_status
+        sql: action_status
+        type: string
+    measures:
+      - name: total_count
+        type: count
+        filters:
+          - sql: "{CUBE}.action_status = 'done'"
+    pre_aggregations:
+      - name: primary_rollup
+        measures:
+          - total_count
+        dimensions:
+          - secondary_id
+          - action_status
+      - name: joined_rollup
+        type: rollup_join
+        measures:
+          - PrimaryCube.total_count
+          - SecondaryCube.total_contract_value
+        dimensions:
+          - PrimaryCube.secondary_id
+          - SecondaryCube.location_id
+        rollups:
+          - PrimaryCube.primary_rollup
+          - SecondaryCube.main
+
+  - name: SecondaryCube
+    sql: "SELECT 1 AS id, 10 AS location_id, 100 AS contract_value"
+    data_source: secondary
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: location_id
+        sql: location_id
+        type: number
+    measures:
+      - name: total_contract_value
+        sql: contract_value
+        type: sum
+    pre_aggregations:
+      - name: main
+        measures:
+          - total_contract_value
+        dimensions:
+          - id
+          - location_id
+`);
+
+    beforeAll(async () => {
+      await compilers.compile();
+    });
+
+    // Every pre-aggregation table the SQL reads must be one the orchestrator is told to load.
+    const expectEveryReadTableLoaded = (measures: string[]) => {
+      const query = compilers.createQuery(PostgresQuery, {
+        measures,
+        dimensions: ['SecondaryCube.location_id'],
+        timezone: 'UTC',
+        preAggregationsSchema: '',
+        useNativeSqlPlanner: true,
+      } as any);
+      const [sql] = query.buildSqlAndParams();
+
+      expect(query.preAggregations?.findPreAggregationForQuery()?.preAggregationId).toEqual('PrimaryCube.joined_rollup');
+
+      const loadedTables = (query.preAggregations?.preAggregationsDescription() as any[]).flatMap(
+        d => [d.tableName, ...Object.keys(d.usageMapping ?? {}).map(suffix => `${d.tableName}${suffix}`)]
+      );
+      const readTables = [...sql.matchAll(/(?:FROM|JOIN)\s+(\w+)\s+AS/g)]
+        .map(([, table]) => table)
+        .filter(table => !table.startsWith('cte_'));
+      expect(readTables.length).toBeGreaterThan(0);
+      expect(loadedTables).toEqual(expect.arrayContaining(readTables));
+    };
+
+    it('serves a measure of the base cube by a dimension of the joined cube', () => {
+      expectEveryReadTableLoaded(['PrimaryCube.total_count']);
+    });
+
+    // The joined cube's measure reads SecondaryCube.main on its own, next to the rollupJoin.
+    it('loads a leg rollup for each usage that reads it', () => {
+      expectEveryReadTableLoaded(['PrimaryCube.total_count', 'SecondaryCube.total_contract_value']);
+    });
+
+    describe('descriptions of one table from several usages', () => {
+      const description = (usageMapping: Record<string, unknown>, matchedTimeDimensionDateRange?: [string, string]) => ({
+        tableName: 'secondary_cube_main',
+        usageMapping,
+        matchedTimeDimensionDateRange,
+      });
+
+      it('keep the usages of all of them', () => {
+        const merged = OpenedPreAggregations.mergeDescriptionsByTable([
+          description({ __usage_1: {} }),
+          description({ __usage_0: {} }),
+        ]);
+        expect(merged.length).toEqual(1);
+        expect(Object.keys(merged[0].usageMapping).sort()).toEqual(['__usage_0', '__usage_1']);
+      });
+
+      it('read partitions spanning every matched date range', () => {
+        const [merged] = OpenedPreAggregations.mergeDescriptionsByTable([
+          description({ __usage_0: {} }, ['2024-02-01T00:00:00.000', '2024-02-28T23:59:59.999']),
+          description({ __usage_1: {} }, ['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999']),
+        ]);
+        expect(merged.matchedTimeDimensionDateRange).toEqual(['2024-01-01T00:00:00.000', '2024-02-28T23:59:59.999']);
+      });
+
+      it('read every partition when one of them does', () => {
+        const [merged] = OpenedPreAggregations.mergeDescriptionsByTable([
+          description({ __usage_0: {} }, ['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999']),
+          description({ __usage_1: {} }),
+        ]);
+        expect(merged.matchedTimeDimensionDateRange).toBeUndefined();
+      });
+    });
+  });
+});
+
+describe('cubeStorePreAggregationsSchema', () => {
+  const schema = `
+    cube(\`orders\`, {
+      sql: \`SELECT * FROM orders\`,
+
+      measures: {
+        count: {
+          type: \`count\`,
+        },
+      },
+
+      dimensions: {
+        id: {
+          sql: \`id\`,
+          type: \`number\`,
+          primaryKey: true,
+        },
+        status: {
+          sql: \`status\`,
+          type: \`string\`,
+        },
+      },
+
+      preAggregations: {
+        inSource: {
+          measures: [CUBE.count],
+          external: false,
+        },
+        inCubeStore: {
+          measures: [CUBE.count],
+          dimensions: [CUBE.status],
+          external: true,
+        },
+        aliased: {
+          sqlAlias: \`al\`,
+          measures: [CUBE.count],
+          dimensions: [CUBE.id],
+          external: true,
+        },
+      },
+    });
+  `;
+
+  const build = async (
+    query: Record<string, unknown>,
+    cubeStorePreAggregationsSchema?: string,
+    { queryClass: QueryClass = PostgresQuery, preAggregationsSchema = 'src_pre_aggs' }: {
+      queryClass?: typeof PostgresQuery | typeof MysqlQuery,
+      preAggregationsSchema?: string,
+    } = {},
+  ) => {
+    const compilers = prepareJsCompiler(schema);
+    await compilers.compiler.compile();
+    const q = compilers.createQuery(QueryClass, {
+      ...query,
+      preAggregationsSchema,
+      cubeStorePreAggregationsSchema,
+      externalQueryClass: CubeStoreQuery,
+    });
+    const [sql] = q.buildSqlAndParams();
+    const [description]: FullPreAggregationDescription[] = q.preAggregations.preAggregationsDescription();
+    return { sql, description };
+  };
+
+  it('puts the tables of external pre-aggregations in the Cube Store schema', async () => {
+    const { sql, description } = await build(
+      { measures: ['orders.count'], dimensions: ['orders.status'] },
+      'cs_pre_aggs',
+    );
+
+    expect(description.tableName).toEqual('cs_pre_aggs.orders_in_cube_store');
+    expect(description.preAggregationsSchema).toEqual('cs_pre_aggs');
+    expect(description.sourcePreAggregationsSchema).toEqual('src_pre_aggs');
+    expect(description.cubeStorePreAggregationsSchema).toEqual('cs_pre_aggs');
+    // The loader swaps the name for the data source's before running it there
+    expect(description.loadSql[0]).toContain('CREATE TABLE cs_pre_aggs.orders_in_cube_store AS');
+    expect(sql).toContain('cs_pre_aggs.orders_in_cube_store');
+    expect(sql).not.toContain('src_pre_aggs');
+  });
+
+  it('resolves the schema of a pre-aggregation named by its sqlAlias', async () => {
+    const { sql, description } = await build(
+      { measures: ['orders.count'], dimensions: ['orders.id'] },
+      'cs_pre_aggs',
+    );
+
+    expect(description.tableName).toEqual('cs_pre_aggs.orders_al');
+    expect(sql).toContain('cs_pre_aggs.orders_al');
+  });
+
+  it('keeps the tables of pre-aggregations in the data source in its schema', async () => {
+    const { sql, description } = await build({ measures: ['orders.count'] }, 'cs_pre_aggs');
+
+    expect(description.tableName).toEqual('src_pre_aggs.orders_in_source');
+    expect(description.preAggregationsSchema).toEqual('src_pre_aggs');
+    expect(sql).toContain('src_pre_aggs.orders_in_source');
+    expect(sql).not.toContain('cs_pre_aggs');
+  });
+
+  it('puts every table in the pre-aggregations schema when unset', async () => {
+    const { sql, description } = await build({ measures: ['orders.count'], dimensions: ['orders.status'] });
+
+    expect(description.tableName).toEqual('src_pre_aggs.orders_in_cube_store');
+    expect(description.preAggregationsSchema).toEqual('src_pre_aggs');
+    expect(description.cubeStorePreAggregationsSchema).toBeUndefined();
+    expect(sql).toContain('src_pre_aggs.orders_in_cube_store');
+  });
+
+  // MySQL's 64-symbol limit is on the names of the temp tables it builds, in the
+  // pre-aggregations schema, not on the names the tables get in Cube Store
+  it('checks the MySQL table name length on the name in the data source', async () => {
+    const query = { measures: ['orders.count'], dimensions: ['orders.status'] };
+    const long = 'a_schema_name_long_enough_to_exceed_the_limit';
+
+    const { description } = await build(query, long, { queryClass: MysqlQuery });
+    expect(description.tableName).toEqual(`${long}.orders_in_cube_store`);
+
+    await expect(build(query, 'cs_pre_aggs', { queryClass: MysqlQuery, preAggregationsSchema: long }))
+      .rejects.toThrow(`longer than 64 symbols. Consider using the 'sqlAlias' attribute in your cube and in your pre-aggregation definition for ${long}.orders_in_cube_store`);
   });
 });

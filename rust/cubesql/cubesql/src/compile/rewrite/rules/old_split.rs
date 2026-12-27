@@ -4871,7 +4871,7 @@ impl OldSplitRules {
 
     pub fn transform_original_expr_alias(
         &self,
-        alias_to_cube_fn: fn(&CubeEGraph, Id) -> Vec<Vec<(String, String)>>,
+        alias_to_cube_fn: fn(&CubeEGraph, Id) -> Vec<Arc<Vec<(String, String)>>>,
         original_expr_var: &'static str,
         column_var: &'static str,
         alias_to_cube_var: &'static str,
@@ -5481,8 +5481,8 @@ impl OldSplitRules {
                     }
                     // Replace outer projection columns with unqualified variants
                     if let Some(expr_name_to_alias) = expr_to_alias
-                        .clone()
-                        .into_iter()
+                        .iter()
+                        .cloned()
                         .map(|(expr, alias, explicit)| {
                             let default_alias = Some((alias.clone(), None));
                             if explicit == Some(true) {

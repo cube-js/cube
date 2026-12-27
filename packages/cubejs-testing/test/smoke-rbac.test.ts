@@ -1,8 +1,9 @@
 // eslint-disable-next-line import/no-extraneous-dependencies
-import { afterAll, beforeAll, jest, expect } from '@jest/globals';
+import { afterAll, beforeAll, jest, expect, test } from '@jest/globals';
 import { sign } from 'jsonwebtoken';
 import { Client as PgClient } from 'pg';
 import cubejs, { CubeApi, Query } from '@cubejs-client/core';
+import { getEnv } from '@cubejs-backend/shared';
 import { PostgresDBRunner } from '@cubejs-backend/testing-shared';
 import type { StartedTestContainer } from 'testcontainers';
 
@@ -117,6 +118,22 @@ describe('Cube RBAC Engine', () => {
       const res = await connection.query('SELECT * FROM line_items_view_price_gt_200 limit 10');
       // This query should add an extra filter by `price_dim` defined at the view level
       expect(res.rows).toMatchSnapshot('line_items_view_price_gt_200');
+    });
+
+    test('view row-level filter applies to a view read only in a join condition', async () => {
+      const res = await connection.query(
+        `SELECT d.v FROM line_items_view_price_gt_200 l
+         INNER JOIN (SELECT CASE WHEN price_dim > 0 THEN 1 ELSE 0 END AS v FROM line_items_view_price_gt_200 GROUP BY 1) d
+         ON (CASE WHEN l.price_dim <= 200 THEN 1 END) = d.v`
+      );
+      expect(res.rows).toEqual([]);
+
+      const allowed = await connection.query(
+        `SELECT d.v FROM line_items_view_price_gt_200 l
+         INNER JOIN (SELECT CASE WHEN price_dim > 0 THEN 1 ELSE 0 END AS v FROM line_items_view_price_gt_200 GROUP BY 1) d
+         ON (CASE WHEN l.price_dim > 200 THEN 1 END) = d.v`
+      );
+      expect(allowed.rows.length).toBeGreaterThan(0);
     });
 
     test('SELECT * from orders', async () => {
@@ -294,6 +311,21 @@ describe('Cube RBAC Engine', () => {
       const res = await connection.query('SELECT count FROM customers');
       // Count should reflect the filtered rows
       expect(res.rows).toMatchSnapshot('customers_developer_count');
+    });
+
+    test('row-level filter applies to a cube read only in a join condition', async () => {
+      const cities = '(SELECT city FROM customers GROUP BY 1)';
+      const own = await connection.query(
+        `SELECT d.city FROM customers c INNER JOIN ${cities} d ON c.city = d.city`
+      );
+      const count = await connection.query('SELECT MEASURE(count) AS count FROM customers');
+      expect(own.rows.length).toBe(Number(count.rows[0].count));
+
+      const other = await connection.query(
+        `SELECT d.city FROM customers c INNER JOIN ${cities} d
+         ON (CASE WHEN c.city IN ('Los Angeles', 'New York') THEN 'none' ELSE 'Los Angeles' END) = d.city`
+      );
+      expect(other.rows).toEqual([]);
     });
   });
   
@@ -546,6 +578,24 @@ describe('Cube RBAC Engine', () => {
       }
     });
 
+    test('masked member read only in a join condition stays masked', async () => {
+      // The sub-query yields the mask itself, so the join matches only while the outer read is masked too
+      const res = await connection.query(
+        `SELECT m.public_dim, d.v FROM masking_test m
+         INNER JOIN (SELECT secret_number AS v FROM masking_test GROUP BY 1) d ON m.secret_number = d.v`
+      );
+      const all = await connection.query('SELECT public_dim FROM masking_test');
+      expect(res.rows.length).toBeGreaterThan(0);
+      expect(res.rows.length).toBe(all.rows.length);
+
+      const real = await connection.query(
+        `SELECT m.public_dim, d.v FROM masking_test m
+         INNER JOIN (SELECT secret_number AS v FROM masking_test GROUP BY 1) d
+         ON (CASE WHEN m.secret_number <> -1 THEN -1 END) = d.v`
+      );
+      expect(real.rows).toEqual([]);
+    });
+
     test('masked MEASURE() grouped by real dimension', async () => {
       const res = await connection.query(
         'SELECT public_dim, MEASURE("masking_test"."count") AS "count" FROM masking_test GROUP BY 1 ORDER BY 1 LIMIT 5'
@@ -676,6 +726,211 @@ describe('Cube RBAC Engine', () => {
       for (const row of res.rows) {
         expect(row.total_price).toBeNull();
       }
+    });
+  });
+
+  // A date query filter lifts the mask only when it is the policy's filter value for
+  // value: narrower and equivalent ranges are not proven to sit inside the policy range.
+  describe('RBAC conditional masking with date row filters via REST API', () => {
+    const CUBE = 'conditional_date_masking_test';
+    const POLICY_RANGE = ['2018-02-01', '2018-03-31'];
+
+    const tokenFor = (group: string) => sign({
+      auth: {
+        username: group,
+        userAttributes: {},
+        groups: [group],
+      },
+    }, DEFAULT_CONFIG.CUBEJS_API_SECRET, {
+      expiresIn: '2 days'
+    });
+
+    let inRangeClient: CubeApi;
+    let notInRangeClient: CubeApi;
+
+    beforeAll(async () => {
+      inRangeClient = cubejs(async () => tokenFor('conditional_date_mask_group'), {
+        apiUrl: birdbox.configuration.apiUrl,
+      });
+      notInRangeClient = cubejs(async () => tokenFor('conditional_not_in_date_mask_group'), {
+        apiUrl: birdbox.configuration.apiUrl,
+      });
+    });
+
+    // A masked measure renders as a bare NULL, so the query stops aggregating
+    // and returns a NULL per source row instead of a single row.
+    const measureValues = async (client: CubeApi, measure: string, query: Partial<Query>) => {
+      const result = await client.load({ measures: [`${CUBE}.${measure}`], ...query } as Query);
+
+      return result.rawData().map((row) => row[`${CUBE}.${measure}`]);
+    };
+
+    const expectMasked = (values: unknown[]) => {
+      expect(values.filter((value) => value !== null)).toEqual([]);
+    };
+
+    const dateFilter = (operator: string, values: string[]) => ({
+      filters: [{ member: `${CUBE}.created_at`, operator, values }],
+    } as Partial<Query>);
+
+    test('rows are masked by date when the query has no filter', async () => {
+      const result = await inRangeClient.load({
+        dimensions: [`${CUBE}.created_at`, `${CUBE}.price`],
+        limit: 5000,
+      });
+      const rows = result.rawData();
+      const visible = rows.filter((row) => row[`${CUBE}.created_at`] !== null);
+      const masked = rows.filter((row) => row[`${CUBE}.created_at`] === null);
+      expect(visible.length).toBeGreaterThan(0);
+      // Every row outside the range collapses into the same masked values.
+      expect(masked).toEqual([{ [`${CUBE}.created_at`]: null, [`${CUBE}.price`]: '-1' }]);
+
+      for (const row of visible) {
+        const createdAt = String(row[`${CUBE}.created_at`]);
+        expect(createdAt >= '2018-02-01' && createdAt < '2018-04-01').toBe(true);
+        expect(Number(row[`${CUBE}.price`])).not.toBe(-1);
+      }
+    });
+
+    test('the policy date range as a query filter unmasks the measure', async () => {
+      const values = await measureValues(inRangeClient, 'total_price', dateFilter('inDateRange', POLICY_RANGE));
+      expect(values).toEqual(['4344']);
+    });
+
+    const unprovenFilters: [string, string, string[]][] = [
+      ['a narrower range', 'inDateRange', ['2018-02-10', '2018-02-20']],
+      ['a wider range', 'inDateRange', ['2018-01-01', '2018-12-31']],
+      ['the same range as timestamps', 'inDateRange', ['2018-02-01T00:00:00.000', '2018-03-31T23:59:59.999']],
+      ['the complement of the range', 'notInDateRange', POLICY_RANGE],
+      ['only the lower bound', 'afterOrOnDate', ['2018-02-01']],
+    ];
+
+    unprovenFilters.forEach(([name, operator, values]) => {
+      test(`${name} keeps the measure masked`, async () => {
+        expectMasked(await measureValues(inRangeClient, 'total_price', dateFilter(operator, values)));
+      });
+    });
+
+    test('a date range in timeDimensions keeps the measure masked', async () => {
+      const values = await measureValues(inRangeClient, 'total_price', {
+        timeDimensions: [{ dimension: `${CUBE}.created_at`, dateRange: POLICY_RANGE as [string, string] }],
+      });
+      expect(values.length).toBeGreaterThan(0);
+      expectMasked(values);
+    });
+
+    test('the policy notInDateRange as a query filter unmasks the measure', async () => {
+      const values = await measureValues(notInRangeClient, 'count', dateFilter('notInDateRange', POLICY_RANGE));
+      expect(values).toEqual(['474']);
+    });
+
+    // Reversed, the range excludes nothing: every row passes the query filter,
+    // including the ones the policy masks.
+    test('notInDateRange with reversed endpoints keeps the measures masked', async () => {
+      const reversed = [POLICY_RANGE[1], POLICY_RANGE[0]];
+
+      for (const measure of ['count', 'total_price']) {
+        const values = await measureValues(notInRangeClient, measure, dateFilter('notInDateRange', reversed));
+        expect(values.length).toBeGreaterThan(0);
+        expectMasked(values);
+      }
+    });
+
+    // Pins a data model error, not a mask Cube should keep: as text, '102' sorts below
+    // the policy bound '20' and above the query bound '1000', so the row comes back unmasked.
+    test('a narrower bound on a number dimension over a text column unmasks rows in text order', async () => {
+      const client = cubejs(async () => tokenFor('conditional_text_number_mask_group'), {
+        apiUrl: birdbox.configuration.apiUrl,
+      });
+      const prices = async (filters: Query['filters']) => {
+        const result = await client.load({ dimensions: [`${CUBE}.price_text`], filters, limit: 5000 });
+
+        return result.rawData().map((row) => row[`${CUBE}.price_text`]);
+      };
+
+      const unfiltered = await prices([]);
+      expect(unfiltered).toContain(null);
+      expect(unfiltered).not.toContain('102');
+
+      const narrower = await prices([{ member: `${CUBE}.price_text`, operator: 'gt', values: ['1000'] }]);
+      expect(narrower).toContain('102');
+      expect(narrower).not.toContain(null);
+    });
+
+    // The shift moves the date filter with it, so the measure sums January and
+    // February rows: the query filter doesn't keep it inside the policy.
+    test('a time-shifted measure stays masked under the policy date range', async () => {
+      const values = await measureValues(inRangeClient, 'total_price_prev_month', dateFilter('inDateRange', POLICY_RANGE));
+      expect(values.length).toBeGreaterThan(0);
+      expectMasked(values);
+    });
+
+    // exclude / keepOnly drop the date filter from the inner stage, so the
+    // measure sums every row: the query filter doesn't keep it inside the policy.
+    ['total_price_all_time', 'total_price_keep_only_id'].forEach((measure) => {
+      test(`${measure} drops the query filter and stays masked under the policy date range`, async () => {
+        const values = await measureValues(inRangeClient, measure, dateFilter('inDateRange', POLICY_RANGE));
+        expect(values.length).toBeGreaterThan(0);
+        expectMasked(values);
+      });
+    });
+  });
+
+  describe('RBAC conditional masking with numeric row filters via REST API', () => {
+    const CUBE = 'conditional_numeric_masking_test';
+    const clientFor = (group: string) => cubejs(async () => sign({
+      auth: { username: group, userAttributes: {}, groups: [`conditional_numeric_${group}`] },
+    }, DEFAULT_CONFIG.CUBEJS_API_SECRET, { expiresIn: '2 days' }), {
+      apiUrl: birdbox.configuration.apiUrl,
+    });
+
+    test.each<[
+      string, 'gt' | 'gte' | 'lt' | 'lte', string, string[][], (string | null)[],
+    ]>([
+      ['lower', 'gte', '1.00000001', [['2', '-1'], ['3', '30']], [null, null]],
+      ['upper', 'lte', '0.99999999', [['1', '10'], ['2', '-1']], [null, null]],
+      ['lower', 'gt', '1.00000001', [['3', '30']], ['30']],
+      ['upper', 'lt', '0.99999999', [['1', '10']], ['10']],
+    ])('%s policy with %s %s respects the rounded real bound', async (group, operator, bound, expectedRows, expectedTotal) => {
+      const client = clientFor(group);
+      const filters = [{ member: `${CUBE}.amount`, operator, values: [bound] }];
+      const result = await client.load({
+        dimensions: [`${CUBE}.id`, `${CUBE}.secret`],
+        filters,
+        order: { [`${CUBE}.id`]: 'asc' },
+      });
+
+      expect(result.rawData().map(row => [row[`${CUBE}.id`], row[`${CUBE}.secret`]])).toEqual(expectedRows);
+
+      const aggregate = await client.load({ measures: [`${CUBE}.total`], filters });
+      expect(aggregate.rawData().map(row => row[`${CUBE}.total`])).toEqual(expectedTotal);
+    });
+
+    test('a numerically tighter bound on a string dimension keeps the mask', async () => {
+      const client = clientFor('string');
+      const result = await client.load({
+        dimensions: [`${CUBE}.id`, `${CUBE}.secret`],
+        filters: [{ member: `${CUBE}.code`, operator: 'gt', values: ['1000'] }],
+        order: { [`${CUBE}.id`]: 'asc' },
+      });
+
+      expect(result.rawData().map(row => [row[`${CUBE}.id`], row[`${CUBE}.secret`]]))
+        .toEqual([['2', '-1'], ['3', '30']]);
+
+      const aggregate = await client.load({
+        measures: [`${CUBE}.total`],
+        filters: [{ member: `${CUBE}.code`, operator: 'gt', values: ['1000'] }],
+      });
+      expect(aggregate.rawData().map(row => row[`${CUBE}.total`])).toEqual([null, null]);
+    });
+
+    test('an identical bound on a string dimension unmasks the aggregate', async () => {
+      const result = await clientFor('string').load({
+        measures: [`${CUBE}.total`],
+        filters: [{ member: `${CUBE}.code`, operator: 'gt', values: ['20'] }],
+      });
+
+      expect(result.rawData().map(row => row[`${CUBE}.total`])).toEqual(['30']);
     });
   });
 
@@ -1538,6 +1793,30 @@ describe('Cube RBAC Engine', () => {
       // order_open should return all values since it has no access policy
       expect(result.rawData()).toMatchSnapshot('orders_open_rest');
     });
+
+    // A filter adds no column to the result, so the hidden member check on the
+    // result doesn't cover it: the access policy has to deny the query itself
+    test('filter on a hidden cube member next to a member of its view', async () => {
+      const viewOnly = await client.load({
+        measures: ['orders_view.count'],
+      });
+      expect(Number(viewOnly.rawData()[0]['orders_view.count'])).toBeGreaterThan(0);
+
+      const filters: Query['filters'][] = [
+        [{ member: 'orders.id', operator: 'equals', values: ['10'] }],
+        [{ member: 'orders.id', operator: 'gte', values: ['10'] }],
+        [{ member: 'orders.id', operator: 'set' }],
+        [{ or: [{ member: 'orders.id', operator: 'equals', values: ['10'] }] }],
+      ];
+      const counts = await Promise.all(filters.map(async (queryFilters) => {
+        const filtered = await client.load({
+          measures: ['orders_view.count'],
+          filters: queryFilters,
+        });
+        return filtered.rawData().reduce((sum, row) => sum + Number(row['orders_view.count']), 0);
+      }));
+      expect(counts).toEqual([0, 0, 0, 0]);
+    });
   });
 });
 
@@ -1965,5 +2244,87 @@ describe('Cube RBAC Engine [Python config][dev mode]', () => {
 
     // Querying a cube with no matching access policy should return no data
     expect(result.rawData()).toMatchSnapshot('products_no_policy_python');
+  });
+});
+
+// Shared view dimensions are planned only by Tesseract.
+(getEnv('nativeSqlPlanner') ? describe : describe.skip)('Cube RBAC Engine [shared view dimensions]', () => {
+  jest.setTimeout(60 * 5 * 1000);
+  let db: StartedTestContainer;
+  let birdbox: BirdBox;
+  let client: CubeApi;
+
+  beforeAll(async () => {
+    db = await PostgresDBRunner.startContainer({});
+    birdbox = await getBirdbox(
+      'postgres',
+      {
+        ...DEFAULT_CONFIG,
+        CUBEJS_DEV_MODE: 'false',
+        NODE_ENV: 'production',
+        //
+        CUBEJS_DB_TYPE: 'postgres',
+        CUBEJS_DB_HOST: db.getHost(),
+        CUBEJS_DB_PORT: `${db.getMappedPort(5432)}`,
+        CUBEJS_DB_NAME: 'test',
+        CUBEJS_DB_USER: 'test',
+        CUBEJS_DB_PASS: 'test',
+        //
+        CUBEJS_PG_SQL_PORT: `${PG_PORT}`,
+      },
+      {
+        schemaDir: 'rbac-shared-dimensions/model',
+        cubejsConfig: 'rbac/cube.js',
+      }
+    );
+    client = cubejs(async () => DEFAULT_API_TOKEN, {
+      apiUrl: birdbox.configuration.apiUrl,
+    });
+  }, JEST_BEFORE_ALL_DEFAULT_TIMEOUT);
+
+  afterAll(async () => {
+    await stopIfStarted('birdbox', birdbox);
+    await stopIfStarted('db', db);
+  }, JEST_AFTER_ALL_DEFAULT_TIMEOUT);
+
+  const load = async (query: Query) => (await client.load(query)).rawData()
+    .map(row => Object.fromEntries(Object.entries(row).map(([member, value]) => [member, value === null ? null : String(value)])));
+
+  test('a row filter of the view counts two roles of one fact each on its own date', async () => {
+    expect(await load({
+      measures: ['subscriptions_2026.purchases_count', 'subscriptions_2026.cancellations_cancellations'],
+    })).toEqual([
+      { 'subscriptions_2026.purchases_count': '2', 'subscriptions_2026.cancellations_cancellations': '2' },
+    ]);
+  });
+
+  test('a row filter of the view keeps each role grouped by its own date', async () => {
+    expect(await load({
+      measures: ['subscriptions_2026.purchases_count', 'subscriptions_2026.cancellations_cancellations'],
+      dimensions: ['subscriptions_2026.dt_year'],
+    })).toEqual([
+      {
+        'subscriptions_2026.dt_year': '2026',
+        'subscriptions_2026.purchases_count': '2',
+        'subscriptions_2026.cancellations_cancellations': '2',
+      },
+    ]);
+  });
+
+  // Counted through carts, by the carts' year, checkouts would be 2.
+  test('a row filter of the view counts facts that join each other on their own joins', async () => {
+    expect(await load({
+      measures: ['shop_2026.carts_count', 'shop_2026.checkouts_count'],
+    })).toEqual([
+      { 'shop_2026.carts_count': '3', 'shop_2026.checkouts_count': '3' },
+    ]);
+  });
+
+  test('a default filter of the view counts facts that join each other on their own joins', async () => {
+    expect(await load({
+      measures: ['shop_default_2026.carts_count', 'shop_default_2026.checkouts_count'],
+    })).toEqual([
+      { 'shop_default_2026.carts_count': '3', 'shop_default_2026.checkouts_count': '3' },
+    ]);
   });
 });

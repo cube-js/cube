@@ -1,5 +1,5 @@
 use crate::cube_bridge::base_query_options::{
-    FilterItem, FilterValue, MaskedMemberItem, OrderByItem, TimeDimension,
+    FilterItem, FilterValue, MaskedMemberItem, OrderByItem, SubQueryFilterItem, TimeDimension,
 };
 use serde::de;
 use serde::{Deserialize, Deserializer};
@@ -38,6 +38,8 @@ pub struct YamlBaseQueryOptions {
     #[serde(default)]
     pub multi_stage_leaf_merge: Option<bool>,
     #[serde(default)]
+    pub multi_stage_scan_sharing: Option<bool>,
+    #[serde(default)]
     pub cubestore_union_full_key_aggregate: Option<bool>,
     #[serde(default)]
     pub union_full_key_aggregate: Option<bool>,
@@ -46,6 +48,8 @@ pub struct YamlBaseQueryOptions {
     pub max_member_resolution_depth: Option<usize>,
     #[serde(default)]
     pub disable_external_pre_aggregations: Option<bool>,
+    #[serde(default)]
+    pub disable_rollup_pre_aggregations: Option<bool>,
     #[serde(default)]
     pub pre_aggregation_id: Option<String>,
     #[serde(default)]
@@ -58,6 +62,8 @@ pub struct YamlBaseQueryOptions {
     pub timezone: Option<String>,
     #[serde(default, rename = "maskedMembers")]
     pub masked_members: Option<Vec<MaskedMemberItem>>,
+    #[serde(default, rename = "subQueryFilters")]
+    pub sub_query_filters: Option<Vec<SubQueryFilterItem>>,
 }
 
 #[derive(Debug, Deserialize)]

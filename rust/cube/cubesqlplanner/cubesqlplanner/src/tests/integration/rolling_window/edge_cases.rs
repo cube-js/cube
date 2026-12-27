@@ -159,3 +159,26 @@ async fn test_multi_stage_rolling_without_date_range_with_gaps() {
         insta::assert_snapshot!(result);
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_with_reversed_date_range() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders.rolling_sum_to_date
+        time_dimensions:
+          - dimension: orders.created_at
+            granularity: day
+            dateRange:
+              - "2024-01-30"
+              - "2024-01-01"
+    "#};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(!sql.contains("VALUES )"), "got: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        assert!(!result.contains("2024-"), "expected no rows, got: {result}");
+    }
+}

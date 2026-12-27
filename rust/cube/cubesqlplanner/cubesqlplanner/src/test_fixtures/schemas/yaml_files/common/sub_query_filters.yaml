@@ -1,0 +1,50 @@
+cubes:
+    - name: Customers
+      sql: "SELECT * FROM customers"
+      joins:
+          - name: CustomerOrders
+            relationship: one_to_many
+            sql: "{CUBE}.id = {CustomerOrders.customerId}"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: name
+            type: string
+            sql: name
+          - name: totalSpend
+            type: number
+            sql: "{CustomerOrders.orderTotal}"
+            sub_query: true
+          - name: totalSpendPropagated
+            type: number
+            sql: "{CustomerOrders.orderTotal}"
+            sub_query: true
+            propagate_filters_to_sub_query: true
+      measures:
+          - name: count
+            type: count
+      pre_aggregations:
+          - name: by_spend
+            type: rollup
+            measures:
+                - count
+            dimensions:
+                - name
+                - totalSpend
+
+    - name: CustomerOrders
+      sql: "SELECT * FROM customer_orders"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: customerId
+            type: number
+            sql: customer_id
+      measures:
+          - name: orderTotal
+            type: sum
+            sql: amount

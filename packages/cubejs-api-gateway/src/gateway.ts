@@ -10,11 +10,13 @@ import { graphqlHTTP } from 'express-graphql';
 import structuredClone from '@ungap/structured-clone';
 import {
   getEnv,
+  resolveDevMode,
   getRealType,
   parseUtcIntoLocalDate,
   QueryAlias,
   CacheMode,
   LoggerFn,
+  watermarkParamGroup,
 } from '@cubejs-backend/shared';
 import {
   ResultArrayWrapper,
@@ -34,7 +36,7 @@ import type {
 } from 'express';
 import { createProxyMiddleware } from 'http-proxy-middleware';
 
-import { QueryBody } from '@cubejs-backend/query-orchestrator';
+import type { QueryBody, RefreshGroupPartitionStatus } from '@cubejs-backend/query-orchestrator';
 import {
   QueryType,
   ApiScopes,
@@ -56,6 +58,7 @@ import {
   PreAggsSelector,
   PreAggJob,
   PreAggJobStatusItem,
+  PreAggJobDryRunItem,
   PreAggJobStatusResponse,
   SqlApiRequest,
   MetaResponseResultFn,
@@ -92,7 +95,9 @@ import { LocalSubscriptionStore } from './ws/local-subscription-store';
 import {
   getPivotQuery,
   cubeSqlRequestSchema,
+  cubeSqlParamsRequestSchema,
   getQueryGranularity,
+  isSerializedMemberExpression,
   normalizeQuery,
   normalizeQueryCancelPreAggregations,
   normalizeQueryPreAggregationPreview,
@@ -252,8 +257,29 @@ function mergePreAggregationDescriptions(
     if (!known) {
       merged.push({ ...description });
     } else if (JSON.stringify(known) !== JSON.stringify(description)) {
-      // Every usage of either description reads every partition
-      delete known.matchedTimeDimensionDateRange;
+      // As the schema compiler merges usages: the rollup falls back only if every usage may (a rollup
+      // join or lambda leg may not), checked against the range all of them read
+      const [knownRange, range] = [known.matchedTimeDimensionDateRange, description.matchedTimeDimensionDateRange];
+      if (known.fallbackToSourceOutsideBuildRange && description.fallbackToSourceOutsideBuildRange) {
+        const unresolved = known.dateRangeUnresolved || description.dateRangeUnresolved || Boolean(knownRange) !== Boolean(range);
+        if (knownRange && range && !unresolved) {
+          known.matchedTimeDimensionDateRange = [
+            knownRange[0] < range[0] ? knownRange[0] : range[0],
+            knownRange[1] > range[1] ? knownRange[1] : range[1],
+          ];
+        } else {
+          // Undated usages read whatever is built; a usage without a resolved range may read outside it
+          delete known.matchedTimeDimensionDateRange;
+          if (unresolved) {
+            known.dateRangeUnresolved = true;
+          }
+        }
+      } else {
+        // Every usage of either description reads every partition
+        delete known.matchedTimeDimensionDateRange;
+        delete known.fallbackToSourceOutsideBuildRange;
+        delete known.dateRangeUnresolved;
+      }
       const usages = Object.entries<any>({ ...known.usageMapping, ...description.usageMapping });
       if (usages.length > 0) {
         known.usageMapping = Object.fromEntries(usages.map(([suffix, usage]) => [suffix, { ...usage, dateRange: undefined }]));
@@ -355,9 +381,7 @@ class ApiGateway {
 
     this.queryRewrite = options.queryRewrite || (async (query) => query);
     this.subscriptionStore = options.subscriptionStore || new LocalSubscriptionStore();
-    // server-core resolves dev mode and passes it down; CUBEJS_DEV_MODE is the fallback
-    // for anyone constructing the gateway directly
-    this.devServer = options.devServer ?? getEnv('devMode');
+    this.devServer = resolveDevMode(options.devServer);
     // `||`, not `??`: master's semantics, where an explicit `false` cannot disable auth
     // outside dev mode. server-core never passes this key, so the `!devServer` default
     // is reached either way - `??` would only loosen it for direct gateway embedders
@@ -425,16 +449,17 @@ class ApiGateway {
 
         const compilerApi = await this.getCompilerApi(req.context);
 
-        // Cache unfiltered schema - RBAC enforcement happens at query execution time
-        // via annotation-based validation in the Rust result transform layer
-        let schema = compilerApi.getGraphQLSchema();
+        // Built from the caller's visibility-patched meta so introspection doesn't list members
+        // their access policies hide. The compiler id carries the visibility mask, so callers
+        // with the same visible members share a schema.
+        const { cubes, compilerId } = await compilerApi.metaConfig(req.context, {
+          requestId: req.context.requestId,
+          includeCompilerId: true,
+        });
+        let schema = compilerApi.getGraphQLSchema(compilerId);
         if (!schema) {
-          const metaConfig = await compilerApi.metaConfig(req.context, {
-            requestId: req.context.requestId,
-            skipVisibilityPatch: true,
-          });
-          schema = makeSchema(metaConfig);
-          compilerApi.setGraphQLSchema(schema);
+          schema = makeSchema(cubes);
+          compilerApi.setGraphQLSchema(compilerId, schema);
         }
         return graphqlHTTP({
           schema,
@@ -660,12 +685,15 @@ class ApiGateway {
             throw new UserError(`Invalid query format: ${error.message || error.toString()}`);
           }
 
-          await this.sqlServer.execSql(body.query, res, req.context?.securityContext, body.cache, body.timezone, body.throwContinueWait, req.context?.requestId);
+          await this.sqlServer.execSql(body.query, res, req.context?.securityContext, body.cache, body.timezone, body.throwContinueWait, req.context?.requestId, body.responseFormat, body.params);
         } catch (e: any) {
-          // Quickfix for https://github.com/cube-js/cube/issues/10450,
-          // Right now, it's too complicated to fix the issue correctly, because
-          // native side control stream, without understanding that it's Express.response
-          res.removeHeader('Transfer-Encoding');
+          const { headersSent } = res;
+          if (!headersSent) {
+            // Quickfix for https://github.com/cube-js/cube/issues/10450,
+            // Right now, it's too complicated to fix the issue correctly, because
+            // native side control stream, without understanding that it's Express.response
+            res.removeHeader('Transfer-Encoding');
+          }
 
           this.handleError({
             e,
@@ -673,6 +701,47 @@ class ApiGateway {
               sql: query,
             },
             redactedQuery: this.redactedSqlForLog(query),
+            context: req.context,
+            // Rows are already streamed: end the stream with an error line, as the native side does
+            res: headersSent ? (message) => {
+              if (!res.writableEnded) {
+                res.end(`${JSON.stringify(message)}\n`);
+              }
+            } : this.resToResultFn(res),
+            requestStarted
+          });
+        }
+      })
+    );
+
+    app.post(
+      `${this.basePath}/v1/cubesql/params`,
+      userMiddlewares,
+      userAsyncHandler(async (req, res) => {
+        const requestStarted = new Date();
+
+        try {
+          // The scopes running the query needs; planning reads the data model as `meta`
+          await this.assertApiScope('data', req.context?.securityContext);
+          await this.assertApiScope('meta', req.context?.securityContext);
+
+          const { error, value: body } = cubeSqlParamsRequestSchema.validate(req.body);
+          if (error) {
+            throw new UserError(`Invalid query format: ${error.message || error.toString()}`);
+          }
+
+          const result = await this.sqlServer.describeSqlParams(body.query, req.context?.securityContext);
+          if ('error' in result) {
+            throw new UserError(result.error);
+          }
+          res.json({ params: result.params });
+        } catch (e: any) {
+          this.handleError({
+            e,
+            query: {
+              sql: req.body?.query,
+            },
+            redactedQuery: this.redactedSqlForLog(req.body?.query),
             context: req.context,
             res: this.resToResultFn(res),
             requestStarted
@@ -719,6 +788,7 @@ class ApiGateway {
     if (this.playgroundAuthSecret) {
       const systemMiddlewares: RequestHandler[] = [
         this.checkAuthSystemMiddleware,
+        this.checkDevTokenScopeMiddleware,
         this.requestContextMiddleware,
         this.contextRejectionMiddleware,
         this.requestLoggerMiddleware
@@ -973,8 +1043,8 @@ class ApiGateway {
       const preAggregations = await compilerApi.preAggregations();
 
       const refreshTimezones = this.scheduledRefreshTimeZones ? await this.scheduledRefreshTimeZones(context) : [];
-      const preAggregationPartitions = await this.refreshScheduler()
-        .preAggregationPartitions(
+      const preAggregationsWithRefreshSql = await this.refreshScheduler()
+        .preAggregationsWithRefreshSql(
           context,
           normalizeQueryPreAggregations(
             {
@@ -988,7 +1058,7 @@ class ApiGateway {
           )
         );
 
-      res({ preAggregations: preAggregationPartitions.map(({ preAggregation }) => preAggregation) });
+      res({ preAggregations: preAggregationsWithRefreshSql });
     } catch (e: any) {
       this.handleError({
         e, context, res, requestStarted
@@ -1030,6 +1100,22 @@ class ApiGateway {
           ? query.expand.some((p: string) => path.test(p))
           : query.expand.includes(path));
 
+      // Which table each partition's refresh groups serve
+      const refreshGroupPartitions = !checkExpand('partitions.refreshGroupSnapshots') ? [] : preAggregationPartitionsWithoutError
+        .flatMap(({ partitions }) => partitions)
+        .filter(partition => partition?.refreshGroups?.length && versionEntriesResult?.structureVersionsByTableName[partition.tableName]);
+      const refreshGroupStatuses = new Map(refreshGroupPartitions.length ? R.zip(
+        refreshGroupPartitions,
+        await orchestratorApi.getRefreshGroupPartitionStatuses(refreshGroupPartitions.map(partition => ({
+          refreshGroups: partition.refreshGroups,
+          partitionTableName: partition.tableName,
+          structureVersion: versionEntriesResult.structureVersionsByTableName[partition.tableName],
+          versionEntries: versionEntriesResult.versionEntriesByTableName[partition.tableName] || [],
+          timezone: partition.timezone,
+          preAggregationsSchema: partition.sourcePreAggregationsSchema || partition.preAggregationsSchema,
+        }))),
+      ) : []);
+
       const mergePartitionsAndVersionEntries = () => ({ errors, preAggregation, partitions, invalidateKeyQueries, timezones }) => ({
         errors,
         invalidateKeyQueries,
@@ -1046,6 +1132,9 @@ class ApiGateway {
           ...(checkExpand('partitions.versions') ? {
             versionEntries: versionEntriesResult?.versionEntriesByTableName[partition?.tableName] || [],
             structureVersion: versionEntriesResult?.structureVersionsByTableName[partition?.tableName] || [],
+          } : {}),
+          ...(checkExpand('partitions.refreshGroupSnapshots') && refreshGroupStatuses.has(partition) ? {
+            refreshGroupSnapshots: refreshGroupStatuses.get(partition),
           } : {}),
         })),
       });
@@ -1133,6 +1222,9 @@ class ApiGateway {
    *     "preAggregations": ["Events.TemporaryData"]
    *   }
    * }
+   * // `"force": false` in the selector builds only partitions without their
+   * // target version; `"dryRun": true` builds nothing and answers with each
+   * // partition's status (`done`, `outdated` or `missing_partition`).
    * // or
    * {
    *   "action": "get",
@@ -1178,6 +1270,7 @@ class ApiGateway {
       switch (query.action) {
         case 'post':
           result = await this.preAggregationsJobsPOST(
+            req,
             context,
             <PreAggsSelector>value.selector
           );
@@ -1190,6 +1283,7 @@ class ApiGateway {
           break;
         case 'get':
           result = await this.preAggregationsJobsGET(
+            req,
             context,
             <string[]>query.tokens,
             query.resType,
@@ -1211,10 +1305,11 @@ class ApiGateway {
    * Post pre-aggregations build jobs entry point.
    */
   private async preAggregationsJobsPOST(
+    req: Request,
     context: RequestContext,
     selector: PreAggsSelector,
-  ): Promise<string[]> {
-    let jobs: string[] = [];
+  ): Promise<string[] | PreAggJobDryRunItem[]> {
+    let jobs: (string | PreAggJobDryRunItem)[] = [];
 
     // There might be a few contexts but dateRange if present is still the same
     // so let's normalize it only once.
@@ -1231,13 +1326,11 @@ class ApiGateway {
 
     const promise = Promise.all(
       selector.contexts.map(async (config) => {
-        const ctx = <RequestContext>{
-          ...context,
-          ...config,
-        };
+        const ctx = await this.preAggregationsJobContext(req, config.securityContext, context.requestId);
         const _jobs = await this.postPreAggregationsBuildJobs(
           ctx,
           selector,
+          { securityContext: config.securityContext },
         );
         return _jobs;
       })
@@ -1247,16 +1340,30 @@ class ApiGateway {
       jobs = jobs.concat(_jobs);
     });
 
-    return jobs;
+    return <string[] | PreAggJobDryRunItem[]>jobs;
   }
 
   /**
-   * Add pre-aggregations build job. Returns added jobs ids.
+   * Runs extendContext for the job's own security context; the caller's extensions are dropped.
+   * Each job gets its own request object, as contextByReq sets req.securityContext.
+   */
+  protected async preAggregationsJobContext(
+    req: Request,
+    securityContext: any,
+    requestId: string,
+  ): Promise<RequestContext> {
+    return this.contextByReq(Object.create(req), securityContext, requestId);
+  }
+
+  /**
+   * Add pre-aggregations build job. Returns added jobs ids, or on a dry run
+   * each partition's version status.
    */
   private async postPreAggregationsBuildJobs(
     context: RequestContext,
-    selector: PreAggsSelector
-  ): Promise<string[]> {
+    selector: PreAggsSelector,
+    jobContext: PreAggJob['context'],
+  ): Promise<string[] | PreAggJobDryRunItem[]> {
     const compiler = await this.getCompilerApi(context);
     const { timezones, dateRange } = selector;
     const preaggs = await compiler.preAggregations({
@@ -1267,24 +1374,42 @@ class ApiGateway {
     if (preaggs.length === 0) {
       return [];
     } else {
-      const jobs: string[] = await this
+      const queryingOptions = {
+        metadata: undefined,
+        timezones,
+        dateRange,
+        preAggregations: preaggs.map(p => ({
+          id: p.id,
+          cacheOnly: false,
+          partitions: undefined, // string[]
+        })),
+        forceBuildPreAggregations: selector.force ?? true,
+        throwErrors: false,
+      };
+
+      if (selector.dryRun) {
+        const jobs = await this
+          .refreshScheduler()
+          .getBuildJobsStatus(context, queryingOptions, jobContext);
+        const refreshGroups = await this.refreshGroupsOfJobs(context, jobs);
+
+        return jobs.map((job, i) => ({
+          table: job.target,
+          status: <PreAggJobDryRunItem['status']>job.status,
+          selector: {
+            cubes: [job.preagg.split('.')[0]],
+            preAggregations: [job.preagg],
+            contexts: [job.context],
+            timezones: [job.timezone],
+            dataSources: [job.dataSource],
+          },
+          ...(refreshGroups[i] ? { refreshGroupSnapshots: refreshGroups[i] } : {}),
+        }));
+      }
+
+      return this
         .refreshScheduler()
-        .postBuildJobs(
-          context,
-          {
-            metadata: undefined,
-            timezones,
-            dateRange,
-            preAggregations: preaggs.map(p => ({
-              id: p.id,
-              cacheOnly: false,
-              partitions: undefined, // string[]
-            })),
-            forceBuildPreAggregations: false,
-            throwErrors: false,
-          }
-        );
-      return jobs;
+        .postBuildJobs(context, queryingOptions, jobContext);
     }
   }
 
@@ -1292,6 +1417,7 @@ class ApiGateway {
    * Get pre-aggregations build jobs entry point.
    */
   private async preAggregationsJobsGET(
+    req: Request,
     context: RequestContext,
     tokens: string[],
     resType = 'array',
@@ -1300,8 +1426,25 @@ class ApiGateway {
       .refreshScheduler()
       .getCachedBuildJobs(context, tokens);
 
+    // A selector context posts one job per partition, so many tokens share a
+    // security context: extend each distinct one once per request.
+    const jobContexts = new Map<string, Promise<RequestContext>>();
+    const jobContext = (securityContext: any): Promise<RequestContext> => {
+      const key = JSON.stringify(securityContext);
+      let ctx = jobContexts.get(key);
+      if (!ctx) {
+        ctx = this.preAggregationsJobContext(req, securityContext, context.requestId);
+        jobContexts.set(key, ctx);
+      }
+      return ctx;
+    };
+
+    // Jobs this request found done, rather than read back as such: a job turns done in the poll
+    // that finds it so, which records its groups, however the client polls the rest
+    const doneJobs: { ctx: RequestContext, job: PreAggJob }[] = [];
+
     const response: PreAggJobStatusItem[] = await Promise.all(
-      jobs.map(async ({ job, token }) => {
+      jobs.map(async ({ job, token }): Promise<PreAggJobStatusItem> => {
         if (!job) {
           return {
             token,
@@ -1309,7 +1452,7 @@ class ApiGateway {
           };
         }
 
-        const ctx = { ...context, ...job.context };
+        const ctx = await jobContext(job.context.securityContext);
         const orchestrator = await this.getAdapterApi(ctx);
         const compiler = await this.getCompilerApi(ctx);
         // TODO(1.8): drop the fallback, no job posted by 1.7 can still be in the cache.
@@ -1358,6 +1501,9 @@ class ApiGateway {
               dataSource,
               token,
             );
+            if (s === 'done') {
+              doneJobs.push({ ctx, job });
+            }
 
             return {
               token,
@@ -1370,6 +1516,30 @@ class ApiGateway {
       })
     );
 
+    // What the refresh groups of each job's partition serve, read once per security context
+    const jobsByContext = new Map<string, { ctx: Promise<RequestContext>, items: { item: PreAggJobStatusItem, job: PreAggJob }[] }>();
+    jobs.forEach(({ job }, i) => {
+      if (job && 'table' in response[i]) {
+        const key = JSON.stringify(job.context.securityContext);
+        const entry = jobsByContext.get(key) || { ctx: jobContext(job.context.securityContext), items: [] };
+        entry.items.push({ item: response[i], job });
+        jobsByContext.set(key, entry);
+      }
+    });
+    await Promise.all([...jobsByContext.values()].map(async ({ ctx, items }) => {
+      const refreshGroups = await this.refreshGroupsOfJobs(await ctx, items.map(({ job }) => job));
+      items.forEach(({ item }, i) => {
+        if (refreshGroups[i] && 'table' in item) {
+          item.refreshGroupSnapshots = refreshGroups[i];
+        }
+      });
+    }));
+
+    if (doneJobs.length) {
+      // Not awaited: it doesn't change the statuses, and checking a whole group takes a while
+      this.updateRefreshGroupsOfJobs(doneJobs);
+    }
+
     if (resType === 'object') {
       return response.reduce(
         (prev, current) => ({
@@ -1381,6 +1551,70 @@ class ApiGateway {
     }
 
     return response;
+  }
+
+  /**
+   * What the refresh groups of each job's partition serve; undefined for a pre-aggregation in no
+   * group. Jobs of one security context.
+   */
+  protected async refreshGroupsOfJobs(
+    ctx: RequestContext,
+    jobs: Pick<PreAggJob, 'refreshGroups' | 'refreshGroupsSchema' | 'table' | 'structure' | 'timezone'>[],
+  ): Promise<(RefreshGroupPartitionStatus | undefined)[]> {
+    const grouped = jobs.map((job, i) => ({ job, i }))
+      .filter(({ job }) => job.refreshGroups?.length && job.refreshGroupsSchema);
+    if (!grouped.length) {
+      return jobs.map(() => undefined);
+    }
+
+    const orchestrator = await this.getAdapterApi(ctx);
+    const statuses = await orchestrator.getRefreshGroupPartitionStatuses(grouped.map(({ job }) => ({
+      refreshGroups: job.refreshGroups!,
+      partitionTableName: job.table,
+      structureVersion: job.structure,
+      timezone: job.timezone,
+      preAggregationsSchema: job.refreshGroupsSchema!,
+    })));
+    const result: (RefreshGroupPartitionStatus | undefined)[] = jobs.map(() => undefined);
+    grouped.forEach(({ i }, n) => {
+      result[i] = statuses[n];
+    });
+    return result;
+  }
+
+  /**
+   * Records the tables of the refresh groups of finished jobs' pre-aggregations, as a refresh
+   * worker does after each pass: a deployment can build them through jobs alone. Logs errors.
+   */
+  protected async updateRefreshGroupsOfJobs(doneJobs: { ctx: RequestContext, job: PreAggJob }[]) {
+    const byContext = new Map<string, { ctx: RequestContext, jobs: PreAggJob[] }>();
+
+    for (const { ctx, job } of doneJobs) {
+      const key = JSON.stringify(job.context.securityContext);
+      byContext.set(key, { ctx, jobs: (byContext.get(key)?.jobs || []).concat([job]) });
+    }
+
+    await Promise.all([...byContext.values()].map(async ({ ctx, jobs }) => {
+      try {
+        const compiler = await this.getCompilerApi(ctx);
+        const refreshGroupById = new Map((await compiler.preAggregations())
+          .filter(p => p.preAggregation.refreshGroup)
+          .map(p => [p.id, ([] as string[]).concat(p.preAggregation.refreshGroup)]));
+        const grouped = jobs.filter(job => refreshGroupById.has(job.preagg));
+        if (grouped.length) {
+          await this.refreshScheduler().updateRefreshGroupSnapshotsAfterJobs(
+            ctx,
+            R.uniq(grouped.map(job => job.timezone)),
+            R.uniq(grouped.flatMap(job => refreshGroupById.get(job.preagg)!)),
+          );
+        }
+      } catch (e: any) {
+        this.log({
+          type: 'Refresh Group Snapshot Error',
+          error: e.stack || e.toString(),
+        }, ctx);
+      }
+    }));
   }
 
   /**
@@ -1436,12 +1670,15 @@ class ApiGateway {
     const preaggs = await compiler.preAggregations();
     const preagg = preaggs.find(pa => pa.id === job.preagg);
     if (preagg) {
+      // The target names the schema of its table, which for an external pre-aggregation
+      // is Cube Store's. Table names have no dots, schema names may
+      const schemaEnd = job.target.lastIndexOf('.');
       const [, status]: [boolean, string] =
         await orchestrator.isPartitionExist(
           requestId,
           preagg.preAggregation.external,
           dataSource,
-          compiler.preAggregationsSchema,
+          schemaEnd > 0 ? job.target.substring(0, schemaEnd) : compiler.preAggregationsSchema,
           job.target,
           job.key,
           token,
@@ -1542,12 +1779,12 @@ class ApiGateway {
     const compilerApi = await this.getCompilerApi(context);
     // The data model is read only for queries it takes to tell their paths apart
     let resolver: ReturnType<ApiGateway['memberPathResolver']> | undefined;
-    const normalize = async (q: Query) => {
+    const normalize = async (q: Query, allowMemberExpressions: boolean) => {
       const resolve = this.hasLongMemberPaths(q)
         ? await (resolver ??= this.memberPathResolver(context, compilerApi))
         : undefined;
       return this.checkMemberPaths(
-        normalizeQuery(q, persistent, cacheMode, this.granularitySplitter(resolve)),
+        normalizeQuery(q, persistent, cacheMode, this.granularitySplitter(resolve), allowMemberExpressions),
         resolve
       );
     };
@@ -1558,20 +1795,25 @@ class ApiGateway {
     }> = await Promise.all(queries.map(async (currentQuery) => {
       const hasExpressionsInQuery = this.hasExpressionsInQuery(currentQuery);
 
-      if (hasExpressionsInQuery) {
-        if (!memberExpressions) {
-          throw new Error('Expressions are not allowed in this context');
-        }
-
-        currentQuery = this.parseMemberExpressionsInQuery(currentQuery);
+      if (hasExpressionsInQuery && !memberExpressions) {
+        throw new UserError('Expressions are not allowed in this context');
       }
 
       if ((currentQuery as any).maskedMembers) {
         throw new UserError('maskedMembers cannot be provided in the query');
       }
 
+      if ((currentQuery as any).subQueryFilters) {
+        throw new UserError('subQueryFilters cannot be provided in the query');
+      }
+
+      let normalizedQuery = await normalize(currentQuery, memberExpressions);
+      if (hasExpressionsInQuery) {
+        normalizedQuery = this.parseMemberExpressionsInQuery(normalizedQuery);
+      }
+
       return {
-        normalizedQuery: await normalize(currentQuery),
+        normalizedQuery,
         hasExpressionsInQuery
       };
     }));
@@ -1606,6 +1848,8 @@ class ApiGateway {
           }
 
           rewrittenQuery.maskedMembers = queryWithRlsFilters.maskedMembers;
+          // Policy filters name members by path, so these hold no member expressions to parse
+          rewrittenQuery.subQueryFilters = queryWithRlsFilters.subQueryFilters;
 
           // applyRowLevelSecurity may add new filters which may contain raw member expressions
           // if that's the case, we should run an extra pass of parsing here to make sure
@@ -1615,7 +1859,8 @@ class ApiGateway {
             rewrittenQuery = this.evalMemberExpressionsInQuery(rewrittenQuery);
           }
 
-          return normalize(rewrittenQuery);
+          // Row-level security and `queryRewrite` may add member expressions to any query
+          return normalize(rewrittenQuery, true);
         }
       )
     );
@@ -1728,7 +1973,7 @@ class ApiGateway {
   /**
    * Rewrites the filters of a SQL API query with exactly one of `add`, `set`,
    * `delete` or `replace`. The semantics live in cubesql's `sql_filters` and are
-   * documented at `reference/core-data-apis/rest-api/reference.mdx`.
+   * documented in `docs-mintlify/scripts/core-data-extra.yaml`.
    */
   protected async modifySqlFilters({
     query,
@@ -1874,7 +2119,7 @@ class ApiGateway {
         ...(query.segments || []),
         ...(query.timeDimensions || []).map(td => td.dimension),
         ...filterMembers(query.filters),
-      ],
+      ].filter(m => !isSerializedMemberExpression(m)),
       order: orderMembers,
     };
   }
@@ -1937,10 +2182,10 @@ class ApiGateway {
       (query.subqueryJoins ?? []).map(join => join.on),
     ];
 
-    return arraysToCheck.some(array => array?.some(item => typeof item === 'string' && item.startsWith('{')));
+    return arraysToCheck.some(array => array?.some(isSerializedMemberExpression));
   }
 
-  private parseMemberExpressionsInQuery(query: Query): Query {
+  protected parseMemberExpressionsInQuery<T extends Query>(query: T): T {
     return {
       ...query,
       measures: (query.measures || []).map(m => (typeof m === 'string' ? this.parseMemberExpression(m) : m)),
@@ -1954,7 +2199,7 @@ class ApiGateway {
   }
 
   private parseMemberExpression(memberExpression: string): string | ParsedMemberExpression {
-    if (memberExpression.startsWith('{')) {
+    if (isSerializedMemberExpression(memberExpression)) {
       const obj = parseInputMemberExpression(JSON.parse(memberExpression));
       let expression: ParsedMemberExpression['expression'];
       switch (obj.expr.type) {
@@ -2066,9 +2311,10 @@ class ApiGateway {
             { preAggregationsOnly: true },
           );
           // A lambda rollup unioned with source data loads fresh rows with the filters of
-          // one cube query, which the pushed-down SQL does not have in general
+          // one cube query, which the pushed-down SQL does not have in general. Neither can
+          // it run one cube query on the source when it reads outside a rollup's build range.
           return Boolean(sqlQuery.external) &&
-            !(sqlQuery.preAggregations || []).some((p: any) => p.unionWithSourceData);
+            !(sqlQuery.preAggregations || []).some((p: any) => p.unionWithSourceData || p.fallbackToSourceOutsideBuildRange);
         }));
         return results.every(Boolean);
       }));
@@ -2465,7 +2711,10 @@ class ApiGateway {
     try {
       this.log({ type: 'Load Request', query, streaming: true }, context);
       const [, normalizedQueries] = await this.getNormalizedQueries(query, context, true);
-      const sqlQuery = (await this.getSqlQueriesInternal(context, normalizedQueries))[0];
+      const sqlQuery = (await this.getSqlQueriesInternal(
+        context,
+        normalizedQueries.map(q => ({ ...q, disableExternalPreAggregations: true }))
+      ))[0];
       const q: QueryBody = {
         ...sqlQuery,
         query: sqlQuery.sql[0],
@@ -2664,10 +2913,13 @@ class ApiGateway {
       // on, so its cube query can only read a Cube Store rollup when cubesql rendered the
       // SQL on top for Cube Store and says so with `external`
       const external = Boolean(request.sqlQuery && request.external);
+      // Cube Store returns a whole result in one message, so a streamed query reads the
+      // data source instead of a Cube Store rollup
+      const disableExternalPreAggregations = Boolean(request.streaming) || (Boolean(request.sqlQuery) && !external);
       const sqlQueries = await this
         .getSqlQueriesInternal(
           context,
-          normalizedQueries.map(q => ({ ...q, disableExternalPreAggregations: Boolean(request.sqlQuery) && !external }))
+          normalizedQueries.map(q => ({ ...q, disableExternalPreAggregations }))
         );
 
       let results: any[];
@@ -2694,6 +2946,23 @@ class ApiGateway {
       };
 
       if (request.sqlQuery) {
+        // The SQL is built over cube queries compiled apart, its subqueries' included: each
+        // reports the watermark queries of the refresh groups whose params its SQL holds
+        const watermarks = Object.assign({}, request.watermarks || {}, ...sqlQueries.map(q => q.watermarks || {}));
+        // Only WATERMARKS renders a watermark param: one in the pushed-down SQL must come from
+        // a cube query it is built over, or it could read any refresh group's watermark
+        if ((request.sqlQuery[1] || []).some(param => {
+          const groupId = watermarkParamGroup(param);
+          return groupId !== undefined && !Object.prototype.hasOwnProperty.call(watermarks, groupId);
+        })) {
+          throw new UserError('The SQL query holds a watermark param no cube query renders');
+        }
+        // The SQL can be built over several cube queries, and `sqlQueries[0]` describes
+        // one of them: the rollups the others read come along with the request
+        const preAggregations = mergePreAggregationDescriptions(
+          sqlQueries[0].preAggregations,
+          request.preAggregations,
+        );
         const finalQuery: QueryBody = {
           query: request.sqlQuery[0],
           values: request.sqlQuery[1],
@@ -2701,17 +2970,20 @@ class ApiGateway {
           requestId: context.requestId,
           context,
           ...sqlQueries[0],
+          // The version of one cube query without rollups, not of the SQL built over it: a
+          // rollup that falls back fails the SQL outside its build range rather than miss rows
+          sourceFallbackQuery: undefined,
+          sourceFallbackError: preAggregations.some(p => p.fallbackToSourceOutsideBuildRange)
+            ? 'the SQL API can\'t run pushed-down SQL on the data source'
+            : undefined,
           // TODO Can we just pass through data? Ensure hidden members can't be queried
           aliasNameToMember: null,
-          // The SQL can be built over several cube queries, and `sqlQueries[0]` describes
-          // one of them: the rollups the others read come along with the request
-          ...(external ? {
-            external: true,
-            preAggregations: mergePreAggregationDescriptions(
-              sqlQueries[0].preAggregations,
-              request.preAggregations,
-            ),
-          } : {}),
+          ...(external ? { external: true } : {}),
+          preAggregations,
+          // ...and so do the watermarks of the refresh groups the others read
+          watermarks,
+          // One request's cube queries, its subqueries' included, share its time zone and schema
+          watermarkScope: sqlQueries.find(q => q.watermarkScope)?.watermarkScope || request.watermarkScope,
         };
 
         if (request.streaming) {
@@ -2855,6 +3127,20 @@ class ApiGateway {
     }
   }
 
+  public async unsubscribe({ context, res, unsubscribe }) {
+    try {
+      this.log({
+        type: 'Unsubscribe',
+      }, context);
+
+      await unsubscribe();
+    } catch (e: any) {
+      this.handleError({
+        e, context, res
+      });
+    }
+  }
+
   /**
    * Hash of the subscription result used to detect unchanged results between ticks.
    * Stored instead of the result itself so that subscriptions don't retain the
@@ -2931,20 +3217,21 @@ class ApiGateway {
 
   /**
    * The redacted twin of a SQL API statement for the log sink, the same one
-   * cubesql attaches to its own events. Nothing when redaction is off or when
-   * the body carried no statement (validation failed on it).
+   * cubesql attaches to its own events. Nothing when redaction is off, when
+   * the body carried no statement (validation failed on it) or when redaction failed.
    */
   private redactedSqlForLog(query: unknown): { sql: string } | undefined {
     if (!getEnv('logRedaction', this.devServer) || typeof query !== 'string') {
       return undefined;
     }
 
-    // Not guarded against the native module failing to load, on purpose: this
-    // endpoint runs the statement through that same module, so a platform
-    // without it cannot serve the endpoint at all, and the error may propagate.
-    // On such a platform this also turns a scope or validation error, raised
-    // before the statement ran, into a 500 with no event logged.
-    return { sql: redactSqlLiterals(query) };
+    // Fails open: a redaction failure must not replace the error being logged.
+    // With no twin, the log sink drops the statement instead of writing it.
+    try {
+      return { sql: redactSqlLiterals(query) };
+    } catch {
+      return undefined;
+    }
   }
 
   protected exposedRequestId(context?: any): string | undefined {
@@ -3161,7 +3448,15 @@ class ApiGateway {
           );
         }
 
-        return verifyToken(auth, jwk);
+        if (jwk.alg && decoded.header.alg !== jwk.alg) {
+          throw new CubejsHandlerError(
+            403,
+            'Forbidden',
+            `Unable to verify, JWK with kid: "${decoded.header.kid}" is not intended for algorithm: "${decoded.header.alg}"`
+          );
+        }
+
+        return verifyToken(auth, jwk.pem);
       };
     }
 
@@ -3345,6 +3640,15 @@ class ApiGateway {
 
   protected checkAuthSystemMiddleware: RequestHandler = async (req, res, next) => {
     await this.checkAuthWrapper(this.checkAuthSystemFn, req, res, next);
+  };
+
+  protected checkDevTokenScopeMiddleware: RequestHandler = (req: Request, res, next) => {
+    if (!hasDevTokenScope(req.securityContext)) {
+      res.status(403).json({ error: `API scope is missing: ${DEV_TOKEN_SCOPE}` });
+      return;
+    }
+
+    next();
   };
 
   protected requestContextMiddleware: RequestHandler = async (req: Request, res: ExpressResponse, next: NextFunction) => {

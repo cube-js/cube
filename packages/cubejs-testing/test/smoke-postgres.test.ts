@@ -8,6 +8,7 @@ import { BirdBox, getBirdbox } from '../src';
 import {
   DEFAULT_API_TOKEN,
   DEFAULT_CONFIG,
+  DEFAULT_SYSTEM_TOKEN,
   JEST_AFTER_ALL_DEFAULT_TIMEOUT,
   JEST_BEFORE_ALL_DEFAULT_TIMEOUT,
   stopIfStarted,
@@ -32,6 +33,7 @@ describe('postgres pa', () => {
         CUBEJS_DB_PASS: 'test',
         CUBEJS_ROLLUP_ONLY: 'true',
         CUBEJS_REFRESH_WORKER: 'false',
+        CUBEJS_DEFAULT_API_SCOPES: 'graphql,meta,data,sql,jobs',
       },
       {
         schemaDir: 'smoke/schema',
@@ -118,7 +120,7 @@ describe('postgres pa', () => {
 
     const partitionsResponse = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/partitions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
       body: JSON.stringify({
         query: {
           preAggregations: [{ id }]
@@ -142,12 +144,47 @@ describe('postgres pa', () => {
     expect(timeAndStatusIndexSql).toContain('orders_p_a_index_granularity__status');
   });
 
+  test('refreshes a rollup over cubes that join each other', async () => {
+    const id = 'PaymentsPA.byDay';
+
+    const { preAggregationPartitions } = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/partitions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
+      body: JSON.stringify({
+        query: {
+          preAggregations: [{ id }]
+        }
+      }),
+    })).json();
+
+    expect(preAggregationPartitions).toHaveLength(1);
+    // A rollup its own refresh query doesn't match is reported as `Unused pre-aggregation`
+    expect(preAggregationPartitions[0].errors).toEqual([]);
+    expect(preAggregationPartitions[0].partitions.map((p: { tableName: string }) => p.tableName)).toEqual([
+      expect.stringMatching(/payments_p_a_by_day20240101$/),
+      expect.stringMatching(/payments_p_a_by_day20240201$/),
+    ]);
+
+    const result = await client.load({
+      measures: ['PaymentsPAView.totalAmount'],
+      dimensions: ['PaymentsPAView.name'],
+      order: { 'PaymentsPAView.name': 'asc' },
+    });
+    expect(result.rawData()).toEqual([
+      { 'PaymentsPAView.name': 'acme', 'PaymentsPAView.totalAmount': '300' },
+      { 'PaymentsPAView.name': 'globex', 'PaymentsPAView.totalAmount': '300' },
+    ]);
+    expect(Object.keys(result.serialize().loadResponse.results[0].usedPreAggregations || {})).toEqual([
+      expect.stringMatching(/payments_p_a_by_day/),
+    ]);
+  });
+
   test('preview', async () => {
     const id = 'OrdersPA.ordersByStatus';
 
     const partitions = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/partitions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
       body: JSON.stringify({
         query: {
           preAggregations: [
@@ -165,7 +202,7 @@ describe('postgres pa', () => {
 
     const preview = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/preview`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
       body: JSON.stringify({
         query: {
           preAggregationId: id,
@@ -175,5 +212,65 @@ describe('postgres pa', () => {
       }),
     })).json();
     expect(preview.preview).toBeDefined();
+  });
+  test('jobs API dry run reports partition statuses without building', async () => {
+    const selector = {
+      contexts: [{ securityContext: {} }],
+      timezones: ['UTC'],
+      preAggregations: ['OrdersPA.byIdForJobs'],
+    };
+    const jobs = async (body: Record<string, unknown>): Promise<any> => {
+      for (;;) {
+        const response = await fetch(`${birdbox.configuration.apiUrl}/pre-aggregations/jobs`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_API_TOKEN },
+          body: JSON.stringify(body),
+        });
+        const result = await response.json();
+
+        if (result?.error !== 'Continue wait') {
+          expect(response.status).toEqual(200);
+          return result;
+        }
+      }
+    };
+    const dryRun = () => jobs({ action: 'post', selector: { ...selector, dryRun: true } });
+    const buildUnforced = async () => {
+      const tokens: string[] = await jobs({ action: 'post', selector: { ...selector, force: false } });
+      expect(tokens).toHaveLength(1);
+
+      for (;;) {
+        const [job] = await jobs({ action: 'get', tokens });
+        if (job.status === 'done') {
+          return job.table;
+        }
+        expect(['scheduled', 'processing', 'missing_partition']).toContain(job.status);
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+    };
+
+    const [before] = await dryRun();
+    expect(before).toEqual({
+      table: expect.stringContaining('orders_p_a_by_id_for_jobs'),
+      status: 'missing_partition',
+      selector: {
+        cubes: ['OrdersPA'],
+        preAggregations: ['OrdersPA.byIdForJobs'],
+        contexts: [{ securityContext: {} }],
+        timezones: ['UTC'],
+        dataSources: ['default'],
+      },
+    });
+    // Polling a dry run builds nothing
+    expect((await dryRun()).map(({ status }: { status: string }) => status)).toEqual(['missing_partition']);
+
+    const built = await buildUnforced();
+
+    const [after] = await dryRun();
+    expect(after.status).toEqual('done');
+    expect(after.table).toEqual(built);
+
+    // An unforced job for an up-to-date partition reports it without a rebuild
+    expect(await buildUnforced()).toEqual(built);
   });
 });

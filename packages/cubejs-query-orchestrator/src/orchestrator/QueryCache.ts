@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import csvWriter from 'csv-write-stream';
 import { LRUCache } from 'lru-cache';
-import { pipeline } from 'stream';
+import { finished, pipeline, Readable } from 'stream';
 import {
   AsyncDebounce,
   getEnv,
@@ -10,6 +10,7 @@ import {
   CacheMode,
   LoggerFn,
   extractRequestUUID,
+  WatermarkScope,
 } from '@cubejs-backend/shared';
 import { CubeStoreCacheDriver, CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
 import {
@@ -17,6 +18,7 @@ import {
   InlineTables,
   CacheDriverInterface,
   TableStructure,
+  StreamTableData,
   DriverInterface, QueryKey,
   QueuePriority,
   addTraceComment,
@@ -28,6 +30,7 @@ import { LocalCacheDriver } from './LocalCacheDriver';
 import { DriverFactory, DriverFactoryByDataSource } from './DriverFactory';
 import { LambdaQuery, LoadPreAggregationResult, PreAggregationDescription } from './PreAggregations';
 import type { PreAggregationLoadCache } from './PreAggregationLoadCache';
+import { hasWatermarkParams, type WatermarkQueries } from './Watermarks';
 import {
   getCacheHash,
   evaluateLocalRefreshKey,
@@ -107,6 +110,20 @@ export type Query = {
   compilerCacheFn?: <T>(subKey: string[], cacheFn: () => T) => T;
 };
 
+/**
+ * The query rendered without rollups, run on the data source instead when it reads outside the
+ * build range of a rollup that sets `fallback_to_source_outside_build_range`
+ */
+export type SourceFallbackQuery = {
+  sql: [string, string[]];
+  external?: boolean;
+  /** The cubes' `original_sql` pre-aggregations it reads */
+  preAggregations?: PreAggregationDescription[];
+  cacheKeyQueries?: QueryBody['cacheKeyQueries'];
+  watermarks?: WatermarkQueries;
+  watermarkScope?: WatermarkScope;
+};
+
 export type QueryBody = {
   dataSource?: string;
   persistent?: boolean;
@@ -118,6 +135,8 @@ export type QueryBody = {
   requestId?: string;
   external?: boolean;
   isJob?: boolean;
+  /** A build job that only reports partition statuses, see `PreAggregationLoaderOptions.dryRun` */
+  dryRun?: boolean;
   forceNoCache?: boolean;
   preAggregations?: PreAggregationDescription[];
   /** `null` streams rows with the SQL aliases as keys. */
@@ -135,6 +154,13 @@ export type QueryBody = {
   useCsvQuery?: boolean;
   lambdaTypes?: TableStructure;
   lambdaQueries?: Record<string, LambdaQuery>;
+  sourceFallbackQuery?: SourceFallbackQuery;
+  /** Why the query can't run on the data source, when it can't but a rollup it reads falls back */
+  sourceFallbackError?: string;
+  /** The watermark query of each refresh group whose WATERMARKS the query reads, by `cube.group` */
+  watermarks?: WatermarkQueries;
+  /** Keys, with each group, the snapshot whose watermark a query no snapshot table serves reads */
+  watermarkScope?: WatermarkScope;
   forceBuildPreAggregations?: boolean;
   orphanedTimeout?: number;
   metadata?: unknown;
@@ -225,6 +251,9 @@ export class QueryCache {
   protected externalQueue: QueryQueue | null = null;
 
   protected memoryCache: LRUCache<string, CacheEntry>;
+
+  // The watermark values this process last wrote by key, so an unchanged write is skipped
+  protected rememberedWatermarkValues = new LRUCache<string, string>({ max: 10000, ttl: 3600 * 1000 });
 
   protected static readonly IN_MEMORY_CACHE_DISABLE_PERIOD = 5 * 60 * 1000;
 
@@ -564,6 +593,14 @@ export class QueryCache {
     return this.queryCacheKey(QueryCache.refreshKeyIdentity(sqlQuery, dataSource));
   }
 
+  /**
+   * The refresh key's result the cache driver holds, without running its query.
+   */
+  public async cachedRefreshKeyResult(sqlQuery: QueryWithParams, dataSource: string): Promise<unknown | undefined> {
+    const entry = await this.cacheDriver.get<{ result: unknown }>(this.refreshKeyCacheKey(sqlQuery, dataSource));
+    return entry ? entry.result : undefined;
+  }
+
   public hasMemoryCacheEntry(redisKey: string): boolean {
     return this.memoryCache.has(redisKey);
   }
@@ -880,6 +917,8 @@ export class QueryCache {
           queue.handles[handle] = resultPromise;
 
           try {
+            // Marks a query failing while the handle is stored as handled; it is still awaited below
+            resultPromise.catch((): undefined => undefined);
             await setCancelHandle(handle);
             return await resultPromise;
           } finally {
@@ -889,54 +928,115 @@ export class QueryCache {
       },
       streamHandler: async (req, target) => {
         queue.logger('Streaming SQL', QueryCache.payloadForLog(req));
-        await (new Promise((resolve, reject) => {
-          let logged = false;
-          Promise
-            .all([clientFactory()])
-            .then(([client]) => (<DriverInterface>client).stream(traceFn(req), req.values, { highWaterMark: getEnv('dbQueryStreamHighWaterMark'), requestId: req.requestId }))
-            .then((source) => {
-              const cleanup = async (error?: Error) => {
-                if (source.release) {
-                  const toRelease = source.release;
-                  delete source.release;
-                  await toRelease();
-                }
-                if (error && !target.destroyed) {
-                  target.destroy(error);
-                }
-                if (!logged && target.destroyed) {
-                  logged = true;
-                  if (error) {
-                    queue.logger('Streaming done with error', {
-                      query: req.query,
-                      query_values: req.values,
-                      error,
-                    });
-                    reject(error);
-                  } else {
-                    queue.logger('Streaming successfully completed', {
-                      requestId: req.requestId,
-                    });
-                    resolve(req.requestId);
-                  }
-                }
-              };
 
-              source.rowStream.once('end', () => cleanup(undefined));
-              source.rowStream.once('error', cleanup);
-              source.rowStream.once('close', () => cleanup(undefined));
+        // The reader may not have subscribed yet, or may be gone already, so a failure must not
+        // become an uncaught 'error' event.
+        target.on('error', () => undefined);
 
-              target.once('end', () => cleanup(undefined));
-              target.once('error', cleanup);
-              target.once('close', () => cleanup(undefined));
+        let source: StreamTableData;
 
-              source.rowStream.pipe(target);
-            })
-            .catch((reason) => {
-              target.emit('error', reason);
-              resolve(reason);
-            });
-        }));
+        try {
+          const driver = <DriverInterface>(await clientFactory());
+          if (!driver.stream) {
+            throw new Error(`${driver.constructor.name} does not implement streaming: stream() method is missing`);
+          }
+
+          source = await driver.stream(traceFn(req), req.values, { highWaterMark: getEnv('dbQueryStreamHighWaterMark'), requestId: req.requestId });
+        } catch (e: any) {
+          queue.logger('Streaming done with error', {
+            query: req.query,
+            query_values: req.values,
+            error: e,
+          });
+          target.destroy(e);
+          // Not rejected: the reader has the error from the stream, and a stored error result
+          // would be served to the next identical query instead of running it.
+          return;
+        }
+
+        const rowStream = source.rowStream as Readable;
+
+        let releasing: Promise<void> | undefined;
+        const release = () => {
+          if (!releasing) {
+            const toRelease = source.release;
+            delete source.release;
+            // Async, so a release() which throws synchronously rejects like any other
+            releasing = (async () => {
+              if (toRelease) {
+                await toRelease();
+              }
+            })();
+          }
+          return releasing;
+        };
+
+        // Waits for the source to end or close first: a connection must not go back to its pool
+        // with a cursor still open on it. The source is done long before a slow reader is.
+        const released = new Promise<void>((resolve) => {
+          finished(rowStream, { writable: false }, () => resolve());
+        }).then(release);
+        // Reported when target closes
+        released.catch((): undefined => undefined);
+
+        try {
+          if (target.destroyed) {
+            // The reader gave up while the driver was opening the stream. pipeline() throws on
+            // a destroyed destination and leaves the source open.
+            rowStream.destroy();
+          } else {
+            // Not pipe(): it forwards neither a source error to target nor target's destroy()
+            // to the source, so every driver had to wire both by hand.
+            pipeline(rowStream, target, () => undefined);
+          }
+        } catch (e: any) {
+          target.destroy(e);
+          await release().catch((): undefined => undefined);
+          throw e;
+        }
+
+        await new Promise((resolve, reject) => {
+          // target closes last in every outcome: fully read, failed, or abandoned by its reader
+          const onClose = async () => {
+            // Not the pipeline() callback's error: there an abandoned target is a premature close
+            let error = target.errored;
+
+            try {
+              await released;
+            } catch (e: any) {
+              if (error) {
+                // The stream error is the cause, so it is the one to reject with
+                queue.logger('Streaming release error', {
+                  requestId: req.requestId,
+                  error: e,
+                });
+              } else {
+                error = e;
+              }
+            }
+
+            if (error) {
+              queue.logger('Streaming done with error', {
+                query: req.query,
+                query_values: req.values,
+                error,
+              });
+              reject(error);
+            } else {
+              queue.logger('Streaming successfully completed', {
+                requestId: req.requestId,
+              });
+              resolve(req.requestId);
+            }
+          };
+
+          // 'close' is emitted once, and it may have been before the driver returned its stream
+          if (target.closed) {
+            onClose();
+          } else {
+            target.once('close', onClose);
+          }
+        });
       },
       cancelHandlers: {
         metadata: async (req) => {
@@ -951,11 +1051,11 @@ export class QueryCache {
             delete queue.handles[req.cancelHandler];
           }
         },
-        stream: async (req) => {
+        stream: async (req, reason) => {
           req.queryKey.persistent = true;
           const queryKeyHash = queue.redisHash(req.queryKey);
           if (queue.streams.has(queryKeyHash)) {
-            queue.streams.get(queryKeyHash).destroy();
+            queue.streams.get(queryKeyHash).destroy(new Error(`Query stream was cancelled (reason: ${reason})`));
           }
         },
       },
@@ -1374,7 +1474,47 @@ export class QueryCache {
     return cachedValue && new Date(cachedValue.time);
   }
 
+  /**
+   * Records the watermarks a query that reads `WATERMARKS` last ran with, by its unreplaced body, so
+   * that its stale-if-slow fallback finds the result before this run has resolved its own.
+   */
+  public async rememberWatermarkValues(placeholderBody: QueryBody, values: QueryBody['values']) {
+    const key = this.watermarkValuesKey(placeholderBody);
+    const serialized = JSON.stringify(values);
+    if (this.rememberedWatermarkValues.get(key) === serialized) {
+      return;
+    }
+
+    const expireSecs = this.getExpireSecs(placeholderBody);
+
+    try {
+      await this.cacheDriver.set(key, values, expireSecs);
+      // Written again before the cache driver's copy expires
+      this.rememberedWatermarkValues.set(key, serialized, { ttl: Math.min(3600, expireSecs / 2) * 1000 });
+    } catch (e) {
+      // Only a later fallback needs it: the query that ran has its result
+      this.logger('Failed to remember watermark values', { error: (e as Error).stack || String(e), requestId: placeholderBody.requestId });
+    }
+  }
+
+  // The placeholders are the same for every context: the watermark queries and scope tell their values apart
+  protected watermarkValuesKey(placeholderBody: QueryBody): string {
+    return this.getKey('SQL_QUERY_WATERMARK_VALUES', getCacheHash(JSON.stringify([
+      QueryCache.queryCacheKey(placeholderBody),
+      placeholderBody.watermarks || null,
+      placeholderBody.watermarkScope || null,
+    ])));
+  }
+
   public async resultFromCacheIfExists(queryBody: QueryBody) {
+    if (hasWatermarkParams(queryBody.values)) {
+      const values = await this.cacheDriver.get<QueryBody['values']>(this.watermarkValuesKey(queryBody));
+      if (!values) {
+        return null;
+      }
+      queryBody = { ...queryBody, values };
+    }
+
     const cacheKey = QueryCache.queryCacheKey(queryBody);
     const cachedValue = await this.cacheDriver.get<CacheEntry>(this.queryCacheKey(cacheKey));
     if (cachedValue) {

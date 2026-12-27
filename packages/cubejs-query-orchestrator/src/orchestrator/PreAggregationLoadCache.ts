@@ -5,6 +5,8 @@ import { QueryCache, QueryWithParams, REFRESH_KEY_CACHE_TTL_SECONDS } from './Qu
 import {
   PreAggregationDescription,
   PreAggregations,
+  RefreshGroupKeyDescription,
+  RefreshGroupSnapshot,
   TableCacheEntry,
   tablesToVersionEntries,
   VersionEntriesObj,
@@ -19,6 +21,8 @@ type PreAggregationLoadCacheOptions = {
   requestId?: string,
   dataSource: string,
   tablePrefixes?: string[],
+  // Shared by a query's load caches, so all of them read one version of a group's snapshot
+  refreshGroupSnapshots?: { [redisKey: string]: Promise<RefreshGroupSnapshot | null> },
 };
 
 export class PreAggregationLoadCache {
@@ -39,6 +43,8 @@ export class PreAggregationLoadCache {
   private tables: { [redisKey: string]: TableCacheEntry[] };
 
   private tableColumnTypes: { [cacheKey: string]: { [tableName: string]: TableStructure } };
+
+  protected refreshGroupSnapshots: { [redisKey: string]: Promise<RefreshGroupSnapshot | null> };
 
   // TODO this is in memory cache structure as well however it depends on
   // data source only and load cache is per data source for now.
@@ -66,6 +72,7 @@ export class PreAggregationLoadCache {
     this.versionEntries = {};
     this.tables = {};
     this.tableColumnTypes = {};
+    this.refreshGroupSnapshots = options.refreshGroupSnapshots || {};
   }
 
   protected async tablesFromCache(preAggregation: PreAggregationDescription, forceRenew: boolean = false): Promise<TableCacheEntry[]> {
@@ -195,6 +202,21 @@ export class PreAggregationLoadCache {
     return this.versionEntries[redisKey];
   }
 
+  /**
+   * The snapshot of a refresh group, read from the cache driver once per load cache, as the
+   * tables are.
+   */
+  public async getRefreshGroupSnapshot(preAggregation: RefreshGroupKeyDescription): Promise<RefreshGroupSnapshot | null> {
+    const redisKey = this.preAggregations.refreshGroupSnapshotKey(preAggregation, preAggregation.refreshGroup.version);
+    if (!this.refreshGroupSnapshots[redisKey]) {
+      this.refreshGroupSnapshots[redisKey] = this.preAggregations.getRefreshGroupSnapshot(preAggregation).catch(e => {
+        delete this.refreshGroupSnapshots[redisKey];
+        throw e;
+      });
+    }
+    return this.refreshGroupSnapshots[redisKey];
+  }
+
   public async keyQueryResult(sqlQuery: QueryWithParams, waitForRenew: boolean, priority: QueuePriority) {
     const memoKey = this.queryCache.refreshKeyCacheKey(sqlQuery, this.dataSource);
 
@@ -211,6 +233,17 @@ export class PreAggregationLoadCache {
       );
     }
     return this.queryResults[memoKey];
+  }
+
+  /**
+   * The key query's result this load cache or the cache driver holds, without running the query.
+   */
+  public async cachedKeyQueryResult(sqlQuery: QueryWithParams): Promise<unknown | undefined> {
+    const memoKey = this.queryCache.refreshKeyCacheKey(sqlQuery, this.dataSource);
+    if (this.queryResults[memoKey]) {
+      return this.queryResults[memoKey];
+    }
+    return this.queryCache.cachedRefreshKeyResult(sqlQuery, this.dataSource);
   }
 
   public hasKeyQueryResult(keyQuery: QueryWithParams) {
@@ -237,5 +270,6 @@ export class PreAggregationLoadCache {
     this.tableColumnTypes = {};
     this.queryStageState = undefined;
     this.versionEntries = {};
+    // Keeps refreshGroupSnapshots: a build doesn't change them, and the query's other load caches share them
   }
 }

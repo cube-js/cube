@@ -2,9 +2,9 @@ use super::{TemplateGroupByColumn, TemplateOrderByColumn, TemplateProjectionColu
 use crate::cube_bridge::driver_tools::DriverTools;
 use crate::cube_bridge::sql_templates_render::SqlTemplatesRender;
 use crate::physical_plan::join::JoinType;
+use crate::planner::params_allocator::protect_identifier;
 use crate::planner::sql_templates::structs::TemplateCalcGroup;
 use crate::utils::sql_expression_scanner::is_top_level_compound;
-use convert_case::{Boundary, Case, Casing};
 use cubenativeutils::CubeError;
 use minijinja::context;
 use std::rc::Rc;
@@ -15,34 +15,6 @@ pub struct PlanSqlTemplates {
     driver_tools: Rc<dyn DriverTools>,
     external: bool,
 }
-pub const UNDERSCORE_UPPER_BOUND: Boundary = Boundary {
-    name: "UnderscoreUpper",
-    condition: |s, _| {
-        s.first() == Some(&"_")
-            && s.get(1)
-                .map(|c| c.to_uppercase() != c.to_lowercase() && *c == c.to_uppercase())
-                == Some(true)
-    },
-    arg: None,
-    start: 0,
-    len: 0,
-};
-
-fn grapheme_is_uppercase(c: &&str) -> bool {
-    c.to_uppercase() != c.to_lowercase() && *c == c.to_uppercase()
-}
-
-pub const UPPER_UPPER_BOUND: Boundary = Boundary {
-    name: "UpperUpper",
-    condition: |s, _| {
-        s.first().map(grapheme_is_uppercase) == Some(true)
-            && s.get(1).map(grapheme_is_uppercase) == Some(true)
-    },
-    arg: None,
-    start: 1,
-    len: 0,
-};
-
 impl PlanSqlTemplates {
     pub fn new(
         render: Rc<dyn SqlTemplatesRender>,
@@ -143,8 +115,8 @@ impl PlanSqlTemplates {
         self.driver_tools.hll_init(sql)
     }
 
-    pub fn hll_merge(&self, sql: String) -> Result<String, CubeError> {
-        self.driver_tools.hll_merge(sql)
+    pub fn hll_merge_only(&self, sql: String) -> Result<String, CubeError> {
+        self.driver_tools.hll_merge_only(sql)
     }
 
     pub fn hll_cardinality_merge(&self, sql: String) -> Result<String, CubeError> {
@@ -155,48 +127,8 @@ impl PlanSqlTemplates {
         self.driver_tools.count_distinct_approx(sql)
     }
 
-    pub fn alias_name(name: &str) -> String {
-        let res = name
-            .with_boundaries(&[
-                UNDERSCORE_UPPER_BOUND,
-                UPPER_UPPER_BOUND,
-                Boundary::LOWER_UPPER,
-                Boundary::DIGIT_UPPER,
-                Boundary::ACRONYM,
-            ])
-            .to_case(Case::Snake)
-            .replace(".", "__");
-        res
-    }
-
     pub fn driver_tools(&self) -> &Rc<dyn DriverTools> {
         &self.driver_tools
-    }
-
-    pub fn member_alias_name(cube_name: &str, name: &str, suffix: &Option<String>) -> String {
-        let suffix = if let Some(suffix) = suffix {
-            format!("_{}", suffix)
-        } else {
-            format!("")
-        };
-
-        // For strange reasons, the javascript snake caser used in cube
-        // changes first UPPERCASE letter to "_lowercase", prepending "_"
-        // This is weird, but to be compatible we have to add it too.
-        let mut member_alias = Self::alias_name(name);
-
-        if let Some(fl) = name.chars().next() {
-            if fl.is_uppercase() {
-                member_alias = format!("_{}", member_alias);
-            }
-        }
-
-        format!(
-            "{}__{}{}",
-            Self::alias_name(cube_name),
-            member_alias,
-            suffix
-        )
     }
 
     pub fn quote_string(&self, string: &str) -> Result<String, CubeError> {
@@ -206,10 +138,15 @@ impl PlanSqlTemplates {
     pub fn quote_identifier(&self, column_name: &str) -> Result<String, CubeError> {
         let quote = self.render.get_template("quotes/identifiers")?;
         let escape = self.render.get_template("quotes/escape")?;
+        let column_name = if escape.starts_with('\\') {
+            column_name.replace('\\', "\\\\")
+        } else {
+            column_name.to_string()
+        };
         Ok(format!(
             "{}{}{}",
             quote,
-            column_name.replace(quote, escape),
+            protect_identifier(column_name.replace(quote.as_str(), escape)),
             quote
         ))
     }
@@ -367,6 +304,13 @@ impl PlanSqlTemplates {
     pub fn wrap_segment_select(&self, expr: String) -> Result<String, CubeError> {
         self.render
             .render_template("expressions/wrap_segment_select", context! { expr => expr })
+    }
+
+    pub fn wrap_boolean_dimension(&self, expr: String) -> Result<String, CubeError> {
+        self.render.render_template(
+            "expressions/wrap_boolean_dimension",
+            context! { expr => expr },
+        )
     }
 
     pub fn wrap_segment_filter(&self, expr: String) -> Result<String, CubeError> {
@@ -893,9 +837,13 @@ impl PlanSqlTemplates {
             .render_template(&"tesseract/bool_param_cast", context! { expr => expr })
     }
 
-    pub fn number_param_cast(&self, expr: &str) -> Result<String, CubeError> {
-        self.render
-            .render_template(&"tesseract/number_param_cast", context! { expr => expr })
+    /// `is_integer` lets a dialect cast whole-number values to an integer type,
+    /// keeping them exact and comparable with integer columns without coercing the column.
+    pub fn number_param_cast(&self, expr: &str, is_integer: bool) -> Result<String, CubeError> {
+        self.render.render_template(
+            &"tesseract/number_param_cast",
+            context! { expr => expr, is_integer => is_integer },
+        )
     }
 
     pub fn time_in_list_column_cast(&self, expr: &str) -> Result<String, CubeError> {
@@ -1012,6 +960,24 @@ mod tests {
         let render = MockSqlTemplatesRender::try_new(t).unwrap();
         let driver_tools = Rc::new(MockDriverTools::with_sql_templates(render));
         PlanSqlTemplates::try_new(driver_tools, false).unwrap()
+    }
+
+    #[test]
+    fn test_quote_identifier_doubles_the_quote() {
+        let templates =
+            plan_templates_with(vec![("quotes/identifiers", "`"), ("quotes/escape", "``")]);
+
+        assert_eq!(templates.quote_identifier("a`b\\").unwrap(), "`a``b\\`");
+    }
+
+    #[test]
+    fn test_quote_identifier_escapes_backslashes_before_a_backslash_escaped_quote() {
+        let templates =
+            plan_templates_with(vec![("quotes/identifiers", "`"), ("quotes/escape", "\\`")]);
+
+        assert_eq!(templates.quote_identifier("a`b").unwrap(), "`a\\`b`");
+        assert_eq!(templates.quote_identifier("a\\`b").unwrap(), "`a\\\\\\`b`");
+        assert_eq!(templates.quote_identifier("a\\").unwrap(), "`a\\\\`");
     }
 
     #[test]

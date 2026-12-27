@@ -1,9 +1,11 @@
+use sqlparser::ast::{CreateTableOptions, ValueWithSpan};
 use std::collections::HashMap;
 use std::convert::TryFrom;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use crate::telemetry::tracing::{record_result, record_trace_obj};
 use async_trait::async_trait;
 use chrono::format::Fixed::Nanosecond3;
 use chrono::format::Item::{Fixed, Literal, Numeric, Space};
@@ -11,6 +13,7 @@ use chrono::format::Numeric::{Day, Hour, Minute, Month, Second, Year};
 use chrono::format::Pad::Zero;
 use chrono::format::Parsed;
 use chrono::{ParseResult, TimeZone, Utc};
+use datafusion::arrow::array::Array;
 use datafusion::arrow::array::*;
 use datafusion::arrow::compute::kernels::cast_utils::string_to_timestamp_nanos;
 use datafusion::arrow::datatypes::SchemaRef;
@@ -33,7 +36,7 @@ use tempfile::TempDir;
 use tokio::fs::File;
 use tokio::io::AsyncWriteExt;
 use tokio::time::timeout;
-use tracing::instrument;
+use tracing::Instrument;
 use tracing_futures::WithSubscriber;
 
 use cubehll::HllSketch;
@@ -44,7 +47,7 @@ use crate::cluster::{Cluster, WorkerPlanningParams};
 use crate::config::injection::DIService;
 use crate::config::ConfigObj;
 use crate::import::limits::ConcurrencyLimits;
-use crate::import::{parse_space_separated_binstring, ImportService, Ingestion};
+use crate::import::{parse_space_separated_binstring, ImportService, Ingestion, LocationHelper};
 use crate::metastore::multi_index::MultiIndex;
 use crate::metastore::source::SourceCredentials;
 use crate::metastore::{
@@ -302,6 +305,15 @@ impl QueryParameter {
 
 pub type QueryParameters = Vec<QueryParameter>;
 
+/// Dialect a client writes its SQL in. SQL stored in the metastore is always `Legacy`.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, Hash, Eq, PartialEq, DeepSizeOf)]
+pub enum SqlDialect {
+    /// [`MySqlDialectWithBackTicks`]
+    #[default]
+    Legacy,
+    Postgres,
+}
+
 #[derive(Serialize, Deserialize, Debug, Default, Clone)]
 pub struct SqlQueryContext {
     pub user: Option<String>,
@@ -309,6 +321,8 @@ pub struct SqlQueryContext {
     pub trace_obj: Option<String>,
     pub process_id: Option<String>,
     pub parameters: Option<QueryParameters>,
+    #[serde(default)]
+    pub dialect: SqlDialect,
 }
 
 impl SqlQueryContext {
@@ -339,6 +353,12 @@ impl SqlQueryContext {
     pub fn with_parameters(&self, parameters: &Option<QueryParameters>) -> Self {
         let mut res = self.clone();
         res.parameters = parameters.clone();
+        res
+    }
+
+    pub fn with_dialect(&self, dialect: SqlDialect) -> Self {
+        let mut res = self.clone();
+        res.dialect = dialect;
         res
     }
 }
@@ -673,6 +693,36 @@ impl SqlServiceImpl {
     }
 }
 
+// Cache and queue commands are not units of work to trace. The parser dispatches them on the
+// leading word, so the same test tells them apart without parsing.
+fn is_cachestore_command(query: &str) -> bool {
+    let leading_word = query
+        .trim_start()
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .next()
+        .unwrap_or_default();
+    leading_word.eq_ignore_ascii_case("cache") || leading_word.eq_ignore_ascii_case("queue")
+}
+
+fn statement_kind(statement: &CubeStoreStatement) -> &'static str {
+    match statement {
+        CubeStoreStatement::Statement(Statement::Query(_)) => "select",
+        CubeStoreStatement::Statement(Statement::Insert(_)) => "insert",
+        CubeStoreStatement::Statement(Statement::Drop { .. }) => "drop",
+        CubeStoreStatement::Statement(Statement::CreateIndex(_)) => "create_index",
+        CubeStoreStatement::Statement(Statement::Explain { .. }) => "explain",
+        CubeStoreStatement::Statement(_) => "other",
+        CubeStoreStatement::CreateTable { .. } => "create_table",
+        CubeStoreStatement::CreateSchema { .. } => "create_schema",
+        CubeStoreStatement::CreateSource { .. } => "create_source",
+        CubeStoreStatement::Cache(_) => "cache",
+        CubeStoreStatement::Queue(_) => "queue",
+        CubeStoreStatement::System(_) => "system",
+        CubeStoreStatement::Dump(_) => "dump",
+        CubeStoreStatement::ExplainAnalyzeDetailed(_) => "explain",
+    }
+}
+
 pub fn string_prop(credentials: &Vec<SqlOption>, prop_name: &str) -> Option<String> {
     for credential in credentials {
         let SqlOption::KeyValue { key, value } = credential else {
@@ -681,7 +731,11 @@ pub fn string_prop(credentials: &Vec<SqlOption>, prop_name: &str) -> Option<Stri
         if key.value != prop_name {
             continue;
         }
-        return if let Expr::Value(Value::SingleQuotedString(v)) = value {
+        return if let Expr::Value(ValueWithSpan {
+            value: Value::SingleQuotedString(v),
+            ..
+        }) = value
+        {
             Some(v.to_string())
         } else {
             None
@@ -698,7 +752,11 @@ pub fn boolean_prop(credentials: &Vec<SqlOption>, prop_name: &str) -> Option<boo
         if key.value != prop_name {
             continue;
         }
-        return if let Expr::Value(Value::Boolean(v)) = value {
+        return if let Expr::Value(ValueWithSpan {
+            value: Value::Boolean(v),
+            ..
+        }) = value
+        {
             Some(*v)
         } else {
             None
@@ -770,15 +828,8 @@ impl Dialect for MySqlDialectWithBackTicks {
     }
 }
 
-#[async_trait]
-impl SqlService for SqlServiceImpl {
-    async fn exec_query(&self, q: &str) -> Result<QueryResult, CubeError> {
-        self.exec_query_with_context(SqlQueryContext::default(), q)
-            .await
-    }
-
-    #[instrument(level = "trace", skip(self))]
-    async fn exec_query_with_context(
+impl SqlServiceImpl {
+    async fn exec_statement(
         &self,
         mut context: SqlQueryContext,
         query: &str,
@@ -793,10 +844,20 @@ impl SqlService for SqlServiceImpl {
         }
 
         let ast = {
-            let mut parser = CubeStoreParser::new(query, context.parameters.take())?;
-            parser.parse_statement()?
+            let mut parser = CubeStoreParser::new_with_dialect(
+                query,
+                context.parameters.take(),
+                context.dialect,
+            )?;
+            let ast = parser.parse_statement()?;
+            if matches!(ast, CubeStoreStatement::Statement(Statement::Query(_))) {
+                // The result cache tells apart queries by their parameters
+                context.parameters = parser.into_parameters();
+            }
+            ast
         };
         // trace!("AST is: {:?}", ast);
+        tracing::Span::current().record("cubestore.query.kind", statement_kind(&ast));
         match ast {
             CubeStoreStatement::Statement(Statement::ShowVariable { variable }) => {
                 if variable.len() != 1 {
@@ -897,9 +958,7 @@ impl SqlService for SqlServiceImpl {
                     .await?
                     .into()),
             },
-            CubeStoreStatement::Statement(Statement::SetVariable { .. }) => {
-                Ok(DataFrame::empty().into())
-            }
+            CubeStoreStatement::Statement(Statement::Set(_)) => Ok(DataFrame::empty().into()),
             CubeStoreStatement::CreateSchema {
                 schema_name,
                 if_not_exists,
@@ -909,7 +968,8 @@ impl SqlService for SqlServiceImpl {
                     Some(&vec![metrics::format_tag("command", "create_schema")]),
                 );
 
-                let name = normalize_for_schema_table_or_index_name(&schema_name.0[0]);
+                let name =
+                    normalize_for_schema_table_or_index_name(schema_name.0[0].as_ident().unwrap());
                 let res = self.create_schema(name, if_not_exists).await?;
                 Ok(DataFrame::from(vec![res]).into())
             }
@@ -919,7 +979,7 @@ impl SqlService for SqlServiceImpl {
                         name,
                         columns,
                         external,
-                        with_options,
+                        table_options,
                         if_not_exists,
                         ..
                     }),
@@ -929,6 +989,10 @@ impl SqlService for SqlServiceImpl {
                 unique_key,
                 partitioned_index,
             } => {
+                let with_options = match table_options {
+                    CreateTableOptions::With(options) => options,
+                    _ => Vec::new(),
+                };
                 app_metrics::DATA_QUERIES.add_with_tags(
                     1,
                     Some(&vec![metrics::format_tag("command", "create_table")]),
@@ -941,8 +1005,10 @@ impl SqlService for SqlServiceImpl {
                         name
                     )));
                 }
-                let schema_name = &normalize_for_schema_table_or_index_name(&nv[0]);
-                let table_name = &normalize_for_schema_table_or_index_name(&nv[1]);
+                let schema_name =
+                    &normalize_for_schema_table_or_index_name(nv[0].as_ident().unwrap());
+                let table_name =
+                    &normalize_for_schema_table_or_index_name(nv[1].as_ident().unwrap());
                 fn filter_sql_option_key_value(opt: &SqlOption) -> Option<(&Ident, &Expr)> {
                     if let SqlOption::KeyValue { key, value } = opt {
                         Some((key, value))
@@ -955,16 +1021,16 @@ impl SqlService for SqlServiceImpl {
                     .filter_map(filter_sql_option_key_value)
                     .find(|&(name, _)| name.value == "input_format")
                     .map_or(Result::Ok(ImportFormat::CSV), |(_, value)| match value {
-                        Expr::Value(Value::SingleQuotedString(input_format)) => {
-                            match input_format.as_str() {
-                                "csv" => Result::Ok(ImportFormat::CSV),
-                                "csv_no_header" => Result::Ok(ImportFormat::CSVNoHeader),
-                                _ => Result::Err(CubeError::user(format!(
-                                    "Bad input_format {}",
-                                    value
-                                ))),
+                        Expr::Value(ValueWithSpan {
+                            value: Value::SingleQuotedString(input_format),
+                            ..
+                        }) => match input_format.as_str() {
+                            "csv" => Result::Ok(ImportFormat::CSV),
+                            "csv_no_header" => Result::Ok(ImportFormat::CSVNoHeader),
+                            _ => {
+                                Result::Err(CubeError::user(format!("Bad input_format {}", value)))
                             }
-                        }
+                        },
                         _ => Result::Err(CubeError::user(format!("Bad input format {}", value))),
                     })?;
 
@@ -973,16 +1039,17 @@ impl SqlService for SqlServiceImpl {
                     .filter_map(filter_sql_option_key_value)
                     .find(|&(name, _)| name.value == "delimiter")
                     .map_or(Ok(None), |(_, value)| match value {
-                        Expr::Value(Value::SingleQuotedString(delimiter)) => {
-                            match delimiter.as_str() {
-                                "tab" => Ok(Some('\t')),
-                                "^A" => Ok(Some('\u{0001}')),
-                                s if s.len() != 1 => {
-                                    Err(CubeError::user(format!("Bad delimiter {}", value)))
-                                }
-                                s => Ok(Some(s.chars().next().unwrap())),
+                        Expr::Value(ValueWithSpan {
+                            value: Value::SingleQuotedString(delimiter),
+                            ..
+                        }) => match delimiter.as_str() {
+                            "tab" => Ok(Some('\t')),
+                            "^A" => Ok(Some('\u{0001}')),
+                            s if s.len() != 1 => {
+                                Err(CubeError::user(format!("Bad delimiter {}", value)))
                             }
-                        }
+                            s => Ok(Some(s.chars().next().unwrap())),
+                        },
                         _ => Err(CubeError::user(format!("Bad delimiter {}", value))),
                     })?;
 
@@ -991,7 +1058,10 @@ impl SqlService for SqlServiceImpl {
                     .filter_map(filter_sql_option_key_value)
                     .find(|&(name, _)| name.value == "disable_quoting")
                     .map_or(Ok(false), |(_, value)| match value {
-                        Expr::Value(Value::Boolean(value)) => Ok(*value),
+                        Expr::Value(ValueWithSpan {
+                            value: Value::Boolean(value),
+                            ..
+                        }) => Ok(value.clone()),
                         _ => Err(CubeError::user(format!(
                             "Bad disable_quoting flag (expected boolean) {}",
                             value
@@ -1031,7 +1101,10 @@ impl SqlService for SqlServiceImpl {
                     .filter_map(filter_sql_option_key_value)
                     .find(|&(name, _)| name.value == "build_range_end")
                     .map_or(Result::Ok(None), |(_, value)| match value {
-                        Expr::Value(Value::SingleQuotedString(build_range_end)) => {
+                        Expr::Value(ValueWithSpan {
+                            value: Value::SingleQuotedString(build_range_end),
+                            ..
+                        }) => {
                             let ts = timestamp_from_string(build_range_end.as_str())?;
                             let utc = Utc.timestamp_nanos(ts.get_time_stamp());
                             Result::Ok(Some(utc))
@@ -1044,8 +1117,11 @@ impl SqlService for SqlServiceImpl {
                     .filter_map(filter_sql_option_key_value)
                     .find(|&(name, _)| name.value == "seal_at")
                     .map_or(Result::Ok(None), |(_, value)| match value {
-                        Expr::Value(Value::SingleQuotedString(seal_at)) => {
-                            let ts = timestamp_from_string(seal_at)?;
+                        Expr::Value(ValueWithSpan {
+                            value: Value::SingleQuotedString(seal_at),
+                            ..
+                        }) => {
+                            let ts = timestamp_from_string(&seal_at)?;
                             let utc = Utc.timestamp_nanos(ts.get_time_stamp());
                             Result::Ok(Some(utc))
                         }
@@ -1056,9 +1132,10 @@ impl SqlService for SqlServiceImpl {
                     .filter_map(filter_sql_option_key_value)
                     .find(|&(name, _)| name.value == "select_statement")
                     .map_or(Result::Ok(None), |(_, value)| match value {
-                        Expr::Value(Value::SingleQuotedString(select_statement)) => {
-                            Result::Ok(Some(select_statement.clone()))
-                        }
+                        Expr::Value(ValueWithSpan {
+                            value: Value::SingleQuotedString(select_statement),
+                            ..
+                        }) => Result::Ok(Some(select_statement.clone())),
                         _ => {
                             Result::Err(CubeError::user(format!("Bad select_statement {}", value)))
                         }
@@ -1068,9 +1145,10 @@ impl SqlService for SqlServiceImpl {
                     .filter_map(filter_sql_option_key_value)
                     .find(|&(name, _)| name.value == "source_table")
                     .map_or(Result::Ok(None), |(_, value)| match value {
-                        Expr::Value(Value::SingleQuotedString(source_table)) => {
-                            Result::Ok(Some(source_table.clone()))
-                        }
+                        Expr::Value(ValueWithSpan {
+                            value: Value::SingleQuotedString(source_table),
+                            ..
+                        }) => Result::Ok(Some(source_table.clone())),
                         _ => Result::Err(CubeError::user(format!("Bad source_table {}", value))),
                     })?;
                 let stream_offset = with_options
@@ -1078,9 +1156,10 @@ impl SqlService for SqlServiceImpl {
                     .filter_map(filter_sql_option_key_value)
                     .find(|&(name, _)| name.value == "stream_offset")
                     .map_or(Result::Ok(None), |(_, value)| match value {
-                        Expr::Value(Value::SingleQuotedString(select_statement)) => {
-                            Result::Ok(Some(select_statement.clone()))
-                        }
+                        Expr::Value(ValueWithSpan {
+                            value: Value::SingleQuotedString(select_statement),
+                            ..
+                        }) => Result::Ok(Some(select_statement.clone())),
                         _ => Result::Err(CubeError::user(format!(
                             "Bad stream_offset {}. Expected string.",
                             value
@@ -1129,8 +1208,10 @@ impl SqlService for SqlServiceImpl {
                         table_name
                     )));
                 }
-                let schema_name = &normalize_for_schema_table_or_index_name(&table_name.0[0]);
-                let table_name = &normalize_for_schema_table_or_index_name(&table_name.0[1]);
+                let schema_name =
+                    &normalize_for_schema_table_or_index_name(table_name.0[0].as_ident().unwrap());
+                let table_name =
+                    &normalize_for_schema_table_or_index_name(table_name.0[1].as_ident().unwrap());
                 let name = name.ok_or(CubeError::user(format!(
                     "Index name is not defined during index creation for {}.{}",
                     schema_name, table_name
@@ -1143,12 +1224,12 @@ impl SqlService for SqlServiceImpl {
                         &columns
                             .iter()
                             .map(|c| -> Result<_, _> {
-                                if let Expr::Identifier(ident) = &c.expr {
+                                if let Expr::Identifier(ident) = &c.column.expr {
                                     Ok(ident.clone())
                                 } else {
                                     Err(CubeError::user(format!(
                                         "Unsupported column expression in index: {:?}",
-                                        c.expr
+                                        c.column.expr
                                     )))
                                 }
                             })
@@ -1228,8 +1309,8 @@ impl SqlService for SqlServiceImpl {
                         name
                     )));
                 }
-                let schema = &name.0[0].value;
-                let index = &name.0[1].value;
+                let schema = &name.0[0].as_ident().unwrap().value;
+                let index = &name.0[1].as_ident().unwrap().value;
                 let res = self
                     .create_partitioned_index(
                         schema.to_string(),
@@ -1245,20 +1326,24 @@ impl SqlService for SqlServiceImpl {
             }) => {
                 let command = match object_type {
                     ObjectType::Schema => {
-                        self.db.delete_schema(names[0].to_string()).await?;
+                        let name = names[0]
+                            .0
+                            .iter()
+                            .map(|part| part.as_ident().unwrap().value.as_str())
+                            .join(".");
+                        self.db.delete_schema(name).await?;
                         &"drop_schema"
                     }
                     ObjectType::Table => {
-                        let table = self
-                            .db
-                            .get_table(names[0].0[0].to_string(), names[0].0[1].to_string())
-                            .await?;
+                        let schema = names[0].0[0].as_ident().unwrap().value.clone();
+                        let name = names[0].0[1].as_ident().unwrap().value.clone();
+                        let table = self.db.get_table(schema, name).await?;
                         self.db.drop_table(table.get_id()).await?;
                         &"drop_table"
                     }
                     ObjectType::PartitionedIndex => {
-                        let schema = names[0].0[0].value.clone();
-                        let name = names[0].0[1].value.clone();
+                        let schema = names[0].0[0].as_ident().unwrap().value.clone();
+                        let name = names[0].0[1].as_ident().unwrap().value.clone();
                         self.db.drop_partitioned_index(schema, name).await?;
                         &"drop_partitioned_index"
                     }
@@ -1290,8 +1375,12 @@ impl SqlService for SqlServiceImpl {
                     table_name
                 )))?;
 
-                let data = if let SetExpr::Values(values) = source.body.as_ref() {
-                    &values.rows
+                let data = if let SetExpr::Values(values) = *source.body {
+                    values
+                        .rows
+                        .into_iter()
+                        .map(|row| row.content)
+                        .collect::<Vec<_>>()
                 } else {
                     return Err(CubeError::user(format!(
                         "Data should be present in query. Your query was '{}'",
@@ -1303,10 +1392,21 @@ impl SqlService for SqlServiceImpl {
                 if nv.len() != 2 {
                     return Err(CubeError::user(format!("Schema's name should be present in query (boo.table1). Your query was '{}'", query)));
                 }
-                let schema_name = &normalize_for_schema_table_or_index_name(&nv[0]);
-                let table_name = &normalize_for_schema_table_or_index_name(&nv[1]);
+                let schema_name =
+                    &normalize_for_schema_table_or_index_name(nv[0].as_ident().unwrap());
+                let table_name =
+                    &normalize_for_schema_table_or_index_name(nv[1].as_ident().unwrap());
 
-                self.insert_data(schema_name.clone(), table_name.clone(), &columns, data)
+                let columns = columns
+                    .iter()
+                    .map(|c| {
+                        c.0.last()
+                            .and_then(|p| p.as_ident())
+                            .cloned()
+                            .ok_or_else(|| CubeError::user(format!("Invalid insert column {}", c)))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                self.insert_data(schema_name.clone(), table_name.clone(), &columns, &data)
                     .await?;
                 Ok(DataFrame::empty().into())
             }
@@ -1411,6 +1511,37 @@ impl SqlService for SqlServiceImpl {
             _ => Err(CubeError::user(format!("Unsupported SQL: '{}'", query))),
         }
     }
+}
+
+#[async_trait]
+impl SqlService for SqlServiceImpl {
+    async fn exec_query(&self, q: &str) -> Result<QueryResult, CubeError> {
+        self.exec_query_with_context(SqlQueryContext::default(), q)
+            .await
+    }
+
+    async fn exec_query_with_context(
+        &self,
+        context: SqlQueryContext,
+        query: &str,
+    ) -> Result<QueryResult, CubeError> {
+        let span = if is_cachestore_command(query) {
+            tracing::trace_span!("exec_query_with_context")
+        } else {
+            crate::work_span!(
+                "exec_query_with_context",
+                "cubestore.process_id" = context.process_id.as_deref(),
+                "cubestore.query.kind" = tracing::field::Empty,
+            )
+        };
+        record_trace_obj(&span, context.trace_obj.as_deref());
+        let result = self
+            .exec_statement(context, query)
+            .instrument(span.clone())
+            .await;
+        record_result(&span, &result);
+        result
+    }
 
     async fn plan_query(&self, q: &str) -> Result<QueryPlans, CubeError> {
         self.plan_query_with_context(SqlQueryContext::default(), q)
@@ -1423,8 +1554,12 @@ impl SqlService for SqlServiceImpl {
         q: &str,
     ) -> Result<QueryPlans, CubeError> {
         let ast = {
-            let replaced_quote = q.replace("\\'", "''");
-            let mut parser = CubeStoreParser::new(&replaced_quote, context.parameters)?;
+            let query = match context.dialect {
+                SqlDialect::Legacy => q.replace("\\'", "''"),
+                SqlDialect::Postgres => q.to_string(),
+            };
+            let mut parser =
+                CubeStoreParser::new_with_dialect(&query, context.parameters, context.dialect)?;
             parser.parse_statement()?
         };
         match ast {
@@ -1514,7 +1649,7 @@ impl SqlService for SqlServiceImpl {
         self.remote_fs
             .upload_file(
                 file_path.to_string_lossy().to_string(),
-                format!("temp-uploads/{}", name),
+                LocationHelper::temp_upload_remote_path(&name)?,
             )
             .await?;
         Ok(())
@@ -1620,7 +1755,9 @@ fn extract_data<'a>(
     builder: &mut dyn ArrayBuilder,
 ) -> Result<(), CubeError> {
     let is_null = match cell {
-        Expr::Value(Value::Null) => true,
+        Expr::Value(ValueWithSpan {
+            value: Value::Null, ..
+        }) => true,
         _ => false,
     };
     match column.get_column_type() {
@@ -1633,7 +1770,11 @@ fn extract_data<'a>(
                 builder.append_null();
                 return Ok(());
             }
-            let val = if let Expr::Value(Value::SingleQuotedString(v)) = cell {
+            let val = if let Expr::Value(ValueWithSpan {
+                value: Value::SingleQuotedString(v),
+                ..
+            }) = cell
+            {
                 v
             } else {
                 return Err(CubeError::user(format!(
@@ -1650,14 +1791,23 @@ fn extract_data<'a>(
                 return Ok(());
             }
             let val_int = match cell {
-                Expr::Value(Value::Number(v, _)) | Expr::Value(Value::SingleQuotedString(v)) => {
-                    v.parse::<i64>()
-                }
+                Expr::Value(ValueWithSpan {
+                    value: Value::Number(v, _),
+                    ..
+                })
+                | Expr::Value(ValueWithSpan {
+                    value: Value::SingleQuotedString(v),
+                    ..
+                }) => v.parse::<i64>(),
                 Expr::UnaryOp {
                     op: UnaryOperator::Minus,
                     expr,
                 } => {
-                    if let Expr::Value(Value::Number(v, _)) = expr.as_ref() {
+                    if let Expr::Value(ValueWithSpan {
+                        value: Value::Number(v, _),
+                        ..
+                    }) = expr.as_ref()
+                    {
                         v.parse::<i64>().map(|v| v * -1)
                     } else {
                         return Err(CubeError::user(format!("Can't parse int from, {:?}", cell)));
@@ -1684,14 +1834,23 @@ fn extract_data<'a>(
                 return Ok(());
             }
             let val_int = match cell {
-                Expr::Value(Value::Number(v, _)) | Expr::Value(Value::SingleQuotedString(v)) => {
-                    v.parse::<i128>()
-                }
+                Expr::Value(ValueWithSpan {
+                    value: Value::Number(v, _),
+                    ..
+                })
+                | Expr::Value(ValueWithSpan {
+                    value: Value::SingleQuotedString(v),
+                    ..
+                }) => v.parse::<i128>(),
                 Expr::UnaryOp {
                     op: UnaryOperator::Minus,
                     expr,
                 } => {
-                    if let Expr::Value(Value::Number(v, _)) = expr.as_ref() {
+                    if let Expr::Value(ValueWithSpan {
+                        value: Value::Number(v, _),
+                        ..
+                    }) = expr.as_ref()
+                    {
                         v.parse::<i128>().map(|v| v * -1)
                     } else {
                         return Err(CubeError::user(format!(
@@ -1789,7 +1948,10 @@ fn extract_data<'a>(
                 return Ok(());
             }
             match cell {
-                Expr::Value(Value::SingleQuotedString(v)) => {
+                Expr::Value(ValueWithSpan {
+                    value: Value::SingleQuotedString(v),
+                    ..
+                }) => {
                     builder.append_value(timestamp_from_string(v)?.get_time_stamp() / 1000);
                 }
                 x => {
@@ -1810,8 +1972,14 @@ fn extract_data<'a>(
                 return Ok(());
             }
             let v = match cell {
-                Expr::Value(Value::SingleQuotedString(v)) => v.eq_ignore_ascii_case("true"),
-                Expr::Value(Value::Boolean(b)) => *b,
+                Expr::Value(ValueWithSpan {
+                    value: Value::SingleQuotedString(v),
+                    ..
+                }) => v.eq_ignore_ascii_case("true"),
+                Expr::Value(ValueWithSpan {
+                    value: Value::Boolean(b),
+                    ..
+                }) => *b,
                 x => {
                     return Err(CubeError::user(format!(
                         "Can't parse boolean from, {:?}",
@@ -1864,12 +2032,21 @@ fn parse_time(s: &str, format: &[chrono::format::Item]) -> ParseResult<Parsed> {
 
 fn parse_float(cell: &Expr) -> Result<f64, CubeError> {
     match cell {
-        Expr::Value(Value::Number(v, _)) | Expr::Value(Value::SingleQuotedString(v)) => {
-            Ok(v.parse::<f64>()?)
-        }
+        Expr::Value(ValueWithSpan {
+            value: Value::Number(v, _),
+            ..
+        })
+        | Expr::Value(ValueWithSpan {
+            value: Value::SingleQuotedString(v),
+            ..
+        }) => Ok(v.parse::<f64>()?),
         Expr::UnaryOp {
             op: UnaryOperator::Minus,
-            expr: box Expr::Value(Value::Number(v, _)),
+            expr:
+                Expr::Value(ValueWithSpan {
+                    value: Value::Number(v, _),
+                    ..
+                }),
         } => Ok(-v.parse::<f64>()?),
         _ => Err(CubeError::user(format!(
             "Can't parse float from, {:?}",
@@ -1879,16 +2056,22 @@ fn parse_float(cell: &Expr) -> Result<f64, CubeError> {
 }
 fn parse_decimal(cell: &Expr, scale: u8) -> Result<Decimal, CubeError> {
     match cell {
-        Expr::Value(Value::Number(v, _)) | Expr::Value(Value::SingleQuotedString(v)) => {
-            crate::import::parse_decimal(v, scale)
-        }
+        Expr::Value(ValueWithSpan {
+            value: Value::Number(v, _),
+            ..
+        })
+        | Expr::Value(ValueWithSpan {
+            value: Value::SingleQuotedString(v),
+            ..
+        }) => crate::import::parse_decimal(v, scale),
         Expr::UnaryOp {
             op: UnaryOperator::Minus,
             expr,
         } => match expr.as_ref() {
-            Expr::Value(Value::Number(v, _)) => {
-                Ok(crate::import::parse_decimal(v, scale)?.negate())
-            }
+            Expr::Value(ValueWithSpan {
+                value: Value::Number(v, _),
+                ..
+            }) => Ok(crate::import::parse_decimal(v, scale)?.negate()),
             _ => Err(CubeError::user(format!(
                 "Can't parse decimal from, {:?}",
                 cell
@@ -1902,16 +2085,22 @@ fn parse_decimal(cell: &Expr, scale: u8) -> Result<Decimal, CubeError> {
 }
 fn parse_decimal_96(cell: &Expr, scale: u8) -> Result<Decimal96, CubeError> {
     match cell {
-        Expr::Value(Value::Number(v, _)) | Expr::Value(Value::SingleQuotedString(v)) => {
-            crate::import::parse_decimal_96(v, scale)
-        }
+        Expr::Value(ValueWithSpan {
+            value: Value::Number(v, _),
+            ..
+        })
+        | Expr::Value(ValueWithSpan {
+            value: Value::SingleQuotedString(v),
+            ..
+        }) => crate::import::parse_decimal_96(v, scale),
         Expr::UnaryOp {
             op: UnaryOperator::Minus,
             expr,
         } => match expr.as_ref() {
-            Expr::Value(Value::Number(v, _)) => {
-                Ok(crate::import::parse_decimal_96(v, scale)?.negate())
-            }
+            Expr::Value(ValueWithSpan {
+                value: Value::Number(v, _),
+                ..
+            }) => Ok(crate::import::parse_decimal_96(v, scale)?.negate()),
             _ => Err(CubeError::user(format!(
                 "Can't parse decimal from, {:?}",
                 cell
@@ -1926,6 +2115,16 @@ fn parse_decimal_96(cell: &Expr, scale: u8) -> Result<Decimal96, CubeError> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cache_and_queue_commands_are_told_by_the_leading_word() {
+        for query in ["CACHE GET 'key'", "  queue retrieve concurrency 1 'key'"] {
+            assert!(super::is_cachestore_command(query), "{query}");
+        }
+        for query in ["SELECT 1", "CACHED", "select * from queue.cache", ""] {
+            assert!(!super::is_cachestore_command(query), "{query}");
+        }
+    }
+
     use std::fs::File;
     use std::io::Write;
     use std::path::PathBuf;
@@ -3526,7 +3725,7 @@ mod tests {
                                 \n    Aggregate\
                                 \n      ClusterSend, indices: [[1, 2, 3, 4, 2]]\
                                 \n        SubqueryAlias\
-                                \n          Union, schema: fields:[lambda.a, lambda.b, lambda.c], metadata:{}\
+                                \n          Union, schema: fields:[a, b, c], metadata:{}\
                                 \n            SubqueryAlias\
                                 \n              Filter\
                                 \n                Scan foo.a, source: CubeTable(index: default:1:[1]:sort_on[a, b]), fields: *\
@@ -3570,7 +3769,7 @@ mod tests {
                                 \n    Aggregate\
                                 \n      ClusterSend, indices: [[1, 3, 4, 2]]\
                                 \n        SubqueryAlias\
-                                \n          Union, schema: fields:[lambda.a, lambda.b, lambda.c], metadata:{}\
+                                \n          Union, schema: fields:[a, b, c], metadata:{}\
                                 \n            SubqueryAlias\
                                 \n              Filter\
                                 \n                Scan foo.a, source: CubeTable(index: default:1:[1]:sort_on[a, b]), fields: *\
@@ -3612,7 +3811,7 @@ mod tests {
                                 \n    Aggregate\
                                 \n      ClusterSend, indices: [[1, 3, 4, 2]]\
                                 \n        SubqueryAlias\
-                                \n          Union, schema: fields:[foo.a.a, foo.a.b, foo.a.c], metadata:{}\
+                                \n          Union, schema: fields:[a, b, c], metadata:{}\
                                 \n            Filter\
                                 \n              Scan foo.a, source: CubeTable(index: default:1:[1]:sort_on[a, b]), fields: *\
                                 \n            SubqueryAlias\
@@ -3655,17 +3854,16 @@ mod tests {
                                 \n    Aggregate\
                                 \n      ClusterSend, indices: [[3, 4, 2]]\
                                 \n        SubqueryAlias\
-                                \n          Projection, [foo.a.a:a, foo.a.b:b, foo.a.c:c]\
-                                \n            Union, schema: fields:[lambda.a, lambda.b, lambda.c], metadata:{}\
-                                \n              SubqueryAlias\
-                                \n                Filter\
-                                \n                  Scan foo.a1, source: CubeTable(index: default:3:[3]:sort_on[a, b]), fields: *\
-                                \n              SubqueryAlias\
-                                \n                Filter\
-                                \n                  Scan foo.b1, source: CubeTable(index: default:4:[4]:sort_on[a, b]), fields: *\
-                                \n              SubqueryAlias\
-                                \n                Filter\
-                                \n                  Scan foo.b, source: CubeTable(index: default:2:[2]:sort_on[a, b]), fields: *"
+                                \n          Union, schema: fields:[a, b, c], metadata:{}\
+                                \n            SubqueryAlias\
+                                \n              Filter\
+                                \n                Scan foo.a1, source: CubeTable(index: default:3:[3]:sort_on[a, b]), fields: *\
+                                \n            SubqueryAlias\
+                                \n              Filter\
+                                \n                Scan foo.b1, source: CubeTable(index: default:4:[4]:sort_on[a, b]), fields: *\
+                                \n            SubqueryAlias\
+                                \n              Filter\
+                                \n                Scan foo.b, source: CubeTable(index: default:2:[2]:sort_on[a, b]), fields: *"
                                 );
                 }
                 _ => assert!(false),
@@ -3723,7 +3921,7 @@ mod tests {
                     "Aggregate\
                     \n  ClusterSend, indices: [[1, 3]]\
                     \n    SubqueryAlias\
-                    \n      Union, schema: fields:[foo.a.a, foo.a.c], metadata:{}\
+                    \n      Union, schema: fields:[a, c], metadata:{}\
                     \n        Scan foo.a, source: CubeTable(index: default:1:[1]:sort_on[a]), fields: [a, c]\
                     \n        Projection, [a, c]\
                     \n          Scan foo.x, source: CubeTable(index: default:3:[3]), fields: [x, z]"
@@ -3783,7 +3981,7 @@ mod tests {
                         \n  Aggregate\
                         \n    ClusterSend, indices: [[1, 2]]\
                         \n      SubqueryAlias\
-                        \n        Union, schema: fields:[foo.a.a, foo.a.c], metadata:{}\
+                        \n        Union, schema: fields:[a, c], metadata:{}\
                         \n          Scan foo.a, source: CubeTable(index: default:1:[1]:sort_on[a]), fields: [a, c]\
                         \n          Scan foo.b, source: CubeTable(index: default:2:[2]:sort_on[a]), fields: [a, c]"
                             .to_string()
@@ -4078,6 +4276,67 @@ mod tests {
             assert_eq!(a, b, "result changed when the limit pushdown was disabled");
         }
         Ok(())
+    }
+
+    #[test]
+    fn wide_union_all_time_series() {
+        let days = 3000;
+        std::thread::Builder::new()
+            .stack_size(4 * 1024 * 1024)
+            .spawn(move || {
+                tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .thread_stack_size(4 * 1024 * 1024)
+                    .build()
+                    .unwrap()
+                    .block_on(async move {
+                        Config::run_test("wide_union_all_time_series", async move |services| {
+                            let service = services.sql_service;
+                            service.exec_query("CREATE SCHEMA s").await?;
+                            service
+                                .exec_query("CREATE TABLE s.orders (created_at timestamp, amount int)")
+                                .await?;
+                            service
+                                .exec_query(
+                                    "INSERT INTO s.orders (created_at, amount) VALUES \
+                                     ('2017-01-02T10:00:00Z', 5), ('2017-01-02T20:00:00Z', 7)",
+                                )
+                                .await?;
+
+                            let first_day = chrono::NaiveDate::from_ymd_opt(2017, 1, 1).unwrap();
+                            let time_series = (0..days)
+                                .map(|i| {
+                                    let day = first_day + chrono::Duration::days(i);
+                                    format!(
+                                        "select to_timestamp('{day}T00:00:00.000') date_from, \
+                                         to_timestamp('{day}T23:59:59.999') date_to"
+                                    )
+                                })
+                                .join(" UNION ALL\n");
+                            let result = service
+                                .exec_query(&format!(
+                                    "WITH time_series AS ({time_series}) \
+                                     SELECT ts.date_from, sum(o.amount) \
+                                     FROM time_series ts LEFT JOIN s.orders o \
+                                       ON o.created_at >= ts.date_from AND o.created_at <= ts.date_to \
+                                     GROUP BY 1 ORDER BY 1 LIMIT 10000"
+                                ))
+                                .await?
+                                .collect()
+                                .await?;
+
+                            let rows = result.get_rows();
+                            assert_eq!(rows.len(), days as usize);
+                            assert_eq!(rows[0].values()[1], TableValue::Null);
+                            assert_eq!(rows[1].values()[1], TableValue::Int(12));
+                            Ok(())
+                        })
+                        .await;
+                    })
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     /// Regression test for https://github.com/cube-js/cube/issues/11545, reduced.
@@ -5403,6 +5662,65 @@ LIMIT 10000"#,
                         last_active_partition.get_id(),
                         last_active_partition.get_row().suffix().as_ref().unwrap()
                     )]
+                );
+                Ok::<(), CubeError>(())
+            })
+            .await;
+        Ok(())
+    }
+
+    /// `cubestore-sql-tests` run with the production default (flag off); this covers the flag on.
+    #[tokio::test]
+    async fn merged_in_memory_chunks_dedup() -> Result<(), CubeError> {
+        Config::test("merged_in_memory_chunks_dedup")
+            .update_config(|mut c| {
+                c.merge_in_memory_chunks_enabled = true;
+                c
+            })
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                service
+                    .exec_query("CREATE SCHEMA s")
+                    .await?
+                    .collect()
+                    .await?;
+                service
+                    .exec_query("CREATE TABLE s.Events (k int, ts int, val text) unique key (k)")
+                    .await?
+                    .collect()
+                    .await?;
+                // Each insert is a separate in-memory chunk of the same partition; newer
+                // versions land in later chunks, some with a smaller `ts` than the one replaced.
+                for insert in [
+                    "INSERT INTO s.Events (k, ts, val, __seq) VALUES (1, 100, 'a1', 1), (2, 200, 'b1', 2), (3, 300, 'c1', 3)",
+                    "INSERT INTO s.Events (k, ts, val, __seq) VALUES (2, 50, 'b2', 4), (4, 400, 'd1', 5)",
+                    "INSERT INTO s.Events (k, ts, val, __seq) VALUES (1, 500, 'a2', 6), (3, 10, 'c2', 7), (5, 250, 'e1', 8)",
+                ] {
+                    service.exec_query(insert).await?.collect().await?;
+                }
+
+                let r = service
+                    .exec_query("SELECT count(*), sum(ts) FROM s.Events")
+                    .await?
+                    .collect()
+                    .await?;
+                assert_eq!(
+                    r.get_rows(),
+                    &vec![Row::new(vec![TableValue::Int(5), TableValue::Int(1210)])]
+                );
+
+                // Stale versions (3, 300, 'c1') and (2, 200, 'b1') would win this top-k.
+                let r = service
+                    .exec_query("SELECT k, val FROM s.Events WHERE ts > 40 ORDER BY ts DESC LIMIT 3")
+                    .await?
+                    .collect()
+                    .await?;
+                let row = |k: i64, v: &str| {
+                    Row::new(vec![TableValue::Int(k), TableValue::String(v.to_string())])
+                };
+                assert_eq!(
+                    r.get_rows(),
+                    &vec![row(1, "a2"), row(4, "d1"), row(5, "e1")]
                 );
                 Ok::<(), CubeError>(())
             })

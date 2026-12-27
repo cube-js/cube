@@ -1,96 +1,210 @@
 ---
-title: Real-Time data fetch in the REST (JSON) API
-description: Recipe for live-updating dashboards using the REST (JSON) API with WebSocket transport and `@cubejs-client` subscriptions.
+title: Real-time data fetch
+description: Build a chart that updates as the data changes, with WebSocket subscriptions in the REST (JSON) API and the JavaScript SDK.
 ---
+
+A subscription keeps a query's result current in your front-end app. Cube
+re-runs the subscribed query and pushes the new result over a WebSocket
+connection whenever it changes. You can use it for live dashboards in an
+embedded analytics app.
 
 ## Use case
 
-When building an embedded analytics application, you'd like to provide a real-time
-experience to the users. On some page, you'd like to display a chart that updates
-as soon as the data changes in the database.
+Your app shows a chart of orders by minute over the last 24 hours. You want the
+chart to update a few seconds after new orders land in the database, without
+the user reloading the page.
 
-## Configuration
+## Data modeling
 
-When using the [REST (JSON) API][ref-rest-api], you can use the [WebSocket
-transport][ref-websocket-transport] to receive real-time updates. Using this
-transport enables subscriptions to real-time updates.
+A subscription returns new data only when the query's cache is invalidated,
+and the cube's [`refresh_key`][ref-refresh-key] decides when that happens. Set
+it to a check that changes when new rows arrive, and set `every` to how often
+Cube runs the check:
 
-### Client code
+<CodeGroup>
 
-JavaScript example:
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: orders
+    refresh_key:
+      every: 5 second
+      sql: SELECT MAX(created_at) FROM orders
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: created_at
+        sql: created_at
+        type: time
+
+    measures:
+      - name: count
+        type: count
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `orders`,
+
+  refresh_key: {
+    every: `5 second`,
+    sql: `SELECT MAX(created_at) FROM orders`
+  },
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    created_at: {
+      sql: `created_at`,
+      type: `time`
+    }
+  },
+
+  measures: {
+    count: {
+      type: `count`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+With this refresh key, Cube runs `SELECT MAX(created_at) FROM orders` at most
+every 5 seconds and drops the cached results of `orders` queries when the value
+changes. Choose an `every` that matches how fresh the chart must be: each check
+is a query to your database. A query served from a
+[pre-aggregation][ref-pre-aggregations] changes only when the pre-aggregation
+is refreshed.
+
+## Enable WebSockets {#web-sockets}
+
+Subscriptions are pushed over the [WebSocket transport][ref-websocket-transport]
+of the REST (JSON) API. Turn on its WebSocket server with the
+[`CUBEJS_WEB_SOCKETS`][ref-env-web-sockets] environment variable:
+
+```bash
+CUBEJS_WEB_SOCKETS=true
+```
+
+The server listens on the same host and port as the REST (JSON) API. It
+accepts connections on any path, unless you set one with
+[`web_sockets_base_path`][ref-web-sockets-base-path].
+
+## Query {#client-subscriptions}
+
+In the [JavaScript SDK][ref-js-sdk], pass a `WebSocketTransport` from
+[`@cubejs-client/ws-transport`][ref-ws-transport] to the client. Then call
+[`subscribe()`][ref-subscribe] instead of `load()`: it calls your callback with
+the first result and again with each update. `CUBE_TOKEN` is a [JSON Web
+Token][ref-jwt] signed with your deployment's API secret.
 
 ```javascript
-import cube from "@cubejs-client/core";
-import WebSocketTransport from "@cubejs-client/ws-transport";
+import cube from "@cubejs-client/core"
+import WebSocketTransport from "@cubejs-client/ws-transport"
 
 const cubeApi = cube({
   transport: new WebSocketTransport({
     authorization: CUBE_TOKEN,
-    apiUrl: "ws://localhost:4000/",
-  }),
-});
+    apiUrl: "ws://localhost:4000/"
+  })
+})
 
-// Create a subscription
+const query = {
+  measures: ["orders.count"],
+  timeDimensions: [
+    {
+      dimension: "orders.created_at",
+      granularity: "minute",
+      dateRange: "last 24 hours"
+    }
+  ]
+}
+
 const subscription = cubeApi.subscribe(
-  {
-    measures: ["logs.count"],
-    timeDimensions: [
-      {
-        dimension: "logs.time",
-        granularity: "hour",
-        dateRange: "last 1440 minutes",
-      },
-    ],
-  },
-  options,
+  query,
+  {},
   (error, resultSet) => {
     if (!error) {
-      // handle the update
+      // Redraw the chart with resultSet
     }
   }
-);
+)
 
-// Later on, unsubscribe from subscription
-subscription.unsubscribe();
+// When the chart is gone, stop the updates
+subscription.unsubscribe()
 ```
 
-React example:
+In React, pass `subscribe: true` to [`useCubeQuery`][ref-use-cube-query]. The
+hook unsubscribes when the component unmounts. This example uses `cubeApi` and
+`query` from the one above, and `LineChart` stands for your chart component:
 
 ```javascript
-import { useCubeQuery } from "@cubejs-client/react";
+import { CubeProvider, useCubeQuery } from "@cubejs-client/react"
 
 const Chart = ({ query }) => {
   const { resultSet, error, isLoading } = useCubeQuery(query, {
-    // The component will automatically unsubscribe when unmounted
-    subscribe: true,
-  });
+    subscribe: true
+  })
 
   if (isLoading) {
-    return <div>Loading...</div>;
+    return <div>Loading...</div>
   }
 
   if (error) {
-    return <pre>{error.toString()}</pre>;
+    return <pre>{error.toString()}</pre>
   }
 
   if (!resultSet) {
-    return null;
+    return null
   }
 
-  return <LineChart resultSet={resultSet} />;
-};
+  return <LineChart resultSet={resultSet} />
+}
+
+const App = () => (
+  <CubeProvider cubeApi={cubeApi}>
+    <Chart query={query} />
+  </CubeProvider>
+)
 ```
 
-### Refresh rate
+`subscribe()` also works with the default HTTP transport. Then the client
+re-sends the query every `pollInterval` seconds and calls your callback after
+each request, whether the result changed or not. `pollInterval` is an
+[option][ref-cube-api-options] of `cube()`, 5 by default.
 
-Real-time data fetch obeys the [`refresh_key`][ref-refresh-key].
-In order to provide a desired refresh rate, `refresh_key` should reflect the rate of
-change of the underlying data set; the querying time should also be much less than the
-desired refresh rate. Please use the [`every`][ref-every] parameter to adjust the
-refresh interval.
+## Result
 
+The chart gets a new result within seconds of new orders landing in the
+database. Over the WebSocket transport, Cube re-runs every subscribed query
+every [`process_subscriptions_interval`][ref-process-subscriptions-interval]
+milliseconds, 5000 by default. Cube sends a result to the client only when it
+differs from the last one it sent, so your callback runs only on a change.
+While the query fails, your callback gets the error on every run.
 
-[ref-rest-api]: /reference/core-data-apis/rest-api
+The query goes through the regular cache, so an update can lag a data change
+by the refresh key's `every` plus the subscription interval. If the subscribed
+queries take longer than the interval to run, Cube skips the next run until
+they finish.
+
+[ref-refresh-key]: /reference/data-modeling/cube#refresh_key
+[ref-pre-aggregations]: /docs/pre-aggregations
 [ref-websocket-transport]: /reference/core-data-apis/rest-api#websocket-transport
-[ref-refresh-key]: /docs/pre-aggregations#refresh-keys
-[ref-every]: /reference/data-modeling/cube#refresh_key
+[ref-env-web-sockets]: /reference/configuration/environment-variables#cubejs_web_sockets
+[ref-web-sockets-base-path]: /reference/configuration/config#web_sockets_base_path
+[ref-process-subscriptions-interval]: /reference/configuration/config#process_subscriptions_interval
+[ref-cube-api-options]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapioptions
+[ref-js-sdk]: /reference/javascript-sdk
+[ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
+[ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
+[ref-subscribe]: /reference/javascript-sdk/reference/cubejs-client-core#subscribe
+[ref-use-cube-query]: /reference/javascript-sdk/reference/cubejs-client-react#usecubequery

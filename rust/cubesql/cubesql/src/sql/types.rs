@@ -1,6 +1,6 @@
-use crate::{compile::CommandCompletion, CubeError};
+use crate::{compile::CommandCompletion, sql::df_type_to_pg_tid, CubeError};
 use bitflags::bitflags;
-use datafusion::arrow::datatypes::{DataType, Field, IntervalUnit, TimeUnit};
+use datafusion::arrow::datatypes::{DataType, FieldRef, IntervalUnit, TimeUnit};
 use pg_srv::{protocol::CommandComplete, PgTypeId};
 use serde::Serialize;
 
@@ -19,8 +19,8 @@ pub enum ColumnType {
     Date(bool),
     Interval(IntervalUnit),
     Timestamp,
-    Decimal(usize, usize),
-    List(Box<Field>),
+    Decimal(u8, i8),
+    List(FieldRef),
 }
 
 impl ColumnType {
@@ -57,18 +57,18 @@ impl ColumnType {
             ColumnType::Timestamp => PgTypeId::TIMESTAMP,
             ColumnType::Double => PgTypeId::NUMERIC,
             ColumnType::Decimal(_, _) => PgTypeId::NUMERIC,
-            ColumnType::List(field) => match field.data_type() {
-                DataType::Binary => PgTypeId::ARRAYBYTEA,
-                DataType::Boolean => PgTypeId::ARRAYBOOL,
-                DataType::Utf8 => PgTypeId::ARRAYTEXT,
-                DataType::Int16 => PgTypeId::ARRAYINT2,
-                DataType::Int32 => PgTypeId::ARRAYINT4,
-                DataType::Int64 => PgTypeId::ARRAYINT8,
-                DataType::UInt16 => PgTypeId::ARRAYINT2,
-                DataType::UInt32 => PgTypeId::ARRAYINT4,
-                DataType::UInt64 => PgTypeId::ARRAYINT8,
-                dt => unimplemented!("Unsupported data type for List: {}", dt),
-            },
+            // One mapping for lists, the one RowDescription uses
+            ColumnType::List(field) => {
+                let tid = df_type_to_pg_tid(&DataType::List(field.clone()));
+                // `arrow_to_column_type` only builds lists that have a type there. Debug only:
+                // a panic here takes down the whole process, see #13030
+                debug_assert!(
+                    tid.is_ok(),
+                    "List of {} has no Postgres type",
+                    field.data_type()
+                );
+                tid.unwrap_or(PgTypeId::ARRAYTEXT)
+            }
         }
     }
 
@@ -98,7 +98,7 @@ impl ColumnType {
                     DataType::Date32
                 }
             }
-            ColumnType::Interval(unit) => DataType::Interval(unit.clone()),
+            ColumnType::Interval(unit) => DataType::Interval(*unit),
             ColumnType::String => DataType::Utf8,
             ColumnType::VarStr => DataType::Utf8,
             ColumnType::Boolean => DataType::Boolean,
@@ -107,7 +107,7 @@ impl ColumnType {
             ColumnType::Int32 => DataType::Int64,
             ColumnType::Int64 => DataType::Int64,
             ColumnType::Blob => DataType::Utf8,
-            ColumnType::Decimal(p, s) => DataType::Decimal(*p, *s),
+            ColumnType::Decimal(p, s) => DataType::Decimal128(*p, *s),
             ColumnType::List(field) => DataType::List(field.clone()),
             ColumnType::Timestamp => DataType::Timestamp(TimeUnit::Nanosecond, None),
         }

@@ -1,107 +1,199 @@
 ---
 title: Angular
-description: Cube is visualization-agnostic, so you can build any user interface for your application.
+description: "Show Cube data in Angular components: provide the Cube client once and query it from any component through the injectable CubeClient service."
 ---
 
-You can directly query Cube using the
-JSON [query format](/reference/core-data-apis/rest-api/query-format) via the [REST (JSON) API](/reference/core-data-apis/rest-api/reference)
-or
-[WebSockets](/recipes/core-data-api/real-time-data-fetch)
-and visualize analytical data with tools of your choice. However, it’s much
-easier to use the Cube JavaScript client and bindings for popular frameworks
-such as React, Angular, and Vue.
+The `@cubejs-client/ngx` package runs Cube queries from Angular components and
+services. You provide the Cube client once in your app config, then inject
+`CubeClient` wherever you need data. Its methods return RxJS Observables. The
+package works with Angular 20 or later.
 
-The client has methods to communicate with the Cube API Gateway, and retrieve
-and process data. It is designed to work with existing charting libraries
-including Chart.js, D3.js, and more.
-
-## Cube JavaScript Client
-
-The client provides methods to solve common tasks:
-
-**Abstract from the transport and query data.** You can
-[fetch data](/reference/javascript-sdk/reference/cubejs-client-core#load) from Cube Backend or
-subscribe to
-[real-time updates](/recipes/core-data-api/real-time-data-fetch)
-regardless of the protocol, be it HTTP or WebSockets.
-
-**Transform data for visualization.** You can
-[pivot](/reference/javascript-sdk/reference/cubejs-client-core#pivot) the result set to display
-as a [chart](/reference/javascript-sdk/reference/cubejs-client-core#chartpivot) or as a
-[table](/reference/javascript-sdk/reference/cubejs-client-core#tablepivot), split into
-[series](/reference/javascript-sdk/reference/cubejs-client-core#series) or
-[table columns](/reference/javascript-sdk/reference/cubejs-client-core#tablecolumns).
-
-**Simplify work with complex query types.** You can build
-[drill down](/reference/javascript-sdk/reference/cubejs-client-core#drilldown) queries and
-[decompose](/reference/javascript-sdk/reference/cubejs-client-core#decompose) the results of
-[compare date range queries][ref-compare-date-range]
-or [data blending](/docs/data-modeling/concepts/data-blending) queries.
-
-[Learn more](/reference/javascript-sdk/reference/cubejs-client-core) in the documentation for
-the `@cubejs-client/core` package.
-
-## Cube Angular Package
-
-The package provides convenient tools to work with Cube in Angular:
-
-**Modules.** Inject [`CubeClientModule` and `CubeClient`](/reference/javascript-sdk/reference/cubejs-client-ngx#api) into your
-components and services to get access to `@cubejs-client/core` API.
-
-**Subjects.** Use [RxJS Subject](/reference/javascript-sdk/reference/cubejs-client-ngx#api) and
-query to watch changes.
-
-## Example Usage
-
-Here are the typical steps to query and visualize analytical data in Angular:
-
-- **Import `@cubejs-client/core` and `@cubejs-client/ngx` packages.** These
-  packages provide all the necessary methods and convenient Angular tools.
-- **Create an instance of Cube JavaScript Client.** The client is initialized
-  with Cube API URL. In development mode, the default URL is
-  [http://localhost:4000/cubejs-api/v1](http://localhost:4000/cubejs-api/v1).
-  The client is also initialized with an [API token](/docs/data-modeling/access-control), but it
-  takes effect outside
-  [development mode](/reference/configuration/environment-variables#cubejs_dev_mode),
-  which bypasses authentication outright and is intended for local development
-  machines only.
-- **Query data from Cube Backend and Transform data for visualization.** Use
-  [`CubeClient`](/reference/javascript-sdk/reference/cubejs-client-ngx#api) to load data. The
-  client accepts a query, which is a plain JavaScript object. See
-  [Query Format](/reference/core-data-apis/rest-api/query-format) for details.
-- **Visualize the data.** Use tools of your choice to draw charts and create
-  visualizations.
-
-See an example of using Cube with Angular and Chart.js library. Note that you
-can always use a different charting library that suits your needs:
-
-<iframe
-  src="https://codesandbox.io/embed/cube-js-angular-client-3fhqz?fontsize=14&hidenavigation=1&theme=dark"
-  style={{
-    width: "100%",
-    height: 500,
-    border: 0,
-    borderRadius: 4,
-    overflow: "hidden",
-  }}
-  sandbox="allow-modals allow-forms allow-popups allow-scripts allow-same-origin"
-></iframe>
-
-## Getting Started
-
-The Angular package requires Angular 20 or later.
-You can install Cube JavaScript Client and the Angular package with npm or Yarn:
+## Install
 
 ```bash
-# npm
-npm install --save @cubejs-client/core @cubejs-client/ngx
-
-# Yarn
-yarn add @cubejs-client/core @cubejs-client/ngx
+npm install @cubejs-client/core @cubejs-client/ngx
 ```
 
-Now you can build your application from scratch or connect to one of our
-[supported data visualization tools](/admin/connect-to-data/visualization-tools).
+## Provide the client
+
+Add `CubeClientModule` to the providers in `app.config.ts`, with a token and
+the API URL. To find them, see [Connect to Cube][ref-connect].
+
+```typescript
+import { ApplicationConfig, importProvidersFrom } from "@angular/core"
+import { CubeClientModule } from "@cubejs-client/ngx"
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    importProvidersFrom(
+      CubeClientModule.forRoot({
+        token: CUBE_TOKEN,
+        options: { apiUrl: CUBE_API_URL }
+      })
+    )
+  ]
+}
+```
+
+The `options` object takes the same options as a client created with
+[`@cubejs-client/core`][ref-cubeapi].
+
+## Query data in a component
+
+Inject `CubeClient` and pass a query in the [query format][ref-query-format] to
+`load`. The Observable emits a [`ResultSet`][ref-resultset]:
+
+```typescript
+import { Component, inject, signal } from "@angular/core"
+import { CubeClient } from "@cubejs-client/ngx"
+
+@Component({
+  selector: "app-orders-by-status",
+  template: `
+    <table>
+      @for (row of rows(); track row["orders.status"]) {
+        <tr>
+          <td>{{ row["orders.status"] }}</td>
+          <td>{{ row["orders.count"] }}</td>
+        </tr>
+      }
+    </table>
+  `
+})
+export class OrdersByStatusComponent {
+  private cube = inject(CubeClient)
+  rows = signal<Record<string, unknown>[]>([])
+
+  constructor() {
+    this.cube
+      .load({ measures: ["orders.count"], dimensions: ["orders.status"] })
+      .subscribe({
+        next: (resultSet) => this.rows.set(resultSet.tablePivot()),
+        error: (error) => console.error(error)
+      })
+  }
+}
+```
+
+To draw a chart instead of a table, pass `resultSet.chartPivot()` to your
+charting library (see [Query data][ref-query-data]).
+
+## Run a query again when the user changes a filter
+
+To run a new query each time the user picks another value, keep the value in a
+signal and turn it into queries with RxJS `switchMap`. `switchMap` drops the
+result of a query that is still running when the next one starts, so the table
+always shows the latest pick. Catch errors inside it, so that one failed query
+doesn't stop the ones that follow:
+
+```typescript
+import { Component, inject, signal } from "@angular/core"
+import { toObservable, toSignal } from "@angular/core/rxjs-interop"
+import { catchError, EMPTY, map, switchMap } from "rxjs"
+import { CubeClient } from "@cubejs-client/ngx"
+
+@Component({
+  selector: "app-orders-by-category",
+  template: `
+    <select (change)="status.set($any($event.target).value)">
+      <option>completed</option>
+      <option>shipped</option>
+      <option>processing</option>
+    </select>
+
+    <table>
+      @for (row of rows(); track row["orders.category"]) {
+        <tr>
+          <td>{{ row["orders.category"] }}</td>
+          <td>{{ row["orders.count"] }}</td>
+        </tr>
+      }
+    </table>
+  `
+})
+export class OrdersByCategoryComponent {
+  private cube = inject(CubeClient)
+  status = signal("completed")
+
+  rows = toSignal(
+    toObservable(this.status).pipe(
+      switchMap((status) =>
+        this.cube
+          .load({
+            measures: ["orders.count"],
+            dimensions: ["orders.category"],
+            filters: [{ member: "orders.status", operator: "equals", values: [status] }]
+          })
+          .pipe(
+            catchError((error) => {
+              console.error(error)
+              return EMPTY
+            })
+          )
+      ),
+      map((resultSet) => resultSet.tablePivot())
+    ),
+    { initialValue: [] }
+  )
+}
+```
+
+## Provide a token that arrives later
+
+Your app may get the Cube token only after the user signs in. In that case, pass
+an Observable of the config to `forRoot`:
+
+```typescript
+import { ApplicationConfig, importProvidersFrom } from "@angular/core"
+import { ReplaySubject } from "rxjs"
+import { CubeClientModule, CubeConfig } from "@cubejs-client/ngx"
+
+export const cubeConfig$ = new ReplaySubject<CubeConfig>(1)
+
+export const appConfig: ApplicationConfig = {
+  providers: [importProvidersFrom(CubeClientModule.forRoot(cubeConfig$))]
+}
+```
+
+When the token is ready, call
+`cubeConfig$.next({ token, options: { apiUrl: CUBE_API_URL } })`. Call it again
+with each new token.
+
+Until the first config arrives, `CubeClient` methods throw an error. So, in the
+component's constructor, start your first query after `ready$` emits `true`:
+
+```typescript
+import { filter, switchMap, take } from "rxjs"
+
+this.cube.ready$
+  .pipe(
+    filter(Boolean),
+    take(1),
+    switchMap(() =>
+      this.cube.load({ measures: ["orders.count"], dimensions: ["orders.status"] })
+    )
+  )
+  .subscribe((resultSet) => this.rows.set(resultSet.tablePivot()))
+```
+
+## Do more with the Angular package
+
+- Let users build their own queries from the measures and dimensions in your
+  data model with [`QueryBuilderService`][ref-ngx-querybuilder].
+- See all methods of `CubeClient` in the [reference][ref-ngx-api].
+
+## Limitations
+
+- `CubeClient.watch`, which runs each query that an Observable of queries
+  emits, can show the result of an earlier query after a later one, and stops
+  at the first error. Use `switchMap` over `load` instead, as in
+  [Run a query again when the user changes a filter](#run-a-query-again-when-the-user-changes-a-filter).
 
 
-[ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
+[ref-connect]: /reference/javascript-sdk#connect-to-cube
+[ref-query-data]: /reference/javascript-sdk#query-data
+[ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapioptions
+[ref-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset
+[ref-ngx-querybuilder]: /reference/javascript-sdk/reference/cubejs-client-ngx#querybuilderservice
+[ref-ngx-api]: /reference/javascript-sdk/reference/cubejs-client-ngx#api

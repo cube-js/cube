@@ -125,10 +125,9 @@ pub(crate) fn pg_base_date_epoch() -> NaiveDateTime {
 
 impl ToProtocolValue for TimestampValue {
     fn to_text(&self, buf: &mut BytesMut) -> Result<(), ProtocolError> {
-        let ndt = match self.tz_ref() {
-            None => self.to_naive_datetime(),
-            Some(_) => self.to_fixed_datetime()?.naive_utc(),
-        };
+        // The value is a UTC instant and is printed in UTC, whatever zone it is labelled with.
+        // The zone is not parsed: Arrow also allows fixed offsets like `+00:00`.
+        let ndt = self.to_naive_datetime();
 
         // 2022-04-25 15:36:49.397050+00
         let mut out = [0u8; MAX_TEXT_LEN];
@@ -147,10 +146,9 @@ impl ToProtocolValue for TimestampValue {
 
     // https://github.com/postgres/postgres/blob/REL_14_4/src/backend/utils/adt/timestamp.c#L267
     fn to_binary(&self, buf: &mut BytesMut) -> Result<(), ProtocolError> {
-        let ndt = match self.tz_ref() {
-            None => self.to_naive_datetime(),
-            Some(_) => self.to_fixed_datetime()?.naive_utc(),
-        };
+        // The value is a UTC instant and is printed in UTC, whatever zone it is labelled with.
+        // The zone is not parsed: Arrow also allows fixed offsets like `+00:00`.
+        let ndt = self.to_naive_datetime();
 
         let n = ndt
             .signed_duration_since(pg_base_date_epoch())
@@ -231,11 +229,22 @@ impl FromProtocolValue for TimestampValue {
         let pg_microseconds = BigEndian::read_i64(raw);
 
         // Convert PostgreSQL microseconds to Unix nanoseconds
-        let unix_nano = pg_base_date_epoch()
-            .and_utc()
-            .timestamp_nanos_opt()
-            .expect("Unable to get timestamp nanos for pg_base_date_epoch")
-            + (pg_microseconds * 1_000);
+        let unix_nano = pg_microseconds
+            .checked_mul(1_000)
+            .and_then(|nanos| {
+                pg_base_date_epoch()
+                    .and_utc()
+                    .timestamp_nanos_opt()
+                    .expect("Unable to get timestamp nanos for pg_base_date_epoch")
+                    .checked_add(nanos)
+            })
+            .ok_or_else(|| ProtocolError::ErrorResponse {
+                source: ErrorResponse::error(
+                    ErrorCode::ProtocolViolation,
+                    format!("Timestamp out of range: {} microseconds", pg_microseconds),
+                ),
+                backtrace: Backtrace::capture(),
+            })?;
 
         Ok(TimestampValue::new(unix_nano, None))
     }
@@ -313,7 +322,13 @@ mod tests {
         ];
 
         for (unix_nano, text, display) in cases {
-            for (tz, suffix) in [(None, ""), (Some("UTC".to_string()), "+00")] {
+            // A fixed offset is a valid Arrow zone too; the instant is printed in UTC either way
+            for (tz, suffix) in [
+                (None, ""),
+                (Some("UTC".to_string()), "+00"),
+                (Some("+00:00".to_string()), "+00"),
+                (Some("+03:00".to_string()), "+00"),
+            ] {
                 let ts = TimestampValue::new(unix_nano, tz);
                 assert_eq!(ts.to_string(), display);
 
@@ -394,5 +409,16 @@ mod tests {
         // Test that invalid binary data returns errors
         assert!(TimestampValue::from_binary(&[1, 2, 3]).is_err()); // Wrong length
         assert!(TimestampValue::from_binary(&[]).is_err()); // Empty
+    }
+
+    #[test]
+    fn test_timestamp_binary_out_of_range() {
+        // Overflows the microseconds -> nanoseconds multiplication
+        assert!(TimestampValue::from_binary(&i64::MAX.to_be_bytes()).is_err());
+        assert!(TimestampValue::from_binary(&i64::MIN.to_be_bytes()).is_err());
+        // Largest value that still fits; one more overflows adding the 2000-01-01 epoch offset
+        let max_ok = (i64::MAX - 946_684_800_000_000_000) / 1_000;
+        assert!(TimestampValue::from_binary(&max_ok.to_be_bytes()).is_ok());
+        assert!(TimestampValue::from_binary(&(max_ok + 1).to_be_bytes()).is_err());
     }
 }

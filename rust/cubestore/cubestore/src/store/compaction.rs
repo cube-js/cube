@@ -10,6 +10,7 @@ use crate::metastore::{
     Partition, PartitionData,
 };
 use crate::queryplanner::merge_sort::LastRowByUniqueKeyExec;
+use crate::queryplanner::metadata_cache::new_parquet_source;
 use crate::queryplanner::metadata_cache::MetadataCacheFactory;
 use crate::queryplanner::trace_data_loaded::{DataLoadedSize, TraceDataLoadedExec};
 use crate::queryplanner::{try_make_memory_data_source, QueryPlannerImpl};
@@ -21,7 +22,7 @@ use crate::table::redistribute::redistribute;
 use crate::table::{Row, TableValue};
 use crate::CubeError;
 use async_trait::async_trait;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use datafusion::arrow::array::UInt64Array;
 use datafusion::arrow::compute::{concat_batches, CastOptions, SortOptions};
 use datafusion::arrow::datatypes::{DataType, Schema};
@@ -30,8 +31,7 @@ use datafusion::arrow::util::display::FormatOptions;
 use datafusion::config::TableParquetOptions;
 use datafusion::cube_ext;
 use datafusion::datasource::listing::PartitionedFile;
-use datafusion::datasource::physical_plan::parquet::get_reader_options_customizer;
-use datafusion::datasource::physical_plan::{FileScanConfig, ParquetSource};
+use datafusion::datasource::physical_plan::FileScanConfigBuilder;
 use datafusion::execution::object_store::ObjectStoreUrl;
 use datafusion::execution::TaskContext;
 use datafusion::functions_aggregate::count::count_udaf;
@@ -39,6 +39,7 @@ use datafusion::parquet::arrow::ArrowWriter;
 use datafusion::physical_expr::aggregate::{AggregateExprBuilder, AggregateFunctionExpr};
 use datafusion::physical_expr::{LexOrdering, PhysicalSortExpr};
 use datafusion::physical_plan::aggregates::{AggregateExec, AggregateMode, PhysicalGroupBy};
+use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
 use datafusion::physical_plan::common::collect;
 use datafusion::physical_plan::empty::EmptyExec;
 use datafusion::physical_plan::expressions::{CastExpr, Column, Literal};
@@ -68,6 +69,13 @@ pub trait CompactionService: DIService + Send + Sync {
     ) -> Result<(), CubeError>;
     async fn compact_in_memory_chunks(&self, partition_id: u64) -> Result<(), CubeError>;
     async fn compact_node_in_memory_chunks(&self, node: String) -> Result<(), CubeError>;
+    /// Deactivates the node's active in-memory chunks created before `started_at` whose data
+    /// the node no longer holds, and marks their replay handles so the data is ingested again.
+    async fn deactivate_lost_in_memory_chunks(
+        &self,
+        node: String,
+        started_at: DateTime<Utc>,
+    ) -> Result<(), CubeError>;
     /// Split multi-partition that has too many rows. Figures out the keys based on stored data.
     async fn split_multi_partition(&self, multi_partition_id: u64) -> Result<(), CubeError>;
     /// Process partitions that were added concurrently with multi-split.
@@ -433,6 +441,35 @@ impl CompactionServiceImpl {
         Ok(())
     }
 
+    async fn deactivate_lost_partition_in_memory_chunks(
+        &self,
+        node: &str,
+        partition: IdRow<Partition>,
+        chunks: Vec<IdRow<Chunk>>,
+    ) -> Result<(), CubeError> {
+        let mut lost = Vec::new();
+        for chunk in chunks {
+            if !self
+                .chunk_store
+                .has_in_memory_chunk(chunk.clone(), partition.clone())
+                .await?
+            {
+                lost.push((chunk, false));
+            }
+        }
+        if lost.is_empty() {
+            return Ok(());
+        }
+        log::info!(
+            "Deactivating {} in-memory chunks of partition {} missing on node {}",
+            lost.len(),
+            partition.get_id(),
+            node
+        );
+        self.deactivate_and_mark_failed_chunks_for_replay(lost)
+            .await
+    }
+
     async fn deactivate_and_mark_failed_chunks_for_replay(
         &self,
         failed: Vec<(IdRow<Chunk>, bool)>,
@@ -676,22 +713,21 @@ impl CompactionService for CompactionServiceImpl {
         let schema = Arc::new(arrow_schema(index.get_row()));
         let main_table: Arc<dyn ExecutionPlan> = match old_partition_local {
             Some(file) => {
-                let parquet_source = ParquetSource::new(
+                let parquet_source = new_parquet_source(
+                    schema,
                     TableParquetOptions::default(),
-                    get_reader_options_customizer(&session_config),
-                )
-                .with_parquet_file_reader_factory(
+                    &session_config,
                     self.metadata_cache_factory
                         .cache_factory()
                         .make_noop_cache(),
                 );
 
-                let file_scan = FileScanConfig::new(
+                let file_scan = FileScanConfigBuilder::new(
                     ObjectStoreUrl::local_filesystem(),
-                    schema,
                     Arc::new(parquet_source),
                 )
-                .with_file(PartitionedFile::from_path(file.to_string())?);
+                .with_file(PartitionedFile::from_path(file.to_string())?)
+                .build();
 
                 let data_source_exec = DataSourceExec::new(Arc::new(file_scan));
 
@@ -851,7 +887,7 @@ impl CompactionService for CompactionServiceImpl {
         Ok(())
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn compact_node_in_memory_chunks(&self, node: String) -> Result<(), CubeError> {
         let candidates = self
             .meta_store
@@ -870,6 +906,39 @@ impl CompactionService for CompactionServiceImpl {
             .await
             .into_iter()
             .collect::<Result<Vec<_>, _>>()?;
+        Ok(())
+    }
+
+    async fn deactivate_lost_in_memory_chunks(
+        &self,
+        node: String,
+        started_at: DateTime<Utc>,
+    ) -> Result<(), CubeError> {
+        let candidates = self
+            .meta_store
+            .get_partitions_for_in_memory_compaction(node.clone())
+            .await?;
+        for (partition, _, _, chunks) in candidates.into_iter() {
+            let partition_id = partition.get_id();
+            // A chunk of the running process leaves the memory once it is compacted, so only
+            // chunks from before the start can be told lost by their absence.
+            let chunks = chunks
+                .into_iter()
+                .filter(|c| c.get_row().created_at().map_or(true, |t| t < started_at))
+                .collect::<Vec<_>>();
+            // A compaction job of the same partition can deactivate these chunks first, which
+            // fails the whole write. The other partitions still have to be cleaned up.
+            if let Err(e) = self
+                .deactivate_lost_partition_in_memory_chunks(&node, partition, chunks)
+                .await
+            {
+                log::error!(
+                    "Error deactivating lost in-memory chunks of partition {}: {}",
+                    partition_id,
+                    e
+                );
+            }
+        }
         Ok(())
     }
 
@@ -1065,24 +1134,24 @@ async fn read_files(
     assert!(!files.is_empty());
     // let mut inputs = Vec::<Arc<dyn ExecutionPlan>>::with_capacity(files.len());
     let session_config = metadata_cache_factory.make_session_config();
-    let parquet_source = ParquetSource::new(
-        TableParquetOptions::default(),
-        get_reader_options_customizer(&session_config),
-    )
-    .with_parquet_file_reader_factory(metadata_cache_factory.make_noop_cache());
-
-    let file_scan = FileScanConfig::new(
-        ObjectStoreUrl::local_filesystem(),
+    let parquet_source = new_parquet_source(
         schema,
-        Arc::new(parquet_source),
-    )
-    .with_file_group(
-        files
-            .iter()
-            .map(|f| PartitionedFile::from_path(f.to_string()))
-            .collect::<Result<Vec<_>, _>>()?,
-    )
-    .with_projection(projection);
+        TableParquetOptions::default(),
+        &session_config,
+        metadata_cache_factory.make_noop_cache(),
+    );
+
+    let file_scan =
+        FileScanConfigBuilder::new(ObjectStoreUrl::local_filesystem(), Arc::new(parquet_source))
+            .with_file_group(
+                files
+                    .iter()
+                    .map(|f| PartitionedFile::from_path(f.to_string()))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into(),
+            )
+            .with_projection(projection)
+            .build();
 
     let plan = DataSourceExec::new(Arc::new(file_scan));
 
@@ -1108,10 +1177,11 @@ async fn read_files(
             SortOptions::default(),
         ));
     }
-    Ok(Arc::new(SortPreservingMergeExec::new(
-        LexOrdering::new(columns.clone()),
-        Arc::new(plan),
-    )))
+    let plan = Arc::new(plan);
+    Ok(match LexOrdering::new(columns) {
+        Some(ordering) => Arc::new(SortPreservingMergeExec::new(ordering, plan)),
+        None => Arc::new(CoalescePartitionsExec::new(plan)),
+    })
 }
 
 /// The returned execution plan computes all keys in sorted order and the count of rows that have
@@ -1645,10 +1715,12 @@ pub async fn merge_chunks(
         let mut union_inputs = Vec::with_capacity(r.len() + 1);
         union_inputs.push(l);
         union_inputs.extend(r);
-        Arc::new(UnionExec::new(union_inputs))
+        UnionExec::try_new(union_inputs)?
     };
-    let mut res: Arc<dyn ExecutionPlan> =
-        Arc::new(SortPreservingMergeExec::new(LexOrdering::new(key), inputs));
+    let mut res: Arc<dyn ExecutionPlan> = match LexOrdering::new(key) {
+        Some(ordering) => Arc::new(SortPreservingMergeExec::new(ordering, inputs)),
+        None => Arc::new(CoalescePartitionsExec::new(inputs)),
+    };
 
     if let Some(aggregate_columns) = aggregate_columns {
         let mut groups = Vec::with_capacity(key_size);
@@ -1741,7 +1813,9 @@ mod tests {
     use datafusion::arrow::array::{ArrayRef, Decimal128Array, Int64Array, StringArray};
     use datafusion::arrow::datatypes::{Field, Schema};
     use datafusion::arrow::record_batch::RecordBatch;
+    use datafusion::datasource::physical_plan::parquet::DefaultParquetFileReaderFactory;
     use datafusion::physical_plan::collect;
+    use object_store::local::LocalFileSystem;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -1988,6 +2062,139 @@ mod tests {
         assert_eq!(result, expected);
 
         RocksMetaStore::cleanup_test_metastore("compaction");
+    }
+
+    #[tokio::test]
+    async fn deactivate_lost_in_memory_chunks() {
+        let name = "deactivate_lost_in_memory_chunks";
+        let (remote_fs, metastore) = RocksMetaStore::prepare_test_metastore(name);
+        let config = Config::test(name);
+        let node = config.config_obj().server_name().clone();
+        let mut cluster = MockCluster::new();
+        cluster.expect_server_name().return_const(node.clone());
+        let node_to_move = node.clone();
+        cluster
+            .expect_node_name_by_partition()
+            .returning(move |_i| node_to_move.clone());
+        let chunk_store = ChunkStore::new(
+            metastore.clone(),
+            remote_fs.clone(),
+            Arc::new(cluster),
+            config.config_obj(),
+            CubestoreMetadataCacheFactoryImpl::new(Arc::new(BasicMetadataCacheFactory::new())),
+            10,
+        );
+        metastore
+            .create_schema("foo".to_string(), false)
+            .await
+            .unwrap();
+        let cols = vec![Column::new("name".to_string(), ColumnType::String, 0)];
+        metastore
+            .create_table(
+                "foo".to_string(),
+                "bar".to_string(),
+                cols.clone(),
+                None,
+                None,
+                vec![],
+                true,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(vec!["name".to_string()]),
+                None,
+                None,
+                None,
+                false,
+                None,
+            )
+            .await
+            .unwrap();
+        let partition = metastore.get_partition(1).await.unwrap();
+        let index = metastore
+            .get_index(partition.get_row().get_index_id())
+            .await
+            .unwrap();
+        let replay_handle = metastore
+            .create_replay_handle_from_seq_pointers(1, None)
+            .await
+            .unwrap();
+
+        let mut chunks = Vec::new();
+        for _ in 0..2 {
+            let chunk = metastore
+                .create_chunk(partition.get_id(), 1, None, None, true)
+                .await
+                .unwrap();
+            metastore
+                .swap_chunks(
+                    Vec::new(),
+                    vec![(chunk.get_id(), None)],
+                    Some(replay_handle.get_id()),
+                )
+                .await
+                .unwrap();
+            chunks.push(chunk);
+        }
+        let (held, lost) = (&chunks[0], &chunks[1]);
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        let started_at = Utc::now();
+        let created_after_start = metastore
+            .create_chunk(partition.get_id(), 1, None, None, true)
+            .await
+            .unwrap();
+        metastore
+            .swap_chunks(
+                Vec::new(),
+                vec![(created_after_start.get_id(), None)],
+                Some(replay_handle.get_id()),
+            )
+            .await
+            .unwrap();
+        chunk_store
+            .add_memory_chunk(
+                chunk_file_name(held.get_id(), held.get_row().suffix()),
+                RecordBatch::new_empty(Arc::new(arrow_schema(index.get_row()))),
+            )
+            .await
+            .unwrap();
+
+        let compaction_service = CompactionServiceImpl::new(
+            metastore.clone(),
+            chunk_store.clone(),
+            remote_fs,
+            config.config_obj(),
+            CubestoreMetadataCacheFactoryImpl::new(Arc::new(BasicMetadataCacheFactory::new())),
+        );
+        compaction_service
+            .deactivate_lost_in_memory_chunks(node, started_at)
+            .await
+            .unwrap();
+
+        assert!(metastore
+            .get_chunk(held.get_id())
+            .await
+            .unwrap()
+            .get_row()
+            .active());
+        assert!(!metastore
+            .get_chunk(lost.get_id())
+            .await
+            .unwrap()
+            .get_row()
+            .active());
+        assert!(metastore
+            .get_chunk(created_after_start.get_id())
+            .await
+            .unwrap()
+            .get_row()
+            .active());
+        let handles = metastore.all_replay_handles().await.unwrap();
+        assert!(handles[0].get_row().has_failed_to_persist_chunks());
+
+        RocksMetaStore::cleanup_test_metastore(name);
     }
 
     #[tokio::test]
@@ -2522,17 +2729,20 @@ mod tests {
 
         let task_ctx = Arc::new(TaskContext::default());
 
-        let parquet_source = ParquetSource::new(
+        let reader_factory = DefaultParquetFileReaderFactory::new(Arc::new(LocalFileSystem::new()));
+        let parquet_source = new_parquet_source(
+            Arc::new(arrow_schema(aggr_index.get_row())),
             TableParquetOptions::default(),
-            get_reader_options_customizer(task_ctx.session_config()),
+            task_ctx.session_config(),
+            Arc::new(reader_factory),
         );
 
-        let file_scan = FileScanConfig::new(
+        let file_scan = FileScanConfigBuilder::new(
             ObjectStoreUrl::local_filesystem(),
-            Arc::new(arrow_schema(aggr_index.get_row())),
             Arc::new(parquet_source),
         )
-        .with_file(PartitionedFile::from_path(local.to_string()).unwrap());
+        .with_file(PartitionedFile::from_path(local.to_string()).unwrap())
+        .build();
         let data_source_exec = DataSourceExec::new(Arc::new(file_scan));
 
         let reader = Arc::new(data_source_exec);

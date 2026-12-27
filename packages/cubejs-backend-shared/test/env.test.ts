@@ -1,4 +1,4 @@
-import { getEnv, convertTimeStrToSeconds, convertSizeToBytes } from '../src/env';
+import { getEnv, convertTimeStrToSeconds, convertSizeToBytes, resolveDevMode } from '../src/env';
 
 test('convertTimeStrToMs', () => {
   expect(convertTimeStrToSeconds('1', 'VARIABLE_ENV')).toBe(1);
@@ -420,6 +420,56 @@ describe('getEnv(devMode)', () => {
   });
 });
 
+describe('resolveDevMode', () => {
+  beforeEach(() => {
+    delete process.env.CUBEJS_DEV_MODE;
+  });
+
+  afterAll(() => {
+    delete process.env.CUBEJS_DEV_MODE;
+  });
+
+  test('follows CUBEJS_DEV_MODE when devServer is not set', () => {
+    expect(resolveDevMode(undefined)).toBe(false);
+
+    process.env.CUBEJS_DEV_MODE = 'true';
+    expect(resolveDevMode(undefined)).toBe(true);
+
+    process.env.CUBEJS_DEV_MODE = 'false';
+    expect(resolveDevMode(undefined)).toBe(false);
+  });
+
+  test('lets devServer win over an unset or true CUBEJS_DEV_MODE', () => {
+    expect(resolveDevMode(true)).toBe(true);
+    expect(resolveDevMode(false)).toBe(false);
+
+    process.env.CUBEJS_DEV_MODE = 'true';
+    expect(resolveDevMode(true)).toBe(true);
+    expect(resolveDevMode(false)).toBe(false);
+  });
+
+  test('lets an explicit CUBEJS_DEV_MODE=false turn off devServer: true', () => {
+    process.env.CUBEJS_DEV_MODE = 'false';
+    expect(resolveDevMode(true)).toBe(false);
+
+    process.env.CUBEJS_DEV_MODE = 'FALSE';
+    expect(resolveDevMode(true)).toBe(false);
+  });
+
+  test('treats a blank CUBEJS_DEV_MODE as unset next to devServer: true', () => {
+    process.env.CUBEJS_DEV_MODE = '';
+    expect(resolveDevMode(true)).toBe(true);
+
+    process.env.CUBEJS_DEV_MODE = ' ';
+    expect(resolveDevMode(true)).toBe(true);
+  });
+
+  test('fails on a CUBEJS_DEV_MODE that is neither true nor false', () => {
+    process.env.CUBEJS_DEV_MODE = '0';
+    expect(() => resolveDevMode(true)).toThrow('CUBEJS_DEV_MODE');
+  });
+});
+
 describe('pinPreAggregationsSchema', () => {
   const saved = process.env.CUBEJS_PRE_AGGREGATIONS_SCHEMA;
   let logSpy: jest.SpyInstance;
@@ -738,7 +788,7 @@ describe('the NODE_ENV deprecation warning', () => {
 
   // Both dev server paths leave CUBEJS_DEV_MODE unset, and the warning fires on any
   // non-production NODE_ENV including none at all — so without this it would greet
-  // every `cubejs dev-server` run telling a dev server to enable development mode
+  // every `cubejs-server dev-server` run telling a dev server to enable development mode
   test('is silenced by markDevModeResolvedByCaller', () => {
     process.env.NODE_ENV = 'development';
 
@@ -781,5 +831,28 @@ describe('getEnv(sqlIncludeTraceId)', () => {
   test('rejects a non-boolean value', () => {
     process.env.CUBEJS_SQL_INCLUDE_TRACE_ID = 'yes';
     expect(() => getEnv('sqlIncludeTraceId')).toThrow();
+  });
+});
+
+describe('getEnv(preAggregationsOrchestratorIdFromRouter)', () => {
+  afterEach(() => {
+    delete process.env.CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER;
+  });
+
+  test('defaults to off', () => {
+    expect(getEnv('preAggregationsOrchestratorIdFromRouter')).toBe(false);
+  });
+
+  test('reads the flag', () => {
+    process.env.CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER = 'true';
+    expect(getEnv('preAggregationsOrchestratorIdFromRouter')).toBe(true);
+
+    process.env.CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER = 'false';
+    expect(getEnv('preAggregationsOrchestratorIdFromRouter')).toBe(false);
+  });
+
+  test('rejects a non-boolean value', () => {
+    process.env.CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER = 'yes';
+    expect(() => getEnv('preAggregationsOrchestratorIdFromRouter')).toThrow();
   });
 });

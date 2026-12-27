@@ -1,79 +1,67 @@
 import { useEffect, useRef } from 'react';
-import MonacoEditor from 'react-monaco-editor';
-import monaco from 'monaco-editor';
+import { editor as monacoEditor } from 'monaco-editor';
 
 import { MONOSPACE_FONT_FAMILY } from './monaco/config';
 import { setupMonaco } from './monaco';
 import { useWindowSize } from './hooks/index';
 
-import type { IRange, ISelection } from 'monaco-editor';
-
 type EditorProps = {
   content: string;
 };
 
+const OPTIONS: monacoEditor.IStandaloneEditorConstructionOptions = {
+  language: 'javascript',
+  theme: 'cube',
+  readOnly: true,
+  automaticLayout: true,
+  roundedSelection: false,
+  scrollBeyondLastLine: true,
+  fontSize: 14,
+  fontFamily: MONOSPACE_FONT_FAMILY,
+  minimap: {
+    enabled: false,
+  },
+  tabSize: 2,
+};
+
 export function VizardEditor({ content }: EditorProps) {
-  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor>();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<monacoEditor.IStandaloneCodeEditor>();
   const windowSize = useWindowSize();
 
-  const editor = editorRef.current;
-
-  const options = {
-    readOnly: true,
-    automaticLayout: true,
-    roundedSelection: false,
-    scrollBeyondLastLine: true,
-    fontSize: 14,
-    fontFamily: MONOSPACE_FONT_FAMILY,
-    minimap: {
-      enabled: false,
-    },
-    tabSize: 2,
-  };
-
   useEffect(() => {
-    if (editor) {
-      editor.setSelection({
-        endColumn: 0,
-        endLineNumber: 0,
-        positionColumn: 0,
-        positionLineNumber: 0,
-        selectionStartColumn: 0,
-        selectionStartLineNumber: 0,
-        startColumn: 0,
-        startLineNumber: 0,
-      } as unknown as IRange & ISelection);
-    }
-  }, [editor]);
-
-  useEffect(() => {
-    editor?.layout();
-  }, [editor, windowSize]);
-
-  useEffect(() => {
-    if (!editor) {
-      return;
+    if (!containerRef.current) {
+      return undefined;
     }
 
-    if (editorRef.current && content !== editor.getValue()) {
+    setupMonaco();
+
+    const editor = monacoEditor.create(containerRef.current, {
+      ...OPTIONS,
+      value: content,
+    });
+    editorRef.current = editor;
+
+    return () => {
+      editor.getModel()?.dispose();
+      editor.dispose();
+      editorRef.current = undefined;
+    };
+    // The editor is created once; content updates are applied by the effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+
+    if (editor && content !== editor.getValue()) {
       editor.setValue(content);
     }
-  }, [editor, content]);
+  }, [content]);
 
-  function editorWillMount() {
-    setupMonaco();
-  }
+  useEffect(() => {
+    editorRef.current?.layout();
+  }, [windowSize]);
 
-  return (
-    <>
-      <MonacoEditor
-        theme="cube"
-        options={options}
-        editorWillMount={editorWillMount}
-        editorDidMount={(editor) => {
-          editorRef.current = editor;
-        }}
-      />
-    </>
-  );
+  return <div ref={containerRef} style={{ width: '100%', height: '100%' }} />;
 }

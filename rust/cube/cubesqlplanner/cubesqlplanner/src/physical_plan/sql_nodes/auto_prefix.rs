@@ -1,6 +1,7 @@
 use super::SqlNode;
 use crate::physical_plan::Schema;
 use crate::physical_plan::SqlEvaluatorVisitor;
+use crate::planner::naming;
 use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::{CubeId, MemberSymbol};
@@ -73,7 +74,7 @@ impl AutoPrefixSqlNode {
         let res = if SINGLE_MEMBER_RE.is_match(sql) {
             format!(
                 "{}.{}",
-                templates.quote_identifier(&PlanSqlTemplates::alias_name(&cube_name))?,
+                templates.quote_identifier(&naming::alias_name(&cube_name))?,
                 sql
             )
         } else {

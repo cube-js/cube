@@ -1,11 +1,11 @@
 pub mod compaction;
 
+use crate::queryplanner::metadata_cache::new_parquet_source;
 use async_trait::async_trait;
 use datafusion::arrow::compute::{concat_batches, SortOptions};
 use datafusion::config::TableParquetOptions;
 use datafusion::datasource::listing::PartitionedFile;
-use datafusion::datasource::physical_plan::parquet::get_reader_options_customizer;
-use datafusion::datasource::physical_plan::{FileScanConfig, ParquetSource};
+use datafusion::datasource::physical_plan::FileScanConfigBuilder;
 use datafusion::execution::object_store::ObjectStoreUrl;
 use datafusion::physical_expr::{LexOrdering, PhysicalSortExpr};
 use datafusion::physical_plan::collect;
@@ -20,6 +20,7 @@ extern crate bincode;
 
 use bincode::{deserialize_from, serialize_into};
 
+use crate::import::limits::IndexMemoryBudget;
 use crate::metastore::{
     deactivate_table_due_to_corrupt_data, deactivate_table_on_corrupt_data, table::Table, Chunk,
     Column, ColumnType, IdRow, Index, IndexType, MetaStore, Partition, WAL,
@@ -211,6 +212,7 @@ pub struct ChunkStore {
     metadata_cache_factory: Arc<dyn CubestoreMetadataCacheFactory>,
     memory_chunks: RwLock<HashMap<String, RecordBatch>>,
     chunk_size: usize,
+    index_memory_budget: IndexMemoryBudget,
 }
 
 crate::di_service!(ChunkStore, [ChunkDataStore]);
@@ -305,6 +307,8 @@ pub trait ChunkDataStore: DIService + Send + Sync {
     ) -> Result<(), CubeError>;
     async fn free_memory_chunk(&self, chunk_name: String) -> Result<(), CubeError>;
     async fn free_deleted_memory_chunks(&self, chunk_names: Vec<String>) -> Result<(), CubeError>;
+    /// Reports held in-memory chunks by their metastore state.
+    async fn report_memory_chunk_states(&self) -> Result<(), CubeError>;
     async fn add_persistent_chunk(
         &self,
         index: IdRow<Index>,
@@ -393,6 +397,7 @@ impl ChunkStore {
         metadata_cache_factory: Arc<dyn CubestoreMetadataCacheFactory>,
         chunk_size: usize,
     ) -> Arc<ChunkStore> {
+        let index_memory_budget = IndexMemoryBudget::new(config.import_index_memory_budget());
         let store = ChunkStore {
             meta_store,
             remote_fs,
@@ -401,6 +406,7 @@ impl ChunkStore {
             metadata_cache_factory,
             memory_chunks: RwLock::new(HashMap::new()),
             chunk_size,
+            index_memory_budget,
         };
 
         Arc::new(store)
@@ -804,21 +810,20 @@ impl ChunkDataStore for ChunkStore {
                 .metadata_cache_factory
                 .cache_factory()
                 .make_session_config();
-            let parquet_source = ParquetSource::new(
+            let parquet_source = new_parquet_source(
+                schema,
                 TableParquetOptions::default(),
-                get_reader_options_customizer(&session_config),
-            )
-            .with_parquet_file_reader_factory(
+                &session_config,
                 self.metadata_cache_factory
                     .cache_factory()
                     .make_noop_cache(),
             );
-            let file_scan = FileScanConfig::new(
+            let file_scan = FileScanConfigBuilder::new(
                 ObjectStoreUrl::local_filesystem(),
-                schema,
                 Arc::new(parquet_source),
             )
-            .with_file(PartitionedFile::from_path(local_file)?);
+            .with_file(PartitionedFile::from_path(local_file)?)
+            .build();
             Ok(Arc::new(DataSourceExec::new(Arc::new(file_scan))))
         }
     }
@@ -850,9 +855,8 @@ impl ChunkDataStore for ChunkStore {
         chunk_name: String,
         batch: RecordBatch,
     ) -> Result<(), CubeError> {
+        self.memory_chunks.write().await.insert(chunk_name, batch);
         self.report_in_memory_metrics().await?;
-        let mut memory_chunks = self.memory_chunks.write().await;
-        memory_chunks.insert(chunk_name, batch);
         Ok(())
     }
     async fn add_persistent_chunk(
@@ -877,13 +881,12 @@ impl ChunkDataStore for ChunkStore {
     }
 
     async fn free_memory_chunk(&self, chunk_name: String) -> Result<(), CubeError> {
+        self.memory_chunks.write().await.remove(&chunk_name);
         self.report_in_memory_metrics().await?;
-        let mut memory_chunks = self.memory_chunks.write().await;
-        memory_chunks.remove(&chunk_name);
         Ok(())
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn free_deleted_memory_chunks(&self, chunk_names: Vec<String>) -> Result<(), CubeError> {
         let names_set = chunk_names.into_iter().collect::<HashSet<_>>();
         {
@@ -894,6 +897,70 @@ impl ChunkDataStore for ChunkStore {
         self.report_in_memory_metrics().await?;
         Ok(())
     }
+
+    async fn report_memory_chunk_states(&self) -> Result<(), CubeError> {
+        let states = self.memory_chunk_states().await?;
+        app_metrics::IN_MEMORY_CHUNKS_ACTIVE.report(states.active);
+        app_metrics::IN_MEMORY_CHUNKS_INACTIVE.report(states.inactive);
+        app_metrics::IN_MEMORY_CHUNKS_ORPHANS.report(states.orphans);
+        self.report_in_memory_metrics().await
+    }
+}
+
+#[derive(Debug, Default, PartialEq)]
+struct MemoryChunkStates {
+    active: i64,
+    inactive: i64,
+    orphans: i64,
+}
+
+impl ChunkStore {
+    // A held chunk always has a metastore row: the row is created before the data is added and
+    // ids are never reused. So a missing row means the chunk was deleted and its release was
+    // lost, e.g. with a deletion event the scheduler dropped while lagging.
+    async fn memory_chunk_states(&self) -> Result<MemoryChunkStates, CubeError> {
+        // Only a name that parses can be looked up, and so judged deleted.
+        let held = self
+            .memory_chunks
+            .read()
+            .await
+            .keys()
+            .filter(|name| chunk_id_from_file_name(name).is_some())
+            .cloned()
+            .collect::<Vec<_>>();
+        let ids = held
+            .iter()
+            .filter_map(|name| chunk_id_from_file_name(name))
+            .collect::<Vec<_>>();
+        let mut rows = HashMap::with_capacity(ids.len());
+        for ids in ids.chunks(MEMORY_CHUNK_LOOKUP_BATCH) {
+            for chunk in self
+                .meta_store
+                .get_chunks_out_of_queue(ids.to_vec())
+                .await?
+            {
+                rows.insert(chunk.get_row().get_full_name(chunk.get_id()), chunk);
+            }
+        }
+
+        let mut states = MemoryChunkStates::default();
+        for name in held {
+            match rows.get(&name) {
+                Some(c) if c.get_row().active() => states.active += 1,
+                // Not uploaded means not activated yet, e.g. a compaction output before its swap.
+                Some(c) if c.get_row().uploaded() => states.inactive += 1,
+                Some(_) => {}
+                None => states.orphans += 1,
+            }
+        }
+        Ok(states)
+    }
+}
+
+const MEMORY_CHUNK_LOOKUP_BATCH: usize = 1000;
+
+fn chunk_id_from_file_name(name: &str) -> Option<u64> {
+    name.split(|c| c == '-' || c == '.').next()?.parse().ok()
 }
 
 impl ChunkStore {
@@ -1413,6 +1480,133 @@ mod tests {
         }
     }
 
+    #[test]
+    fn index_build_memory_estimate() {
+        let columns: Vec<ArrayRef> = vec![
+            Arc::new(Int64Array::from(vec![1, 2, 3])),
+            Arc::new(StringArray::from(vec!["a", "b", "c"])),
+        ];
+        let copies = 2 * columns_vec_buffer_size(&columns);
+        assert_eq!(estimate_index_build_memory(&columns, true), copies);
+        assert_eq!(
+            estimate_index_build_memory(&columns, false),
+            copies + 2 * 2 * 1024 * 1024
+        );
+    }
+
+    #[test]
+    fn chunk_id_from_file_names() {
+        assert_eq!(
+            chunk_id_from_file_name("42-abcd1234.chunk.parquet"),
+            Some(42)
+        );
+        assert_eq!(chunk_id_from_file_name("7.chunk.parquet"), Some(7));
+        assert_eq!(chunk_id_from_file_name("garbage"), None);
+    }
+
+    #[tokio::test]
+    async fn memory_chunk_states_count_orphans() {
+        let name = "memory_chunk_states_count_orphans";
+        let (remote_fs, metastore) = RocksMetaStore::prepare_test_metastore(name);
+        let config = Config::test(name);
+        let chunk_store = ChunkStore::new(
+            metastore.clone(),
+            remote_fs,
+            Arc::new(MockCluster::new()),
+            config.config_obj(),
+            CubestoreMetadataCacheFactoryImpl::new(Arc::new(BasicMetadataCacheFactory::new())),
+            10,
+        );
+        metastore
+            .create_schema("foo".to_string(), false)
+            .await
+            .unwrap();
+        let cols = vec![Column::new("name".to_string(), ColumnType::String, 0)];
+        metastore
+            .create_table(
+                "foo".to_string(),
+                "bar".to_string(),
+                cols,
+                None,
+                None,
+                vec![],
+                true,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(vec!["name".to_string()]),
+                None,
+                None,
+                None,
+                false,
+                None,
+            )
+            .await
+            .unwrap();
+        let partition = metastore.get_partition(1).await.unwrap();
+        let index = metastore
+            .get_index(partition.get_row().get_index_id())
+            .await
+            .unwrap();
+        let empty_batch = || RecordBatch::new_empty(Arc::new(arrow_schema(index.get_row())));
+
+        let mut chunks = Vec::new();
+        for _ in 0..4 {
+            let chunk = metastore
+                .create_chunk(partition.get_id(), 1, None, None, true)
+                .await
+                .unwrap();
+            chunk_store
+                .add_memory_chunk(
+                    chunk_file_name(chunk.get_id(), chunk.get_row().suffix()),
+                    empty_batch(),
+                )
+                .await
+                .unwrap();
+            chunks.push(chunk);
+        }
+        // chunks[3] is never uploaded, like a compaction output before its swap: in no gauge.
+        let (kept, deactivated, deleted) = (&chunks[0], &chunks[1], &chunks[2]);
+        metastore.chunk_uploaded(kept.get_id()).await.unwrap();
+        metastore
+            .chunk_uploaded(deactivated.get_id())
+            .await
+            .unwrap();
+        metastore
+            .deactivate_chunks_without_check(vec![deactivated.get_id()])
+            .await
+            .unwrap();
+        metastore
+            .delete_chunks_without_checks(vec![deleted.get_id()])
+            .await
+            .unwrap();
+        // Same id as a live chunk but another suffix, so it is not that chunk.
+        let stale_suffix = chunk_file_name(kept.get_id(), &Some("stale000".to_string()));
+        chunk_store
+            .add_memory_chunk(stale_suffix.clone(), empty_batch())
+            .await
+            .unwrap();
+
+        assert_eq!(
+            chunk_store.memory_chunk_states().await.unwrap(),
+            MemoryChunkStates {
+                active: 1,
+                inactive: 1,
+                // The deleted chunk and the stale-suffix copy of a live one.
+                orphans: 2,
+            }
+        );
+        assert_eq!(
+            chunk_store.memory_chunks.read().await.len(),
+            5,
+            "nothing is released"
+        );
+
+        RocksMetaStore::cleanup_test_metastore(name);
+    }
+
     #[tokio::test]
     async fn create_wal_test() {
         let config = Config::test("create_chunk_test");
@@ -1625,7 +1819,23 @@ mod tests {
             c.metastore_batch_rpc = false;
             c
         });
-        let path = "/tmp/test_partition_data_batch";
+        partition_data_into_two_indexes(config, "/tmp/test_partition_data_batch", false).await;
+    }
+
+    #[tokio::test]
+    async fn partition_data_with_index_budget_below_estimate() {
+        // Each index's estimate exceeds the whole budget: the import must wait for all of it.
+        let config = Config::test("partition_data_with_index_budget_below_estimate").update_config(
+            |mut c| {
+                c.import_index_memory_budget = 1024 * 1024;
+                c
+            },
+        );
+        partition_data_into_two_indexes(config, "/tmp/test_partition_data_small_budget", true)
+            .await;
+    }
+
+    async fn partition_data_into_two_indexes(config: Config, path: &str, hold_budget: bool) {
         let chunk_store_path = path.to_string() + &"_store_chunk".to_string();
         let chunk_remote_store_path = path.to_string() + &"_remote_store_chunk".to_string();
 
@@ -1710,10 +1920,24 @@ mod tests {
             assert_eq!(index_count, 2, "default + secondary index expected");
 
             let data = rows_to_columns(&col, data_frame.get_rows().as_slice());
-            let jobs = chunk_store
-                .partition_data(table.get_id(), data, &col, false)
-                .await
-                .unwrap();
+            let held = if hold_budget {
+                chunk_store
+                    .index_memory_budget
+                    .acquire(usize::MAX)
+                    .await
+                    .unwrap()
+            } else {
+                None
+            };
+            let mut import =
+                Box::pin(chunk_store.partition_data(table.get_id(), data, &col, false));
+            if held.is_some() {
+                let waited =
+                    tokio::time::timeout(std::time::Duration::from_millis(300), &mut import).await;
+                assert!(waited.is_err(), "import must wait for the held budget");
+                drop(held);
+            }
+            let jobs = import.await.unwrap();
             assert!(!jobs.is_empty());
             let mut total_rows = 0u64;
             for job in jobs {
@@ -2649,6 +2873,19 @@ mod tests {
     }
 }
 
+// Working memory to build one index's chunks from `columns`: the sorted and post-processed
+// copies of the input, plus a parquet writer that reserves page buffers per column up front.
+// In-memory chunks are kept as record batches and never write parquet.
+fn estimate_index_build_memory(columns: &[ArrayRef], in_memory: bool) -> usize {
+    const PARQUET_WRITER_BYTES_PER_COLUMN: usize = 2 * 1024 * 1024;
+    let copies = 2 * columns_vec_buffer_size(columns);
+    if in_memory {
+        copies
+    } else {
+        copies + columns.len() * PARQUET_WRITER_BYTES_PER_COLUMN
+    }
+}
+
 pub type ChunkUploadJob = JoinHandle<Result<(IdRow<Chunk>, Option<u64>), CubeError>>;
 
 impl ChunkStore {
@@ -2666,13 +2903,13 @@ impl ChunkStore {
         self.partition_rows_for_index(&index, &table, None, columns, in_memory)
             .await
     }
-    #[tracing::instrument(level = "trace", skip(self, columns))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn partition_rows_for_index(
         &self,
         index: &IdRow<Index>,
         table: &IdRow<Table>,
         preset_partitions: Option<Vec<IdRow<Partition>>>,
-        mut columns: Vec<ArrayRef>,
+        columns: Vec<ArrayRef>,
         in_memory: bool,
     ) -> Result<Vec<JoinHandle<Result<(IdRow<Chunk>, Option<u64>), CubeError>>>, CubeError> {
         let index_id = index.get_id();
@@ -2708,26 +2945,26 @@ impl ChunkStore {
             return Err(CubeError::corrupt_data(error_message));
         }
 
-        let mut remaining_rows: Vec<u64> = (0..columns[0].len() as u64).collect_vec();
-        {
-            let (columns_again, remaining_rows_again) =
-                cube_ext::spawn_blocking(move || -> Result<_, ArrowError> {
-                    let sort_key = &columns[0..sort_key_size];
-                    let converter = RowConverter::new(
-                        (0..sort_key_size)
-                            .map(|i| SortField::new(columns[i].data_type().clone()))
-                            .into_iter()
-                            .collect(),
-                    )?;
-                    let rows = converter.convert_columns(sort_key)?;
-                    remaining_rows
-                        .sort_unstable_by(|a, b| rows.row(*a as usize).cmp(&rows.row(*b as usize)));
-                    Ok((columns, remaining_rows))
-                })
-                .await??;
+        // Sorting rows and assigning them to partitions are CPU-bound; on the async runtime they
+        // would starve every other task of this worker, memory limit checks included.
+        let (columns, partition_rows, unassigned_rows) =
+            cube_ext::spawn_blocking(move || -> Result<_, ArrowError> {
+                let rows_order = sort_rows(&columns, sort_key_size)?;
+                let (partition_rows, unassigned_rows) =
+                    assign_rows_to_partitions(&columns, sort_key_size, partitions, rows_order);
+                Ok((columns, partition_rows, unassigned_rows))
+            })
+            .await??;
 
-            columns = columns_again;
-            remaining_rows = remaining_rows_again;
+        if unassigned_rows > 0 {
+            let error_message = format!("Error while insert data into index {:?}. {} rows of incoming data can't be assigned to any partitions. Probably paritition metadata is lost", index, unassigned_rows);
+            deactivate_table_due_to_corrupt_data(
+                self.meta_store.clone(),
+                index.get_row().table_id(),
+                error_message.clone(),
+            )
+            .await?;
+            return Err(CubeError::internal(error_message));
         }
 
         let mut futures = Vec::new();
@@ -2736,62 +2973,32 @@ impl ChunkStore {
         // limit is disabled (the common case) skip the node-name/dedup work entirely.
         let disk_check_enabled = !in_memory && self.config.max_disk_space_per_worker() != 0;
         let mut checked_nodes: HashSet<String> = HashSet::new();
-        for partition in partitions.into_iter() {
-            let min = partition.get_row().get_min_val().as_ref();
-            let max = partition.get_row().get_max_val().as_ref();
-            let (to_write, next) = remaining_rows.into_iter().partition::<Vec<_>, _>(|&r| {
-                let r = r as usize;
-                (min.is_none()
-                    || cmp_partition_key(
-                        sort_key_size,
-                        min.unwrap().values().as_slice(),
-                        columns.as_slice(),
-                        r,
-                    ) <= Ordering::Equal)
-                    && (max.is_none()
-                        || cmp_partition_key(
-                            sort_key_size,
-                            max.unwrap().values().as_slice(),
-                            columns.as_slice(),
-                            r,
-                        ) > Ordering::Equal)
-            });
-            if to_write.len() > 0 {
-                if disk_check_enabled
-                    && checked_nodes
-                        .insert(node_name_by_partition(self.config.as_ref(), &partition))
-                {
-                    self.check_node_disk_space(&partition).await?;
-                }
-                let to_write = UInt64Array::from(to_write);
-                let columns = columns
-                    .iter()
-                    .map(|c| datafusion::arrow::compute::take(c.as_ref(), &to_write, None))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let columns = self
-                    .post_process_columns(index.clone(), table, columns)
-                    .await?;
-
-                futures.push(self.add_chunk_columns(
-                    index.clone(),
-                    table,
-                    partition.clone(),
-                    columns,
-                    in_memory,
-                ));
+        // Copies stay alive until the writes below; aggregate indexes shrink each before the next.
+        for (partition, rows) in partition_rows {
+            if disk_check_enabled
+                && checked_nodes.insert(node_name_by_partition(self.config.as_ref(), &partition))
+            {
+                self.check_node_disk_space(&partition).await?;
             }
-            remaining_rows = next;
-        }
+            let input = columns.clone();
+            let columns = cube_ext::spawn_blocking(move || {
+                input
+                    .iter()
+                    .map(|c| datafusion::arrow::compute::take(c.as_ref(), &rows, None))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .await??;
+            let columns = self
+                .post_process_columns(index.clone(), table, columns)
+                .await?;
 
-        if !remaining_rows.is_empty() {
-            let error_message = format!("Error while insert data into index {:?}. {} rows of incoming data can't be assigned to any partitions. Probably paritition metadata is lost", index, remaining_rows.len());
-            deactivate_table_due_to_corrupt_data(
-                self.meta_store.clone(),
-                index.get_row().table_id(),
-                error_message.clone(),
-            )
-            .await?;
-            return Err(CubeError::internal(error_message));
+            futures.push(self.add_chunk_columns(
+                index.clone(),
+                table,
+                partition,
+                columns,
+                in_memory,
+            ));
         }
 
         let new_chunks = join_all(futures)
@@ -2856,8 +3063,11 @@ impl ChunkStore {
                 }
 
                 let input = Arc::new(DataSourceExec::new(Arc::new(
-                    memory_source_config
-                        .try_with_sort_information(vec![LexOrdering::new(lex_ordering)])?,
+                    memory_source_config.try_with_sort_information(
+                        LexOrdering::new(lex_ordering)
+                            .into_iter()
+                            .collect::<Vec<_>>(),
+                    )?,
                 )));
 
                 let aggregates = table
@@ -3038,13 +3248,15 @@ impl ChunkStore {
             let preset_partitions = partitions_by_index
                 .as_mut()
                 .map(|all| std::mem::take(&mut all[i]));
-            futures.push(self.partition_rows_for_index(
-                &index,
-                &table,
-                preset_partitions,
-                remapped,
-                in_memory,
-            ));
+            // Bound the fan-out over indexes by memory: each one builds a full sorted copy.
+            let estimated_memory = estimate_index_build_memory(&remapped, in_memory);
+            let budget = self.index_memory_budget.clone();
+            let table = &table;
+            futures.push(async move {
+                let _permit = budget.acquire(estimated_memory).await?;
+                self.partition_rows_for_index(index, table, preset_partitions, remapped, in_memory)
+                    .await
+            });
         }
 
         let new_chunks = join_all(futures)
@@ -3071,6 +3283,52 @@ fn min_max_values_from_data(data: &[ArrayRef], key_size: usize) -> (Option<Row>,
             ))),
         )
     }
+}
+
+fn sort_rows(columns: &[ArrayRef], sort_key_size: usize) -> Result<Vec<u64>, ArrowError> {
+    let converter = RowConverter::new(
+        columns[0..sort_key_size]
+            .iter()
+            .map(|c| SortField::new(c.data_type().clone()))
+            .collect(),
+    )?;
+    let rows = converter.convert_columns(&columns[0..sort_key_size])?;
+    let mut order = (0..columns[0].len() as u64).collect_vec();
+    order.sort_unstable_by(|a, b| rows.row(*a as usize).cmp(&rows.row(*b as usize)));
+    Ok(order)
+}
+
+// Row indices of each partition that gets rows, in sort order, plus how many rows fit no partition.
+fn assign_rows_to_partitions(
+    columns: &[ArrayRef],
+    sort_key_size: usize,
+    partitions: Vec<IdRow<Partition>>,
+    rows_order: Vec<u64>,
+) -> (Vec<(IdRow<Partition>, UInt64Array)>, usize) {
+    let mut remaining_rows = rows_order;
+    let mut result = Vec::new();
+    for partition in partitions {
+        let min = partition.get_row().get_min_val().as_ref();
+        let max = partition.get_row().get_max_val().as_ref();
+        let (to_write, next) = remaining_rows.into_iter().partition::<Vec<_>, _>(|&r| {
+            let r = r as usize;
+            (min.is_none()
+                || cmp_partition_key(sort_key_size, min.unwrap().values().as_slice(), columns, r)
+                    <= Ordering::Equal)
+                && (max.is_none()
+                    || cmp_partition_key(
+                        sort_key_size,
+                        max.unwrap().values().as_slice(),
+                        columns,
+                        r,
+                    ) > Ordering::Equal)
+        });
+        remaining_rows = next;
+        if !to_write.is_empty() {
+            result.push((partition, UInt64Array::from(to_write)));
+        }
+    }
+    (result, remaining_rows.len())
 }
 
 fn remap_columns(

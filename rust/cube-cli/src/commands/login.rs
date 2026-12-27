@@ -34,7 +34,9 @@ pub async fn command(args: Args, ctx: &mut Ctx) -> Result<()> {
 
     // Validate the credentials before saving them.
     let client = Client::new(&url, &token)?;
-    let me = client.get("/api/v1/users/me", &Vec::new()).await?;
+    let me = client
+        .get(crate::client::IDENTITY_PATH, &Vec::new())
+        .await?;
     let email = output::field(&me, "email");
 
     ctx.config.contexts.insert(

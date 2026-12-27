@@ -1,6 +1,9 @@
 export * from './PrepareCompiler';
 export * from './UserError';
-export * from './converters';
+// Not re-exported: the converters load Babel (generator/parser/traverse/types) at import time,
+// which would pull it into every runtime that imports the package root. Import them from
+// `@cubejs-backend/schema-compiler/converters` instead.
+export { describeModelSchemas } from './CubeValidator';
 export type {
   CubeDefinition,
   AccessPolicyDefinition,
@@ -12,4 +15,5 @@ export type {
   EvaluatedCube,
   MemberSymbolDefinition,
 } from './CubeEvaluator';
+export type { QueryContextData, QueryContextFilter, QueryContextTimeDimension } from './QueryContext';
 export { internString, internStringsDeep, internedStringsStats } from './StringInterning';

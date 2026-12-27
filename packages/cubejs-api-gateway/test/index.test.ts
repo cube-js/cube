@@ -6,6 +6,7 @@ import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { testLogger } from '@cubejs-backend/shared';
+import { redactSqlLiterals } from '@cubejs-backend/native';
 
 import * as console from 'console';
 import { ApiGateway, ApiGatewayOptions, Query, QueryRequest, Request } from '../src';
@@ -13,6 +14,7 @@ import { generateAuthToken } from './utils';
 import {
   preAggregationsResultFactory,
   preAggregationPartitionsResultFactory,
+  preAggregationVersionEntriesResultFactory,
   compilerApi,
   RefreshSchedulerMock,
   DataSourceStorageMock,
@@ -20,12 +22,13 @@ import {
 } from './mocks';
 import { ApiScopesTuple } from '../src/types/auth';
 import { PreAggJob } from '../src/types/request';
+import type { RefreshGroupDescription } from '@cubejs-backend/query-orchestrator';
 
 // The redaction pass lives in the native module; only its plumbing is under test here.
 // A Proxy rather than a spread: the module's exports are non-enumerable getters.
 jest.mock('@cubejs-backend/native', () => {
   const actual = jest.requireActual('@cubejs-backend/native');
-  const redactSqlLiterals = (sql: string) => sql.replace(/'[^']*'/g, "'redacted'");
+  const redactSqlLiterals = jest.fn((sql: string) => sql.replace(/'[^']*'/g, "'redacted'"));
   return new Proxy(actual, {
     get: (target, prop) => (prop === 'redactSqlLiterals' ? redactSqlLiterals : target[prop]),
   });
@@ -121,6 +124,13 @@ describe('enforceSecurityChecks resolution', () => {
 
     expect(build({ devServer: true }).securityChecksEnforced).toBe(false);
     expect(build({ devServer: false }).securityChecksEnforced).toBe(true);
+  });
+
+  test('does not let devServer: true override an explicit CUBEJS_DEV_MODE=false', () => {
+    // Code that builds ApiGateway directly, without server-core resolving dev mode first
+    process.env.CUBEJS_DEV_MODE = 'false';
+
+    expect(build({ devServer: true }).securityChecksEnforced).toBe(true);
   });
 
   test('falls back to CUBEJS_DEV_MODE when devServer is not supplied', () => {
@@ -791,6 +801,7 @@ describe('API Gateway', () => {
     expect(res.body.cubes[0]?.dimensions.find(dimension => dimension.name === 'Foo.id').description).toBe('id dimension from compilerApi mock');
     expect(res.body.cubes[0]?.measures.find(measure => measure.name === 'Foo.bar').description).toBe('measure from compilerApi mock');
     expect(res.body.cubes[0]?.segments.find(segment => segment.name === 'Foo.quux').description).toBe('segment from compilerApi mock');
+    expect(res.body.cubes[0]?.dimensions.find(dimension => dimension.name === 'Foo.timeCalc').values).toEqual(['selection', 'last_year', 'ytd']);
   });
 
   test('meta endpoint returns view groups', async () => {
@@ -840,6 +851,7 @@ describe('API Gateway', () => {
     expect(res.body.cubes[0]?.dimensions.find(dimension => dimension.name === 'Foo.id').description).toBe('id dimension from compilerApi mock');
     expect(res.body.cubes[0]?.measures.find(measure => measure.name === 'Foo.bar').description).toBe('measure from compilerApi mock');
     expect(res.body.cubes[0]?.segments.find(segment => segment.name === 'Foo.quux').description).toBe('segment from compilerApi mock');
+    expect(res.body.cubes[0]?.dimensions.find(dimension => dimension.name === 'Foo.timeCalc').values).toEqual(['selection', 'last_year', 'ytd']);
   });
 
   test('meta endpoint with onlyViews=true returns only views and their groups', async () => {
@@ -985,7 +997,7 @@ describe('API Gateway', () => {
         // eslint-disable-next-line @typescript-eslint/no-empty-function
         res(message) {
           const errorMessage = message as { error: string };
-          expect(errorMessage.error).toEqual('Error: Expressions are not allowed in this context');
+          expect(errorMessage.error).toEqual('Expressions are not allowed in this context');
         },
         query,
         expressionParams: [],
@@ -1126,6 +1138,320 @@ describe('API Gateway', () => {
     });
   });
 
+  describe('query validation', () => {
+    const TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M';
+
+    const patchMeasure = {
+      cubeName: 'Foo',
+      name: 'x',
+      expressionName: 'x" FROM (SELECT 1) t --',
+      expression: {
+        type: 'PatchMeasure',
+        sourceMeasure: 'Foo.bar',
+        replaceAggregationType: null,
+        addFilters: [],
+      },
+    };
+    const sqlFunction = {
+      cubeName: 'Foo',
+      name: 'x',
+      expressionName: 'x',
+      definition: 'x',
+      // eslint-disable-next-line no-template-curly-in-string
+      expression: ['Foo', 'return `${Foo.bar}`'],
+    };
+    // eslint-disable-next-line no-template-curly-in-string
+    const serializedSqlFunction = '{"cubeName":"Foo","alias":"x","expr":{"type":"SqlFunction","cubeParams":["Foo"],"sql":"${Foo.a} + ${Foo.b}"},"groupingSet":null}';
+    // eslint-disable-next-line no-template-curly-in-string
+    const serializedPatchMeasure = '{"cubeName":"Foo","alias":"pm","expr":{"type":"PatchMeasure","sourceMeasure":"Foo.bar","replaceAggregationType":null,"addFilters":[{"cubeParams":["Foo"],"sql":"${Foo.status} = \'done\'"}]}}';
+
+    const postError = async (url: string, query: unknown) => {
+      const { app } = await createApiGateway();
+      const res = await request(app)
+        .post(url)
+        .set('Content-type', 'application/json')
+        .set('Authorization', TOKEN)
+        .send({ query });
+      return res.body?.error;
+    };
+
+    const notAllowed = (label: string) => `Invalid query format: "${label}" is a member expression, which is not allowed in this context`;
+
+    test('rejects an object-form PatchMeasure in /load', async () => {
+      expect(await postError('/cubejs-api/v1/load', { measures: [patchMeasure] })).toStrictEqual(notAllowed('measures[0]'));
+    });
+
+    test('rejects an object-form SqlFunction in /load dimensions', async () => {
+      expect(await postError('/cubejs-api/v1/load', { measures: ['Foo.bar'], dimensions: [sqlFunction] })).toStrictEqual(notAllowed('dimensions[0]'));
+    });
+
+    test('rejects sub-query filters, which only access policies set', async () => {
+      expect(await postError('/cubejs-api/v1/load', {
+        measures: ['Foo.bar'],
+        subQueryFilters: [{ dimension: 'Foo.id', filter: { member: 'Foo.id', operator: 'equals', values: ['1'] } }],
+      })).toStrictEqual('subQueryFilters cannot be provided in the query');
+    });
+
+    test('hands the sub-query filters of access policies to the compiler past queryRewrite', async () => {
+      const subQueryFilters = [{ dimension: 'Foo.id', filter: { member: 'Foo.time', operator: 'equals', values: ['1'] } }];
+      const queries: any[] = [];
+      const policyCompilerApi = async (ctx: any) => {
+        const api = await compilerApi(ctx);
+        return {
+          ...api,
+          applyRowLevelSecurity: async (query: any) => ({ query: { ...query, subQueryFilters }, denied: false }),
+          getSql: (query: any) => {
+            queries.push(query);
+            return api.getSql();
+          },
+        };
+      };
+      const apiGateway = new ApiGateway(API_SECRET, policyCompilerApi, async () => new AdapterApiMock(), testLogger, {
+        standalone: true,
+        dataSourceStorage: new DataSourceStorageMock(),
+        basePath: '/cubejs-api',
+        refreshScheduler: {},
+        // A fresh object, as a rewrite that builds its query from the fields it knows
+        queryRewrite: async (query: Query) => ({
+          measures: query.measures,
+          dimensions: query.dimensions,
+          filters: query.filters,
+          timezone: query.timezone,
+        }),
+      });
+      const app = express();
+      app.use(express.json());
+      apiGateway.initApp(app);
+
+      const res = await request(app)
+        .post('/cubejs-api/v1/load')
+        .set('Content-type', 'application/json')
+        .set('Authorization', TOKEN)
+        .send({ query: { measures: ['Foo.bar'], dimensions: ['Foo.id'] } })
+        .expect(200);
+
+      expect(res.body.error).toBeUndefined();
+      expect(queries.length).toBeGreaterThan(0);
+
+      for (const query of queries) {
+        expect(query.subQueryFilters).toEqual(subQueryFilters);
+      }
+    });
+
+    test('rejects an object-form member expression in /load segments', async () => {
+      expect(await postError('/cubejs-api/v1/load', { measures: ['Foo.bar'], segments: [sqlFunction] })).toStrictEqual(notAllowed('segments[0]'));
+    });
+
+    test('rejects an object-form member expression passed in the GET query param', async () => {
+      const { app } = await createApiGateway();
+      const res = await request(app)
+        .get('/cubejs-api/v1/load')
+        .query({ query: JSON.stringify({ measures: [patchMeasure] }) })
+        .set('Authorization', TOKEN);
+
+      expect(res.body.error).toStrictEqual(notAllowed('measures[0]'));
+    });
+
+    test('rejects a serialized member expression in /load', async () => {
+      expect(await postError('/cubejs-api/v1/load', { measures: [serializedPatchMeasure] })).toStrictEqual(
+        'Expressions are not allowed in this context'
+      );
+    });
+
+    test('rejects an object-form member expression in /v1/sql', async () => {
+      expect(await postError('/cubejs-api/v1/sql', { measures: [patchMeasure] })).toStrictEqual(notAllowed('measures[0]'));
+    });
+
+    test('rejects an object-form member expression in /v1/dry-run', async () => {
+      expect(await postError('/cubejs-api/v1/dry-run', { measures: [patchMeasure] })).toStrictEqual(notAllowed('measures[0]'));
+    });
+
+    test('rejects an object-form member expression in any query of a blending query', async () => {
+      expect(await postError('/cubejs-api/v1/sql', [
+        { measures: ['Foo.bar'], timeDimensions: [{ dimension: 'Foo.time', granularity: 'day' }] },
+        { measures: [patchMeasure], timeDimensions: [{ dimension: 'Foo.time', granularity: 'day' }] },
+      ])).toStrictEqual(notAllowed('measures[0]'));
+    });
+
+    test('rejects an object-form member expression in a compare date range query', async () => {
+      expect(await postError('/cubejs-api/v1/load', {
+        measures: [patchMeasure],
+        timeDimensions: [{ dimension: 'Foo.time', compareDateRange: ['2020-01-01', '2020-02-01'] }],
+      })).toStrictEqual(notAllowed('measures[0]'));
+    });
+
+    test('rejects a compiled member expression passed as an array', async () => {
+      expect(await postError('/cubejs-api/v1/load', { measures: [['Foo', 'return `1`']] })).toStrictEqual(
+        'Invalid query format: "measures[0]" must be a string'
+      );
+    });
+
+    test('rejects an object-form member expression in timeDimensions and filters', async () => {
+      expect(await postError('/cubejs-api/v1/load', {
+        measures: ['Foo.bar'],
+        timeDimensions: [{ dimension: patchMeasure }],
+      })).toStrictEqual('Invalid query format: "timeDimensions[0].dimension" must be a string');
+
+      expect(await postError('/cubejs-api/v1/load', {
+        measures: ['Foo.bar'],
+        filters: [{ member: patchMeasure, operator: 'set' }],
+      })).toStrictEqual('Invalid query format: "filters[0]" does not match any of the allowed types');
+    });
+
+    test('rejects subqueryJoins in /load', async () => {
+      expect(await postError('/cubejs-api/v1/load', {
+        measures: ['Foo.bar'],
+        subqueryJoins: [{ sql: 'SELECT 1', on: 'Foo.id', joinType: 'LEFT', alias: 't' }],
+      })).toStrictEqual('Invalid query format: "subqueryJoins" are not allowed in this context');
+    });
+
+    test('rejects an object that is not a member expression with a string error', async () => {
+      // A bare `{}` or an unrelated object must not be mistaken for a member
+      // expression, or the error message misleads the caller.
+      expect(await postError('/cubejs-api/v1/load', { measures: [{}] })).toStrictEqual(
+        'Invalid query format: "measures[0]" must be a string'
+      );
+      expect(await postError('/cubejs-api/v1/load', { measures: ['Foo.bar'], dimensions: [{ foo: 1 }] })).toStrictEqual(
+        'Invalid query format: "dimensions[0]" must be a string'
+      );
+    });
+
+    test('/v1/cubesql accepts only SQL', async () => {
+      const { app, apiGateway } = await createApiGateway();
+      const execSql = jest.fn();
+      apiGateway.getSQLServer().execSql = execSql;
+
+      const postCubeSql = async (body: object) => {
+        const res = await request(app)
+          .post('/cubejs-api/v1/cubesql')
+          .set('Content-type', 'application/json')
+          .set('Authorization', TOKEN)
+          .send(body)
+          .expect(400);
+        return res.body.error;
+      };
+
+      expect(await postCubeSql({ query: { measures: [patchMeasure] } })).toStrictEqual(
+        'Invalid query format: "query" must be a string'
+      );
+      expect(await postCubeSql({ query: 'SELECT 1', memberExpressions: true })).toStrictEqual(
+        'Invalid query format: "memberExpressions" is not allowed'
+      );
+      expect(execSql).not.toHaveBeenCalled();
+    });
+
+    test('accepts member expressions queryRewrite adds to a /load query', async () => {
+      const { app } = await createApiGateway(new AdapterApiMock(), new DataSourceStorageMock(), {
+        queryRewrite: async (query: Query) => ({
+          ...query,
+          segments: [{ cubeName: 'Foo', name: 'rewritten', expressionName: 'rewritten', definition: 'rewritten', expression: () => '1 = 1' }],
+        }),
+      });
+
+      const res = await request(app)
+        .post('/cubejs-api/v1/load')
+        .set('Content-type', 'application/json')
+        .set('Authorization', TOKEN)
+        .send({ query: { measures: ['Foo.bar'] } })
+        .expect(200);
+
+      expect(res.body.error).toBeUndefined();
+    });
+
+    describe('in the SQL API', () => {
+      const sqlApiQuery = async (query: Query) => {
+        const queries: any[] = [];
+        const recordingCompilerApi = async (ctx: any) => {
+          const api = await compilerApi(ctx);
+          return {
+            ...api,
+            getSql: (q: any) => {
+              queries.push(q);
+              return api.getSql();
+            },
+          };
+        };
+        const apiGateway = new ApiGateway(API_SECRET, recordingCompilerApi, async () => new AdapterApiMock(), testLogger, {
+          standalone: true,
+          dataSourceStorage: new DataSourceStorageMock(),
+          basePath: '/cubejs-api',
+          refreshScheduler: {},
+        });
+
+        let response: any;
+        await apiGateway.sql({
+          res(message) {
+            response = message;
+          },
+          query,
+          expressionParams: [],
+          exportAnnotatedSql: true,
+          memberExpressions: true,
+          disableExternalPreAggregations: true,
+          queryType: 'multi',
+          disableLimitEnforcing: true,
+          context: {
+            securityContext: {},
+            signedWithPlaygroundAuthSecret: false,
+            requestId: 'd592f44e-9c26-4187-aa09-e9d39ca19a88-span-1',
+            protocol: 'postgres',
+            apiType: 'sql',
+            appName: 'NULL'
+          },
+          apiType: 'sql'
+        });
+
+        return { response, queries };
+      };
+
+      test('keeps a serialized member expression whose SQL has two member references a dimension', async () => {
+        const { response, queries } = await sqlApiQuery({ measures: ['Foo.bar'], dimensions: [serializedSqlFunction] });
+
+        expect(response.error).toBeUndefined();
+        expect(queries[0].timeDimensions).toEqual([]);
+        expect(queries[0].dimensions).toEqual([
+          expect.objectContaining({ cubeName: 'Foo', name: 'x', expressionName: 'x', expression: expect.any(Function) }),
+        ]);
+      });
+
+      test('parses a serialized PatchMeasure and evaluates its filters', async () => {
+        const { response, queries } = await sqlApiQuery({ measures: [serializedPatchMeasure] });
+
+        expect(response.error).toBeUndefined();
+        expect(queries[0].measures).toEqual([
+          expect.objectContaining({
+            cubeName: 'Foo',
+            expressionName: 'pm',
+            expression: {
+              type: 'PatchMeasure',
+              sourceMeasure: 'Foo.bar',
+              replaceAggregationType: null,
+              addFilters: [{ sql: expect.any(Function) }],
+            },
+          }),
+        ]);
+      });
+
+      test('parses the member expression of a subquery join', async () => {
+        const { response, queries } = await sqlApiQuery({
+          measures: ['Foo.bar'],
+          subqueryJoins: [{ sql: 'SELECT 1', on: serializedSqlFunction, joinType: 'LEFT', alias: 't' }],
+        });
+
+        expect(response.error).toBeUndefined();
+        expect(queries[0].subqueryJoins).toEqual([
+          expect.objectContaining({ sql: 'SELECT 1', alias: 't', on: expect.objectContaining({ expression: expect.any(Function) }) }),
+        ]);
+      });
+
+      test('rejects a member path that is not one', async () => {
+        const { response } = await sqlApiQuery({ measures: ['Foo'] });
+
+        expect(response.error).toMatch(/^Invalid query format: "measures\[0\]"/);
+      });
+    });
+  });
+
   describe('transformed query', () => {
     const PLAYGROUND_SECRET = 'playgroundSecret';
     const DEFAULT_TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M';
@@ -1179,6 +1505,123 @@ describe('API Gateway', () => {
     test.each(['sql', 'dry-run'])('is computed for /%s', async (endpoint) => {
       expect(await recordSqlOptions(false, DEFAULT_TOKEN, endpoint))
         .toEqual([expect.objectContaining({ includeTransformedQuery: true })]);
+    });
+  });
+
+  describe('/graphql schema visibility', () => {
+    test('introspection lists only members visible to the caller', async () => {
+      const schemas = new Map<string, any>();
+      const metaConfigCalls: any[] = [];
+      const visibilityAwareCompilerApi = async () => ({
+        async metaConfig(ctx: any, options: any) {
+          metaConfigCalls.push(options);
+          const privileged = ctx.securityContext?.role === 'admin';
+          return {
+            compilerId: privileged ? 'compiler-admin' : 'compiler-user',
+            cubes: [{
+              config: {
+                name: 'Orders',
+                measures: [{ name: 'Orders.count', type: 'number', isVisible: true }],
+                dimensions: [{ name: 'Orders.secret', type: 'string', isVisible: privileged }],
+                segments: [],
+              },
+            }],
+          };
+        },
+        getGraphQLSchema: (compilerId: string) => schemas.get(compilerId),
+        setGraphQLSchema: (compilerId: string, schema: any) => schemas.set(compilerId, schema),
+      });
+
+      const apiGateway = new ApiGateway(API_SECRET, visibilityAwareCompilerApi, async () => new AdapterApiMock(), testLogger, {
+        standalone: true,
+        dataSourceStorage: new DataSourceStorageMock(),
+        basePath: '/cubejs-api',
+        refreshScheduler: {},
+      });
+      const app = express();
+      app.use(express.json());
+      apiGateway.initApp(app);
+
+      const fieldsFor = async (role: string) => {
+        const res = await request(app)
+          .post('/cubejs-api/graphql')
+          .set('Authorization', jwt.sign({ role }, API_SECRET))
+          .send({ query: '{ __type(name: "OrdersMembers") { fields { name } } }' })
+          .expect(200);
+        return res.body.data.__type.fields.map((f: any) => f.name);
+      };
+
+      expect(await fieldsFor('admin')).toEqual(['count', 'secret']);
+      expect(await fieldsFor('user')).toEqual(['count']);
+      expect(await fieldsFor('admin')).toEqual(['count', 'secret']);
+
+      expect([...schemas.keys()]).toEqual(['compiler-admin', 'compiler-user']);
+
+      for (const options of metaConfigCalls) {
+        expect(options.skipVisibilityPatch).toBeFalsy();
+      }
+    });
+
+    test('serves a schema without cubes when no member is visible to the caller', async () => {
+      const schemas = new Map<string, any>();
+      const noVisibleMembersCompilerApi = async () => ({
+        async metaConfig() {
+          return {
+            compilerId: 'compiler-none',
+            cubes: [{
+              config: {
+                name: 'Orders',
+                measures: [{ name: 'Orders.count', type: 'number', isVisible: false }],
+                dimensions: [{ name: 'Orders.secret', type: 'string', isVisible: false }],
+                segments: [],
+              },
+            }],
+          };
+        },
+        getGraphQLSchema: (compilerId: string) => schemas.get(compilerId),
+        setGraphQLSchema: (compilerId: string, schema: any) => schemas.set(compilerId, schema),
+      });
+
+      const apiGateway = new ApiGateway(API_SECRET, noVisibleMembersCompilerApi, async () => new AdapterApiMock(), testLogger, {
+        standalone: true,
+        dataSourceStorage: new DataSourceStorageMock(),
+        basePath: '/cubejs-api',
+        refreshScheduler: {},
+      });
+      const app = express();
+      app.use(express.json());
+      apiGateway.initApp(app);
+
+      const introspection = await request(app)
+        .post('/cubejs-api/graphql')
+        .set('Authorization', jwt.sign({}, API_SECRET))
+        .send({ query: '{ __schema { types { name } } }' })
+        .expect(200);
+
+      const typeNames = introspection.body.data.__schema.types.map((t: any) => t.name);
+      expect(typeNames).toContain('Query');
+      expect(typeNames).not.toContain('Result');
+      expect(typeNames.filter((name: string) => name.startsWith('Orders'))).toEqual([]);
+
+      const query = await request(app)
+        .post('/cubejs-api/graphql')
+        .set('Authorization', jwt.sign({}, API_SECRET))
+        .send({ query: '{ cube { orders { count } } }' })
+        .expect(400);
+
+      expect(query.body.data).toBeUndefined();
+      expect(query.body.errors[0].message).toContain('Cannot query field "cube"');
+
+      const reason = 'No cubes or views have members visible to you. Check the data model and the access policies that apply to your security context.';
+
+      const placeholder = await request(app)
+        .post('/cubejs-api/graphql')
+        .set('Authorization', jwt.sign({}, API_SECRET))
+        .send({ query: '{ no_queries_available __type(name: "Query") { fields { name description } } }' })
+        .expect(200);
+
+      expect(placeholder.body.data.no_queries_available).toEqual(reason);
+      expect(placeholder.body.data.__type.fields).toEqual([{ name: 'no_queries_available', description: reason }]);
     });
   });
 
@@ -1270,7 +1713,7 @@ describe('API Gateway', () => {
         .expect(404);
     };
 
-    const successTestFactory = ({ route, method = 'get', successBody = {}, successResult, scope = [''] }) => async () => {
+    const successTestFactory = ({ route, method = 'get', successBody = {}, successResult, scope = ['dev-token'] }) => async () => {
       const { app, token } = await appPrepareFactory(scope);
 
       const req = request(app)[method](`/cubejs-system/v1/${route}`)
@@ -1349,11 +1792,78 @@ describe('API Gateway', () => {
       });
     });
 
+    describe('requires the dev-token scope', () => {
+      const routes = [
+        ['get', 'context'],
+        ['get', 'pre-aggregations'],
+        ['get', 'pre-aggregations/security-contexts'],
+        ['get', 'pre-aggregations/timezones'],
+        ['post', 'pre-aggregations/partitions'],
+        ['post', 'pre-aggregations/preview'],
+        ['post', 'pre-aggregations/build'],
+        ['post', 'pre-aggregations/queue'],
+        ['post', 'pre-aggregations/cancel'],
+      ];
+
+      test.each(routes)('rejects a playground-signed token with no scope on %s %s', async (method, route) => {
+        const { app, token } = await appPrepareFactory();
+
+        await request(app)[method](`/cubejs-system/v1/${route}`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(403);
+      });
+
+      test.each(routes)('rejects a playground-signed token scoped to something else on %s %s', async (method, route) => {
+        const { app, token } = await appPrepareFactory(['sql-runner']);
+
+        await request(app)[method](`/cubejs-system/v1/${route}`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(403);
+      });
+
+      test.each(routes)('rejects a request without a token in dev mode on %s %s', async (method, route) => {
+        const { app } = await createApiGateway(
+          new AdapterApiMock(),
+          new DataSourceStorageMock(),
+          { playgroundAuthSecret: 'test12345', devServer: true }
+        );
+
+        await request(app)[method](`/cubejs-system/v1/${route}`).expect(403);
+      });
+    });
+
+    test('pre-aggregations reads refresh SQL without expanding partitions', async () => {
+      const listSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationsWithRefreshSql');
+      const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions');
+
+      try {
+        const { app, token } = await appPrepareFactory(['dev-token']);
+
+        const res = await request(app).get('/cubejs-system/v1/pre-aggregations?cacheOnly=true')
+          .set('Content-type', 'application/json')
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+
+        expect(res.body).toEqual({ preAggregations: preAggregationsResultFactory() });
+        expect(partitionsSpy).not.toHaveBeenCalled();
+        expect(listSpy).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            timezones: scheduledRefreshTimeZonesFactory(),
+            preAggregations: preAggregationsResultFactory().map(({ id }) => ({ id, cacheOnly: true, metaOnly: false })),
+          })
+        );
+      } finally {
+        listSpy.mockRestore();
+        partitionsSpy.mockRestore();
+      }
+    });
+
     test('pre-aggregations/partitions passes Joi-converted flags to the refresh scheduler', async () => {
       const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions');
 
       try {
-        const { app, token } = await appPrepareFactory(['']);
+        const { app, token } = await appPrepareFactory(['dev-token']);
 
         await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
           .set('Content-type', 'application/json')
@@ -1370,6 +1880,100 @@ describe('API Gateway', () => {
         );
       } finally {
         partitionsSpy.mockRestore();
+      }
+    });
+    test('pre-aggregations/partitions reports what the refresh groups of a partition serve', async () => {
+      const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions')
+        .mockImplementation(async () => preAggregationPartitionsResultFactory().map(p => ({
+          ...p,
+          partitions: [
+            {
+              tableName: 'dev_pre_aggregations.usage_usages20210430',
+              refreshGroups: [{ id: 'usage.etl', invalidateKeyQueries: [['SELECT 1', []]], version: 'v1' }],
+              timezone: 'UTC',
+            },
+            { tableName: 'dev_pre_aggregations.usage_usages20210501' },
+          ],
+        })));
+
+      try {
+        const { app, token } = await appPrepareFactory(['dev-token']);
+
+        const res = await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
+          .set('Content-type', 'application/json')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ query: { preAggregations: [{ id: 'cube.preAggregationName' }], expand: ['partitions.refreshGroupSnapshots'] } })
+          .expect(200);
+
+        expect(res.body.preAggregationPartitions[0].partitions).toEqual([
+          {
+            refreshGroupSnapshots: {
+              servedTable: 'dev_pre_aggregations.usage_usages20210430_served',
+              refreshGroups: [{ id: 'usage.etl' }],
+            },
+          },
+          {},
+        ]);
+      } finally {
+        partitionsSpy.mockRestore();
+      }
+    });
+    test('pre-aggregations/partitions passes each partition\'s tables, to report what its newest one is built for', async () => {
+      const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions')
+        .mockImplementation(async () => preAggregationPartitionsResultFactory().map(p => ({
+          ...p,
+          partitions: [{
+            tableName: 'dev_pre_aggregations.usage_usages20210430',
+            refreshGroups: [{ id: 'usage.etl', invalidateKeyQueries: [['SELECT 1', []]], version: 'v1' }],
+            timezone: 'UTC',
+          }],
+        })));
+      const statusesSpy = jest.spyOn(AdapterApiMock.prototype, 'getRefreshGroupPartitionStatuses');
+
+      try {
+        const { app, token } = await appPrepareFactory(['dev-token']);
+
+        await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
+          .set('Content-type', 'application/json')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ query: { preAggregations: [{ id: 'cube.preAggregationName' }], expand: ['partitions.refreshGroupSnapshots'] } })
+          .expect(200);
+
+        expect(statusesSpy).toHaveBeenCalledWith([expect.objectContaining({
+          partitionTableName: 'dev_pre_aggregations.usage_usages20210430',
+          structureVersion: 'osacmcoe',
+          versionEntries: preAggregationVersionEntriesResultFactory().versionEntriesByTableName['dev_pre_aggregations.usage_usages20210430'],
+        })]);
+      } finally {
+        partitionsSpy.mockRestore();
+        statusesSpy.mockRestore();
+      }
+    });
+    test('pre-aggregations/partitions reads no refresh group snapshots unless they are expanded', async () => {
+      const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions')
+        .mockImplementation(async () => preAggregationPartitionsResultFactory().map(p => ({
+          ...p,
+          partitions: [{
+            tableName: 'dev_pre_aggregations.usage_usages20210430',
+            refreshGroups: [{ id: 'usage.etl', invalidateKeyQueries: [['SELECT 1', []]], version: 'v1' }],
+            timezone: 'UTC',
+          }],
+        })));
+      const statusesSpy = jest.spyOn(AdapterApiMock.prototype, 'getRefreshGroupPartitionStatuses');
+
+      try {
+        const { app, token } = await appPrepareFactory(['dev-token']);
+
+        await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
+          .set('Content-type', 'application/json')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ query: { preAggregations: [{ id: 'cube.preAggregationName' }], expand: ['partitions.meta'] } })
+          .expect(200);
+
+        expect(statusesSpy).not.toHaveBeenCalled();
+      } finally {
+        partitionsSpy.mockRestore();
+        statusesSpy.mockRestore();
       }
     });
   });
@@ -1596,6 +2200,7 @@ describe('API Gateway', () => {
         apiGateway.getCompilerApi = async () => compiler;
 
         const [item] = await (apiGateway as any).preAggregationsJobsGET(
+          {},
           { requestId: 'request-id' },
           ['job-token'],
         );
@@ -1612,6 +2217,382 @@ describe('API Gateway', () => {
           job.key,
           'job-token',
         );
+      });
+
+      // A deployment can build a refresh group through jobs alone, with no refresh worker
+      describe('refresh groups of finished jobs', () => {
+        const groupedCompiler = {
+          ...compiler,
+          preAggregations: async () => ([
+            { id: 'orders_dep.main', cube: 'orders_dep', dataSource: 'dep_ds', preAggregation: { external: false } },
+            {
+              id: 'orders_test.main',
+              cube: 'orders_test',
+              dataSource: 'model_ds',
+              preAggregation: { external: true, refreshGroup: 'orders_test.etl' },
+            },
+          ]),
+        };
+
+        // The status of each job by token: a job whose cached status is final isn't checked again
+        const statuses = async (jobs: Record<string, PreAggJob>, checked: Record<string, string>) => {
+          const apiGateway = Object.create(ApiGateway.prototype);
+          const refreshScheduler = {
+            getCachedBuildJobs: async (_ctx, tokens: string[]) => tokens.map(token => ({ job: jobs[token], token })),
+            updateRefreshGroupSnapshotsAfterJobs: jest.fn(async () => undefined),
+          };
+          apiGateway.refreshScheduler = () => refreshScheduler;
+          apiGateway.getAdapterApi = async () => ({
+            getPreAggregationQueueStates: async () => [],
+            isPartitionExist: async (_request, _external, _dataSource, _schema, _target, _key, token: string) => [
+              true,
+              checked[token],
+            ],
+            getRefreshGroupPartitionStatuses: async (partitions: unknown[]) => partitions.map(() => ({ servedTable: null, refreshGroups: [] })),
+          });
+          apiGateway.getCompilerApi = async () => groupedCompiler;
+
+          const response = await (apiGateway as any).preAggregationsJobsGET(
+            {},
+            { requestId: 'request-id' },
+            Object.keys(jobs),
+          );
+          // The update runs after the response
+          await new Promise(resolve => setImmediate(resolve));
+          return { response, update: refreshScheduler.updateRefreshGroupSnapshotsAfterJobs };
+        };
+
+        test('are recorded after the response, which doesn\'t wait for them', async () => {
+          const apiGateway = Object.create(ApiGateway.prototype);
+          let finishUpdate: () => void = () => undefined;
+          apiGateway.refreshScheduler = () => ({
+            getCachedBuildJobs: async () => [{ job: jobFor({ status: 'posted' }), token: 'building' }],
+            updateRefreshGroupSnapshotsAfterJobs: () => new Promise<void>(resolve => {
+              finishUpdate = resolve;
+            }),
+          });
+          apiGateway.getAdapterApi = async () => ({
+            getPreAggregationQueueStates: async () => [],
+            isPartitionExist: async () => [true, 'done'],
+            getRefreshGroupPartitionStatuses: async (partitions: unknown[]) => partitions.map(() => ({ servedTable: null, refreshGroups: [] })),
+          });
+          apiGateway.getCompilerApi = async () => groupedCompiler;
+
+          const [item] = await (apiGateway as any).preAggregationsJobsGET({}, { requestId: 'request-id' }, ['building']);
+          expect(item.status).toEqual('done');
+          finishUpdate();
+        });
+
+        test('are recorded for the jobs a request finds done', async () => {
+          const { update } = await statuses({
+            built: jobFor({ status: 'done' }),
+            building: jobFor({ status: 'posted', timezone: 'America/Los_Angeles' }),
+            other: jobFor({ status: 'posted', preagg: 'orders_dep.main' }),
+          }, { building: 'done', other: 'done' });
+
+          // A job read back as done had its groups recorded by the request that found it so
+          expect(update).toHaveBeenCalledTimes(1);
+          expect(update).toHaveBeenCalledWith(expect.anything(), ['America/Los_Angeles'], ['orders_test.etl']);
+        });
+
+        test('are recorded while other jobs of the request still build', async () => {
+          // A client may poll only the tokens it still waits on, so a later request may not ask for this one
+          const { update } = await statuses({
+            built: jobFor({ status: 'posted' }),
+            building: jobFor({ status: 'posted', preagg: 'orders_dep.main' }),
+          }, { built: 'done', building: 'processing' });
+
+          expect(update).toHaveBeenCalledWith(expect.anything(), ['UTC'], ['orders_test.etl']);
+        });
+
+        test('aren\'t recorded for a job that failed', async () => {
+          const { update } = await statuses({ failed: jobFor({ status: 'posted' }) }, { failed: 'failure: error' });
+
+          expect(update).not.toHaveBeenCalled();
+        });
+
+        test('report the table their snapshots serve for the job\'s partition', async () => {
+          const refreshGroups: RefreshGroupDescription[] = [{ id: 'orders_test.etl', invalidateKeyQueries: [['SELECT MAX(loaded_at) FROM loads', []]], version: 'v1' }];
+          const snapshots = {
+            servedTable: 'orders_test_main_20200101',
+            refreshGroups: [{ id: 'orders_test.etl', snapshot: { watermark: '1', updatedAt: 1, table: 'orders_test_main_20200101' } }],
+          };
+          const getRefreshGroupPartitionStatuses = jest.fn(async () => [snapshots]);
+          const apiGateway = Object.create(ApiGateway.prototype);
+          apiGateway.refreshScheduler = () => ({
+            getCachedBuildJobs: async () => [
+              { job: jobFor({ status: 'done', refreshGroups, refreshGroupsSchema: 'source_pre_aggregations' }), token: 'grouped' },
+              { job: jobFor({ status: 'done', preagg: 'orders_dep.main' }), token: 'ungrouped' },
+            ],
+            updateRefreshGroupSnapshotsAfterJobs: async () => undefined,
+          });
+          apiGateway.getAdapterApi = async () => ({ getPreAggregationQueueStates: async () => [], getRefreshGroupPartitionStatuses });
+          apiGateway.getCompilerApi = async () => ({ ...groupedCompiler, preAggregationsSchema: 'stb_pre_aggregations' });
+
+          const [grouped, ungrouped] = await (apiGateway as any).preAggregationsJobsGET({}, { requestId: 'request-id' }, ['grouped', 'ungrouped']);
+          expect(grouped.refreshGroupSnapshots).toEqual(snapshots);
+          expect(ungrouped.refreshGroupSnapshots).toBeUndefined();
+          expect(getRefreshGroupPartitionStatuses).toHaveBeenCalledWith([{
+            refreshGroups,
+            partitionTableName: 'orders_test_main',
+            structureVersion: 'structure-version',
+            timezone: 'UTC',
+            // The schema the description keys the snapshot by, not the compiler's
+            preAggregationsSchema: 'source_pre_aggregations',
+          }]);
+        });
+
+        test('are not recorded when no job has just finished', async () => {
+          const running = await statuses({
+            building: jobFor({ status: 'posted' }),
+          }, { building: 'missing_partition' });
+          expect(running.update).not.toHaveBeenCalled();
+
+          const polledAgain = await statuses({
+            built: jobFor({ status: 'done' }),
+            failed: jobFor({ status: 'failure: error' }),
+          }, {});
+          expect(polledAgain.update).not.toHaveBeenCalled();
+
+          const ungrouped = await statuses({
+            other: jobFor({ status: 'posted', preagg: 'orders_dep.main' }),
+          }, { other: 'done' });
+          expect(ungrouped.update).not.toHaveBeenCalled();
+        });
+      });
+    });
+
+    describe('extendContext', () => {
+      type SecurityContext = { tenant: string, datasources?: { databricks: { tenant: string } } };
+
+      // A model that reads what extendContext added into securityContext at compile time.
+      const prepare = async () => {
+        const compiledWith: SecurityContext[] = [];
+        const compiledContexts: Record<string, unknown>[] = [];
+        const jobCompilerApi = async (ctx: { securityContext: SecurityContext }) => {
+          compiledWith.push(ctx.securityContext);
+          compiledContexts.push(ctx);
+          // Throws "Cannot read properties of undefined" without the extension.
+          const { tenant } = ctx.securityContext.datasources!.databricks;
+          return {
+            preAggregations: async () => preAggregationsResultFactory()
+              .map(p => ({ ...p, dataSource: `ds_${tenant}` })),
+          };
+        };
+
+        const postedJobContexts: { securityContext: SecurityContext }[] = [];
+        const extendContext = jest.fn((req: Request) => ({
+          securityContext: {
+            ...req.securityContext,
+            datasources: { databricks: { tenant: req.securityContext.tenant } },
+          },
+          // An extension only the caller's security context gets.
+          ...(req.securityContext.tenant === 'caller' ? { callerOnly: true } : {}),
+        }));
+        const refreshScheduler = {
+          postBuildJobs: jest.fn(async (ctx, _options, jobContext) => {
+            postedJobContexts.push(jobContext);
+            return [`token_${ctx.securityContext.tenant}`];
+          }),
+          getCachedBuildJobs: jest.fn(async (_ctx, tokens: string[]) => tokens.map((token) => ({
+            token,
+            job: <PreAggJob>{
+              request: 'request-id',
+              context: { securityContext: { tenant: token.split('_')[1] } },
+              preagg: 'Usage.usages',
+              table: 'usage_usages',
+              target: 'usage_usages_20210430',
+              structure: 'structure',
+              content: 'content',
+              updated: 1,
+              key: [],
+              status: 'done',
+              timezone: 'UTC',
+              dataSource: 'default',
+            },
+          }))),
+        };
+
+        const apiGateway = new ApiGateway(
+          API_SECRET,
+          <any>jobCompilerApi,
+          async () => new AdapterApiMock(),
+          testLogger,
+          {
+            standalone: true,
+            dataSourceStorage: new DataSourceStorageMock(),
+            basePath: '/test',
+            refreshScheduler: () => refreshScheduler,
+            contextToApiScopes: () => Promise.resolve(<ApiScopesTuple>['jobs']),
+            extendContext,
+          }
+        );
+        const app = express();
+        app.use(express.json());
+        apiGateway.initApp(app);
+
+        const token = generateAuthToken({ tenant: 'caller' }, {}, API_SECRET);
+
+        return { app, token, compiledWith, compiledContexts, postedJobContexts, extendContext };
+      };
+
+      const extended = (tenant: string) => expect.objectContaining({
+        tenant,
+        datasources: { databricks: { tenant } },
+      });
+
+      test('applies to each POST selector context', async () => {
+        const { app, token, compiledWith, compiledContexts, postedJobContexts } = await prepare();
+
+        const res = await request(app).post('/test/v1/pre-aggregations/jobs')
+          .set('Content-type', 'application/json')
+          .set('Authorization', `Bearer ${token}`)
+          .send({
+            action: 'post',
+            selector: {
+              contexts: [{ securityContext: { tenant: 'a' } }, { securityContext: { tenant: 'b' } }],
+              timezones: ['UTC'],
+            },
+          });
+
+        expect(res.body).toEqual(['token_a', 'token_b']);
+        expect(res.status).toEqual(200);
+        expect(compiledWith).toEqual([extended('a'), extended('b')]);
+        // Nothing the caller's extendContext returned leaks into a job's context.
+        compiledContexts.forEach(ctx => expect(ctx).not.toHaveProperty('callerOnly'));
+        // The job keeps the context it was posted with, not the extended one.
+        expect(postedJobContexts).toEqual([
+          { securityContext: { tenant: 'a' } },
+          { securityContext: { tenant: 'b' } },
+        ]);
+      });
+
+      test('applies to the context of each job on GET', async () => {
+        const { app, token, compiledWith, extendContext } = await prepare();
+
+        const res = await request(app).post('/test/v1/pre-aggregations/jobs')
+          .set('Content-type', 'application/json')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ action: 'get', tokens: ['token_a_1', 'token_a_2', 'token_b_1'] });
+
+        expect(res.status).toEqual(200);
+        expect(res.body.map(({ status }) => status)).toEqual(['done', 'done', 'done']);
+        expect(res.body.map(({ selector }) => selector.contexts)).toEqual([
+          [{ securityContext: { tenant: 'a' } }],
+          [{ securityContext: { tenant: 'a' } }],
+          [{ securityContext: { tenant: 'b' } }],
+        ]);
+        // Once for the request itself, then once per distinct job security context.
+        const extendedTenants = extendContext.mock.calls.map(([req]) => req.securityContext.tenant);
+        expect(extendedTenants.sort()).toEqual(['a', 'b', 'caller']);
+        expect(compiledWith).toEqual(expect.arrayContaining([extended('a'), extended('b')]));
+        expect(compiledWith).not.toContainEqual(expect.objectContaining({ tenant: 'caller' }));
+      });
+    });
+
+    describe('force and dryRun', () => {
+      const prepare = async () => {
+        const job = <PreAggJob>{
+          request: 'request-id',
+          context: { securityContext: { tenant: 'a' } },
+          preagg: 'Usage.usages',
+          table: 'usage_usages',
+          target: 'usage_usages_20210430',
+          structure: 'structure',
+          content: 'content',
+          updated: 1,
+          key: [],
+          status: 'outdated',
+          timezone: 'UTC',
+          dataSource: 'default',
+        };
+        const refreshScheduler = {
+          postBuildJobs: jest.fn(async () => ['token']),
+          getBuildJobsStatus: jest.fn(async () => [job]),
+        };
+        const apiGateway = new ApiGateway(
+          API_SECRET,
+          <any>(async () => ({ preAggregations: async () => preAggregationsResultFactory() })),
+          async () => new AdapterApiMock(),
+          testLogger,
+          {
+            standalone: true,
+            dataSourceStorage: new DataSourceStorageMock(),
+            basePath: '/test',
+            refreshScheduler: () => refreshScheduler,
+            contextToApiScopes: () => Promise.resolve(<ApiScopesTuple>['jobs']),
+          }
+        );
+        const app = express();
+        app.use(express.json());
+        apiGateway.initApp(app);
+
+        const token = generateAuthToken({ tenant: 'caller' }, {}, API_SECRET);
+        const post = (selector: Record<string, unknown>) => request(app).post('/test/v1/pre-aggregations/jobs')
+          .set('Content-type', 'application/json')
+          .set('Authorization', `Bearer ${token}`)
+          .send({
+            action: 'post',
+            selector: { contexts: [{ securityContext: { tenant: 'a' } }], timezones: ['UTC'], ...selector },
+          });
+
+        return { post, refreshScheduler };
+      };
+
+      test('forces builds by default', async () => {
+        const { post, refreshScheduler } = await prepare();
+
+        const res = await post({});
+
+        expect(res.status).toEqual(200);
+        expect(res.body).toEqual(['token']);
+        expect(refreshScheduler.postBuildJobs).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ forceBuildPreAggregations: true }),
+          expect.anything(),
+        );
+      });
+
+      test('passes force: false to the scheduler', async () => {
+        const { post, refreshScheduler } = await prepare();
+
+        const res = await post({ force: false });
+
+        expect(res.status).toEqual(200);
+        expect(refreshScheduler.postBuildJobs).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ forceBuildPreAggregations: false }),
+          expect.anything(),
+        );
+      });
+
+      test('a dry run answers with partition statuses and posts no job', async () => {
+        const { post, refreshScheduler } = await prepare();
+
+        const res = await post({ dryRun: true });
+
+        expect(res.status).toEqual(200);
+        expect(refreshScheduler.postBuildJobs).not.toHaveBeenCalled();
+        expect(res.body).toEqual([{
+          table: 'usage_usages_20210430',
+          status: 'outdated',
+          selector: {
+            cubes: ['Usage'],
+            preAggregations: ['Usage.usages'],
+            contexts: [{ securityContext: { tenant: 'a' } }],
+            timezones: ['UTC'],
+            dataSources: ['default'],
+          },
+        }]);
+      });
+
+      test('rejects a non-boolean dryRun', async () => {
+        const { post } = await prepare();
+
+        const res = await post({ dryRun: 'yes' });
+
+        expect(res.status).toEqual(400);
+        expect(res.body.error).toContain('dryRun');
       });
     });
   });
@@ -1746,6 +2727,51 @@ describe('API Gateway', () => {
           redactedQuery: { sql: "SELECT id FROM test WHERE email = 'redacted'" },
         });
       });
+
+      test('a redaction failure does not replace the statement error', async () => {
+        const { app, apiGateway } = await createApiGateway();
+        const logSpy = jest.spyOn(apiGateway, 'log');
+        apiGateway.getSQLServer().execSql = jest.fn(async () => {
+          throw new Error('boom');
+        });
+        jest.mocked(redactSqlLiterals).mockImplementationOnce(() => {
+          throw new Error('internal error in Neon module');
+        });
+
+        const res = await request(app)
+          .post('/cubejs-api/v1/cubesql')
+          .set('Content-type', 'application/json')
+          .set('Authorization', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M')
+          .send({ query: "SELECT id FROM test WHERE email = 'john@example.com'" })
+          .expect(500);
+
+        expect(res.body.error).toMatch(/boom/);
+        const event = logSpy.mock.calls.find(([e]) => e.type === 'Internal Server Error');
+        expect(event).toBeDefined();
+        expect(event![0].redactedQuery).toBeUndefined();
+        expect(jest.mocked(redactSqlLiterals).mock.results.at(-1)?.type).toBe('throw');
+      });
+    });
+
+    test('an error after streaming started ends the stream with an error line', async () => {
+      const { app, apiGateway } = await createApiGateway();
+      apiGateway.getSQLServer().execSql = jest.fn(async (_query, stream) => {
+        stream.write(Buffer.from('{"schema":[]}\n'));
+        throw new Error('boom');
+      });
+
+      const res = await request(app)
+        .post('/cubejs-api/v1/cubesql')
+        .set('Content-type', 'application/json')
+        .set('Authorization', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M')
+        .send({ query: 'SELECT 1' })
+        .responseType('text')
+        .expect(200);
+
+      const lines = res.body.toString().trim().split('\n').map((line) => JSON.parse(line));
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toEqual({ schema: [] });
+      expect(lines[1].error).toMatch(/boom/);
     });
 
     test('simple query works', async () => {
@@ -1784,7 +2810,78 @@ describe('API Gateway', () => {
         undefined,
         undefined,
         expect.any(String),
+        undefined,
+        undefined,
       );
+    });
+
+    test('params are passed to execSql and described by /v1/cubesql/params', async () => {
+      const { app, apiGateway } = await createApiGateway();
+      const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M';
+      const query = 'SELECT id FROM test WHERE id > :min';
+
+      const execSqlMock = jest.fn(async (_query, stream) => {
+        stream.end();
+      });
+      const describeMock = jest.fn(async (): Promise<{ params: { name: string, type: 'number' }[] } | { error: string }> => ({ params: [{ name: 'min', type: 'number' }] }));
+      apiGateway.getSQLServer().execSql = execSqlMock;
+      apiGateway.getSQLServer().describeSqlParams = describeMock;
+
+      await request(app)
+        .post('/cubejs-api/v1/cubesql')
+        .set('Content-type', 'application/json')
+        .set('Authorization', token)
+        .send({ query, params: [{ name: 'min', value: '1 + 1', type: 'expr' }, { name: 'max', value: 10, type: 'number' }, { name: 'none', value: null, type: 'string' }, { name: 'empty', value: '', type: 'string' }] })
+        .responseType('text')
+        .expect(200);
+      expect(execSqlMock).toHaveBeenCalledWith(
+        query,
+        expect.anything(),
+        {},
+        undefined,
+        undefined,
+        undefined,
+        expect.any(String),
+        undefined,
+        [{ name: 'min', value: '1 + 1', type: 'expr' }, { name: 'max', value: 10, type: 'number' }, { name: 'none', value: null, type: 'string' }, { name: 'empty', value: '', type: 'string' }],
+      );
+
+      await request(app)
+        .post('/cubejs-api/v1/cubesql')
+        .set('Content-type', 'application/json')
+        .set('Authorization', token)
+        .send({ query, params: { min: '1' } })
+        .expect(400);
+      await request(app)
+        .post('/cubejs-api/v1/cubesql')
+        .set('Content-type', 'application/json')
+        .set('Authorization', token)
+        .send({ query, params: [{ name: 'min', value: 1, type: 'integer' }] })
+        .expect(400);
+      await request(app)
+        .post('/cubejs-api/v1/cubesql')
+        .set('Content-type', 'application/json')
+        .set('Authorization', token)
+        .send({ query, params: [{ name: 'min', value: '1' }] })
+        .expect(400);
+
+      const res = await request(app)
+        .post('/cubejs-api/v1/cubesql/params')
+        .set('Content-type', 'application/json')
+        .set('Authorization', token)
+        .send({ query })
+        .expect(200);
+      expect(res.body).toEqual({ params: [{ name: 'min', type: 'number' }] });
+      expect(describeMock).toHaveBeenCalledWith(query, {});
+
+      describeMock.mockResolvedValueOnce({ error: 'Unable to parse' });
+      const bad = await request(app)
+        .post('/cubejs-api/v1/cubesql/params')
+        .set('Content-type', 'application/json')
+        .set('Authorization', token)
+        .send({ query: 'SELEC' })
+        .expect(400);
+      expect(bad.body.error).toBe('Unable to parse');
     });
 
     test('timezone can be passed', async () => {
@@ -1825,7 +2922,67 @@ describe('API Gateway', () => {
         'America/Los_Angeles',
         undefined,
         expect.any(String),
+        undefined,
+        undefined,
       );
+    });
+
+    test('responseFormat can be passed', async () => {
+      const { app, apiGateway } = await createApiGateway();
+
+      const execSqlMock = jest.fn(async (query, stream) => {
+        stream.write(`${JSON.stringify({
+          schema: [{ name: 'id', column_type: 'Int' }]
+        })}\n`);
+        stream.write(`${JSON.stringify({
+          data: [[1, 2, 3]]
+        })}\n`);
+        stream.end();
+      });
+
+      apiGateway.getSQLServer().execSql = execSqlMock;
+
+      await request(app)
+        .post('/cubejs-api/v1/cubesql')
+        .set('Content-type', 'application/json')
+        .set('Authorization', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M')
+        .send({
+          query: 'SELECT id FROM test LIMIT 3',
+          responseFormat: 'columnar',
+        })
+        .responseType('text')
+        .expect(200);
+
+      expect(execSqlMock).toHaveBeenCalledWith(
+        'SELECT id FROM test LIMIT 3',
+        expect.anything(),
+        {},
+        undefined,
+        undefined,
+        undefined,
+        expect.any(String),
+        'columnar',
+        undefined,
+      );
+    });
+
+    test('an unsupported responseFormat is a 400', async () => {
+      const { app, apiGateway } = await createApiGateway();
+      const execSqlMock = jest.fn();
+      apiGateway.getSQLServer().execSql = execSqlMock;
+
+      const res = await request(app)
+        .post('/cubejs-api/v1/cubesql')
+        .set('Content-type', 'application/json')
+        .set('Authorization', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M')
+        .send({
+          query: 'SELECT id FROM test LIMIT 3',
+          responseFormat: 'compact',
+        })
+        .expect(400);
+
+      expect(res.body.error).toMatch(/Invalid query format.*responseFormat/);
+      expect(execSqlMock).not.toHaveBeenCalled();
     });
 
     test('throwContinueWait can be passed', async () => {
@@ -1862,6 +3019,8 @@ describe('API Gateway', () => {
         undefined,
         true,
         expect.any(String),
+        undefined,
+        undefined,
       );
     });
 
@@ -1899,6 +3058,8 @@ describe('API Gateway', () => {
         undefined,
         undefined,
         'test-request-id-12345',
+        undefined,
+        undefined,
       );
     });
 

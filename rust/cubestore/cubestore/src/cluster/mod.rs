@@ -41,8 +41,12 @@ use crate::queryplanner::query_executor::{QueryExecutor, SerializedRecordBatchSt
 use crate::queryplanner::serialized_plan::SerializedPlan;
 use crate::remotefs::RemoteFs;
 use crate::store::ChunkDataStore;
-use crate::telemetry::tracing::{TraceIdAndSpanId, TracingHelper};
+use crate::telemetry::tracing::{
+    record_result, record_trace_obj, trace_obj_request_id, ProcessMemoryWindow, TraceIdAndSpanId,
+    TracingHelper,
+};
 use crate::trace::{MainTrace, OpKind, SubprocessTrace, WorkerTrace};
+use crate::util::memory::MemoryHandler;
 use crate::CubeError;
 use async_trait::async_trait;
 use datafusion::arrow::datatypes::SchemaRef;
@@ -379,6 +383,9 @@ impl WorkerProcessing for WorkerProcessor {
                 let memory_pool =
                     detailed.then(crate::queryplanner::query_executor::TrackingMemoryPool::new);
                 let memory_pool_for_exec = memory_pool.clone();
+                let trace_obj = plan_node.trace_obj();
+                let memory_handler: Arc<dyn MemoryHandler> =
+                    config.injector().get_service_typed().await;
                 let future = async move {
                     let time = SystemTime::now();
                     debug!("Running select in worker started");
@@ -447,14 +454,18 @@ impl WorkerProcessing for WorkerProcessor {
                     );
 
                     let context = OtelContext::new().with_remote_span_context(span_context);
-                    let span = tracing::info_span!("Process on select worker");
+                    let span = crate::work_span!("Process on select worker");
+                    record_trace_obj(&span, trace_obj.as_deref());
 
-                    span.set_parent(context);
+                    // Fails only when no OpenTelemetry layer is installed or the span is filtered
+                    // out, and either way the span just stays untraced.
+                    let _ = span.set_parent(context);
                     span
                 });
 
+                let run_span = span.clone();
                 let run = async move {
-                    if let Some(span) = span {
+                    if let Some(span) = run_span {
                         future.instrument(span).await
                     } else {
                         future.await
@@ -463,8 +474,17 @@ impl WorkerProcessing for WorkerProcessor {
 
                 let ctx = detailed.then(crate::trace::TraceCtx::new);
                 let started = std::time::Instant::now();
-                let (schema, records, data_loaded_size) =
-                    crate::trace::scoped(ctx.clone(), run).await?;
+                // A select subprocess runs one select at a time, so the process heap is its own.
+                let memory_window = ProcessMemoryWindow::start(memory_handler);
+                let result = crate::trace::scoped(ctx.clone(), run).await;
+                if let Some(span) = &span {
+                    record_result(span, &result);
+                    memory_window.usage().record(span);
+                    if let Ok((_, _, data_loaded_size)) = &result {
+                        span.record("cubestore.data_loaded_bytes", *data_loaded_size as u64);
+                    }
+                }
+                let (schema, records, data_loaded_size) = result?;
                 let total_us = started.elapsed().as_micros() as u64;
                 let subtrace = ctx.map(|c| SubprocessTrace {
                     total_us,
@@ -485,6 +505,13 @@ impl WorkerProcessing for WorkerProcessor {
 
     fn process_type() -> String {
         "sel-worker".to_string()
+    }
+
+    fn request_label(request: &WorkerMessage) -> Option<String> {
+        match request {
+            WorkerMessage::Select(plan, ..) => trace_obj_request_id(plan.trace_obj().as_deref())
+                .map(|id| format!("request {}", id)),
+        }
     }
 }
 
@@ -587,7 +614,7 @@ impl Cluster for ClusterImpl {
         }
     }
 
-    #[instrument(level = "trace", skip(self, plan_node))]
+    #[instrument(level = "trace", skip_all, fields(node_name = node_name))]
     async fn run_select(
         &self,
         node_name: &str,
@@ -824,7 +851,7 @@ impl Cluster for ClusterImpl {
         Ok(())
     }
 
-    #[instrument(level = "trace", skip(self, m))]
+    #[instrument(level = "trace", skip_all)]
     async fn process_message_on_worker(&self, m: NetworkMessage) -> NetworkMessage {
         match m {
             NetworkMessage::RouterSelect(plan) => {
@@ -1414,6 +1441,11 @@ impl ClusterImpl {
         Ok(())
     }
 
+    /// Cancelled when the processing loops are stopped.
+    pub fn stop_token(&self) -> CancellationToken {
+        self.stop_token.clone()
+    }
+
     pub async fn stop_processing_loops(&self) -> Result<(), CubeError> {
         self.stop_token.cancel();
 
@@ -1629,7 +1661,7 @@ impl ClusterImpl {
             }
         }
     }
-    #[instrument(level = "trace", skip(self, plan_node))]
+    #[instrument(level = "trace", skip_all)]
     async fn run_local_select_worker_impl(
         &self,
         plan_node: SerializedPlan,
@@ -1644,6 +1676,7 @@ impl ClusterImpl {
         ),
         CubeError,
     > {
+        plan_node.check_version()?;
         let start = SystemTime::now();
         debug!("Running select");
         let warmup_guard = crate::trace::OpGuard::start(OpKind::WarmupIo, "worker.warmup");
@@ -1814,6 +1847,7 @@ impl ClusterImpl {
         plan_node: SerializedPlan,
         worker_planning_params: WorkerPlanningParams,
     ) -> Result<String, CubeError> {
+        plan_node.check_version()?;
         let remote_to_local_names = self.warmup_select_worker_files(&plan_node).await?;
         let chunk_id_to_record_batches = plan_node
             .in_memory_chunks_to_load()
@@ -1939,7 +1973,7 @@ impl ClusterImpl {
         Ok(())
     }
 
-    #[instrument(level = "trace", skip(self, m))]
+    #[instrument(level = "trace", skip_all, fields(node_name = node_name))]
     async fn send_or_process_locally(
         &self,
         node_name: &str,
@@ -1962,7 +1996,7 @@ impl ClusterImpl {
         }
     }
 
-    #[instrument(level = "trace", skip(self, m))]
+    #[instrument(level = "trace", skip_all, fields(node_name = node_name))]
     async fn call_streaming(
         self: &Arc<Self>,
         node_name: &str,

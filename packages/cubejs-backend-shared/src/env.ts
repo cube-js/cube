@@ -157,6 +157,7 @@ export function hasPreAggregationsEnvVars(dataSource: string = 'default'): boole
       'CUBEJS_PRE_AGGREGATIONS_BUILDER',
       'CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME',
       'CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH',
+      'CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER',
     ]);
 
     for (const key of Object.keys(process.env)) {
@@ -348,12 +349,27 @@ const devMode = () => {
   return enabled;
 };
 
+/**
+ * Dev mode for an instance whose config may carry `devServer`. The option beats the env
+ * var, except that an explicit CUBEJS_DEV_MODE=false beats `devServer: true`: the
+ * operator pins production from outside, and a committed `cube.js` must not undo that.
+ */
+export const resolveDevMode = (devServer?: boolean): boolean => {
+  // A blank value says nothing, so it keeps `devServer: true` working as before rather than
+  // failing startup on asBoolStrict; anything else that is not true/false still fails it
+  const raw = process.env.CUBEJS_DEV_MODE;
+  if (devServer === true && raw !== undefined && raw.trim() !== '' && !devMode()) {
+    return false;
+  }
+
+  return devServer ?? devMode();
+};
+
 const variables: Record<string, (...args: any) => any> = {
   devMode,
   logLevel: () => get('CUBEJS_LOG_LEVEL').asString(),
   // Off in development mode: there the console is the log sink and runnable SQL is wanted.
-  // Callers that resolved dev mode themselves (CreateOptions.devServer beats the env var)
-  // pass it in, so the default cannot disagree with the instance it is describing
+  // Callers pass their resolved dev mode, so the default cannot disagree with the instance
   logRedaction: (resolvedDevMode?: boolean) => get('CUBEJS_LOG_REDACTION')
     .default((resolvedDevMode ?? devMode()) ? 'false' : 'true')
     .asBoolStrict(),
@@ -456,6 +472,13 @@ const variables: Record<string, (...args: any) => any> = {
     });
   },
   preAggregationsBuilder: () => get('CUBEJS_PRE_AGGREGATIONS_BUILDER').asBool(),
+  /**
+   * Use `contextToCubeStoreRouterId` as the default `contextToPreAggregationOrchestratorId`,
+   * so orchestrators routed to one Cube Store share its pre-aggregation queues and caches.
+   */
+  preAggregationsOrchestratorIdFromRouter: () => get('CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER')
+    .default('false')
+    .asBoolStrict(),
   gracefulShutdown: () => get('CUBEJS_GRACEFUL_SHUTDOWN')
     .asIntPositive(),
   dockerImageVersion: () => get('CUBEJS_DOCKER_IMAGE_VERSION')
@@ -470,6 +493,12 @@ const variables: Record<string, (...args: any) => any> = {
     .default('false')
     .asEnum(['exit', 'log', 'false']),
   preAggregationsSchema: () => get('CUBEJS_PRE_AGGREGATIONS_SCHEMA')
+    .asString(),
+  /**
+   * Schema for pre-aggregation tables in Cube Store. Unset: the tables use the
+   * pre-aggregation schema, as in the data source.
+   */
+  cubeStorePreAggregationsSchema: () => get('CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA')
     .asString(),
   maxPartitionsPerCube: () => get('CUBEJS_MAX_PARTITIONS_PER_CUBE')
     .default('10000')
@@ -539,6 +568,14 @@ const variables: Record<string, (...args: any) => any> = {
     return enabled;
   },
   tesseractMultiStageLeafMerge: () => get('CUBEJS_TESSERACT_MULTI_STAGE_LEAF_MERGE')
+    .default('true')
+    .asBoolStrict(),
+  /**
+   * In queries served by Cube Store pre-aggregations, multi-stage leaves reading
+   * the same rows share one scan, and calculations over the same inputs at one
+   * grain become one calculation.
+   */
+  tesseractMultiStageScanSharing: () => get('CUBEJS_TESSERACT_MULTI_STAGE_SCAN_SHARING')
     .default('true')
     .asBoolStrict(),
   tesseractCubeStoreUnionFullKeyAggregate: () => get('CUBEJS_TESSERACT_CUBESTORE_UNION_FULL_KEY_AGGREGATE')
@@ -974,6 +1011,16 @@ const variables: Record<string, (...args: any) => any> = {
     .asInt(),
 
   /**
+   * Max time a streamed query result may go without a row, in seconds.
+   */
+  dbQueryStreamIdleTimeout: (): number => {
+    const value = get('CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT').asString();
+    return value
+      ? convertTimeStrToSeconds(value, 'CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT')
+      : variables.dbQueryTimeout();
+  },
+
+  /**
    * Max number of elements
    */
   usedPreAggregationCacheMaxCount: (): number => get('CUBEJS_USED_PRE_AGG_CACHE_MAX_COUNT')
@@ -1063,6 +1110,24 @@ const variables: Record<string, (...args: any) => any> = {
   }: DataSourceOpts) => (
     get(keyByDataSource('CUBEJS_JDBC_DRIVER', dataSource, preAggregations)).asString()
   ),
+
+  /**
+   * Number of rows the JDBC driver reads from a result set per round trip to the JVM.
+   */
+  jdbcBatchSize: ({
+    dataSource,
+    preAggregations,
+  }: DataSourceOpts) => {
+    const key = keyByDataSource('CUBEJS_JDBC_BATCH_SIZE', dataSource, preAggregations);
+    const value = get(key).default(1024).asIntPositive();
+
+    // eslint-disable-next-line no-bitwise
+    if (value < 16 || value > 32768 || (value & (value - 1)) !== 0) {
+      throw new InvalidConfiguration(key, value, 'Must be a power of two between 16 and 32768.');
+    }
+
+    return value;
+  },
 
   /** ****************************************************************
    * Export Bucket options                                           *
@@ -1482,6 +1547,20 @@ const variables: Record<string, (...args: any) => any> = {
     preAggregations,
   }: DataSourceOpts) => (
     get(keyByDataSource('CUBEJS_DB_BQ_LOCATION', dataSource, preAggregations)).asString()
+  ),
+
+  /**
+   * BigQuery read-only flag. Off by default: with an export bucket, read-only
+   * builds use `EXPORT DATA`, which can split a small result into hundreds of
+   * files, each a separate Cube Store import job.
+   */
+  bigqueryReadOnly: ({
+    dataSource,
+    preAggregations,
+  }: DataSourceOpts) => (
+    get(keyByDataSource('CUBEJS_DB_BQ_READ_ONLY', dataSource, preAggregations))
+      .default('false')
+      .asBool()
   ),
 
   /**

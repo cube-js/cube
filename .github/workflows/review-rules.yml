@@ -1,0 +1,32 @@
+name: Review Rules
+
+on:
+  push:
+    branches: [ master ]
+    paths: &paths
+      - .claude/agents/**
+      - .github/actions/*review-rules*
+      - .github/architecture-rules/**
+      - .github/review-rules/**
+      - .github/workflows/review-rules.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check review rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the rule files and manifests
+        run: .github/actions/check-review-rules.py
+      - name: Test the rule resolver
+        run: .github/actions/resolve-review-rules.test.sh

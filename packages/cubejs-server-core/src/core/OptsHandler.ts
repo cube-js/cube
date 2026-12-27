@@ -3,6 +3,7 @@ import cloneDeep from 'lodash.clonedeep';
 import { BaseDriver } from '@cubejs-backend/query-orchestrator';
 import {
   getEnv,
+  resolveDevMode,
   assertDataSource,
   isDockerImage,
   displayCLIWarning,
@@ -402,7 +403,6 @@ export class OptsHandler {
     }
 
     const options: ServerCoreInitializedOptions = {
-      devServer: this.isDevMode(),
       dialectFactory: (ctx) => (
         lookupDriverClass(ctx.dbType).dialectClass &&
         lookupDriverClass(ctx.dbType).dialectClass()
@@ -423,11 +423,14 @@ export class OptsHandler {
       compilerCacheSize: getEnv('compilerCacheSize'),
       maxCompiledMembers: getEnv('maxCompiledMembers'),
       preAggregationsSchema,
+      cubeStorePreAggregationsSchema: getEnv('cubeStorePreAggregationsSchema'),
       schemaPath: getEnv('schemaPath'),
       scheduledRefreshTimer: getEnv('refreshWorkerMode'),
       sqlCache: true,
       livePreview: getEnv('livePreview'),
       ...opts,
+      // After the spread: the raw option must not undo an explicit CUBEJS_DEV_MODE=false
+      devServer: this.isDevMode(),
       jwt: {
         key: getEnv('jwtKey'),
         algorithms: getEnv('jwtAlgorithms'),
@@ -440,6 +443,21 @@ export class OptsHandler {
       },
       fastReload: getEnv('fastReload'),
     };
+
+    // A string names one Cube Store schema for every app id: per-tenant pre-aggregation
+    // schemas would then put all tenants' external pre-aggregations in it under the same
+    // table names, so tenants would read, and drop, each other's tables
+    if (
+      typeof options.preAggregationsSchema === 'function' &&
+      typeof options.cubeStorePreAggregationsSchema === 'string'
+    ) {
+      throw new Error(
+        'preAggregationsSchema is a function, so cubeStorePreAggregationsSchema must be one too: ' +
+        'a string, as CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA sets, would put the external ' +
+        'pre-aggregations of every tenant in one Cube Store schema. ' +
+        'Derive it from the context as well, or unset it to use preAggregationsSchema.'
+      );
+    }
 
     if (
       typeof options.scheduledRefreshTimer === 'number' &&
@@ -499,13 +517,8 @@ export class OptsHandler {
     return options;
   }
 
-  /**
-   * Determines whether current instance should be bootstraped in the
-   * dev mode or not. CreateOptions.devServer if the embedder set it, otherwise
-   * CUBEJS_DEV_MODE; off by default, and NODE_ENV has no say in it.
-   */
-  private isDevMode(): boolean {
-    return this.createOptions.devServer ?? getEnv('devMode');
+  protected isDevMode(): boolean {
+    return resolveDevMode(this.createOptions.devServer);
   }
 
   /**

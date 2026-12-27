@@ -1,7 +1,10 @@
 use crate::{
     compile::{
         engine::{
-            df::scan::{CubeScanNode, DataType, MemberField, RegularMember},
+            df::{
+                optimizers::utils::split_predicates,
+                scan::{CubeScanNode, DataType, MemberField, RegularMember},
+            },
             udf::{MEASURE_UDAF_NAME, PATCH_MEASURE_UDAF_NAME},
         },
         rewrite::{
@@ -102,6 +105,8 @@ pub struct PushToCubeContext<'l> {
     known_join_subqueries: HashSet<String>,
 }
 
+/// Matches `WATERMARK_PARAM_PREFIX` in `@cubejs-backend/shared`
+const WATERMARK_PARAM_PREFIX: &str = "__cube_watermark__:";
 #[derive(Debug, Clone, Deserialize)]
 pub struct SqlQuery {
     pub sql: String,
@@ -114,6 +119,10 @@ pub struct SqlQuery {
     /// them and swap their table names in. Set with `external`
     #[serde(default)]
     pub pre_aggregations: Vec<serde_json::Value>,
+    /// The data source whose SQL dialect the query is rendered in, Cube Store included.
+    /// Set on the finalized query of a wrapper only
+    #[serde(default)]
+    pub data_source: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -210,12 +219,30 @@ fn extract_group_type_from_groupping_set(
 }
 
 impl SqlQuery {
+    /// `$N$` placeholders are resolved over the whole SQL, so a `$` in a
+    /// caller-named identifier could complete one. The native SQL planner
+    /// protects its annotated SQL with the same stand-in: the two must stay equal.
+    ///
+    /// Three Private Use Area code points: Unicode assigns them no character, so
+    /// they show as empty boxes or as whatever icons the font puts there. They
+    /// never reach the database, [`Self::finalize_query`] swaps them back.
+    pub const PLACEHOLDER_DOLLAR: &'static str = "\u{E000}\u{E001}\u{E002}";
+
+    pub fn protect_dollars(text: String) -> String {
+        if text.contains('$') {
+            text.replace('$', Self::PLACEHOLDER_DOLLAR)
+        } else {
+            text
+        }
+    }
+
     pub fn new(sql: String, values: Vec<Option<String>>) -> Self {
         Self {
             sql,
             values,
             external: false,
             pre_aggregations: vec![],
+            data_source: None,
         }
     }
 
@@ -311,7 +338,14 @@ impl SqlQuery {
             match self.render_param(sql_templates.clone(), param, &rendered_params, params.len()) {
                 Ok((param_index, param, push_param)) => {
                     if push_param {
-                        params.push(self.values[param_index].clone());
+                        let Some(value) = self.values.get(param_index) else {
+                            res = Err(DataFusionError::Internal(format!(
+                                "Param index {param_index} out of range for {} values",
+                                self.values.len()
+                            )));
+                            return "".to_string();
+                        };
+                        params.push(value.clone());
                         rendered_params.insert(param_index, param.clone());
                     }
                     param
@@ -325,7 +359,7 @@ impl SqlQuery {
 
         match res {
             Ok(()) => {
-                self.sql = replaced_sql.to_string();
+                self.sql = replaced_sql.replace(Self::PLACEHOLDER_DOLLAR, "$");
                 self.values = params;
                 Ok(())
             }
@@ -866,20 +900,8 @@ static DATE_PART_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[A-Za-z_
 /// to a construct that keeps PostgreSQL semantics. The marker never reaches execution.
 const INT_DIVISION_MARKER: &str = "__int_division";
 
-static INT_DIVISION_UDF: LazyLock<Arc<ScalarUDF>> = LazyLock::new(|| {
-    let fun: ScalarFunctionImplementation = Arc::new(|_| {
-        Err(DataFusionError::Internal(format!(
-            "{INT_DIVISION_MARKER} marker is only used for SQL generation and can't be evaluated"
-        )))
-    });
-    let return_type: ReturnTypeFunction = Arc::new(|types| Ok(Arc::new(types[0].clone())));
-    Arc::new(ScalarUDF::new(
-        INT_DIVISION_MARKER,
-        &Signature::any(2, Volatility::Immutable),
-        &return_type,
-        &fun,
-    ))
-});
+static INT_DIVISION_UDF: LazyLock<Arc<ScalarUDF>> =
+    LazyLock::new(|| sql_generation_marker_udf(INT_DIVISION_MARKER));
 
 fn is_integer_type(data_type: &DataType) -> bool {
     matches!(
@@ -895,13 +917,61 @@ fn is_integer_type(data_type: &DataType) -> bool {
     )
 }
 
-/// Replaces `left / right` with the `__int_division` marker when both operands are
-/// integers per `schema`. Subtrees whose types can't be resolved are left unchanged.
-struct IntDivisionRewriter<'a> {
+// BigQuery rejects `TIMESTAMP ± INTERVAL` with a month or year part, so `timestamp ± interval`
+// renders through the optional `expressions/timestamp_interval` template.
+const TIMESTAMP_ADD_INTERVAL_MARKER: &str = "__timestamp_add_interval";
+const TIMESTAMP_SUB_INTERVAL_MARKER: &str = "__timestamp_sub_interval";
+
+fn sql_generation_marker_udf(name: &'static str) -> Arc<ScalarUDF> {
+    let fun: ScalarFunctionImplementation = Arc::new(move |_| {
+        Err(DataFusionError::Internal(format!(
+            "{name} marker is only used for SQL generation and can't be evaluated"
+        )))
+    });
+    let return_type: ReturnTypeFunction = Arc::new(|types| Ok(Arc::new(types[0].clone())));
+    Arc::new(ScalarUDF::new(
+        name,
+        &Signature::any(2, Volatility::Immutable),
+        &return_type,
+        &fun,
+    ))
+}
+
+static TIMESTAMP_ADD_INTERVAL_UDF: LazyLock<Arc<ScalarUDF>> =
+    LazyLock::new(|| sql_generation_marker_udf(TIMESTAMP_ADD_INTERVAL_MARKER));
+static TIMESTAMP_SUB_INTERVAL_UDF: LazyLock<Arc<ScalarUDF>> =
+    LazyLock::new(|| sql_generation_marker_udf(TIMESTAMP_SUB_INTERVAL_MARKER));
+
+// Replaces expressions whose SQL depends on operand types with marker functions; timestamp
+// interval markers take the timestamp first. Subtrees with unresolved types are left unchanged.
+struct SqlGenerationMarkerRewriter<'a> {
     schema: &'a DFSchema,
 }
 
-impl ExprRewriter for IntDivisionRewriter<'_> {
+impl SqlGenerationMarkerRewriter<'_> {
+    fn operand_type(&self, operand: &Expr) -> Option<DataType> {
+        operand.get_type(self.schema).ok()
+    }
+
+    // `date +/- interval` is a timestamp here but DATETIME in BigQuery, which accepts month parts
+    fn is_date_arithmetic(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::BinaryExpr {
+                left,
+                op: Operator::Plus | Operator::Minus,
+                right,
+            } => [left, right].iter().any(|operand| {
+                matches!(
+                    self.operand_type(operand),
+                    Some(DataType::Date32 | DataType::Date64)
+                ) || self.is_date_arithmetic(operand)
+            }),
+            _ => false,
+        }
+    }
+}
+
+impl ExprRewriter for SqlGenerationMarkerRewriter<'_> {
     fn mutate(&mut self, expr: Expr) -> Result<Expr> {
         match expr {
             Expr::BinaryExpr {
@@ -910,8 +980,7 @@ impl ExprRewriter for IntDivisionRewriter<'_> {
                 right,
             } => {
                 let operand_is_integer = |operand: &Expr| {
-                    operand
-                        .get_type(self.schema)
+                    self.operand_type(operand)
                         .map(|t| is_integer_type(&t))
                         .unwrap_or(false)
                 };
@@ -927,6 +996,35 @@ impl ExprRewriter for IntDivisionRewriter<'_> {
                         op: Operator::Divide,
                         right,
                     })
+                }
+            }
+            Expr::BinaryExpr {
+                left,
+                op: op @ (Operator::Plus | Operator::Minus),
+                right,
+            } => {
+                let fun = match op {
+                    Operator::Plus => TIMESTAMP_ADD_INTERVAL_UDF.clone(),
+                    _ => TIMESTAMP_SUB_INTERVAL_UDF.clone(),
+                };
+                match (self.operand_type(&left), self.operand_type(&right)) {
+                    (Some(DataType::Timestamp(_, _)), Some(DataType::Interval(_)))
+                        if !self.is_date_arithmetic(&left) =>
+                    {
+                        Ok(Expr::ScalarUDF {
+                            fun,
+                            args: vec![*left, *right],
+                        })
+                    }
+                    (Some(DataType::Interval(_)), Some(DataType::Timestamp(_, _)))
+                        if op == Operator::Plus && !self.is_date_arithmetic(&right) =>
+                    {
+                        Ok(Expr::ScalarUDF {
+                            fun,
+                            args: vec![*right, *left],
+                        })
+                    }
+                    _ => Ok(Expr::BinaryExpr { left, op, right }),
                 }
             }
             _ => Ok(expr),
@@ -1083,6 +1181,7 @@ impl CubeScanWrapperNode {
             sql.finalize_query(sql_templates)?;
             sql.external = data_source == CUBE_STORE_DATA_SOURCE;
             sql.pre_aggregations = pre_aggregations;
+            sql.data_source = Some(data_source);
             Ok((sql, request, member_fields))
         })?;
         Ok(CubeScanWrappedSqlNode::new(
@@ -2240,14 +2339,40 @@ impl WrappedSelectNode {
         Ok((patches, other, sql_query))
     }
 
-    /// Rewrites integer divisions in `exprs` to the `__int_division` marker (see
-    /// [`INT_DIVISION_UDF`]). When a rewrite changes an expression, it is wrapped in an
-    /// alias with the original expression name, so generated column aliases stay stable.
-    fn rewrite_int_divisions(exprs: Vec<Expr>, input_schema: &DFSchema) -> Vec<Expr> {
+    // Resolves the input columns of this select: `from` combined with every join input and
+    // scalar subquery
+    fn input_schema(&self) -> result::Result<DFSchemaRef, CubeError> {
+        let mut input_schema = Arc::clone(self.from.schema());
+        for (join_plan, _, _) in &self.joins {
+            input_schema = Arc::new(input_schema.join(join_plan.schema()).map_err(|e| {
+                CubeError::internal(format!(
+                    "Can't join schemas for wrapped select input: {}",
+                    e
+                ))
+            })?);
+        }
+        for subquery in &self.subqueries {
+            Arc::make_mut(&mut input_schema).merge(subquery.schema());
+        }
+        Ok(input_schema)
+    }
+
+    fn rewrite_join_condition_markers(condition: &Expr, input_schema: &DFSchema) -> Expr {
+        condition
+            .clone()
+            .rewrite(&mut SqlGenerationMarkerRewriter {
+                schema: input_schema,
+            })
+            .unwrap_or_else(|_| condition.clone())
+    }
+
+    // A rewritten expression keeps its original name as an alias, so generated column aliases
+    // stay stable.
+    fn rewrite_sql_generation_markers(exprs: Vec<Expr>, input_schema: &DFSchema) -> Vec<Expr> {
         exprs
             .into_iter()
             .map(|expr| {
-                let Ok(rewritten) = expr.clone().rewrite(&mut IntDivisionRewriter {
+                let Ok(rewritten) = expr.clone().rewrite(&mut SqlGenerationMarkerRewriter {
                     schema: input_schema,
                 }) else {
                     return expr;
@@ -2310,21 +2435,11 @@ impl WrappedSelectNode {
             })?
             .clone();
 
-        // Integer division type detection needs a schema that resolves input columns
-        // of this select: `from` combined with any join inputs
-        let mut input_schema = self.from.schema().as_ref().clone();
-        for (join_plan, _, _) in &self.joins {
-            input_schema = input_schema.join(join_plan.schema()).map_err(|e| {
-                CubeError::internal(format!(
-                    "Can't join schemas for wrapped select input: {}",
-                    e
-                ))
-            })?;
-        }
+        let input_schema = self.input_schema()?;
 
         let (projection, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(self.projection_expr.clone(), &input_schema),
+            Self::rewrite_sql_generation_markers(self.projection_expr.clone(), &input_schema),
             sql,
             generator.clone(),
             column_remapping,
@@ -2338,7 +2453,7 @@ impl WrappedSelectNode {
         let flat_group_expr = extract_exprlist_from_groupping_set(&self.group_expr);
         let (group_by, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(flat_group_expr.clone(), &input_schema),
+            Self::rewrite_sql_generation_markers(flat_group_expr.clone(), &input_schema),
             sql,
             generator.clone(),
             column_remapping,
@@ -2353,7 +2468,7 @@ impl WrappedSelectNode {
 
         let (patch_measures, aggr_expr, sql) = Self::extract_patch_measures(
             schema.as_ref(),
-            self.aggr_expr.iter().cloned(),
+            Self::rewrite_sql_generation_markers(self.aggr_expr.clone(), &input_schema),
             sql,
             generator.clone(),
             column_remapping,
@@ -2366,7 +2481,7 @@ impl WrappedSelectNode {
 
         let (aggregate, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(aggr_expr.clone(), &input_schema),
+            aggr_expr,
             sql,
             generator.clone(),
             column_remapping,
@@ -2380,7 +2495,15 @@ impl WrappedSelectNode {
 
         let (filter, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(self.filter_expr.clone(), &input_schema),
+            Self::rewrite_sql_generation_markers(
+                // One segment per conjunct lets the planner match each one to its members
+                if push_to_cube_context.is_some() {
+                    self.filter_expr.iter().flat_map(split_predicates).collect()
+                } else {
+                    self.filter_expr.clone()
+                },
+                &input_schema,
+            ),
             sql,
             generator.clone(),
             column_remapping,
@@ -2394,7 +2517,7 @@ impl WrappedSelectNode {
 
         let (window, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(self.window_expr.clone(), &input_schema),
+            Self::rewrite_sql_generation_markers(self.window_expr.clone(), &input_schema),
             sql,
             generator.clone(),
             column_remapping,
@@ -2479,7 +2602,7 @@ impl WrappedSelectNode {
 
         let (order, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(order_expr, &input_schema),
+            Self::rewrite_sql_generation_markers(order_expr, &input_schema),
             sql,
             generator.clone(),
             column_remapping,
@@ -3553,7 +3676,8 @@ impl WrappedSelectNode {
         for arg in args {
             if let AggregateFunction::Count = fun {
                 if !distinct {
-                    if let Expr::Literal(_) = arg {
+                    // COUNT(NULL) counts nothing, so it can't become COUNT(*)
+                    if matches!(&arg, Expr::Literal(value) if !value.is_null()) {
                         sql_args.push("*".to_string());
                         break;
                     }
@@ -3722,28 +3846,25 @@ impl WrappedSelectNode {
                 )?,
                 sql_query,
             ),
-            ScalarValue::Decimal128(x, precision, scale) => {
-                // In Postgres, NUMERIC or DECIMAL scale can be negative.  But it's unsigned, here.
-                let scale: usize = scale;
-
-                (
-                    if let Some(x) = x {
-                        let number = Decimal::format_string(x, scale);
-                        let data_type = Self::generate_sql_type(
-                            sql_generator.clone(),
-                            DataType::Decimal(precision, scale),
-                        )?;
-                        Self::generate_sql_cast_expr(
-                            sql_generator,
-                            format!("'{}'", number),
-                            data_type,
-                        )?
-                    } else {
-                        Self::generate_null_for_literal(sql_generator, &literal)?
-                    },
-                    sql_query,
-                )
-            }
+            ScalarValue::Decimal128(x, precision, scale) => (
+                if let Some(x) = x {
+                    if scale < 0 {
+                        return Err(DataFusionError::Execution(format!(
+                            "Unsupported negative decimal scale: {}",
+                            scale
+                        )));
+                    }
+                    let number = Decimal::format_string(x, scale);
+                    let data_type = Self::generate_sql_type(
+                        sql_generator.clone(),
+                        DataType::Decimal128(precision, scale),
+                    )?;
+                    Self::generate_sql_cast_expr(sql_generator, format!("'{}'", number), data_type)?
+                } else {
+                    Self::generate_null_for_literal(sql_generator, &literal)?
+                },
+                sql_query,
+            ),
             ScalarValue::Int8(x) => (
                 x.map(|x| format!("{x}")).map_or_else(
                     || Self::generate_null_for_literal(sql_generator, &literal),
@@ -3801,6 +3922,14 @@ impl WrappedSelectNode {
                 sql_query,
             ),
             ScalarValue::Utf8(x) => {
+                // Cube replaces a param with this prefix by a refresh group's watermark
+                if x.as_deref()
+                    .is_some_and(|x| x.starts_with(WATERMARK_PARAM_PREFIX))
+                {
+                    return Err(DataFusionError::Execution(format!(
+                        "A query value can't start with '{WATERMARK_PARAM_PREFIX}'"
+                    )));
+                }
                 if x.is_some() {
                     let param_index = sql_query.add_value(x);
                     (format!("${}$", param_index), sql_query)
@@ -3964,6 +4093,43 @@ impl WrappedSelectNode {
                 "generate_sql_for_scalar_udf called with non-ScalarUDF expr".to_string(),
             ));
         };
+        if fun.name == TIMESTAMP_ADD_INTERVAL_MARKER || fun.name == TIMESTAMP_SUB_INTERVAL_MARKER {
+            let op = if fun.name == TIMESTAMP_ADD_INTERVAL_MARKER {
+                Operator::Plus
+            } else {
+                Operator::Minus
+            };
+            let [timestamp, interval]: [Expr; 2] = args.try_into().map_err(|args| {
+                DataFusionError::Internal(format!(
+                    "{} marker expects exactly 2 arguments, got {args:?}",
+                    fun.name
+                ))
+            })?;
+            let (timestamp, sql_query) = Self::generate_sql_for_expr(
+                sql_query,
+                sql_generator.clone(),
+                timestamp,
+                push_to_cube_context,
+                subqueries,
+            )?;
+            let (interval, sql_query) = Self::generate_sql_for_expr(
+                sql_query,
+                sql_generator.clone(),
+                interval,
+                push_to_cube_context,
+                subqueries,
+            )?;
+            let resulting_sql = sql_generator
+                .get_sql_templates()
+                .timestamp_interval_expr(timestamp, op.to_string(), interval)
+                .map_err(|e| {
+                    DataFusionError::Internal(format!(
+                        "Can't generate SQL for timestamp interval arithmetic: {}",
+                        e
+                    ))
+                })?;
+            return Ok((resulting_sql, sql_query));
+        }
         if fun.name == INT_DIVISION_MARKER {
             let [left, right]: [Expr; 2] = args.try_into().map_err(|args| {
                 DataFusionError::Internal(format!(
@@ -4015,8 +4181,8 @@ impl WrappedSelectNode {
             },
             "date_add" => match &args[1] {
                 Expr::Literal(ScalarValue::IntervalDayTime(Some(interval))) => {
-                    let days = (*interval >> 32) as i32;
-                    let ms = (*interval & 0xFFFF_FFFF) as i32;
+                    let days = interval.days;
+                    let ms = interval.milliseconds;
 
                     if days != 0 && ms == 0 {
                         Ok(Some("DAY".to_string()))
@@ -4032,9 +4198,9 @@ impl WrappedSelectNode {
                     Ok(Some("MONTH".to_string()))
                 }
                 Expr::Literal(ScalarValue::IntervalMonthDayNano(Some(interval))) => {
-                    let months = (interval >> 96) as i32;
-                    let days = ((interval >> 64) & 0xFFFF_FFFF) as i32;
-                    let nanos = *interval as i64;
+                    let months = interval.months;
+                    let days = interval.days;
+                    let nanos = interval.nanoseconds;
 
                     if months != 0 && days == 0 && nanos == 0 {
                         Ok(Some("MONTH".to_string()))
@@ -4061,8 +4227,8 @@ impl WrappedSelectNode {
             },
             "date_add" => match &args[1] {
                 Expr::Literal(ScalarValue::IntervalDayTime(Some(interval))) => {
-                    let days = (*interval >> 32) as i32;
-                    let ms = (*interval & 0xFFFF_FFFF) as i32;
+                    let days = interval.days;
+                    let ms = interval.milliseconds;
 
                     if days != 0 && ms == 0 {
                         Ok(Some(days.to_string()))
@@ -4078,9 +4244,9 @@ impl WrappedSelectNode {
                     Ok(Some(months.to_string()))
                 }
                 Expr::Literal(ScalarValue::IntervalMonthDayNano(Some(interval))) => {
-                    let months = (interval >> 96) as i32;
-                    let days = ((interval >> 64) & 0xFFFF_FFFF) as i32;
-                    let nanos = *interval as i64;
+                    let months = interval.months;
+                    let days = interval.days;
+                    let nanos = interval.nanoseconds;
 
                     if months != 0 && days == 0 && nanos == 0 {
                         Ok(Some(months.to_string()))
@@ -4656,6 +4822,7 @@ impl WrappedSelectNode {
         let alias = self.alias.clone().or(from_alias.clone());
 
         let join_subqueries = {
+            let input_schema = self.input_schema()?;
             let mut join_subqueries = vec![];
             for (lp, cond, join_type) in &self.joins {
                 // A join can hold a nested wrapper of the joined side
@@ -4724,6 +4891,7 @@ impl WrappedSelectNode {
                     Some(data_source),
                 )
                 .await?;
+                merge_pre_aggregations(&mut pre_aggregations, subq_sql.pre_aggregations);
                 // Join subquery SQL was generated independently, so its placeholders
                 // reference its own values and must be remapped to the combined values
                 let (subq_sql_string, new_values) = subq_sql.sql.unpack();
@@ -4754,11 +4922,12 @@ impl WrappedSelectNode {
                 if let Some(generator) = meta.data_source_to_sql_generator.get(data_source) {
                     alias = generator.get_sql_templates().quote_identifier(&alias)?;
                 };
+                let condition = Self::rewrite_join_condition_markers(cond, &input_schema);
                 join_subqueries.push(JoinSubquery {
                     // TODO what alias to actually use here? two more-or-less valid options: returned from generate_sql_for_node ot realiased from `alias`. Plain `alias` is incorrect here
                     alias,
                     sql: subq_sql_string,
-                    condition: cond.clone(),
+                    condition,
                     join_type: *join_type,
                 });
             }
@@ -5088,6 +5257,7 @@ impl WrappedSelectNode {
         )
         .await?;
 
+        let input_schema = self.input_schema()?;
         let mut joins_sql = Vec::with_capacity(self.joins.len());
         for (join_plan, join_condition, join_type) in &self.joins {
             let SqlGenerationResult {
@@ -5168,10 +5338,13 @@ impl WrappedSelectNode {
                 }
             };
 
+            // Remapped names no longer resolve against the input schema, so markers come first
+            let join_condition =
+                Self::rewrite_join_condition_markers(join_condition, &input_schema);
             let join_condition = if let Some(column_remapping) = &column_remapping {
-                column_remapping.remap(join_condition)?
+                column_remapping.remap(&join_condition)?
             } else {
-                join_condition.clone()
+                join_condition
             };
 
             let (join_condition_sql, join_sql) = Self::generate_sql_for_predicate(
@@ -5614,6 +5787,67 @@ mod tests {
         )
     }
 
+    fn positional_templates() -> Arc<SqlTemplates> {
+        let templates = [
+            ("params/param", "?"),
+            ("quotes/identifiers", "\""),
+            ("quotes/escape", "\"\""),
+        ]
+        .iter()
+        .map(|(name, template)| (name.to_string(), template.to_string()))
+        .collect();
+        Arc::new(SqlTemplates::new(templates, false).unwrap())
+    }
+
+    #[test]
+    fn finalize_query_does_not_read_a_quoted_identifier_as_a_param() {
+        let templates = positional_templates();
+
+        for alias in ["$0$", "cap$1$", "$9$", "$_0_$", "$"] {
+            let mut query = SqlQuery::new(
+                format!(
+                    "SELECT $1$ {} FROM t WHERE a = $0$",
+                    templates.quote_identifier(alias).unwrap()
+                ),
+                vec![Some("a".to_string()), Some("b".to_string())],
+            );
+
+            query.finalize_query(templates.clone()).unwrap();
+
+            assert_eq!(
+                query.sql,
+                format!("SELECT ? \"{alias}\" FROM t WHERE a = ?")
+            );
+            assert_eq!(
+                query.values,
+                vec![Some("b".to_string()), Some("a".to_string())]
+            );
+        }
+    }
+
+    #[test]
+    fn finalize_query_gives_protected_text_its_dollars_back() {
+        let d = SqlQuery::PLACEHOLDER_DOLLAR;
+        // What the native SQL planner returns for an alias `$0$` and a `'$0$ off'`
+        // literal of the data model
+        let mut query = SqlQuery::new(
+            format!("SELECT $0$ \"{d}0{d}\", '{d}0{d} off'"),
+            vec![Some("a".to_string())],
+        );
+
+        query.finalize_query(positional_templates()).unwrap();
+
+        assert_eq!(query.sql, "SELECT ? \"$0$\", '$0$ off'");
+        assert_eq!(query.values, vec![Some("a".to_string())]);
+    }
+
+    #[test]
+    fn finalize_query_rejects_a_param_that_has_no_value() {
+        let mut query = SqlQuery::new("SELECT $3$".to_string(), vec![Some("a".to_string())]);
+
+        assert!(query.finalize_query(positional_templates()).is_err());
+    }
+
     fn cube_scan_node(member_fields: Vec<MemberField>, used_cubes: Vec<String>) -> CubeScanNode {
         let schema = Arc::new(
             DFSchema::new_with_metadata(
@@ -5641,6 +5875,8 @@ mod tests {
                 cache_mode: None,
                 throw_continue_wait: false,
                 pre_aggregation: false,
+                order_measures: vec![],
+                order_dimensions: vec![],
             },
             used_cubes,
             None,

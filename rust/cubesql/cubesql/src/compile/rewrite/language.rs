@@ -710,6 +710,19 @@ macro_rules! variant_field_struct {
         }
     };
 
+    // Replacers carry these down to every node they pass, so the lists are shared
+    ($variant:ident, $var_field:ident, Vec<(String, String)>) => {
+        $crate::variant_field_struct!($variant, $var_field, std::sync::Arc<Vec<(String, String)>>);
+    };
+
+    ($variant:ident, $var_field:ident, Vec<((String, String), String)>) => {
+        $crate::variant_field_struct!(
+            $variant,
+            $var_field,
+            std::sync::Arc<Vec<((String, String), String)>>
+        );
+    };
+
     ($variant:ident, $var_field:ident, $var_field_type:ty) => {
         paste::item! {
             #[derive(Debug, PartialOrd, Clone)]
@@ -1228,7 +1241,7 @@ mod tests {
 
     #[test]
     fn test_timestamp_timezones_match_every_unit() {
-        let utc = Some("UTC".to_string());
+        let utc: Option<std::sync::Arc<str>> = Some("UTC".into());
         for (with_tz, without_tz) in [
             (
                 ScalarValue::TimestampNanosecond(Some(0), utc.clone()),

@@ -10,11 +10,11 @@ use std::{
 
 use crate::{
     compile::rewrite::{
-        rules::utils::granularity_str_to_int_order, AggregateFunctionExprDistinct, CubeScanLimit,
-        CubeScanUngrouped, CubeScanWrapped, DimensionName, LogicalPlanLanguage,
-        MemberErrorPriority, ScalarUDFExprFun, ScanWrapping, TimeDimensionGranularity,
-        WrappedSelectLimit, WrappedSelectPushToCube, WrappedSelectUngroupedScan,
-        WRAPPED_SELECT_LIMIT,
+        rules::utils::granularity_str_to_int_order, AggregateFunctionExprDistinct,
+        AllMembersSelected, CubeScanLimit, CubeScanUngrouped, CubeScanWrapped, DimensionName,
+        LogicalPlanLanguage, MemberErrorPriority, ScalarUDFExprFun, ScanWrapping,
+        TimeDimensionGranularity, WrappedSelectLimit, WrappedSelectPushToCube,
+        WrappedSelectUngroupedScan, WRAPPED_SELECT_LIMIT,
     },
     transport::{MetaContext, V1CubeMetaDimensionExt},
 };
@@ -26,7 +26,7 @@ use indexmap::IndexSet;
 /// No limit is capped at `max_row_limit`, and so is any limit above it, since
 /// [`CubeScanExecutionPlan::execute`] clamps the request back down to the cap before
 /// sending it.
-fn is_limitless(limit: &Option<usize>, max_row_limit: usize) -> bool {
+pub fn is_limitless(limit: &Option<usize>, max_row_limit: usize) -> bool {
     limit.is_none_or(|limit| limit > max_row_limit)
 }
 
@@ -179,6 +179,7 @@ impl BestCubePlan {
             LogicalPlanLanguage::ChangeUser(_) => 1,
             LogicalPlanLanguage::VirtualField(_) => 1,
             LogicalPlanLanguage::LiteralMember(_) => 1,
+            LogicalPlanLanguage::AllMembersSelected(AllMembersSelected(true)) => 1,
             LogicalPlanLanguage::TimeDimensionGranularity(TimeDimensionGranularity(Some(_))) => 1,
             // MemberError must be present here as well in order to preserve error priority
             LogicalPlanLanguage::MemberError(_) => 1,
@@ -906,11 +907,12 @@ where
     CF: TopDownCostFunction<L, S, C>,
 {
     egraph: &'a EGraph<L, A>,
-    // Caches results. `None` for nodes in progress to prevent recursion
-    extract_map: HashMap<IdWithState<L, S>, Option<(usize, C)>>,
+    // Caches results. `None` for nodes in progress to prevent recursion.
+    // The cost is boxed: it is large, and the table would hold it in every empty bucket too
+    extract_map: HashMap<IdWithState<L, S>, Option<(usize, Box<C>)>>,
     has_deep_recursion: bool,
     // Cache for second pass to calculate recursive nodes cost.
-    extract_map_recursive_cache: Option<HashMap<IdWithState<L, S>, Option<(usize, C)>>>,
+    extract_map_recursive_cache: Option<HashMap<IdWithState<L, S>, Option<(usize, Box<C>)>>>,
     cost_fn: Arc<CF>,
     root_state: Arc<S>,
 }
@@ -975,7 +977,7 @@ where
             // If the cost has been computed, return it
             if let Some((_, cached_cost)) = cached_index_and_cost {
                 // TODO: avoid cloning here?
-                return Some(cached_cost.clone());
+                return Some(cached_cost.as_ref().clone());
             }
 
             // If the cost is recursive, fetch from recursive cache if available
@@ -984,7 +986,7 @@ where
                     extract_map_recursive_cache.get(&id_with_state)
                 {
                     // TODO: avoid cloning here?
-                    return Some(cached_cost.clone());
+                    return Some(cached_cost.as_ref().clone());
                 }
             }
 
@@ -1041,7 +1043,7 @@ where
         };
 
         self.extract_map
-            .insert(id_with_state, Some((min_index, min_cost.clone())));
+            .insert(id_with_state, Some((min_index, Box::new(min_cost.clone()))));
         Some(min_cost)
     }
 

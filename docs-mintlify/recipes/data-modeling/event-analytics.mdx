@@ -1,57 +1,51 @@
 ---
-title: Implementing event analytics
-description: Turn raw clickstream events into session definitions and metrics you control, using SQL-based patterns that work across common event pipelines.
+title: Event analytics
+description: Group raw clickstream events into sessions you define, then measure session duration, bounce rate, repeat sessions, users, and sessions with a specific action.
 ---
 
-This tutorial walks through how to transform raw event data into sessions. Many
-“out-of-box” web analytics solutions come already prepackaged with sessions, but
-they work as a “black box.” It doesn’t give the user either insight into or
-control how these sessions defined and work.
+## Use case
 
-With Cube SQL-based sessions data model, you’ll have full control over how these
-metrics are defined. It will give you great flexibility when designing sessions
-and events to your unique business use case.
+You collect clickstream data (page views and custom events) with a tool such as
+[Segment](https://segment.com) or [Snowplow](https://snowplow.io). You want
+session metrics: how many sessions there are, how long they last, how many
+bounce, how many are repeat sessions, and how many include an action such as a
+form submission. Packaged web analytics tools define sessions for you. With the
+session logic in your data model, you decide what a session is.
 
-A few question we’ll answer with our sessions data model:
+In this recipe, a session is a visitor's events with no more than 30 minutes
+between one event and the next. The first event after a longer gap starts a new
+session:
 
-- How do we measure session duration?
-- What is our bounce rate?
-- What areas of the app are most used?
-- Where are users spending most of their time?
-- How do we filter sessions where a user performs a specific action?
+```mermaid actions={false}
+flowchart LR
+  accTitle: Sessions split by inactivity
+  accDescr: In session 1, the user visits the landing page and downloads an ebook. After more than 30 minutes of inactivity, session 2 starts, in which the user signs up and visits the dashboard.
+  S1["<b>Session 1</b><br/>Visit landing page,<br/>download ebook"]:::tile
+  S2["<b>Session 2</b><br/>Sign up,<br/>visit dashboard"]:::tile
+  S1 -.->|Inactivity<br/>over 30 min| S2
+```
 
-We’ll explore the subject using the data from
-[Segment.com](https://segment.com)’s analytics.js library. The same concept
-could be applied for different data collection tools, such as
-[Snowplow](https://snowplowanalytics.com).
+The data comes from a Segment analytics.js source. Segment's warehouse
+destination loads it into a schema named after the source, `javascript` in this
+recipe. The recipe uses three of its tables: `pages` for page views, `tracks`
+for custom events, and `identifies` for identified users. Each
+row has the visitor's `anonymous_id`. With another collection tool, map its
+tables to the same columns.
 
-## What is a session?
+The SQL in this recipe is for Postgres. On another data source, adjust the
+string concatenation, the interval arithmetic, the named `WINDOW` clause and
+`DISTINCT ON`.
 
-A session is defined as a group of interactions one user takes within a given
-time frame on your app. Usually that time frame defaults to 30 minutes, meaning
-that whatever a user does on your app (e.g. browses pages, downloads resources,
-purchases products) before they leave equals one session.
+## Data modeling
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://ucarecdn.com/33b44821-e139-4ec5-b6a1-9f0aaa575799/"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+The model has three cubes: `events` holds every event, `sessions` groups them
+into sessions, and `identifies` maps visitors to users.
 
-## Unify events and page views into single cube
+### Combine page views and events
 
-Segment stores page view data as a `pages` table and events data as a `tracks`
-table. For sessions we want to rely not only on page views data, but on events
-as well. Imagine you have a highly interactive app, a user loads a page and can
-stay on this page interacting with the website for while. Hence, you want to
-count events as part of the session as well.
-
-To do that we need to combine page view data and event data into a single cube.
-We’ll call the cube just events and assign a page views event type to
-`pageview`. Also, we’re going to assign a unique event_id to every event to use
-as primary key.
+A visitor can stay on one page and keep clicking, so a session counts custom
+events as well as page views. The `events` cube combines both tables, and gives
+page views the `pageview` event name:
 
 <CodeGroup>
 
@@ -60,118 +54,43 @@ cubes:
   - name: events
     sql: |
       SELECT
-        t.id || '-e' as event_id
-        , t.anonymous_id as anonymous_id
-        , t.timestamp
-        , t.event
-        , t.context_page_path as page_path
-        , NULL as referrer
-      from javascript.tracks as t
+        t.id || '-t' AS event_id,
+        t.anonymous_id,
+        t.timestamp,
+        t.event,
+        t.context_page_path AS page_path,
+        NULL AS referrer
+      FROM javascript.tracks AS t
 
       UNION ALL
 
       SELECT
-        p.id as event_id
-        , p.anonymous_id
-        , p.timestamp
-        , 'pageview' as event
-        , p.context_page_path as page_path
-        , p.referrer as referrer
-      FROM javascript.pages as p
-```
+        p.id AS event_id,
+        p.anonymous_id,
+        p.timestamp,
+        'pageview' AS event,
+        p.context_page_path AS page_path,
+        p.referrer
+      FROM javascript.pages AS p
 
-```javascript title="JavaScript"
-cube(`events`, {
-  sql: `
-     SELECT
-      t.id || '-e' as event_id
-      , t.anonymous_id as anonymous_id
-      , t.timestamp
-      , t.event
-      , t.context_page_path as page_path
-      , NULL as referrer
-    from javascript.tracks as t
-
-    UNION ALL
-
-    SELECT
-      p.id as event_id
-      , p.anonymous_id
-      , p.timestamp
-      , 'pageview' as event
-      , p.context_page_path as page_path
-      , p.referrer as referrer
-    FROM javascript.pages as p
-    `
-})
-```
-
-</CodeGroup>
-
-The above SQL creates base table for our events cube. Now we can add some
-measures to calculate the number of events and number of page views only, using
-a filter on `event` column.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: events
-    # ...
-
-    measures:
-      - name: count
-        sql: event_id
-        type: count
-
-      - name: page_views_count
-        sql: event_id
-        type: count
-        filters: [{ sql: "{CUBE}.event = 'pageview'" }]
-```
-
-```javascript title="JavaScript"
-cube("events", {
-  // ...,
-
-  measures: {
-    count: {
-      sql: `event_id`,
-      type: `count`
-    },
-
-    page_views_count: {
-      sql: `event_id`,
-      type: `count`,
-      filters: [{ sql: `${CUBE}.event = 'pageview'` }]
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-Having this in place, we will already be able to calculate the total number of
-events and pageviews. Next, we’re going to add dimensions to be able to filter
-events in a specific time range and for specific types.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: events
-    # ...
+    joins:
+      - name: sessions
+        relationship: many_to_one
+        sql: >
+          {CUBE}.anonymous_id = {sessions}.anonymous_id
+          AND {CUBE}.timestamp >= {sessions}.session_start_at
+          AND ({CUBE}.timestamp < {sessions}.next_session_start_at
+            OR {sessions}.next_session_start_at IS NULL)
 
     dimensions:
-      - name: anonymous_id
-        sql: anonymous_id
-        type: number
-        primary_key: true
-
       - name: event_id
         sql: event_id
-        type: number
+        type: string
         primary_key: true
+
+      - name: anonymous_id
+        sql: anonymous_id
+        type: string
 
       - name: timestamp
         sql: timestamp
@@ -180,23 +99,77 @@ cubes:
       - name: event
         sql: event
         type: string
+
+      - name: page_path
+        sql: page_path
+        type: string
+
+    measures:
+      - name: count
+        type: count
+
+      - name: page_views_count
+        type: count
+        filters:
+          - sql: "{CUBE}.event = 'pageview'"
+
+      - name: form_submitted_count
+        type: count
+        filters:
+          - sql: "{CUBE}.event = 'form_submitted'"
+
+      - name: last_event_at
+        sql: timestamp
+        type: max
+        public: false
 ```
 
 ```javascript title="JavaScript"
-cube("events", {
-  // ...,
+cube(`events`, {
+  sql: `
+    SELECT
+      t.id || '-t' AS event_id,
+      t.anonymous_id,
+      t.timestamp,
+      t.event,
+      t.context_page_path AS page_path,
+      NULL AS referrer
+    FROM javascript.tracks AS t
+
+    UNION ALL
+
+    SELECT
+      p.id AS event_id,
+      p.anonymous_id,
+      p.timestamp,
+      'pageview' AS event,
+      p.context_page_path AS page_path,
+      p.referrer
+    FROM javascript.pages AS p
+  `,
+
+  joins: {
+    sessions: {
+      relationship: `many_to_one`,
+      sql: `
+        ${CUBE}.anonymous_id = ${sessions}.anonymous_id
+        AND ${CUBE}.timestamp >= ${sessions}.session_start_at
+        AND (${CUBE}.timestamp < ${sessions}.next_session_start_at
+          OR ${sessions}.next_session_start_at IS NULL)
+      `
+    }
+  },
 
   dimensions: {
-    anonymous_id: {
-      sql: `anonymous_id`,
-      type: `number`,
+    event_id: {
+      sql: `event_id`,
+      type: `string`,
       primary_key: true
     },
 
-    event_id: {
-      sql: `event_id`,
-      type: `number`,
-      primary_key: true
+    anonymous_id: {
+      sql: `anonymous_id`,
+      type: `string`
     },
 
     timestamp: {
@@ -207,6 +180,33 @@ cube("events", {
     event: {
       sql: `event`,
       type: `string`
+    },
+
+    page_path: {
+      sql: `page_path`,
+      type: `string`
+    }
+  },
+
+  measures: {
+    count: {
+      type: `count`
+    },
+
+    page_views_count: {
+      type: `count`,
+      filters: [{ sql: `${CUBE}.event = 'pageview'` }]
+    },
+
+    form_submitted_count: {
+      type: `count`,
+      filters: [{ sql: `${CUBE}.event = 'form_submitted'` }]
+    },
+
+    last_event_at: {
+      sql: `timestamp`,
+      type: `max`,
+      public: false
     }
   }
 })
@@ -214,31 +214,22 @@ cube("events", {
 
 </CodeGroup>
 
-Now we have everything for Events cube and can move forward to grouping these
-events into sessions.
+- The `-t` suffix keeps the IDs of custom events apart from the IDs of page
+  views, so `event_id` can be the [primary key][ref-primary-key].
+- `page_views_count` and `form_submitted_count` are
+  [filtered measures][ref-filtered-measures]. Query `count` by `page_path` to
+  see which pages get the most events.
+- The [join][ref-joins] links each event to the visitor's session that started
+  at or before the event, as long as the visitor's next session hadn't started
+  yet. The `sessions` cube below defines the `session_start_at` and
+  `next_session_start_at` columns that the join uses.
+- `last_event_at` is hidden. The `sessions` cube uses it for session duration.
 
-## Creating Sessions
+### Group events into sessions
 
-As a recap, a session is defined as a group of interactions one user takes
-within a given time frame on your app. Usually that time frame defaults to 30
-minutes. First, we’re going to use
-[`LAG()` function](https://docs.aws.amazon.com/redshift/latest/dg/r_WF_LAG.html)
-in Redshift to determine an inactivity_time between events.
-
-```sql
-select
-  e.event_id AS event_id
-  , e.anonymous_id AS anonymous_id
-  , e.timestamp AS timestamp
-  , DATEDIFF(minutes, LAG(e.timestamp) OVER(PARTITION BY e.anonymous_id ORDER BY e.timestamp), e.timestamp) AS inactivity_time
-FROM events AS e
-```
-
-`inactivity_time` is the time in minutes between the current event and the
-previous. We’re going to use `inactivity_time` to terminate a session based on
-30 minutes of inactivity. This window could be changed to any value, based on
-how users interact with your app. Now we’re ready to introduce our Sessions
-cube.
+The `sessions` cube reads the `events` cube's SQL with
+[`{events.sql()}`][ref-cube-sql-function] and keeps only the events that start
+a session:
 
 <CodeGroup>
 
@@ -247,105 +238,82 @@ cubes:
   - name: sessions
     sql: |
       SELECT
-        ROW_NUMBER() OVER(PARTITION BY event.anonymous_id ORDER BY event.timestamp) || ' - '|| event.anonymous_id AS session_id
-        , event.anonymous_id
-        , event.timestamp AS session_start_at
-        , ROW_NUMBER() OVER(PARTITION BY event.anonymous_id ORDER BY event.timestamp) AS session_sequence
-        , LEAD(timestamp) OVER(PARTITION BY event.anonymous_id ORDER BY event.timestamp) AS next_session_start_at
+        anonymous_id || '-' || ROW_NUMBER() OVER w AS session_id,
+        anonymous_id,
+        timestamp AS session_start_at,
+        LEAD(timestamp) OVER w AS next_session_start_at,
+        ROW_NUMBER() OVER w AS session_sequence,
+        referrer AS first_referrer
       FROM (
-        SELECT e.anonymous_id
-          , e.timestamp
-          , DATEDIFF(minutes
-          , LAG(e.timestamp) OVER(PARTITION BY e.anonymous_id ORDER BY e.timestamp)
-          , e.timestamp) AS inactivity_time
+        SELECT
+          anonymous_id,
+          timestamp,
+          referrer,
+          timestamp - LAG(timestamp) OVER (
+            PARTITION BY anonymous_id ORDER BY timestamp
+          ) AS inactivity_time
         FROM {events.sql()} AS e
-      ) AS event
-      WHERE (event.inactivity_time > 30 OR event.inactivity_time IS NULL)
-```
-
-```javascript title="JavaScript"
-// Create new cube for sessions with the following content
-cube(`sessions`, {
-  sql: `
-    SELECT
-      ROW_NUMBER() OVER(PARTITION BY event.anonymous_id ORDER BY event.timestamp) || ' - '|| event.anonymous_id AS session_id
-      , event.anonymous_id
-      , event.timestamp AS session_start_at
-      , ROW_NUMBER() OVER(PARTITION BY event.anonymous_id ORDER BY event.timestamp) AS session_sequence
-      , LEAD(timestamp) OVER(PARTITION BY event.anonymous_id ORDER BY event.timestamp) AS next_session_start_at
-    FROM (
-      SELECT
-        e.anonymous_id
-        , e.timestamp
-        , DATEDIFF(minutes, LAG(e.timestamp) OVER(PARTITION BY e.anonymous_id ORDER BY e.timestamp), e.timestamp) AS inactivity_time
-      FROM ${events.sql()} AS e
-    ) AS event
-    WHERE (event.inactivity_time > 30 OR event.inactivity_time IS NULL)
-    `
-})
-```
-
-</CodeGroup>
-
-As a primary key, we’re going to use `session_id`, which is the combination of
-the `anonymous_id` and the session sequence, since it’s guaranteed to be unique
-for each session. Having this in place, we can already count sessions and plot a
-time series chart of sessions.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: sessions
-    # ...
-
-    measures:
-      - name: count
-        sql: session_id
-        type: count
+      ) AS e
+      WHERE inactivity_time > INTERVAL '30 minutes' OR inactivity_time IS NULL
+      WINDOW w AS (PARTITION BY anonymous_id ORDER BY timestamp)
 
     dimensions:
-      - name: anonymous_id
-        sql: anonymous_id
-        type: number
-        primary_key: true
-
       - name: session_id
         sql: session_id
-        type: number
+        type: string
         primary_key: true
+
+      - name: anonymous_id
+        sql: anonymous_id
+        type: string
 
       - name: start_at
         sql: session_start_at
         type: time
 
-      - name: next_start_at
-        sql: next_session_start_at
-        type: time
+      - name: first_referrer
+        sql: first_referrer
+        type: string
+
+    measures:
+      - name: count
+        type: count
 ```
 
 ```javascript title="JavaScript"
-cube("sessions", {
-  // ...,
-
-  measures: {
-    count: {
-      sql: `session_id`,
-      type: `count`
-    }
-  },
+cube(`sessions`, {
+  sql: `
+    SELECT
+      anonymous_id || '-' || ROW_NUMBER() OVER w AS session_id,
+      anonymous_id,
+      timestamp AS session_start_at,
+      LEAD(timestamp) OVER w AS next_session_start_at,
+      ROW_NUMBER() OVER w AS session_sequence,
+      referrer AS first_referrer
+    FROM (
+      SELECT
+        anonymous_id,
+        timestamp,
+        referrer,
+        timestamp - LAG(timestamp) OVER (
+          PARTITION BY anonymous_id ORDER BY timestamp
+        ) AS inactivity_time
+      FROM ${events.sql()} AS e
+    ) AS e
+    WHERE inactivity_time > INTERVAL '30 minutes' OR inactivity_time IS NULL
+    WINDOW w AS (PARTITION BY anonymous_id ORDER BY timestamp)
+  `,
 
   dimensions: {
-    anonymous_id: {
-      sql: `anonymous_id`,
-      type: `number`,
+    session_id: {
+      sql: `session_id`,
+      type: `string`,
       primary_key: true
     },
 
-    session_id: {
-      sql: `session_id`,
-      type: `number`,
-      primary_key: true
+    anonymous_id: {
+      sql: `anonymous_id`,
+      type: `string`
     },
 
     start_at: {
@@ -353,147 +321,15 @@ cube("sessions", {
       type: `time`
     },
 
-    next_start_at: {
-      sql: `next_session_start_at`,
-      type: `time`
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-## Connecting Events to Sessions
-
-The next step is to identify the events contained within the session and the
-events ending the session. It’s required to get metrics such as session duration
-and events per session, or to identify sessions where specific events occurred
-(we’re going to use that for funnel analysis later on). We’re going to
-[declare a join](/reference/data-modeling/joins) such that the `events`
-cube has a `many_to_one` relation to the `sessions` cube, and specify a
-condition, such as all users' events from session start (inclusive) till the
-start of the next session (exclusive) belong to that session.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: events
-    # ...
-
-    joins:
-      - name: sessions
-        relationship: many_to_one
-        sql: |
-          {events.anonymous_id} = {sessions.anonymous_id}
-          AND {events.timestamp} >= {sessions.start_at}
-          AND ({events.timestamp} < {sessions.next_start_at} or {sessions.next_start_at} is null)
-```
-
-```javascript title="JavaScript"
-cube("events", {
-  // ...,
-
-  joins: {
-    sessions: {
-      relationship: `many_to_one`,
-      sql: `
-        ${events.anonymous_id} = ${sessions.anonymous_id}
-        AND ${events.timestamp} >= ${sessions.start_at}
-        AND (${events.timestamp} < ${sessions.next_start_at} or ${sessions.next_start_at} is null)
-      `
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-To determine the end of the session, we’re going to use a [subquery
-dimension](/docs/data-modeling/dimensions#subquery-dimensions).
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: events
-    # ...
-
-    measures:
-      - name: last_event_timestamp
-        sql: timestamp
-        type: max
-        public: false
-
-  - name: sessions
-    # ...
-
-    dimensions:
-      - name: end_raw
-        sql: "{events.last_event_timestamp}"
-        type: time
-        sub_query: true
-        public: false
-
-      - name: end_at
-        sql: |
-          CASE WHEN {end_raw} + INTERVAL '1 minutes' > {CUBE}.next_session_start_at
-            THEN {CUBE}.next_session_start_at
-            ELSE {end_raw} + INTERVAL '30 minutes'
-          END
-
-      - name: duration_minutes
-        sql: "datediff(minutes, {CUBE}.session_start_at, {end_at})"
-        type: number
-        
-    measures:
-      - name: average_duration_minutes
-        sql: "{duration_minutes}"
-        type: avg
-```
-
-```javascript title="JavaScript"
-cube("events", {
-  // ...,
-
-  measures: {
-    last_event_timestamp: {
-      sql: `timestamp`,
-      type: `max`,
-      public: false
-    }
-  }
-})
-
-cube("sessions", {
-  // ...,
-
-  dimensions: {
-    end_raw: {
-      sql: `${events.last_event_timestamp}`,
-      type: `time`,
-      sub_query: true,
-      public: false
-    },
-
-    end_at: {
-      sql: `CASE WHEN ${end_raw} + INTERVAL '1 minutes' > ${CUBE}.next_session_start_at
-         THEN ${CUBE}.next_session_start_at
-         ELSE ${end_raw} + INTERVAL '30 minutes'
-         END`,
-      type: `time`
-    },
-
-    duration_minutes: {
-      sql: `datediff(minutes, ${CUBE}.session_start_at, ${end_at})`,
-      type: `number`
+    first_referrer: {
+      sql: `first_referrer`,
+      type: `string`
     }
   },
 
   measures: {
-    average_duration_minutes: {
-      type: `avg`,
-      sql: `${duration_minutes}`
+    count: {
+      type: `count`
     }
   }
 })
@@ -501,185 +337,24 @@ cube("sessions", {
 
 </CodeGroup>
 
-## Mapping Sessions to Users
+The inner query uses `LAG` to compute `inactivity_time`, the time since the
+visitor's previous event. An event with more than 30 minutes of inactivity
+before it, or with no previous event, starts a session, so each remaining row is
+a session. To change the timeout, change the interval in the `WHERE` clause and
+in `duration_minutes` below.
 
-Right now all our sessions are anonymous, so the final step in our modeling
-would be to map sessions to users in case, they have signed up and have been
-assigned a `user_id`. Segment keeps track of such assignments in a table called
-identifies. Every time you identify a user with segment it will connect the
-current `anonymous_id` to the identified user id.
+On these rows, `ROW_NUMBER` numbers each visitor's sessions as
+`session_sequence`, which also makes `session_id` unique. `LEAD` gives
+`next_session_start_at`, the start of the visitor's next session, which the
+join from `events` uses. `first_referrer` is the referrer of the session's first
+event, so you can count sessions by where they came from.
 
-We’re going to create an `identifies` cube, which will not contain any visible
-measures and dimensions for users to use in Insights, but instead will provide
-us with a `user_id` to use in the **Sessions** cube. Also, `identifies` could be
-used later on to join `sessions` to your `users` cube, which could be a cube
-built based on your internal database data for users.
+### Measure session duration and events per session
 
-<CodeGroup>
-
-```yaml title="YAML"
-# Create a new file for the `identifies` cube with following content
-cubes:
-  - name: identifies
-    sql: "SELECT distinct user_id, anonymous_id FROM javascript.identifies"
-
-    dimensions:
-      - name: id
-        sql: "user_id || '-' || anonymous_id"
-        type: string
-        primary_key: true
-
-      - name: anonymous_id
-        sql: anonymous_id
-        type: number
-
-      - name: user_id
-        sql: user_id
-        type: number
-        format: id
-```
-
-```javascript title="JavaScript"
-// Create a new file for the `identifies` cube with following content
-cube(`identifies`, {
-  sql: `SELECT distinct user_id, anonymous_id FROM javascript.identifies`,
-
-  dimensions: {
-    id: {
-      sql: `user_id || '-' || anonymous_id`,
-      type: `string`,
-      primary_key: true
-    },
-
-    anonymous_id: {
-      sql: `anonymous_id`,
-      type: `number`
-    },
-
-    user_id: {
-      sql: `user_id`,
-      type: `number`,
-      format: `id`
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-We need to declare a relationship between `identifies` and `sessions`, where
-session has a `many_to_one` relationship with identity.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: sessions
-    # ...
-
-    joins:
-      - name: identifies
-        relationship: many_to_one
-        sql: "{identifies.anonymous_id} = {sessions.anonymous_id}"
-```
-
-```javascript title="JavaScript"
-cube("sessions", {
-  // ...,
-
-  joins: {
-    identifies: {
-      relationship: `many_to_one`,
-      sql: `${identifies.anonymous_id} = ${sessions.anonymous_id}`
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-Once we have it, we can create a dimension `user_id`, which will be either a
-`user_id` from the identifies table or an `anonymous_id` in case we don’t have
-the identity of a visitor, which means that this visitor never signed in.
-
-<CodeGroup>
-
-```javascript title="JavaScript"
-cube("sessions", {
-  // ...,
-
-  dimensions: {
-    user_id: {
-      sql: `coalesce(${identifies.user_id}, ${CUBE}.anonymous_id)`,
-      type: `string`
-    }
-  }
-})
-```
-
-```yaml title="YAML"
-cubes:
-  - name: sessions
-    # ...
-
-    dimensions:
-      - name: user_id
-        sql: "coalesce({identifies.user_id}, {CUBE}.anonymous_id)"
-        type: string
-
-</CodeGroup>
-
-Based on the just-created dimension, we can add two new metrics: the count of
-users and the average sessions per user.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: sessions
-    # ... 
-
-    measures:
-      - name: users_count
-        sql: "{user_id}"
-        type: count_distinct
-
-      - name: average_sessions_per_user
-        sql: "{count}::NUMERIC / NULLIF({users_count}, 0)"
-        type: number
-```
-
-```javascript title="JavaScript"
-cube("sessions", {
-  // ...,
-
-  measures: {
-    users_count: {
-      sql: `${user_id}`,
-      type: `count_distinct`
-    },
-
-    average_sessions_per_user: {
-      sql: `${count}::NUMERIC / NULLIF(${users_count}, 0)`,
-      type: `number`
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-That was our final step in building a foundation for a sessions data model.
-Congratulations on making it here! Now we’re ready to add some advanced metrics
-on top of it.
-
-## More metrics for Sessions
-
-### Number of Events per Session
-
-This one is super easy to add with a subquery dimension. We just calculate the
-number of events, which we already have as a measure in the `events` cube, as a
-dimension in the `sessions` cube.
+Duration and the number of events come from the `events` cube, aggregated for
+each session through the join that `events` declares.
+[Subquery dimensions][ref-subquery-dimensions] turn the `events.count` and
+`events.last_event_at` measures into values per session:
 
 <CodeGroup>
 
@@ -693,17 +368,56 @@ cubes:
         sql: "{events.count}"
         type: number
         sub_query: true
+
+      - name: last_event_at
+        sql: "{events.last_event_at}"
+        type: time
+        sub_query: true
+        public: false
+
+      - name: duration_minutes
+        sql: >
+          EXTRACT(EPOCH FROM {last_event_at} + INTERVAL '30 minutes'
+            - {CUBE}.session_start_at) / 60
+        type: number
+
+    measures:
+      - name: average_duration_minutes
+        sql: "{duration_minutes}"
+        type: avg
 ```
 
 ```javascript title="JavaScript"
-cube("sessions", {
-  // ...,
+cube(`sessions`, {
+  // ...
 
   dimensions: {
     number_events: {
       sql: `${events.count}`,
       type: `number`,
       sub_query: true
+    },
+
+    last_event_at: {
+      sql: `${events.last_event_at}`,
+      type: `time`,
+      sub_query: true,
+      public: false
+    },
+
+    duration_minutes: {
+      sql: `
+        EXTRACT(EPOCH FROM ${last_event_at} + INTERVAL '30 minutes'
+          - ${CUBE}.session_start_at) / 60
+      `,
+      type: `number`
+    }
+  },
+
+  measures: {
+    average_duration_minutes: {
+      sql: `${duration_minutes}`,
+      type: `avg`
     }
   }
 })
@@ -711,11 +425,16 @@ cube("sessions", {
 
 </CodeGroup>
 
-### Bounce Rate
-we’ve just defined the number of events per session, we can easily add a
-dimension `is_bounced` to identify bounced sessions to the Sessions cube. Using
-this dimension, we can add two measures to the Sessions cube as well - a count
-of bounced sessions and a bounce rate.
+A session lasts from its first event until the 30-minute timeout runs out after
+its last event, so a session with a single event lasts 30 minutes. To measure
+up to the last event instead, drop `+ INTERVAL '30 minutes'`. Group sessions by
+`number_events` to see how many events sessions have.
+
+### Count bounced and repeat sessions
+
+A bounced session has a single event, a page view or a custom event. A repeat
+session is any session of a visitor after their first one. `is_bounced` and
+`is_first` are [boolean dimensions][ref-dimension-types]:
 
 <CodeGroup>
 
@@ -726,126 +445,69 @@ cubes:
 
     dimensions:
       - name: is_bounced
-        type: string
-        case:
-          when: [{ sql: "{number_events} = 1", label: "True" }]
-          else: { label: "False" }
+        sql: "{number_events} = 1"
+        type: boolean
+
+      - name: is_first
+        sql: "{CUBE}.session_sequence = 1"
+        type: boolean
 
     measures:
       - name: bounced_count
-        sql: session_id
         type: count
         filters:
-          - - sql: "{is_bounced} = 'True'
+          - sql: "{is_bounced}"
 
       - name: bounce_rate
         sql: "1.0 * {bounced_count} / NULLIF({count}, 0)"
         type: number
         format: percent
+
+      - name: repeat_count
+        type: count
+        filters:
+          - sql: "NOT {is_first}"
+
+      - name: repeat_percent
+        sql: "1.0 * {repeat_count} / NULLIF({count}, 0)"
+        type: number
+        format: percent
 ```
 
 ```javascript title="JavaScript"
-cube("sessions", {
-  // ...,
+cube(`sessions`, {
+  // ...
 
   dimensions: {
     is_bounced: {
-      type: `string`,
-      case: {
-        when: [{ sql: `${number_events} = 1`, label: `True` }],
-        else: { label: `False` }
-      }
+      sql: `${number_events} = 1`,
+      type: `boolean`
+    },
+
+    is_first: {
+      sql: `${CUBE}.session_sequence = 1`,
+      type: `boolean`
     }
   },
 
   measures: {
     bounced_count: {
-      sql: `session_id`,
       type: `count`,
-      filters: [
-        {
-          sql: `${is_bounced} = 'True'`
-        }
-      ]
+      filters: [{ sql: `${is_bounced}` }]
     },
 
     bounce_rate: {
       sql: `1.0 * ${bounced_count} / NULLIF(${count}, 0)`,
       type: `number`,
       format: `percent`
-    }
-  }
-})
-```
+    },
 
-</CodeGroup>
-
-### First Referrer
-
-We already have this column in place in our base table. We’re just going to
-define a dimension on top of this.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: sessions
-    # ...
-
-    measures:
-      - name: first_referrer
-        type: string
-        sql: first_referrer
-```
-
-```javascript title="JavaScript"
-cube("sessions", {
-  // ...,
-
-  measures: {
-    first_referrer: {
-      type: `string`,
-      sql: `first_referrer`
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-### Sessions New vs Returning
-
-Same as for the first referrer. We already have a `session_sequence` field in
-the base table, which we can use for the `is_first` dimension. If
-`session_sequence` is 1 - then it belongs to the first session, otherwise - to a
-repeated session.
-
-<CodeGroup>
-
-```javascript title="JavaScript"
-cube("sessions", {
-  // ...,
-
-  dimensions: {
-    is_first: {
-      type: `string`,
-      case: {
-        when: [{ sql: `${CUBE}.session_sequence = 1`, label: `First` }],
-        else: { label: `Repeat` }
-      }
-    }
-  },
-
-  measures: {
     repeat_count: {
-      description: `Repeat Sessions Count`,
-      sql: `session_id`,
       type: `count`,
-      filters: [{ sql: `${is_first} = 'Repeat'` }]
+      filters: [{ sql: `NOT ${is_first}` }]
     },
 
     repeat_percent: {
-      description: `Percent of Repeat Sessions`,
       sql: `1.0 * ${repeat_count} / NULLIF(${count}, 0)`,
       type: `number`,
       format: `percent`
@@ -854,74 +516,16 @@ cube("sessions", {
 })
 ```
 
-```yaml title="YAML"
-cubes:
-  - name: sessions
-    # ...
-
-    dimensions: 
-      - name: is_first
-        type: string
-        case:
-          when: [{ sql: "{CUBE}.session_sequence = 1", label: "First" }]
-          else: { label: "Repeat" }
-
-    measures:
-      - name: repeat_count
-        description: Repeat Sessions Count
-        sql: session_id
-        type: count
-        filters: [{ sql: "{is_first} = 'Repeat'" }]
-
-      - name: repeat_percent
-        description: Percent of Repeat Sessions
-        sql: "1.0 * {repeat_count} / NULLIF({count}, 0)"
-        type: number
-        format: percent
-
 </CodeGroup>
 
-### Filter Sessions, where user performs specific event
+`bounce_rate` and `repeat_percent` are [calculated measures][ref-calculated-measures].
 
-Often, you want to select specific sessions where a user performed some
-important action. In the example below, we’ll filter out sessions where the
-`form_submitted` event happened. To do that, we need to follow 3 steps:
+### Find sessions with a specific event
 
-Define a measure on the Events cube to count only `form_submitted` events.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: events
-    # ...
-
-    # Add this measure to the `events` cube
-    measures:
-      - name: form_submitted_count
-        sql: event_id
-        type: count
-        filters: [{ sql: "{CUBE}.event = 'form_submitted'" }]
-```
-
-```javascript title="JavaScript"
-cube("events", {
-  // ...,
-
-  // Add this measure to the `events` cube
-  measures: {
-    form_submitted_count: {
-      sql: `event_id`,
-      type: `count`,
-      filters: [{ sql: `${CUBE}.event = 'form_submitted'` }]
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-Define a dimension `form_submitted_count` on the Sessions using `sub_query`.
+To count the sessions in which the visitor did something, such as submitting a
+form (a `form_submitted` event in `tracks`), turn the
+`events.form_submitted_count` measure into a subquery dimension, then count the
+sessions where it's above 0:
 
 <CodeGroup>
 
@@ -930,58 +534,34 @@ cubes:
   - name: sessions
     # ...
 
-    # Add this dimension to the `sessions` cube
     dimensions:
       - name: form_submitted_count
         sql: "{events.form_submitted_count}"
         type: number
         sub_query: true
+
+    measures:
+      - name: with_form_submitted_count
+        type: count
+        filters:
+          - sql: "{form_submitted_count} > 0"
 ```
 
 ```javascript title="JavaScript"
-cube("sessions", {
-  // ...,
+cube(`sessions`, {
+  // ...
 
-  // Add this dimension to the `sessions` cube
   dimensions: {
     form_submitted_count: {
       sql: `${events.form_submitted_count}`,
       type: `number`,
       sub_query: true
     }
-  }
-})
-```
+  },
 
-</CodeGroup>
-
-Create a measure to count only sessions where `form_submitted_count` is greater
-than 0.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: sessions
-    # ...
-
-    # Add this measure to the `sessions` cube
-    measures:
-      - name: with_form_submitted_count
-        sql: session_id
-        type: count
-        filters: [{ sql: "{form_submitted_count} > 0" }]
-```
-
-```javascript title="JavaScript"
-cube("sessions", {
-  // ...,
-
-  // Add this measure to the `sessions` cube
   measures: {
     with_form_submitted_count: {
       type: `count`,
-      sql: `session_id`,
       filters: [{ sql: `${form_submitted_count} > 0` }]
     }
   }
@@ -990,6 +570,160 @@ cube("sessions", {
 
 </CodeGroup>
 
-Now we can use the `with_form_submitted_count` measure to get only sessions when
-the `form_submitted` event occurred.
+To list those sessions instead, query `sessions.session_id` with a filter on
+`sessions.form_submitted_count`, using the `gt` operator and the value `0`.
 
+### Map sessions to users
+
+Sessions so far belong to anonymous visitors. When your app identifies a
+visitor, usually on sign-in, Segment writes a row to `identifies` that links
+their `anonymous_id` to a `user_id`. The `identifies` cube keeps the latest
+`user_id` for each `anonymous_id`, so each session joins at most one user. The
+`sessions` cube joins to `identifies`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: identifies
+    sql: |
+      SELECT DISTINCT ON (anonymous_id) anonymous_id, user_id
+      FROM javascript.identifies
+      ORDER BY anonymous_id, timestamp DESC
+
+    dimensions:
+      - name: anonymous_id
+        sql: anonymous_id
+        type: string
+        primary_key: true
+
+      - name: user_id
+        sql: user_id
+        type: string
+
+  - name: sessions
+    # ...
+
+    joins:
+      - name: identifies
+        relationship: many_to_one
+        sql: "{CUBE}.anonymous_id = {identifies}.anonymous_id"
+
+    dimensions:
+      - name: user_id
+        sql: "COALESCE({identifies.user_id}, {CUBE}.anonymous_id)"
+        type: string
+
+    measures:
+      - name: users_count
+        sql: "{user_id}"
+        type: count_distinct
+
+      - name: average_sessions_per_user
+        sql: "1.0 * {count} / NULLIF({users_count}, 0)"
+        type: number
+```
+
+```javascript title="JavaScript"
+cube(`identifies`, {
+  sql: `
+    SELECT DISTINCT ON (anonymous_id) anonymous_id, user_id
+    FROM javascript.identifies
+    ORDER BY anonymous_id, timestamp DESC
+  `,
+
+  dimensions: {
+    anonymous_id: {
+      sql: `anonymous_id`,
+      type: `string`,
+      primary_key: true
+    },
+
+    user_id: {
+      sql: `user_id`,
+      type: `string`
+    }
+  }
+})
+
+cube(`sessions`, {
+  // ...
+
+  joins: {
+    identifies: {
+      relationship: `many_to_one`,
+      sql: `${CUBE}.anonymous_id = ${identifies}.anonymous_id`
+    }
+  },
+
+  dimensions: {
+    user_id: {
+      sql: `COALESCE(${identifies.user_id}, ${CUBE}.anonymous_id)`,
+      type: `string`
+    }
+  },
+
+  measures: {
+    users_count: {
+      sql: `${user_id}`,
+      type: `count_distinct`
+    },
+
+    average_sessions_per_user: {
+      sql: `1.0 * ${count} / NULLIF(${users_count}, 0)`,
+      type: `number`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+`sessions.user_id` is the user's ID for identified visitors, and the
+`anonymous_id` for the others. The link covers every session with that
+`anonymous_id`, including the ones before the visitor signed in.
+
+## Query
+
+[Query][ref-query-format] the session measures by `sessions.start_at` with the
+`day` granularity:
+
+```json
+{
+  "measures": [
+    "sessions.count",
+    "sessions.average_duration_minutes",
+    "sessions.bounce_rate",
+    "sessions.repeat_percent",
+    "sessions.with_form_submitted_count",
+    "sessions.users_count"
+  ],
+  "timeDimensions": [
+    {
+      "dimension": "sessions.start_at",
+      "granularity": "day"
+    }
+  ]
+}
+```
+
+## Result
+
+| Day | Sessions | Avg. duration, min | Bounce rate | Repeat sessions, % | With form submitted | Users |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2025-03-03 | 3 | 32.67 | 33.33% | 33.33% | 0 | 2 |
+| 2025-03-04 | 2 | 42.5 | 50% | 50% | 1 | 2 |
+| 2025-03-05 | 2 | 36 | 50% | 0% | 1 | 2 |
+
+On March 3, one visitor had two sessions, so 3 sessions come from 2 users. On
+March 4, a visitor from March 3 came back, so one of the two sessions is a
+repeat session.
+
+[ref-primary-key]: /reference/data-modeling/dimensions#primary_key
+[ref-filtered-measures]: /docs/data-modeling/measures#filtered-measures
+[ref-calculated-measures]: /docs/data-modeling/measures#calculated-measures
+[ref-joins]: /docs/data-modeling/joins
+[ref-cube-sql-function]: /docs/data-modeling/concepts/syntax#cubesql-function
+[ref-subquery-dimensions]: /docs/data-modeling/dimensions#subquery-dimensions
+[ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-dimension-types]: /docs/data-modeling/dimensions#dimension-types

@@ -62,7 +62,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
             );
         }
         Cmd::Me => {
-            let res = api.get("/api/v1/users/me", &Vec::new()).await?;
+            let res = api.get(crate::client::IDENTITY_PATH, &Vec::new()).await?;
             output::print_json(&res);
         }
         Cmd::Create { data } => {

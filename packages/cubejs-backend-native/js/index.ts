@@ -6,6 +6,7 @@ import type { Request as ExpressRequest } from 'express';
 import { CacheMode } from '@cubejs-backend/shared';
 import { NativeQueryResultRef, ResultWrapper } from './ResultWrapper';
 import { ColumnarChunkBuilder } from './ColumnarChunkBuilder';
+import { pipeToWriter } from './pipe-to-writer';
 
 export * from './ResultWrapper';
 
@@ -16,6 +17,8 @@ export interface BaseMeta {
   apiType: string,
   // Application name, for example Metabase
   appName?: string,
+  // Database name from the client startup message (e.g. psql dbname parameter)
+  database?: string,
 }
 
 export interface LoadRequestMeta extends BaseMeta {
@@ -45,15 +48,20 @@ export interface ContextToApiScopesPayload {
 
 export type ContextToApiScopesResponse = string[];
 
-export interface CheckAuthPayloadRequestMeta extends BaseMeta {}
+// What the native gateway sends, as serialized from GatewayCheckAuthRequest
+export interface CheckAuthPayloadRequest {
+  protocol: string,
+  // Client's address, named like Express's req.ip; omitted when the transport doesn't know it
+  ip?: string,
+}
 
 export interface CheckAuthPayload {
-  request: Request<CheckAuthPayloadRequestMeta>,
+  request: CheckAuthPayloadRequest,
   token: string,
 }
 
 export interface CheckSQLAuthPayload {
-  request: Request<undefined>,
+  request: Request<BaseMeta>,
   user: string | null,
   password: string | null,
 }
@@ -103,6 +111,10 @@ export interface SqlApiLoadPayload {
   external?: boolean;
   /** Descriptions of the pre-aggregations `sqlQuery` reads, from the `sql` calls it was built on */
   preAggregations?: any[];
+  /** The watermark queries of the refresh groups whose params `sqlQuery` holds, from the `sql` calls it was built on */
+  watermarks?: Record<string, any>;
+  /** The time zone and schema `watermarks` were generated for */
+  watermarkScope?: { timezone?: string, preAggregationsSchema: string };
   streaming: boolean;
   cacheMode: CacheMode;
 }
@@ -140,8 +152,8 @@ export type SQLInterfaceOptions = {
   canSwitchUserForSession: (payload: CanSwitchUserPayload) => unknown | Promise<unknown>,
   // gateway options
   gatewayPort?: number,
-  /** Development mode as server-core resolved it; the native side can only read
-   * CUBEJS_DEV_MODE, which CreateOptions.devServer overrides */
+  /** Development mode as server-core resolved it (resolveDevMode); the native side can
+   * only read CUBEJS_DEV_MODE, which is not the whole rule */
   devServer?: boolean,
 };
 
@@ -364,10 +376,7 @@ function wrapNativeFunctionWithStream(
             callback(null);
           },
         });
-        response.stream.pipe(writable);
-        response.stream.on('error', (err: any) => {
-          writable.destroy(err);
-        });
+        pipeToWriter(response.stream, writable);
       } else if (response.error) {
         writerOrChannel.reject(errorString(response));
       } else if (response.isWrapper) { // Native wrapped result
@@ -498,10 +507,54 @@ export interface SqlResponseStream {
   on(event: 'close' | 'drain', listener: () => void): unknown;
 }
 
-export const execSql = async (instance: SqlInterfaceInstance, sqlQuery: string, stream: SqlResponseStream, securityContext?: any, cacheMode: CacheMode = 'stale-if-slow', timezone?: string, throwContinueWait?: boolean, requestId?: string): Promise<void> => {
+/**
+ * Layout of the `data` chunks of a `/v1/cubesql` response: `default` sends
+ * rows (`[[row0], [row1], ...]`), `columnar` sends one array per schema column
+ * (`[[col0], [col1], ...]`).
+ */
+export type SqlResponseFormat = 'default' | 'columnar';
+
+/**
+ * Type of a SQL API parameter value: an `expr` is SQL, any other type is a literal.
+ */
+export type SqlParamValueType = 'number' | 'string' | 'time' | 'boolean' | 'expr';
+
+/**
+ * Value of a `:name` parameter of a SQL API query, e.g.
+ * `{ name: 'status', value: 'shipped', type: 'string' }`; `null` is SQL `NULL` whatever the type.
+ */
+export interface SqlParam {
+  name: string;
+  value: string | number | boolean | null;
+  type: SqlParamValueType;
+}
+
+export type SqlParams = SqlParam[];
+
+export const execSql = async (instance: SqlInterfaceInstance, sqlQuery: string, stream: SqlResponseStream, securityContext?: any, cacheMode: CacheMode = 'stale-if-slow', timezone?: string, throwContinueWait?: boolean, requestId?: string, responseFormat?: SqlResponseFormat, params?: SqlParams): Promise<void> => {
   const native = loadNative();
 
-  await native.execSql(instance, sqlQuery, stream, securityContext ? JSON.stringify(securityContext) : null, cacheMode, timezone, throwContinueWait, requestId);
+  await native.execSql(instance, sqlQuery, stream, securityContext ? JSON.stringify(securityContext) : null, cacheMode, timezone, throwContinueWait, requestId, responseFormat, params ? JSON.stringify(params) : null);
+};
+
+/** Cube type of a parameter; `unknown` when nothing around it implies a simple one. */
+export type SqlParamType = 'number' | 'string' | 'time' | 'boolean' | 'unknown';
+
+export interface SqlParamDescription {
+  name: string;
+  type: SqlParamType;
+}
+
+export type SqlParamsResponse = { params: SqlParamDescription[] } | { error: string };
+
+/**
+ * The `:name` parameters of a SQL API query in the order they first appear, each with
+ * the type its surroundings expect, or `{ error }` when the query is invalid.
+ */
+export const describeSqlParams = async (instance: SqlInterfaceInstance, sqlQuery: string, securityContext?: unknown): Promise<SqlParamsResponse> => {
+  const native = loadNative();
+
+  return native.describeSqlParams(instance, sqlQuery, securityContext ? JSON.stringify(securityContext) : null);
 };
 
 // TODO parse result from native code
@@ -579,6 +632,7 @@ export type NativeQueryOptions = {
   totalQuery?: boolean;
   cubestoreSupportMultistage?: boolean;
   multiStageLeafMerge?: boolean;
+  multiStageScanSharing?: boolean;
   cubestoreUnionFullKeyAggregate?: boolean;
   unionFullKeyAggregate?: boolean;
   maxMultiStageDepth?: number;
@@ -588,6 +642,7 @@ export type NativeQueryOptions = {
   preAggregationId?: string | null;
   convertTzForRawTimeDimension?: boolean;
   maskedMembers?: unknown[];
+  subQueryFilters?: unknown[];
   memberToAlias?: Record<string, string>;
   /** The data source whose dialect builds the query: its compiled templates are cached under it. `null` doesn't cache. */
   dataSource?: string | null;

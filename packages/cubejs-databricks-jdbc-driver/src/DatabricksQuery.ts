@@ -1,6 +1,6 @@
 import R from 'ramda';
 import { BaseFilter, BaseQuery } from '@cubejs-backend/schema-compiler';
-import { parseSqlInterval } from '@cubejs-backend/shared';
+import { escapeIdentifierSparkSql, parseSqlInterval } from '@cubejs-backend/shared';
 
 const GRANULARITY_TO_INTERVAL: Record<string, string> = {
   day: 'day',
@@ -126,10 +126,17 @@ export class DatabricksQuery extends BaseQuery {
   public dateBin(interval: string, source: string, origin: string): string {
     const [intervalFormatted, timeUnit] = this.formatInterval(interval);
     const beginOfTime = this.dateTimeCast('\'1970-01-01T00:00:00\'');
+    const originTs = this.dateTimeCast(`'${origin}'`);
+    // date_diff truncates toward zero and ignores month-end clamping, so it can be
+    // one off either way; check the steps on both sides of it.
+    const unitsDiff = `date_diff(${timeUnit}, ${originTs}, ${source})`;
+    const wholeUnitsElapsed = `(${unitsDiff} -
+          CASE WHEN timestampadd(${timeUnit}, ${unitsDiff}, ${originTs}) > ${source} THEN 1 ELSE 0 END +
+          CASE WHEN timestampadd(${timeUnit}, ${unitsDiff} + 1, ${originTs}) <= ${source} THEN 1 ELSE 0 END)`;
 
-    return `${this.dateTimeCast(`'${origin}'`)} + INTERVAL ${intervalFormatted} *
+    return `${originTs} + INTERVAL ${intervalFormatted} *
       floor(
-        date_diff(${timeUnit}, ${this.dateTimeCast(`'${origin}'`)}, ${source}) /
+        ${wholeUnitsElapsed} /
         date_diff(${timeUnit}, ${beginOfTime}, ${beginOfTime} + INTERVAL ${intervalFormatted})
       )`;
   }
@@ -172,7 +179,7 @@ export class DatabricksQuery extends BaseQuery {
   }
 
   public escapeColumnName(name: string) {
-    return `\`${name}\``;
+    return escapeIdentifierSparkSql(name);
   }
 
   public override getFieldIndex(id: string): string | number | null {
@@ -199,12 +206,14 @@ export class DatabricksQuery extends BaseQuery {
   public sqlTemplates() {
     const templates = super.sqlTemplates();
     templates.functions.CURRENTDATE = 'CURRENT_DATE';
+    templates.functions.APPROXDISTINCT = 'APPROX_COUNT_DISTINCT({{ args_concat }})';
     templates.functions.UTCTIMESTAMP = 'TO_UTC_TIMESTAMP(CURRENT_TIMESTAMP(), CURRENT_TIMEZONE())';
     templates.functions.DATETRUNC = 'DATE_TRUNC({{ args_concat }})';
     templates.functions.DATEPART = 'DATE_PART({{ args_concat }})';
     templates.functions.BTRIM = 'TRIM({% if args[1] is defined %}{{ args[1] }} FROM {% endif %}{{ args[0] }})';
     templates.functions.LTRIM = 'LTRIM({{ args|reverse|join(", ") }})';
     templates.functions.RTRIM = 'RTRIM({{ args|reverse|join(", ") }})';
+    templates.functions.SPLITPART = 'SPLIT_PART({{ args_concat }})';
     templates.functions.DATEDIFF = 'DATEDIFF({{ date_part }}, DATE_TRUNC(\'{{ date_part }}\', {{ args[1] }}), DATE_TRUNC(\'{{ date_part }}\', {{ args[2] }}))';
     // DATEADD is being rewritten to DATE_ADD. The unquoted multi-unit form is used
     // because the ANSI form, INTERVAL '2' HOUR, only spans YEAR to SECOND, while sub-day

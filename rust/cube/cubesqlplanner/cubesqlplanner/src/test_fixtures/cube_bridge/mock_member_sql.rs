@@ -41,6 +41,16 @@ impl MockMemberSql {
         })
     }
 
+    /// Keeps `text` verbatim with no references, for a function whose body is not a
+    /// SQL template, such as a `case.when[].context` condition.
+    pub fn literal(text: impl Into<String>) -> Self {
+        Self {
+            template: SqlTemplate::String(text.into()),
+            args: SqlTemplateArgs::default(),
+            args_names: Vec::new(),
+        }
+    }
+
     /// Pre-aggregation single reference: "orders.created_at" → (orders) => orders.created_at → "orders.created_at"
     pub fn pre_agg_single_ref(member_path: impl Into<String>) -> Result<Self, CubeError> {
         let path = member_path.into();
@@ -301,7 +311,7 @@ impl MockMemberSql {
         }
     }
 
-    // Splits a `<cube>.<member>[@<shift>]:<column>` FILTER_PARAMS body.
+    // Splits a `<cube>[.<alias>...].<member>[@<shift>]:<column>` FILTER_PARAMS body.
     fn parse_filter_params_body(
         body: &str,
     ) -> Result<(String, String, Option<String>, String), CubeError> {
@@ -329,16 +339,22 @@ impl MockMemberSql {
             }
             None => (member, None),
         };
-        let member_parts = member.split('.').collect::<Vec<_>>();
-        if member_parts.len() != 2 || member_parts.iter().any(|p| p.is_empty()) {
-            return Err(CubeError::user(format!(
-                "FILTER_PARAMS member must be `<cube>.<member>`: {}",
-                member
-            )));
-        }
+        // A path through join aliases keeps them in the cube part, the way
+        // `FILTER_PARAMS.<cube>.<alias>.<member>` records it.
+        let (cube_path, name) = member
+            .rsplit_once('.')
+            .filter(|(cube_path, name)| {
+                !name.is_empty() && cube_path.split('.').all(|p| !p.is_empty())
+            })
+            .ok_or_else(|| {
+                CubeError::user(format!(
+                    "FILTER_PARAMS member must be `<cube>[.<alias>...].<member>`: {}",
+                    member
+                ))
+            })?;
         Ok((
-            member_parts[0].to_string(),
-            member_parts[1].to_string(),
+            cube_path.to_string(),
+            name.to_string(),
             time_shift_name,
             column.to_string(),
         ))

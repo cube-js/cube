@@ -1,0 +1,19 @@
+# A cube with one time member, plus a view over it.
+cubes:
+  - name: base
+    sql_table: base
+    dimensions:
+      - name: col_time
+        type: time
+        sql: col_time
+    measures:
+      - name: count
+        type: count
+
+views:
+  - name: view
+    cubes:
+      - join_path: base
+        includes:
+          - col_time
+          - count

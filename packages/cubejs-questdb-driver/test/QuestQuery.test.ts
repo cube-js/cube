@@ -174,30 +174,32 @@ describe('QuestQuery', () => {
     it('generates timestamp_floor with the origin shifted back whole strides', () => {
       const query = buildQuery();
 
-      // 2024-01-01 is 12288 months after the 1000-01-01 anchor, already a multiple
-      // of 6, so the origin is shifted back exactly 12288 months (phase preserved).
-      expect(query.dateBin('6 months', 't', '2024-01-01T00:00:00.000')).toEqual(
-        "timestamp_floor('6M', t, dateadd('M', -12288, cast('2024-01-01T00:00:00.000' as timestamp)))"
-      );
-
-      // The shift is rounded up to a whole number of strides (12288 is a multiple of 2 too).
-      expect(query.dateBin('2 months', 't', '2024-01-01T00:00:00.000')).toEqual(
-        "timestamp_floor('2M', t, dateadd('M', -12288, cast('2024-01-01T00:00:00.000' as timestamp)))"
-      );
-
-      // Quarters are expressed as a 3-month stride.
-      expect(query.dateBin('1 quarter', 't', '2024-01-01T00:00:00.000')).toEqual(
-        "timestamp_floor('3M', t, dateadd('M', -12288, cast('2024-01-01T00:00:00.000' as timestamp)))"
-      );
-
-      // Year strides shift by whole years (2024 is 1024 years after the anchor).
-      expect(query.dateBin('2 years', 't', '2024-01-01T00:00:00.000')).toEqual(
-        "timestamp_floor('2y', t, dateadd('y', -1024, cast('2024-01-01T00:00:00.000' as timestamp)))"
+      // 2024-01-01 is 374,008 days after the 1000-01-01 anchor; an even shift keeps the 2-day phase.
+      expect(query.dateBin('2 days', 't', '2024-01-01T00:00:00.000')).toEqual(
+        "timestamp_floor('2d', t, dateadd('d', -374008, cast('2024-01-01T00:00:00.000' as timestamp)))"
       );
 
       // An origin already before the anchor needs no shift.
-      expect(query.dateBin('6 months', 't', '0900-06-15T00:00:00.000')).toEqual(
-        "timestamp_floor('6M', t, cast('0900-06-15T00:00:00.000' as timestamp))"
+      expect(query.dateBin('2 days', 't', '0900-06-15T00:00:00.000')).toEqual(
+        "timestamp_floor('2d', t, cast('0900-06-15T00:00:00.000' as timestamp))"
+      );
+    });
+
+    it('counts whole months for month-based strides', () => {
+      const query = buildQuery();
+      const origin = "cast('2019-12-31T00:00:00.000' as timestamp)";
+      const monthsCrossed = `((year(t) - year(${origin})) * 12 + month(t) - month(${origin}))`;
+      const wholeMonths = `(${monthsCrossed} - case when dateadd('M', ${monthsCrossed}, ${origin}) > t then 1 else 0 end)`;
+
+      expect(query.dateBin('1 month', 't', '2019-12-31T00:00:00.000')).toEqual(
+        `dateadd('M', cast(floor(${wholeMonths} / 1.0) * 1 as int), ${origin})`
+      );
+      // Quarters and years become month strides.
+      expect(query.dateBin('1 quarter', 't', '2019-12-31T00:00:00.000')).toEqual(
+        `dateadd('M', cast(floor(${wholeMonths} / 3.0) * 3 as int), ${origin})`
+      );
+      expect(query.dateBin('2 years', 't', '2019-12-31T00:00:00.000')).toEqual(
+        `dateadd('M', cast(floor(${wholeMonths} / 24.0) * 24 as int), ${origin})`
       );
     });
 

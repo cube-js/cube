@@ -36,6 +36,21 @@ pub enum FilterOperator {
     MeasureFilter,
 }
 
+impl FilterOperator {
+    /// Whether a query's or a model's values of the operator are dates.
+    pub fn compares_dates(&self) -> bool {
+        matches!(
+            self,
+            Self::InDateRange
+                | Self::NotInDateRange
+                | Self::BeforeDate
+                | Self::AfterOrOnDate
+                | Self::BeforeOrOnDate
+                | Self::AfterDate
+        )
+    }
+}
+
 impl FromStr for FilterOperator {
     type Err = CubeError;
 

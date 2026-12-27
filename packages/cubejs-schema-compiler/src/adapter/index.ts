@@ -13,9 +13,11 @@ export * from './QueryFactory';
 export * from './QueryPlanner';
 export * from './QueryTypes';
 export * from './CubeStoreQuery';
+export * from './CubeStoreSourceQuery';
 
 // Base queries that can be re-used across different drivers
 export * from './MysqlQuery';
+export * from './MysqlAuroraServerlessQuery';
 export * from './PostgresQuery';
 export * from './MssqlQuery';
 export * from './PrestodbQuery';

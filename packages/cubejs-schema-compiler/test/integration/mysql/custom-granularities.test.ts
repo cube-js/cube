@@ -145,11 +145,11 @@ describe('Custom Granularities', () => {
     },
     [
       {
-        orders__count: 5,
+        orders__count: 7,
         orders__created_at_half_year_by_1st_april: '2023-10-01 00:00:00.000',
       },
       {
-        orders__count: 15,
+        orders__count: 13,
         orders__created_at_half_year_by_1st_april: '2024-04-01 00:00:00.000',
       },
       {
@@ -324,12 +324,12 @@ describe('Custom Granularities', () => {
         orders__status: 'completed',
       },
       {
-        orders__count: 2,
+        orders__count: 3,
         orders__created_at_half_year_by_1st_april: '2023-10-01 00:00:00.000',
         orders__status: 'processing',
       },
       {
-        orders__count: 1,
+        orders__count: 2,
         orders__created_at_half_year_by_1st_april: '2023-10-01 00:00:00.000',
         orders__status: 'shipped',
       },
@@ -339,12 +339,12 @@ describe('Custom Granularities', () => {
         orders__status: 'completed',
       },
       {
-        orders__count: 5,
+        orders__count: 4,
         orders__created_at_half_year_by_1st_april: '2024-04-01 00:00:00.000',
         orders__status: 'processing',
       },
       {
-        orders__count: 5,
+        orders__count: 4,
         orders__created_at_half_year_by_1st_april: '2024-04-01 00:00:00.000',
         orders__status: 'shipped',
       },

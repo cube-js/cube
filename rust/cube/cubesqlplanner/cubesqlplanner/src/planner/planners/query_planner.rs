@@ -2,14 +2,14 @@ use super::{
     MergeQueryPlanner, MultiStageQueryPlanner, MultipliedMeasuresQueryPlanner, SimpleQueryPlanner,
 };
 use crate::logical_plan::*;
-use crate::planner::planners::multi_stage::PlanningScope;
+use crate::planner::planners::multi_stage::{EvaluationContext, PlanningScope};
 use crate::planner::state::State;
-use crate::planner::QueryProperties;
+use crate::planner::{QueryAnalysis, QueryProperties};
 use cubenativeutils::CubeError;
 use std::rc::Rc;
 
-/// Entry point of the logical-plan construction. Dispatches by
-/// `QueryProperties::is_simple_query()`: simple queries go through
+/// Entry point of the logical-plan construction. Analyzes the query once and
+/// dispatches by `QueryAnalysis::is_simple()`: simple queries go through
 /// `SimpleQueryPlanner`; everything else is built up from
 /// multi-stage and multiplied-measure subqueries (`MultiStageQueryPlanner`,
 /// `MultipliedMeasuresQueryPlanner`) and stitched together by
@@ -38,27 +38,63 @@ impl QueryPlanner {
     /// refs the planners return are consumed right here by this
     /// query's `Merge`; they never leak between scopes.
     pub fn plan(&self, scope: &mut PlanningScope) -> Result<Rc<Query>, CubeError> {
-        if self.request.is_simple_query()? {
-            let planner = SimpleQueryPlanner::new(self.query_tools.clone(), self.request.clone());
+        let analysis = QueryAnalysis::try_new(self.request.clone())?;
+        if analysis.is_simple() {
+            let planner = SimpleQueryPlanner::new(self.query_tools.clone(), analysis);
             planner.plan(scope)
+        } else if !analysis.remapped_legs().is_empty() {
+            let refs = analysis
+                .remapped_legs()
+                .iter()
+                .map(|leg| self.plan_mapped_leg(leg, scope))
+                .collect::<Result<Vec<_>, _>>()?;
+            MergeQueryPlanner::new(analysis).plan_logical_plan(refs, scope)
         } else {
-            let request = self.request.clone();
             let mut refs = Vec::new();
 
             let multi_stage_query_planner =
-                MultiStageQueryPlanner::try_new(self.query_tools.clone(), request.clone())?;
+                MultiStageQueryPlanner::try_new(self.query_tools.clone(), &analysis)?;
             if self.request.allow_multi_stage() {
                 refs.extend(multi_stage_query_planner.plan_queries(scope)?);
             }
 
             let multiplied_measures_query_planner =
-                MultipliedMeasuresQueryPlanner::try_new(self.query_tools.clone(), request.clone())?;
+                MultipliedMeasuresQueryPlanner::new(self.query_tools.clone(), analysis.clone());
             refs.extend(multiplied_measures_query_planner.plan_queries(scope)?);
 
-            let merge_planner = MergeQueryPlanner::new(request.clone());
+            // Without legs the merge reads only the multi-stage dimension
+            // subquery, which has no base rows to apply such filters to.
+            if refs.is_empty() && analysis.filters_need_base_rows()? {
+                let planner = SimpleQueryPlanner::new(self.query_tools.clone(), analysis);
+                return planner.plan(scope);
+            }
+
+            let merge_planner = MergeQueryPlanner::new(analysis);
             let result = merge_planner.plan_logical_plan(refs, scope)?;
 
             Ok(result)
         }
+    }
+
+    fn plan_mapped_leg(
+        &self,
+        leg: &Rc<QueryProperties>,
+        scope: &mut PlanningScope,
+    ) -> Result<Rc<SubqueryRef>, CubeError> {
+        let query = QueryPlanner::new(leg.clone(), self.query_tools.clone()).plan(scope)?;
+        let (subquery_id, subquery_name) = scope.next_subquery();
+        let member = Rc::new(Subquery::new(
+            subquery_id,
+            subquery_name.clone(),
+            SubqueryBody::Query(query.with_evaluation_context(Some(EvaluationContext::default()))),
+        ));
+        scope.add_member(member)?;
+        Ok(Rc::new(
+            SubqueryRef::builder()
+                .id(subquery_id)
+                .name(subquery_name)
+                .schema(query.schema().clone())
+                .build(),
+        ))
     }
 }

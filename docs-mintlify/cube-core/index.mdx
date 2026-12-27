@@ -1,21 +1,58 @@
 ---
 title: Cube Core
-description: Cube Core is the open-source semantic layer you can self-host with Docker.
+description: Run Cube Core, the open-source semantic layer, on your computer and in production with Docker.
 ---
 
-Cube Core is the open-source version of Cube that you can deploy and manage yourself using Docker.
+Cube Core is the open-source semantic layer that you run and manage yourself with
+Docker. Start with the tutorial on your computer, then plan and deploy a
+production setup.
+
+## Get started
 
 <CardGroup cols={2}>
-  <Card title="Quick Start" icon="rocket" href="/cube-core/getting-started">
-    Get Cube Core running locally in minutes
+  <Card title="Getting started" icon="rocket" href="/cube-core/getting-started">
+    Run Cube Core with Docker Compose, generate a data model, query it, and add a
+    pre-aggregation.
   </Card>
-  <Card title="Deployment" icon="server" href="/cube-core/deployment">
-    Deploy to production with Docker
+  <Card title="Playground" icon="terminal" href="/docs/explore-analyze/playground">
+    Build and run queries against your data model in development mode.
   </Card>
-  <Card title="Configuration" icon="settings-2" href="/reference/configuration/environment-variables">
-    Environment variables and config options
+</CardGroup>
+
+## Deploy
+
+<CardGroup cols={2}>
+  <Card title="Architecture" icon="network" href="/cube-core/architecture">
+    Plan a production deployment: its API instances, refresh worker and Cube
+    Store.
+  </Card>
+  <Card title="Distribution" icon="package" href="/admin/account-billing/distribution">
+    Pick a Docker image and tag, plan upgrades, and choose a long-term support
+    release.
+  </Card>
+  <Card title="Deploying with Docker" icon="server" href="/cube-core/deployment">
+    Run API instances, a refresh worker and a Cube Store cluster with Docker
+    Compose.
+  </Card>
+  <Card title="Verifying images" icon="shield-check" href="/cube-core/verifying-images">
+    Check that a Cube image was built by Cube, and read its SBOM.
+  </Card>
+  <Card title="Running in production" icon="database" href="/cube-core/running-in-production">
+    Run, scale and secure Cube Store for pre-aggregations in production.
+  </Card>
+</CardGroup>
+
+## Configure
+
+<CardGroup cols={2}>
+  <Card title="Environment variables" icon="settings-2" href="/reference/configuration/environment-variables">
+    Connect data sources and set options of Cube Core.
+  </Card>
+  <Card title="Configuration options" icon="file-code" href="/reference/configuration/config">
+    Set options in code in `cube.py` or `cube.js`.
   </Card>
   <Card title="Authentication" icon="lock" href="/embedding/authentication/jwt">
-    Set up JWT authentication
+    Authenticate requests to the REST (JSON) and GraphQL APIs with JSON Web
+    Tokens.
   </Card>
 </CardGroup>

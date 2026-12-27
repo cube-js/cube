@@ -1,75 +1,381 @@
 ---
 title: Analytics Chat
-description: Conversational analytics interface for asking plain-language questions and getting trusted, AI-powered insights from your semantic layer.
+description: Ask questions about your data in plain language and get answers as text, tables, and charts built from your semantic model.
 ---
 
-Analytics Chat is Cube's conversational analytics experience — ask questions in plain language and get trusted, AI-powered insights without writing queries or building visualizations.
+Analytics Chat lets you ask questions about your data in plain language. The
+agent turns each question into queries against your semantic model, runs them
+with your data access, and answers with text, result tables, and charts. You can
+use it to get a number quickly, look into a trend, or start a workbook without
+writing SQL.
 
-## How it works
+## Starting a chat
 
-The AI agent interprets your questions, generates queries against your semantic model, and presents findings in natural language. The agent can create multiple queries to answer complex questions and perform ad hoc analysis while maintaining full data governance through your semantic layer.
+Click **New chat** at the top of the main sidebar, type a question in the message
+input, and press Enter. You can also [dictate](#voice-input) the question, and
+type `@` to [add a dashboard, chart, or exploration](#adding-context) to it.
 
-## Key features
+On a new chat, buttons under the message input put one of your team's
+[skills](/docs/explore-analyze/skills) into the input, and the agent's
+[starter prompts](/admin/ai#suggestions) fill the input with a question you can
+edit before you send it.
 
-- **Natural language queries** – Ask questions in plain language without knowing SQL
-- **Multi-query reasoning** – The AI creates and synthesizes multiple queries for complex questions
-- **Python analysis** – For work SQL can't express — forecasting, cohort analysis, statistical tests — the agent can run [Python](/docs/explore-analyze/workbooks/python-analysis) and render the result inline, then save it as a re-runnable workbook report or exploration (in preview)
-- **Semantic model integration** – All queries run against your semantic model with proper access control and security, honoring the active [security context](/docs/explore-analyze/workbooks/querying-data#applying-a-security-context)—including an override applied by a developer or admin
-- **Voice input** – [Dictate](#voice-input) a question instead of typing it, then edit it before you send
-- **Queued messages** – Send follow-up messages while the agent is still processing
-- **Save your results** – Ask the agent to save a result as a [report](/docs/explore-analyze/workbooks) inside a workbook, or as a standalone [exploration](/docs/explore-analyze/explore#saving-explorations) when you don't want to create a workbook
-- **Organize saved work** – Ask the agent to save an exploration into a specific [folder](/docs/organize-content/folders), or to list, create, rename, move, or delete folders in your workspace — folder actions run immediately, and deletion [destroys less than the Workspace page but checks less too](/docs/organize-content/folders#deleting-folders)
-- **Link saved artifacts** – The agent can link an existing exploration, workbook, or dashboard to the conversation, on request or automatically when it creates or edits one, so you can reopen it from the thread later
-- **Schedule dashboards** – Ask the agent to list, create, change, or delete a published dashboard's [scheduled refreshes](/docs/explore-analyze/scheduled-refreshes#managing-schedules-from-chat), with their [data alerts](/docs/explore-analyze/data-alerts#managing-alerts-from-chat)
-- **Find past conversations** – Reopen earlier chats from **History**
+{/* TODO: screenshot — a new chat with the message input, the + button, the Agent picker, skill buttons, and starter prompts */}
 
-## Discover available fields
+### Choosing an agent
 
-You can ask the AI agent what's available in your semantic model before
-diving into analysis. This is useful when you're new to a deployment or
-exploring an unfamiliar view.
+If more than one [agent](/admin/ai/multi-agent) is available to you, pick one
+with the agent picker next to **+** before you send the first message. The
+picker starts on the agent you picked last in this browser. Until you pick one,
+it starts on the deployment's
+[default agent](/admin/ai/multi-agent#default-agent-and-auto). With no default
+agent, it starts on the first agent in the list other than Auto.
 
-Try prompts like:
+In the chat of a published dashboard, a new chat starts on the dashboard's own
+agent, or on the chart's agent after **Ask a follow up question**. The picker
+marks that agent **recommended**. With neither set, the chat starts on the
+default agent, or on **Auto** when there is no default. If an agent was
+deleted or your role doesn't let you use it, the chat starts on [another
+agent](/docs/explore-analyze/dashboards/dashboard-agent#which-agent-answers).
 
-- "What fields are available?"
-- "What measures and dimensions can I query in the Orders view?"
-- "Describe the fields in the Customers view and what each one means."
-- "What does the `lifetime_value` measure represent?"
+Once you send the first message, the picker turns into the agent's name, which
+you can't change. To ask another agent, start a new chat.
 
-The agent uses the descriptions and [AI context](/docs/data-modeling/ai-context)
-defined on your views, measures, and dimensions to answer. Well-documented
-semantic models produce better answers — see
-[AI context best practices](/docs/data-modeling/ai-context#best-practices)
-for guidance on writing descriptions the agent can use.
+## Adding context
+
+Type `@` in the message input to add a dashboard, a chart, or an
+[exploration](/docs/explore-analyze/explore#saving-explorations) to your
+question, so the agent knows exactly what you mean. For example, add a
+dashboard and ask "Why did revenue drop in December?"
+
+{/* TODO: video — adding a dashboard, chart or exploration to any chat with @ (GTM-258) */}
+
+The menu lists your **Dashboards** and **Explorations**, and the agent's
+[**Skills**](/docs/explore-analyze/skills). You reach a chart through its
+dashboard. Type to search, move with the arrow keys, and press Enter to insert
+the highlighted item. What you insert shows in the message as a chip. A skill's
+chip shows its title, as when you pick it from the
+[slash menu](/docs/explore-analyze/skills#slash-menu).
+
+In the chat panel of a dashboard or a workbook, its dashboard comes first under
+**Suggested**. For a workbook that isn't published yet, that's its draft
+dashboard.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/ab5cbee3-e021-42d3-97fc-ad4dbadad21f/-/format/auto/-/quality/smart/add-context-light.png"
+    alt="The @ menu in the chat panel of the Revenue overview dashboard, with Revenue overview suggested first, the Insert and Charts actions, and the Dashboards, Explorations and Skills lists"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/b3e6275a-11d6-45ad-84eb-52c35e856ba0/-/format/auto/-/quality/smart/add-context-dark.png"
+    alt="The @ menu in the chat panel of the Revenue overview dashboard, with Revenue overview suggested first, the Insert and Charts actions, and the Dashboards, Explorations and Skills lists"
+  />
+</Frame>
+
+To add part of a dashboard, open it in the menu:
+
+- Press → on a dashboard, or click **Charts** next to the suggested one, to
+  list its charts. **Whole dashboard** at the top still inserts all of it.
+- Press Enter on a chart to insert the whole chart, or press → on it to list
+  its metrics and dimensions and insert one of them.
+
+You can add context with `@` in Analytics Chat and in the chat panel of a
+dashboard, a workbook, and Explore, but not in an
+[embedded chat](/embedding/iframe/analytics-chat).
+
+## What you can ask
+
+Ask any question your semantic model can answer, such as "What was revenue by
+region last quarter?" The agent queries with the access rules of your
+[security context](/docs/explore-analyze/workbooks/security-context#applying-a-security-context),
+including an override that a developer or admin applied, and you can
+[ask it to use a given security context](/docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context).
+
+An answer can be filtered even when you didn't ask for a filter. If a view has
+[default filters](/docs/explore-analyze/workbooks/filtering#default-filters),
+such as completed orders only, the agent starts from them, as
+[Explore](/docs/explore-analyze/explore) does, so that totals in both line up.
+The answer names the default filters it applied. The agent can miss one, so to
+be sure which filters a number has, check the **SQL** on its
+[result card](#reading-a-query-result). To get the unfiltered number, ask for
+it: "How many orders do we have in total, in any status?"
+
+You can also ask the agent to:
+
+- **Describe the model:** "What fields are available?" or "What does the
+  `lifetime_value` measure represent?" The agent answers from the descriptions
+  and [AI context](/docs/data-modeling/ai-context) on your views and members,
+  so a well-described model gets better answers (see
+  [Write context the agent can use](/docs/data-modeling/ai-context#best-practices)).
+- **Run a [Python analysis](/docs/explore-analyze/workbooks/python-analysis)**
+  for what SQL can't express, such as a forecast or a statistical test (in
+  preview).
+- **Save a result** as a report in a [workbook](/docs/explore-analyze/workbooks),
+  or as an [exploration](/docs/explore-analyze/explore#saving-explorations) when
+  you don't need a workbook.
+- **Organize your workspace:** save an exploration into a
+  [folder](/docs/organize-content/folders), or list, create, rename, move, or
+  delete folders. Folder actions run at once. Deleting a folder moves it to the
+  [Trash](/docs/organize-content/trash) with everything inside it, so you can
+  restore it (see
+  [Deleting folders](/docs/organize-content/folders#deleting-folders)).
+- **Open saved content:** "Open the Sales dashboard" adds a card for a published
+  dashboard, a workbook, or an exploration to the answer. A dashboard or a
+  workbook also opens in the [chat sidebar](#chat-sidebar). To open
+  an exploration in a dialog, click its card. The agent needs the
+  [`chassis` runtime](/admin/ai#runtime).
+- **Set up and manage [automations](/docs/explore-analyze/automations#manage-automations-from-chat):**
+  "Email me the Sales dashboard every Monday at 9:00 UTC." You can also ask the
+  agent to list, run, pause, resume or delete automations. It can't see a
+  dashboard's own [refreshes, deliveries and alerts](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat).
+- **Refresh a dashboard now**, on
+  [Premium and above plans](https://cube.dev/pricing): "Refresh the Sales
+  dashboard" re-runs the queries of a published dashboard you can open. The
+  agent needs the `chassis` runtime, which you set in the
+  [agent's configuration](/admin/ai#runtime).
+
+The chat on a published dashboard and embedded chat can't refresh dashboards.
+
+## Reading a query result
+
+An answer shows query results as result cards. To see a query that has no card,
+expand **Ran N tools**. Use the switch on a card to choose what it shows:
+
+- **Results:** the rows as a table. The card loads the first 100 rows. If the
+  query returned more, click **Load all results**.
+- **Chart:** the result as a chart, when the agent made one. Click a value to
+  open the [value menu](/docs/explore-analyze/charts#clicking-a-value), where you
+  can copy it and, where it applies,
+  [drill down](/docs/explore-analyze/charts/drilling-down) into it. On a table
+  chart, double-click a cell to open its
+  [cell menu](/docs/explore-analyze/charts/chart-types/table#cell-menu) instead.
+  A drill-down opens in a dialog over the chat. An HTML chart opens no menu.
+- **SQL:** the query the agent ran.
+- **Python:** the code of a Python analysis.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3f1a1630-319c-4ea2-86ca-2285ccda5f90/-/format/auto/-/quality/smart/chat-result-card-light.png" alt="Query result card in Analytics Chat with the Results, Chart and SQL switch, Certify, Load all results, Download CSV and Explore" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/395d13f1-3f7b-4deb-a218-106b43f72d8c/-/format/auto/-/quality/smart/chat-result-card-dark.png" alt="Query result card in Analytics Chat with the Results, Chart and SQL switch, Certify, Load all results, Download CSV and Explore" />
+</Frame>
+
+From the card, you can also:
+
+- Click **Download CSV** to download the rows. Admins can
+  [restrict data downloads](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
+- Click **Explore** to open the result in [Explore](/docs/explore-analyze/explore)
+  and keep working on it.
+- Click **Certify** to save the query as a
+  [certified query](/admin/ai/certified-queries). When the agent runs a
+  certified query as it is, its card shows **Certified**.
+- Check which views and cubes the query used under **Sources**.
+
+Who can certify depends on the deployment's
+[agent configuration](/admin/ai#agent-configuration). When it's on, anyone who
+can edit the data model can certify. **Certify** first shows the file it will add under
+`agents/certified_queries/`, on the development branch you're on in
+[development mode](/docs/data-modeling/dev-mode), or on a new one named after
+the file, such as `certify-quarterly-revenue`. You can edit the file's name and
+content before you save it. The file
+[belongs to the `auto` space](/admin/ai/certified-queries#attaching-a-certified-query-to-a-space),
+which only Auto uses in a multi-agent setup. See
+[Certifying a query from chat](/admin/ai/certified-queries#certifying-a-query-from-chat)
+for making it available to another agent.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/48664bc9-d9e5-4e3e-b9d4-b745f356b470/-/format/auto/-/quality/smart/certify-dialog-light.png" alt="Certify dialog in chat with the file name and the file content" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bfcd4012-60fd-4d95-9c77-56de741a9b90/-/format/auto/-/quality/smart/certify-dialog-dark.png" alt="Certify dialog in chat with the file name and the file content" />
+</Frame>
+
+The confirmation names the branch, and **Open in IDE** opens the file there.
+Until you merge the branch, only chats in development mode on that branch use
+the query.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/79b94b90-7d06-472c-a955-ba7892f1c94d/-/format/auto/-/quality/smart/certify-confirmation-light.png" alt="Query certified confirmation in chat, naming the new branch, with Open in IDE" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d54e848e-84ac-48d3-89ff-3ae990c4d6f7/-/format/auto/-/quality/smart/certify-confirmation-dark.png" alt="Query certified confirmation in chat, naming the new branch, with Open in IDE" />
+</Frame>
+
+When agent configuration is off, admins can certify, on agents other than Auto.
+**Certify** adds the query to the agent's
+[space](/admin/ai/multi-agent#spaces) in Cube. An agent whose space is linked to
+the configuration doesn't use queries certified this way.
+
+## Copying and rating an answer
+
+Point to a finished answer to see **Copy**, 👍 and 👎 under it. On touch
+screens, they're always visible. Your own messages have **Copy** too. If you
+stopped an answer, click **Continue** under it to let the agent finish.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/answer-actions-light.png"
+    alt="Chat answer with a text summary, a query result card with a bar chart, and the Copy, thumbs up and thumbs down buttons under the answer"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/answer-actions-dark.png"
+    alt="Chat answer with a text summary, a query result card with a bar chart, and the Copy, thumbs up and thumbs down buttons under the answer"
+  />
+</Frame>
+
+### Copying an answer
+
+Click **Copy** to copy the answer as Markdown, for example to paste it into a
+document or a message. Each query result becomes a Markdown table in the place
+of its result card, with the card's columns and values formatted as the card
+shows them.
+
+{/* TODO: video — the actions under a chat answer: Copy with the result tables, and rating the whole answer */}
+
+**Copy** leaves the tables out in two cases:
+
+- The chat shows the query as a tool call, not as a result card, for example
+  in the chat panel of a workbook.
+- You can't download query results, the same check as for **Download CSV** on
+  the result card (see
+  [restricting data downloads](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads)).
+
+### Rating an answer
+
+Click 👍 or 👎 to rate the whole answer, including an answer with no query
+results. You can't change a rating. You also can't rate answers where you can't
+post in the chat, for example in a chat someone [shared](#sharing) with you.
+
+## Attaching files
+
+You can attach files and images to a message, and the agent reads them with
+your question. To attach them, do one of these:
+
+- Click **+** in the message input, then click **Add files or images**.
+- Press ⌘U on macOS or Ctrl+U on Windows and Linux while the message input
+  has focus.
+- Drag files onto the chat.
+- Paste an image into the message input.
+
+To remove an attached file before you send the message, click the remove button
+on its card.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/attached-file-light.png"
+    alt="Message input of a chat with an attached CSV file card, its remove button, and a question about the file"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/attached-file-dark.png"
+    alt="Message input of a chat with an attached CSV file card, its remove button, and a question about the file"
+  />
+</Frame>
+
+You can attach up to 5 images and up to 5 other files to one message. JPEG,
+PNG, GIF, and WebP files count as images. Any other file, including an image in
+another format, can be up to 10 MB. The 10 MB limit in the **+** menu doesn't
+apply to files that count as images: Cube scales large ones down.
+
+In an [embedded chat](/embedding/iframe/analytics-chat), the **+** menu doesn't
+offer **Add files or images**. Drag files onto the chat or paste an image
+instead.
+
+### When a file fails
+
+If a file fails for one of the reasons below, you see an error that names the
+file. A file that fails to upload when you send the message also shows
+**Upload failed** on its card.
+
+| Reason | What to do |
+| --- | --- |
+| The file is larger than 10 MB and isn't a JPEG, PNG, GIF, or WebP image | Compress or split it, then attach it again. |
+| The image is damaged, or still too large after Cube scales it down | If the image opens on your device, save a smaller copy as JPEG and attach that. If it doesn't open, attach an undamaged copy. |
+| The file is empty | Attach a file with content. |
+| It's a folder | Attach the files in the folder instead. |
+| The file can't be read, for example because it's stored only in the cloud | Save the file to your device, then attach it again. |
+| Too many uploads in the last hour | Try again later. |
+| Attachment storage is full | Start a new chat and attach the file there: each chat has its own limit. If the error comes back, you or your account reached the limit across all chats. Contact [Cube support](/admin/account-billing/support). |
+| The upload didn't go through | Check your connection and send again. |
 
 ## Queued messages
 
-You can send follow-up messages while the AI agent is still processing a
-previous request. These messages are queued and processed in order once the
-agent completes its current task.
+You can send more messages while the agent is still answering, for example to
+narrow the question or add details it should take into account. These messages
+wait in a queue above the message input. The agent takes the queued messages
+after its next tool call, or when it finishes the answer, so a correction can
+reach it before the answer is done.
 
-This allows you to:
+{/* TODO: video — reordering queued messages by dragging them (GTM-258) */}
 
-- **Refine your question** before the agent finishes, if you realize you want
-  to adjust the scope or add constraints
-- **Queue multiple questions** to ask a series of related questions without
-  waiting for each response
-- **Provide additional context** to give the agent more information that it
-  can incorporate into its next response
+The queue starts folded, with the number of queued messages and the next one.
+Click the queue to see all of them. Each message fits on one row, so a long
+message is cut off: point to it to read the whole text.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/ec89931a-c973-4fd2-8af2-a3bf1feb20ad/-/format/auto/-/quality/smart/queued-messages-light.png"
+    alt="Open queue above the message input, with the 2 queued label, two messages with their drag handles, and the Edit, Send now and Delete buttons on the first message"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/36b2df23-2845-4bd3-b455-2794a45a15b0/-/format/auto/-/quality/smart/queued-messages-dark.png"
+    alt="Open queue above the message input, with the 2 queued label, two messages with their drag handles, and the Edit, Send now and Delete buttons on the first message"
+  />
+</Frame>
+
+To manage a queued message, use the buttons on its row. The first message
+always shows them. On the others, point to the message or move focus to it to
+see them.
+
+- **Edit** opens the message in the message input, and the queue stays open.
+  Change the message and press Enter to save it in its place in the queue, or
+  press Esc to cancel.
+- **Send now** stops the current answer and sends the message right away.
+- **Delete** removes the message from the queue.
+
+With more than one message queued, drag a row by its handle to change the
+order in which the agent gets them. With the keyboard, press Tab to focus the
+handle and Space to pick up the row. Move it with the arrow keys, then press
+Space to drop it or Esc to cancel. The new order stays after you reload the
+page. Once the agent takes a queued message, editing, moving, or deleting it
+has no effect.
+
+If you stop the answer, the queued messages stay in the queue. When you send a
+new message, the agent gets it first and then the queued messages. You can
+also click **Send now** on a queued message.
+
+## Context usage
+
+After the agent's first reply, the **+** menu shows how much of the model's
+context window the chat uses, for example "34% of 200K context". When the chat
+reaches 70% of the window, the agent summarizes the earlier part of the
+conversation, so you can continue in the same chat.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/c6e4a456-681e-4ff5-8925-009ea83d2ee8/-/format/auto/-/quality/smart/context-usage-light.png"
+    alt="Plus menu of the message input with Add files or images and its limit Any file up to 10 MB, 5 at a time, Skills, and the context usage line 7% of 1.0M context"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/d371d135-4cd2-4f9f-b1f7-52efe4392337/-/format/auto/-/quality/smart/context-usage-dark.png"
+    alt="Plus menu of the message input with Add files or images and its limit Any file up to 10 MB, 5 at a time, Skills, and the context usage line 7% of 1.0M context"
+  />
+</Frame>
 
 ## Voice input
 
-You can dictate a message instead of typing it. Click **Dictate** in the
-message input (in the [workbook](/docs/explore-analyze/workbooks) chat sidebar
-and other side chats, the microphone icon), speak, and finish the recording.
+You can dictate a message instead of typing it. Click the microphone icon
+next to the send button in the message input, speak, and finish the recording.
 The transcript goes into the message input at the cursor, with punctuation and
-without filler words. Edit it if you need to, then send it. Dictation never
-sends a message on its own.
+without filler words. Edit it if you need to, then send it.
 
 <iframe
   width="100%"
   height="400"
-  src="https://www.youtube.com/embed/hLA9i1V10T8"
+  src="https://www.youtube-nocookie.com/embed/hLA9i1V10T8"
   title="Voice input in Cube"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -79,7 +385,7 @@ sends a message on its own.
 Dictation detects the language you speak. The names of views, measures and
 dimensions in your semantic model, and the names you used earlier in the chat,
 are spelled the way they appear there. Audio is transcribed by Cube's AI
-provider, which does not use it to train models.
+provider, which does not store it or use it to train models.
 
 ### Keyboard shortcut
 
@@ -90,14 +396,14 @@ On desktop, use the dictation shortcut, a right-hand modifier key:
 - Press **Esc** to cancel a recording, or **Enter** to finish it. Press
   **Enter** again to send the message.
 
-A single tap does nothing, and the shortcut never starts a recording when you
-use the key as part of another shortcut. The shortcut works while the Cube
-tab is active.
+A single tap does nothing, and the shortcut doesn't start a recording when you
+use the key as part of another shortcut. The shortcut works while the Cube tab
+is active.
 
 The default key is Right Option (⌥) on macOS and Right Ctrl on Windows and
-Linux. To change it, go to **Preferences → Voice input → Dictation shortcut**.
-You can pick Right Command (⌘) on macOS or Right Alt on Windows and Linux, or
-turn the shortcut off. The choice is stored in your browser.
+Linux. To pick another key or turn the shortcut off, use
+[**Dictation shortcut**](/docs/preferences#voice-input) on the **Preferences**
+page.
 
 ### Recording limit
 
@@ -107,88 +413,171 @@ recording stops and is transcribed.
 
 ### When dictation fails
 
-If dictation can't produce a transcript, the message input says why:
+If dictation can't produce a transcript, the microphone icon turns red. Hover
+over it to see why, or click it to try again:
 
 | Message | What it means |
 | --- | --- |
 | **Check microphone** | The microphone picked up no sound. |
 | **Didn't catch that** | There was sound, but no words. |
 | **Can't recognize** | The transcription request failed. Try again. |
-| **Allow microphone** | The browser has blocked the microphone. Allow microphone access in your browser settings. |
+
+If the browser has blocked the microphone, the icon is crossed out and you
+can't click it. Allow microphone access in your browser settings.
 
 ### Availability
 
-Voice input is not available in the [Google Sheets](/docs/integrations/google-sheets)
-add-on and the [Microsoft Excel](/docs/integrations/microsoft-excel) add-in.
+Voice input is not available in [Cube for Sheets](/docs/integrations/google-sheets)
+and [Cube for Excel](/docs/integrations/microsoft-excel).
 In an [embedded chat](/embedding/iframe/analytics-chat#voice-input), an
-[embedded dashboard](/embedding/iframe/dashboards#show-or-hide-the-ai-chat), or a
+[embedded dashboard](/embedding/iframe/dashboards#iframe-permissions), or a
 [Creator Mode](/embedding/iframe/creator-mode#ai) embed, the host page has to
 allow the microphone.
 
-Voice input is also not available in some regions. If you see neither
-**Dictate** nor the microphone icon, check with an admin that voice input is
+Voice input is also not available in some regions. If you don't see the
+microphone icon next to the send button, check with an admin that voice input is
 [turned on](#turning-voice-input-off), then contact Cube support.
 
 ### Turning voice input off
 
-Voice input is on by default. Admins can turn it off for all users in
-**Admin → Settings → Voice input** with **Allow voice input in Analytics Chat**.
+Voice input is on by default. To turn it off for all users, an admin goes to
+**Admin → Settings → Voice input** and turns off **Allow voice input in
+Analytics Chat**.
 
-## History
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d50bac36-b3e5-49dd-924b-bf180992f324/-/format/auto/-/quality/smart/voice-input-setting-light.png" alt="Voice input section in Admin → Settings with the Allow voice input in Analytics Chat switch" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/95ee73fb-e8cb-43a5-9073-8fc927976563/-/format/auto/-/quality/smart/voice-input-setting-dark.png" alt="Voice input section in Admin → Settings with the Allow voice input in Analytics Chat switch" />
+</Frame>
 
-What **History** shows depends on where you open it: from inside a workbook,
-it lists that workbook's chats plus any chats not tied to a workbook; from a
-surface with no workbook, like the Semantic Model IDE, it lists every chat
-you've had in the workspace. Conversations from the Google Sheets add-on or
-the Microsoft Excel add-in don't appear here — they're under **Chat
-History** in the [Google Sheets](/docs/integrations/google-sheets#chat) or
-[Microsoft Excel](/docs/integrations/microsoft-excel#chat) pane instead.
+## Chat sidebar
+
+The chat sidebar on the right of a chat lets you check the semantic model, review
+data model changes, and open dashboards and workbooks without leaving the
+conversation. It opens when the agent opens a dashboard, a workbook, or a
+[scheduled task](/docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks)
+for you. To open it yourself, click **Show sidebar** in the chat
+header. On a phone, click **Model** instead.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/2a17acbf-4797-4590-99ce-ae5faa029c9f/-/format/auto/-/quality/smart/chat-sidebar-light.png"
+    alt="Chat with the chat sidebar open on a dashboard tab, next to the Model and Changes tabs, with the Open full page, Full screen and Hide sidebar buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/4fa67658-99c9-4c01-b611-f0a3309ca54a/-/format/auto/-/quality/smart/chat-sidebar-dark.png"
+    alt="Chat with the chat sidebar open on a dashboard tab, next to the Model and Changes tabs, with the Open full page, Full screen and Hide sidebar buttons"
+  />
+</Frame>
+
+The chat sidebar has these tabs:
+
+- **Model** lists the views of your semantic model and their members.
+- **Changes**, for an agent on the [`chassis` runtime](/admin/ai#runtime), shows
+  the diff of the data model changes the agent made in this chat. To open it,
+  click **View changes** above the message input. From there, you can
+  [review and publish the change](/docs/getting-started/use-analytics-chat#review-and-publish-the-change).
+- **Artifacts**, for an agent on any other runtime, lists the explorations,
+  workbooks, dashboards, and data model branches that the agent created or
+  linked in this chat. Click one to preview it, and click **Open full page** in
+  the preview to open it on its own page. Click a branch to review and publish
+  its changes.
+- A dashboard, a workbook, or a scheduled task gets its own tab when the agent
+  opens it, or when you click its card or a link to it in an answer. On a phone,
+  the card or link opens its page instead.
+
+To bring back **Model** or **Changes** after you close it, click **+** next to
+the tabs.
+
+To open a dashboard, a workbook, or a scheduled task on its own page, select its
+tab and click **Open full page**. To give the chat sidebar the whole window,
+click **Full screen**, and click **Exit full screen** to bring the chat back. To
+close the chat sidebar, click **Hide sidebar**.
+
+## Finding and renaming chats {#history}
+
+**Recent chats** in the main sidebar on the left lists your chats, the most recent first. A
+spinner next to a chat means the agent is still answering in it, and a branch
+icon means the chat has data model changes. Recent chats doesn't list chats
+from a workbook's chat panel, Cube for Sheets, or Cube for Excel.
+
+{/* TODO: screenshot — Recent chats in the main sidebar with a running-chat spinner, a branch icon, and the ⋮ menu open on Rename */}
+
+To find any chat, click the magnifier next to **Recent chats**, or press ⌘K on
+macOS or Ctrl+K on Windows and Linux. Type to search your chats, workbooks, and
+explorations by name, or pick a command such as **Start new chat** or
+**Create workbook**. Without a search term, the dialog shows your recent chats,
+workbooks, and explorations.
+
+{/* TODO: screenshot — the search dialog with Recent Chats, Recent Workspace and Recent Explorations sections and the Commands section */}
+
+To rename a chat, click ⋮ next to it in **Recent chats** and click **Rename**,
+or double-click its name in the chat header. Only the owner of a chat can
+rename it.
+
+In the chat panel of a workbook, a dashboard, or the Semantic Model IDE, click
+**Chat history** in the panel header to reopen an earlier chat. In a workbook
+or a dashboard, it lists the chats started there and the chats not tied to a
+workbook. In the Semantic Model IDE, it lists all your chats in the deployment.
+Chats from Cube for Sheets or Cube for Excel aren't in either list. They're
+under **Chat History** in the [Cube for Sheets](/docs/integrations/google-sheets#chat)
+or [Cube for Excel](/docs/integrations/microsoft-excel#chat) pane.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/chat-history-light.png"
+    alt="Chat history picker opened from the chat panel of a workbook, with a search field and two past chats"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/chat-history-dark.png"
+    alt="Chat history picker opened from the chat panel of a workbook, with a search field and two past chats"
+  />
+</Frame>
 
 ## Sharing
 
-Click **Share** in the chat header to grant view access to other members
-of your account. You can pick individual users, a user group, or flip
-**General access** to **Organization** to make the chat visible to
-everyone. Use the **Copy link** button next to **Share** to grab a direct
-URL once access is set up. Recipients still need to have access to the
-deployment and the data the agent used; otherwise they'll see a "Chat
-not available" page. A user without access to the chat can
-[request access](/docs/organize-content/sharing#requesting-access) from its link.
+You can share a chat so that teammates can read the answers and results
+without asking the same questions again. Click **Share** in the chat header and
+pick users or user groups, or set **General access** to **Organization** to
+let everyone in your account view the chat. Click **Copy link**, next to
+**Share** or in the dialog, to copy the chat's address.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/share-dialog-v2-light.png"
+    alt="Share dialog of a chat with General access set to Only people invited at the top, the owner and a group with Can view under Additional access, and the Copy link button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/share-dialog-v2-dark.png"
+    alt="Share dialog of a chat with General access set to Only people invited at the top, the owner and a group with Can view under Additional access, and the Copy link button"
+  />
+</Frame>
+
+People you share a chat with can read the whole conversation, expand the
+agent's reasoning and tool calls, and work with its charts and tables. They
+can't send messages: only the owner continues the chat, and viewers see new
+messages the next time they open it.
 
 <iframe
   width="100%"
   height="400"
-  src="https://www.youtube.com/embed/PxiwXanme7o"
+  src="https://www.youtube-nocookie.com/embed/PxiwXanme7o"
   title="Analytics Chat Sharing"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
 
-<Frame>
-  <img
-    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/share-dialog.png"
-    alt="Analytics Chat share dialog"
-  />
-</Frame>
-
-Recipients open the chat at the same URL as the owner and can scroll
-through the full conversation, expand the agent's reasoning and tool
-calls, and explore the charts and tables it produced — but they can't
-send new messages. Only the owner can continue the thread, and the
-header shows a "Shared by …" label so viewers always know whose
-conversation they're reading.
-
-If the owner asks more questions later, those messages — and the
-agent's replies — show up for viewers on the next load.
+Someone without access to the chat sees **Chat not available**. If your
+account has [access requests](/docs/organize-content/sharing#requesting-access)
+turned on, they can request access from there.
 
 ## Embedding
 
-Analytics Chat can be [embedded](/embedding) into your applications for customer-facing analytics, internal tools, or white-label solutions.
-
-## Learn more
-
-- [Workbooks](/docs/explore-analyze/workbooks) – Build and organize reports with AI assistance
-- [Python analysis](/docs/explore-analyze/workbooks/python-analysis) – Save a Python analysis from chat as a re-runnable workbook report or exploration
-- [Embedding](/embedding) – Embed analytics in your applications
-- [Cube Agentic Analytics announcement](https://cube.dev/blog/cube-agentic-analytics) – Learn about the vision behind agentic analytics
+You can [embed Analytics Chat](/embedding/iframe/analytics-chat) in your own
+application, for example to let your customers ask questions about their data.

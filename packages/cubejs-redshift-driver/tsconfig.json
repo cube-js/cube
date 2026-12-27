@@ -7,6 +7,7 @@
   "compilerOptions": {
     "outDir": "dist",
     "rootDir": ".",
+    "types": ["node", "jest"]
   },
   "references": [
     { "path": "../cubejs-backend-shared" },

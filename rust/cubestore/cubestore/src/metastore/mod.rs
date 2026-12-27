@@ -1,3 +1,4 @@
+mod chunk_metrics;
 pub mod chunks;
 pub mod index;
 pub mod job;
@@ -19,9 +20,12 @@ pub use rocks_fs::*;
 pub use rocks_store::*;
 pub use rocks_table::*;
 
+use crate::app_metrics;
 use crate::cluster::node_name_by_partition;
 use crate::metastore::partition::partition_file_name;
+use crate::util::metrics;
 use async_trait::async_trait;
+use chunk_metrics::ChunkStats;
 use cuberockstore::rocksdb::{BlockBasedOptions, Cache, Env, MergeOperands, Options, DB};
 use log::info;
 use serde::{Deserialize, Serialize};
@@ -56,7 +60,7 @@ use crate::metastore::wal::{WALIndexKey, WALRocksIndex};
 
 use crate::table::{Row, TableValue};
 
-use crate::util::lock::{acquire_lock, acquire_lock_duration};
+use crate::util::lock::acquire_lock_duration;
 use crate::util::WorkerLoop;
 use crate::{meta_store_table_impl, CubeError};
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
@@ -96,7 +100,7 @@ use crate::remotefs::LocalDirRemoteFs;
 use cubedatasketches::HLLDataSketch;
 use deepsize::DeepSizeOf;
 use snapshot_info::SnapshotInfo;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 use table::Table;
 use table::{TableRocksIndex, TableRocksTable};
 use tokio::sync::broadcast::Sender;
@@ -1472,6 +1476,9 @@ impl CachedTables {
     }
 }
 
+// Long enough for the first scan of a large chunk table, yet bounds waiters of a stuck one.
+const IN_MEMORY_COMPACTION_FIRST_SCAN_WAIT: Duration = Duration::from_secs(600);
+
 #[derive(Clone)]
 pub struct RocksMetaStore {
     store: Arc<RocksStore>,
@@ -1532,6 +1539,7 @@ impl RocksMetaStore {
 
     async fn in_memory_compaction_cached(
         &self,
+        allow_stale: bool,
     ) -> Result<Option<HashMap<String, Vec<u64>>>, CubeError> {
         Ok(
             if let Some((by_node, time)) = self.in_memory_compaction_cache.read().await.as_ref() {
@@ -1542,7 +1550,10 @@ impl RocksMetaStore {
                         .config
                         .compaction_in_memory_chunks_schedule_period_secs(),
                 );
-                if time.elapsed()? < cache_duration {
+                let age = time.elapsed()?;
+                if allow_stale || age < cache_duration {
+                    app_metrics::IN_MEMORY_COMPACTION_DISCOVERY_AGE_MS
+                        .report(age.as_millis() as i64);
                     Some(by_node.clone())
                 } else {
                     None
@@ -1567,22 +1578,37 @@ impl RocksMetaStore {
         // fresh on table changes), so it costs nothing in the common no-streaming case.
         let tables = self.get_tables_with_path(false).await?;
         if !tables.iter().any(|t| t.table.get_row().in_memory_ingest()) {
+            app_metrics::IN_MEMORY_COMPACTION_PENDING_PARTITIONS.report(0);
+            app_metrics::IN_MEMORY_COMPACTION_DISCOVERY_AGE_MS.report(0);
             return Ok(Vec::new());
         }
 
-        if let Some(by_node) = self.in_memory_compaction_cached().await? {
+        if let Some(by_node) = self.in_memory_compaction_cached(false).await? {
             return Ok(by_node.get(&node).cloned().unwrap_or_default());
         }
-        let _compute_guard = acquire_lock(
-            "in-memory compaction discovery compute",
-            self.in_memory_compaction_compute_lock.lock(),
-        )
-        .await?;
-        if let Some(by_node) = self.in_memory_compaction_cached().await? {
+        // A scan can outlast both the cache TTL and any lock deadline. While one is in flight,
+        // serve the previous result: it only names candidate partitions, the caller re-reads
+        // their chunks.
+        let _compute_guard = match self.in_memory_compaction_compute_lock.try_lock() {
+            Ok(guard) => guard,
+            Err(_) => {
+                if let Some(by_node) = self.in_memory_compaction_cached(true).await? {
+                    return Ok(by_node.get(&node).cloned().unwrap_or_default());
+                }
+                acquire_lock_duration(
+                    "in-memory compaction discovery",
+                    self.in_memory_compaction_compute_lock.lock(),
+                    IN_MEMORY_COMPACTION_FIRST_SCAN_WAIT,
+                )
+                .await?
+            }
+        };
+        if let Some(by_node) = self.in_memory_compaction_cached(false).await? {
             return Ok(by_node.get(&node).cloned().unwrap_or_default());
         }
 
         let config = self.store.config.clone();
+        let scan_started = Instant::now();
         let by_node = self
             .read_operation_out_of_queue("in_memory_compaction_partition_ids", move |db_ref| {
                 let chunks_table = ChunkRocksTable::new(db_ref.clone());
@@ -1612,6 +1638,11 @@ impl RocksMetaStore {
             })
             .await?;
 
+        app_metrics::IN_MEMORY_COMPACTION_DISCOVERY_MS
+            .report(scan_started.elapsed().as_millis() as i64);
+        app_metrics::IN_MEMORY_COMPACTION_PENDING_PARTITIONS
+            .report(by_node.values().map(|ids| ids.len() as i64).sum());
+        app_metrics::IN_MEMORY_COMPACTION_DISCOVERY_AGE_MS.report(0);
         *self.in_memory_compaction_cache.write().await = Some((by_node.clone(), SystemTime::now()));
         Ok(by_node.get(&node).cloned().unwrap_or_default())
     }
@@ -2158,7 +2189,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_schemas(&self) -> Result<Vec<IdRow<Schema>>, CubeError> {
         self.read_operation_out_of_queue("get_schemas", move |db_ref| {
             SchemaRocksTable::new(db_ref).all_rows()
@@ -2166,7 +2197,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_schema_by_id(&self, schema_id: u64) -> Result<IdRow<Schema>, CubeError> {
         self.read_operation("get_schema_by_id", move |db_ref| {
             let table = SchemaRocksTable::new(db_ref);
@@ -2175,7 +2206,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_schema_id(&self, schema_name: String) -> Result<u64, CubeError> {
         self.read_operation("get_schema_id", move |db_ref| {
             let table = SchemaRocksTable::new(db_ref);
@@ -2187,7 +2218,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_schema(&self, schema_name: String) -> Result<IdRow<Schema>, CubeError> {
         self.read_operation("get_schema", move |db_ref| {
             let table = SchemaRocksTable::new(db_ref);
@@ -2196,7 +2227,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn rename_schema(
         &self,
         old_schema_name: String,
@@ -2222,7 +2253,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn rename_schema_by_id(
         &self,
         schema_id: u64,
@@ -2244,7 +2275,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn delete_schema(&self, schema_name: String) -> Result<(), CubeError> {
         self.write_operation("delete_schema", move |db_ref, batch_pipe| {
             batch_pipe.set_post_commit_callback(|metastore| {
@@ -2273,7 +2304,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn delete_schema_by_id(&self, schema_id: u64) -> Result<(), CubeError> {
         self.write_operation("delete_schema_by_id", move |db_ref, batch_pipe| {
             batch_pipe.set_post_commit_callback(|metastore| {
@@ -2303,24 +2334,7 @@ impl MetaStore for RocksMetaStore {
         }
     }
 
-    #[tracing::instrument(
-        level = "trace",
-        skip(
-            self,
-            columns,
-            locations,
-            import_format,
-            indexes,
-            is_ready,
-            build_range_end,
-            seal_at,
-            select_statement,
-            stream_offset,
-            unique_key_column_names,
-            aggregates,
-            partition_split_threshold
-        )
-    )]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn create_table(
         &self,
         schema_name: String,
@@ -2539,12 +2553,19 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn table_ready(&self, id: u64, is_ready: bool) -> Result<IdRow<Table>, CubeError> {
         self.write_operation("table_ready", move |db_ref, batch_pipe| {
             let rocks_table = TableRocksTable::new(db_ref.clone());
-            let entry =
-                rocks_table.update_with_fn(id, |r| r.update_is_ready(is_ready), batch_pipe)?;
+            let mut was_ready = false;
+            let entry = rocks_table.update_with_fn(
+                id,
+                |r| {
+                    was_ready = r.is_ready();
+                    r.update_is_ready(is_ready)
+                },
+                batch_pipe,
+            )?;
 
             if is_ready {
                 let schema = SchemaRocksTable::new(db_ref)
@@ -2555,8 +2576,20 @@ impl MetaStore for RocksMetaStore {
                     metastore.cached_tables.upsert_table_by_id(id, table_path);
                 });
             } else {
+                // Decided on the write loop, so concurrent deactivations of a table count once.
+                let deactivated_source = was_ready.then(|| {
+                    if entry.get_row().is_streaming() {
+                        "stream"
+                    } else {
+                        "batch"
+                    }
+                });
                 batch_pipe.set_post_commit_callback(move |metastore| {
                     metastore.cached_tables.remove_by_table_id_or_reset(id);
+                    if let Some(source) = deactivated_source {
+                        app_metrics::TABLES_DEACTIVATED
+                            .add_with_tags(1, Some(&vec![metrics::format_tag("source", source)]));
+                    }
                 });
             }
 
@@ -2565,7 +2598,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn seal_table(&self, id: u64) -> Result<IdRow<Table>, CubeError> {
         self.write_operation("seal_table", move |db_ref, batch_pipe| {
             let rocks_table = TableRocksTable::new(db_ref.clone());
@@ -2597,7 +2630,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn update_location_download_size(
         &self,
         id: u64,
@@ -2630,7 +2663,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_table(
         &self,
         schema_name: String,
@@ -2642,7 +2675,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_table_by_id(&self, table_id: u64) -> Result<IdRow<Table>, CubeError> {
         self.read_operation("get_table_by_id", move |db_ref| {
             TableRocksTable::new(db_ref.clone()).get_row_or_not_found(table_id)
@@ -2650,7 +2683,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_tables(&self) -> Result<Vec<IdRow<Table>>, CubeError> {
         self.read_operation_out_of_queue("get_tables", |db_ref| {
             TableRocksTable::new(db_ref).all_rows()
@@ -2658,7 +2691,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_tables_with_path(
         &self,
         include_non_ready: bool,
@@ -2713,7 +2746,7 @@ impl MetaStore for RocksMetaStore {
         }
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn not_ready_tables(
         &self,
         created_seconds_ago: i64,
@@ -2744,7 +2777,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn drop_table(&self, table_id: u64) -> Result<IdRow<Table>, CubeError> {
         self.write_operation("drop_table", move |db_ref, batch_pipe| {
             batch_pipe.set_post_commit_callback(move |metastore| {
@@ -2764,7 +2797,7 @@ impl MetaStore for RocksMetaStore {
         }
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn create_partition(&self, partition: Partition) -> Result<IdRow<Partition>, CubeError> {
         self.write_operation("create_partition", move |db_ref, batch_pipe| {
             let table = PartitionRocksTable::new(db_ref.clone());
@@ -2789,7 +2822,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_partition(&self, partition_id: u64) -> Result<IdRow<Partition>, CubeError> {
         self.read_operation("get_partition", move |db_ref| {
             PartitionRocksTable::new(db_ref).get_row_or_not_found(partition_id)
@@ -2797,7 +2830,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_partition_out_of_queue(
         &self,
         partition_id: u64,
@@ -2808,7 +2841,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_partition_for_compaction(
         &self,
         partition_id: u64,
@@ -2947,7 +2980,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_partition_chunk_sizes(&self, partition_id: u64) -> Result<u64, CubeError> {
         let chunks = self
             .get_chunks_by_partition_out_of_queue(partition_id, false)
@@ -2955,7 +2988,7 @@ impl MetaStore for RocksMetaStore {
         Ok(chunks.iter().map(|r| r.get_row().row_count).sum())
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn swap_compacted_chunks(
         &self,
         partition_id: u64,
@@ -2989,7 +3022,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn swap_active_partitions(
         &self,
         current_active: Vec<(IdRow<Partition>, Vec<IdRow<Chunk>>)>,
@@ -3038,7 +3071,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn delete_partition(&self, partition_id: u64) -> Result<IdRow<Partition>, CubeError> {
         self.write_operation("delete_partition", move |db_ref, batch_pipe| {
             let partitions_table = PartitionRocksTable::new(db_ref.clone());
@@ -3082,7 +3115,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn mark_partition_warmed_up(&self, partition_id: u64) -> Result<(), CubeError> {
         self.write_operation("mark_partition_warmed_up", move |db_ref, batch_pipe| {
             let table = PartitionRocksTable::new(db_ref);
@@ -3098,7 +3131,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn delete_middle_man_partition(
         &self,
         partition_id: u64,
@@ -3166,7 +3199,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn can_delete_partition(&self, partition_id: u64) -> Result<bool, CubeError> {
         self.read_operation_out_of_queue("can_delete_partition", move |db_ref| {
             let partitions_table = PartitionRocksTable::new(db_ref.clone());
@@ -3201,7 +3234,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn can_delete_middle_man_partition(&self, partition_id: u64) -> Result<bool, CubeError> {
         self.read_operation_out_of_queue("can_delete_middle_man_partition", move |db_ref| {
             let partitions_table = PartitionRocksTable::new(db_ref.clone());
@@ -3239,7 +3272,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn all_inactive_partitions_to_repartition(
         &self,
     ) -> Result<Vec<IdRow<Partition>>, CubeError> {
@@ -3275,7 +3308,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn all_inactive_middle_man_partitions(&self) -> Result<Vec<IdRow<Partition>>, CubeError> {
         self.read_operation_out_of_queue("all_inactive_middle_man_partitions", move |db_ref| {
             let partitions_table = PartitionRocksTable::new(db_ref.clone());
@@ -3321,7 +3354,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn all_just_created_partitions(&self) -> Result<Vec<IdRow<Partition>>, CubeError> {
         self.read_operation_out_of_queue("all_just_created_partitions", move |db_ref| {
             let partitions_table = PartitionRocksTable::new(db_ref.clone());
@@ -3343,7 +3376,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_partitions_with_chunks_created_seconds_ago(
         &self,
         seconds_ago: i64,
@@ -3385,7 +3418,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_partitions_for_in_memory_compaction(
         &self,
         node: String,
@@ -3450,7 +3483,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_all_node_in_memory_chunks(
         &self,
         node: String,
@@ -3486,7 +3519,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_chunks_without_partition_created_seconds_ago(
         &self,
         seconds_ago: i64,
@@ -3538,7 +3571,7 @@ impl MetaStore for RocksMetaStore {
         }
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn create_index(
         &self,
         schema_name: String,
@@ -3580,7 +3613,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_default_index(&self, table_id: u64) -> Result<IdRow<Index>, CubeError> {
         self.read_operation("get_default_index", move |db_ref| {
             get_default_index_impl(db_ref, table_id)
@@ -3588,7 +3621,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_table_indexes(&self, table_id: u64) -> Result<Vec<IdRow<Index>>, CubeError> {
         self.read_operation("get_table_indexes", move |db_ref| {
             let index_table = IndexRocksTable::new(db_ref);
@@ -3598,7 +3631,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_table_indexes_out_of_queue(
         &self,
         table_id: u64,
@@ -3611,7 +3644,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_active_partitions_by_index_id(
         &self,
         index_id: u64,
@@ -3654,7 +3687,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_index(&self, index_id: u64) -> Result<IdRow<Index>, CubeError> {
         self.read_operation("get_index", move |db_ref| {
             IndexRocksTable::new(db_ref).get_row_or_not_found(index_id)
@@ -3687,7 +3720,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self, key_columns))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn create_partitioned_index(
         &self,
         schema: String,
@@ -3718,7 +3751,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn drop_partitioned_index(&self, schema: String, name: String) -> Result<(), CubeError> {
         self.write_operation("drop_partitioned_index", move |db, pipe| {
             let schema_id = SchemaRocksTable::new(db.clone())
@@ -3757,7 +3790,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_active_partitions_and_chunks_by_index_id_for_select(
         &self,
         index_id: Vec<u64>,
@@ -3806,7 +3839,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_warmup_partitions(
         &self,
     ) -> Result<Vec<(IdRow<Partition>, Vec<IdRow<Chunk>>)>, CubeError> {
@@ -3868,7 +3901,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn create_chunk(
         &self,
         partition_id: u64,
@@ -3888,7 +3921,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self, chunks))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn insert_chunks(&self, chunks: Vec<Chunk>) -> Result<Vec<IdRow<Chunk>>, CubeError> {
         self.write_operation("insert_chunks", move |db_ref, batch_pipe| {
             let rocks_chunk = ChunkRocksTable::new(db_ref.clone());
@@ -3904,14 +3937,14 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_chunk(&self, chunk_id: u64) -> Result<IdRow<Chunk>, CubeError> {
         self.read_operation("get_chunk", move |db_ref| {
             ChunkRocksTable::new(db_ref).get_row_or_not_found(chunk_id)
         })
         .await
     }
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_chunks_out_of_queue(&self, ids: Vec<u64>) -> Result<Vec<IdRow<Chunk>>, CubeError> {
         self.read_operation_out_of_queue("get_chunks_out_of_queue", move |db| {
             let db = ChunkRocksTable::new(db.clone());
@@ -3942,7 +3975,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_chunks_by_partition(
         &self,
         partition_id: u64,
@@ -3954,7 +3987,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_chunks_by_partition_out_of_queue(
         &self,
         partition_id: u64,
@@ -3966,7 +3999,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn chunk_uploaded(&self, chunk_id: u64) -> Result<IdRow<Chunk>, CubeError> {
         self.write_operation("chunk_uploaded", move |db_ref, batch_pipe| {
             let table = ChunkRocksTable::new(db_ref.clone());
@@ -3982,7 +4015,7 @@ impl MetaStore for RocksMetaStore {
         })
         .await
     }
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn chunk_update_last_inserted(
         &self,
         chunk_ids: Vec<u64>,
@@ -4005,7 +4038,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn deactivate_chunk(&self, chunk_id: u64) -> Result<(), CubeError> {
         self.write_operation("deactivate_chunk", move |db_ref, batch_pipe| {
             ChunkRocksTable::new(db_ref.clone()).update_with_fn(
@@ -4017,7 +4050,7 @@ impl MetaStore for RocksMetaStore {
         })
         .await
     }
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn deactivate_chunks(&self, chunk_ids: Vec<u64>) -> Result<(), CubeError> {
         self.write_operation("deactivate_chunks", move |db_ref, batch_pipe| {
             let table = ChunkRocksTable::new(db_ref.clone());
@@ -4029,7 +4062,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn activate_chunks(
         &self,
         table_id: u64,
@@ -4069,7 +4102,7 @@ impl MetaStore for RocksMetaStore {
         Ok(())
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn swap_chunks(
         &self,
         deactivate_ids: Vec<u64>,
@@ -4095,7 +4128,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn swap_chunks_without_check(
         &self,
         deactivate_ids: Vec<u64>,
@@ -4121,7 +4154,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn deactivate_chunks_without_check(
         &self,
         deactivate_ids: Vec<u64>,
@@ -4142,7 +4175,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn delete_chunk(&self, chunk_id: u64) -> Result<IdRow<Chunk>, CubeError> {
         self.write_operation("delete_chunk", move |db_ref, batch_pipe| {
             let chunks = ChunkRocksTable::new(db_ref.clone());
@@ -4159,7 +4192,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn delete_chunks_without_checks(&self, chunk_ids: Vec<u64>) -> Result<(), CubeError> {
         self.write_operation("delete_chunks_without_checks", move |db_ref, batch_pipe| {
             let chunks = ChunkRocksTable::new(db_ref.clone());
@@ -4172,23 +4205,38 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
+    // The scheduler's periodic chunk sweep is the only regular full chunk scan on every
+    // deployment, so it also reports the metastore chunk gauges.
     async fn all_inactive_chunks(&self) -> Result<Vec<IdRow<Chunk>>, CubeError> {
-        self.read_operation_out_of_queue("all_inactive_chunks", move |db_ref| {
-            let table = ChunkRocksTable::new(db_ref);
-            let mut res = Vec::new();
-            for c in table.scan_all_rows()? {
-                let c = c?;
-                if !c.get_row().active() && c.get_row().uploaded() {
-                    res.push(c);
+        let config = self.store.config.clone();
+        let (res, stats, node_by_partition) = self
+            .read_operation_out_of_queue("all_inactive_chunks", move |db_ref| {
+                let table = ChunkRocksTable::new(db_ref.clone());
+                let mut res = Vec::new();
+                let mut stats = ChunkStats::default();
+                for c in table.scan_all_rows()? {
+                    let c = c?;
+                    stats.observe(&c);
+                    if !c.get_row().active() && c.get_row().uploaded() {
+                        res.push(c);
+                    }
                 }
-            }
-            Ok(res)
-        })
-        .await
+                let partitions = PartitionRocksTable::new(db_ref);
+                let mut node_by_partition = HashMap::new();
+                for id in stats.active_in_memory_by_partition.keys() {
+                    if let Some(p) = partitions.get_row(*id)? {
+                        node_by_partition.insert(*id, node_name_by_partition(config.as_ref(), &p));
+                    }
+                }
+                Ok((res, stats, node_by_partition))
+            })
+            .await?;
+        stats.report(&node_by_partition);
+        Ok(res)
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn all_inactive_not_uploaded_chunks(&self) -> Result<Vec<IdRow<Chunk>>, CubeError> {
         self.read_operation_out_of_queue("read_operation_out_of_queue", move |db_ref| {
             let table = ChunkRocksTable::new(db_ref);
@@ -4213,7 +4261,7 @@ impl MetaStore for RocksMetaStore {
         }
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn create_wal(&self, table_id: u64, row_count: usize) -> Result<IdRow<WAL>, CubeError> {
         self.write_operation("create_wal", move |db_ref, batch_pipe| {
             let rocks_wal = WALRocksTable::new(db_ref.clone());
@@ -4231,7 +4279,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_wal(&self, wal_id: u64) -> Result<IdRow<WAL>, CubeError> {
         self.read_operation("get_wal", move |db_ref| {
             WALRocksTable::new(db_ref).get_row_or_not_found(wal_id)
@@ -4239,7 +4287,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_wals_for_table(&self, table_id: u64) -> Result<Vec<IdRow<WAL>>, CubeError> {
         self.read_operation("get_wals_for_table", move |db_ref| {
             WALRocksTable::new(db_ref)
@@ -4248,7 +4296,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn delete_wal(&self, wal_id: u64) -> Result<(), CubeError> {
         self.write_operation("delete_wal", move |db_ref, batch_pipe| {
             WALRocksTable::new(db_ref.clone()).delete(wal_id, batch_pipe)?;
@@ -4257,7 +4305,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn wal_uploaded(&self, wal_id: u64) -> Result<IdRow<WAL>, CubeError> {
         self.write_operation("wal_uploaded", move |db_ref, batch_pipe| {
             let table = WALRocksTable::new(db_ref.clone());
@@ -4274,7 +4322,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn all_jobs(&self) -> Result<Vec<IdRow<Job>>, CubeError> {
         self.read_operation_out_of_queue("all_jobs", move |db_ref| {
             Ok(JobRocksTable::new(db_ref).all_rows()?)
@@ -4282,7 +4330,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn in_flight_import_jobs_by_node(&self) -> Result<HashMap<String, u64>, CubeError> {
         self.read_operation_out_of_queue("in_flight_import_jobs_by_node", move |db_ref| {
             let jobs_table = JobRocksTable::new(db_ref);
@@ -4304,33 +4352,44 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn add_job(&self, job: Job) -> Result<Option<IdRow<Job>>, CubeError> {
-        self.write_operation("add_job", move |db_ref, batch_pipe| {
-            // Unknown is a read-time fallback for variants written by a newer binary;
-            // this binary must never create one (the cleanup sweep would delete it).
-            debug_assert!(
-                !matches!(job.job_type(), JobType::Unknown),
-                "refusing to add a job with an unknown type"
+        let result = self
+            .write_operation("add_job", move |db_ref, batch_pipe| {
+                // Unknown is a read-time fallback for variants written by a newer binary;
+                // this binary must never create one (the cleanup sweep would delete it).
+                debug_assert!(
+                    !matches!(job.job_type(), JobType::Unknown),
+                    "refusing to add a job with an unknown type"
+                );
+                let table = JobRocksTable::new(db_ref.clone());
+
+                let result = table.get_row_ids_by_index(
+                    &JobIndexKey::RowReference(job.row_reference().clone(), job.job_type().clone()),
+                    &JobRocksIndex::RowReference,
+                )?;
+                if result.len() > 0 {
+                    return Ok(None);
+                }
+
+                let id_row = table.insert(job, batch_pipe)?;
+
+                Ok(Some(id_row))
+            })
+            .await;
+        if let Ok(Some(job)) = &result {
+            app_metrics::JOBS_SCHEDULED.add_with_tags(
+                1,
+                Some(&vec![format!(
+                    "job_type:{}",
+                    job.get_row().job_type().name()
+                )]),
             );
-            let table = JobRocksTable::new(db_ref.clone());
-
-            let result = table.get_row_ids_by_index(
-                &JobIndexKey::RowReference(job.row_reference().clone(), job.job_type().clone()),
-                &JobRocksIndex::RowReference,
-            )?;
-            if result.len() > 0 {
-                return Ok(None);
-            }
-
-            let id_row = table.insert(job, batch_pipe)?;
-
-            Ok(Some(id_row))
-        })
-        .await
+        }
+        result
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_job(&self, job_id: u64) -> Result<IdRow<Job>, CubeError> {
         self.read_operation("get_job", move |db_ref| {
             Ok(JobRocksTable::new(db_ref).get_row_or_not_found(job_id)?)
@@ -4338,7 +4397,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_job_by_ref(
         &self,
         row_reference: RowKey,
@@ -4355,7 +4414,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_orphaned_jobs(
         &self,
         orphaned_timeout: Duration,
@@ -4364,8 +4423,9 @@ impl MetaStore for RocksMetaStore {
         self.read_operation_out_of_queue("get_orphaned_jobs", move |db_ref| {
             let jobs_table = JobRocksTable::new(db_ref);
             let time = Utc::now();
-            let all_jobs = jobs_table
-                .all_rows()?
+            let all_jobs = jobs_table.all_rows()?;
+            report_job_counts(&all_jobs);
+            let orphaned_jobs = all_jobs
                 .into_iter()
                 .filter(|j| {
                     if let JobStatus::Scheduled(_) = j.get_row().status() {
@@ -4376,7 +4436,7 @@ impl MetaStore for RocksMetaStore {
                     duration1 > duration
                 })
                 .collect::<Vec<_>>();
-            Ok(all_jobs)
+            Ok(orphaned_jobs)
         })
         .await
     }
@@ -4408,7 +4468,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn delete_job(&self, job_id: u64) -> Result<IdRow<Job>, CubeError> {
         self.write_operation("delete_job", move |db_ref, batch_pipe| {
             Ok(JobRocksTable::new(db_ref.clone()).delete(job_id, batch_pipe)?)
@@ -4416,7 +4476,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn delete_unknown_jobs(&self) -> Result<u64, CubeError> {
         // Cheap gate so the common steady state (no unknown jobs) doesn't take the
         // single-writer queue every reconcile tick: scan out of queue first.
@@ -4463,7 +4523,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn start_processing_job(
         &self,
         server_name: String,
@@ -4505,7 +4565,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn update_heart_beat(&self, job_id: u64) -> Result<IdRow<Job>, CubeError> {
         self.write_operation("update_heart_beat", move |db_ref, batch_pipe| {
             Ok(JobRocksTable::new(db_ref).update_with_fn(
@@ -4517,7 +4577,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn update_status(&self, job_id: u64, status: JobStatus) -> Result<IdRow<Job>, CubeError> {
         self.write_operation("update_status", move |db_ref, batch_pipe| {
             Ok(JobRocksTable::new(db_ref).update_with_fn(
@@ -4529,7 +4589,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn delete_all_jobs(&self) -> Result<Vec<IdRow<Job>>, CubeError> {
         self.write_operation("delete_all_jobs", move |db_ref, batch_pipe| {
             let jobs_table = JobRocksTable::new(db_ref);
@@ -4542,7 +4602,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self, credentials))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn create_or_update_source(
         &self,
         name: String,
@@ -4569,7 +4629,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_source(&self, id: u64) -> Result<IdRow<Source>, CubeError> {
         self.read_operation("get_source", move |db_ref| {
             Ok(SourceRocksTable::new(db_ref).get_row_or_not_found(id)?)
@@ -4577,7 +4637,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_source_by_name(&self, name: String) -> Result<IdRow<Source>, CubeError> {
         self.read_operation("get_source_by_name", move |db_ref| {
             Ok(SourceRocksTable::new(db_ref)
@@ -4586,7 +4646,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn delete_source(&self, id: u64) -> Result<IdRow<Source>, CubeError> {
         self.write_operation("delete_source", move |db_ref, batch_pipe| {
             Ok(SourceRocksTable::new(db_ref.clone()).delete(id, batch_pipe)?)
@@ -4594,7 +4654,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn create_replay_handle(
         &self,
         table_id: u64,
@@ -4610,7 +4670,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self, seq_pointers))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn create_replay_handle_from_seq_pointers(
         &self,
         table_id: u64,
@@ -4628,7 +4688,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_replay_handles_by_table(
         &self,
         table_id: u64,
@@ -4642,7 +4702,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_replay_handles_by_ids(
         &self,
         ids: Vec<u64>,
@@ -4661,7 +4721,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn update_replay_handle_failed_if_exists(
         &self,
         id: u64,
@@ -4685,7 +4745,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn replace_replay_handles(
         &self,
         old_ids: Vec<u64>,
@@ -4748,7 +4808,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn all_replay_handles(&self) -> Result<Vec<IdRow<ReplayHandle>>, CubeError> {
         self.read_operation("all_replay_handles", move |db_ref| {
             ReplayHandleRocksTable::new(db_ref).all_rows()
@@ -4756,7 +4816,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn all_replay_handles_to_merge(
         &self,
     ) -> Result<Vec<(IdRow<ReplayHandle>, bool)>, CubeError> {
@@ -4781,7 +4841,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_tables_with_indexes(
         &self,
         table_name: Vec<(String, String)>,
@@ -4850,14 +4910,14 @@ impl MetaStore for RocksMetaStore {
         Ok(())
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_multi_partition(&self, id: u64) -> Result<IdRow<MultiPartition>, CubeError> {
         self.read_operation("get_multi_partition", move |db| {
             MultiPartitionRocksTable::new(db).get_row_or_not_found(id)
         })
         .await
     }
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_child_multi_partitions(
         &self,
         id: u64,
@@ -4871,7 +4931,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_multi_partition_subtree(
         &self,
         multi_part_ids: Vec<u64>,
@@ -4902,7 +4962,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn create_multi_partition(
         &self,
         p: MultiPartition,
@@ -4913,7 +4973,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn prepare_multi_partition_for_split(
         &self,
         multi_partition_id: u64,
@@ -4971,7 +5031,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn commit_multi_partition_split(
         &self,
         multi_partition_id: u64,
@@ -5056,7 +5116,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn find_unsplit_partitions(
         &self,
         multi_partition_id: u64,
@@ -5099,7 +5159,7 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
-    #[tracing::instrument(level = "trace", skip(self))]
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn prepare_multi_split_finish(
         &self,
         multi_partition_id: u64,
@@ -5413,6 +5473,25 @@ fn swap_active_partitions_impl(
     }
 
     Ok(())
+}
+
+fn report_job_counts(jobs: &[IdRow<Job>]) {
+    let mut counts: HashMap<(&'static str, &'static str), i64> = HashMap::new();
+    for job in jobs {
+        let row = job.get_row();
+        *counts
+            .entry((row.job_type().name(), row.status().name()))
+            .or_default() += 1;
+    }
+    app_metrics::JOBS_FAMILY.report(counts.into_iter().map(|((job_type, status), count)| {
+        (
+            vec![
+                format!("job_type:{}", job_type),
+                format!("status:{}", status),
+            ],
+            count,
+        )
+    }));
 }
 
 #[cfg(test)]
@@ -5911,6 +5990,79 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn in_memory_compaction_discovery_in_flight_scan() -> Result<(), CubeError> {
+        init_test_logger().await;
+
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("in_memory_compaction_discovery_in_flight");
+        let node = meta_store.store.config.server_name().clone();
+        meta_store.create_schema("s".to_string(), false).await?;
+        meta_store
+            .create_table(
+                "s".to_string(),
+                "stream".to_string(),
+                vec![Column::new("name".to_string(), ColumnType::String, 0)],
+                None,
+                None,
+                vec![],
+                true,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(vec!["name".to_string()]),
+                None,
+                None,
+                None,
+                false,
+                None,
+            )
+            .await?;
+        let partition = meta_store.get_partition(1).await?;
+        let chunk = meta_store
+            .create_chunk(partition.get_id(), 10, None, None, true)
+            .await?;
+        meta_store.chunk_uploaded(chunk.get_id()).await?;
+
+        let scan_in_flight = meta_store.in_memory_compaction_compute_lock.clone();
+
+        // Nothing cached yet: a caller waits for the in-flight scan, then runs its own.
+        let guard = scan_in_flight.lock().await;
+        let waiter = {
+            let meta_store = meta_store.clone();
+            let node = node.clone();
+            tokio::spawn(async move { meta_store.in_memory_compaction_partition_ids(node).await })
+        };
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!waiter.is_finished());
+        drop(guard);
+        assert_eq!(waiter.await.unwrap()?, vec![partition.get_id()]);
+
+        // Expired cache: a caller gets the previous result instead of waiting for the scan.
+        let expired = SystemTime::now() - Duration::from_secs(3600);
+        *meta_store.in_memory_compaction_cache.write().await =
+            Some((HashMap::from([(node.clone(), vec![42])]), expired));
+        let guard = scan_in_flight.lock().await;
+        assert_eq!(
+            meta_store
+                .in_memory_compaction_partition_ids(node.clone())
+                .await?,
+            vec![42]
+        );
+        drop(guard);
+
+        // No scan in flight: the expired cache is recomputed.
+        assert_eq!(
+            meta_store.in_memory_compaction_partition_ids(node).await?,
+            vec![partition.get_id()]
+        );
+
+        RocksMetaStore::cleanup_test_metastore("in_memory_compaction_discovery_in_flight");
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn get_active_partitions_for_indexes_test() -> Result<(), CubeError> {
         init_test_logger().await;
 
@@ -5995,6 +6147,70 @@ mod tests {
         assert_eq!(ids(&batch[1]), ids(&single2));
         assert!(batch[2].is_empty());
 
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn table_deactivation_is_counted_by_source() -> Result<(), CubeError> {
+        use crate::util::metrics::test_capture;
+        init_test_logger().await;
+        test_capture::watch("cs.tables.deactivated");
+
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("table_deactivation_is_counted_by_source");
+        meta_store.create_schema("foo".to_string(), false).await?;
+        let create = |name: &str, location: &str| {
+            meta_store.create_table(
+                "foo".to_string(),
+                name.to_string(),
+                vec![Column::new("col1".to_string(), ColumnType::Int, 0)],
+                Some(vec![location.to_string()]),
+                None,
+                vec![],
+                true,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
+                None,
+            )
+        };
+        let stream_table = create("streamed", "stream://source/topic").await?;
+        let batch_table = create("imported", "temp://imported.csv").await?;
+
+        for table in [&stream_table, &batch_table] {
+            deactivate_table_due_to_corrupt_data(
+                meta_store.clone(),
+                table.get_id(),
+                "corrupt".to_string(),
+            )
+            .await?;
+            assert!(!meta_store
+                .get_table_by_id(table.get_id())
+                .await?
+                .get_row()
+                .is_ready());
+        }
+
+        let samples = test_capture::samples("cs.tables.deactivated");
+        assert!(samples.contains(&(1, vec!["source:stream".to_string()])));
+        assert!(samples.contains(&(1, vec!["source:batch".to_string()])));
+
+        deactivate_table_due_to_corrupt_data(
+            meta_store.clone(),
+            batch_table.get_id(),
+            "corrupt again".to_string(),
+        )
+        .await?;
+        assert_eq!(test_capture::samples("cs.tables.deactivated"), samples);
+
+        RocksMetaStore::cleanup_test_metastore("table_deactivation_is_counted_by_source");
         Ok(())
     }
 
@@ -6843,16 +7059,11 @@ mod tests {
             .meta_store
             .create_schema("foo1".to_string(), false)
             .await?;
-        rocks_meta_store.run_upload().await?;
-        services
-            .meta_store
-            .create_schema("foo".to_string(), false)
-            .await?;
+        // The first upload has no snapshot to add a log to, so it uploads the snapshot itself.
         rocks_meta_store.run_upload().await?;
         let uploaded = remote_fs.list("metastore-".to_string()).await?;
-        assert!(uploaded.is_empty());
-
-        rocks_meta_store.upload_check_point().await?;
+        assert!(uploaded.contains(&"metastore-current".to_string()));
+        assert!(!uploaded.iter().any(|n| n.contains("-logs")));
 
         services
             .meta_store

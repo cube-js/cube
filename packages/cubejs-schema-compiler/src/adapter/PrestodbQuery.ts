@@ -102,11 +102,18 @@ export class PrestodbQuery extends BaseQuery {
 
     const [unit, count] = intervalParts[0];
     const originExpr = `CAST(${this.timeStampCast(`'${origin}'`)} AS TIMESTAMP)`;
+    // date_diff truncates toward zero and ignores month-end clamping, so it can be
+    // one off either way; check the steps on both sides of it.
+    const unitsDiff = `date_diff('${unit}', ${originExpr}, ${source})`;
+    const wholeUnitsElapsed = `(${unitsDiff} -
+        IF(date_add('${unit}', ${unitsDiff}, ${originExpr}) > ${source}, 1, 0) +
+        IF(date_add('${unit}', ${unitsDiff} + 1, ${originExpr}) <= ${source}, 1, 0))`;
 
+    // A double divisor: bigint division would truncate toward zero before floor.
     return `date_add('${unit}',
-      floor(
-        date_diff('${unit}', ${originExpr}, ${source}) / ${count}
-      ) * ${count},
+      CAST(floor(
+        ${wholeUnitsElapsed} / DOUBLE '${count}'
+      ) AS BIGINT) * ${count},
       ${originExpr}
     )`;
   }
@@ -168,6 +175,10 @@ export class PrestodbQuery extends BaseQuery {
     return `cardinality(merge(cast(${sql} as HyperLogLog)))`;
   }
 
+  public hllMergeOnly(sql: string) {
+    return `cast(merge(cast(${sql} as HyperLogLog)) as varbinary)`;
+  }
+
   public countDistinctApprox(sql: string) {
     return `approx_distinct(${sql})`;
   }
@@ -186,6 +197,7 @@ export class PrestodbQuery extends BaseQuery {
     const templates = super.sqlTemplates();
     templates.functions.DATETRUNC = 'DATE_TRUNC({{ args_concat }})';
     templates.functions.DATEPART = 'DATE_PART({{ args_concat }})';
+    templates.functions.APPROXDISTINCT = 'APPROX_DISTINCT({{ args_concat }})';
     templates.functions.DATEDIFF = 'DATE_DIFF(\'{{ date_part }}\', {{ args[1] }}, {{ args[2] }})';
     // DATEADD is being rewritten to DATE_ADD
     templates.functions.DATE_ADD = 'DATE_ADD(\'{{ date_part }}\', {{ interval }}, {{ args[0] }})';

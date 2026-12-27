@@ -5,14 +5,16 @@ use crate::{
         rewrite::{
             analysis::LogicalPlanAnalysis,
             converter::LanguageToLogicalPlanConverter,
-            cost::{BestCubePlan, CubePlanTopDownState, TopDownExtractor},
+            cost::{is_limitless, BestCubePlan, CubePlanTopDownState, TopDownExtractor},
             rules::{
                 case::CaseRules, common::CommonRules, dates::DateRules, filters::FilterRules,
                 flatten::FlattenRules, members::MemberRules, old_split::OldSplitRules,
                 order::OrderRules, split::SplitRules, wrapper::WrapperRules,
             },
-            CubeScanWrapped, LiteralExprValue, LogicalPlanLanguage, QueryParamIndex, ScanWrapping,
-            WrappedSelectPushToCube, WRAPPED_SELECT_FROM, WRAPPED_SELECT_PUSH_TO_CUBE,
+            CubeScanLimit, CubeScanWrapped, LiteralExprValue, LogicalPlanLanguage, QueryParamIndex,
+            ScanWrapping, WrappedSelectLimit, WrappedSelectPushToCube, WRAPPED_SELECT_FROM,
+            WRAPPED_SELECT_GROUP_EXPR, WRAPPED_SELECT_JOINS, WRAPPED_SELECT_LIMIT,
+            WRAPPED_SELECT_PUSH_TO_CUBE,
         },
         CubeContext,
     },
@@ -224,7 +226,7 @@ impl Rewriter {
         .with_node_limit(
             env::var("CUBESQL_REWRITE_MAX_NODES")
                 .map(|v| v.parse::<usize>().unwrap())
-                .unwrap_or(10000),
+                .unwrap_or(100000),
         )
         .with_time_limit(Duration::from_secs(
             env::var("CUBESQL_REWRITE_TIMEOUT")
@@ -257,12 +259,12 @@ impl Rewriter {
     }
 
     pub async fn run_rewrite_to_completion(
-        &mut self,
+        self,
         cache_entry: Arc<CompilerCacheEntry>,
         qtrace: &mut Option<Qtrace>,
     ) -> Result<CubeEGraph, CubeError> {
         let cube_context = self.cube_context.clone();
-        let egraph = self.graph.clone();
+        let egraph = self.graph;
         if let Some(qtrace) = qtrace {
             qtrace.set_original_graph(&egraph);
         }
@@ -334,15 +336,16 @@ impl Rewriter {
     }
 
     pub async fn find_best_plan(
-        &mut self,
+        self,
         root: Id,
         cache_entry: Arc<CompilerCacheEntry>,
         auth_context: AuthContextRef,
         qtrace: &mut Option<Qtrace>,
         span_id: Option<Arc<SpanId>>,
+        describe_only: bool,
     ) -> Result<LogicalPlan, CubeError> {
         let cube_context = self.cube_context.clone();
-        let egraph = self.graph.clone();
+        let egraph = self.graph;
         if let Some(qtrace) = qtrace {
             qtrace.set_original_graph(&egraph);
         }
@@ -397,11 +400,17 @@ impl Rewriter {
         // are extracted around until the plan has none of them
         let mut rejected: HashSet<LogicalPlanLanguage> = HashSet::new();
         let mut extraction = 0;
+        let mut unconvertible = false;
+        let mut streamed = false;
         let (best_cost, best) = loop {
             extraction += 1;
-            // Past the bound, settle for the plan over the data source
-            let prefer_pre_aggregations =
-                pre_aggregations && extraction <= MAX_PRE_AGGREGATION_EXTRACTIONS;
+            // Past the bound, or past a plan that fails to convert, settle for the plan over
+            // the data source. A plan that only describes the result needs no answer from Cube
+            let prefer_pre_aggregations = pre_aggregations
+                && !describe_only
+                && extraction <= MAX_PRE_AGGREGATION_EXTRACTIONS
+                && !unconvertible
+                && !streamed;
             let extraction_start = Instant::now();
             let (cost, best, egraph_nodes) = {
                 let egraph = egraph.clone();
@@ -436,6 +445,12 @@ impl Rewriter {
             if !prefer_pre_aggregations {
                 break (cost, best);
             }
+            // Cube Store returns a whole result at once and isn't streamed, so a query with a
+            // push down of unbounded rows over a pre-aggregation reads the data source instead
+            if config_obj.stream_mode() && Self::streams_pre_aggregation(&best, max_row_limit) {
+                streamed = true;
+                continue;
+            }
 
             // Conversion recurses over the plan, so it runs on a thread of its own
             let scans = {
@@ -446,7 +461,16 @@ impl Rewriter {
                 tokio::task::spawn_blocking(move || {
                     Self::pre_aggregation_scans(&best, &cube_context, &auth_context, &span_id)
                 })
-                .await??
+                .await?
+            };
+            // A plan that fails to convert can't read a pre-aggregation either
+            let scans = match scans {
+                Ok(scans) => scans,
+                Err(err) => {
+                    log::warn!("Pre-aggregation candidate plan failed to convert: {err}");
+                    unconvertible = true;
+                    continue;
+                }
             };
             // What can't be asked is not matched
             let mut matched = vec![false; scans.len()];
@@ -517,10 +541,9 @@ impl Rewriter {
                 // TODO maybe pass penalize_post_processing here as well, to break with sane error
                 let converter =
                     LanguageToLogicalPlanConverter::new(best, cube_context, auth_context, span_id);
-                let plan = converter.to_logical_plan(new_root);
                 // Freed here, off the runtime workers: the graph can be huge
                 drop(egraph);
-                plan
+                converter.to_logical_plan(new_root)
             })
             .await?
         };
@@ -614,6 +637,98 @@ impl Rewriter {
                 log::debug!("No pre-aggregation request for a push-to-Cube select: {err}");
                 None
             })
+    }
+
+    /// Whether a push down of `best` reads a pre-aggregation with SQL that can return more
+    /// than `max_row_limit` rows. A wrapper inside another renders into that one's SQL
+    fn streams_pre_aggregation(best: &RecExpr<LogicalPlanLanguage>, max_row_limit: usize) -> bool {
+        let nodes = best.as_ref();
+        let mut stack = vec![nodes.len() - 1];
+        let mut seen = HashSet::new();
+        while let Some(index) = stack.pop() {
+            if !seen.insert(index) {
+                continue;
+            }
+            match &nodes[index] {
+                LogicalPlanLanguage::CubeScanWrapper(params) => {
+                    let input = usize::from(params[0]);
+                    if is_limitless(&Self::push_down_rows(nodes, input), max_row_limit)
+                        && Self::contains(nodes, input, |node| {
+                            matches!(
+                                node,
+                                LogicalPlanLanguage::CubeScanWrapped(CubeScanWrapped(
+                                    ScanWrapping::PreAggregation
+                                ))
+                            )
+                        })
+                    {
+                        return true;
+                    }
+                }
+                node => stack.extend(node.children().iter().map(|id| usize::from(*id))),
+            }
+        }
+        false
+    }
+
+    /// At most how many rows the SQL of this node of a push down returns, if bounded
+    fn push_down_rows(nodes: &[LogicalPlanLanguage], index: usize) -> Option<usize> {
+        match &nodes[index] {
+            LogicalPlanLanguage::CubeScanWrapper(params) => {
+                Self::push_down_rows(nodes, usize::from(params[0]))
+            }
+            LogicalPlanLanguage::CubeScan(params) => match &nodes[usize::from(params[4])] {
+                LogicalPlanLanguage::CubeScanLimit(CubeScanLimit(limit)) => *limit,
+                _ => None,
+            },
+            LogicalPlanLanguage::WrappedSelect(params) => {
+                let limit = match &nodes[usize::from(params[WRAPPED_SELECT_LIMIT])] {
+                    LogicalPlanLanguage::WrappedSelectLimit(WrappedSelectLimit(limit)) => *limit,
+                    _ => None,
+                };
+                // Joins and grouping sets can return more rows than they read
+                let multiplies = !nodes[usize::from(params[WRAPPED_SELECT_JOINS])]
+                    .children()
+                    .is_empty()
+                    || Self::contains(
+                        nodes,
+                        usize::from(params[WRAPPED_SELECT_GROUP_EXPR]),
+                        |node| matches!(node, LogicalPlanLanguage::GroupingSetExpr(_)),
+                    );
+                let from = (!multiplies)
+                    .then(|| Self::push_down_rows(nodes, usize::from(params[WRAPPED_SELECT_FROM])))
+                    .flatten();
+                limit.into_iter().chain(from).min()
+            }
+            // The rows of the queries of a union add up
+            LogicalPlanLanguage::WrappedUnion(params) => nodes[usize::from(params[0])]
+                .children()
+                .iter()
+                .try_fold(0usize, |rows, input| {
+                    rows.checked_add(Self::push_down_rows(nodes, usize::from(*input))?)
+                }),
+            _ => None,
+        }
+    }
+
+    /// Whether a node under `index`, itself included, is `found`. Shared nodes are visited once
+    fn contains(
+        nodes: &[LogicalPlanLanguage],
+        index: usize,
+        found: impl Fn(&LogicalPlanLanguage) -> bool,
+    ) -> bool {
+        let mut stack = vec![index];
+        let mut seen = HashSet::new();
+        while let Some(index) = stack.pop() {
+            if !seen.insert(index) {
+                continue;
+            }
+            if found(&nodes[index]) {
+                return true;
+            }
+            stack.extend(nodes[index].children().iter().map(|id| usize::from(*id)));
+        }
+        false
     }
 
     /// The nodes of `best` Cube is asked about, with their indexes in `best`: each scan

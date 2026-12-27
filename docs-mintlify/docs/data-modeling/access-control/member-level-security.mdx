@@ -1,41 +1,64 @@
 ---
 title: Member-level security
-description: "Covers restricting which cubes, views, and members end users can query, including defaults and policy configuration with includes and excludes."
+description: Decide which cubes, views, dimensions and measures each group of users can query, and hide the rest.
 ---
 
-The data model serves as a facade of your data. With member-level security,
-you can define whether [data model entities][ref-data-modeling-concepts] (cubes, views,
-and their members) are exposed to end users and can be queried via [APIs &
-integrations][ref-apis].
+Member-level security decides which cubes, views and members each user can
+query: make a view available to the finance team only, or hide revenue from
+contractors. It works like table- and column-level security in a SQL database:
+cubes and views are the tables, and dimensions and measures are the columns.
 
-Member-level security in Cube is similar to column-level security in SQL databases.
-Defining whether users have access to [cubes][ref-cubes] and [views][ref-views] is
-similar to defining access to database tables; defining whether they have access
-to dimensions and measures — to columns.
+Until you restrict them, every user can query every cube, view and member,
+except primary keys, which are hidden unless you set `public: true` on them. You
+restrict them with `member_level` in an [access policy][ref-dap], which applies to
+a group of users. A cube or view with access policies is closed to every user
+who matches none of them. Members a user can't query don't appear in the data
+model that the [`/v1/meta` endpoint][ref-meta] returns to them, and queries
+that select those members [fail][ref-hidden-member].
 
-__By default, all cubes, views, and their members are *public*,__ meaning that they
-can be accessed by any users and they are also visible during data model introspection.
+## Make a view available to some groups
 
-## Managing member-level access
+To open a view only to some groups, give it a policy that lists them in
+`groups`. Here,
+only the `analysts` and `managers` groups can query `revenue_view`:
 
-You can use [access policies][ref-dap] to configure member-level access
-for different groups. With the `access_policy` parameter in
-[cubes][ref-ref-cubes] and [views][ref-ref-views], you can define which members
-are accessible to users with specific groups.
+<CodeGroup>
 
-Use the `member_level` parameter to specify either:
-- `includes`: a list of allowed members, or
-- `excludes`: a list of disallowed members
+```yaml title="YAML"
+views:
+  - name: revenue_view
+    # ...
 
-You can use `"*"` as a shorthand to include or exclude all members.
+    access_policy:
+      - groups: [analysts, managers]
+        member_level:
+          includes: "*"
+```
 
-<Info>
+```javascript title="JavaScript"
+view(`revenue_view`, {
+  // ...
 
-When you define access policies for specific groups, access is automatically denied to all other groups. You don't need to create a default policy that denies access.
+  access_policy: [
+    {
+      groups: [`analysts`, `managers`],
+      member_level: {
+        includes: `*`
+      }
+    }
+  ]
+})
+```
 
-</Info>
+</CodeGroup>
 
-In the following example, member-level access is configured for different groups:
+Use `group` for a single group, and `group: "*"` for a policy that applies to
+every user.
+
+## Hide members from a group
+
+In `member_level`, list the members a group can query with `includes`, or the
+members it can't query with `excludes`. `"*"` stands for all members:
 
 <CodeGroup>
 
@@ -50,22 +73,19 @@ views:
           - count
           - count_7d
           - count_30d
-    
+
     access_policy:
-      # Managers can access all members except for `count`
       - group: manager
         member_level:
           excludes:
             - count
-      
-      # Observers can access all members except for `count` and `count_7d`
+
       - group: observer
         member_level:
           excludes:
             - count
             - count_7d
-      
-      # Guests can only access the `count_30d` measure
+
       - group: guest
         member_level:
           includes:
@@ -89,7 +109,6 @@ view(`orders_view`, {
 
   access_policy: [
     {
-      // Managers can access all members except for `count`
       group: `manager`,
       member_level: {
         excludes: [
@@ -98,7 +117,6 @@ view(`orders_view`, {
       }
     },
     {
-      // Observers can access all members except for `count` and `count_7d`
       group: `observer`,
       member_level: {
         excludes: [
@@ -108,7 +126,6 @@ view(`orders_view`, {
       }
     },
     {
-      // Guests can only access the `count_30d` measure
       group: `guest`,
       member_level: {
         includes: [
@@ -122,43 +139,69 @@ view(`orders_view`, {
 
 </CodeGroup>
 
-This configuration results in the following access:
+So each group gets this access to `orders_view`:
 
 | Group | Access |
 | --- | --- |
-| `manager` | All members except for `count` |
-| `observer` | All members except for `count` and `count_7d` |
-| `guest` | Only the `count_30d` measure |
-| All other users | No access to this view at all |
+| `manager` | All members except `count` |
+| `observer` | All members except `count` and `count_7d` |
+| `guest` | Only `count_30d` |
+| Any other group | None |
 
-Access policies also respect member-level security restrictions configured via
-`public` parameters. For more details, see the [access policies
-reference][ref-dap-ref].
+A user in several groups can query every member that any of their policies
+grants.
 
-<Info>
+## Hide cubes behind views {#managing-member-level-access}
 
-If you want to return masked values for restricted members instead of hiding
-them entirely, see [data masking][ref-data-masking] in access policies.
+A view's access policies apply only to queries to that view. Users can still
+query the cubes behind it directly, under the cubes' own access policies. To
+make users query only views, set [`public: false`][ref-cube-public] on the
+cubes:
 
-</Info>
+<CodeGroup>
 
+```yaml title="YAML"
+cubes:
+  - name: orders
+    public: false
+    # ...
+```
 
-[ref-data-modeling-concepts]: /docs/data-modeling/overview
-[ref-apis]: /reference
-[ref-cubes]: /docs/data-modeling/cubes
-[ref-views]: /docs/data-modeling/views
+```javascript title="JavaScript"
+cube(`orders`, {
+  public: false,
+  // ...
+})
+```
+
+</CodeGroup>
+
+Users then can't query `orders` directly, but views still include its members,
+whatever their `public` setting. On a cube or member, `public` applies together
+with access policies, so a user can query a member directly only when both allow
+it.
+
+## Cube policies through views
+
+When a user queries a view, the view's `member_level` decides which of its
+members they can query. Through a view, a cube's `member_level` doesn't hide
+members. A member outside it shows a [masked value][ref-data-masking] when a
+cube policy the user matches lists it under `member_masking`, and its real
+value otherwise.
+
+When a cube behind the view has access policies, the user must still match one
+of them, or the query returns no data. A query through a view can also need the
+cubes behind it to grant their join keys: see [A query returns no data because
+of a hidden join key][ref-dap-join-keys].
+
+## Show masked values instead
+
+To show a member's masked value, such as `***` or `-1`, instead of hiding it, use
+[data masking][ref-data-masking].
+
 [ref-dap]: /docs/data-modeling/data-access-policies
-[ref-ref-cubes]: /reference/data-modeling/cube
-[ref-ref-views]: /reference/data-modeling/view
-[ref-dev-mode]: /docs/data-modeling/dev-mode
-[ref-playground]: /docs/explore-analyze/playground
-[ref-dap-ref]: /reference/data-modeling/data-access-policies
-[ref-cubes-public]: /reference/data-modeling/cube#public
-[ref-views-public]: /reference/data-modeling/view#public
-[ref-measures-public]: /reference/data-modeling/measures#public
-[ref-dimensions-public]: /reference/data-modeling/dimensions#public
-[ref-hierarchies-public]: /reference/data-modeling/hierarchies#public
-[ref-segments-public]: /reference/data-modeling/segments#public
-[ref-dynamic-data-modeling]: /docs/data-modeling/dynamic
-[ref-security-context]: /docs/data-modeling/access-control/context
+[ref-meta]: /api-reference/data/load-metadata
+[ref-cube-public]: /reference/data-modeling/cube#public
 [ref-data-masking]: /docs/data-modeling/data-access-policies#data-masking
+[ref-dap-join-keys]: /docs/data-modeling/data-access-policies#hidden-join-keys
+[ref-hidden-member]: /docs/data-modeling/data-access-policies#hidden-member

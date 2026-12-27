@@ -165,6 +165,8 @@ interface NormalizedQuery extends Query {
   rowLimit?: null | number;
   order?: { id: string; desc: boolean }[];
   maskedMembers?: { member: string; filter?: any }[];
+  /** Filters the sub-queries of `sub_query` dimensions apply, set by access policies */
+  subQueryFilters?: { dimension: string; filter: any }[];
 }
 
 export type {

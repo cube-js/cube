@@ -2,15 +2,14 @@ use super::SqlNode;
 use crate::physical_plan::SqlEvaluatorVisitor;
 use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_templates::PlanSqlTemplates;
-use crate::planner::symbols::{AggregationType, MeasureKind};
+use crate::planner::symbols::SingleRow;
 use crate::planner::MemberSymbol;
 use cubenativeutils::CubeError;
 use std::any::Any;
 use std::rc::Rc;
 
-/// Renders measures inside an ungrouped query. Count-like measures
-/// keep their counting wrap to stay correct without GROUP BY; other
-/// measures pass through without aggregation.
+/// Renders measures inside an ungrouped query as their aggregate over the
+/// single row each result row comes from.
 pub struct UngroupedQueryFinalMeasureSqlNode {
     input: Rc<dyn SqlNode>,
 }
@@ -34,21 +33,12 @@ impl SqlNode for UngroupedQueryFinalMeasureSqlNode {
         node_processor: Rc<dyn SqlNode>,
         templates: &PlanSqlTemplates,
     ) -> Result<String, CubeError> {
-        let ev = node.as_measure()?;
-        let is_count_like = match ev.kind() {
-            MeasureKind::Count(_) | MeasureKind::MultipliedCount(_) => true,
-            MeasureKind::Aggregated(a) | MeasureKind::AggregatedState(a) => matches!(
-                a.agg_type(),
-                AggregationType::CountDistinct | AggregationType::CountDistinctApprox
-            ),
-            MeasureKind::Calculated(_) | MeasureKind::Rank => false,
-        };
-        // Count-likes wrap the child in `CASE WHEN … IS NOT NULL THEN 1 END`
-        // (safe), other kinds pass through and must propagate the flag.
-        let child_visitor = if is_count_like {
-            visitor.with_arg_needs_paren_safe(false)
-        } else {
-            visitor.clone()
+        let single_row = node.as_measure()?.kind().aggregate_wrap().on_single_row();
+        // `CASE WHEN … IS NOT NULL THEN 1 END` is paren-safe around its child;
+        // a bare value must propagate the flag.
+        let child_visitor = match single_row {
+            SingleRow::NotNullIndicator => visitor.with_arg_needs_paren_safe(false),
+            SingleRow::Value => visitor.clone(),
         };
         let input = self.input.to_sql(
             &child_visitor,
@@ -60,10 +50,13 @@ impl SqlNode for UngroupedQueryFinalMeasureSqlNode {
 
         Ok(if input == "*" {
             "1".to_string()
-        } else if is_count_like {
-            format!("CASE WHEN ({}) IS NOT NULL THEN 1 END", input) //TODO templates!!
         } else {
-            input
+            match single_row {
+                SingleRow::NotNullIndicator => {
+                    format!("CASE WHEN ({}) IS NOT NULL THEN 1 END", input) //TODO templates!!
+                }
+                SingleRow::Value => input,
+            }
         })
     }
 

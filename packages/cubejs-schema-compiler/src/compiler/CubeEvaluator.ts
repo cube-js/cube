@@ -6,6 +6,7 @@ import {
   CubeDefinitionExtended,
   CubeRefreshKey,
   CubeSymbols,
+  FailedCubeReferenceError,
   Folder,
   FolderInclude,
   FolderMember,
@@ -13,7 +14,9 @@ import {
   HierarchyDefinition,
   JoinDefinition,
   PreAggregationDefinition,
+  PreAggregationDefinitionOriginalSql,
   PreAggregationDefinitionRollup,
+  type RefreshGroupDefinition,
   type SqlDefinition,
   type SqlFn,
   type ToString,
@@ -21,6 +24,15 @@ import {
   ViewIncludedMember
 } from './CubeSymbols';
 import { UserError } from './UserError';
+import {
+  QUERY_CONTEXT_ONLY_IN_CASE,
+  QUERY_CONTEXT_PREDICATES,
+  QueryContext,
+  QueryContextConditionFn,
+  QueryContextData,
+  QueryContextPredicate,
+  ValidatingQueryContext,
+} from './QueryContext';
 import { BaseQuery, PreAggregationDefinitionExtended } from '../adapter';
 import type { CubeValidator } from './CubeValidator';
 import type { ErrorReporter } from './ErrorReporter';
@@ -87,6 +99,10 @@ export type DimensionDefinition = {
   primaryKey?: true;
   ownedByCube: boolean;
   included?: boolean;
+  /** A view dimension that stands for a dimension each include remaps it to */
+  shared?: boolean;
+  /** Shared dimension name -> full path of the dimension it stands for in this member's include */
+  dimensionRemap?: Record<string, string>;
   fieldType?: string;
   multiStage?: boolean;
   shiftInterval?: string;
@@ -98,6 +114,7 @@ export type DimensionDefinition = {
   filter?: MultiStageFilterDirective;
   links?: LinkDefinition[];
   granularities?: Record<string, GranularityDefinition>;
+  subQuery?: boolean;
   propagateFiltersToSubQuery?: boolean;
   aliasMember?: string;
 };
@@ -165,17 +182,26 @@ export type MeasureDefinition = {
   timeShiftReferences?: TimeShiftDefinitionReference[];
   patchedFrom?: { cubeName: string; name: string };
   aliasMember?: string;
+  case?: MemberCaseDefinition;
+  /** Shared dimension name -> full path of the dimension it stands for in this member's include */
+  dimensionRemap?: Record<string, string>;
 };
 
 export type CaseLabel = string | SqlDefinition;
 
 /**
- * A member `case`, both forms flattened: `when`/`label` items, or a `switch`
- * with `when`/`value` items and an `else.sql`.
+ * A member `case`, all forms flattened: `when`/`label` items, a `switch` with
+ * `when`/`value` items and an `else.sql`, or `when`/`context` items whose
+ * condition is a function over QUERY_CONTEXT.
  */
 export type MemberCaseDefinition = {
   switch?: SqlFn;
-  when: Array<{ sql: SqlFn; label?: CaseLabel; value?: string }>;
+  when: Array<{
+    sql: SqlFn;
+    label?: CaseLabel;
+    value?: string;
+    context?: QueryContextConditionFn;
+  }>;
   else?: { label?: CaseLabel; sql?: SqlFn };
 };
 
@@ -220,7 +246,8 @@ export type PreAggregationDefinitions = Record<string, PreAggregationDefinition>
 
 export type PreAggregationTimeDimensionReference = {
   dimension: string,
-  granularity: string,
+  // An originalSql pre-aggregation has a time dimension for partitioning only
+  granularity?: string,
 };
 
 /// Strings in `dimensions`, `measures` and `timeDimensions[*].dimension` can contain full join path, not just `cube.member`
@@ -280,6 +307,7 @@ export type EvaluatedCube = {
   includedMembers?: ViewIncludedMember[];
   defaultFilters?: ViewDefaultValueFilter[];
   refreshKey?: CubeRefreshKey;
+  refreshGroups?: RefreshGroupDefinition[];
   joinMap?: string[][];
   rewriteQueries?: boolean;
   sqlAlias?: string;
@@ -327,11 +355,21 @@ const hasRelativeDateValue = (item: any): boolean => {
 export class CubeEvaluator extends CubeSymbols {
   public evaluatedCubes: Record<string, EvaluatedCube> = {};
 
+  /** `cube.group` of each grouped cube's refresh group */
+  protected cubeRefreshGroups: Record<string, string[]> = {};
+
+  /** The pre-aggregations of each refresh group, built on first use */
+  protected refreshGroupMembersByPath: Record<string, { cube: string, preAggregationName: string }[]> | null = null;
+
   public primaryKeys: Record<string, string[]> = {};
 
   public byFileName: Partial<Record<string, CubeDefinitionExtended[]>> = {};
 
   private isRbacEnabledCache: boolean | null = null;
+
+  protected hasSharedDimensionsCache: boolean | null = null;
+
+  protected hasSubQueryDimensionsCache: boolean | null = null;
 
   /**
    * Cubes with a multi-stage `filter.include` on a relative date range. Their
@@ -348,8 +386,12 @@ export class CubeEvaluator extends CubeSymbols {
 
   public compile(cubes: any[], errorReporter: ErrorReporter) {
     this.relativeDateFilterCubes = new Set();
+    this.cubeRefreshGroups = {};
+    this.refreshGroupMembersByPath = null;
     super.compile(cubes, errorReporter);
-    const validCubes = this.cubeList.filter(cube => this.cubeValidator.isCubeValid(cube)).sort((a, b) => {
+    const validCubes = this.cubeList.filter(
+      cube => this.cubeValidator.isCubeValid(cube) && !this.failedCubes.has(cube.name)
+    ).sort((a, b) => {
       if (a.isView) {
         return 1;
       } else if (!a.isView && !b.isView) {
@@ -360,7 +402,22 @@ export class CubeEvaluator extends CubeSymbols {
     });
 
     for (const cube of validCubes) {
-      this.evaluatedCubes[cube.name] = this.prepareCube(cube, errorReporter);
+      try {
+        this.evaluatedCubes[cube.name] = this.prepareCube(cube, errorReporter.forFile(cube.fileName));
+      } catch (e: unknown) {
+        // A thrown message does not name the cube, and a file can define several
+        this.reportThrown(e, errorReporter.inContext(`${cube.name} cube`, cube.fileName));
+      }
+    }
+
+    // A group can be defined in any cube, so references resolve once every cube is prepared
+    // A cube that failed to prepare already has its error, and its groups resolve to nothing
+    for (const cube of validCubes.filter(c => this.evaluatedCubes[c.name])) {
+      this.prepareRefreshGroupReferences(cube, errorReporter.forFile(cube.fileName));
+    }
+
+    for (const cube of validCubes.filter(c => this.evaluatedCubes[c.name])) {
+      this.warnOfGroupedLambdaRollups(cube, errorReporter.forFile(cube.fileName));
     }
 
     if (this.options.internStrings) {
@@ -400,9 +457,12 @@ export class CubeEvaluator extends CubeSymbols {
     this.prepareMembers(cube.measures, cube, errorReporter);
     this.prepareMembers(cube.dimensions, cube, errorReporter);
     this.prepareMembers(cube.segments, cube, errorReporter);
+    this.rejectMeasuresOverSharedDimensions(cube, errorReporter);
 
     this.evaluateMultiStageReferences(cube.name, cube.measures);
     this.evaluateMultiStageReferences(cube.name, cube.dimensions);
+    this.prepareQueryContextConditions(cube, errorReporter);
+    this.prepareQueryContextCaseRollups(cube, errorReporter);
 
     this.prepareHierarchies(cube, errorReporter);
     this.prepareFolders(cube, errorReporter);
@@ -440,6 +500,11 @@ export class CubeEvaluator extends CubeSymbols {
       const match = lookupPath
         ? included.find((m) => m.path === lookupPath) ?? included.find((m) => m.memberPath === lookupPath)
         : included.find((m) => m.name === lookupName);
+
+      // A view's own dimension, such as a shared one, is filtered like a query filter on it
+      if (!match && !lookupPath && cube.dimensions?.[lookupName]) {
+        return `${cube.name}.${lookupName}`;
+      }
 
       if (!match) {
         errorReporter.error(
@@ -581,14 +646,15 @@ export class CubeEvaluator extends CubeSymbols {
     const pathCubeName = this.resolveJoinPathTarget(pathParts);
     const aliased = this.joinPathBeforeAlias(pathParts).length < pathParts.length;
 
-    if (!this.evaluatedCubes[pathCubeName]) {
+    if (!this.cubeDefinitions[pathCubeName]) {
       errorReporter.error(
         `Cube '${pathCubeName}' not found for join path '${fullPath}' in folder '${folderName}'`
       );
       return [];
     }
 
-    if (this.evaluatedCubes[pathCubeName].isView) {
+    // Checked on the definition: a view evaluated after this one is not in evaluatedCubes yet
+    if (this.cubeDefinitions[pathCubeName].isView) {
       errorReporter.error(
         `Cannot use view '${pathCubeName}' in join_path '${fullPath}' (folder '${folderName}' of '${cube.name}'). Only cubes are allowed`
       );
@@ -814,6 +880,165 @@ export class CubeEvaluator extends CubeSymbols {
     }
   }
 
+  // Whether a model function of the member other than `case.when[].context` names
+  // QUERY_CONTEXT. `meta` is user data and may hold anything; a function the argument
+  // parser cannot read is not a transpiled one and cannot name it either.
+  protected usesQueryContextOutsideCase(member: any): boolean {
+    const visited = new Set<object>();
+    const walk = (value: any): Function[] => {
+      if (typeof value === 'function') {
+        return [value];
+      }
+      if (!value || typeof value !== 'object' || visited.has(value)) {
+        return [];
+      }
+      visited.add(value);
+      return Object.values(value).flatMap(walk);
+    };
+    const { meta: _meta, ...model } = member;
+    const contextFns = new Set((member.case?.when || []).map((item: any) => item.context));
+    return walk(model).filter(fn => !contextFns.has(fn)).some(fn => {
+      try {
+        return this.funcArguments(fn).includes('QUERY_CONTEXT');
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  // Runs every `case.when[].context` once, like `sql`: members on the path a run takes fail
+  // at compile time, the rest when a query reaches them
+  protected prepareQueryContextConditions(cube: any, errorReporter: ErrorReporter) {
+    for (const [measureName, measure] of Object.entries<MeasureDefinition>(cube.measures || {})) {
+      measure.case?.when?.forEach((item, index) => {
+        if (!item.context) {
+          return;
+        }
+        const errors = new Set<string>();
+        // A bad member is recorded, not thrown, so one run reports every bad reference it reaches
+        const check = (predicate: QueryContextPredicate, path: string) => {
+          try {
+            this.checkQueryContextMember(predicate, path);
+          } catch (e: any) {
+            errors.add(e.message);
+          }
+        };
+
+        try {
+          this.evaluateQueryContextCondition(cube.name, item.context, new ValidatingQueryContext(check));
+        } catch (e: any) {
+          errors.add(e.message);
+        }
+
+        for (const message of errors) {
+          errorReporter.error(`Measure '${cube.name}.${measureName}' case.when[${index}].context: ${message}`);
+        }
+      });
+    }
+  }
+
+  // A rollup stores one branch, chosen by the build query, and is matched by measure name,
+  // so a query taking another branch would read the wrong value from it
+  protected prepareQueryContextCaseRollups(cube: any, errorReporter: ErrorReporter) {
+    // A bad reference is reported where the rollup references are evaluated
+    const measuresOf = (preAggregation: any): string[] => {
+      try {
+        return ([] as string[]).concat(this.evaluateReferences(cube.name, preAggregation.measureReferences));
+      } catch {
+        return [];
+      }
+    };
+
+    for (const [name, preAggregation] of Object.entries<any>(cube.preAggregations || {})) {
+      for (const path of preAggregation.measureReferences ? measuresOf(preAggregation) : []) {
+        const contextCase = this.queryContextCaseReachedBy(path, new Set());
+        if (contextCase === path) {
+          errorReporter.error(
+            `Pre-aggregation '${cube.name}.${name}' cannot store measure '${path}': its QUERY_CONTEXT case depends on the query`
+          );
+        } else if (contextCase) {
+          errorReporter.error(
+            `Pre-aggregation '${cube.name}.${name}' cannot store measure '${path}': it reads '${contextCase}', whose QUERY_CONTEXT case depends on the query`
+          );
+        }
+      }
+    }
+  }
+
+  // The first context-case measure the measure at `path` reads, itself included,
+  // through its `sql` and case branches
+  protected queryContextCaseReachedBy(path: string, visited: Set<string>): string | undefined {
+    if (visited.has(path)) {
+      return undefined;
+    }
+    visited.add(path);
+    const measure = this.measureDefinitionAt(path);
+    if (!measure) {
+      return undefined;
+    }
+    if (measure.case?.when?.some((item: any) => item.context)) {
+      return path;
+    }
+    const [cubeName] = path.split('.');
+    const sqlFns: unknown[] = [measure.sql, measure.case?.switch, measure.case?.else?.sql]
+      .concat((measure.case?.when || []).map((item: any) => item.sql));
+
+    for (const fn of sqlFns.filter((candidate): candidate is SqlFn => typeof candidate === 'function')) {
+      for (const reference of this.measurePathsReadBy(cubeName, fn)) {
+        const found = this.queryContextCaseReachedBy(reference, visited);
+        if (found) {
+          return found;
+        }
+      }
+    }
+    return undefined;
+  }
+
+  // Read from the built cube: an inherited measure is missing from the raw definition
+  protected measureDefinitionAt(path: string): MeasureDefinition | undefined {
+    const [cubeName, measureName, ...rest] = path.split('.');
+    if (rest.length > 0 || !this.cubeDefinitions[cubeName]) {
+      return undefined;
+    }
+    return this.getCubeDefinition(cubeName).measures?.[measureName] as MeasureDefinition | undefined;
+  }
+
+  // A bad reference is reported where the member itself is prepared
+  protected measurePathsReadBy(cubeName: string, sqlFn: SqlFn): string[] {
+    try {
+      return this.collectUsedCubeReferences(cubeName, sqlFn).pathReferencesUsed
+        .map(reference => reference.join('.'))
+        .filter(path => this.measureDefinitionAt(path));
+    } catch {
+      return [];
+    }
+  }
+
+  /** The context a condition is evaluated against at query time. */
+  public queryContextFor(data: QueryContextData): QueryContext {
+    return new QueryContext(data, (predicate, path) => this.checkQueryContextMember(predicate, path));
+  }
+
+  protected checkQueryContextMember(predicate: QueryContextPredicate, path: string) {
+    const [cubeName, memberName, ...rest] = path.split('.');
+    const cube = this.cubeDefinitions[cubeName] && this.getCubeDefinition(cubeName);
+    // The planner names the cube member a view includes, so a view path would never match
+    if (cube?.isView) {
+      throw new UserError(`QUERY_CONTEXT.${predicate}() refers to view member '${path}'; name the cube member it includes`);
+    }
+    const kind = rest.length === 0 && cube && (['measures', 'dimensions', 'segments'] as const)
+      .find(type => cube[type]?.[memberName]);
+    if (!kind) {
+      throw new UserError(`QUERY_CONTEXT.${predicate}() refers to '${path}', which is not a member`);
+    }
+    const { memberKinds } = QUERY_CONTEXT_PREDICATES[predicate];
+    if (!(memberKinds as string[]).includes(kind)) {
+      throw new UserError(
+        `QUERY_CONTEXT.${predicate}() expects a ${memberKinds.map(t => t.slice(0, -1)).join(' or ')}, got ${kind.slice(0, -1)} '${path}'`
+      );
+    }
+  }
+
   private evaluateMultiStageReferences(cubeName: string, obj: { [key: string]: MeasureDefinition }) {
     if (!obj) {
       return;
@@ -955,6 +1180,14 @@ export class CubeEvaluator extends CubeSymbols {
           delete preAggregation.rollups;
         }
 
+        // The build range bounds the partitions only, so without them there's no range to fall back outside of
+        if (preAggregation.fallbackToSourceOutsideBuildRange && !preAggregation.partitionGranularity) {
+          errorReporter.error(
+            `Pre-aggregation '${cube.name}.${preAggregationName}' sets fallback_to_source_outside_build_range, ` +
+            'which takes effect only with partition_granularity'
+          );
+        }
+
         if (preAggregation.buildRangeStart) {
           if (preAggregation.refreshRangeStart) {
             errorReporter.warning({
@@ -997,6 +1230,279 @@ export class CubeEvaluator extends CubeSymbols {
     }
   }
 
+  protected memberSqlReferences(cubeName: string, memberName: string, sql: any) {
+    try {
+      return this.collectUsedCubeReferences(cubeName, sql);
+    } catch (e: any) {
+      // What the SQL throws names the reference that failed, but not the member it is in
+      if (!(e instanceof FailedCubeReferenceError) && typeof e?.message === 'string') {
+        e.message = `Member '${cubeName}.${memberName}': ${e.message}`;
+      }
+
+      throw e;
+    }
+  }
+
+  /**
+   * The shared dimensions of a view that its member at `path` reads, directly or through
+   * the view's own dimensions and segments built on them.
+   */
+  public sharedDimensionsReadBy(path: string): string[] {
+    const [viewName, memberName, ...rest] = path.split('.');
+    const view = this.evaluatedCubes[viewName];
+    if (rest.length || !view?.isView) {
+      return [];
+    }
+
+    const result = new Set<string>();
+    const seen = new Set<string>();
+    const pending = [memberName];
+    while (pending.length) {
+      const name = pending.pop() as string;
+      const member = (view.dimensions as Record<string, any>)?.[name] ?? (view.segments as Record<string, any>)?.[name];
+      if (!seen.has(name) && member && !member.aliasMember) {
+        seen.add(name);
+
+        if (member.shared) {
+          result.add(`${viewName}.${name}`);
+        } else {
+          pending.push(...this.ownMembersReadBy(viewName, member));
+        }
+      }
+    }
+    return [...result];
+  }
+
+  // The members of `cubeName` that `member` reads in any of its SQL.
+  protected ownMembersReadBy(cubeName: string, member: any): string[] {
+    return [
+      member.sql,
+      member.case?.switch,
+      ...(member.case?.when || []).flatMap((item: any) => [item.sql, item.label?.sql]),
+      member.case?.else?.sql,
+      member.case?.else?.label?.sql,
+      ...(member.filters || []).map((filter: any) => filter.sql),
+      ...(member.orderBy || []).map((order: any) => order.sql),
+    ]
+      .filter(sql => typeof sql === 'function')
+      .flatMap(sql => this.collectUsedCubeReferences(cubeName, sql).pathReferencesUsed)
+      .filter(([name]) => name === cubeName)
+      .map(([, name]) => name);
+  }
+
+  // A shared dimension stands for a member of the include of the query's measure, and a
+  // view's own measure has no include. Its dimensions and segments built on one stand for it alike.
+  protected rejectMeasuresOverSharedDimensions(cube: any, errorReporter: ErrorReporter) {
+    const dimensions: Record<string, any> = cube.dimensions || {};
+    const shared = new Set(Object.keys(dimensions).filter(name => dimensions[name].shared));
+    if (!cube.isView || !shared.size) {
+      return;
+    }
+    const sharedIn = (member: any) => this.ownMembersReadBy(cube.name, member).find(name => shared.has(name));
+
+    const builtOn = Object.entries<any>({ ...dimensions, ...cube.segments });
+    let grown = true;
+    while (grown) {
+      grown = false;
+      for (const [name, member] of builtOn) {
+        if (!shared.has(name) && sharedIn(member)) {
+          shared.add(name);
+          grown = true;
+        }
+      }
+    }
+
+    // A multi-stage measure's grain names members, not SQL
+    const sharedInGrain = (measure: any) => [measure.groupBy, measure.reduceBy, measure.addGroupBy]
+      .filter(references => typeof references === 'function')
+      .flatMap(references => this.evaluateReferences(cube.name, references))
+      .map((path: string) => path.split('.'))
+      .filter(([cubeName]) => cubeName === cube.name)
+      .map(([, name]) => name)
+      .find(name => shared.has(name));
+
+    for (const [name, measure] of Object.entries<any>(cube.measures || {})) {
+      const dimension = sharedIn(measure) || sharedInGrain(measure);
+      if (dimension) {
+        errorReporter.error(
+          `Measure '${cube.name}.${name}' references '${cube.name}.${dimension}', which reads a shared dimension: only members of an include have a remap for it`
+        );
+      }
+    }
+  }
+
+  /**
+   * Checks the cube's refresh groups and rewrites each pre-aggregation's `refreshGroup` into the
+   * list of `cube.group` paths of the groups it names.
+   */
+  protected prepareRefreshGroupReferences(cube: any, errorReporter: ErrorReporter) {
+    const groupNames = new Set<string>();
+
+    for (const group of (cube.refreshGroups || []) as RefreshGroupDefinition[]) {
+      if (groupNames.has(group.name)) {
+        errorReporter.error(`Refresh group '${cube.name}.${group.name}' is defined more than once`);
+      }
+      groupNames.add(group.name);
+    }
+
+    const cubeGroups = this.validRefreshGroupPaths(
+      cube,
+      this.refreshGroupPaths(cube.name, cube.refreshGroup),
+      `Cube '${cube.name}'`,
+      errorReporter
+    );
+    if (cubeGroups.length) {
+      this.cubeRefreshGroups[cube.name] = cubeGroups;
+    }
+
+    for (const [preAggregationName, preAggregation] of Object.entries(cube.preAggregations || {}) as [string, any][]) {
+      // Pre-aggregations of a grouped cube are built and served with its groups
+      if (cubeGroups.length && !preAggregation.refreshGroup && (preAggregation.type === 'rollup' || preAggregation.type === 'originalSql') &&
+        preAggregation.scheduledRefresh) {
+        cube.preAggregations[preAggregationName] = { ...preAggregation, refreshGroup: cubeGroups };
+      }
+    }
+
+    const grouped = (Object.entries(cube.preAggregations || {}) as [string, any][])
+      .filter(([, preAggregation]) => preAggregation.refreshGroup);
+
+    for (const [preAggregationName, preAggregation] of grouped) {
+      const paths = this.refreshGroupPaths(cube.name, preAggregation.refreshGroup);
+      const preAggregationId = `${cube.name}.${preAggregationName}`;
+      const missingCubeGroup = cubeGroups.find(path => !paths.includes(path));
+
+      if (missingCubeGroup) {
+        errorReporter.error(
+          `Pre-aggregation '${preAggregationId}' isn't in refresh group '${missingCubeGroup}' of its cube: ` +
+          'a pre-aggregation of a grouped cube is in each of the cube\'s groups'
+        );
+      } else if (preAggregation.type !== 'rollup' && preAggregation.type !== 'originalSql') {
+        errorReporter.error(
+          `Pre-aggregation '${preAggregationId}' of type ${preAggregation.type} can't have a refresh_group: ` +
+          'only rollup and original_sql pre-aggregations are built, put the rollups it references in the group instead'
+        );
+      } else if (!preAggregation.scheduledRefresh) {
+        errorReporter.error(
+          `Pre-aggregation '${preAggregationId}' has a refresh_group but no scheduled_refresh: ` +
+          'the refresh worker records which tables a refresh group serves'
+        );
+      } else {
+        const valid = this.validRefreshGroupPaths(cube, paths, `Pre-aggregation '${preAggregationId}'`, errorReporter);
+        if (!R.equals(valid, preAggregation.refreshGroup)) {
+          // An inherited pre-aggregation is shared with the parent cube
+          cube.preAggregations[preAggregationName] = { ...preAggregation, refreshGroup: valid.length ? valid : undefined };
+        }
+      }
+    }
+  }
+
+  /**
+   * Warns of a lambda over grouped rollups: it unions them with live data, so it reads their
+   * newest tables. Run once every cube's group references are resolved.
+   */
+  protected warnOfGroupedLambdaRollups(cube: any, errorReporter: ErrorReporter) {
+    const lambdas = (Object.entries(cube.preAggregations || {}) as [string, any][])
+      .filter(([, preAggregation]) => preAggregation.type === 'rollupLambda' && preAggregation.rollupReferences);
+
+    for (const [lambdaName, lambda] of lambdas) {
+      const groupedRollups = this.lambdaRollups(cube, lambda).filter(path => {
+        const separator = path.lastIndexOf('.');
+        return this.evaluatedCubes[path.substring(0, separator)]?.preAggregations?.[path.substring(separator + 1)]?.refreshGroup;
+      });
+
+      if (groupedRollups.length) {
+        errorReporter.warning({
+          message: `Rollup lambda '${cube.name}.${lambdaName}' reads the newest tables of ${groupedRollups.join(', ')}, ` +
+            'not the tables of their refresh group: queries it serves may mix values of the group\'s refresh key',
+          loc: null,
+        });
+      }
+    }
+  }
+
+  protected lambdaRollups(cube: any, lambda: any): string[] {
+    try {
+      return ([] as string[]).concat(this.evaluateReferences(cube.name, lambda.rollupReferences, { originalSorting: true }));
+    } catch {
+      // Reported where the lambda is resolved
+      return [];
+    }
+  }
+
+  protected refreshGroupPath(cubeName: string, group: string): string {
+    return group.includes('.') ? group : `${cubeName}.${group}`;
+  }
+
+  // `refresh_group` names one group or a list of them
+  protected refreshGroupPaths(cubeName: string, groups: string | string[] | undefined): string[] {
+    return R.uniq((groups === undefined ? [] : ([] as string[]).concat(groups)).map(group => this.refreshGroupPath(cubeName, group)));
+  }
+
+  /**
+   * `cube.group` of each refresh group the cube is in: `WATERMARKS.<group>` in its SQL reads
+   * any of them.
+   */
+  public cubeRefreshGroupIds(cubeName: string): string[] {
+    return this.cubeRefreshGroups[cubeName] || [];
+  }
+
+  // The paths that name a defined group of the cube's data source, reporting the others
+  protected validRefreshGroupPaths(cube: any, paths: string[], subject: string, errorReporter: ErrorReporter): string[] {
+    return paths.filter(path => {
+      const group = this.refreshGroupByPath(path);
+      if (!group) {
+        if (!this.refreshGroupCubeFailed(path)) {
+          errorReporter.error(`${subject} references refresh group '${path}', which is not defined`);
+        }
+        return false;
+      }
+      if ((cube.dataSource || 'default') !== this.cubeDataSource(group.cube)) {
+        // The watermark query runs alongside the queries of the cube and its pre-aggregations
+        errorReporter.error(`${subject} references refresh group '${path}' of another data source`);
+        return false;
+      }
+      return true;
+    });
+  }
+
+  /**
+   * Whether the cube that would define the group exists but failed to compile: its own error
+   * covers the references to its groups.
+   */
+  protected refreshGroupCubeFailed(path: string): boolean {
+    const cubeName = path.substring(0, path.lastIndexOf('.'));
+    return !this.evaluatedCubes[cubeName] && this.cubeList.some(cube => cube.name === cubeName);
+  }
+
+  /**
+   * The pre-aggregations in the refresh group, of any cube, sorted by cube and name.
+   */
+  public refreshGroupMembers(path: string): { cube: string, preAggregationName: string }[] {
+    if (!this.refreshGroupMembersByPath) {
+      const byPath: Record<string, { cube: string, preAggregationName: string }[]> = {};
+
+      for (const cube of Object.keys(this.evaluatedCubes).sort()) {
+        const preAggregations = this.evaluatedCubes[cube].preAggregations || {};
+
+        for (const preAggregationName of Object.keys(preAggregations).sort()) {
+          for (const groupPath of ([] as string[]).concat(preAggregations[preAggregationName].refreshGroup || [])) {
+            (byPath[groupPath] = byPath[groupPath] || []).push({ cube, preAggregationName });
+          }
+        }
+      }
+      this.refreshGroupMembersByPath = byPath;
+    }
+    return this.refreshGroupMembersByPath[path] || [];
+  }
+
+  public refreshGroupByPath(path: string): (RefreshGroupDefinition & { cube: string, id: string }) | undefined {
+    const separator = path.lastIndexOf('.');
+    const cubeName = path.substring(0, separator);
+    const groupName = path.substring(separator + 1);
+    const group = (this.evaluatedCubes[cubeName]?.refreshGroups || []).find(g => g.name === groupName);
+    return group && { ...group, cube: cubeName, id: `${cubeName}.${groupName}` };
+  }
+
   protected prepareMembers(members: any, cube: any, errorReporter: ErrorReporter) {
     members = members || {};
 
@@ -1005,12 +1511,18 @@ export class CubeEvaluator extends CubeSymbols {
       let aliasMember;
 
       const member = members[memberName];
-      if (member.type === 'switch' || member.multiStage) {
+      // A shared dimension has no SQL: each include remaps it to a member of its own.
+      if (member.type === 'switch' || member.multiStage || member.shared) {
         ownedByCube = false;
+      }
+      if (this.usesQueryContextOutsideCase(member)) {
+        errorReporter.error(`Member '${cube.name}.${memberName}': ${QUERY_CONTEXT_ONLY_IN_CASE}`);
+        // eslint-disable-next-line no-continue
+        continue;
       }
       if (member.sql && !member.subQuery) {
         const funcArgs = this.funcArguments(member.sql);
-        const { cubeReferencesUsed, evaluatedSql, pathReferencesUsed, joinAliasUsed } = this.collectUsedCubeReferences(cube.name, member.sql);
+        const { cubeReferencesUsed, evaluatedSql, pathReferencesUsed, joinAliasUsed } = this.memberSqlReferences(cube.name, memberName, member.sql);
         // We won't check for FILTER_PARAMS here as it shouldn't affect ownership, and it should obey the same reference rules.
         // To affect ownership FILTER_PARAMS can be declared as `${FILTER_PARAMS.Foo.bar.filter(`${Foo.bar}`)}`.
         // It isn't owned if there are non {CUBE} references
@@ -1352,6 +1864,24 @@ export class CubeEvaluator extends CubeSymbols {
     return cube.accessPolicy?.length;
   }
 
+  public hasSharedDimensions(): boolean {
+    if (this.hasSharedDimensionsCache === null) {
+      this.hasSharedDimensionsCache = Object.values(this.evaluatedCubes).some(
+        cube => cube.isView && Object.values(cube.dimensions || {}).some(dimension => dimension.shared)
+      );
+    }
+    return this.hasSharedDimensionsCache;
+  }
+
+  public hasSubQueryDimensions(): boolean {
+    if (this.hasSubQueryDimensionsCache === null) {
+      this.hasSubQueryDimensionsCache = Object.values(this.evaluatedCubes).some(
+        cube => Object.values(cube.dimensions || {}).some(dimension => dimension.subQuery)
+      );
+    }
+    return this.hasSubQueryDimensionsCache;
+  }
+
   public isRbacEnabled(): boolean {
     if (this.isRbacEnabledCache === null) {
       this.isRbacEnabledCache = this.cubeNames().some(
@@ -1372,6 +1902,8 @@ export class CubeEvaluator extends CubeSymbols {
 
     const cubeReferencesUsed: string[] = [];
     const pathReferencesUsed: string[][] = [];
+    // The cube that declares the join alias a reference goes through, by reference
+    const joinAliasRoots = new Map<string[], string>();
     let joinAliasUsed = false;
 
     const evaluatedSql = cubeEvaluator.resolveSymbolsCall(sqlFn, (name) => {
@@ -1396,12 +1928,16 @@ export class CubeEvaluator extends CubeSymbols {
         }
         const path = [cubeName, memberName];
         pathReferencesUsed.push(path);
+        const aliasPath = cubeEvaluator.joinAliasPath();
+        if (aliasPath?.length) {
+          joinAliasRoots.set(path, aliasPath[0]);
+        }
         return cubeEvaluator.pathFromArray(path);
       },
       contextSymbols: BaseQuery.emptyParametrizedContextSymbols(this, () => '$empty_param$'),
       cubeReferencesUsed,
     });
-    return { cubeReferencesUsed, pathReferencesUsed, evaluatedSql, joinAliasUsed };
+    return { cubeReferencesUsed, pathReferencesUsed, evaluatedSql, joinAliasUsed, joinAliasRoots };
   }
 
   /**
@@ -1412,15 +1948,26 @@ export class CubeEvaluator extends CubeSymbols {
     return this.evaluateReferences(cube, rollupReferences, { originalSorting: true });
   }
 
-  public evaluatePreAggregationReferences(cube: string, aggregation: PreAggregationDefinitionRollup): PreAggregationReferences {
+  public evaluatePreAggregationReferences(cube: string, aggregation: PreAggregationDefinitionRollup | PreAggregationDefinitionOriginalSql): PreAggregationReferences {
     const timeDimensions: Array<PreAggregationTimeDimensionReference> = [];
 
     if (aggregation.timeDimensionReference) {
       timeDimensions.push({
         dimension: this.evaluateReferences(cube, aggregation.timeDimensionReference, { collectJoinHints: true }),
-        granularity: aggregation.granularity
+        granularity: aggregation.type === 'originalSql' ? undefined : aggregation.granularity
       });
-    } else if (aggregation.timeDimensionReferences) {
+    }
+    if (aggregation.type === 'originalSql') {
+      return {
+        allowNonStrictDateRangeMatch: aggregation.allowNonStrictDateRangeMatch,
+        dimensions: [],
+        measures: [],
+        timeDimensions,
+        rollups: [],
+        rollupsReferences: [],
+      };
+    }
+    if (!aggregation.timeDimensionReference && aggregation.timeDimensionReferences) {
       // eslint-disable-next-line guard-for-in
       for (const timeDimensionReference of aggregation.timeDimensionReferences) {
         timeDimensions.push({

@@ -5,7 +5,6 @@ Cross Build Images
 
 Host only:
 
-- x86_64-apple-darwin
 - arm64-apple-darwin (need Big Sur, because osx.framework)
 
 For all another, we are using Cross.

@@ -16,11 +16,11 @@ use std::rc::Rc;
 /// pre-aggregation entry.
 pub struct FinalPreAggregationMeasureSqlNode {
     input: Rc<dyn SqlNode>,
-    references: PreAggregationColumns,
+    references: Rc<PreAggregationColumns>,
 }
 
 impl FinalPreAggregationMeasureSqlNode {
-    pub fn new(input: Rc<dyn SqlNode>, references: PreAggregationColumns) -> Rc<Self> {
+    pub fn new(input: Rc<dyn SqlNode>, references: Rc<PreAggregationColumns>) -> Rc<Self> {
         Rc::new(Self { input, references })
     }
 
@@ -78,7 +78,7 @@ impl SqlNode for FinalPreAggregationMeasureSqlNode {
                     // further aggregation; otherwise take its
                     // cardinality.
                     AggregateWrap::CountDistinctApproxState => {
-                        templates.hll_merge(pre_aggregation_measure)?
+                        templates.hll_merge_only(pre_aggregation_measure)?
                     }
                     AggregateWrap::CountDistinctApprox => {
                         templates.hll_cardinality_merge(pre_aggregation_measure)?

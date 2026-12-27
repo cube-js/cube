@@ -14,6 +14,45 @@ permissions:
   contents: read
 
 jobs:
+  # Every upload job needs this one: gh release upload fails without a release, and svenstaro
+  # would otherwise create a note-less one before lerna creates it with the changelog.
+  github-release:
+    name: Create GitHub release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      # `lerna version --create-release=github` (lerna-publish.sh) pushes this tag and only then
+      # creates the release with the changelog as its notes, so give it time before falling back.
+      - name: Wait for the release lerna creates
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          for _ in $(seq 1 40); do
+            if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::warning::No release for $GITHUB_REF_NAME after 10 minutes; creating one without notes"
+      - name: Create release if missing
+        uses: nick-fields/retry@v4
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        with:
+          max_attempts: 5
+          retry_on: any
+          retry_wait_seconds: 30
+          timeout_minutes: 5
+          shell: bash
+          # Fallback only, named after the tag and without notes. A prerelease tag (v1.2.3-beta.1)
+          # must never become the repo's latest release.
+          command: gh release view "$GITHUB_REF_NAME" > /dev/null || gh release create "$GITHUB_REF_NAME" --verify-tag --notes "" $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease || echo --latest)
+
   npm:
     # cubestore and native download their binaries from this release in post-install, so
     # publishing before the Linux binaries are uploaded breaks `npm install` of the new version
@@ -29,7 +68,7 @@ jobs:
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: 1.98.1
+          toolchain: 1.100.0
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt
@@ -48,17 +87,15 @@ jobs:
         run: npm install -g npm@11.7.0
       - name: Get yarn cache directory path
         id: yarn-cache-dir-path
-        run: echo "dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT"
+        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
         shell: bash
       - name: Restore yarn cache
         uses: actions/cache@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn-${{ hashFiles('**/yarn.lock') }}
+          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
-            ${{ runner.os }}-yarn-
-      - name: Set Yarn version
-        uses: ./.github/actions/setup-yarn-1
+            ${{ runner.os }}-yarn4-
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
@@ -68,7 +105,7 @@ jobs:
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --frozen-lockfile
+          command: yarn install --immutable
       - name: Build Core Client libraries
         run: yarn build
       - name: Build other packages
@@ -89,7 +126,22 @@ jobs:
           # the next attempt with EUNCOMMIT. from-package skips what was already published.
           on_retry_command: git checkout -- .
 
+  npm-wait:
+    needs: [npm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install Node.js 24.x
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - name: Wait for published packages to be available
+        run: ./.github/actions/wait-for-npm-packages.sh
+
   native_linux:
+    needs: [github-release]
     # Please use minimal possible version of ubuntu, because it produces constraint on glibc
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -119,7 +171,7 @@ jobs:
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: 1.98.1
+          toolchain: 1.100.0
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt
@@ -128,10 +180,6 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-      - name: Install Yarn
-        run: npm install -g yarn
-      - name: Set Yarn version
-        uses: ./.github/actions/setup-yarn-1
         # We don't need to install all yarn deps to build native
       - name: Install cargo-cp-artifact
         run: npm install -g cargo-cp-artifact@0.1
@@ -157,7 +205,42 @@ jobs:
           mkdir native
           cp index.node native/index.node
           tar czvf native.tar.gz native
+      # gh is not installed in this job's container and svenstaro/upload-release-action has
+      # no retry input, so a failed upload is retried by repeating the step.
       - name: Upload to Release
+        id: upload
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: packages/cubejs-backend-native/native.tar.gz
+          # Example: native-linux-arm64-glibc.tar.gz
+          asset_name: native-${{ matrix.package_target_platform }}-${{ matrix.package_target_arch }}-${{ matrix.package_target_libc }}-${{ matrix.python-version }}.tar.gz
+          tag: ${{ github.ref }}
+          overwrite: true
+      - name: Wait before retrying the upload
+        if: steps.upload.outcome == 'failure'
+        run: sleep 30
+      - name: Upload to Release (retry 1)
+        id: upload-retry
+        if: steps.upload.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: packages/cubejs-backend-native/native.tar.gz
+          # Example: native-linux-arm64-glibc.tar.gz
+          asset_name: native-${{ matrix.package_target_platform }}-${{ matrix.package_target_arch }}-${{ matrix.package_target_libc }}-${{ matrix.python-version }}.tar.gz
+          tag: ${{ github.ref }}
+          overwrite: true
+      - name: Wait before retrying the upload again
+        if: steps.upload-retry.outcome == 'failure'
+        run: sleep 60
+      - name: Upload to Release (retry 2)
+        if: steps.upload-retry.outcome == 'failure'
+        timeout-minutes: 10
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
@@ -168,37 +251,22 @@ jobs:
           overwrite: true
 
   native_macos:
+    needs: [github-release]
     runs-on: ${{ matrix.os-version }}
     timeout-minutes: 90
     name: Build ${{ matrix.os-version }} ${{ matrix.target }} ${{ matrix.node-version }} Python ${{ matrix.python-version }}
     strategy:
       matrix:
         node-version: [24.x]
-        target: ["x86_64-apple-darwin", "aarch64-apple-darwin"]
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "fallback"]
+        target: ["aarch64-apple-darwin"]
+        python-version: ["3.13", "fallback"]
         include:
-          - target: x86_64-apple-darwin
-            os-version: macos-15-intel
-            package_target_arch: x64
-            package_target_platform: darwin
-            package_target_libc: unknown
-            tar_executable: gtar
           - target: aarch64-apple-darwin
-            os-version: macos-14
+            os-version: macos-15
             package_target_arch: arm64
             package_target_platform: darwin
             package_target_libc: unknown
             tar_executable: gtar
-        exclude:
-          # Disable python builds for aarch64 (not ready)
-          - target: "aarch64-apple-darwin"
-            python-version: "3.9"
-          - target: "aarch64-apple-darwin"
-            python-version: "3.10"
-          - target: "aarch64-apple-darwin"
-            python-version: "3.11"
-          - target: "aarch64-apple-darwin"
-            python-version: "3.12"
       fail-fast: false
     permissions:
       contents: write
@@ -208,7 +276,7 @@ jobs:
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: 1.98.1
+          toolchain: 1.100.0
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt
@@ -222,8 +290,6 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-      - name: Set Yarn version
-        uses: ./.github/actions/setup-yarn-1
         # We don't need to install all yarn deps to build native
       - name: Install cargo-cp-artifact
         run: npm install -g cargo-cp-artifact@0.1
@@ -247,16 +313,24 @@ jobs:
           cp index.node native/index.node
           ${{ matrix.tar_executable }} -czvf native.tar.gz native
       - name: Upload to Release
-        uses: svenstaro/upload-release-action@v2
+        uses: nick-fields/retry@v4
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          # Example: native-darwin-arm64-unknown-fallback.tar.gz
+          RELEASE_ASSET: native-${{ matrix.package_target_platform }}-${{ matrix.package_target_arch }}-${{ matrix.package_target_libc }}-${{ matrix.python-version }}.tar.gz
         with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: packages/cubejs-backend-native/native.tar.gz
-          # Example: native-linux-arm64-glibc.tar.gz
-          asset_name: native-${{ matrix.package_target_platform }}-${{ matrix.package_target_arch }}-${{ matrix.package_target_libc }}-${{ matrix.python-version }}.tar.gz
-          tag: ${{ github.ref }}
-          overwrite: true
+          max_attempts: 5
+          retry_on: any
+          retry_wait_seconds: 30
+          timeout_minutes: 10
+          # The action defaults to powershell on Windows
+          shell: bash
+          # gh names the asset after the file, so copy the archive to the asset name first
+          command: cp -f packages/cubejs-backend-native/native.tar.gz "$RELEASE_ASSET" && gh release upload "$GITHUB_REF_NAME" "$RELEASE_ASSET" --clobber
 
   native_windows:
+    needs: [github-release]
     runs-on: ${{ matrix.os-version }}
     timeout-minutes: 90
     name: Build ${{ matrix.os-version }} ${{ matrix.node-version }} Python ${{ matrix.python-version }}
@@ -283,7 +357,7 @@ jobs:
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: 1.98.1
+          toolchain: 1.100.0
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt
@@ -296,8 +370,6 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-      - name: Set Yarn version
-        uses: ./.github/actions/setup-yarn-1
         # We don't need to install all yarn deps to build native
       - name: Install cargo-cp-artifact
         run: npm install -g cargo-cp-artifact@0.1
@@ -318,17 +390,24 @@ jobs:
           cp index.node native/index.node
           ${{ matrix.tar_executable }} -czvf native.tar.gz native
       - name: Upload to Release
-        uses: svenstaro/upload-release-action@v2
+        uses: nick-fields/retry@v4
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          # Example: native-win32-x64-unknown-fallback.tar.gz
+          RELEASE_ASSET: native-${{ matrix.package_target_platform }}-${{ matrix.package_target_arch }}-${{ matrix.package_target_libc }}-${{ matrix.python-version }}.tar.gz
         with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: packages/cubejs-backend-native/native.tar.gz
-          # Example: native-linux-arm64-glibc.tar.gz
-          asset_name: native-${{ matrix.package_target_platform }}-${{ matrix.package_target_arch }}-${{ matrix.package_target_libc }}-${{ matrix.python-version }}.tar.gz
-          tag: ${{ github.ref }}
-          overwrite: true
+          max_attempts: 5
+          retry_on: any
+          retry_wait_seconds: 30
+          timeout_minutes: 10
+          # The action defaults to powershell on Windows
+          shell: bash
+          # gh names the asset after the file, so copy the archive to the asset name first
+          command: cp -f packages/cubejs-backend-native/native.tar.gz "$RELEASE_ASSET" && gh release upload "$GITHUB_REF_NAME" "$RELEASE_ASSET" --clobber
 
   docker-default:
-    needs: [npm, cubestore_linux, native_linux, detect_branch]
+    needs: [npm-wait, cubestore_linux, native_linux, detect_release]
     name: Debian docker image
     runs-on: ${{ matrix.os }}
     strategy:
@@ -339,6 +418,10 @@ jobs:
             target: x86_64-unknown-linux-gnu
             platforms: linux/amd64,linux/arm64
     timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7
@@ -365,13 +448,12 @@ jobs:
 
           TAGS="${DOCKER_IMAGE}:${VERSION}"
 
-          if [[ $VERSION =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+          if [ "${{ needs.detect_release.outputs.is_stable }}" = "true" ]; then
             MINOR=${VERSION%.*}
-            MAJOR=${MINOR%.*}
-            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR},${DOCKER_IMAGE}:${MAJOR}"
+            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}"
           fi
 
-          if [ "${{ needs['detect_branch'].outputs.is_master }}" = "true" ]; then
+          if [ "${{ needs.detect_release.outputs.is_latest }}" = "true" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:latest"
           fi
 
@@ -389,9 +471,12 @@ jobs:
         uses: docker/setup-qemu-action@v4
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
-      - name: Copy yarn.lock file
-        run: cp yarn.lock packages/cubejs-docker
+      - name: Copy Yarn lock file and release
+        run: |
+          cp yarn.lock .yarnrc.yml packages/cubejs-docker
+          mkdir -p packages/cubejs-docker/.yarn && cp -R .yarn/releases packages/cubejs-docker/.yarn/
       - name: Push to Docker Hub
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: ./packages/cubejs-docker
@@ -410,14 +495,39 @@ jobs:
             org.opencontainers.image.licenses=${{ fromJson(steps.repo.outputs.result).license.spdx_id }}
           build-args: |
             IMAGE_VERSION=${{ steps.prep.outputs.version }}
+      - name: Attest image
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: ./.github/actions/attest-image
+        with:
+          image: docker.io/cubejs/cube
+          ref: "@${{ steps.build.outputs.digest }}"
+      - name: Attest image (linux/amd64)
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: ./.github/actions/attest-image
+        with:
+          image: docker.io/cubejs/cube
+          ref: "@${{ steps.build.outputs.digest }}"
+          platform: linux/amd64
+      - name: Attest image (linux/arm64)
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: ./.github/actions/attest-image
+        with:
+          image: docker.io/cubejs/cube
+          ref: "@${{ steps.build.outputs.digest }}"
+          platform: linux/arm64
 
   docker-debian-jdk:
-    needs: [npm, cubestore_linux, native_linux, detect_branch]
+    needs: [npm-wait, cubestore_linux, native_linux, detect_release]
     name: Debian with jdk docker image
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7
@@ -444,15 +554,14 @@ jobs:
 
           TAGS="${DOCKER_IMAGE}:${VERSION}-jdk"
 
-          if [[ $VERSION =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+          if [ "${{ needs.detect_release.outputs.is_stable }}" = "true" ]; then
             MINOR=${VERSION%.*}
-            MAJOR=${MINOR%.*}
-            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}-jdk,${DOCKER_IMAGE}:${MAJOR}-jdk"
+            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}-jdk"
           elif [ "${{ github.event_name }}" = "push" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:sha-${GITHUB_SHA::8}-jdk"
           fi
 
-          if [ "${{ needs['detect_branch'].outputs.is_master }}" = "true" ]; then
+          if [ "${{ needs.detect_release.outputs.is_latest }}" = "true" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:jdk"
           fi
 
@@ -468,11 +577,14 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
-      - name: Copy yarn.lock file
-        run: cp yarn.lock packages/cubejs-docker
+      - name: Copy Yarn lock file and release
+        run: |
+          cp yarn.lock .yarnrc.yml packages/cubejs-docker
+          mkdir -p packages/cubejs-docker/.yarn && cp -R .yarn/releases packages/cubejs-docker/.yarn/
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
       - name: Push to Docker Hub
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: ./packages/cubejs-docker
@@ -491,37 +603,128 @@ jobs:
             org.opencontainers.image.licenses=${{ fromJson(steps.repo.outputs.result).license.spdx_id }}
           build-args: |
             IMAGE_VERSION=${{ steps.prep.outputs.version }}
+      - name: Attest image
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: ./.github/actions/attest-image
+        with:
+          image: docker.io/cubejs/cube
+          ref: "@${{ steps.build.outputs.digest }}"
+
+  docker-cubestore-prepare:
+    name: Cube Store Docker (prepare)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.prep.outputs.version }}
+      created: ${{ steps.prep.outputs.created }}
+    steps:
+      - name: Prepare
+        id: prep
+        run: |
+          VERSION=noop
+
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            VERSION=nightly
+          elif [[ $GITHUB_REF == refs/tags/* ]]; then
+            VERSION=${GITHUB_REF#refs/tags/}
+          fi
+
+          {
+            echo "version=${VERSION}"
+            echo "created=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          } >> "$GITHUB_OUTPUT"
 
   docker-cubestore:
     name: Cube Store Docker
     runs-on: ${{ matrix.os }}
-    needs: [detect_branch]
+    needs: [docker-cubestore-prepare]
     strategy:
       fail-fast: false
       matrix:
+        # Pushed by digest and merged into one multi-arch manifest by
+        # docker-cubestore-manifest.
         include:
           - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
+            arch: amd64
             platforms: linux/amd64
             build-args: WITH_AVX2=1
-            postfix: ""
-            tag: "latest"
           - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
+            arch: arm64
             platforms: linux/arm64
             build-args: WITH_AVX2=0
-            postfix: "-arm64v8"
-            tag: "arm64v8"
-          # Non AVX build
+    timeout-minutes: 60
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v7
+      - name: Repo metadata
+        id: repo
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { data } = await github.rest.repos.get(context.repo)
+            const reg = new RegExp('📊 ', 'ug');
+            data.description = data.description.replace(reg, "")
+            return data
+      - name: Login to DockerHub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Push to Docker Hub
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: ./rust/
+          file: ./rust/cubestore/Dockerfile
+          platforms: ${{ matrix.platforms }}
+          build-args: ${{ matrix.build-args }}
+          outputs: type=image,name=cubejs/cubestore,push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=cubestore-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=cubestore-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.title=${{ fromJson(steps.repo.outputs.result).name }}
+            org.opencontainers.image.description=${{ fromJson(steps.repo.outputs.result).description }}
+            org.opencontainers.image.url=${{ fromJson(steps.repo.outputs.result).html_url }}
+            org.opencontainers.image.source=${{ fromJson(steps.repo.outputs.result).clone_url }}
+            org.opencontainers.image.version=${{ needs.docker-cubestore-prepare.outputs.version }}
+            org.opencontainers.image.created=${{ needs.docker-cubestore-prepare.outputs.created }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=${{ fromJson(steps.repo.outputs.result).license.spdx_id }}
+      - name: Export digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "${{ runner.temp }}/digests"
+          touch "${{ runner.temp }}/digests/${DIGEST#sha256:}"
+      - name: Upload digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: cubestore-digests-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  docker-cubestore-non-avx:
+    name: Cube Store Docker (non-AVX)
+    runs-on: ${{ matrix.os }}
+    needs: [docker-cubestore-prepare, detect_release]
+    strategy:
+      matrix:
+        include:
           - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
+            arch: amd64-non-avx
             platforms: linux/amd64
             build-args: WITH_AVX2=0
             postfix: "-non-avx"
             tag: "non-avx"
     timeout-minutes: 60
     permissions:
-      contents: write
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7
@@ -536,35 +739,22 @@ jobs:
             return data
       - name: Prepare
         id: prep
-        env:
-          GITHUB_SHA: ${{ github.sha }}
         run: |
           DOCKER_IMAGE=cubejs/cubestore
-          VERSION=noop
-
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            VERSION=nightly
-          elif [[ $GITHUB_REF == refs/tags/* ]]; then
-            VERSION=${GITHUB_REF#refs/tags/}
-          fi
+          VERSION="${{ needs.docker-cubestore-prepare.outputs.version }}"
 
           TAGS="${DOCKER_IMAGE}:${VERSION}${{ matrix.postfix }}"
 
-          if [[ $VERSION =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+          if [ "${{ needs.detect_release.outputs.is_stable }}" = "true" ]; then
             MINOR=${VERSION%.*}
-            MAJOR=${MINOR%.*}
-            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}${{ matrix.postfix }},${DOCKER_IMAGE}:${MAJOR}${{ matrix.postfix }}"
+            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}${{ matrix.postfix }}"
           fi
 
-          if [ "${{ needs['detect_branch'].outputs.is_master }}" = "true" ]; then
+          if [ "${{ needs.detect_release.outputs.is_latest }}" = "true" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:${{ matrix.tag }}"
           fi
 
-          {
-            echo "version=${VERSION}"
-            echo "tags=${TAGS}"
-            echo "created=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-          } >> "$GITHUB_OUTPUT"
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
       - name: Login to DockerHub
         uses: docker/login-action@v4
         with:
@@ -573,6 +763,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
       - name: Push to Docker Hub
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: ./rust/
@@ -581,18 +772,120 @@ jobs:
           build-args: ${{ matrix.build-args }}
           push: true
           tags: ${{ steps.prep.outputs.tags }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=cubestore-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=cubestore-${{ matrix.arch }}
           labels: |
             org.opencontainers.image.title=${{ fromJson(steps.repo.outputs.result).name }}
             org.opencontainers.image.description=${{ fromJson(steps.repo.outputs.result).description }}
             org.opencontainers.image.url=${{ fromJson(steps.repo.outputs.result).html_url }}
             org.opencontainers.image.source=${{ fromJson(steps.repo.outputs.result).clone_url }}
-            org.opencontainers.image.version=${{ steps.prep.outputs.version }}
-            org.opencontainers.image.created=${{ steps.prep.outputs.created }}
+            org.opencontainers.image.version=${{ needs.docker-cubestore-prepare.outputs.version }}
+            org.opencontainers.image.created=${{ needs.docker-cubestore-prepare.outputs.created }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.licenses=${{ fromJson(steps.repo.outputs.result).license.spdx_id }}
+      - name: Attest image
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: ./.github/actions/attest-image
+        with:
+          image: docker.io/cubejs/cubestore
+          ref: "@${{ steps.build.outputs.digest }}"
+
+  docker-cubestore-manifest:
+    name: Cube Store Docker (multi-arch manifest)
+    runs-on: ubuntu-24.04
+    needs: [docker-cubestore-prepare, docker-cubestore, detect_release]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      matrix:
+        # -arm64v8 tags used to be a separate arm64-only image, keep publishing
+        # them as aliases of the same multi-arch manifest.
+        include:
+          - postfix: ""
+            tag: "latest"
+          - postfix: "-arm64v8"
+            tag: "arm64v8"
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v7
+      - name: Download digests
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: cubestore-digests-*
+          merge-multiple: true
+      - name: Prepare
+        id: prep
+        run: |
+          DOCKER_IMAGE=cubejs/cubestore
+          VERSION="${{ needs.docker-cubestore-prepare.outputs.version }}"
+
+          TAGS="${DOCKER_IMAGE}:${VERSION}${{ matrix.postfix }}"
+
+          if [ "${{ needs.detect_release.outputs.is_stable }}" = "true" ]; then
+            MINOR=${VERSION%.*}
+            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}${{ matrix.postfix }}"
+          fi
+
+          if [ "${{ needs.detect_release.outputs.is_latest }}" = "true" ]; then
+            TAGS="$TAGS,${DOCKER_IMAGE}:${{ matrix.tag }}"
+          fi
+
+          {
+            echo "image=${DOCKER_IMAGE}"
+            echo "tags=${TAGS}"
+          } >> "$GITHUB_OUTPUT"
+      - name: Login to DockerHub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Create manifest list and push
+        working-directory: ${{ runner.temp }}/digests
+        env:
+          IMAGE: ${{ steps.prep.outputs.image }}
+          TAGS: ${{ steps.prep.outputs.tags }}
+        run: |
+          # shellcheck disable=SC2046,SC2086
+          docker buildx imagetools create $(printf -- '-t %s ' ${TAGS//,/ }) $(printf "${IMAGE}@sha256:%s " *)
+      - name: Inspect image
+        run: docker buildx imagetools inspect ${{ steps.prep.outputs.image }}:${{ needs.docker-cubestore-prepare.outputs.version }}${{ matrix.postfix }}
+      # The -arm64v8 leg tags the same index, so attest it once.
+      # Three bounded attest steps must fit in this job's 15-minute budget.
+      - name: Attest image
+        if: matrix.postfix == ''
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: ./.github/actions/attest-image
+        with:
+          image: docker.io/cubejs/cubestore
+          ref: ":${{ needs.docker-cubestore-prepare.outputs.version }}"
+      - name: Attest image (linux/amd64)
+        if: matrix.postfix == ''
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: ./.github/actions/attest-image
+        with:
+          image: docker.io/cubejs/cubestore
+          ref: ":${{ needs.docker-cubestore-prepare.outputs.version }}"
+          platform: linux/amd64
+      - name: Attest image (linux/arm64)
+        if: matrix.postfix == ''
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: ./.github/actions/attest-image
+        with:
+          image: docker.io/cubejs/cubestore
+          ref: ":${{ needs.docker-cubestore-prepare.outputs.version }}"
+          platform: linux/arm64
       - name: Update repo description
+        if: matrix.postfix == ''
         uses: peter-evans/dockerhub-description@v5
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -601,6 +894,7 @@ jobs:
           readme-filepath: ./rust/cubestore/README.md
 
   cubestore_linux:
+    needs: [github-release]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -644,7 +938,7 @@ jobs:
       - name: Setup Rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: nightly-2025-08-01
+          toolchain: nightly-2026-11-07
           target: ${{ matrix.target }}
           # override: true # this is by default on
           rustflags: ""
@@ -680,7 +974,40 @@ jobs:
           mv rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }} cubestore-archive/bin/${{ matrix.executable_name }}
           cd cubestore-archive
           tar -cvzf cubestored-${{ matrix.target }}.tar.gz ./*
+      # gh is not installed in this job's container and svenstaro/upload-release-action has
+      # no retry input, so a failed upload is retried by repeating the step.
       - name: Upload Binary to Release
+        id: upload
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: cubestore-archive/cubestored-${{ matrix.target }}.tar.gz
+          asset_name: cubestored-${{ matrix.target }}.tar.gz
+          tag: ${{ github.ref }}
+          overwrite: true
+      - name: Wait before retrying the upload
+        if: steps.upload.outcome == 'failure'
+        run: sleep 30
+      - name: Upload Binary to Release (retry 1)
+        id: upload-retry
+        if: steps.upload.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: cubestore-archive/cubestored-${{ matrix.target }}.tar.gz
+          asset_name: cubestored-${{ matrix.target }}.tar.gz
+          tag: ${{ github.ref }}
+          overwrite: true
+      - name: Wait before retrying the upload again
+        if: steps.upload-retry.outcome == 'failure'
+        run: sleep 60
+      - name: Upload Binary to Release (retry 2)
+        if: steps.upload-retry.outcome == 'failure'
+        timeout-minutes: 10
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
@@ -690,6 +1017,7 @@ jobs:
           overwrite: true
 
   cubestore:
+    needs: [github-release]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -699,7 +1027,6 @@ jobs:
       matrix:
         target:
           - x86_64-pc-windows-msvc
-          - x86_64-apple-darwin
           - aarch64-apple-darwin
         include:
           - target: x86_64-pc-windows-msvc
@@ -709,16 +1036,7 @@ jobs:
             # cubestored.exe: CantPackException: superfluous data between sections
             compress: false
             tar_executable: tar
-            # Please use minimal possible version of macOS, because it produces constraint on libstdc++
-          - target: x86_64-apple-darwin
-            os: macos-15-intel
-            executable_name: cubestored
-            # upx has been disabled because it is crashing for macOS Ventura or above! It was disabled on 2024-09-05.
-            strip: false
-            compress: false
-            # bsd tar has a different format with Sparse files which breaks download script
-            tar_executable: gtar
-          - os: macos-14
+          - os: macos-15
             target: aarch64-apple-darwin
             executable_name: cubestored
             # upx has been disabled because it is crashing for macOS Ventura or above! It was disabled on 2024-09-05.
@@ -738,7 +1056,7 @@ jobs:
       - name: Setup Rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: nightly-2025-08-01
+          toolchain: nightly-2026-11-07
           target: ${{ matrix.target }}
           # override: true # this is by default on
           rustflags: ""
@@ -767,6 +1085,16 @@ jobs:
             echo "OPENSSL_INCLUDE_DIR=C:/vcpkg/packages/openssl_x64-windows/include"
             printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin'
           } >> "$GITHUB_ENV"
+      # openssl-sys (via cloud-storage) has only been built against OpenSSL 3 here.
+      - name: Use OpenSSL 3 for macOS
+        if: ${{ startsWith(matrix.os, 'macos') }}
+        run: |
+          brew install openssl@3
+          OPENSSL_PREFIX="$(brew --prefix openssl@3)"
+          {
+            echo "OPENSSL_DIR=$OPENSSL_PREFIX"
+            echo "PKG_CONFIG_PATH=$OPENSSL_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          } >> "$GITHUB_ENV"
       - name: Build with Cargo
         run: |
           cd rust/cubestore && cargo build --release --target=${{ matrix.target }} -p cubestore
@@ -790,16 +1118,23 @@ jobs:
           cd cubestore-archive
           ${{ matrix.tar_executable }} -cvzf cubestored-${{ matrix.target }}.tar.gz ./*
       - name: Upload Binary to Release
-        uses: svenstaro/upload-release-action@v2
+        uses: nick-fields/retry@v4
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ASSET: cubestored-${{ matrix.target }}.tar.gz
         with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: cubestore-archive/cubestored-${{ matrix.target }}.tar.gz
-          asset_name: cubestored-${{ matrix.target }}.tar.gz
-          tag: ${{ github.ref }}
-          overwrite: true
+          max_attempts: 5
+          retry_on: any
+          retry_wait_seconds: 30
+          timeout_minutes: 10
+          # The action defaults to powershell on Windows
+          shell: bash
+          command: gh release upload "$GITHUB_REF_NAME" "cubestore-archive/$RELEASE_ASSET" --clobber
 
   cube-cli:
     name: Cube CLI ${{ matrix.target }}
+    needs: [github-release]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     permissions:
@@ -816,7 +1151,7 @@ jobs:
           # macOS — Intel and Apple Silicon.
           - os: macos-15-intel
             target: x86_64-apple-darwin
-          - os: macos-14
+          - os: macos-15
             target: aarch64-apple-darwin
           # Windows.
           - os: windows-2022
@@ -854,13 +1189,107 @@ jobs:
           [ "${{ runner.os }}" = "Windows" ] && bin=cube.exe
           tar -C "$bindir" -czf "cube-${{ matrix.target }}.tar.gz" "$bin"
       - name: Upload Binary to Release
-        uses: svenstaro/upload-release-action@v2
+        uses: nick-fields/retry@v4
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ASSET: cube-${{ matrix.target }}.tar.gz
         with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: cube-${{ matrix.target }}.tar.gz
-          asset_name: cube-${{ matrix.target }}.tar.gz
-          tag: ${{ github.ref }}
-          overwrite: true
+          max_attempts: 5
+          retry_on: any
+          retry_wait_seconds: 30
+          timeout_minutes: 10
+          # The action defaults to powershell on Windows
+          shell: bash
+          command: gh release upload "$GITHUB_REF_NAME" "$RELEASE_ASSET" --clobber
+
+  # A matrix leg that fails to upload does not stop the release, so check that every asset
+  # the upload jobs above produce is on it and turn the run red when one is missing.
+  release-assets-complete:
+    name: Check release assets are complete
+    # Every job with an upload step; the check below fails when one is missing here
+    needs: [native_linux, native_macos, native_windows, cubestore_linux, cubestore, cube-cli]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Derive the expected assets from this workflow's matrices
+        shell: bash
+        run: |
+          set -euo pipefail
+          yq -o=json .github/workflows/publish.yml > "$RUNNER_TEMP/publish.json"
+          python3 - "$RUNNER_TEMP/publish.json" > "$RUNNER_TEMP/expected.txt" <<'PY'
+          import itertools, json, re, sys
+
+          workflow = json.load(open(sys.argv[1]))
+          jobs = workflow['jobs']
+          matrix_ref = re.compile(r'\$\{\{\s*matrix\.([\w-]+)\s*\}\}')
+
+          # GitHub's matrix expansion: product, then exclude, then include
+          def expand(matrix):
+              matrix = dict(matrix or {})
+              include = matrix.pop('include', None) or []
+              exclude = matrix.pop('exclude', None) or []
+              keys = list(matrix)
+              combos = [dict(zip(keys, values)) for values in itertools.product(*matrix.values())] if keys else []
+              combos = [c for c in combos if not any(all(c.get(k) == v for k, v in e.items()) for e in exclude)]
+              originals = [dict(c) for c in combos]
+              for extra in include:
+                  matched = False
+                  for combo, original in zip(combos, originals):
+                      if all(original[k] == v for k, v in extra.items() if k in original):
+                          combo.update(extra)
+                          matched = True
+                  if not matched:
+                      combos.append(dict(extra))
+              return combos or [{}]
+
+          def asset_template(step):
+              if 'svenstaro/upload-release-action' in step.get('uses', ''):
+                  return step['with']['asset_name']
+              return (step.get('env') or {}).get('RELEASE_ASSET')
+
+          expected, upload_jobs = set(), set()
+          for name, job in jobs.items():
+              templates = {t for t in map(asset_template, job.get('steps', [])) if t}
+              if not templates:
+                  continue
+              upload_jobs.add(name)
+              for combo in expand((job.get('strategy') or {}).get('matrix')):
+                  for template in templates:
+                      expected.add(matrix_ref.sub(lambda m: str(combo[m.group(1)]), template))
+
+          needs = set(jobs['release-assets-complete']['needs'])
+          if upload_jobs - needs:
+              sys.exit(f'release-assets-complete must need: {sorted(upload_jobs - needs)}')
+          print('\n'.join(sorted(expected)))
+          PY
+          echo "Expected $(wc -l < "$RUNNER_TEMP/expected.txt") assets:"
+          cat "$RUNNER_TEMP/expected.txt"
+      - name: List the release assets
+        uses: nick-fields/retry@v4
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        with:
+          max_attempts: 5
+          retry_on: any
+          retry_wait_seconds: 30
+          timeout_minutes: 5
+          shell: bash
+          command: gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > "$RUNNER_TEMP/actual.txt"
+      - name: Fail when an expected asset is missing
+        shell: bash
+        run: |
+          missing=$(comm -23 <(sort -u "$RUNNER_TEMP/expected.txt") <(sort -u "$RUNNER_TEMP/actual.txt"))
+          if [ -n "$missing" ]; then
+            echo "::error::Release $GITHUB_REF_NAME is missing assets:"
+            echo "$missing"
+            exit 1
+          fi
+          echo "All expected assets are on release $GITHUB_REF_NAME"
 
   trigger-test-suites:
     name: Trigger test suites run
@@ -884,7 +1313,7 @@ jobs:
               workflow_id: 'test_and_run_test_suites.yml',
               ref: 'main',
               inputs: {
-                'cube-image': 'cubejs/cube:latest',
+                'cube-image': `cubejs/cube:${process.env.GITHUB_REF_NAME}`,
                 'source-repo': context.repo.repo,
                 'source-pr-url': prUrl,
                 'source-commit-url': commitUrl,
@@ -892,25 +1321,27 @@ jobs:
               }
             })
 
-  detect_branch:
+  detect_release:
+    name: Detect release kind
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
-      is_master: ${{ steps.detect_branch.outputs.is_master }}
-      branch: ${{ steps.detect_branch.outputs.branch }}
+      is_stable: ${{ steps.detect.outputs.is_stable }}
+      is_latest: ${{ steps.detect.outputs.is_latest }}
+      branch: ${{ steps.detect.outputs.branch }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Detect branch name
-        id: detect_branch
-        run: |
-          # Git & GitHub (for now) doesn't provide an easy/stable way to detect branch name from tag.
-          echo "branch=master" >> "$GITHUB_OUTPUT"
-          echo "is_master=true" >> "$GITHUB_OUTPUT"
+      - name: Compare the tag with the released versions
+        id: detect
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: ./.github/actions/detect-release.sh
 
   trigger-repo-sync:
     name: Trigger runtime repo
     runs-on: ubuntu-24.04
-    needs: [docker-default, detect_branch]
+    needs: [docker-default, detect_release]
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -921,7 +1352,7 @@ jobs:
           github-token: ${{ secrets.GH_TRIGGER_TOKEN }}
           script: |
             const tagName = process.env.GITHUB_REF.replace('refs/tags/', '');
-            const branchName = '${{ needs['detect_branch'].outputs.branch }}';
+            const branchName = '${{ needs.detect_release.outputs.branch }}';
 
             await github.rest.actions.createWorkflowDispatch({
               owner: 'cubedevinc',

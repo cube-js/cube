@@ -1,7 +1,9 @@
 use crate::cube_bridge::base_query_options::FilterValue;
 use crate::planner::query_tools::QueryTools;
+use crate::planner::time_dimension::QueryDateTimeHelper;
 use crate::planner::Compiler;
 use crate::planner::MemberSymbol;
+use chrono::{Duration, NaiveDateTime};
 use cubenativeutils::CubeError;
 use std::rc::Rc;
 
@@ -62,6 +64,19 @@ pub enum RollingScanBand {
 }
 
 impl FilterOp {
+    /// Whether the filter bounds the member by dates, which are resolved in
+    /// the query timezone.
+    pub fn is_date_bounded(&self) -> bool {
+        matches!(
+            self,
+            FilterOp::DateRange(_)
+                | FilterOp::DateSingle(_)
+                | FilterOp::RegularRollingWindow(_)
+                | FilterOp::RollingWindowOffset(_)
+                | FilterOp::ToDateRollingWindow(_)
+        )
+    }
+
     /// The band a rolling-window filter's base scan reads, or `None` for any
     /// other filter. `span_end` picks a series' upper bound, which depends on
     /// the shape the dialect renders the series in.
@@ -148,6 +163,82 @@ impl TypedFilter {
     pub fn use_raw_values(&self) -> bool {
         self.use_raw_values
     }
+
+    /// The inclusive range a date filter's bounds align as, local to the query
+    /// timezone. A single bound gives an empty range starting where its
+    /// comparison flips. `None` for any other filter or a bound with an offset.
+    pub fn date_bounds(&self) -> Option<(String, String)> {
+        let values = self
+            .values
+            .iter()
+            .map(|value| match value {
+                FilterValue::Str(value) if QueryDateTimeHelper::is_local_date_time(value) => {
+                    Some(value.as_str())
+                }
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+        match (&self.operator, values.as_slice()) {
+            (FilterOperator::InDateRange | FilterOperator::NotInDateRange, [from, to]) => Some((
+                QueryDateTimeHelper::format_from_date(from, 3).ok()?,
+                QueryDateTimeHelper::inclusive_to_date(to).ok()?,
+            )),
+            (FilterOperator::BeforeDate | FilterOperator::AfterOrOnDate, [at]) => {
+                boundary_at(&QueryDateTimeHelper::format_from_date(at, 3).ok()?, 0)
+            }
+            (FilterOperator::BeforeOrOnDate | FilterOperator::AfterDate, [at]) => {
+                boundary_at(&QueryDateTimeHelper::inclusive_to_date(at).ok()?, 1)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Whether `value` is a number as JSON spells one: an optional minus, an
+/// integer part without a leading zero, an optional fraction and exponent.
+fn is_number_literal(value: &str) -> bool {
+    fn digits(bytes: &[u8]) -> usize {
+        bytes.iter().take_while(|b| b.is_ascii_digit()).count()
+    }
+
+    let mut rest = value.as_bytes();
+    rest = rest.strip_prefix(b"-").unwrap_or(rest);
+
+    let integer = digits(rest);
+    if integer == 0 || (integer > 1 && rest[0] == b'0') {
+        return false;
+    }
+    rest = &rest[integer..];
+
+    if let Some(fraction) = rest.strip_prefix(b".") {
+        let len = digits(fraction);
+        if len == 0 {
+            return false;
+        }
+        rest = &fraction[len..];
+    }
+
+    if let Some(exponent) = rest.strip_prefix(b"e").or(rest.strip_prefix(b"E")) {
+        let exponent = exponent
+            .strip_prefix(b"+")
+            .or(exponent.strip_prefix(b"-"))
+            .unwrap_or(exponent);
+        let len = digits(exponent);
+        if len == 0 {
+            return false;
+        }
+        rest = &exponent[len..];
+    }
+
+    rest.is_empty()
+}
+
+fn boundary_at(at: &str, shift_ms: i64) -> Option<(String, String)> {
+    let start =
+        QueryDateTimeHelper::parse_native_date_time(at).ok()? + Duration::milliseconds(shift_ms);
+    let end = start - Duration::milliseconds(1);
+    let format = |date: NaiveDateTime| date.format("%Y-%m-%dT%H:%M:%S%.3f").to_string();
+    Some((format(start), format(end)))
 }
 
 #[derive(Default)]
@@ -229,6 +320,47 @@ impl TypedFilterBuilder {
         }
     }
 
+    // What a database accepts as a number in a string differs by engine and
+    // version: hex or digit separators parse on some and fail on others, and
+    // some coerce text that is no number at all to zero and filter by it.
+    fn validate_number_values(
+        member_evaluator: &Rc<MemberSymbol>,
+        member_type: Option<&str>,
+        values: &[FilterValue],
+    ) -> Result<(), CubeError> {
+        if member_type != Some("number") || Self::is_min_max_measure(member_evaluator) {
+            return Ok(());
+        }
+        for value in values {
+            let invalid = match value {
+                FilterValue::Str(value) if !is_number_literal(value) => Some(value.clone()),
+                // Bound as the text `true`/`false`, a boolean is cast by the
+                // database like any other non-number string.
+                FilterValue::Bool(value) => Some(value.to_string()),
+                FilterValue::Num(value) if !value.is_finite() => Some(value.to_string()),
+                _ => None,
+            };
+            if let Some(invalid) = invalid {
+                return Err(CubeError::user(format!(
+                    "Invalid value '{}' in a filter on the number member '{}': expected a decimal number such as 42, -1.5 or 1e3",
+                    invalid,
+                    member_evaluator.full_name()
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    // min/max return whatever their operand is, a string or a time included,
+    // so their values can't be held to a number.
+    fn is_min_max_measure(member_evaluator: &Rc<MemberSymbol>) -> bool {
+        match member_evaluator.as_ref() {
+            MemberSymbol::Measure(m) => matches!(m.measure_type(), "min" | "max"),
+            MemberSymbol::Ref(r) => r.target_member().is_some_and(Self::is_min_max_measure),
+            _ => false,
+        }
+    }
+
     fn first_non_null_value(values: &[FilterValue]) -> Result<FilterValue, CubeError> {
         values
             .iter()
@@ -246,6 +378,15 @@ impl TypedFilterBuilder {
         Ok(Self::first_non_null_value(values)?
             .to_param_string()
             .unwrap_or_default())
+    }
+
+    fn time_series_name(values: &[FilterValue], at: usize) -> Result<String, CubeError> {
+        values
+            .get(at)
+            .and_then(|v| v.to_param_string())
+            .ok_or_else(|| {
+                CubeError::internal("Rolling window filter has no time series".to_string())
+            })
     }
 
     /// Scan span a rolling-window filter carries from `at` onwards, as written
@@ -283,6 +424,21 @@ impl TypedFilterBuilder {
             op
         } else {
             let member_type = Self::resolve_member_type(&member_evaluator);
+            if !self.use_raw_values
+                && matches!(
+                    operator,
+                    FilterOperator::Equal
+                        | FilterOperator::NotEqual
+                        | FilterOperator::In
+                        | FilterOperator::NotIn
+                        | FilterOperator::Gt
+                        | FilterOperator::Gte
+                        | FilterOperator::Lt
+                        | FilterOperator::Lte
+                )
+            {
+                Self::validate_number_values(&member_evaluator, member_type.as_deref(), &values)?;
+            }
             match operator {
                 FilterOperator::Equal | FilterOperator::NotEqual => {
                     let negated = matches!(operator, FilterOperator::NotEqual);
@@ -352,9 +508,13 @@ impl TypedFilterBuilder {
                 FilterOperator::RegularRollingWindowDateRange => {
                     let trailing = values.get(2).and_then(|v| v.to_param_string());
                     let leading = values.get(3).and_then(|v| v.to_param_string());
-                    let scan_range = Self::series_span(&values, 4);
+                    let time_series = Self::time_series_name(&values, 4)?;
+                    let scan_range = Self::series_span(&values, 5);
                     FilterOp::RegularRollingWindow(RegularRollingWindowOp::new(
-                        trailing, leading, scan_range,
+                        trailing,
+                        leading,
+                        time_series,
+                        scan_range,
                     ))
                 }
                 FilterOperator::RollingWindowOffsetDateRange => {
@@ -408,9 +568,11 @@ impl TypedFilterBuilder {
                         ))
                     })?;
 
-                    let window_range = Self::series_span(&values, 3);
+                    let time_series = Self::time_series_name(&values, 3)?;
+                    let window_range = Self::series_span(&values, 4);
                     FilterOp::ToDateRollingWindow(ToDateRollingWindowOp::new(
                         granularity_obj,
+                        time_series,
                         window_range,
                     ))
                 }

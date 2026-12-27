@@ -69,6 +69,7 @@ class Configuration:
     context_to_app_id: Union[str, Callable[[RequestContext], str]]
     context_to_orchestrator_id: Union[str, Callable[[RequestContext], str]]
     context_to_cube_store_router_id: Union[str, Callable[[RequestContext], str]]
+    context_to_pre_aggregation_orchestrator_id: Union[str, Callable[[RequestContext], str]]
     driver_factory: Callable[[RequestContext], Dict]
     external_driver_factory: Callable[[RequestContext], Dict]
     check_auth: Callable
@@ -81,6 +82,7 @@ class Configuration:
     schema_version: Union[str, Callable[[RequestContext], str]]
     semantic_layer_sync: Union[Dict, Callable[[], Dict]]
     pre_aggregations_schema: Union[Callable[[RequestContext], str], str]
+    cube_store_pre_aggregations_schema: Union[Callable[[RequestContext], str], str]
     orchestrator_options: Union[Dict, Callable[[RequestContext], Dict]]
     context_to_groups: Callable[[RequestContext], list[str]]
     fast_reload: bool
@@ -117,6 +119,7 @@ class Configuration:
         self.context_to_app_id = None
         self.context_to_orchestrator_id = None
         self.context_to_cube_store_router_id = None
+        self.context_to_pre_aggregation_orchestrator_id = None
         self.driver_factory = None
         self.external_driver_factory = None
         self.check_auth = None
@@ -131,6 +134,7 @@ class Configuration:
         self.schema_version = None
         self.semantic_layer_sync = None
         self.pre_aggregations_schema = None
+        self.cube_store_pre_aggregations_schema = None
         self.orchestrator_options = None
         self.context_to_groups = None
         self.fast_reload = None
@@ -167,8 +171,6 @@ class AttrRef:
         return func
 
 config = Configuration()
-# backward compatibility
-settings = config
 
 class TemplateException(Exception):
     pass
@@ -414,10 +416,6 @@ def _in_template_context(context, func):
     return _cube_template_call
 
 
-def context_func(func):
-    func.cube_context_func = True
-    return func
-
 class SafeString(str):
     is_safe: bool
 
@@ -425,7 +423,6 @@ class SafeString(str):
         self.is_safe = True
 
 __all__ = [
-    'context_func',
     'memo',
     'TemplateContext',
     'SafeString',

@@ -2,7 +2,7 @@ import {
   getEnv,
   assertDataSource,
   extractRequestUUID,
-  formatMySql,
+  formatClickHouse,
 } from '@cubejs-backend/shared';
 import type { LogLevel } from '@cubejs-backend/shared';
 import {
@@ -15,6 +15,7 @@ import {
   GenericDataBaseType,
   QueryOptions,
   QuerySchemasResult,
+  S3Credentials,
   StreamOptions,
   StreamTableDataWithTypes,
   TableColumn,
@@ -41,6 +42,49 @@ import { buildTransformFromMeta, transformRow } from './Transform';
 import { formatError } from './utils';
 
 const SUPPORTED_BUCKET_TYPES = ['s3'];
+
+// ClickHouse signs every upload part with the export's credentials, so each export must start with at least
+// this long left. Of a default 1h STS session that leaves 10 min of sharing: enough to absorb a build burst.
+const EXPORT_CREDENTIALS_REFRESH_MARGIN_MS = 50 * 60 * 1000;
+
+/**
+ * Inline session policy for the credentials handed to ClickHouse: the role's rights, cut down to the
+ * export bucket path. A session policy can only narrow the role, never widen it.
+ */
+export function exportBucketSessionPolicy(bucketName: string, path: string, partition: string = 'aws'): string {
+  const prefix = path ? `${path}/` : '';
+
+  return JSON.stringify({
+    Version: '2012-10-17',
+    Statement: [
+      {
+        Effect: 'Allow',
+        Action: ['s3:PutObject', 's3:GetObject', 's3:AbortMultipartUpload', 's3:ListMultipartUploadParts'],
+        Resource: `arn:${partition}:s3:::${bucketName}/${prefix}*`,
+      },
+      {
+        Effect: 'Allow',
+        Action: ['s3:ListBucket', 's3:GetBucketLocation'],
+        Resource: `arn:${partition}:s3:::${bucketName}`,
+      },
+      {
+        // SSE-KMS: key use only through S3 for this bucket (bucket ARN too, for S3 Bucket Keys).
+        Effect: 'Allow',
+        Action: ['kms:GenerateDataKey', 'kms:Decrypt'],
+        Resource: '*',
+        Condition: {
+          StringLike: {
+            'kms:ViaService': 's3.*.amazonaws.com*',
+            'kms:EncryptionContext:aws:s3:arn': [
+              `arn:${partition}:s3:::${bucketName}`,
+              `arn:${partition}:s3:::${bucketName}/${prefix}*`,
+            ],
+          },
+        },
+      },
+    ],
+  });
+}
 
 // Statements without a result set. Sent through `client.query()`, ClickHouse answers them with an
 // empty body, or with a TabSeparated DDL status on a Replicated database: neither parses as JSONCompact.
@@ -120,8 +164,8 @@ interface ClickhouseDriverExportRequiredAWS {
 }
 
 interface ClickhouseDriverExportKeySecretAWS extends ClickhouseDriverExportRequiredAWS {
-  keyId: string,
-  secretKey: string,
+  keyId?: string,
+  secretKey?: string,
 }
 
 interface ClickhouseDriverExportAWS extends ClickhouseDriverExportKeySecretAWS {
@@ -154,6 +198,10 @@ export class ClickHouseDriver extends BaseDriver implements DriverInterface {
   protected readonly readOnlyMode: boolean;
 
   protected readonly config: ClickHouseDriverConfig;
+
+  protected readonly killQueryTimeout: number = 10 * 1000;
+
+  protected exportCredentials: Promise<S3Credentials> | null = null;
 
   /**
    * Class constructor.
@@ -238,27 +286,36 @@ export class ClickHouseDriver extends BaseDriver implements DriverInterface {
 
     const abortController = new AbortController();
     const { signal } = abortController;
+    let killed: Promise<void> | undefined;
+    let settled = false;
 
     const promise = (async () => {
       signal.throwIfAborted();
-      // Queries sent by `fn` can hit a timeout error, would _not_ get killed, and continue running in ClickHouse
-      // TODO should we kill those as well?
-      const result = await fn(this.client, queryId, signal);
-      signal.throwIfAborted();
-      return result;
-    })();
-    (promise as any).cancel = async () => {
-      abortController.abort();
-      // Use separate client for kill query, usual pool may be busy
-      const killClient = this.createClient(1);
 
       try {
-        await killClient.command({
-          query: formatMySql('KILL QUERY WHERE query_id = ?', [queryId]),
-        });
+        // Queries sent by `fn` can hit a timeout error, would _not_ get killed, and continue running in ClickHouse
+        // TODO should we kill those as well?
+        const result = await fn(this.client, queryId, signal);
+        signal.throwIfAborted();
+        return result;
+      } catch (e) {
+        // The abort rejects at once; settle only after the kill, so callers cleaning up
+        // (e.g. dropping a half-built table) don't race the still running query
+        await killed?.catch(() => undefined);
+        throw e;
       } finally {
-        await killClient.close();
+        settled = true;
       }
+    })();
+    (promise as any).cancel = async () => {
+      // `cancelCombinator` cancels every saved promise, finished ones included
+      if (settled) {
+        return;
+      }
+
+      killed ??= this.killQuery(queryId);
+      abortController.abort();
+      await killed;
     };
 
     return promise;
@@ -324,6 +381,21 @@ export class ClickHouseDriver extends BaseDriver implements DriverInterface {
     };
   }
 
+  protected async killQuery(queryId: string): Promise<void> {
+    // Use separate client for kill query, usual pool may be busy
+    const killClient = this.createClient(1);
+
+    try {
+      await killClient.command({
+        query: formatClickHouse('KILL QUERY WHERE query_id = ? SYNC', [queryId]),
+        // A cancelled query settles only after the kill, so a stuck kill must not hold it for the whole query timeout
+        abort_signal: AbortSignal.timeout(this.killQueryTimeout),
+      });
+    } finally {
+      await killClient.close();
+    }
+  }
+
   public async testConnection() {
     await this.query('SELECT 1', []);
   }
@@ -334,18 +406,26 @@ export class ClickHouseDriver extends BaseDriver implements DriverInterface {
       true;
   }
 
-  public async query<R = unknown>(query: string, values: unknown[], options?: QueryOptions): Promise<R[]> {
+  // Not `async`: QueryCache registers the returned promise's `cancel`, which a new promise would drop
+  public query<R = unknown>(query: string, values: unknown[], options?: QueryOptions): Promise<R[]> {
     if (NO_RESULT_SET_STATEMENT.test(query)) {
-      await this.command(formatMySql(query, values), options);
-      return [];
+      return this.thenKeepCancel(this.command(formatClickHouse(query, values), options), () => []);
     }
 
-    const response = await this.queryResponse(query, values, options);
-    return this.normaliseResponse(response);
+    return this.thenKeepCancel(
+      this.queryResponse(query, values, options),
+      (response) => this.normaliseResponse<R>(response),
+    );
+  }
+
+  protected thenKeepCancel<T, U>(promise: Promise<T>, fn: (value: T) => U): Promise<U> {
+    const result = promise.then(fn);
+    (result as any).cancel = (promise as any).cancel;
+    return result;
   }
 
   protected queryResponse(query: string, values: unknown[], options?: QueryOptions): Promise<ResponseJSON<Array<unknown>>> {
-    const formattedQuery = formatMySql(query, values);
+    const formattedQuery = formatClickHouse(query, values);
 
     return this.withCancel(async (connection, queryId, signal) => {
       try {
@@ -464,7 +544,7 @@ export class ClickHouseDriver extends BaseDriver implements DriverInterface {
     const queryId = this.buildQueryId(requestId);
 
     try {
-      const formattedQuery = formatMySql(query, values);
+      const formattedQuery = formatClickHouse(query, values);
 
       const format = 'JSONCompactEachRowWithNamesAndTypes';
 
@@ -507,7 +587,7 @@ export class ClickHouseDriver extends BaseDriver implements DriverInterface {
     }
   }
 
-  public async downloadQueryResults(
+  public downloadQueryResults(
     query: string,
     values: unknown[],
     options: DownloadQueryResultsOptions
@@ -516,15 +596,13 @@ export class ClickHouseDriver extends BaseDriver implements DriverInterface {
       return this.stream(query, values, options);
     }
 
-    const response = await this.queryResponse(query, values, options);
-
-    return {
+    return this.thenKeepCancel(this.queryResponse(query, values, options), (response) => ({
       rows: this.normaliseResponse(response),
       types: (response.meta ?? []).map((field) => ({
         name: field.name,
         type: this.toGenericType(field.type),
       })),
-    };
+    }));
   }
 
   /**
@@ -584,8 +662,8 @@ export class ClickHouseDriver extends BaseDriver implements DriverInterface {
     return this.query('SELECT name as table_name FROM system.tables WHERE database = ?', [schemaName]);
   }
 
-  public override async dropTable(tableName: string, options?: QueryOptions): Promise<void> {
-    await this.command(`DROP TABLE ${tableName}`, options);
+  public override dropTable(tableName: string, options?: QueryOptions): Promise<void> {
+    return this.command(`DROP TABLE ${tableName}`, options);
   }
 
   protected getExportBucket(
@@ -691,31 +769,43 @@ export class ClickHouseDriver extends BaseDriver implements DriverInterface {
       throw new Error('Unload is not configured');
     }
 
+    const { keyId, secretKey, region } = this.config.exportBucket;
+    // Checked here, not in the constructor, so a half-set pair fails only the export, never other queries.
+    if (!keyId !== !secretKey) {
+      throw new Error(
+        'Unsupported configuration exportBucket, keyId and secretKey must be set together, ' +
+        'or both left empty to use the AWS SDK default credential chain'
+      );
+    }
+
     const types = await this.queryColumnTypes(`(${sql})`, params, { requestId: options.requestId });
     const { bucketName, path } = this.parseBucketUrl(this.config.exportBucket.bucketName);
     const exportPrefix = path ? `${path}/${uuidv4()}` : uuidv4();
 
-    const formattedQuery = formatMySql(`
+    const staticCredentials = keyId && secretKey ? { accessKeyId: keyId, secretAccessKey: secretKey } : undefined;
+    // ClickHouse writes to S3 itself, so the pod's OIDC identity never reaches it: hand it short-lived credentials.
+    const credentials: S3Credentials = staticCredentials ?? await this.getExportCredentials(bucketName, path, region);
+    const credentialParams = [credentials.accessKeyId, credentials.secretAccessKey];
+    if (credentials.sessionToken) {
+      credentialParams.push(credentials.sessionToken);
+    }
+
+    // Formatted apart from `sql`: an empty `params` must keep skipping the scan, or a ClickHouse `a ? b : c` breaks.
+    const insertInto = formatClickHouse(`
       INSERT INTO FUNCTION
          s3(
-             'https://${bucketName}.s3.${this.config.exportBucket.region}.amazonaws.com/${exportPrefix}/export.csv.gz',
-             '${this.config.exportBucket.keyId}',
-             '${this.config.exportBucket.secretKey}',
+             'https://${bucketName}.s3.${region}.amazonaws.com/${exportPrefix}/export.csv.gz',
+             ${credentialParams.map(() => '?').join(',\n             ')},
              'CSV'
           )
-      ${sql}
+      `, credentialParams);
+    const formattedQuery = insertInto + formatClickHouse(`${sql}
     `, params);
 
     await this.command(formattedQuery, { requestId: options.requestId });
 
     const csvFile = await this.extractUnloadedFilesFromS3(
-      {
-        credentials: {
-          accessKeyId: this.config.exportBucket.keyId,
-          secretAccessKey: this.config.exportBucket.secretKey,
-        },
-        region: this.config.exportBucket.region,
-      },
+      staticCredentials ? { credentials: staticCredentials, region } : { region },
       bucketName,
       exportPrefix,
     );
@@ -729,6 +819,58 @@ export class ClickHouseDriver extends BaseDriver implements DriverInterface {
     };
   }
 
+  /**
+   * Shares one set of temporary credentials across exports until it nears expiry, so a partitioned
+   * build does not make one STS call per partition.
+   */
+  protected async getExportCredentials(bucketName: string, path: string, region: string): Promise<S3Credentials> {
+    const current = this.exportCredentials;
+    if (current) {
+      const credentials = await current.catch(() => null);
+      if (
+        credentials &&
+        (!credentials.expiration || credentials.expiration.getTime() - Date.now() > EXPORT_CREDENTIALS_REFRESH_MARGIN_MS)
+      ) {
+        return credentials;
+      }
+
+      if (this.exportCredentials !== current) {
+        return this.getExportCredentials(bucketName, path, region);
+      }
+    }
+
+    const next = this.resolveExportCredentials(bucketName, path, region);
+    this.exportCredentials = next;
+
+    return next;
+  }
+
+  protected async resolveExportCredentials(bucketName: string, path: string, region: string): Promise<S3Credentials> {
+    const stsRegion = process.env.AWS_REGION || region;
+
+    // Static env keys win in the SDK default chain too, so only scope when web identity is what it would use.
+    if (
+      process.env.AWS_WEB_IDENTITY_TOKEN_FILE && process.env.AWS_ROLE_ARN &&
+      !(process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY)
+    ) {
+      // The bucket ARN must be in the role's partition (aws-us-gov, aws-cn), or the policy matches nothing.
+      const partition = process.env.AWS_ROLE_ARN.split(':')[1] || 'aws';
+      return this.resolveWebIdentityCredentials(exportBucketSessionPolicy(bucketName, path, partition), stsRegion);
+    }
+
+    return this.resolveS3Credentials({ region: stsRegion });
+  }
+
+  protected async resolveWebIdentityCredentials(policy: string, region: string): Promise<S3Credentials> {
+    const { fromTokenFile } = await import('@aws-sdk/credential-provider-web-identity');
+    const { accessKeyId, secretAccessKey, sessionToken, expiration } = await fromTokenFile({
+      policy,
+      clientConfig: { region },
+    })();
+
+    return { accessKeyId, secretAccessKey, sessionToken, expiration };
+  }
+
   public capabilities(): DriverCapabilities {
     return {
       unloadWithoutTempTable: true,
@@ -737,8 +879,8 @@ export class ClickHouseDriver extends BaseDriver implements DriverInterface {
   }
 
   // This is not part of a driver interface, and marked public only for testing
-  public async command(query: string, options?: QueryOptions): Promise<void> {
-    await this.withCancel(async (connection, queryId, signal) => {
+  public command(query: string, options?: QueryOptions): Promise<void> {
+    return this.withCancel(async (connection, queryId, signal) => {
       try {
         await connection.command({
           query,

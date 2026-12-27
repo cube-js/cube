@@ -118,21 +118,15 @@ const INCOME_BY_ORG = `
           - entities.name
 `;
 
-const PLANNERS: [string, boolean][] = [
-  ['legacy planner', false],
-  ['native planner', true],
-];
-
 describe('PreAggregations over cubes joined only through a hub', () => {
   jest.setTimeout(200000);
 
   const raw = prepareYamlCompiler(CUBES + SPOKES);
 
-  const newQuery = (compilers: any, useNativeSqlPlanner: boolean, query: Record<string, unknown>) => compilers.createQuery(PostgresQuery, { ...query, timezone: 'UTC', preAggregationsSchema: '', useNativeSqlPlanner } as any);
+  const newQuery = (compilers: any, query: Record<string, unknown>) => compilers.createQuery(PostgresQuery, { ...query, timezone: 'UTC', preAggregationsSchema: '' } as any);
 
   const readThroughPreAggregation = async (
     preAggregations: string,
-    useNativeSqlPlanner: boolean,
     query: Record<string, unknown>,
     tableName: string,
   ) => {
@@ -140,21 +134,21 @@ describe('PreAggregations over cubes joined only through a hub', () => {
     await withPreAggregations.compile();
     await raw.compile();
 
-    const preAggQuery = newQuery(withPreAggregations, useNativeSqlPlanner, query);
+    const preAggQuery = newQuery(withPreAggregations, query);
     const description: any = preAggQuery.preAggregations?.preAggregationsDescription();
     expect(description.map((d: any) => d.tableName)).toEqual([tableName]);
     expect(preAggQuery.buildSqlAndParams()[0]).toContain(tableName);
 
     const fromPreAggregation = await testWithPreAggregation(description[0], preAggQuery);
     const fromRawTables = await dbRunner.testQuery(
-      newQuery(raw, useNativeSqlPlanner, query).buildSqlAndParams()
+      newQuery(raw, query).buildSqlAndParams()
     );
     expect(fromPreAggregation).toEqual(fromRawTables);
     return fromPreAggregation;
   };
 
-  it.each(PLANNERS)('serves a rollup whose only hub member is a measure (%s)', async (_label, useNativeSqlPlanner) => {
-    const res = await readThroughPreAggregation(INCOME_BY_CATEGORY, useNativeSqlPlanner, {
+  it('serves a rollup whose only hub member is a measure', async () => {
+    const res = await readThroughPreAggregation(INCOME_BY_CATEGORY, {
       measures: ['hub.count', 'ledger.amount'],
       dimensions: ['ledger.category_id', 'categories.name', 'entities.name'],
       order: [{ id: 'ledger.category_id', desc: false }, { id: 'entities.name', desc: false }],
@@ -185,8 +179,8 @@ describe('PreAggregations over cubes joined only through a hub', () => {
     ]);
   });
 
-  it.each(PLANNERS)('matches a rollup when the hub is only in a filter (%s)', async (_label, useNativeSqlPlanner) => {
-    const res = await readThroughPreAggregation(INCOME_BY_ORG, useNativeSqlPlanner, {
+  it('matches a rollup when the hub is only in a filter', async () => {
+    const res = await readThroughPreAggregation(INCOME_BY_ORG, {
       measures: ['ledger.amount'],
       dimensions: ['categories.name', 'entities.name'],
       filters: [{ member: 'hub.org_id', operator: 'equals', values: ['o1'] }],

@@ -1,301 +1,489 @@
 ---
 title: Dashboards
-description: Curate and share polished views of your workbook reports with stakeholders as interactive dashboards.
+description: Publish a curated view of a workbook's charts, share it with stakeholders, and present, download or send it on a schedule.
 ---
 
-Dashboards let you select and organize reports from your workbooks into polished, shareable views for your team and stakeholders. Transform your exploratory analysis into production-ready deliverables by choosing which insights to highlight and present.
+A dashboard is the published face of a [workbook][ref-workbooks]. In the
+dashboard builder, you arrange charts from the workbook's reports alongside
+text, controls and other [widgets][ref-widgets], then publish. Viewers see the
+published version, with the filters, cross-filtering and drill-throughs you set
+up, and never your work in progress.
 
-## Use cases
+Once it's published, you can:
 
-Dashboards enable you to:
+- [Share it](#share) with your team and stakeholders.
+- [Present it](#presentation) in a meeting, or keep it on a TV that refreshes
+  itself.
+- [Download or print it](#download-as-png-or-pdf) as PNG or PDF, or download
+  one chart's data as CSV.
+- [Send it on a schedule](#send-on-a-schedule) by email or Slack, or when a
+  metric changes.
+- Discuss it in [comments][ref-comments] on the dashboard or on one chart.
+- Turn it into an [app][ref-apps] with its own code.
 
-- **Monitor key metrics** – Display critical business indicators that refresh with live data
-- **Distribute analysis** – Package your findings into reports for regular distribution
-- **Build data tools** – Develop specialized applications powered by your semantic layer
-- **Present insights** – Showcase important discoveries in a polished, accessible format
-- **Discuss results** – Ask questions and agree on answers in [comments](/docs/explore-analyze/dashboards/comments) on the dashboard or on one chart
-
-## How it works
-
-In the dashboard builder inside your [workbook][ref-workbooks], select the reports you want to include and arrange them on the canvas alongside other [widgets][ref-widgets] to tell your data story, then publish the dashboard. This gives stakeholders direct access to the insights that matter most, without the complexity of the underlying analysis.
-
-Prefer to manage dashboards from source control? You can also apply dashboards,
-workbooks, and reports to a deployment through the REST API and keep their
-definitions in Git — see [Dashboards as code](/docs/explore-analyze/dashboards/dashboards-as-code).
-
-## Publishing and versions
+## Publish a dashboard {#publishing-and-versions}
 
 A workbook holds a single dashboard, which stays a **draft** until you publish
 it. Click **Publish** in the dashboard builder to publish the current draft as a
-new **version** — viewers always see the latest published version, never your
-in-progress edits. Publishing is a workbook-level operation — the same one the
-[as-code flow](/docs/explore-analyze/dashboards/dashboards-as-code#4-publish)
-performs over the API.
+new **version**. Viewers always see the latest published version, never your
+draft.
 
-The button next to **Publish** reflects the dashboard's state — click it to open
-the [revision history](#revision-history):
+The button next to **Publish** opens the [version history](#revision-history).
+It reads `v{N}` when the published version and your draft match, and **Draft**
+when you have unpublished changes.
 
-- **`v{N}`** — the published version and your draft match.
-- **Draft** — you have unpublished changes.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/publish-draft-v2-light.png" alt="Dashboard builder header with Undo, Redo and Revert, the Draft button, the Publish button with its arrow, View, Share, the padlock, and the Download button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/publish-draft-v2-dark.png" alt="Dashboard builder header with Undo, Redo and Revert, the Draft button, the Publish button with its arrow, View, Share, the padlock, and the Download button" />
+</Frame>
 
-Before the first publish, no button is shown.
+While you edit, **Undo** and **Redo** step through your draft changes, and
+**Revert** discards every unpublished change and brings back the published
+version. **Share** controls [who can open the dashboard](#share), and
+**Download** [downloads the draft][ref-builder-download]. Developers and admins
+can use the padlock to [check the dashboard under a security
+context][ref-security-context], as a given end user would see it. **View** opens
+the published dashboard.
 
-A dashboard can require [review][ref-reviews] before it is published, even
-before its first publish. Then **Publish** reads **Request review**, and the
-dashboard can be published only after a reviewer approves the changes. While
-the draft matches the review, a **Review** button that opens the review takes
-the place of **Draft**, and shows before the first publish too.
+A dashboard can require [review][ref-reviews] before it's published. Then
+**Publish** reads **Request review**, and you can publish only after a reviewer
+approves the changes. While your draft matches the review, a **Review** button
+that opens it takes the place of **Draft**. To turn review on, click the arrow
+next to **Publish** (see [Requiring review][ref-requiring-review]).
 
-While editing, **Undo** and **Redo** step through your draft changes, and
-**Revert** discards all unpublished changes to restore the currently published
-version.
+### Go back to an earlier version {#revision-history}
 
-### Revision history
+To go back to an earlier version, click the version button next to **Publish**
+to open the version history. Select the version to preview it, click **Restore
+this version**, and confirm with **Restore**. The version becomes your draft.
+Publish again to make it the live version.
 
-The revision history lists every published version alongside the current draft.
-Each row shows the version number, when it was published, and by whom. Select a
-version to preview it, then **Restore** to make it your current draft — publish
-again to make it the live version. The history also lists the revisions of each
-[review][ref-reviews]: select one to preview it, or click its **Open review**
-button to open the review.
+<Warning>
+Work in the workbook that you haven't published is lost.
+</Warning>
+
+The version history lists every published version and the current draft. Each
+version shows its number, when it was published, by whom, and one line on what
+it changed, such as `Added Revenue by month · Cross-filtering turned on`. A few
+seconds after a publish, AI may replace that line with a more detailed one, in
+the publisher's language. The draft's row says what publishing it would change.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/version-history-settings-light.png"
+    alt="Version history dialog with the current draft's row reading Time zone set to America/New_York, above version rows that name an added chart and the live refresh and cross-filtering changes"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/version-history-settings-dark.png"
+    alt="Version history dialog with the current draft's row reading Time zone set to America/New_York, above version rows that name an added chart and the live refresh and cross-filtering changes"
+  />
+</Frame>
+
+The history also lists each [review][ref-reviews]'s revisions: select one to
+preview it, or click **Open review**.
 
 ### What viewers see
 
-When someone opens a published dashboard, a version chip in the header shows the
-live version (e.g. `v3`). Opening it reveals when that version was published and
-a summary of what changed since the previous version — added, updated, or removed
-widgets — so viewers can see which version they're looking at and what changed in
-it. (The chip is in-app only; it doesn't appear on [embedded
-dashboards](/embedding/iframe/dashboards).)
+A published dashboard's header shows its [folder path][ref-folder-path] before
+the title, so viewers can open the folder the dashboard is in.
+
+A version chip in the header, such as `v3`, shows the live version. Viewers can
+open it to see when that version was published and what it changed, in the same
+words as the [version history](#revision-history), such as `Live refresh turned
+on, every 10 minutes`. [Embedded dashboards][ref-embedded] have no version chip.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/version-chip-panel-live-refresh-light.png"
+    alt="A published dashboard's v2 version chip with its panel open, listing Live refresh turned on, every 10 minutes"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/version-chip-panel-live-refresh-dark.png"
+    alt="A published dashboard's v2 version chip with its panel open, listing Live refresh turned on, every 10 minutes"
+  />
+</Frame>
+
+### Publish from a pipeline
+
+To publish a dashboard from a script or a CI/CD pipeline, publish its workbook's
+draft. It's the same operation as **Publish**, and a dashboard that [requires
+review][ref-requiring-review] can't be published this way.
+
+<Tabs>
+<Tab title="CLI">
+
+Run the [Cube CLI][ref-cli-publish] with an [API key][ref-cli-login] in the
+pipeline's environment:
+
+```bash
+CUBE_API_URL=https://TENANT.cubecloud.dev CUBE_API_KEY=sk-YOUR_API_KEY \
+  cube workbooks publish DEPLOYMENT_ID WORKBOOK_ID
+```
+
+`cube deployments list` prints the deployment ID, and
+`cube workspace list DEPLOYMENT_ID --type WORKBOOK --search NAME` prints the
+workbook ID.
+
+</Tab>
+<Tab title="API">
+
+Call [Publish a dashboard][ref-publish-api] with an [API key][ref-api-keys].
+The body repeats the workbook ID from the path and leaves out `config`, so the
+saved draft is published:
+
+```bash
+curl --request POST \
+  --url 'https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID/publish' \
+  --header 'Authorization: Bearer sk-YOUR_API_KEY' \
+  --header 'Content-Type: application/json' \
+  --data '{"workbookId": WORKBOOK_ID}'
+```
+
+[Get deployments][ref-get-deployments] returns the deployment ID, and [List
+workspace items][ref-list-workspace-items], with `types` set to `WORKBOOK` and
+`search` set to the workbook's name, returns the workbook ID.
+
+</Tab>
+</Tabs>
+
+To keep a dashboard's definition in Git and apply it to several deployments,
+see [Dashboards as code][ref-as-code].
+
+## Share a dashboard {#share}
+
+To give stakeholders access, click **Share** in the dashboard header and add
+users or groups, or share with your whole organization. You need **Full
+access** on the workbook to share it. Sharing a dashboard shares its workbook,
+at the same access level:
+
+- **Can view** lets them open the published dashboard.
+- **Can edit** also lets them edit the draft in the dashboard builder and
+  publish it.
+- **Full access** also lets them share, [deprecate][ref-deprecation], move,
+  delete and transfer the workbook, and unpublish the dashboard.
+
+An access level never grants more than the user's [role][ref-roles] allows. See
+[Sharing workbooks and dashboards][ref-sharing-workbooks] for the details.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/sharing/share-dialog-search-v2-light.png"
+    alt="Share dialog with General access at the top and market typed in the search field, with the Marketing group in the results opening over Additional access"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/sharing/share-dialog-search-v2-dark.png"
+    alt="Share dialog with General access at the top and market typed in the search field, with the Marketing group in the results opening over Additional access"
+  />
+</Frame>
+
+You can also copy the dashboard's link from the **Share** dialog. To show a
+dashboard to people outside Cube, [embed it][ref-embedded] in your application,
+with the embed code from the same dialog.
+
+## Present a dashboard or show it on a TV {#presentation}
+
+[Presentation mode][ref-presentation] shows a published dashboard full screen,
+as a whole or one chart at a time, for a meeting. To keep a dashboard on a TV,
+playing and refreshing, [open it with a link][ref-tv].
+
+## Keep a dashboard current {#auto-refresh}
+
+[Live refresh][ref-auto-refresh] refreshes a dashboard every few minutes while
+it's open in a browser, such as on a wall display. To refresh it on Cube's
+servers whether anyone has it open or not, use the **Refresh a dashboard**
+template, as in [Send a dashboard on a schedule](#send-on-a-schedule).
+
+## Download or print a dashboard {#download-as-png-or-pdf}
+
+Click **Download** in a published dashboard's header to get it as a PNG or PDF
+file, or as a print version on A4 pages with every tab and every table row up
+to its row limit. Each chart also downloads on its own as CSV, PNG or PDF. See
+[Downloads and printing][ref-downloads].
+
+## Send a dashboard on a schedule {#send-on-a-schedule}
+
+To send a dashboard to people regularly, create an
+[automation][ref-automations-create] from a template:
+
+- **Deliver a dashboard** sends it by email or to Slack as a PDF, a PNG image,
+  or both, or as the [print version][ref-print-version] in PDF. It runs every
+  Monday at 07:00 in your time zone until you change **When it runs** (see
+  [Choose when it runs][ref-trigger]).
+- [**Alert when a metric changes**][ref-metric-alert] checks a metric on one of
+  its charts and sends the dashboard when the metric meets your rule.
+- **Refresh a dashboard** re-runs its queries every day and sends nothing, so
+  it opens with current data.
+
+A dashboard that an automation delivers shows the published defaults of its
+controls. To send it filtered to other values, change those defaults or make a
+copy of the dashboard with its own.
+
+A dashboard's existing refreshes, deliveries and alerts are listed on
+[Refreshes, deliveries and alerts][ref-schedules].
+
+## Rename, transfer, unpublish or delete a dashboard {#workbook-menu}
+
+A published dashboard's title is its workbook's name. To rename it,
+double-click the title in the dashboard header, type the new name and press
+**Enter**, or press **Escape** to keep the old one. The dashboard takes the
+new name without a new publish, and Cube stops
+[naming the workbook][ref-workbook-names] for you.
+
+{/* TODO: video — renaming, unpublishing and moving to the Trash from a published dashboard's workbook menu */}
+
+For the workbook's other actions, click **Workbook actions**, the down arrow
+after the title. Users with the Viewer [role][ref-roles] don't have it. In the
+list below, parentheses give the access level on the workbook, or the role,
+that each action needs (see [Sharing][ref-sharing-workbooks]):
+
+- **View all** (**Can view**) opens the **Workspace** page.
+- **Create workbook** (**Can view**) creates a new workbook and opens it.
+- **Rename** (**Can edit**) edits the title, as double-clicking it does.
+- **Duplicate** (**Can view**) copies the workbook and opens the copy's published
+  dashboard (see [Duplicating workbooks][ref-duplicating-workbooks]).
+- **Transfer ownership** (**Full access**, or an admin) hands the workbook, its
+  dashboard and the owner's schedules on it to another user (see
+  [Transferring ownership][ref-transfer-ownership]). Automations that use the
+  dashboard stay with their owners. On a workbook that has no owner, select
+  **Assign owner** instead.
+- **Certify** (admins) marks the workbook and its dashboard as trusted content,
+  and **Remove certification** takes that back (see
+  [Certifying workbooks and dashboards][ref-certification]).
+- **Deprecate…** (**Full access**) marks a stale workbook and its dashboard as
+  deprecated, with a note and a link to the replacement. Only an admin can
+  deprecate a certified workbook. On a deprecated workbook, the item is **Edit
+  deprecation…** (see [Deprecating workbooks and dashboards][ref-deprecation]).
+- **Unpublish dashboard** (**Full access**) moves the dashboard to the
+  [Trash][ref-trash] and opens its workbook.
+- **Move workbook to Trash** (**Full access**) moves the workbook and its dashboard
+  to the [Trash][ref-trash] and opens the **Workspace** page.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/b85c0a72-f3fc-4fb5-a7f1-2cb4e03ef7c7/-/format/auto/-/quality/smart/workbook-menu-v4-light.png"
+    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing View all, Create workbook, Rename, Duplicate, Transfer ownership, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/9c1f1b0c-7f17-47e5-bc83-36473cdd4355/-/format/auto/-/quality/smart/workbook-menu-v4-dark.png"
+    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing View all, Create workbook, Rename, Duplicate, Transfer ownership, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
+  />
+</Frame>
+
+The same menu opens from the down arrow after the workbook's name on its tabs
+and in the dashboard builder. There, **Unpublish dashboard** keeps you on the
+workbook, so you can publish it again.
+
+Unpublishing and moving to the Trash happen right away, and a notification
+offers **Undo**. Until you restore it from the [Trash][ref-trash], the
+dashboard's link opens it read-only, its [schedules][ref-schedules] and
+[alerts][ref-alerts] don't run, and [automations][ref-automations] don't send
+it. Unpublishing keeps the workbook and its draft:
+publishing the workbook again brings the same dashboard back with its link,
+versions, sharing, comments, reviews, schedules and alerts.
+
+## Live updates
+
+You don't have to reload a dashboard to see a change made elsewhere: by another
+person, by an AI agent connected through the [MCP server][ref-mcp-server], or
+by you or the [Workbook Agent][ref-workbook-agent] in another browser tab.
+
+- **In the dashboard builder,** charts added, changed or deleted, and changes to
+  the draft, show as soon as they're saved. **Undo** reverts such a change as
+  one step.
+- **On a published dashboard,** a new version shows as soon as it's published.
+  Your control selections, [cross-filters][ref-cross-filtering], [dynamic
+  controls][ref-dynamic-controls] and tab are kept, unless the new version
+  removed their control, chart or tab.
+
+If the connection drops, the page catches up when it reconnects or when you
+return to its browser tab. [Embedded dashboards][ref-embedded] show a new
+version the next time they load.
+
+<Warning>
+
+If a change arrives while an edit of yours in the dashboard builder isn't saved
+yet, Cube doesn't ask which one to keep. On the dashboard draft, your edit
+replaces the change that arrived. On a chart, the change that arrived replaces
+your edit.
+
+</Warning>
 
 ## Data freshness
 
-Each widget shows a [freshness](/docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance) leaf indicating how recently its data was refreshed. The dashboard's own leaf reflects its least-recently-refreshed widget, so you can see at a glance whether everything on the dashboard is up to date.
+To check that a dashboard is up to date, look at its freshness indicator, a
+refresh icon in the header. Each widget's [freshness indicator][ref-freshness]
+shows how recently its data was refreshed, and the dashboard's own indicator
+shows its least recently refreshed widget.
+
+{/* TODO: video — the freshness indicator with the refresh wheel (GTM-407) */}
 
 <iframe
   width="100%"
   height="400"
-  src="https://www.youtube.com/embed/9GZ_BqJ06DI"
-  title="UI improvements for running queries and refreshing charts in Cube"
+  src="https://www.youtube-nocookie.com/embed/oycWBU4bpzo"
+  title="Results freshness indicator in Cube"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube.com/embed/oycWBU4bpzo"
-  title="Results freshness indicator in cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
+To get fresh data for every chart, click **Refresh all charts** on the
+dashboard's freshness indicator.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/14c711ae-a4a4-4f3a-b2ae-71f7838f7b2d/-/format/auto/-/quality/smart/refresh-all-charts-light.png" alt="Dashboard header with the freshness indicator open on Refresh all charts" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/959b9894-63a6-4307-b42e-227873fe9b1b/-/format/auto/-/quality/smart/refresh-all-charts-dark.png" alt="Dashboard header with the freshness indicator open on Refresh all charts" />
+</Frame>
+
+To refresh the dashboard without clicking, see [Keep a dashboard current](#auto-refresh).
 
 ## Linking between dashboards
 
-Dashboards can link to one another. When a table widget shows a dimension that
-has [links][ref-dimension-links] defined in the data model, left-clicking a cell
-opens a menu with those links: a **drill-in** link (`dashboard:`) navigates to
-another dashboard in the same deployment, filtered by the values in the clicked
-row, and an **external** link (`url:`) opens a URL. This is how you build
-overview → detail flows — click a row in a summary dashboard to jump straight to
-a focused dashboard scoped to that row.
+To build an overview → detail flow, link a summary dashboard to a detailed one.
+When a table shows a dimension that has [links][ref-dimension-links] in the data
+model, each cell's menu lists them:
+
+- A **drill-in** link (`dashboard:`) opens another dashboard in the same
+  deployment, filtered by the values in the cell's row.
+- An **external** link (`url:`) opens a URL.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/01c87de5-523d-4b33-9eb2-978c43b03df6/-/format/auto/-/quality/smart/table-cell-links-menu-light.png" alt="Cell menu of a table on a dashboard with a drill-in link, State overview, and an external link, Show on a map" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/987a4b44-7bd7-40a7-9d41-569b75f13d8d/-/format/auto/-/quality/smart/table-cell-links-menu-dark.png" alt="Cell menu of a table on a dashboard with a drill-in link, State overview, and an external link, Show on a map" />
+</Frame>
+
+You declare links once, on the dimension. Every table that shows the dimension,
+in dashboards, workbooks, embedded dashboards and Explore, offers the same
+links. A drill-in link targets a dashboard by its [slug](#dashboard-slug). See
+[Dimensions → Links][ref-dimension-links] to define them.
 
 <iframe
   width="100%"
   height="400"
-  src="https://www.youtube.com/embed/r96fBtnK8c0"
+  src="https://www.youtube-nocookie.com/embed/r96fBtnK8c0"
   title="Creating Dimension Links in Cube Dashboard Tables"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
 
-Links are declared once on the dimension in the data model (not configured
-per-dashboard), so every table that shows that dimension — in dashboards,
-workbooks, embedded dashboards, and Explore — offers the same links. A drill-in
-link targets a dashboard by its [slug](#dashboard-slug); see [Dimensions →
-Links][ref-dimension-links] to define them.
+## Cross-filtering
+
+Turn on [cross-filtering][ref-cross-filtering] to let viewers of the published
+dashboard click a chart's data to filter the other charts on it.
+
+## Drill-through
+
+Add a [drill-through][ref-drill-through] to a chart to let viewers click its
+data and open another dashboard, filtered by what they clicked. Unlike a
+`dashboard:` link, you set it on the chart in the dashboard builder, not on a
+dimension in the data model.
 
 ## Dashboard slug
 
-A dashboard can have a **slug** — a short, stable, human-readable identifier
-(e.g. `orders-detail`) used to link to it from the data model. Data-model
-[dimension links][ref-dimension-links] with a `dashboard:` value reference a
-dashboard by its slug to drill into it.
+A **slug** is a short, stable name for a dashboard, such as `orders-detail`,
+that [dimension links][ref-dimension-links] and
+[drill-throughs][ref-drill-through] use to open it. Slugs are unique in a
+deployment and are resolved in the current deployment, so the same data model
+works across environments.
 
-To set it, open the dashboard in the builder, open the **options sidebar**, and
-fill the **Slug** field. Slugs are **unique per deployment** and are resolved
-within the current deployment, so the same model works across environments. The
-dashboard's own URL is unaffected (it stays `publicId`-based).
+To set it, open the dashboard in the builder, open the dashboard's options, and
+fill in **Slug**. You can also pick the dashboard as a target in a chart's
+drill-through dialog, which offers a slug for a dashboard you can edit.
+[Creator Mode][ref-creator-mode] has neither control: ask the agent there instead.
 
-<Note>
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/slug-field-light.png" alt="Editing tab of the dashboard options sidebar with the Slug field set to dashboard-examples" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/slug-field-dark.png" alt="Editing tab of the dashboard options sidebar with the Slug field set to dashboard-examples" />
+</Frame>
 
-**There is no required order between the model and the dashboard.** You can
-reference a slug from a `dashboard:` link in the data model before any dashboard
-uses it, or set a dashboard's slug before any link references it — neither
-breaks. A link whose slug doesn't (yet) resolve is simply skipped in the cell
-menu, and starts working as soon as a dashboard in the deployment claims that
-slug. (If you later clear or change a slug that links still reference, the
-options sidebar warns you to update those links.)
+To set the slug from a script, update the dashboard's workbook. To find the
+deployment and workbook IDs and sign in to the CLI, see [Publish from a
+pipeline](#publish-from-a-pipeline).
 
-</Note>
+<Tabs>
+<Tab title="CLI">
 
-## Download as PNG, PDF, or CSV {#download-as-png-or-pdf}
+Run [`cube workbooks update`][ref-cli-update]:
 
-Open a published dashboard, click the **Download** button (the download icon)
-in the header, and choose **Download as PNG**, **Download as PDF**, or
-[**Download print version**](#print-version). The file is named after the
-dashboard's title.
+```bash
+cube workbooks update DEPLOYMENT_ID WORKBOOK_ID --slug orders-detail
+```
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube.com/embed/kQX7MwB194A"
-  title="Download dashboard charts as PNG or PDF in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
+</Tab>
+<Tab title="API">
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube.com/embed/ok75BJeJcAM"
-  title="Export as CSV from Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
+Call [Update a workbook][ref-update-api] with an [API key][ref-api-keys]:
 
-To export a **single chart** instead of the whole dashboard, hover the chart
-widget, click its **Download** button (the download icon at the widget's top
-right), and choose **Download as PNG** or **Download as PDF** — the same menu
-also offers **Download as CSV** for the chart's underlying data. The image
-captures just that chart, named after the chart's title. On a table, the menu
-also offers [**Download print version**](#print-a-single-table), directly under
-**Download as PDF**. The widget's **⋮** menu holds its other actions, not the
-downloads.
+```bash
+curl --request PUT \
+  --url 'https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID' \
+  --header 'Authorization: Bearer sk-YOUR_API_KEY' \
+  --header 'Content-Type: application/json' \
+  --data '{"slug": "orders-detail"}'
+```
 
-PNG and PDF downloads are server-rendered snapshots — Cube re-opens the
-dashboard (or, for a single chart, that chart on its own), waits for rendering
-to finish, and captures the result. This can take up to a couple of minutes for
-large dashboards, and up to ten minutes for the [print version](#print-version)
-of a long table; the progress notice (`Preparing PDF…`) stays up until the file
-arrives. The control selections you currently have applied in your browser are
-carried into a download you start yourself — filters, time granularity switchers
-and [field switchers][ref-controls] alike, including the controls you [added to
-the dashboard's Dynamic controls widget][ref-dynamic-controls]. A scheduled
-notification has no browser session, so its attachment renders the dashboard's
-own defaults, unless that notification carries selections of its own.
+</Tab>
+</Tabs>
 
-The CSV file is generated from the data already loaded in the chart. **Download
-as CSV** opens a dialog where you choose the headers and the value format, with a
-preview of the file. See [Downloading results as
-CSV](/docs/explore-analyze/workbooks/querying-data#download-as-csv).
-
-To download the whole dashboard or export a single chart, you need the
-**Download data** permission. Both are hidden entirely when an admin turns off
-the account-wide [data download controls][ref-data-download-controls]. The same
-screenshot mechanism powers PNG/PDF attachments on
-[notifications][ref-notifications] sent after a [scheduled
-refresh][ref-scheduled-refreshes], and is also available programmatically — see
-the [Control Plane API][ref-control-plane-api].
-
-### Print version {#print-version}
-
-**Download print version**, directly under **Download as PDF** in the same
-menu, downloads the dashboard as a paper document rather than a picture of the
-screen. Where **Download as PDF** captures the dashboard's grid as it is laid
-out, the print version rebuilds it for A4 pages:
-
-- Page 1 opens with the dashboard's title and, under it, one read-only line
-  stating the control selections the file was made with, each under the name
-  its control shows on the dashboard, for example:
-  `Order date between 2016-01-01 – 2016-03-31 · Grouping = Users City · Parent = Default`.
-  A filter reads as its name followed directly by its condition, with no colon
-  or `=` between them; a time granularity switcher, field switcher or parent
-  control reads as its name, `=` and the value it holds. A control with no
-  title is named as its header names it: an untitled filter by its field,
-  which then opens its condition once (`Status is completed`), the others as
-  **Time granularity**, **Dimension** or **Measure**, and **Parent**. Every
-  control that holds a value contributes to that line,
-  [hidden][ref-control-visibility] ones included; a control holding none, such
-  as a filter with an operator but no value, is left out. A filter whose
-  default is [resolved from the data][ref-control-data-defaults] is resolved
-  for the print version too, so the line and the charts state the value it
-  resolves to. A dashboard with no controls, or none holding a value, prints no
-  such line.
-- The controls themselves are left out, as is the [Dynamic
-  controls][ref-dynamic-controls] widget: no dropdown, picker or clear button
-  appears on the page. A control a viewer added to that widget still states its
-  value on the summary line under the title, as a placed one does.
-- Every other widget — charts, tables, KPIs, text and AI summaries — prints
-  full page width, one below another, in the order you read the dashboard: top
-  to bottom, then left to right. Widgets inside a [layout
-  container][ref-layout] print in the same flow, and a tabs container prints
-  the widgets of **every** tab, in tab order, not only the tab on screen.
-- A table prints every row its query returned, not only the rows its box
-  shows on the dashboard, fitted to the page width and under the column names
-  the dashboard shows. It continues onto the following pages with its column
-  headers repeated at the top of each, and none of its rows is split between
-  two pages.
-- A chart, KPI, text or AI summary block that doesn't fit in the space left on
-  a page starts on the next page instead of being cut in two.
-
-<Info>
-
-A table with a dimension in its pivot's **Columns** or its measure names run
-down the side ([Pivots][ref-table-pivots]), or with [totals][ref-table-totals],
-subtotals or [row grouping][ref-table-row-grouping], prints as the grid the
-dashboard shows: every row, the totals row included, under all its header
-rows. Every row group prints expanded, including a group saved as collapsed.
-
-</Info>
-
-A print version larger than the export size limit isn't downloaded: the export
-fails with a message asking you to narrow the dashboard's filters.
-
-Your current control selections are carried into the print version exactly as
-they are into **Download as PDF**, and it requires the same permission. A
-[notification][ref-notifications] can attach it too: choose **Print version**
-under **Attach dashboard as**. The [Control Plane API][ref-control-plane-api]
-offers it as `layout: print` on a PDF dashboard export.
-
-#### Print a single table {#print-a-single-table}
-
-To print one table rather than the whole dashboard, hover the table widget,
-click its **Download** button, and choose **Download print version**, directly
-under **Download as PDF**. The file is the same A4 document with that table
-alone: page 1 opens with the dashboard's title and the line stating the control
-selections, then the table prints every row as described above, and no other
-widget of the dashboard is in the file. The table and the line follow your
-current control selections, and a default [resolved from the
-data][ref-control-data-defaults], as the whole-dashboard print version does. It
-is named after the table's title.
-
-The item appears on table widgets only, including a table inside a [layout
-container][ref-layout]; other charts and KPIs keep **Download as PNG** and
-**Download as PDF**. It is shown to the same viewers as the chart's **Download
-as PDF**, under the **Download data** permission, and, like **Download as PNG**
-and **Download as PDF**, it is unavailable while a chart's PNG, PDF or print
-download on the dashboard is still being prepared. Notifications and the Control
-Plane API print the whole dashboard only.
+You can set up the data model and the dashboard in either order. A link to a
+slug that no dashboard has yet opens a not-found page, until a dashboard in the
+deployment takes that slug. If you clear or change a slug that links or
+drill-throughs use, the dashboard's options warn you and list them. The CLI,
+the API and the agent don't warn you. The slug doesn't change the dashboard's own
+link.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-widgets]: /docs/explore-analyze/dashboards/widgets
+[ref-comments]: /docs/explore-analyze/dashboards/comments
+[ref-apps]: /docs/explore-analyze/apps
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
-[ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
-[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/controls#dynamic-controls
-[ref-control-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
-[ref-control-data-defaults]: /docs/explore-analyze/dashboards/widgets/controls#defaults-resolved-from-the-data
-[ref-layout]: /docs/explore-analyze/dashboards/widgets/layout
-[ref-table-pivots]: /docs/explore-analyze/charts/chart-types/table#pivots
-[ref-table-totals]: /docs/explore-analyze/charts/chart-types/table#totals
-[ref-table-row-grouping]: /docs/explore-analyze/charts/chart-types/table#row-grouping
+[ref-builder-download]: /docs/explore-analyze/dashboards/downloads#download-from-the-dashboard-builder
+[ref-cli-publish]: /reference/cli/workspace#workbooks-publish
+[ref-cli-login]: /reference/cli#log-in
+[ref-cli-update]: /reference/cli/workspace#workbooks-update
+[ref-publish-api]: /api-reference/workbooks/publish-a-dashboard
+[ref-update-api]: /api-reference/workbooks/update-a-workbook
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-get-deployments]: /api-reference/deployments/get-deployments
+[ref-list-workspace-items]: /api-reference/workspace/list-workspace-items
+[ref-requiring-review]: /docs/explore-analyze/dashboards/reviews#requiring-review
+[ref-automations]: /docs/explore-analyze/automations
+[ref-as-code]: /docs/explore-analyze/dashboards/dashboards-as-code
+[ref-folder-path]: /docs/organize-content/folders#opening-an-items-folder
+[ref-embedded]: /embedding/iframe/dashboards
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-sharing-workbooks]: /docs/organize-content/sharing#workbooks-and-dashboards
+[ref-transfer-ownership]: /docs/organize-content/sharing#transferring-ownership
+[ref-presentation]: /docs/explore-analyze/dashboards/presentation-mode
+[ref-auto-refresh]: /docs/explore-analyze/dashboards/presentation-mode#auto-refresh
+[ref-tv]: /docs/explore-analyze/dashboards/presentation-mode#tv
+[ref-print-version]: /docs/explore-analyze/dashboards/downloads#print-version
+[ref-deprecation]: /docs/organize-content/deprecation
+[ref-downloads]: /docs/explore-analyze/dashboards/downloads
+[ref-automations-create]: /docs/explore-analyze/automations/create#start-from-a-template
+[ref-trigger]: /docs/explore-analyze/automations/create#choose-a-trigger
+[ref-security-context]: /docs/explore-analyze/workbooks/security-context
+[ref-metric-alert]: /docs/explore-analyze/automations/create#set-up-a-metric-alert
+[ref-schedules]: /docs/explore-analyze/dashboard-deliveries
+[ref-workbook-names]: /docs/explore-analyze/workbooks#workbook-names
+[ref-duplicating-workbooks]: /docs/explore-analyze/workbooks#duplicating-workbooks
+[ref-certification]: /docs/organize-content/certification
+[ref-trash]: /docs/organize-content/trash
+[ref-alerts]: /docs/explore-analyze/alerts
+[ref-mcp-server]: /docs/integrations/mcp-server
+[ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
+[ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
+[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
+[ref-freshness]: /docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance
 [ref-dimension-links]: /docs/data-modeling/dimensions#links
-[ref-notifications]: /docs/explore-analyze/notifications
-[ref-scheduled-refreshes]: /docs/explore-analyze/scheduled-refreshes
-[ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
-[ref-control-plane-api]: /reference/control-plane-api#apiv1deploymentsdeployment_iddashboard-exports
+[ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
+[ref-creator-mode]: /embedding/iframe/creator-mode#slugs-and-drill-throughs

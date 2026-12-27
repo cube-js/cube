@@ -1,41 +1,76 @@
 ---
 title: Folders
-description: Organize workbooks, dashboards, and explorations into a hierarchical folder structure for easy navigation and access control.
+description: Group workbooks, dashboards, and explorations into folders by team or project, and share a whole set of items at once.
 ---
 
-As your team creates workbooks, dashboards, and explorations, folders help you
-keep content organized and easy to find. Folders provide a hierarchical
-structure that mirrors how your team thinks about its data — by team,
-project, domain, or any other grouping that makes sense.
+Folders group workbooks, dashboards, and explorations on the **Workspace**
+page, by team, project, or any grouping that suits you. Use them to keep
+related content together and to share a whole set of items at once: whatever is
+inside a folder inherits its [sharing][ref-sharing]. An item sits in one
+folder. To group items across folders, give them [labels][ref-labels]. To give
+a team its own place with its members, make a folder a [team
+space][ref-team-spaces]. To find an item wherever it sits, see [Finding
+content][ref-finding].
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/H_PEpt4J05k"
+  title="Organizing workspace content in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
 
 ## Creating folders
 
-To create a folder:
+You can create a folder at the workspace root with the Admin, Developer, or
+Explorer [role][ref-roles], or a custom role that can create and edit
+workbooks. To create one inside another folder, you also need **Can edit** on
+that folder. A new folder at the workspace root is visible only to you and
+admins until you [share it][ref-sharing]. A subfolder gets the access of the
+folders above it.
 
-1. Navigate to the **Workspace** page.
+1. Navigate to the **Workspace** page. To create a subfolder, open the parent
+   folder.
 2. Click **Create folder**.
-3. Enter a name for the folder (up to 255 characters).
+3. Enter a name for the folder, up to 255 characters. Folder names don't need
+   to be unique.
 4. Click **Create**.
 
-You can also create folders inside existing folders to build a nested
-hierarchy. Open the parent folder first, then follow the same steps.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b478e44b-8f28-45ed-b989-d1d28afc1367/-/format/auto/-/quality/smart/create-folder-v4-light.png" alt="Workspace page with the Create folder dialog open, showing the Name field and the Create button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/73bc0ec7-65e0-4a77-97fb-a6a952d694d4/-/format/auto/-/quality/smart/create-folder-v4-dark.png" alt="Workspace page with the Create folder dialog open, showing the Name field and the Create button" />
+</Frame>
 
-{/* Screenshot: Workspace page with the "Create folder" button visible in the
-toolbar and the folder name dialog open, showing the name input field and
-Create button. */}
+You can also create a folder from the [Cube CLI][ref-cli] or the Platform
+API. Leave out `--parent`, or `parentId` in the API, to create it at the
+workspace root. The commands and requests on this page take IDs: to look up a
+deployment's ID and an item's ID, see [Searching your
+workspace][ref-search].
 
-<Info>
+<Tabs>
+  <Tab title="CLI">
 
-Folder names don't need to be unique, even within the same parent folder.
-If a folder you can see in the same location already has that name, the
-dialog shows a note. You can still create or rename the folder.
+```bash
+cube folders create DEPLOYMENT_ID --name "Campaigns" --parent FOLDER_ID
+```
 
-</Info>
+  </Tab>
+  <Tab title="API">
+
+[Create a folder][ref-api-create] with this body:
+
+```json
+{"name": "Campaigns", "parentId": 325}
+```
+
+  </Tab>
+</Tabs>
 
 ## Nesting folders
 
-Folders support up to **10 levels** of nesting, allowing you to build
-detailed hierarchies. For example:
+Folders nest up to 10 levels deep:
 
 ```text
 Workspace (root)
@@ -45,138 +80,415 @@ Workspace (root)
             └── Email Performance
 ```
 
-Each level provides further categorization while keeping content accessible
-through the folder tree.
+A folder's page shows its path in the title row, for example **Workspace /
+Marketing / Campaigns**. Click **Workspace** or a folder in the path to open
+it. When three or more folders sit between **Workspace** and the open folder,
+all but its parent fold into a **…** menu: click it to open one of them.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3f54040d-f7d2-4742-8247-c37ce9549a7e/-/format/auto/-/quality/smart/folder-path-menu-v2-light.png" alt="Email Performance folder with Workspace / … / Q1 2025 / Email Performance and the folder menu arrow in the title row, and the … menu open, listing Marketing and Campaigns" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/205edfae-bbfa-4c63-aae1-ebfa0d0710ec/-/format/auto/-/quality/smart/folder-path-menu-v2-dark.png" alt="Email Performance folder with Workspace / … / Q1 2025 / Email Performance and the folder menu arrow in the title row, and the … menu open, listing Marketing and Campaigns" />
+</Frame>
+
+## Opening an item's folder {#opening-an-items-folder}
+
+A workbook's header and the header of its published dashboard show the folder
+path before the title, for example **Workspace / Marketing / Campaigns / Weekly
+signups**. Click **Workspace** or a folder in the path to open it on the
+**Workspace** page. As on a folder's page, the folders above the item's parent
+can fold into a **…** menu.
+
+{/* TODO: video — opening a dashboard's folder from its header */}
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-path-header-light.png" alt="Published dashboard header with Workspace / … / Quarterly reviews / Q3 order review and the … menu open, listing Sales, Regional and North America" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-path-header-dark.png" alt="Published dashboard header with Workspace / … / Quarterly reviews / Q3 order review and the … menu open, listing Sales, Regional and North America" />
+</Frame>
+
+Some folders above an item you can open may be hidden from you, for example
+when you own the item and someone moved it into a folder you can't access.
+In their place, the path shows a **…** that doesn't open. [Folder
+visibility][ref-folder-visibility] says which folders you can see.
+
+The path doesn't show on [embedded dashboards](/embedding/iframe/dashboards),
+for workbooks in the [Trash][ref-trash], or in
+[presentation mode][ref-presentation].
 
 ## What can go in a folder
 
-Folders can contain the following content types:
+A folder can hold:
 
-- **Workbooks** — multi-tab analyses built with the semantic layer or
-  source SQL
-- **Dashboards** — published views of workbook reports
-- **Explorations** — saved explorations from Analytics Chat or the Explore
-  page
+- **Subfolders.**
+- **Workbooks.** A workbook with a published dashboard has one row, with a
+  dashboard icon, and clicking it opens the dashboard. To open the workbook
+  instead, hover the row and click **Edit**.
+- **Saved explorations.** See
+  [Saving explorations](/docs/explore-analyze/explore#saving-explorations).
 
-Content that is not placed in a folder appears at the root level of your
-workspace.
+Items that aren't in a folder sit at the workspace root.
 
-{/* Screenshot: Workspace page showing a folder containing a mix of content
-types — at least one workbook, one dashboard, and one exploration visible
-in the list. */}
-
-## Searching your workspace
-
-Use the search box in the Workspace page toolbar to quickly find a workbook,
-dashboard, or exploration by name, no matter how deeply it's nested. Results
-are grouped by content type and show each item's folder location, so you can
-jump straight to it without browsing the folder tree. Selecting a result
-navigates you directly to that item.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube.com/embed/P2Q_YzqJkhc"
-  title="Workspace Search Now Spans Your Entire Workspace"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0b4522a0-7734-49df-85a3-d86806ce40c9/-/format/auto/-/quality/smart/folder-contents-v6-light.png" alt="Sales folder on the Workspace page with the Owner, Labels and Certified filters in the toolbar, a pinned dashboard, a subfolder and two workbooks" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/18babbd7-5659-4a0c-bb09-79da2c601791/-/format/auto/-/quality/smart/folder-contents-v6-dark.png" alt="Sales folder on the Workspace page with the Owner, Labels and Certified filters in the toolbar, a pinned dashboard, a subfolder and two workbooks" />
+</Frame>
 
 ## Moving content into folders
 
-To move a workbook, dashboard, or exploration into a folder, open the
-item's action menu and select **Move**. Choose the target folder from the
-folder picker and confirm. You can also move items to the root level by
-selecting the workspace root as the destination.
+To move a workbook, dashboard, or exploration, you need **Full access** to it.
+Moving someone else's workbook or dashboard also takes a role that can edit
+workbooks (see [Folder permissions](#folder-permissions)). To move an item into
+a folder, you also need **Can edit** on that folder.
 
-{/* Screenshot: The folder picker dialog that appears after clicking "Move" on
-a workbook, showing the folder tree with nested folders to choose from and
-a confirm button. */}
+Open the item's action menu, select **Move**, and pick the folder, or
+**Workspace** for the root. When the move changes who can open the item, you
+see how before you click **Move** (see [Moving content between team
+spaces][ref-team-spaces-moving]).
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2ebacadd-5707-42d1-9d0d-e98172b80aee/-/format/auto/-/quality/smart/move-dialog-v2-light.png" alt="Move workbook dialog with the folder tree under the Workspace root row, the Sales folder expanded and the Regional folder selected, and the Move button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bb8a3fbd-6241-44ba-86a8-f6ef7e969952/-/format/auto/-/quality/smart/move-dialog-v2-dark.png" alt="Move workbook dialog with the folder tree under the Workspace root row, the Sales folder expanded and the Regional folder selected, and the Move button" />
+</Frame>
+
+To move items into a folder listed on the same page, drag their rows onto the
+folder's row, or onto a team space's card. To move them up a level, drop them
+onto **Workspace** or a folder in the path above the list. To drag several
+items at once, [select](#working-with-several-items) them first. The drop
+works only when you have **Full access** to every dragged item and **Can
+edit** on the folder. Dragging doesn't say how access changes, so use **Move**
+when you aren't sure who can open the items.
+
+When you save a new exploration in Explore, you can pick its folder in the
+**Save exploration** dialog.
+
+You can also move an item from the Cube CLI or the Platform API. Set
+`--type`, or `type` in the API, to `WORKBOOK` for a workbook and its dashboard,
+or `REPORT` for an exploration. To move the item to the workspace root, leave
+out `--folder`, or send `"folderId": null`.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube workspace move DEPLOYMENT_ID --type WORKBOOK --id WORKBOOK_ID --folder FOLDER_ID
+```
+
+  </Tab>
+  <Tab title="API">
+
+[Move a workspace item][ref-api-move] with this body:
+
+```json
+{"type": "WORKBOOK", "id": 1024, "folderId": 325}
+```
+
+  </Tab>
+</Tabs>
+
+## Working with several items
+
+Tick the checkbox at the start of a row to select it. You can select only items
+you have **Full access** to, and the checkbox in the table header selects all of
+them. The bar at the bottom of the page applies an action to all of them at
+once:
+
+{/* TODO: video — sharing several items at once */}
+
+- **Share** grants access to every selected item. See
+  [Sharing several items at once][ref-sharing-several].
+- **Move** moves every selected item into one folder, or to the workspace root.
+- **Label** adds a label to every selected item, or removes it. See [Labeling
+  several items at once][ref-labels-several].
+- **Move to Trash** moves every selected item to the [Trash][ref-trash], a
+  workbook with its dashboard and a folder with everything inside it. When a
+  selected folder holds anything, or someone else loses access to it, you
+  confirm first, as when you [delete a folder](#deleting-folders). Other
+  selections move without asking. Click **Undo** in the notification that
+  follows to bring everything back.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/222a9079-0100-4c4f-9140-dd58f28f8405/-/format/auto/-/quality/smart/bulk-bar-v2-light.png" alt="Marketing folder on the Workspace page with the Campaigns folder and two workbooks selected, and the bar at the bottom showing 3 selected, Share, Move, Label, Move to Trash and the close button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2ed894cb-be84-4525-a370-584254e74d1e/-/format/auto/-/quality/smart/bulk-bar-v2-dark.png" alt="Marketing folder on the Workspace page with the Campaigns folder and two workbooks selected, and the bar at the bottom showing 3 selected, Share, Move, Label, Move to Trash and the close button" />
+</Frame>
+
+Click **✕** in the bar to clear the selection. If an action fails on some of
+the items, the rest still change, and you see which items failed, or how many.
+To retry **Share**, click it again: the failed items stay selected. After
+**Move**, the dialog stays open and names them. To retry **Label**, click **Try
+again** in the notification.
+
+**Move to Trash** is the exception: when a selected folder holds workbooks
+your role can't delete, nothing in the selection moves to the Trash, and a
+message lists those workbooks. Clear that folder's checkbox to move the rest,
+and see [Deleting folders](#deleting-folders) for how to get the folder
+deleted.
+
+To share, move or delete several items through the Platform API, see [Share
+workspace items in bulk][ref-api-bulk-share], [Move workspace items in
+bulk][ref-api-bulk-move] and [Delete workspace items in
+bulk][ref-api-bulk-delete]. A bulk delete is permanent, and it deletes each
+folder as [Deleting with the CLI or the
+API](#deleting-with-the-cli-or-the-api) describes. To move the items to the
+Trash instead, see [Deleting with the CLI or the API][ref-trash-api] on the
+Trash page.
 
 ## Renaming folders
 
-To rename a folder:
+To rename a folder, you need **Can edit** on it.
 
-1. Open the folder's action menu.
+1. Open the folder's action menu: **⋮** in its row, or the arrow after its
+   name when the folder is open.
 2. Select **Rename**.
 3. Enter the new name.
-4. Click **Save**.
+4. Click **Rename**.
 
-As when you create a folder, the dialog shows a note if another folder you
-can see in the same location already has that name. You can still rename the folder.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f31e2ece-9ee0-4ff0-8c3a-63162bb27762/-/format/auto/-/quality/smart/folder-menu-light.png" alt="Workspace page with a root folder's action menu open as an admin sees it: Rename, Label, Convert to team space and Move, then Share, then Move to Trash" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/46b721ee-b1bb-4803-938e-9604eaa2cd6c/-/format/auto/-/quality/smart/folder-menu-dark.png" alt="Workspace page with a root folder's action menu open as an admin sees it: Rename, Label, Convert to team space and Move, then Share, then Move to Trash" />
+</Frame>
 
-{/* Screenshot: A folder's action menu (three-dot / context menu) open, showing
-options including Rename, Move, Share, and Delete. */}
+You can also rename a folder from the Cube CLI or the Platform API.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube folders update DEPLOYMENT_ID FOLDER_ID --name "Campaigns 2026"
+```
+
+  </Tab>
+  <Tab title="API">
+
+[Update a folder][ref-api-update] with this body:
+
+```json
+{"name": "Campaigns 2026"}
+```
+
+  </Tab>
+</Tabs>
 
 ## Moving folders
 
-You can rearrange your folder hierarchy by moving folders to a different
-parent:
+To move a folder with everything inside it, you need **Full access** to the
+folder. To move it into another folder, you also need **Can edit** on that
+folder.
 
-1. Open the folder's action menu.
+1. Open the folder's action menu: **⋮** in its row, or the arrow after its
+   name when the folder is open.
 2. Select **Move**.
-3. Choose the new parent folder (or the workspace root).
-4. Confirm the move.
+3. Choose the new parent folder, or **Workspace** for the root. A folder can't
+   go into one of its own subfolders.
+4. Click **Move**.
 
-<Warning>
+A team space can go only to the workspace root or into another team space,
+with its own rules for who can move it there (see [Nesting team
+spaces][ref-team-spaces-nesting]).
 
-A folder cannot be moved into one of its own subfolders.
+To move a folder faster, drag its row onto another folder's row, as for
+[other items](#moving-content-into-folders).
 
-</Warning>
+You can also move a folder from the Cube CLI or the Platform API. Leave out
+`--folder`, or send `"folderId": null`, to move it to the workspace root.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube workspace move DEPLOYMENT_ID --type FOLDER --id FOLDER_ID --folder PARENT_FOLDER_ID
+```
+
+  </Tab>
+  <Tab title="API">
+
+[Move a workspace item][ref-api-move] with this body:
+
+```json
+{"type": "FOLDER", "id": 325, "folderId": 118}
+```
+
+  </Tab>
+</Tabs>
 
 ## Deleting folders
 
-To delete a folder:
+Deleting a folder moves it to the [Trash][ref-trash] with everything inside it:
+its subfolders, workbooks with their dashboards, and explorations. So you can
+clear away a finished project's folder and still get it back whole from the
+[Trash page][ref-trash-page], in its place, with its contents, nesting, and
+sharing.
 
-1. Open the folder's action menu.
-2. Select **Delete**.
-3. Confirm the deletion.
+To delete a folder, you need **Full access** to it, which gives you **Full
+access** to everything inside it. When the folder or its subfolders hold
+workbooks, you also need the Admin, Developer, or Explorer [role][ref-roles],
+or a custom role that can create and edit workbooks.
 
-<Warning>
+If a message lists workbooks you don't have **Full access** to, the cause is
+your role: it can't delete workbooks, even with **Full access** to the folder.
+Nothing moves. Ask someone with **Full access** to the folder and one of those
+roles, such as its owner in the **Owner** column, to delete it. Or ask an admin
+to give you the Explorer or Developer role.
 
-Deleting a folder deletes everything inside it — subfolders, workbooks,
-dashboards, and explorations — along with it; this cannot be undone.
+1. Open the folder's action menu: **⋮** in its row, or the arrow after its
+   name when the folder is open.
+2. Select **Move to Trash**.
+3. Check what goes with the folder and how many other people lose it from their
+   workspace, then click **Move to Trash**.
 
-</Warning>
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/89763425-c796-47d4-a655-ac3ac22ef592/-/format/auto/-/quality/smart/folder-dialog-light.png" alt="Move to Trash dialog saying that the Marketing folder goes with 5 workbooks and 1 folder, and that it affects 3 other people until it is restored, with the Cancel and Move to Trash buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8015f092-f939-4efe-bae0-97c446289e29/-/format/auto/-/quality/smart/folder-dialog-dark.png" alt="Move to Trash dialog saying that the Marketing folder goes with 5 workbooks and 1 folder, and that it affects 3 other people until it is restored, with the Cancel and Move to Trash buttons" />
+</Frame>
 
-If anything inside the folder has its own permissions and you don't have Full
-access there too, deletion is blocked entirely and nothing is deleted.
+The count of people who lose the folder leaves out you and admins. An empty
+folder that only you can open goes to the Trash without a confirmation. Either
+way, you can click **Undo** in the notification that follows.
 
-Asking [Analytics Chat](/docs/explore-analyze/analytics-chat), the Excel or Google
-Sheets chat pane, an MCP client, or the [REST API](/api-reference/folders/delete-a-folder)
-to delete a folder is narrower in what it destroys than deleting it here: it only
-removes the folder itself — contents move to the workspace root instead of being
-deleted — and it refuses a folder that still has subfolders, rather than deleting
-the whole subtree.
+The same rules apply when you delete a folder through [Analytics
+Chat](/docs/explore-analyze/analytics-chat), the chat pane of the [Microsoft
+Excel][ref-excel] add-in or the [Google Sheets][ref-google-sheets] add-on, or
+the [MCP server](/docs/integrations/mcp-server). These move the folder to the
+Trash too.
 
-<Warning>
+The folder and its contents leave the workspace, search, and your
+[favorites][ref-favorites]. Until someone restores the folder, people keep
+read-only access to what they could open before, from the Trash page or a
+link. Admins are the exception: their role doesn't reach into the Trash, so
+they keep only what's shared with them.
 
-These paths are **wider** in who can do it. They only check that you have
-**Full access** (**manage** access, for the REST API) to the folder itself —
-they never apply the content-permission check above. Full access to a folder
-alone is enough to scatter its contents to the workspace root, even contents
-you don't otherwise have access to.
+To get the folder back later, or to delete it for good, use the [Trash
+page][ref-trash-page]. To restore one item from the folder, restore the whole
+folder, then move or delete what you don't need.
 
-</Warning>
+In [Creator Mode][ref-trash-creator-mode], which has no Trash, deleting a
+folder deletes only the folder, and its contents move to the workspace root. A
+folder that holds subfolders can't be deleted there until you delete them.
+
+### Deleting with the CLI or the API
+
+`cube folders delete` and the Platform API delete a folder permanently. To
+move it to the Trash as above instead, pass `trash=true` to the API request,
+from the CLI with `cube api`.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+# Move the folder to the Trash, with everything inside it
+cube api DELETE /api/v1/deployments/DEPLOYMENT_ID/folders/FOLDER_ID -q trash=true
+# Delete the folder permanently
+cube folders delete DEPLOYMENT_ID FOLDER_ID
+```
+
+  </Tab>
+  <Tab title="API">
+
+Send `DELETE /api/v1/deployments/{deploymentId}/folders/{folderId}` ([Delete a
+folder][ref-api-delete]). Add `?trash=true` to move the folder to the Trash.
+
+  </Tab>
+</Tabs>
+
+Without `trash`:
+
+- A folder in the Trash is deleted with everything inside it.
+- A folder outside the Trash is deleted on its own: its workbooks, dashboards,
+  and explorations move to the workspace root, unpinned, and lose the access
+  they had from the folder and the folders above it.
+
+If the request fails, nothing changes. Check the error for the cause:
+
+- **You don't have permission to access the folder.** You need **Full access**
+  to it. Ask someone who has it to delete the folder, or to share it with you.
+- **The folder contains items you don't have Full access to.** These are
+  workbooks your role can't delete. You get the names of up to five of them and
+  a count of the rest. Ask someone with **Full access** to the folder and a
+  role that can create and edit workbooks to delete it.
+- **The folder has subfolders,** including ones in the Trash. To move the
+  folder to the Trash with everything inside it, send the request with
+  `trash=true`, as in the first command above. Or move or delete the
+  subfolders first, and delete any that are already in the Trash from the
+  [Trash page][ref-trash-page].
 
 ## Folder permissions
 
-Folder access is controlled through three permission levels:
+To give a team access to everything in a folder, select **Share** in the
+folder's action menu and add the team's group: everything inside inherits that
+access (see [Share content][ref-sharing]). You can also share it with single
+users or your whole organization, each at one of three levels:
 
 | Level | Allows |
 | --- | --- |
 | **Can view** | View the folder and its contents |
-| **Can edit** | Rename the folder, move content into it, and create subfolders |
-| **Full access** | Full control including moving and deleting the folder, and managing folder permissions |
+| **Can edit** | Rename the folder, [label][ref-labels] it, create workbooks and subfolders in it, and save or move content into it, including from Explore, the [Microsoft Excel][ref-excel] add-in, and the [Google Sheets][ref-google-sheets] add-on |
+| **Full access** | Everything above, plus moving the folder, changing who it's shared with, [pinning items][ref-pinning] to its top, moving it to the Trash, restoring it, and deleting it permanently (see [Deleting folders](#deleting-folders)) |
 
-The creator of a folder automatically receives **Full access**.
+Creating a workbook or a subfolder, moving someone else's workbook, and
+deleting a folder that holds workbooks also take the Admin, Developer, or
+Explorer [role][ref-roles], or a custom role that can create and edit
+workbooks, whatever your level on the folder.
 
-To learn how to share folders with users, groups, or your entire
-organization — and how permissions are inherited by content inside
-folders — see [Share content][ref-sharing].
+The owner of a folder gets **Full access**.
 
-[ref-workbooks]: /docs/explore-analyze/workbooks
-[ref-dashboards]: /docs/explore-analyze/dashboards
+## Searching your workspace
+
+To find an item by name in any folder, see [Searching your
+workspace][ref-search].
+
+## Filtering the workspace {#filtering-the-workspace}
+
+To list items by owner, label, or certification, see [Filtering the
+workspace][ref-filtering].
+
+## Checking who owns and can open an item
+
+To read the **Owner**, **Your access**, and **Shared with** columns, see
+[Checking who owns and can open an item][ref-columns].
+
+## Pinning items to the top
+
+To keep the items people open most at the top of a folder, see [Pinning items
+to the top][ref-pinning].
+
+## Keeping favorite workbooks at hand {#favorites}
+
+To keep the workbooks you open most in the sidebar and on your start page, see
+[Keeping favorite workbooks at hand][ref-favorites].
+
+## Limitations
+
+- The folder picker in the Microsoft Excel add-in and the Google Sheets add-on
+  also lists folders you can only view. Saving an exploration into one of them
+  fails with "You do not have permission to access this folder". Check the
+  folder's [**Your access**][ref-columns] on the **Workspace** page, and pick
+  one where it shows **Edit** or **Full**.
+
+[ref-finding]: /docs/organize-content/finding-content
+[ref-search]: /docs/organize-content/finding-content#searching-your-workspace
+[ref-filtering]: /docs/organize-content/finding-content#filtering-the-workspace
+[ref-columns]: /docs/organize-content/finding-content#checking-who-owns-and-can-open-an-item
+[ref-pinning]: /docs/organize-content/finding-content#pinning-items-to-the-top
+[ref-favorites]: /docs/organize-content/finding-content#favorites
 [ref-sharing]: /docs/organize-content/sharing
+[ref-folder-visibility]: /docs/organize-content/sharing#folder-visibility
+[ref-excel]: /docs/integrations/microsoft-excel
+[ref-google-sheets]: /docs/integrations/google-sheets
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-trash]: /docs/organize-content/trash
+[ref-trash-page]: /docs/organize-content/trash#finding-a-deleted-item
+[ref-trash-api]: /docs/organize-content/trash#deleting-with-the-cli-or-the-api
+[ref-trash-creator-mode]: /docs/organize-content/trash#deletes-that-skip-the-trash
+[ref-sharing-several]: /docs/organize-content/sharing#sharing-several-items-at-once
+[ref-presentation]: /docs/explore-analyze/dashboards/presentation-mode#presentation
+[ref-labels]: /docs/organize-content/labels
+[ref-team-spaces]: /docs/organize-content/team-spaces
+[ref-team-spaces-moving]: /docs/organize-content/team-spaces#moving-content-between-team-spaces
+[ref-team-spaces-nesting]: /docs/organize-content/team-spaces#nesting-team-spaces
+[ref-api-create]: /api-reference/folders/create-a-folder
+[ref-api-update]: /api-reference/folders/update-a-folder
+[ref-api-delete]: /api-reference/folders/delete-a-folder
+[ref-cli]: /reference/cli/workspace#folders
+[ref-api-move]: /api-reference/workspace/move-a-workspace-item
+[ref-labels-several]: /docs/organize-content/labels#labeling-several-items-at-once
+[ref-api-bulk-share]: /api-reference/workspace/share-workspace-items-in-bulk
+[ref-api-bulk-move]: /api-reference/workspace/move-workspace-items-in-bulk
+[ref-api-bulk-delete]: /api-reference/workspace/delete-workspace-items-in-bulk

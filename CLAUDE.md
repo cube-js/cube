@@ -44,12 +44,9 @@ yarn lint:npm
 
 ### Testing Commands
 ```bash
-# Run tests (most packages have individual test commands)
-yarn test
-
-# Test individual packages
+# Tests run per package; the root has no test script
 cd packages/cubejs-[package-name]
-yarn test
+yarn unit   # most packages; some also define `test` (unit + integration)
 ```
 
 ### Documentation Development
@@ -68,9 +65,8 @@ yarn dev    # Start the Mintlify dev server
   relevant `group` to appear in the sidebar).
 - Use Mintlify components: `<Note>`, `<Warning>`, `<Info>`, `<Tip>`, `<Steps>`/`<Step>`,
   `<CardGroup>`/`<Card>`. Internal links are root-relative (e.g. `/admin/ai/rules`).
-- Keep docs concise — most changes are small, surgical edits to existing pages, not new
-  pages or walls of text. Prefer editing an existing page over creating a new one.
-- See `docs-mintlify/CLAUDE.md` for full conventions.
+- Before writing or reviewing docs, read the *Writing* and *Reviewing docs* sections of
+  `docs-mintlify/CLAUDE.md`. They define what a page is for and what to leave out.
 
 ## Architecture Overview
 
@@ -92,6 +88,10 @@ yarn dev    # Start the Mintlify dev server
 5. **CubeStore**: Distributed OLAP storage engine (Rust)
 6. **Tesseract**: Native SQL planner (Rust) located in `/rust/cube/cubesqlplanner` - the default planner; set `CUBEJS_TESSERACT_SQL_PLANNER=false` to fall back to the deprecated legacy planner. Tesseract pre-aggregation planning follows this flag and cannot be toggled independently
 
+### Legacy SQL Planner
+The legacy planner is frozen. Only security bugs are filed or fixed there; a fix for any other bug
+doesn't have to cover it.
+
 ### Package Management
 - Uses Yarn workspaces with Lerna for package management
 - TypeScript compilation is coordinated across packages
@@ -107,21 +107,30 @@ yarn dev    # Start the Mintlify dev server
   method to `public` (`class TestFoo extends Foo { public bar() { return super.bar(); } }`)
   instead of casting the instance to `any`. Casts hide signature changes from the compiler;
   the subclass keeps the call type-checked. `private` members cannot be widened this way.
+- The `unit` CI job runs once, on the default planner (Tesseract). A unit test that has to
+  cover both SQL planners loops over them in the file and passes `useNativeSqlPlanner` to the
+  query; integration tests don't (see below).
 
 ### Integration Tests
 - Driver-specific integration tests in `/packages/cubejs-testing-drivers`
 - End-to-end tests in `/packages/cubejs-testing`
 - Docker-based testing environments for database drivers
+- Don't run an integration test under both SQL planners from inside the test file
+  (`describe.each` over Tesseract and the legacy planner, or setting
+  `CUBEJS_TESSERACT_SQL_PLANNER` in a hook). The planner comes from the environment: CI runs the
+  `integration` and `integration-smoke` jobs once per planner, and a local run takes
+  `CUBEJS_TESSERACT_SQL_PLANNER=false`. Where the planners differ, branch on
+  `getEnv('nativeSqlPlanner')`.
 
 ### Test Commands
 ```bash
 # Individual package testing
 cd packages/[package-name]
-yarn test
+yarn unit   # most packages; some also define `test` (unit + integration)
 
 # Driver integration tests (requires Docker)
 cd packages/cubejs-testing-drivers
-yarn test
+yarn tsc && yarn postgres-full   # one script per driver/suite, see package.json
 ```
 
 ## Development Workflow
@@ -165,6 +174,19 @@ not `feat(tesseract): support rolling windows`. This applies to PR titles too.
 PRs are squash-merged. When merging one, use the `merge-pr` skill: always pass `--body` (but not
 `--subject`) to `gh pr merge`, otherwise the raw PR description (template checklist included)
 becomes the squash commit body.
+
+## Code Review
+
+`/cube-review <pr>` runs the review CI runs on a PR. What it checks beyond the general criteria
+in `.claude/agents/cube-review-*.md`:
+
+- `.github/review-rules/`: concrete mistakes, one per rule. `manifest.txt` picks the files by the
+  paths a PR touches; `cross-cutting.md` applies to every PR.
+- `.github/architecture-rules/`: decisions about how the system is built. Each has one owner, and
+  only that owner's comment on the PR accepts an exception.
+
+When a bug fix shows a mistake others will repeat, add a rule in the same PR, following the README
+in either directory. `.github/actions/check-review-rules.py` checks the format.
 
 ## Common File Patterns
 

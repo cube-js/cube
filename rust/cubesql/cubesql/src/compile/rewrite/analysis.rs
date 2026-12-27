@@ -5,14 +5,15 @@ use crate::{
             converter::{is_expr_node, node_to_expr, LogicalPlanToLanguageConverter},
             expr_column_name,
             rewriter::{CubeEGraph, EGraphDebugState},
-            AggregateUDFExprFun, AliasExprAlias, AllMembersAlias, AllMembersCube, ChangeUserCube,
-            ColumnExprColumn, DimensionName, FilterMemberMember, FilterMemberOp, LiteralExprValue,
-            LiteralMemberRelation, LiteralMemberValue, LogicalPlanLanguage, MeasureName,
-            OrderMember, ScalarFunctionExprFun, SegmentMemberMember, SegmentName,
-            TableScanSourceTableName, TimeDimensionDateRange, TimeDimensionGranularity,
-            TimeDimensionName, VirtualFieldCube, VirtualFieldName, WrappedSelectSelectType,
-            WrappedSelectType, WRAPPED_SELECT_FROM, WRAPPED_SELECT_JOINS,
-            WRAPPED_SELECT_SELECT_TYPE,
+            shared_list::{SharedList, SharedListBuilder},
+            AggregateUDFExprFun, AliasExprAlias, AllMembersAlias, AllMembersCube,
+            AllMembersSelected, ChangeUserCube, ColumnExprColumn, DimensionName,
+            FilterMemberMember, FilterMemberOp, LiteralExprValue, LiteralMemberRelation,
+            LiteralMemberValue, LogicalPlanLanguage, MeasureName, OrderMember,
+            ScalarFunctionExprFun, SegmentMemberMember, SegmentName, TableScanSourceTableName,
+            TimeDimensionDateRange, TimeDimensionGranularity, TimeDimensionName, VirtualFieldCube,
+            VirtualFieldName, WrappedSelectSelectType, WrappedSelectType, WRAPPED_SELECT_FROM,
+            WRAPPED_SELECT_JOINS, WRAPPED_SELECT_SELECT_TYPE,
         },
         CubeContext,
     },
@@ -46,12 +47,12 @@ pub struct LogicalPlanData {
     pub member_name_to_expr: Option<MemberNamesToExpr>,
     pub trivial_push_down: Option<usize>,
     pub column: Option<Column>,
-    pub expr_to_alias: Option<Vec<(Expr, String, Option<bool>)>>,
-    pub referenced_expr: Option<Vec<Expr>>,
+    pub expr_to_alias: Option<SharedList<(Expr, String, Option<bool>)>>,
+    pub referenced_expr: Option<SharedList<Expr>>,
     pub constant: Option<ConstantFolding>,
     pub constant_in_list: Option<Vec<ScalarValue>>,
     pub cube_reference: Option<String>,
-    pub filter_operators: Option<Vec<(String, String)>>,
+    pub filter_operators: Option<SharedList<(String, String)>>,
     pub is_empty_list: Option<bool>,
     /// Members a `CubeScanOrder` list orders by, once all of its elements are orders.
     pub order_members: Option<Vec<String>>,
@@ -64,6 +65,8 @@ pub struct LogicalPlanData {
     pub joins_subqueries: bool,
     /// A `CubeScanMembers` list still holding every member of a cube (`AllMembers`).
     pub all_members: bool,
+    /// Wrapped selects nested through `from` in the e-class, 0 for none; merged by min.
+    pub select_depth: u16,
 }
 
 #[derive(Debug, Clone)]
@@ -74,8 +77,8 @@ pub enum OriginalExpr {
 
 #[derive(Clone, Debug)]
 pub struct MemberNamesToExpr {
-    /// List of MemberNameToExpr.
-    pub list: Vec<MemberNameToExpr>,
+    /// List of MemberNameToExpr, shared with the lists it was collected from.
+    pub list: Vec<Arc<MemberNameToExpr>>,
     /// Results of lookup_member_by_column_name represented as indexes into `list`.
     // Note that using Vec<(String, usize)> had nearly identical performance the last time that was
     // benchmarked.
@@ -257,6 +260,9 @@ pub struct LogicalPlanAnalysis {
     /// Debug info, used with egraph-debug
     /// Will be filled by special hook in Runner
     pub debug_states: Vec<EGraphDebugState>,
+    /// Longest chain of plan nodes in the query, which bounds how deep wrapped selects nest;
+    /// 0 when unknown
+    pub plan_height: usize,
     cube_context: Arc<CubeContext>,
     planner: Arc<DefaultPhysicalPlanner>,
 }
@@ -290,6 +296,7 @@ impl LogicalPlanAnalysis {
         Self {
             iteration_timestamp: 0,
             debug_states: vec![],
+            plan_height: 0,
             cube_context,
             planner,
         }
@@ -490,14 +497,14 @@ impl LogicalPlanAnalysis {
                 if let Some(_) = column_name(params[1]) {
                     let expr = original_expr(params[1])?;
                     let measure_name = var_iter!(egraph[params[0]], MeasureName).next().unwrap();
-                    map.push((
+                    map.push(Arc::new((
                         Some(measure_name.to_string()),
                         Member::Measure {
                             name: measure_name.clone(),
                             expr: expr.clone(),
                         },
                         expr.clone(),
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -508,14 +515,14 @@ impl LogicalPlanAnalysis {
                     let expr = original_expr(params[1])?;
                     let dimension_name =
                         var_iter!(egraph[params[0]], DimensionName).next().unwrap();
-                    map.push((
+                    map.push(Arc::new((
                         Some(dimension_name.to_string()),
                         Member::Dimension {
                             name: dimension_name.clone(),
                             expr: expr.clone(),
                         },
                         expr,
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -525,14 +532,14 @@ impl LogicalPlanAnalysis {
                 if let Some(_) = column_name(params[1]) {
                     let expr = original_expr(params[1])?;
                     let segment_name = var_iter!(egraph[params[0]], SegmentName).next().unwrap();
-                    map.push((
+                    map.push(Arc::new((
                         Some(segment_name.to_string()),
                         Member::Segment {
                             name: segment_name.clone(),
                             expr: expr.clone(),
                         },
                         expr,
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -542,14 +549,14 @@ impl LogicalPlanAnalysis {
                 if let Some(_) = column_name(params[1]) {
                     let expr = original_expr(params[1])?;
                     let cube = var_iter!(egraph[params[0]], ChangeUserCube).next().unwrap();
-                    map.push((
+                    map.push(Arc::new((
                         Some(format!("{}.__user", cube)),
                         Member::ChangeUser {
                             cube: cube.clone(),
                             expr: expr.clone(),
                         },
                         expr,
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -564,7 +571,7 @@ impl LogicalPlanAnalysis {
                         .next()
                         .unwrap();
                     let expr = original_expr(params[2])?;
-                    map.push((
+                    map.push(Arc::new((
                         Some(format!("{cube}.{field_name}")),
                         Member::VirtualField {
                             name: field_name.to_string(),
@@ -572,7 +579,7 @@ impl LogicalPlanAnalysis {
                             expr: expr.clone(),
                         },
                         expr,
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -589,7 +596,7 @@ impl LogicalPlanAnalysis {
                         .meta
                         .find_cube_with_name(&cube)?;
                     for measure in cube.measures.iter() {
-                        map.push((
+                        map.push(Arc::new((
                             Some(measure.name.clone()),
                             Member::Measure {
                                 name: measure.name.clone(),
@@ -602,10 +609,10 @@ impl LogicalPlanAnalysis {
                                 relation: Some(alias.to_string()),
                                 name: measure.get_real_name(),
                             }),
-                        ));
+                        )));
                     }
                     for dimension in cube.dimensions.iter() {
-                        map.push((
+                        map.push(Arc::new((
                             Some(dimension.name.clone()),
                             Member::Dimension {
                                 name: dimension.name.clone(),
@@ -618,10 +625,10 @@ impl LogicalPlanAnalysis {
                                 relation: Some(alias.to_string()),
                                 name: dimension.get_real_name(),
                             }),
-                        ));
+                        )));
                     }
                     for segment in cube.segments.iter() {
-                        map.push((
+                        map.push(Arc::new((
                             Some(segment.name.clone()),
                             Member::Segment {
                                 name: segment.name.clone(),
@@ -634,10 +641,10 @@ impl LogicalPlanAnalysis {
                                 relation: Some(alias.to_string()),
                                 name: segment.get_real_name(),
                             }),
-                        ));
+                        )));
                     }
 
-                    map.push((
+                    map.push(Arc::new((
                         Some(format!("{}.{}", cube.name, "__user")),
                         Member::ChangeUser {
                             cube: cube.name.clone(),
@@ -650,9 +657,9 @@ impl LogicalPlanAnalysis {
                             relation: Some(alias.to_string()),
                             name: "__user".to_string(),
                         }),
-                    ));
+                    )));
 
-                    map.push((
+                    map.push(Arc::new((
                         Some(format!("{}.{}", cube.name, "__cubeJoinField")),
                         Member::VirtualField {
                             name: "__cubeJoinField".to_string(),
@@ -666,7 +673,7 @@ impl LogicalPlanAnalysis {
                             relation: Some(alias.to_string()),
                             name: "__cubeJoinField".to_string(),
                         }),
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -686,7 +693,7 @@ impl LogicalPlanAnalysis {
                         var_iter!(egraph[params[2]], TimeDimensionDateRange)
                             .next()
                             .unwrap();
-                    map.push((
+                    map.push(Arc::new((
                         Some(time_dimension_name.to_string()),
                         Member::TimeDimension {
                             name: time_dimension_name.clone(),
@@ -695,7 +702,7 @@ impl LogicalPlanAnalysis {
                             date_range: time_dimension_date_range.clone(),
                         },
                         expr,
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -712,7 +719,7 @@ impl LogicalPlanAnalysis {
                         relation: relation.clone(),
                         name,
                     });
-                    map.push((
+                    map.push(Arc::new((
                         None,
                         Member::LiteralMember {
                             value: scalar_value.clone(),
@@ -720,7 +727,7 @@ impl LogicalPlanAnalysis {
                             relation: relation.clone(),
                         },
                         column_expr,
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -748,23 +755,23 @@ impl LogicalPlanAnalysis {
     fn make_filter_operators(
         egraph: &EGraph<LogicalPlanLanguage, Self>,
         enode: &LogicalPlanLanguage,
-    ) -> Option<Vec<(String, String)>> {
+    ) -> Option<SharedList<(String, String)>> {
         let filter_operators = |id| egraph.index(id).data.filter_operators.clone();
         match enode {
             LogicalPlanLanguage::CubeScanFilters(params) => {
-                let mut map = Vec::new();
+                let mut map = SharedList::builder();
                 for id in params.iter() {
                     map.extend(filter_operators(*id)?);
                 }
-                Some(map)
+                Some(map.build())
             }
             LogicalPlanLanguage::FilterOp(params) => filter_operators(params[0]),
             LogicalPlanLanguage::FilterOpFilters(params) => {
-                let mut map = Vec::new();
+                let mut map = SharedList::builder();
                 for id in params.iter() {
                     map.extend(filter_operators(*id)?);
                 }
-                Some(map)
+                Some(map.build())
             }
             LogicalPlanLanguage::FilterMember(params) => {
                 let member = var_iter!(egraph[params[0]], FilterMemberMember)
@@ -775,18 +782,19 @@ impl LogicalPlanAnalysis {
                     .next()
                     .unwrap()
                     .to_string();
-                Some(vec![(member, op)])
+                Some(SharedList::single((member, op)))
             }
             LogicalPlanLanguage::SegmentMember(params) => {
                 let member = var_iter!(egraph[params[0]], SegmentMemberMember)
                     .next()
                     .unwrap()
                     .to_string();
-                Some(vec![(member, "equals".to_string())])
+                Some(SharedList::single((member, "equals".to_string())))
             }
-            LogicalPlanLanguage::ChangeUserMember(_) => {
-                Some(vec![("__user".to_string(), "equals".to_string())])
-            }
+            LogicalPlanLanguage::ChangeUserMember(_) => Some(SharedList::single((
+                "__user".to_string(),
+                "equals".to_string(),
+            ))),
             _ => None,
         }
     }
@@ -794,7 +802,7 @@ impl LogicalPlanAnalysis {
     fn make_expr_to_alias(
         egraph: &EGraph<LogicalPlanLanguage, Self>,
         enode: &LogicalPlanLanguage,
-    ) -> Option<Vec<(Expr, String, Option<bool>)>> {
+    ) -> Option<SharedList<(Expr, String, Option<bool>)>> {
         let original_expr = |id| {
             egraph
                 .index(id)
@@ -808,7 +816,7 @@ impl LogicalPlanAnalysis {
         };
         let id_to_column_name = |id| egraph.index(id).data.column.clone();
         let column_name_to_alias = |id| egraph.index(id).data.expr_to_alias.clone();
-        let mut map = Vec::new();
+        let mut map = SharedList::builder();
         match enode {
             LogicalPlanLanguage::AliasExpr(params) => {
                 map.push((
@@ -819,7 +827,7 @@ impl LogicalPlanAnalysis {
                         .to_string(),
                     Some(true),
                 ));
-                Some(map)
+                Some(map.build())
             }
             LogicalPlanLanguage::ProjectionExpr(params) => {
                 for id in params.iter() {
@@ -839,7 +847,7 @@ impl LogicalPlanAnalysis {
                     }
                     map.extend(column_name_to_alias(*id)?);
                 }
-                Some(map)
+                Some(map.build())
             }
             _ => None,
         }
@@ -848,7 +856,7 @@ impl LogicalPlanAnalysis {
     fn make_referenced_expr(
         egraph: &EGraph<LogicalPlanLanguage, Self>,
         enode: &LogicalPlanLanguage,
-    ) -> Option<Vec<Expr>> {
+    ) -> Option<SharedList<Expr>> {
         let referenced_columns = |id| egraph.index(id).data.referenced_expr.clone();
         let original_expr = |id| {
             egraph
@@ -862,7 +870,7 @@ impl LogicalPlanAnalysis {
                 })
         };
         let column_name = |id| egraph.index(id).data.column.clone();
-        let push_referenced_columns = |id, columns: &mut Vec<Expr>| -> Option<()> {
+        let push_referenced_columns = |id, columns: &mut SharedListBuilder<Expr>| -> Option<()> {
             if let Some(col) = column_name(id) {
                 let expr = Expr::Column(col);
                 columns.push(expr);
@@ -871,92 +879,92 @@ impl LogicalPlanAnalysis {
             }
             Some(())
         };
-        let mut vec = Vec::new();
+        let mut vec = SharedList::builder();
         match enode {
             LogicalPlanLanguage::ColumnExpr(params) => {
                 push_referenced_columns(params[0], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::AliasExpr(params) => {
                 push_referenced_columns(params[0], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::AnyExpr(params) => {
                 push_referenced_columns(params[0], &mut vec)?;
                 push_referenced_columns(params[2], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::BinaryExpr(params) => {
                 push_referenced_columns(params[0], &mut vec)?;
                 push_referenced_columns(params[2], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::LikeExpr(params) => {
                 push_referenced_columns(params[2], &mut vec)?;
                 push_referenced_columns(params[3], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::InListExpr(params) => {
                 push_referenced_columns(params[0], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::IsNullExpr(params) => {
                 push_referenced_columns(params[0], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::IsNotNullExpr(params) => {
                 push_referenced_columns(params[0], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::NotExpr(params) => {
                 push_referenced_columns(params[0], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::BetweenExpr(params) => {
                 push_referenced_columns(params[0], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::CastExpr(params) => {
                 push_referenced_columns(params[0], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::NegativeExpr(params) => {
                 push_referenced_columns(params[0], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::CaseExpr(params) => {
                 push_referenced_columns(params[0], &mut vec)?;
                 push_referenced_columns(params[1], &mut vec)?;
                 push_referenced_columns(params[2], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::ScalarFunctionExpr(params) => {
                 push_referenced_columns(params[1], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::ScalarUDFExpr(params) => {
                 push_referenced_columns(params[1], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::AggregateUDFExpr(params) => {
                 push_referenced_columns(params[1], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::AggregateFunctionExpr(params) => {
                 push_referenced_columns(params[1], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
             LogicalPlanLanguage::GroupingSetExpr(params) => {
                 push_referenced_columns(params[0], &mut vec)?;
-                Some(vec)
+                Some(vec.build())
             }
-            LogicalPlanLanguage::LiteralExpr(_) => Some(vec),
-            LogicalPlanLanguage::QueryParam(_) => Some(vec),
+            LogicalPlanLanguage::LiteralExpr(_) => Some(vec.build()),
+            LogicalPlanLanguage::QueryParam(_) => Some(vec.build()),
             LogicalPlanLanguage::SortExpr(params) => {
                 if column_name(params[0]).is_some() {
                     let expr = original_expr(params[0])?;
                     vec.push(expr);
-                    Some(vec)
+                    Some(vec.build())
                 } else {
                     None
                 }
@@ -976,7 +984,7 @@ impl LogicalPlanAnalysis {
                     vec.extend(referenced_columns(*p)?);
                 }
 
-                Some(vec)
+                Some(vec.build())
             }
 
             LogicalPlanLanguage::GroupingSetExprMembers(params) => {
@@ -984,7 +992,7 @@ impl LogicalPlanAnalysis {
                     vec.extend(referenced_columns(*p)?);
                 }
 
-                Some(vec)
+                Some(vec.build())
             }
             _ => None,
         }
@@ -1313,12 +1321,29 @@ impl LogicalPlanAnalysis {
         }
     }
 
+    fn make_select_depth(
+        egraph: &EGraph<LogicalPlanLanguage, Self>,
+        enode: &LogicalPlanLanguage,
+    ) -> u16 {
+        match enode {
+            LogicalPlanLanguage::WrappedSelect(params) => egraph
+                .index(params[WRAPPED_SELECT_FROM])
+                .data
+                .select_depth
+                .saturating_add(1),
+            _ => 0,
+        }
+    }
+
     fn make_all_members(
         egraph: &EGraph<LogicalPlanLanguage, Self>,
         enode: &LogicalPlanLanguage,
     ) -> bool {
         match enode {
-            LogicalPlanLanguage::AllMembers(_) => true,
+            // A `SELECT *` reads its members as they are, so they are not left to be chosen
+            LogicalPlanLanguage::AllMembers(params) => {
+                !var_iter!(egraph[params[2]], AllMembersSelected).any(|selected| *selected)
+            }
             LogicalPlanLanguage::CubeScanMembers(params) => params
                 .iter()
                 .any(|param| egraph.index(*param).data.all_members),
@@ -1386,6 +1411,20 @@ impl LogicalPlanAnalysis {
         res
     }
 
+    /// Merges a depth where 0 means none: the shallowest representation bounds the class,
+    /// so a class only ever gets shallower.
+    #[inline]
+    fn merge_min_nonzero_field(&mut self, a: &mut u16, b: u16) -> DidMerge {
+        let merged = match (*a, b) {
+            (0, b) => b,
+            (a, 0) => a,
+            (a, b) => a.min(b),
+        };
+        let res = DidMerge(merged != *a, merged != b);
+        *a = merged;
+        res
+    }
+
     /// Merges a fact that only ever goes from false to true: an e-class only gains
     /// representations, so one that holds makes the fact hold for the whole class.
     #[inline]
@@ -1409,13 +1448,14 @@ impl LogicalPlanAnalysis {
 }
 
 impl Analysis<LogicalPlanLanguage> for LogicalPlanAnalysis {
-    type Data = LogicalPlanData;
+    // Boxed: egg keeps the data inline in the table of classes, empty buckets included
+    type Data = Box<LogicalPlanData>;
 
     fn make(
         egraph: &mut EGraph<LogicalPlanLanguage, Self>,
         enode: &LogicalPlanLanguage,
     ) -> Self::Data {
-        LogicalPlanData {
+        Box::new(LogicalPlanData {
             iteration_timestamp: egraph.analysis.iteration_timestamp,
             original_expr: Self::make_original_expr(egraph, enode),
             member_name_to_expr: Self::make_member_name_to_expr(egraph, enode),
@@ -1433,7 +1473,8 @@ impl Analysis<LogicalPlanLanguage> for LogicalPlanAnalysis {
             non_aggregate_select_type: Self::make_non_aggregate_select_type(enode),
             joins_subqueries: Self::make_joins_subqueries(egraph, enode),
             all_members: Self::make_all_members(egraph, enode),
-        }
+            select_depth: Self::make_select_depth(egraph, enode),
+        })
     }
 
     fn merge(&mut self, a: &mut Self::Data, b: Self::Data) -> DidMerge {
@@ -1458,6 +1499,7 @@ impl Analysis<LogicalPlanLanguage> for LogicalPlanAnalysis {
         );
         let joins_subqueries = self.merge_or_field(&mut a.joins_subqueries, b.joins_subqueries);
         let all_members = self.merge_or_field(&mut a.all_members, b.all_members);
+        let select_depth = self.merge_min_nonzero_field(&mut a.select_depth, b.select_depth);
         original_expr
             | member_name_to_expr
             | trivial_push_down
@@ -1474,6 +1516,7 @@ impl Analysis<LogicalPlanLanguage> for LogicalPlanAnalysis {
             | non_aggregate_select_type
             | joins_subqueries
             | all_members
+            | select_depth
             | self.merge_max_field(&mut a.iteration_timestamp, b.iteration_timestamp)
     }
 

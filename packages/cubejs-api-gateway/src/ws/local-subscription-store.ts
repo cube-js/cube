@@ -6,12 +6,42 @@ export type LocalSubscriptionStoreSubscription = {
   message: any,
   state: any,
   timestamp: Date,
+  // False from the moment the subscribe arrives until its first load stores a result, so that an unsubscribe
+  // during that load has something to remove
+  isActive: boolean,
 };
 
-export type LocalSubscriptionStoreConnection = {
-  subscriptions: Map<string, LocalSubscriptionStoreSubscription>,
-  authContext?: any,
-};
+export class LocalSubscriptionStoreConnection {
+  public readonly subscriptions: Map<string, LocalSubscriptionStoreSubscription> = new Map();
+
+  public authContext?: any;
+
+  protected authorizing: boolean = false;
+
+  protected closed: boolean = false;
+
+  public isAuthorizing(): boolean {
+    return this.authorizing;
+  }
+
+  public async trackAuth<T>(fn: () => Promise<T>): Promise<T> {
+    this.authorizing = true;
+
+    try {
+      return await fn();
+    } finally {
+      this.authorizing = false;
+    }
+  }
+
+  public isClosed(): boolean {
+    return this.closed;
+  }
+
+  public close(): void {
+    this.closed = true;
+  }
+}
 
 export class LocalSubscriptionStore {
   protected readonly connections: Map<string, LocalSubscriptionStoreConnection> = new Map();
@@ -20,6 +50,18 @@ export class LocalSubscriptionStore {
 
   public constructor(options: LocalSubscriptionStoreOptions = {}) {
     this.heartBeatInterval = options.heartBeatInterval || 60;
+  }
+
+  public connect(connectionId: string): LocalSubscriptionStoreConnection {
+    const existing = this.getConnection(connectionId);
+    if (existing) {
+      return existing;
+    }
+
+    const connection = new LocalSubscriptionStoreConnection();
+    this.connections.set(connectionId, connection);
+
+    return connection;
   }
 
   public async getSubscription(connectionId: string, subscriptionId: string): Promise<LocalSubscriptionStoreSubscription | undefined> {
@@ -32,15 +74,39 @@ export class LocalSubscriptionStore {
     return connection.subscriptions.get(subscriptionId);
   }
 
-  public async subscribe(connectionId: string, subscriptionId: string, subscription) {
-    const connection = this.getConnectionOrCreate(connectionId);
+  public subscribe(
+    connectionId: string,
+    subscriptionId: string,
+    subscription: { message: any, state: any, isActive?: boolean }
+  ): void {
+    // A subscribe that finishes after the disconnect must not bring the connection back
+    const connection = this.getConnection(connectionId);
+    if (!connection) {
+      return;
+    }
+
     connection.subscriptions.set(subscriptionId, {
+      isActive: true,
       ...subscription,
       timestamp: new Date()
     });
   }
 
-  public async unsubscribe(connectionId: string, subscriptionId: string) {
+  /**
+   * Stores the result of a load, unless the subscription is gone: an unsubscribe while the load was running wins over it
+   */
+  public updateSubscription(connectionId: string, subscriptionId: string, state: any): void {
+    const subscription = this.getConnection(connectionId)?.subscriptions.get(subscriptionId);
+    if (!subscription) {
+      return;
+    }
+
+    subscription.state = state;
+    subscription.isActive = true;
+    subscription.timestamp = new Date();
+  }
+
+  public unsubscribe(connectionId: string, subscriptionId: string): void {
     const connection = this.getConnection(connectionId);
     if (!connection) {
       return;
@@ -60,13 +126,12 @@ export class LocalSubscriptionStore {
 
     for (const [connectionId, connection] of this.connections) {
       for (const [subscriptionId, subscription] of connection.subscriptions) {
+        // Also drops an inactive subscription whose first load never stored a result
         if (now - subscription.timestamp.getTime() > staleThreshold) {
           connection.subscriptions.delete(subscriptionId);
+        } else if (subscription.isActive) {
+          result.push({ connectionId, ...subscription });
         }
-      }
-
-      for (const [, subscription] of connection.subscriptions) {
-        result.push({ connectionId, ...subscription });
       }
     }
 
@@ -74,27 +139,26 @@ export class LocalSubscriptionStore {
   }
 
   public async disconnect(connectionId: string) {
+    const connection = this.getConnection(connectionId);
+    if (!connection) {
+      return;
+    }
+
+    connection.close();
     this.connections.delete(connectionId);
   }
 
   public async getAuthContext(connectionId: string) {
-    return this.getConnectionOrCreate(connectionId).authContext;
+    return this.getConnection(connectionId)?.authContext;
   }
 
   public async setAuthContext(connectionId: string, authContext) {
-    this.getConnectionOrCreate(connectionId).authContext = authContext;
-  }
-
-  protected getConnectionOrCreate(connectionId: string): LocalSubscriptionStoreConnection {
-    const connect = this.getConnection(connectionId);
-    if (connect) {
-      return connect;
+    const connection = this.getConnection(connectionId);
+    if (!connection) {
+      return;
     }
 
-    const connection: LocalSubscriptionStoreConnection = { subscriptions: new Map<string, LocalSubscriptionStoreSubscription>() };
-    this.connections.set(connectionId, connection);
-
-    return connection;
+    connection.authContext = authContext;
   }
 
   protected getConnection(connectionId: string): LocalSubscriptionStoreConnection | undefined {
@@ -102,6 +166,10 @@ export class LocalSubscriptionStore {
   }
 
   public clear() {
+    for (const connection of this.connections.values()) {
+      connection.close();
+    }
+
     this.connections.clear();
   }
 }

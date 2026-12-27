@@ -15,6 +15,7 @@ use crate::cluster::{Cluster, ClusterImpl, ClusterMetaStoreClient};
 use crate::config::injection::{DIService, Injector};
 use crate::config::processing_loop::ProcessingLoop;
 use crate::http::HttpServer;
+use crate::import::host_filter::LocationHostFilter;
 use crate::import::limits::ConcurrencyLimits;
 use crate::import::{ImportService, ImportServiceImpl, LocationsValidator, LocationsValidatorImpl};
 use crate::metastore::{
@@ -49,12 +50,14 @@ use crate::telemetry::{
 };
 use crate::util::memory::{MemoryHandler, MemoryHandlerImpl};
 use crate::CubeError;
+use chrono::Utc;
 use cuberockstore::rocksdb::{Options, DB};
 use datafusion::cube_ext;
 use futures::future::join_all;
 use log::Level;
 use log::{debug, error};
 use mockall::automock;
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use simple_logger::SimpleLogger;
 use std::fmt::Display;
@@ -67,6 +70,17 @@ use std::{env, fs};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 use tokio::time::{timeout_at, Duration, Instant};
+
+const LOST_IN_MEMORY_CHUNKS_CLEANUP_ATTEMPTS: usize = 40;
+const LOST_IN_MEMORY_CHUNKS_CLEANUP_RETRY_DELAY: Duration = Duration::from_secs(15);
+// Also refreshes the held in-memory chunk gauge, so a restarted process overwrites the value its
+// previous incarnation left in the metrics exporter.
+const IN_MEMORY_CHUNK_STATES_INTERVAL: Duration = Duration::from_secs(60);
+
+// Spreads the workers' lookups on the main node instead of keeping them aligned from boot.
+fn jittered(interval: Duration) -> Duration {
+    interval.mul_f64(rand::thread_rng().gen_range(0.8..1.2))
+}
 
 #[derive(Clone)]
 pub struct CubeServices {
@@ -107,6 +121,7 @@ impl CubeServices {
     }
 
     async fn spawn_processing_loops(&self) -> Result<Vec<LoopHandle>, CubeError> {
+        let started_at = Utc::now();
         let mut futures = Vec::new();
 
         let cluster = self.cluster.clone();
@@ -189,6 +204,61 @@ impl CubeServices {
                 Ok(())
             }))
         }
+        if self
+            .injector
+            .has_service_typed::<dyn CompactionService>()
+            .await
+        {
+            let compaction_service = self
+                .injector
+                .get_service_typed::<dyn CompactionService>()
+                .await;
+            let node = self.cluster.server_name().to_string();
+            let stop_token = self.cluster.stop_token();
+            // In-memory chunks don't survive a restart, but the metastore still lists them as
+            // active. Retried because a worker can start before the metastore node is reachable.
+            cube_ext::spawn(async move {
+                for _ in 0..LOST_IN_MEMORY_CHUNKS_CLEANUP_ATTEMPTS {
+                    let cleanup = compaction_service
+                        .deactivate_lost_in_memory_chunks(node.clone(), started_at);
+                    tokio::select! {
+                        _ = stop_token.cancelled() => return,
+                        res = cleanup => match res {
+                            Ok(()) => return,
+                            Err(e) => log::error!("Error deactivating lost in-memory chunks: {}", e),
+                        }
+                    }
+                    tokio::select! {
+                        _ = stop_token.cancelled() => return,
+                        _ = tokio::time::sleep(LOST_IN_MEMORY_CHUNKS_CLEANUP_RETRY_DELAY) => {}
+                    }
+                }
+            });
+        }
+
+        if self
+            .injector
+            .has_service_typed::<dyn ChunkDataStore>()
+            .await
+        {
+            let chunk_store = self
+                .injector
+                .get_service_typed::<dyn ChunkDataStore>()
+                .await;
+            let stop_token = self.cluster.stop_token();
+            cube_ext::spawn(async move {
+                loop {
+                    if let Err(e) = chunk_store.report_memory_chunk_states().await {
+                        log::error!("Error reporting in-memory chunk states: {}", e);
+                    }
+                    tokio::select! {
+                        _ = stop_token.cancelled() => return,
+                        _ = tokio::time::sleep(jittered(IN_MEMORY_CHUNK_STATES_INTERVAL)) => {}
+                    }
+                }
+            });
+        }
+
         futures.push(cube_ext::spawn(async move {
             start_track_event_loop().await;
             Ok(())
@@ -463,6 +533,18 @@ pub trait ConfigObj: DIService {
 
     fn import_job_timeout(&self) -> u64;
 
+    /// Whether `CREATE TABLE ... LOCATION` may read a local filesystem path.
+    /// `temp://` import locations are always allowed regardless of this setting.
+    fn location_allow_local_fs(&self) -> bool;
+
+    /// Hosts `http(s)://` import locations may point to: `host`, `host:port`, a pattern like
+    /// `*.example.com` or a subnet. `*` (the default) allows every host, empty allows none.
+    fn location_allow_hosts(&self) -> &Vec<String>;
+
+    /// Whether `http(s)://` import locations are refused non-public IP addresses (also after
+    /// DNS resolution) that `location_allow_hosts` does not list as a subnet or IP.
+    fn location_deny_private_ips(&self) -> bool;
+
     fn meta_store_snapshot_interval(&self) -> u64;
 
     fn meta_store_log_upload_interval(&self) -> u64;
@@ -531,6 +613,9 @@ pub trait ConfigObj: DIService {
 
     fn cachestore_queue_results_expire(&self) -> u64;
 
+    /// Pending items one queue (prefix) may hold before `QUEUE ADD` refuses a new one, 0 is no limit
+    fn cachestore_queue_max_size(&self) -> u64;
+
     fn cachestore_metrics_interval(&self) -> u64;
 
     fn download_concurrency(&self) -> u64;
@@ -544,6 +629,9 @@ pub trait ConfigObj: DIService {
     fn server_name(&self) -> &String;
 
     fn max_ingestion_data_frames(&self) -> usize;
+
+    /// Bytes of working memory that concurrent import index builds may use; 0 means unbounded.
+    fn import_index_memory_budget(&self) -> usize;
 
     fn upload_to_remote(&self) -> bool;
 
@@ -575,6 +663,10 @@ pub trait ConfigObj: DIService {
     /// before they cross IPC to the select subprocess (which re-applies the same predicate).
     /// Off by default; when disabled, chunks are sent whole and filtered only in the subprocess.
     fn prefilter_in_memory_chunks_enabled(&self) -> bool;
+
+    /// When enabled, a scan reads each partition's in-memory chunks through one plan node that
+    /// merges them at execution, instead of one merge input per chunk. Off by default.
+    fn merge_in_memory_chunks_enabled(&self) -> bool;
 
     /// When enabled (default), a merge group's chunk parquets (PerPartition / Range strategies)
     /// are downloaded concurrently before building the merge inputs, instead of one at a time.
@@ -664,6 +756,9 @@ pub trait ConfigObj: DIService {
     fn drop_ws_processing_messages_after_secs(&self) -> u64;
 
     fn drop_ws_complete_messages_after_secs(&self) -> u64;
+
+    /// Total size of undelivered websocket results kept for reconnecting clients; 0 is unlimited.
+    fn ws_complete_messages_max_size(&self) -> usize;
 
     fn skip_kafka_parsing_errors(&self) -> bool;
 
@@ -773,6 +868,7 @@ pub struct ConfigObjImpl {
     pub cachestore_cache_compaction_trigger_size: u64,
     pub cachestore_cache_threshold_to_force_eviction: u8,
     pub cachestore_queue_results_expire: u64,
+    pub cachestore_queue_max_size: u64,
     pub cachestore_metrics_interval: u64,
     pub cachestore_cache_max_keys: u32,
     pub cachestore_cache_policy: CacheEvictionPolicy,
@@ -791,13 +887,18 @@ pub struct ConfigObjImpl {
     pub connection_timeout: u64,
     pub server_name: String,
     pub max_ingestion_data_frames: usize,
+    pub import_index_memory_budget: usize,
     pub upload_to_remote: bool,
+    pub location_allow_local_fs: bool,
+    pub location_allow_hosts: Vec<String>,
+    pub location_deny_private_ips: bool,
     pub enable_topk: bool,
     pub load_aware_import_placement_enabled: bool,
     pub repartition_chunks_time_budget_secs: u64,
     pub push_partial_aggregate_below_merge_enabled: bool,
     pub compaction_split_by_total_file_size_enabled: bool,
     pub prefilter_in_memory_chunks_enabled: bool,
+    pub merge_in_memory_chunks_enabled: bool,
     pub repartition_concurrent_download: bool,
     pub repartition_strategy: RepartitionStrategy,
     pub repartition_merge_max_input_files: usize,
@@ -824,6 +925,7 @@ pub struct ConfigObjImpl {
     pub max_ws_connections_per_user: usize,
     pub drop_ws_processing_messages_after_secs: u64,
     pub drop_ws_complete_messages_after_secs: u64,
+    pub ws_complete_messages_max_size: usize,
     pub skip_kafka_parsing_errors: bool,
     pub snapshots_deletion_batch_size: u64,
     pub minimum_metastore_snapshots_count: u64,
@@ -982,6 +1084,18 @@ impl ConfigObj for ConfigObjImpl {
         self.import_job_timeout
     }
 
+    fn location_allow_local_fs(&self) -> bool {
+        self.location_allow_local_fs
+    }
+
+    fn location_allow_hosts(&self) -> &Vec<String> {
+        &self.location_allow_hosts
+    }
+
+    fn location_deny_private_ips(&self) -> bool {
+        self.location_deny_private_ips
+    }
+
     fn meta_store_snapshot_interval(&self) -> u64 {
         self.meta_store_snapshot_interval
     }
@@ -1106,6 +1220,10 @@ impl ConfigObj for ConfigObjImpl {
         self.cachestore_queue_results_expire
     }
 
+    fn cachestore_queue_max_size(&self) -> u64 {
+        self.cachestore_queue_max_size
+    }
+
     fn cachestore_metrics_interval(&self) -> u64 {
         self.cachestore_metrics_interval
     }
@@ -1132,6 +1250,9 @@ impl ConfigObj for ConfigObjImpl {
     fn max_ingestion_data_frames(&self) -> usize {
         self.max_ingestion_data_frames
     }
+    fn import_index_memory_budget(&self) -> usize {
+        self.import_index_memory_budget
+    }
     fn upload_to_remote(&self) -> bool {
         self.upload_to_remote
     }
@@ -1152,6 +1273,9 @@ impl ConfigObj for ConfigObjImpl {
     }
     fn prefilter_in_memory_chunks_enabled(&self) -> bool {
         self.prefilter_in_memory_chunks_enabled
+    }
+    fn merge_in_memory_chunks_enabled(&self) -> bool {
+        self.merge_in_memory_chunks_enabled
     }
     fn repartition_concurrent_download(&self) -> bool {
         self.repartition_concurrent_download
@@ -1246,6 +1370,10 @@ impl ConfigObj for ConfigObjImpl {
 
     fn drop_ws_complete_messages_after_secs(&self) -> u64 {
         self.drop_ws_complete_messages_after_secs
+    }
+
+    fn ws_complete_messages_max_size(&self) -> usize {
+        self.ws_complete_messages_max_size
     }
 
     fn skip_kafka_parsing_errors(&self) -> bool {
@@ -1507,6 +1635,32 @@ fn env_flag(name: &str, default: bool) -> bool {
     }
 }
 
+/// Whether nodes send select plans' bytes as one byte string. Cube Store versions without this
+/// flag can't read that, so it stays off until every node of a cluster can.
+pub fn slim_select_plans() -> bool {
+    static SLIM_SELECT_PLANS: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| env_strict_flag("CUBESTORE_SLIM_SELECT_PLANS", false));
+    *SLIM_SELECT_PLANS
+}
+
+/// Whether select plans carry tables without their import locations, which queries never read.
+pub fn select_plans_without_import_locations() -> bool {
+    static WITHOUT_IMPORT_LOCATIONS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        env_strict_flag("CUBESTORE_SELECT_PLANS_WITHOUT_IMPORT_LOCATIONS", true)
+    });
+    *WITHOUT_IMPORT_LOCATIONS
+}
+
+/// A boolean env read that panics on a value [`parse_flag`] does not recognize, for switches where
+/// falling back to the default could send nodes data they can't read.
+fn env_strict_flag(name: &str, default: bool) -> bool {
+    match env::var(name) {
+        Err(_) => default,
+        Ok(v) => parse_flag(&v)
+            .unwrap_or_else(|| panic!("expected a boolean for '{}', found '{}'", name, v)),
+    }
+}
+
 pub fn env_parse<T>(name: &str, default: T) -> T
 where
     T: FromStr,
@@ -1599,6 +1753,25 @@ where
     };
 
     n
+}
+
+/// Like [env_parse_lenient] for human-readable byte sizes such as `512M`.
+pub fn env_parse_size_lenient(name: &str, default: usize) -> usize {
+    match env::var(name) {
+        Ok(v) => match parse_size::parse_size(v.trim()) {
+            Ok(n) => n as usize,
+            Err(e) => {
+                log::warn!(
+                    "Ignoring environment variable '{}' with '{}' value: {}; using default",
+                    name,
+                    v,
+                    e
+                );
+                default
+            }
+        },
+        Err(_) => default,
+    }
 }
 
 pub fn env_parse_size(name: &str, default: usize, max: Option<usize>, min: Option<usize>) -> usize {
@@ -1801,6 +1974,9 @@ impl Config {
     }
 
     pub fn default() -> Config {
+        // Read now so a malformed value stops the node at startup, not on its first select.
+        slim_select_plans();
+        select_plans_without_import_locations();
         let query_timeout = env_parse("CUBESTORE_QUERY_TIMEOUT", 120);
         let query_cache_stale_while_revalidate_secs: u64 =
             env_parse("CUBESTORE_QUERY_CACHE_STALE_WHILE_REVALIDATE", 0);
@@ -2037,6 +2213,7 @@ impl Config {
                     Some(60 * 5),
                     Some(1),
                 ),
+                cachestore_queue_max_size: env_parse("CUBESTORE_QUEUE_MAX_SIZE", 0),
                 cachestore_metrics_interval: env_parse_duration(
                     "CUBESTORE_CACHESTORE_METRICS_LOOP",
                     15,
@@ -2089,6 +2266,10 @@ impl Config {
                 upload_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_UPLOADS", 4),
                 download_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_DOWNLOADS", 8),
                 max_ingestion_data_frames: env_parse("CUBESTORE_MAX_DATA_FRAMES", 4),
+                import_index_memory_budget: env_parse_size_lenient(
+                    "CUBESTORE_IMPORT_INDEX_MEMORY_BUDGET",
+                    0,
+                ),
                 wal_split_threshold: env_parse("CUBESTORE_WAL_SPLIT_THRESHOLD", 1048576 / 2),
                 wal_split_size_threshold_bytes: env_parse_optional_size(
                     "CUBESTORE_WAL_SPLIT_SIZE_THRESHOLD",
@@ -2104,6 +2285,13 @@ impl Config {
                     .ok()
                     .unwrap_or("localhost".to_string()),
                 upload_to_remote: !env::var("CUBESTORE_NO_UPLOAD").ok().is_some(),
+                location_allow_local_fs: env_bool("CUBESTORE_LOCATION_ALLOW_LOCAL_FS", false),
+                location_allow_hosts: env_parse_list(
+                    "CUBESTORE_LOCATION_ALLOW_HOSTS",
+                    vec!["*".to_string()],
+                    |h| LocationHostFilter::validate_entry(h).map_err(|e| e.message),
+                ),
+                location_deny_private_ips: env_bool("CUBESTORE_LOCATION_DENY_PRIVATE_IPS", false),
                 enable_topk: env_bool("CUBESTORE_ENABLE_TOPK", true),
                 load_aware_import_placement_enabled: env_flag(
                     "CUBESTORE_LOAD_AWARE_IMPORT_PLACEMENT",
@@ -2125,6 +2313,7 @@ impl Config {
                     "CUBESTORE_PREFILTER_IN_MEMORY_CHUNKS",
                     false,
                 ),
+                merge_in_memory_chunks_enabled: env_flag("CUBESTORE_MERGE_IN_MEMORY_CHUNKS", false),
                 repartition_concurrent_download: env_flag(
                     "CUBESTORE_REPARTITION_CONCURRENT_DOWNLOAD",
                     true,
@@ -2204,6 +2393,12 @@ impl Config {
                 drop_ws_complete_messages_after_secs: env_parse(
                     "CUBESTORE_DROP_WS_COMPLETE_MESSAGES_AFTER",
                     10 * 60,
+                ),
+                ws_complete_messages_max_size: env_parse_size(
+                    "CUBESTORE_WS_COMPLETE_MESSAGES_MAX_SIZE",
+                    1024 << 20,
+                    None,
+                    None,
                 ),
                 skip_kafka_parsing_errors: env_parse("CUBESTORE_SKIP_KAFKA_PARSING_ERRORS", false),
                 // Presently, not useful to make more than upload_concurrency times constant
@@ -2385,6 +2580,7 @@ impl Config {
                 cachestore_cache_compaction_trigger_size: 4096 * 2 << 20,
                 cachestore_cache_threshold_to_force_eviction: 25,
                 cachestore_queue_results_expire: 90,
+                cachestore_queue_max_size: 0,
                 cachestore_metrics_interval: 15,
                 cachestore_cache_max_keys: 100_000,
                 cachestore_cache_policy: CacheEvictionPolicy::SampledLru,
@@ -2401,11 +2597,16 @@ impl Config {
                 upload_concurrency: 4,
                 download_concurrency: 8,
                 max_ingestion_data_frames: 4,
+                import_index_memory_budget: 0,
                 wal_split_threshold: 262144,
                 wal_split_size_threshold_bytes: None,
                 connection_timeout: 60,
                 server_name: "localhost".to_string(),
                 upload_to_remote: true,
+                // Tests import CSV files straight from disk.
+                location_allow_local_fs: true,
+                location_allow_hosts: vec!["*".to_string()],
+                location_deny_private_ips: false,
                 enable_topk: true,
                 load_aware_import_placement_enabled: true,
                 repartition_chunks_time_budget_secs: 60,
@@ -2414,6 +2615,7 @@ impl Config {
                 // Production default is off; kept on in tests so prefilter_chunks_shared_scan
                 // and the rest of the suite keep exercising the worker-side trim path.
                 prefilter_in_memory_chunks_enabled: true,
+                merge_in_memory_chunks_enabled: false,
                 repartition_concurrent_download: true,
                 repartition_strategy: RepartitionStrategy::Range,
                 repartition_merge_max_input_files: 50,
@@ -2444,6 +2646,7 @@ impl Config {
                 max_ws_connections_per_user: 0,
                 drop_ws_processing_messages_after_secs: 60,
                 drop_ws_complete_messages_after_secs: 10,
+                ws_complete_messages_max_size: 1024 << 20,
                 skip_kafka_parsing_errors: false,
                 snapshots_deletion_batch_size: 80,
                 minimum_metastore_snapshots_count: 3,
@@ -2728,8 +2931,17 @@ impl Config {
                 let sub_path = sub_path.clone();
                 self.injector
                     .register("original_remote_fs", async move |_| {
-                        let arc: Arc<dyn DIService> =
-                            S3RemoteFs::new(data_dir, region, bucket_name, sub_path).unwrap();
+                        // Startup retries obtaining credentials with sleeps; keep them off the runtime workers.
+                        let fs = cube_ext::spawn_blocking(move || {
+                            S3RemoteFs::new(data_dir, region, bucket_name, sub_path)
+                        })
+                        .await;
+                        let arc: Arc<dyn DIService> = match fs {
+                            Ok(Ok(fs)) => fs,
+                            Ok(Err(e)) => panic!("Failed to initialize S3 remote fs: {}", e),
+                            Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
+                            Err(e) => panic!("S3 remote fs initialization was cancelled: {}", e),
+                        };
                         arc
                     })
                     .await;
@@ -2969,8 +3181,15 @@ impl Config {
             .await;
 
         self.injector
-            .register_typed::<dyn LocationsValidator, _, _, _>(async move |_| {
-                LocationsValidatorImpl::new()
+            .register_typed::<dyn LocationsValidator, _, _, _>(async move |i| {
+                let config = i.get_service_typed::<dyn ConfigObj>().await;
+                let host_filter = LocationHostFilter::new(
+                    config.location_allow_hosts(),
+                    config.location_deny_private_ips(),
+                )
+                .expect("Invalid import location host allowlist");
+                LocationsValidatorImpl::new(config.location_allow_local_fs(), host_filter)
+                    .expect("Unable to create import HTTP client")
             })
             .await;
 
@@ -3223,6 +3442,7 @@ impl Config {
                         Duration::from_secs(config.check_ws_orphaned_messages_interval_secs()),
                         Duration::from_secs(config.drop_ws_processing_messages_after_secs()),
                         Duration::from_secs(config.drop_ws_complete_messages_after_secs()),
+                        config.ws_complete_messages_max_size(),
                         config.transport_max_message_size(),
                         config.transport_max_frame_size(),
                         config.max_ws_connections_per_user(),

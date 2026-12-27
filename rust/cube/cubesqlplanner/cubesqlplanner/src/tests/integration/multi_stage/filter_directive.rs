@@ -1,6 +1,12 @@
-use crate::test_fixtures::cube_bridge::MockSchema;
+use crate::cube_bridge::member_expression::MemberExpressionExpressionDef;
+use crate::cube_bridge::member_sql::MemberSql;
+use crate::cube_bridge::options_member::OptionsMember;
+use crate::test_fixtures::cube_bridge::{
+    MockMemberExpressionDefinition, MockMemberSql, MockSchema,
+};
 use crate::test_fixtures::test_utils::TestContext;
 use indoc::indoc;
+use std::rc::Rc;
 
 fn create_context() -> TestContext {
     let schema = MockSchema::from_yaml_file("common/integration_multi_stage.yaml");
@@ -581,6 +587,315 @@ async fn test_group_by_partially_kept_keeps_query_row_set() {
               - completed
         order:
           - id: orders.created_at
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// The SQL API sends a predicate it can't express as a member filter, such as
+// `LOWER(status) = 'completed'`, as an ad-hoc segment over the members it reads
+fn expression_segment(name: &str, sql: &str) -> OptionsMember {
+    let sql: Rc<dyn MemberSql> = Rc::new(MockMemberSql::new(sql).unwrap());
+    let expr = MockMemberExpressionDefinition::builder()
+        .expression_name(Some(name.to_string()))
+        .cube_name(Some("orders".to_string()))
+        .expression(MemberExpressionExpressionDef::Sql(sql))
+        .build();
+    OptionsMember::MemberExpression(Rc::new(expr))
+}
+
+fn lower_status_segment() -> OptionsMember {
+    expression_segment("lower_status", "LOWER({orders.status}) = 'completed'")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_exclude_drops_expression_segment_over_dim() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders.total_amount
+          - orders.amount_exclude_status
+        dimensions:
+          - orders.category
+        order:
+          - id: orders.category
+    "#};
+    let options =
+        ctx.create_query_options_from_yaml_with_segments(query, vec![lower_status_segment()]);
+    let sql = ctx.build_sql_from_options(options.clone()).unwrap();
+    // The excluding stage scans orders without the predicate; the query's own leaves keep it
+    assert_eq!(sql.matches("FROM  ms_orders").count(), 3, "{sql}");
+    assert_eq!(sql.matches(r#"LOWER("orders".status)"#).count(), 2, "{sql}");
+
+    let oracle = indoc! {r#"
+        measures:
+          - orders.total_amount
+          - orders.amount_exclude_status
+        dimensions:
+          - orders.category
+        filters:
+          - dimension: orders.status
+            operator: equals
+            values:
+              - completed
+        order:
+          - id: orders.category
+    "#};
+    if let Some(result) = ctx.try_execute_pg_from_options(options, SEED).await {
+        assert_eq!(Some(result), ctx.try_execute_pg(oracle, SEED).await);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_keep_only_keeps_expression_segment_over_dim() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders.total_amount
+          - orders.amount_keep_only_status
+        dimensions:
+          - orders.status
+        filters:
+          - dimension: orders.category
+            operator: equals
+            values:
+              - books
+    "#};
+    let options =
+        ctx.create_query_options_from_yaml_with_segments(query, vec![lower_status_segment()]);
+    let sql = ctx.build_sql_from_options(options.clone()).unwrap();
+    // The keeping stage scans orders with the predicate and without the category filter
+    assert_eq!(sql.matches(r#"LOWER("orders".status)"#).count(), 3, "{sql}");
+    assert_eq!(sql.matches(r#""orders".category = "#).count(), 2, "{sql}");
+
+    let oracle = indoc! {r#"
+        measures:
+          - orders.total_amount
+          - orders.amount_keep_only_status
+        dimensions:
+          - orders.status
+        filters:
+          - dimension: orders.status
+            operator: equals
+            values:
+              - completed
+          - dimension: orders.category
+            operator: equals
+            values:
+              - books
+    "#};
+    if let Some(result) = ctx.try_execute_pg_from_options(options, SEED).await {
+        assert_eq!(Some(result), ctx.try_execute_pg(oracle, SEED).await);
+    }
+}
+
+// A predicate over a grouped `DATE_TRUNC` reads the time dimension at that granularity
+#[tokio::test(flavor = "multi_thread")]
+async fn test_exclude_drops_expression_segment_over_time_dim_granularity() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders.total_amount
+          - orders.amount_no_date_bound
+        dimensions:
+          - orders.category
+        order:
+          - id: orders.category
+    "#};
+    let segment = expression_segment("day_from", "{orders.created_at.day} >= '2024-02-01'");
+    let options = ctx.create_query_options_from_yaml_with_segments(query, vec![segment]);
+    let sql = ctx.build_sql_from_options(options.clone()).unwrap();
+    // The excluding stage scans orders without the predicate; the query's own leaves keep it
+    assert_eq!(sql.matches("FROM  ms_orders").count(), 3, "{sql}");
+    assert_eq!(sql.matches("date_trunc('day'").count(), 2, "{sql}");
+
+    let oracle = indoc! {r#"
+        measures:
+          - orders.total_amount
+          - orders.amount_no_date_bound
+        dimensions:
+          - orders.category
+        filters:
+          - dimension: orders.created_at
+            operator: afterOrOnDate
+            values:
+              - "2024-02-01"
+        order:
+          - id: orders.category
+    "#};
+    if let Some(result) = ctx.try_execute_pg_from_options(options, SEED).await {
+        assert_eq!(Some(result), ctx.try_execute_pg(oracle, SEED).await);
+    }
+}
+
+// A predicate that also reads an unlisted dimension, a raw column or no member at all
+// filters more than the directive names, so the excluding stage keeps it
+#[tokio::test(flavor = "multi_thread")]
+async fn test_exclude_keeps_expression_segment_beyond_listed_dims() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders.total_amount
+          - orders.amount_exclude_status
+        dimensions:
+          - orders.category
+    "#};
+    let segments = vec![
+        expression_segment(
+            "status_or_category",
+            "LOWER({orders.status}) = 'completed' OR {orders.category} = 'books'",
+        ),
+        expression_segment(
+            "status_and_raw",
+            "UPPER({CUBE}.status) = 'COMPLETED' AND {orders.status} = 'completed'",
+        ),
+        expression_segment("constant", "'a' = 'a'"),
+    ];
+    let options = ctx.create_query_options_from_yaml_with_segments(query, segments);
+    let sql = ctx.build_sql_from_options(options).unwrap();
+    // Nothing is dropped, so the excluding stage shares its scan with the query's leaf
+    assert_eq!(sql.matches("FROM  ms_orders").count(), 2, "{sql}");
+    assert_eq!(sql.matches(r#"LOWER("orders".status)"#).count(), 2, "{sql}");
+    assert_eq!(sql.matches(r#"UPPER("orders".status)"#).count(), 2, "{sql}");
+    assert_eq!(sql.matches("'a' = 'a'").count(), 2, "{sql}");
+}
+
+// An excluded member's condition counts as true, so an OR group holding it is
+// true as a whole: the stage spans every status, not just books.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_exclude_member_inside_or_group_drops_whole_group() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders.total_amount
+          - orders.amount_exclude_status
+        dimensions:
+          - orders.category
+        filters:
+          - or:
+              - dimension: orders.status
+                operator: equals
+                values:
+                  - completed
+              - dimension: orders.category
+                operator: equals
+                values:
+                  - books
+        order:
+          - id: orders.category
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// The dropped branch of an OR group counts as true, so keeping only `status`
+// leaves no restriction from that group: each status gets its full total.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_keep_only_member_inside_or_group_drops_whole_group() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders.total_amount
+          - orders.amount_keep_only_status
+        dimensions:
+          - orders.status
+        filters:
+          - or:
+              - dimension: orders.status
+                operator: equals
+                values:
+                  - completed
+              - dimension: orders.category
+                operator: equals
+                values:
+                  - books
+        order:
+          - id: orders.status
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// Only the AND around the excluded member becomes looser: the OR keeps its
+// other branch, so the stage still restricts to books or clothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_exclude_member_inside_and_under_or_keeps_other_branch() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders.total_amount
+          - orders.amount_exclude_status
+        dimensions:
+          - orders.category
+        filters:
+          - or:
+              - and:
+                  - dimension: orders.status
+                    operator: equals
+                    values:
+                      - completed
+                  - dimension: orders.category
+                    operator: equals
+                    values:
+                      - books
+              - dimension: orders.category
+                operator: equals
+                values:
+                  - clothing
+        order:
+          - id: orders.category
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// Through a view the OR group names view members; they still match the
+// excluded base member by reference, so the group is dropped as on the cube.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_view_exclude_member_inside_or_group_drops_whole_group() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders_ms_view.total_amount
+          - orders_ms_view.amount_exclude_status
+        dimensions:
+          - orders_ms_view.category
+        filters:
+          - or:
+              - dimension: orders_ms_view.status
+                operator: equals
+                values:
+                  - completed
+              - dimension: orders_ms_view.category
+                operator: equals
+                values:
+                  - books
+        order:
+          - id: orders_ms_view.category
     "#};
 
     ctx.build_sql(query).unwrap();

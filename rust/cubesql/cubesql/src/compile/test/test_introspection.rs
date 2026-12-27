@@ -3325,6 +3325,25 @@ async fn test_pg_locks() -> Result<(), CubeError> {
 }
 
 #[tokio::test]
+async fn test_pg_opclass() -> Result<(), CubeError> {
+    insta::assert_snapshot!(
+        "pg_opclass",
+        execute_query(
+            r#"
+            SELECT *
+            FROM pg_opclass
+            ORDER BY oid
+            "#
+            .to_string(),
+            DatabaseProtocol::PostgreSQL
+        )
+        .await?
+    );
+
+    Ok(())
+}
+
+#[tokio::test]
 async fn test_pg_operator() -> Result<(), CubeError> {
     insta::assert_snapshot!(
         "pg_operator",
@@ -3511,6 +3530,263 @@ async fn empty_regtype_array_comparison() -> Result<(), CubeError> {
             DatabaseProtocol::PostgreSQL
         )
         .await?
+    );
+
+    Ok(())
+}
+
+// Index reflection query issued by SQLAlchemy 2.x (PGDialect.get_multi_indexes),
+// e.g. by Apache Superset / Preset when creating a physical dataset.
+// https://github.com/cube-js/cube/issues/12725
+#[tokio::test]
+async fn sqlalchemy_get_multi_indexes_pg_opclass() -> Result<(), CubeError> {
+    init_testing_logger();
+
+    insta::assert_snapshot!(
+        "sqlalchemy_get_multi_indexes_pg_opclass",
+        execute_query(
+            r#"SELECT
+                pg_catalog.pg_index.indrelid,
+                pg_catalog.pg_class.relname,
+                pg_catalog.pg_index.indisunique,
+                pg_catalog.pg_constraint.conrelid IS NOT NULL AS has_constraint,
+                pg_catalog.pg_index.indoption,
+                pg_catalog.pg_class.reloptions,
+                pg_catalog.pg_am.amname,
+                CASE
+                    WHEN (pg_catalog.pg_index.indpred IS NOT NULL)
+                    THEN pg_catalog.pg_get_expr(pg_catalog.pg_index.indpred, pg_catalog.pg_index.indrelid)
+                END AS filter_definition,
+                pg_catalog.pg_index.indnkeyatts,
+                false AS indnullsnotdistinct,
+                idx_cols.elements,
+                idx_cols.elements_is_expr,
+                idx_cols.elements_opclass,
+                idx_cols.elements_opdefault
+            FROM pg_catalog.pg_index
+            JOIN pg_catalog.pg_class ON pg_catalog.pg_index.indexrelid = pg_catalog.pg_class.oid
+            JOIN pg_catalog.pg_am ON pg_catalog.pg_class.relam = pg_catalog.pg_am.oid
+            LEFT OUTER JOIN (
+                SELECT
+                    idx_attr.indexrelid AS indexrelid,
+                    min(idx_attr.indrelid) AS min_1,
+                    array_agg(idx_attr.element ORDER BY idx_attr.ord) AS elements,
+                    array_agg(idx_attr.is_expr ORDER BY idx_attr.ord) AS elements_is_expr,
+                    array_agg(idx_attr.opcname ORDER BY idx_attr.ord) AS elements_opclass,
+                    array_agg(idx_attr.opcdefault ORDER BY idx_attr.ord) AS elements_opdefault
+                FROM (
+                    SELECT
+                        idx.indexrelid AS indexrelid,
+                        idx.indrelid AS indrelid,
+                        idx.ord AS ord,
+                        CASE
+                            WHEN (idx.attnum = 0)
+                            THEN pg_catalog.pg_get_indexdef(idx.indexrelid, idx.ord + 1, true)
+                            ELSE CAST(pg_catalog.pg_attribute.attname AS TEXT)
+                        END AS element,
+                        idx.attnum = 0 AS is_expr,
+                        pg_catalog.pg_opclass.opcname AS opcname,
+                        pg_catalog.pg_opclass.opcdefault AS opcdefault
+                    FROM (
+                        SELECT
+                            pg_catalog.pg_index.indexrelid AS indexrelid,
+                            pg_catalog.pg_index.indrelid AS indrelid,
+                            unnest(pg_catalog.pg_index.indkey) AS attnum,
+                            unnest(pg_catalog.pg_index.indclass) AS att_opclass,
+                            generate_subscripts(pg_catalog.pg_index.indkey, 1) AS ord
+                        FROM pg_catalog.pg_index
+                        WHERE
+                            NOT pg_catalog.pg_index.indisprimary
+                            AND pg_catalog.pg_index.indrelid IN (18000)
+                    ) AS idx
+                    LEFT OUTER JOIN pg_catalog.pg_attribute ON
+                        pg_catalog.pg_attribute.attnum = idx.attnum
+                        AND pg_catalog.pg_attribute.attrelid = idx.indrelid
+                    LEFT OUTER JOIN pg_catalog.pg_opclass ON pg_catalog.pg_opclass.oid = idx.att_opclass
+                    WHERE idx.indrelid IN (18000)
+                ) AS idx_attr
+                GROUP BY idx_attr.indexrelid
+            ) AS idx_cols ON pg_catalog.pg_index.indexrelid = idx_cols.indexrelid
+            LEFT OUTER JOIN pg_catalog.pg_constraint ON
+                pg_catalog.pg_index.indrelid = pg_catalog.pg_constraint.conrelid
+                AND pg_catalog.pg_index.indexrelid = pg_catalog.pg_constraint.conindid
+                AND pg_catalog.pg_constraint.contype = ANY(ARRAY['p', 'u', 'x'])
+            WHERE
+                pg_catalog.pg_index.indrelid IN (18000)
+                AND NOT pg_catalog.pg_index.indisprimary
+            ORDER BY
+                pg_catalog.pg_index.indrelid,
+                pg_catalog.pg_class.relname"#
+                .to_string(),
+            DatabaseProtocol::PostgreSQL
+        )
+        .await?
+    );
+
+    Ok(())
+}
+
+mod pg_stat_activity {
+    use std::{any::Any, sync::Arc};
+
+    use serde_json::json;
+
+    use crate::{
+        compile::{test::TestContext, DatabaseProtocol},
+        sql::{AuthContext, Session},
+        CubeError,
+    };
+
+    #[derive(Debug)]
+    struct TestPrincipal {
+        user: Option<String>,
+        security_context: Option<serde_json::Value>,
+        superuser: bool,
+    }
+
+    impl AuthContext for TestPrincipal {
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+
+        fn user(&self) -> Option<&String> {
+            self.user.as_ref()
+        }
+
+        fn security_context(&self) -> Option<&serde_json::Value> {
+            self.security_context.as_ref()
+        }
+
+        fn superuser(&self) -> bool {
+            self.superuser
+        }
+    }
+
+    async fn add_session(
+        ctx: &TestContext,
+        user: Option<&str>,
+        tenant: Option<&str>,
+        superuser: bool,
+        active_query: Option<&str>,
+    ) -> Arc<Session> {
+        let session = ctx
+            .session()
+            .session_manager
+            .create_session(
+                DatabaseProtocol::PostgreSQL,
+                "127.0.0.1".to_string(),
+                1234,
+                None,
+            )
+            .await
+            .unwrap();
+        session.state.set_user(user.map(str::to_string));
+        session.state.set_auth_context(Some(Arc::new(TestPrincipal {
+            user: user.map(str::to_string),
+            security_context: tenant.map(|tenant| json!({ "tenant": tenant })),
+            superuser,
+        })));
+        if let Some(query) = active_query {
+            session.state.begin_query(query.to_string());
+        }
+        session
+    }
+
+    async fn activity(ctx: &TestContext, viewer: &Arc<Session>) -> Result<String, CubeError> {
+        ctx.with_session(viewer.clone())
+            .execute_query(
+                "SELECT pid, usename, client_addr, client_port, query FROM pg_catalog.pg_stat_activity ORDER BY pid"
+                    .to_string(),
+            )
+            .await
+    }
+
+    #[tokio::test]
+    async fn test_pg_stat_activity_hides_other_principals_queries() -> Result<(), CubeError> {
+        let ctx = TestContext::new(DatabaseProtocol::PostgreSQL).await;
+
+        let alice = add_session(
+            &ctx,
+            Some("alice"),
+            Some("t1"),
+            false,
+            Some("SELECT 'alice-1'"),
+        )
+        .await;
+        add_session(
+            &ctx,
+            Some("alice"),
+            Some("t1"),
+            false,
+            Some("SELECT 'alice-2'"),
+        )
+        .await;
+        add_session(&ctx, Some("bob"), Some("t1"), false, Some("SELECT 'bob'")).await;
+        add_session(
+            &ctx,
+            Some("alice"),
+            Some("t2"),
+            false,
+            Some("SELECT 'alice-t2'"),
+        )
+        .await;
+        let anonymous = add_session(&ctx, None, Some("t1"), false, None).await;
+        let placeholder = add_session(
+            &ctx,
+            Some("unknown"),
+            None,
+            false,
+            Some("SELECT 'placeholder-1'"),
+        )
+        .await;
+        add_session(
+            &ctx,
+            Some("unknown"),
+            None,
+            false,
+            Some("SELECT 'placeholder-2'"),
+        )
+        .await;
+        let admin = add_session(&ctx, Some("admin"), Some("t1"), true, None).await;
+
+        insta::assert_snapshot!(
+            "pg_stat_activity_viewer_alice",
+            activity(&ctx, &alice).await?
+        );
+        insta::assert_snapshot!(
+            "pg_stat_activity_viewer_without_user",
+            activity(&ctx, &anonymous).await?
+        );
+        insta::assert_snapshot!(
+            "pg_stat_activity_viewer_without_security_context",
+            activity(&ctx, &placeholder).await?
+        );
+        insta::assert_snapshot!(
+            "pg_stat_activity_viewer_superuser",
+            activity(&ctx, &admin).await?
+        );
+
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn test_pg_like_operator() -> Result<(), CubeError> {
+    let query = |op: &str| {
+        format!(
+            "SELECT c.relname FROM pg_catalog.pg_class c WHERE c.relname {} 'Kibana%' ORDER BY 1",
+            op
+        )
+    };
+    let expected = execute_query(query("LIKE"), DatabaseProtocol::PostgreSQL).await?;
+    assert!(expected.contains("KibanaSampleDataEcommerce"));
+    assert_eq!(
+        execute_query(
+            query("OPERATOR(pg_catalog.~~)"),
+            DatabaseProtocol::PostgreSQL
+        )
+        .await?,
+        expected
     );
 
     Ok(())

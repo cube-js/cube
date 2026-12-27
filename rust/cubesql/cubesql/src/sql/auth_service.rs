@@ -13,6 +13,8 @@ pub trait AuthContext: Debug + Send + Sync {
     fn user(&self) -> Option<&String>;
 
     fn security_context(&self) -> Option<&serde_json::Value>;
+
+    fn superuser(&self) -> bool;
 }
 
 pub type AuthContextRef = Arc<dyn AuthContext>;
@@ -35,6 +37,10 @@ impl AuthContext for HttpAuthContext {
     fn security_context(&self) -> Option<&Value> {
         None
     }
+
+    fn superuser(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Debug)]
@@ -48,6 +54,10 @@ pub struct AuthenticateResponse {
 pub struct SqlAuthServiceAuthenticateRequest {
     pub protocol: String,
     pub method: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub database: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_name: Option<String>,
 }
 
 #[async_trait]

@@ -54,10 +54,16 @@ export class SnowflakeQuery extends BaseQuery {
     const intervalFormatted = this.formatInterval(interval);
     const timeUnit = this.diffTimeUnitForInterval(interval);
     const beginOfTime = 'TIMESTAMP_FROM_PARTS(1970, 1, 1, 0, 0, 0)';
+    const originTs = this.dateTimeCast(`'${origin}'`);
+    // DATEDIFF counts unit boundaries crossed: one too many when the origin sits
+    // later within its unit than the source does.
+    const boundariesCrossed = `DATEDIFF(${timeUnit}, ${originTs}, ${source})`;
+    const wholeUnitsElapsed = `(${boundariesCrossed} -
+          IFF(DATEADD(${timeUnit}, ${boundariesCrossed}, ${originTs}) > ${source}, 1, 0))`;
 
     return `DATEADD(${timeUnit},
         FLOOR(
-          DATEDIFF(${timeUnit}, ${this.dateTimeCast(`'${origin}'`)}, ${source}) /
+          ${wholeUnitsElapsed} /
           DATEDIFF(${timeUnit}, ${beginOfTime}, (${beginOfTime} + interval '${intervalFormatted}'))
         ) * DATEDIFF(${timeUnit}, ${beginOfTime}, (${beginOfTime} + interval '${intervalFormatted}')),
         ${this.dateTimeCast(`'${origin}'`)})`;
@@ -127,6 +133,10 @@ export class SnowflakeQuery extends BaseQuery {
     return `HLL_ESTIMATE(HLL_COMBINE(HLL_IMPORT(${sql})))`;
   }
 
+  public hllMergeOnly(sql: string) {
+    return `HLL_EXPORT(HLL_COMBINE(HLL_IMPORT(${sql})))`;
+  }
+
   public countDistinctApprox(sql: string) {
     return `APPROX_COUNT_DISTINCT(${sql})`;
   }
@@ -135,6 +145,7 @@ export class SnowflakeQuery extends BaseQuery {
     const templates = super.sqlTemplates();
     templates.functions.DATETRUNC = 'DATE_TRUNC({{ args_concat }})';
     templates.functions.DATEPART = 'DATE_PART({{ args_concat }})';
+    templates.functions.APPROXDISTINCT = 'APPROX_COUNT_DISTINCT({{ args_concat }})';
     templates.functions.CURRENTDATE = 'CURRENT_DATE';
     templates.functions.NOW = 'CURRENT_TIMESTAMP';
     templates.functions.UTCTIMESTAMP = 'SYSDATE()';
@@ -142,6 +153,7 @@ export class SnowflakeQuery extends BaseQuery {
     templates.functions.DLOG10 = 'LOG(10, {{ args_concat }})';
     templates.functions.CHARACTERLENGTH = 'LENGTH({{ args[0] }})';
     templates.functions.BTRIM = 'TRIM({{ args_concat }})';
+    templates.functions.SPLITPART = 'SPLIT_PART({{ args_concat }})';
     templates.functions.STRING_AGG = 'LISTAGG({% if distinct %}DISTINCT {% endif %}{{ args_concat }})';
     // DATEADD is being rewritten to DATE_ADD
     templates.functions.DATE_ADD = 'DATEADD({{ date_part }}, {{ interval }}, {{ args[0] }})';

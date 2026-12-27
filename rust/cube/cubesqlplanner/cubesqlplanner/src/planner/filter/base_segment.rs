@@ -73,20 +73,24 @@ impl BaseSegment {
     /// bare reference resolves on to that dimension, whose own binding states a
     /// column to compare a value against rather than a predicate.
     pub fn matches_member_name(&self, member: &str) -> bool {
+        self.binding_names().iter().any(|name| name == member)
+    }
+
+    /// Every name `matches_member_name` accepts.
+    pub fn binding_names(&self) -> Vec<String> {
+        let mut names = Vec::new();
         if self.is_member_expression {
-            return false;
+            return names;
         }
         let mut current = Some(self.member_evaluator.clone());
         while let Some(symbol) = current {
             if symbol.as_member_expression().is_err() {
-                return false;
+                break;
             }
-            if symbol.full_name() == member {
-                return true;
-            }
+            names.push(symbol.full_name());
             current = symbol.reference_member();
         }
-        false
+        names
     }
 
     pub fn full_name(&self) -> String {

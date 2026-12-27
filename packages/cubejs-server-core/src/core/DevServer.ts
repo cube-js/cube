@@ -1,6 +1,7 @@
 /* eslint-disable global-require,no-restricted-syntax */
 import dotenv from '@cubejs-backend/dotenv';
-import { CubePreAggregationConverter, CubeSchemaConverter, ScaffoldingTemplate, SchemaFormat } from '@cubejs-backend/schema-compiler';
+import { ScaffoldingTemplate, SchemaFormat } from '@cubejs-backend/schema-compiler';
+import { CubePreAggregationConverter, CubeSchemaConverter } from '@cubejs-backend/schema-compiler/converters';
 import spawn from 'cross-spawn';
 import path from 'path';
 import fs from 'fs-extra';
@@ -52,7 +53,7 @@ export class DevServer {
     // todo: empty/default `apiSecret` in dev mode to allow the DB connection wizard
     const cubejsToken = jwt.sign({}, options.apiSecret || 'secret', { expiresIn: '1d' });
 
-    // `false`, not unset: `cubejs dev-server` asks for dev mode whenever the variable is
+    // `false`, not unset: `cubejs-server dev-server` asks for dev mode whenever the variable is
     // unset, so unsetting is a no-op there — only an explicit `false` overrides it
     console.log('🔓 Authentication checks are disabled in developer mode. Set CUBEJS_DEV_MODE=false to enable them.');
     console.log(`🦅 Dev environment available at ${apiUrl}`);
@@ -157,6 +158,19 @@ export class DevServer {
           absPath: path.resolve(path.join(this.cubejsServer.repository.localPath(), f.fileName))
         }))
       });
+    }));
+
+    app.get('/playground/schema/format', catchErrors(async (req: Request, res: Response) => {
+      const { cubeName } = req.query;
+
+      if (typeof cubeName !== 'string' || !cubeName) {
+        return res.status(400).json({ error: 'cubeName is required' });
+      }
+
+      const schemaConverter = new CubeSchemaConverter(this.cubejsServer.repository, []);
+      const format = await schemaConverter.getCubeSchemaFormat(cubeName);
+
+      return res.json({ format: format ?? null });
     }));
 
     app.post('/playground/generate-schema', catchErrors(async (req, res) => {
@@ -571,8 +585,6 @@ export class DevServer {
 
       const schemaPath = envs.CUBEJS_SCHEMA_PATH || process.env.CUBEJS_SCHEMA_PATH || 'model';
 
-      variables.CUBEJS_EXTERNAL_DEFAULT = 'true';
-      variables.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
       variables.CUBEJS_DEV_MODE = 'true';
       variables.CUBEJS_SCHEMA_PATH = schemaPath;
       variables = Object.entries(variables).map(([key, value]) => ([key, value].join('=')));

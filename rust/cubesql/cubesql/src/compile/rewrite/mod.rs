@@ -4,6 +4,7 @@ mod cost;
 pub mod language;
 pub mod rewriter;
 pub mod rules;
+pub mod shared_list;
 
 use self::analysis::{LogicalPlanData, MemberNameToExpr};
 use crate::compile::rewrite::{
@@ -344,6 +345,8 @@ crate::plan_to_language! {
         AllMembers {
             cube: String,
             alias: String,
+            // The query reads every column of the scan, as `SELECT *` does
+            selected: bool,
         },
         Distinct {
             input: Arc<LogicalPlan>,
@@ -684,7 +687,7 @@ macro_rules! copy_value {
             $subst.insert(
                 $out_var,
                 $egraph.add($crate::compile::rewrite::LogicalPlanLanguage::$out_kind(
-                    $out_kind(out_value),
+                    $out_kind(out_value.into()),
                 )),
             );
             true
@@ -732,6 +735,7 @@ pub fn column_name_to_member_vec(
     for (index, _tuple @ (_, _member, expr)) in member_names_to_expr
         .list
         .iter()
+        .map(Arc::as_ref)
         .enumerate()
         .skip(member_names_to_expr.uncached_lookups_offset)
     {
@@ -788,6 +792,7 @@ impl LogicalPlanData {
         for (index, tuple @ (_, _member, expr)) in member_names_to_expr
             .list
             .iter()
+            .map(Arc::as_ref)
             .enumerate()
             .skip(member_names_to_expr.uncached_lookups_offset)
         {
@@ -1320,11 +1325,14 @@ impl Searcher<LogicalPlanLanguage, LogicalPlanAnalysis> for ListNodeSearcher {
                 };
                 debug_assert_eq!(last.eclass, id);
                 self.search_from_list_matches(egraph, limit, list_subst, &mut last.substs);
+                // Most classes match no list: an entry kept for each would outgrow the matches
+                if last.substs.is_empty() {
+                    result.pop();
+                }
                 Ok(())
             })
             .unwrap_or_default();
 
-        result.retain(|matches| !matches.substs.is_empty());
         result
     }
 
@@ -2469,8 +2477,8 @@ fn cube_scan_members_empty_tail() -> String {
     format!("CubeScanMembers")
 }
 
-fn all_members(cube: impl Display, alias: impl Display) -> String {
-    format!("(AllMembers {} {})", cube, alias)
+fn all_members(cube: impl Display, alias: impl Display, selected: impl Display) -> String {
+    format!("(AllMembers {} {} {})", cube, alias, selected)
 }
 
 fn cube_scan_filters(left: impl Display, right: impl Display) -> String {

@@ -69,7 +69,8 @@ export function CodeSnippet({
       }}
     >
       <StyledCodeSnippet style={style}>
-        <PrismCode code={code} language={language} style={{ flexGrow: 1 }} />
+        {/* Zero width keeps a long line from widening the page; the code scrolls instead */}
+        <PrismCode code={code} language={language} style={{ flexGrow: 1, width: 0, overflowX: 'auto' }} />
 
         <ButtonWrapper>
           <Button

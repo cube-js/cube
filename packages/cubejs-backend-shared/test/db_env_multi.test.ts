@@ -495,6 +495,40 @@ describe('Multiple datasources', () => {
     );
   });
 
+  test('getEnv("jdbcBatchSize")', () => {
+    expect(getEnv('jdbcBatchSize', { dataSource: 'default' })).toEqual(1024);
+    expect(getEnv('jdbcBatchSize', { dataSource: 'postgres' })).toEqual(1024);
+
+    process.env.CUBEJS_JDBC_BATCH_SIZE = '4096';
+    process.env.CUBEJS_DS_POSTGRES_JDBC_BATCH_SIZE = '256';
+    expect(getEnv('jdbcBatchSize', { dataSource: 'default' })).toEqual(4096);
+    expect(getEnv('jdbcBatchSize', { dataSource: 'postgres' })).toEqual(256);
+    expect(() => getEnv('jdbcBatchSize', { dataSource: 'wrong' })).toThrow(
+      'The wrong data source is missing in the declared CUBEJS_DATASOURCES.'
+    );
+
+    for (const value of [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768]) {
+      process.env.CUBEJS_JDBC_BATCH_SIZE = String(value);
+      expect(getEnv('jdbcBatchSize', { dataSource: 'default' })).toEqual(value);
+    }
+
+    for (const value of ['0', '8', '15', '1000', '4097', '32769', '65536']) {
+      process.env.CUBEJS_JDBC_BATCH_SIZE = value;
+      expect(() => getEnv('jdbcBatchSize', { dataSource: 'default' })).toThrow(
+        `Value "${value}" is not valid for CUBEJS_JDBC_BATCH_SIZE. Must be a power of two between 16 and 32768.`
+      );
+    }
+
+    process.env.CUBEJS_DS_POSTGRES_JDBC_BATCH_SIZE = '8';
+    expect(() => getEnv('jdbcBatchSize', { dataSource: 'postgres' })).toThrow(
+      'Value "8" is not valid for CUBEJS_DS_POSTGRES_JDBC_BATCH_SIZE. Must be a power of two between 16 and 32768.'
+    );
+
+    delete process.env.CUBEJS_JDBC_BATCH_SIZE;
+    delete process.env.CUBEJS_DS_POSTGRES_JDBC_BATCH_SIZE;
+    expect(getEnv('jdbcBatchSize', { dataSource: 'default' })).toEqual(1024);
+  });
+
   test('getEnv("dbMaxPoolSize")', () => {
     process.env.CUBEJS_DB_MAX_POOL = '55555';
     process.env.CUBEJS_DS_POSTGRES_DB_MAX_POOL = '44444';
@@ -1451,6 +1485,27 @@ describe('Multiple datasources', () => {
     expect(() => getEnv('bigqueryLocation', { dataSource: 'wrong' })).toThrow(
       'The wrong data source is missing in the declared CUBEJS_DATASOURCES.'
     );
+  });
+
+  test('getEnv("bigqueryReadOnly")', () => {
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'default' })).toEqual(false);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(false);
+
+    process.env.CUBEJS_DB_BQ_READ_ONLY = 'true';
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(false);
+
+    process.env.CUBEJS_DB_BQ_READ_ONLY = 'false';
+    process.env.CUBEJS_DS_POSTGRES_DB_BQ_READ_ONLY = 'true';
+    process.env.CUBEJS_DS_WRONG_DB_BQ_READ_ONLY = 'false';
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'default' })).toEqual(false);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(true);
+    expect(() => getEnv('bigqueryReadOnly', { dataSource: 'wrong' })).toThrow(
+      'The wrong data source is missing in the declared CUBEJS_DATASOURCES.'
+    );
+
+    delete process.env.CUBEJS_DB_BQ_READ_ONLY;
+    delete process.env.CUBEJS_DS_POSTGRES_DB_BQ_READ_ONLY;
+    delete process.env.CUBEJS_DS_WRONG_DB_BQ_READ_ONLY;
   });
 
   test('getEnv("bigqueryExportBucket")', () => {

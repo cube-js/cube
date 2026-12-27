@@ -105,12 +105,31 @@ cubes:
                 else:
                     sql: "'other'"
 
+          # A multi-stage case: a filter leaving it a single branch turns it into a
+          # regular dimension.
+          - name: status_case_label_multi_stage
+            type: string
+            multi_stage: true
+            case:
+                switch: "{CUBE.status}"
+                when:
+                    - value: completed
+                      sql: "UPPER({CUBE.category})"
+                    - value: pending
+                      sql: "LOWER({CUBE.status})"
+                else:
+                    sql: "LOWER({CUBE.status})"
+
           # Calc group: an abstract enumeration with no backing column.
           - name: group_mode
             type: switch
             values:
                 - by_status
                 - by_category
+
+          - name: group_mode_ref
+            type: string
+            sql: "{CUBE.group_mode}"
 
           # Case-switch dimension driven by the calc group.
           - name: group_mode_label
@@ -260,6 +279,13 @@ cubes:
             add_group_by:
                 - orders.id
 
+          - name: cv_amount_by_id
+            type: number_agg
+            sql: "STDDEV({CUBE.total_amount}) / NULLIF(AVG({CUBE.total_amount}), 0)"
+            multi_stage: true
+            add_group_by:
+                - orders.id
+
           # `include` grain refs below carry case-switch / calc-group
           # dimensions: the planner selects them inside the multi-stage CTE,
           # so static filter pruning must reach them there.
@@ -298,12 +324,189 @@ cubes:
                 exclude:
                     - orders.status
 
+          # The stages below drop the query filter on `status` that the case
+          # members switch on, so the case must keep every branch in their CTEs.
+          - name: amount_keep_only_category
+            type: sum
+            sql: "{CUBE.total_amount}"
+            multi_stage: true
+            filter:
+                keep_only:
+                    - orders.category
+
+          - name: status_weighted_amount_exclude_status
+            type: number
+            sql: "{CUBE.status_weighted_amount}"
+            multi_stage: true
+            filter:
+                exclude:
+                    - orders.status
+
+          - name: amount_exclude_status_wrapped
+            type: number
+            sql: "{CUBE.amount_exclude_status}"
+            multi_stage: true
+
+          - name: rolling_amount_exclude_status
+            type: sum
+            sql: "{CUBE.amount_exclude_status}"
+            multi_stage: true
+            rolling_window:
+                trailing: 3 month
+
+          # A plain measure whose filter reads the case: the stage around it drops
+          # the status filter, so the case must keep every branch there.
+          - name: done_amount
+            type: sum
+            sql: amount
+            filters:
+                - sql: "{CUBE.status_case_label} = 'done'"
+
+          - name: done_amount_exclude_status
+            type: sum
+            sql: "{CUBE.done_amount}"
+            multi_stage: true
+            filter:
+                exclude:
+                    - orders.status
+
+          # `mode: fixed` resets to the query's filters, so the status filter of
+          # the stage around it must not prune its case.
+          - name: status_weighted_amount_fixed
+            type: number
+            sql: "{CUBE.status_weighted_amount}"
+            multi_stage: true
+            filter:
+                mode: fixed
+
+          - name: status_weighted_amount_fixed_under_completed
+            type: number
+            sql: "{CUBE.status_weighted_amount_fixed}"
+            multi_stage: true
+            filter:
+                include:
+                    - member: orders.status
+                      operator: equals
+                      values: [completed]
+
           - name: amount_by_category
             type: number
             sql: "{CUBE.total_amount}"
             multi_stage: true
             add_group_by:
                 - orders.category
+
+          # The branch is picked from the query, not from a row value
+          - name: amount_by_query_context
+            type: number
+            multi_stage: true
+            case:
+                when:
+                    - context: "{QUERY_CONTEXT.has_filter(CUBE.status)}"
+                      sql: "{CUBE.total_amount}"
+                    - context: "{QUERY_CONTEXT.has_dimension(CUBE.category) and not QUERY_CONTEXT.has_measure(CUBE.count)}"
+                      sql: "{CUBE.avg_amount}"
+                else:
+                    sql: "{CUBE.max_amount}"
+
+          - name: amount_by_joined_grouping
+            type: number
+            multi_stage: true
+            case:
+                when:
+                    - context: "{QUERY_CONTEXT.has_dimension(customers.city)}"
+                      sql: "{CUBE.avg_amount}"
+                    - context: "{QUERY_CONTEXT.has_dimension(CUBE.created_at)}"
+                      sql: "{CUBE.total_amount}"
+                else:
+                    sql: "{CUBE.max_amount}"
+
+          - name: amount_by_measure_filter
+            type: number
+            multi_stage: true
+            case:
+                when:
+                    - context: "{QUERY_CONTEXT.has_filter(CUBE.count)}"
+                      sql: "{CUBE.total_amount}"
+                else:
+                    sql: "{CUBE.max_amount}"
+
+          - name: amount_by_segment_context
+            type: number
+            multi_stage: true
+            case:
+                when:
+                    - context: "{QUERY_CONTEXT.has_segment(CUBE.completed_orders)}"
+                      sql: "{CUBE.total_amount}"
+                else:
+                    sql: "{CUBE.max_amount}"
+
+          - name: amount_by_date_filter
+            type: number
+            multi_stage: true
+            case:
+                when:
+                    - context: "{QUERY_CONTEXT.has_filter(CUBE.created_at)}"
+                      sql: "{CUBE.total_amount}"
+                else:
+                    sql: "{CUBE.max_amount}"
+
+          # The stages below compute `amount_by_query_context` at their own grain,
+          # so its branch follows the stage, not the query.
+          - name: amount_context_without_category
+            type: sum
+            sql: "{CUBE.amount_by_query_context}"
+            multi_stage: true
+            reduce_by:
+                - orders.category
+
+          - name: amount_context_without_status_filter
+            type: sum
+            sql: "{CUBE.amount_by_query_context}"
+            multi_stage: true
+            filter:
+                exclude:
+                    - orders.status
+
+          - name: amount_context_without_date_filter
+            type: sum
+            sql: "{CUBE.amount_by_date_filter}"
+            multi_stage: true
+            filter:
+                exclude:
+                    - orders.created_at
+
+          - name: amount_context_with_status_grain
+            type: sum
+            sql: "{CUBE.amount_by_query_context}"
+            multi_stage: true
+            grain:
+                include:
+                    - orders.status
+
+          - name: amount_context_keep_only_category
+            type: sum
+            sql: "{CUBE.amount_by_query_context}"
+            multi_stage: true
+            grain:
+                keep_only:
+                    - orders.category
+
+          - name: amount_context_prev_month
+            type: number
+            sql: "{CUBE.amount_by_query_context}"
+            multi_stage: true
+            time_shift:
+                - interval: "1 month"
+                  type: prior
+                  timeDimension: orders.created_at
+
+          - name: rolling_amount_context
+            type: sum
+            sql: "{CUBE.amount_by_query_context}"
+            multi_stage: true
+            rolling_window:
+                trailing: 2 month
 
           - name: amount_by_status_category
             type: number
@@ -349,6 +552,37 @@ cubes:
           - name: amount_group_by_status
             type: sum
             sql: "{CUBE.total_amount}"
+            multi_stage: true
+            group_by:
+                - orders.status
+
+          - name: unique_customers_group_by_status
+            type: sum
+            sql: "{CUBE.unique_customers}"
+            multi_stage: true
+            group_by:
+                - orders.status
+
+          - name: unique_customers_no_grain
+            type: sum
+            sql: "{CUBE.unique_customers}"
+            multi_stage: true
+
+          - name: total_amount_no_grain
+            type: sum
+            sql: "{CUBE.total_amount}"
+            multi_stage: true
+
+          - name: unique_customers_fixed
+            type: number
+            sql: "{CUBE.unique_customers}"
+            multi_stage: true
+            filter:
+                mode: fixed
+
+          - name: unique_customers_fixed_group_by_status
+            type: sum
+            sql: "{CUBE.unique_customers_fixed}"
             multi_stage: true
             group_by:
                 - orders.status
@@ -405,6 +639,22 @@ cubes:
           - name: count_prev_month
             type: number
             sql: "{CUBE.count}"
+            multi_stage: true
+            time_shift:
+                - interval: "1 month"
+                  type: prior
+                  timeDimension: orders.created_at
+
+          - name: count_rolling_sum
+            type: sum
+            sql: "{CUBE.count}"
+            multi_stage: true
+            rolling_window:
+                trailing: 3 month
+
+          - name: unique_customers_prev_month
+            type: number
+            sql: "{CUBE.unique_customers}"
             multi_stage: true
             time_shift:
                 - interval: "1 month"
@@ -733,6 +983,34 @@ cubes:
                       sql: "{CUBE.total_amount} * 0.5"
                 else:
                     sql: "{CUBE.total_amount} * 0"
+
+          # Switches on the calc group through a dimension that proxies it.
+          - name: amount_or_count_by_group_mode
+            type: number
+            multi_stage: true
+            case:
+                switch: "{CUBE.group_mode_ref}"
+                when:
+                    - value: by_status
+                      sql: "{CUBE.total_amount}"
+                    - value: by_category
+                      sql: "{CUBE.count}"
+                else:
+                    sql: "{CUBE.total_amount} * 0"
+
+          # `when` covers every value of the calc group, so the constant is unreachable.
+          - name: amount_or_count_constant_else
+            type: number
+            multi_stage: true
+            case:
+                switch: "{CUBE.group_mode_ref}"
+                when:
+                    - value: by_status
+                      sql: "{CUBE.total_amount}"
+                    - value: by_category
+                      sql: "{CUBE.count}"
+                else:
+                    sql: "0"
 
           - name: rolling_sum_7d
             type: sum
@@ -1090,6 +1368,21 @@ cubes:
             sql: refund_amount
 
 views:
+    - name: orders_context_view
+      cubes:
+          - join_path: orders
+            includes:
+                - status
+                - category
+                - created_at
+                - count
+                - amount_by_query_context
+                - amount_by_joined_grouping
+          - join_path: orders.customers
+            prefix: true
+            includes:
+                - city
+
     - name: orders_ms_view
       cubes:
           - join_path: orders
@@ -1110,3 +1403,16 @@ views:
                 - amount_rank_order_by_hidden
                 - amount_filtered_hidden
                 - category_label
+                - status_case_label_multi_stage
+
+    # `status` is included twice: plain and under an alias.
+    - name: orders_ms_alias_view
+      cubes:
+          - join_path: orders
+            includes:
+                - category
+                - status
+                - name: status
+                  alias: status_copy
+                - total_amount
+                - amount_grain_and_filter_exclude_status

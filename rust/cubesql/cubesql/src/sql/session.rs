@@ -418,18 +418,19 @@ impl SessionState {
         Arc::clone(&self.temp_tables)
     }
 
-    pub fn get_load_request_meta(&self, api_type: &str) -> LoadRequestMeta {
-        let application_name = if let Some(var) = self.get_variable("application_name") {
-            Some(var.value.to_string())
-        } else {
-            None
-        };
+    pub fn application_name(&self) -> Option<String> {
+        self.get_variable("application_name")
+            .map(|var| var.value.to_string())
+    }
 
-        LoadRequestMeta::new(
+    pub fn get_load_request_meta(&self, api_type: &str) -> LoadRequestMeta {
+        let mut meta = LoadRequestMeta::new(
             self.protocol.get_name().to_string(),
             api_type.to_string(),
-            application_name,
-        )
+            self.application_name(),
+        );
+        meta.set_database(self.database());
+        meta
     }
 }
 
@@ -444,6 +445,33 @@ pub struct Session {
     pub state: Arc<SessionState>,
 }
 
+impl SessionState {
+    /// A principal is user + security context: user names repeat across tenants and all
+    /// `/v1/cubesql` sessions share one placeholder user, so without a context nothing matches.
+    pub fn can_observe_session(&self, other: &SessionState) -> bool {
+        if self.connection_id == other.connection_id {
+            return true;
+        }
+
+        let Some(viewer) = self.auth_context() else {
+            return false;
+        };
+
+        if viewer.superuser() {
+            return true;
+        }
+
+        let Some(target) = other.auth_context() else {
+            return false;
+        };
+
+        viewer.user().is_some()
+            && viewer.security_context().is_some()
+            && viewer.user() == target.user()
+            && viewer.security_context() == target.security_context()
+    }
+}
+
 /// Specific representation of session for PostgreSQL
 #[derive(Debug)]
 pub struct SessionStatActivity {
@@ -454,10 +482,23 @@ pub struct SessionStatActivity {
     pub usesysid: Option<u32>,
     pub usename: Option<String>,
     pub application_name: Option<String>,
-    pub client_addr: String,
+    pub client_addr: Option<String>,
     pub client_hostname: Option<String>,
-    pub client_port: u16,
+    pub client_port: Option<u16>,
     pub query: Option<String>,
+}
+
+impl SessionStatActivity {
+    /// Hides what PostgreSQL hides from a role that may not observe the backend
+    pub fn insufficient_privilege(self) -> Self {
+        Self {
+            client_addr: None,
+            client_hostname: None,
+            client_port: None,
+            query: Some("<insufficient privilege>".to_string()),
+            ..self
+        }
+    }
 }
 
 impl From<&Session> for SessionStatActivity {
@@ -475,15 +516,15 @@ impl From<&Session> for SessionStatActivity {
 
         Self {
             oid: session.state.connection_id,
-            datname: session.state.database(),
+            datname: Some(session.state.database().unwrap_or("db".to_string())),
             pid: session.state.connection_id,
             leader_pid: None,
             usesysid: None,
             usename: session.state.user(),
             application_name,
-            client_addr: session.state.client_ip.clone(),
+            client_addr: Some(session.state.client_ip.clone()),
             client_hostname: None,
-            client_port: session.state.client_port,
+            client_port: Some(session.state.client_port),
             query,
         }
     }

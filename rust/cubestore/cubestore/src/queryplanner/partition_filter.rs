@@ -156,7 +156,7 @@ impl Builder<'_> {
     fn extract_filter(&self, e: &Expr, mut r: Vec<MinMaxCondition>) -> Vec<MinMaxCondition> {
         match e {
             Expr::BinaryExpr(BinaryExpr {
-                left: box Expr::Column(c),
+                left: Expr::Column(c),
                 op,
                 right,
             }) if Self::is_comparison(*op) => {
@@ -169,7 +169,7 @@ impl Builder<'_> {
             Expr::BinaryExpr(BinaryExpr {
                 left,
                 op,
-                right: box Expr::Column(c),
+                right: Expr::Column(c),
             }) if Self::is_comparison(*op) => {
                 if let Some(cc) = self.extract_column_compare(c, Self::invert_comparison(*op), left)
                 {
@@ -179,7 +179,7 @@ impl Builder<'_> {
                 return r;
             }
             Expr::InList(InList {
-                expr: box Expr::Column(c),
+                expr: Expr::Column(c),
                 list,
                 negated: false,
             }) => {
@@ -196,7 +196,7 @@ impl Builder<'_> {
                 return self.handle_or(elems);
             }
             Expr::InList(InList {
-                expr: box Expr::Column(c),
+                expr: Expr::Column(c),
                 list,
                 negated: true,
             }) => {
@@ -229,7 +229,7 @@ impl Builder<'_> {
                 );
             }
             Expr::Column(c) => {
-                let true_expr = Expr::Literal(ScalarValue::Boolean(Some(true)));
+                let true_expr = Expr::Literal(ScalarValue::Boolean(Some(true)), None);
                 if let Some(cc) = self.extract_column_compare(c, Operator::Eq, &true_expr) {
                     self.apply_stat(&cc, &mut r);
                     return r;
@@ -237,8 +237,8 @@ impl Builder<'_> {
                 r
             }
             // TODO: generic Not support with other expressions as children.
-            Expr::Not(box Expr::Column(c)) => {
-                let true_expr = Expr::Literal(ScalarValue::Boolean(Some(false)));
+            Expr::Not(Expr::Column(c)) => {
+                let true_expr = Expr::Literal(ScalarValue::Boolean(Some(false)), None);
                 if let Some(cc) = self.extract_column_compare(c, Operator::Eq, &true_expr) {
                     self.apply_stat(&cc, &mut r);
                     return r;
@@ -321,7 +321,7 @@ impl Builder<'_> {
     ) -> Option<ColumnStat> {
         // TODO: fold constant expressions.
         let scalar;
-        if let Expr::Literal(s) = value {
+        if let Expr::Literal(s, _) = value {
             scalar = s;
         } else {
             return None;
@@ -383,7 +383,7 @@ impl Builder<'_> {
 
     fn min_value(t: &DataType) -> Option<TableValue> {
         match t {
-            t if Self::is_signed_int(t) => Some(TableValue::Int(i64::min_value())),
+            t if Self::is_signed_int(t) => Some(TableValue::Int(i64::MIN)),
             DataType::Utf8 => Some(TableValue::String("".to_string())),
             _ => None,
             // TODO: more data types
@@ -392,7 +392,7 @@ impl Builder<'_> {
 
     fn try_minus_one(mut v: TableValue) -> TableValue {
         match &mut v {
-            TableValue::Int(i) if *i != i64::min_value() => *i -= 1,
+            TableValue::Int(i) if *i != i64::MIN => *i -= 1,
             _ => (),
         }
         v
@@ -400,7 +400,7 @@ impl Builder<'_> {
 
     fn try_plus_one(mut v: TableValue) -> TableValue {
         match &mut v {
-            TableValue::Int(i) if *i != i64::max_value() => *i += 1,
+            TableValue::Int(i) if *i != i64::MAX => *i += 1,
             _ => (),
         }
         v
@@ -677,7 +677,7 @@ mod tests {
         assert_eq!(
             extract("a NOT IN (NULL)").min_max,
             vec![MinMaxCondition {
-                min: vec![Some(TableValue::Int(i64::min_value()))],
+                min: vec![Some(TableValue::Int(i64::MIN))],
                 max: vec![None],
             }]
         );
@@ -741,17 +741,17 @@ mod tests {
         let extract = |sql: &str| PartitionFilter::extract(&s, &[parse(sql, &s)]);
 
         assert_eq!(
-            extract(&format!("a < {}", i64::min_value())).min_max,
+            extract(&format!("a < {}", i64::MIN)).min_max,
             vec![MinMaxCondition {
                 min: vec![None],
-                max: vec![Some(TableValue::Int(i64::min_value()))],
+                max: vec![Some(TableValue::Int(i64::MIN))],
             }]
         );
 
         assert_eq!(
-            extract(&format!("a > {}", i64::max_value())).min_max,
+            extract(&format!("a > {}", i64::MAX)).min_max,
             vec![MinMaxCondition {
-                min: vec![Some(TableValue::Int(i64::max_value()))],
+                min: vec![Some(TableValue::Int(i64::MAX))],
                 max: vec![None],
             }]
         );
@@ -778,7 +778,7 @@ mod tests {
         assert_eq!(
             f.min_max,
             vec![MinMaxCondition {
-                min: vec![Some(TableValue::Int(i64::min_value()))],
+                min: vec![Some(TableValue::Int(i64::MIN))],
                 max: vec![None],
             }]
         );
@@ -948,7 +948,7 @@ mod tests {
     fn test_empty_filter() {
         let f = PartitionFilter::extract(
             &Schema::empty(),
-            &[Expr::Literal(ScalarValue::Boolean(Some(true)))],
+            &[Expr::Literal(ScalarValue::Boolean(Some(true)), None)],
         );
         assert_eq!(f.min_max, vec![]);
         assert!(f.can_match(Some(&[]), Some(&[])));
@@ -1461,8 +1461,8 @@ mod tests {
             .parse_statement()
             .unwrap();
         match parsed {
-            CubeStatement::Statement(SQLStatement::Query(box Query {
-                body: box SetExpr::Select(box Select { projection, .. }),
+            CubeStatement::Statement(SQLStatement::Query(Query {
+                body: SetExpr::Select(Select { projection, .. }),
                 ..
             })) => match projection.as_slice() {
                 [SelectItem::UnnamedExpr(e)] => sql_expr = e.clone(),
@@ -1505,6 +1505,17 @@ mod tests {
 
         fn get_aggregate_meta(&self, _name: &str) -> Option<Arc<AggregateUDF>> {
             None
+        }
+
+        fn get_higher_order_meta(
+            &self,
+            _name: &str,
+        ) -> Option<Arc<datafusion::logical_expr::HigherOrderUDF>> {
+            None
+        }
+
+        fn higher_order_function_names(&self) -> Vec<String> {
+            Vec::new()
         }
 
         fn get_window_meta(&self, _name: &str) -> Option<Arc<WindowUDF>> {

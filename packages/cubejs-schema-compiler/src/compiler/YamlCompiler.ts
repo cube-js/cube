@@ -3,11 +3,9 @@ import * as t from '@babel/types';
 import { parse } from '@babel/parser';
 import babelGenerator from '@babel/generator';
 import babelTraverse, { NodePath } from '@babel/traverse';
-import { JinjaEngine, NativeInstance, PythonCtx } from '@cubejs-backend/native';
 
 import type { FileContent } from '@cubejs-backend/shared';
 
-import { getEnv } from '@cubejs-backend/shared';
 import {
   CubePropContextTranspiler,
   transpiledFields,
@@ -18,7 +16,6 @@ import { PythonParser, transpileSimpleFString } from '../parser/PythonParser';
 import { nonStringFields } from './CubeValidator';
 import { ErrorReporter } from './ErrorReporter';
 import { camelizeCube } from './utils';
-import { CompileContext } from './DataSchemaCompiler';
 
 type EscapeStateStack = {
   inFormattedStr?: boolean;
@@ -28,55 +25,11 @@ type EscapeStateStack = {
 };
 
 export class YamlCompiler {
-  protected jinjaEngine: JinjaEngine | null = null;
-
   public constructor(
-    private readonly cubeSymbols: TranspilerSymbolResolver,
-    private readonly cubeDictionary: TranspilerCubeResolver,
-    private readonly nativeInstance: NativeInstance,
-    private readonly viewCompiler: TranspilerSymbolResolver,
+    protected readonly cubeSymbols: TranspilerSymbolResolver,
+    protected readonly cubeDictionary: TranspilerCubeResolver,
+    protected readonly viewCompiler: TranspilerSymbolResolver,
   ) {
-  }
-
-  public free() {
-    this.jinjaEngine = null;
-  }
-
-  public getJinjaEngine(): JinjaEngine {
-    if (this.jinjaEngine) {
-      return this.jinjaEngine;
-    }
-
-    throw new Error('Jinja engine was not initialized');
-  }
-
-  public initFromPythonContext(ctx: PythonCtx) {
-    this.jinjaEngine = this.nativeInstance.newJinjaEngine({
-      debugInfo: getEnv('devMode'),
-      filters: ctx.filters,
-      workers: 1,
-    });
-  }
-
-  public async renderTemplate(file: FileContent, compileContext: CompileContext, pythonContext: PythonCtx): Promise<FileContent> {
-    return {
-      fileName: file.fileName,
-      content: await this.getJinjaEngine().renderTemplate(file.fileName, compileContext, {
-        ...pythonContext.functions,
-        ...pythonContext.variables
-      }),
-    };
-  }
-
-  public async compileYamlWithJinjaFile(
-    file: FileContent,
-    errorsReport: ErrorReporter,
-    compileContext: CompileContext,
-    pythonContext: PythonCtx
-  ): Promise<FileContent | undefined> {
-    const renderedFile = await this.renderTemplate(file, compileContext, pythonContext);
-
-    return this.transpileYamlFile(renderedFile, errorsReport);
   }
 
   public transpileYamlFile(
@@ -87,11 +40,25 @@ export class YamlCompiler {
       return;
     }
 
-    const yamlObj: any = YAML.load(file.content);
-    if (!yamlObj) {
+    let parsed: unknown;
+
+    try {
+      parsed = YAML.load(file.content);
+    } catch (e: unknown) {
+      if (e instanceof YAML.YAMLException) {
+        // Report it like any other compile error, so it names the file and doesn't hide errors in other files
+        errorsReport.error(`Syntax error during YAML parsing: ${e.message}`, file.fileName);
+        return;
+      }
+
+      throw e;
+    }
+
+    if (!parsed) {
       return;
     }
 
+    const yamlObj = parsed as Record<string, Record<string, any>[] | undefined>;
     const transpiledFilesContent: string[] = [];
 
     for (const key of Object.keys(yamlObj)) {
@@ -283,6 +250,17 @@ export class YamlCompiler {
       return t.booleanLiteral(obj);
     } else if (typeof obj === 'number') {
       return t.numericLiteral(obj);
+    } else if (obj === null && propertyPath.some(p => p === 'drill_queries' || p === 'drillQueries')) {
+      // A drill query filter value, which matches unset values as in a query
+      return t.nullLiteral();
+    } else if (obj instanceof Date && propertyPath.some(p => p === 'drill_queries' || p === 'drillQueries')) {
+      // The YAML parser loads an unquoted date as a UTC Date, which no longer tells a date from a
+      // timestamp or keeps its offset, so it can't be passed on as written
+      errorsReport.error(
+        `Quote the date ${obj.toISOString()} in drill query filter values, e.g. '2024-01-01', ` +
+        'so that it is passed on as written'
+      );
+      return t.stringLiteral(obj.toISOString());
     } else if (obj === null && propertyPath.includes('meta')) {
       return t.nullLiteral();
     }

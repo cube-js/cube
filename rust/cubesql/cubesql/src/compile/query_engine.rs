@@ -31,6 +31,7 @@ use crate::{
     transport::{LoadRequestMeta, MetaContext, SpanId, TransportService},
     CubeError, CubeErrorCauseType,
 };
+use chrono::{SecondsFormat, Utc};
 use datafusion::{
     error::DataFusionError,
     execution::context::{
@@ -97,9 +98,23 @@ pub trait QueryEngine {
         meta: Arc<MetaContext>,
         state: Arc<SessionState>,
     ) -> CompilationResult<(QueryPlan, Self::PlanMetadataType)> {
+        self.plan_with_options(stmt, qtrace, span_id, meta, state, false)
+            .await
+    }
+
+    /// With `describe_only`, the plan describes the result but cannot be executed: Cube is not
+    /// asked for SQL or about pre-aggregations, so values in the statement are never checked
+    async fn plan_with_options(
+        &self,
+        stmt: Self::AstStatementType,
+        qtrace: &mut Option<Qtrace>,
+        span_id: Option<Arc<SpanId>>,
+        meta: Arc<MetaContext>,
+        state: Arc<SessionState>,
+        describe_only: bool,
+    ) -> CompilationResult<(QueryPlan, Self::PlanMetadataType)> {
         let cache_entry = self.get_cache_entry(state.clone()).await?;
 
-        let planning_start = SystemTime::now();
         let query_planning_id = Uuid::new_v4();
         if let Some(span_id) = span_id.as_ref() {
             if let Some(auth_context) = state.auth_context() {
@@ -117,6 +132,8 @@ pub trait QueryEngine {
                     .await?;
             }
         }
+        // Started once Cube has taken the event above: waiting for it is not planning
+        let planning_start = SystemTime::now();
 
         let ctx = self.create_session_ctx(state.clone())?;
         let cube_ctx = self.create_cube_ctx(state.clone(), meta.clone(), ctx.clone())?;
@@ -183,8 +200,9 @@ pub trait QueryEngine {
                 &mut LogicalPlanToLanguageContext::default(),
             )
             .map_err(|e| CompilationError::rewrite(e.to_string()))?;
+        // The graph has it all from here on
+        drop(optimized_plan);
 
-        let rewriting_start = SystemTime::now();
         if let Some(span_id) = span_id.as_ref() {
             if let Some(auth_context) = state.auth_context() {
                 self.transport_ref()
@@ -200,6 +218,8 @@ pub trait QueryEngine {
                     .await?;
             }
         }
+        // Started once Cube has taken the event above: waiting for it is not rewriting
+        let rewriting_start = SystemTime::now();
 
         let mut finalized_graph = self
             .compiler_cache_ref()
@@ -223,12 +243,14 @@ pub trait QueryEngine {
             })?;
 
         // Replace Analysis as at least time has changed but it might be also context may affect rewriting in some other ways
+        let plan_height = finalized_graph.analysis.plan_height;
         finalized_graph.analysis = LogicalPlanAnalysis::new(
             cube_ctx.clone(),
             Arc::new(DefaultPhysicalPlanner::default()),
         );
+        finalized_graph.analysis.plan_height = plan_height;
 
-        let mut rewriter = Rewriter::new(finalized_graph, cube_ctx.clone());
+        let rewriter = Rewriter::new(finalized_graph, cube_ctx.clone());
 
         let result = rewriter
             .find_best_plan(
@@ -237,6 +259,7 @@ pub trait QueryEngine {
                 state.auth_context().unwrap(),
                 qtrace,
                 span_id.clone(),
+                describe_only,
             )
             .await
             .map_err(|mut e| {
@@ -267,6 +290,9 @@ pub trait QueryEngine {
                         serde_json::json!({
                             "planningId": query_planning_id.to_string(),
                             "duration": rewriting_start.elapsed().unwrap().as_millis() as u64,
+                            // Cube stamps an event when it gets to it, which a busy event
+                            // loop delays, so the end of the rewrite is stamped here
+                            "timestamp": Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
                         }),
                     )
                     .await?;
@@ -301,6 +327,8 @@ pub trait QueryEngine {
                             "query": span_id.query_key.clone(),
                             "planningId": query_planning_id.to_string(),
                             "duration": planning_start.elapsed().unwrap().as_millis() as u64,
+                            // Stamped here for the same reason as the end of the rewrite
+                            "timestamp": Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
                         }),
                     )
                     .await?;
@@ -308,14 +336,18 @@ pub trait QueryEngine {
         }
 
         // We want to generate SQL early, as a part of planning, and not later (like during execution)
-        // to catch all SQL generation errors during planning
-        let rewrite_plan = Self::evaluate_wrapped_sql(
-            self.transport_ref().clone(),
-            Arc::new(state.get_load_request_meta("sql")),
-            state,
-            rewrite_plan,
-        )
-        .await?;
+        // to catch all SQL generation errors during planning, unless the plan won't be executed
+        let rewrite_plan = if describe_only {
+            rewrite_plan
+        } else {
+            Self::evaluate_wrapped_sql(
+                self.transport_ref().clone(),
+                Arc::new(state.get_load_request_meta("sql")),
+                state,
+                rewrite_plan,
+            )
+            .await?
+        };
         if let Some(qtrace) = qtrace {
             qtrace.set_best_plan_and_cube_scans(&rewrite_plan);
         }

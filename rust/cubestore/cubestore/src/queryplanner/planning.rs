@@ -16,6 +16,7 @@
 //!
 //!       At this point we also optimize the physical plan to ensure we do as much work as possible
 //!       on the workers, see [CubeQueryPlanner] for details.
+use crate::queryplanner::AsAnyCompat;
 use std::collections::hash_map::RandomState;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -33,6 +34,7 @@ use std::any::Any;
 use std::fmt::Formatter;
 
 use crate::cluster::{Cluster, PlanningFlags};
+use crate::config::select_plans_without_import_locations;
 use crate::metastore::multi_index::MultiPartition;
 use crate::metastore::table::{Table, TablePath};
 use crate::metastore::{
@@ -47,7 +49,7 @@ use crate::queryplanner::providers::InfoSchemaQueryCacheTableProvider;
 use crate::queryplanner::query_executor::{
     dedup_safe_unique_key_filter, ClusterSendExec, CubeTable, InlineTableProvider,
 };
-use crate::queryplanner::rolling::RollingWindowAggregateSerialized;
+use crate::queryplanner::rolling::{RollingWindowAggregate, RollingWindowAggregateSerialized};
 use crate::queryplanner::serialized_plan::PreSerializedPlan;
 use crate::queryplanner::serialized_plan::{IndexSnapshot, InlineSnapshot, PartitionSnapshot};
 use crate::queryplanner::topk::{
@@ -62,7 +64,7 @@ use datafusion::common;
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion, TreeNodeVisitor};
 use datafusion::common::DFSchemaRef;
 use datafusion::datasource::DefaultTableSource;
-use datafusion::execution::{SessionState, TaskContext};
+use datafusion::execution::TaskContext;
 use datafusion::logical_expr::expr::Alias;
 use datafusion::logical_expr::utils::expr_to_columns;
 use datafusion::logical_expr::{
@@ -630,6 +632,16 @@ impl PlanRewriter for CollectConstraints {
                     None
                 }
             }
+            // The rolling window sorts its input itself, so an order required above it (by a
+            // join, say) does not constrain the index of the tables below it.
+            LogicalPlan::Extension(Extension { node })
+                if node
+                    .as_any()
+                    .downcast_ref::<RollingWindowAggregate>()
+                    .is_some() =>
+            {
+                Some(ConstraintsContext::default())
+            }
             LogicalPlan::Filter(Filter { predicate, .. }) => {
                 let mut sort_on = Vec::new();
                 if single_value_filter_columns(predicate, &mut sort_on) {
@@ -817,7 +829,7 @@ fn single_value_filter_columns<'a>(expr: &'a Expr, columns: &mut Vec<&'a common:
                 _ => false,
             }
         }
-        Expr::Literal(_) => true,
+        Expr::Literal(..) => true,
         Expr::BinaryExpr(BinaryExpr { left, op, right }) => match op {
             Operator::Eq => {
                 single_value_filter_columns(left, columns)
@@ -938,6 +950,21 @@ impl ChooseIndexContext {
             ..self.clone()
         }
     }
+    fn has_usable_sort(&self) -> bool {
+        self.sort.as_ref().map_or(false, |s| !s.is_empty())
+    }
+    fn has_order_by(&self) -> bool {
+        self.unusable_sort || self.has_usable_sort()
+    }
+    // Neither a sort nor an aggregate on the way down, so the limit counts rows that come
+    // straight from the relation below (through filters at most).
+    fn limit_counts_plain_rows(&self) -> bool {
+        !self.has_order_by() && !self.limit_claimed
+    }
+    // A filter needs more input rows than the limit keeps, so it breaks the bound as well.
+    fn limit_bounds_input(&self) -> bool {
+        self.limit_counts_plain_rows() && !self.filter_above
+    }
     fn mark_unusable_sort(&self) -> Self {
         Self {
             unusable_sort: true,
@@ -959,10 +986,14 @@ impl PlanRewriter for ChooseIndex<'_> {
                 // skip: 0,
                 ..
             }) => {
+                // An outer limit tightens this one only while it still counts this one's rows.
+                let inherits_outer = context.limit_bounds_input();
+                let outer_limit = if inherits_outer { context.limit } else { None };
+
                 // None means no update to limit.  Some(x) means call update_limit(x).
                 let maybe_limit_update: Option<Option<usize>> = match limit.get_fetch_type().ok()? {
                     FetchType::Literal(Some(n)) =>
-                    if let Some(existing_limit) = context.limit {
+                    if let Some(existing_limit) = outer_limit {
                         if n < existing_limit {
                             Some(Some(n))
                         } else {
@@ -984,7 +1015,7 @@ impl PlanRewriter for ChooseIndex<'_> {
                         maybe_limit_update
                     } else {
                         // This is the limit (that would be applied or left in place by this function, if there were no skip) "above" the skip:
-                        let existing_limit = maybe_limit_update.as_ref().unwrap_or(&context.limit);
+                        let existing_limit = maybe_limit_update.as_ref().unwrap_or(&outer_limit);
 
                         if let Some(existing_limit_n) = existing_limit {
                             Some(Some(existing_limit_n + skip_n))
@@ -997,10 +1028,10 @@ impl PlanRewriter for ChooseIndex<'_> {
                         Some(None),
                 };
 
-                if let Some(limit_update) = maybe_limit_update {
-                    Some(context.update_limit(limit_update))
-                } else {
-                    None
+                match maybe_limit_update {
+                    Some(limit_update) => Some(context.update_limit(limit_update)),
+                    None if !inherits_outer => Some(ChooseIndexContext::for_unrelated_relation()),
+                    None => None,
                 }
             },
             LogicalPlan::Filter(Filter { predicate, .. }) => {
@@ -1137,9 +1168,8 @@ impl ChooseIndex<'_> {
                         let limit = self.get_limit_for_pushdown(snapshot.sort_on(), ctx);
                         let limit_and_reverse = limit.map(|limit| {
                             // `reverse` reads the index backwards for a descending ORDER BY. A
-                            // group-by-only pushdown (no ORDER BY) reads it forward.
-                            let has_order_by = ctx.sort.as_ref().map_or(false, |s| !s.is_empty());
-                            (limit, has_order_by && !ctx.sort_is_asc)
+                            // pushdown without an ORDER BY reads it forward.
+                            (limit, ctx.has_usable_sort() && !ctx.sort_is_asc)
                         });
 
                         // When the limit can't ride the index (ORDER BY on group columns that
@@ -1257,18 +1287,26 @@ impl ChooseIndex<'_> {
         index_sort_on: Option<&Vec<String>>,
         ctx: &ChooseIndexContext,
     ) -> Option<usize> {
+        if ctx.limit.is_none() || !self.can_pushdown_limit {
+            return None;
+        }
         // A HAVING drops groups on the router after the workers already truncated to their first
         // `limit` groups, so the result would be short of `limit` rows.
-        if ctx.limit.is_none()
-            || !self.can_pushdown_limit
-            || ctx.group_by_has_having
-            || index_sort_on.is_none()
-            || index_sort_on.unwrap().is_empty()
-        {
+        if ctx.group_by_has_having {
             return None;
         }
 
         let limit = ctx.limit.unwrap();
+
+        // Neither an ORDER BY nor an aggregate between the limit and the scan: the limit counts
+        // plain scan rows and any `limit` of them answer the query, whatever the index order.
+        if ctx.limit_counts_plain_rows() {
+            return Some(limit);
+        }
+
+        if index_sort_on.is_none() || index_sort_on.unwrap().is_empty() {
+            return None;
+        }
         let index_sort_on = index_sort_on.unwrap();
 
         let can_pushdown = match ctx.sort.as_ref().filter(|s| !s.is_empty()) {
@@ -1549,6 +1587,11 @@ fn pick_index(
     }
 
     let schema = Arc::new(schema);
+    let table = if select_plans_without_import_locations() {
+        IdRow::new(table.get_id(), table.get_row().without_import_locations())
+    } else {
+        table
+    };
     let create_snapshot = |index: &IdRow<Index>| {
         // An empty join `on` (a cross/range join, as rolling-window queries produce) yields an
         // empty `sort_on`. Normalize it to `None` here so every consumer of `IndexSnapshot::sort_on`
@@ -1808,7 +1851,7 @@ impl UserDefinedLogicalNode for ClusterSendNode {
         self.input.schema()
     }
 
-    fn check_invariants(&self, _check: InvariantLevel, _plan: &LogicalPlan) -> common::Result<()> {
+    fn check_invariants(&self, _check: InvariantLevel) -> common::Result<()> {
         Ok(())
     }
 
@@ -2032,7 +2075,8 @@ impl ExtensionPlanner for CubeExtensionPlanner {
         node: &dyn UserDefinedLogicalNode,
         logical_inputs: &[&LogicalPlan],
         physical_inputs: &[Arc<dyn ExecutionPlan>],
-        state: &SessionState,
+        state: &dyn datafusion::catalog::Session,
+        planning_ctx: &datafusion::logical_expr::physical_planning_context::PhysicalPlanningContext,
     ) -> Result<Option<Arc<dyn ExecutionPlan>>, DataFusionError> {
         let inputs = physical_inputs;
         if let Some(cs) = node.as_any().downcast_ref::<ClusterSendNode>() {
@@ -2123,6 +2167,7 @@ impl ExtensionPlanner for CubeExtensionPlanner {
                 lower_node,
                 lower_input.clone(),
                 state,
+                planning_ctx,
             )?))
         } else if let Some(_) = node.as_any().downcast_ref::<PanicWorkerNode>() {
             assert_eq!(inputs.len(), 0);
@@ -2193,7 +2238,7 @@ pub struct WorkerExec {
     pub limit_and_reverse: Option<(usize, bool)>,
     pub required_input_ordering: Option<LexRequirement>,
     pub worker_sort_and_limit: Option<WorkerSortAndLimit>,
-    properties: PlanProperties,
+    properties: Arc<PlanProperties>,
 }
 
 impl WorkerExec {
@@ -2227,10 +2272,6 @@ impl DisplayAs for WorkerExec {
 
 #[async_trait]
 impl ExecutionPlan for WorkerExec {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
     fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {
         vec![&self.input]
     }
@@ -2241,7 +2282,7 @@ impl ExecutionPlan for WorkerExec {
     ) -> Result<Arc<dyn ExecutionPlan>, DataFusionError> {
         assert_eq!(children.len(), 1);
         let input = children.into_iter().next().unwrap();
-        let properties: PlanProperties = ClusterSendExec::compute_properties(
+        let properties = ClusterSendExec::compute_properties(
             input.properties(),
             self.properties.output_partitioning().partition_count(),
         );
@@ -2267,16 +2308,32 @@ impl ExecutionPlan for WorkerExec {
         "WorkerExec"
     }
 
-    fn properties(&self) -> &PlanProperties {
+    fn properties(&self) -> &Arc<PlanProperties> {
         &self.properties
+    }
+
+    fn apply_expressions(
+        &self,
+        _f: &mut dyn FnMut(
+            &Arc<dyn datafusion::physical_plan::PhysicalExpr>,
+        ) -> datafusion::error::Result<
+            datafusion::common::tree_node::TreeNodeRecursion,
+        >,
+    ) -> datafusion::error::Result<datafusion::common::tree_node::TreeNodeRecursion> {
+        Ok(datafusion::common::tree_node::TreeNodeRecursion::Continue)
     }
 
     fn required_input_distribution(&self) -> Vec<Distribution> {
         vec![Distribution::SinglePartition; self.children().len()]
     }
 
-    fn required_input_ordering(&self) -> Vec<Option<LexRequirement>> {
-        vec![self.required_input_ordering.clone()]
+    fn required_input_ordering(
+        &self,
+    ) -> Vec<Option<datafusion::physical_expr::OrderingRequirements>> {
+        vec![self
+            .required_input_ordering
+            .clone()
+            .map(datafusion::physical_expr::OrderingRequirements::new)]
     }
 
     fn maintains_input_order(&self) -> Vec<bool> {
@@ -2317,7 +2374,7 @@ pub mod tests {
     use itertools::Itertools;
     use pretty_assertions::assert_eq;
 
-    use crate::config::Config;
+    use crate::config::{select_plans_without_import_locations, Config};
     use crate::metastore::multi_index::MultiPartition;
     use crate::metastore::table::{Table, TablePath};
     use crate::metastore::{Chunk, Column, ColumnType, IdRow, Index, Partition, Schema};
@@ -2334,12 +2391,12 @@ pub mod tests {
     use crate::table::{Row, TableValue};
     use crate::CubeError;
     use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
+    use datafusion::common::TableReference;
     use datafusion::config::ConfigOptions;
     use datafusion::error::DataFusionError;
     use datafusion::execution::{SessionState, SessionStateBuilder};
     use datafusion::logical_expr::{AggregateUDF, LogicalPlan, ScalarUDF, TableSource, WindowUDF};
     use datafusion::prelude::SessionConfig;
-    use datafusion::sql::TableReference;
     use std::collections::HashMap;
     use std::iter::FromIterator;
 
@@ -2370,7 +2427,7 @@ pub mod tests {
         let plan = initial_plan(sql, &indices);
         assert_eq!(
             pretty_printers::pp_plan(&plan),
-            "Union, schema: fields:[s.Orders.order_id], metadata:{}\
+            "Union, schema: fields:[order_id], metadata:{}\
             \n  Scan s.Orders, source: CubeTableLogical, fields: [order_id]\
             \n  Projection, [order_id]\
             \n    Empty\
@@ -2472,12 +2529,49 @@ pub mod tests {
             pretty_printers::pp_plan(&plan),
             "Aggregate\
             \n  SubqueryAlias\
-            \n    Union, schema: fields:[o.order_customer, o.order_amount], metadata:{}\
+            \n    Union, schema: fields:[order_customer, order_amount], metadata:{}\
             \n      SubqueryAlias\
             \n        Scan s.Orders, source: CubeTableLogical, fields: [order_customer, order_amount]\
             \n      SubqueryAlias\
             \n        Scan s.Orders, source: CubeTableLogical, fields: [order_customer, order_amount]"
         );
+    }
+
+    #[tokio::test]
+    pub async fn test_index_snapshots_omit_import_locations() {
+        let mut indices = TestIndices::new();
+        indices.add_table(Table::new(
+            "Imported".to_string(),
+            0,
+            int_columns(&["id", "amount"]),
+            Some(vec![
+                "https://bucket.example/export/part-0.csv.gz".to_string(),
+                "https://bucket.example/export/part-1.csv.gz".to_string(),
+            ]),
+            None,
+            true,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Vec::new(),
+            None,
+            None,
+            None,
+        ));
+        let plan = initial_plan(
+            "SELECT id, sum(amount) FROM s.Imported GROUP BY 1",
+            &indices,
+        );
+        let (_, meta) = choose_index(plan, &indices).await.unwrap();
+
+        assert!(!meta.indices.is_empty());
+        for snapshot in &meta.indices {
+            let locations = snapshot.table_path.table.get_row().locations();
+            assert_eq!(locations.is_none(), select_plans_without_import_locations());
+        }
     }
 
     #[tokio::test]
@@ -3302,6 +3396,159 @@ pub mod tests {
         );
     }
 
+    /// A bare `LIMIT` over plain rows is satisfied by any `limit` rows, so every worker may stop at
+    /// `limit` (plus the offset) of its own.
+    #[tokio::test]
+    pub async fn test_limit_pushdown_without_order_by_and_group_by() {
+        let indices = default_indices();
+
+        assert_eq!(
+            limit_pushdown_of("SELECT * FROM s.Orders LIMIT 10", &indices).await,
+            vec!["ClusterSend, indices: [[2]], limit: 10, reverse: false"]
+        );
+
+        assert_eq!(
+            limit_pushdown_of("SELECT * FROM s.Orders LIMIT 10 OFFSET 5", &indices).await,
+            vec!["ClusterSend, indices: [[2]], limit: 15, reverse: false"]
+        );
+
+        // DataFusion copies the limit into every UNION branch, so each one is cut on its own.
+        assert_eq!(
+            limit_pushdown_of(
+                "SELECT order_id, order_amount FROM \
+                 (SELECT * FROM s.Orders UNION ALL SELECT * FROM s.Orders) u LIMIT 10",
+                &indices
+            )
+            .await,
+            vec![
+                "ClusterSend, indices: [[2]], limit: 10, reverse: false",
+                "ClusterSend, indices: [[2]], limit: 10, reverse: false"
+            ]
+        );
+
+        // The filter travels to the workers below the fetch, so the cut counts matching rows.
+        let plan = initial_plan(
+            "SELECT * FROM s.Orders WHERE order_customer = 1 LIMIT 10",
+            &indices,
+        );
+        let plan = choose_index(plan, &indices).await.unwrap().0;
+        let mut opts = PPOptions::none();
+        opts.show_limit_pushdown = true;
+        let lines = pretty_printers::pp_plan_ext(&plan, &opts)
+            .lines()
+            .map(|l| l.trim().to_string())
+            .collect::<Vec<_>>();
+        let send = lines
+            .iter()
+            .position(|l| l.starts_with("ClusterSend"))
+            .unwrap();
+        let filter = lines.iter().position(|l| l.starts_with("Filter")).unwrap();
+        assert!(lines[send].ends_with("limit: 10, reverse: false"));
+        assert!(send < filter, "{:#?}", lines);
+
+        // The router sorts all rows before it cuts, so a per-worker cut would drop some of them.
+        for sql in [
+            "SELECT * FROM s.Orders ORDER BY order_amount LIMIT 10",
+            "SELECT * FROM s.Orders ORDER BY order_amount + 1 LIMIT 10",
+            "SELECT * FROM s.Orders ORDER BY order_id ASC, order_customer DESC LIMIT 10",
+        ] {
+            assert_eq!(
+                limit_pushdown_of(sql, &indices).await,
+                vec!["ClusterSend, indices: [[2]]"],
+                "{}",
+                sql
+            );
+        }
+
+        // An inner LIMIT below an ORDER BY has to produce all of its own rows for the sort to pick
+        // from, however few the outer limit keeps.
+        for sql in [
+            "SELECT * FROM (SELECT * FROM s.Orders LIMIT 100 OFFSET 50) i \
+             ORDER BY order_amount LIMIT 10",
+            "SELECT * FROM (SELECT * FROM s.Orders LIMIT 100 OFFSET 50) i \
+             ORDER BY order_amount + 1 LIMIT 10",
+        ] {
+            assert_eq!(
+                limit_pushdown_of(sql, &indices).await,
+                vec!["ClusterSend, indices: [[2]], limit: 150, reverse: false"],
+                "{}",
+                sql
+            );
+        }
+        assert_eq!(
+            limit_pushdown_of(
+                "SELECT * FROM (SELECT order_id, sum(order_amount) v FROM s.Orders \
+                 GROUP BY 1 LIMIT 100 OFFSET 50) i ORDER BY v LIMIT 10",
+                &indices
+            )
+            .await,
+            vec!["ClusterSend, indices: [[2]], limit: 150, reverse: false"]
+        );
+
+        // Same for a filter or an aggregate between the two limits: the inner one keeps its own
+        // row count, and the outer predicate says nothing about the rows below it.
+        for sql in [
+            "SELECT * FROM (SELECT * FROM s.Orders LIMIT 100) i WHERE order_amount > 5 LIMIT 10",
+            "SELECT order_id, sum(order_amount) FROM (SELECT * FROM s.Orders LIMIT 100) i \
+             GROUP BY 1 LIMIT 10",
+            "SELECT order_id, sum(order_amount) FROM (SELECT * FROM s.Orders LIMIT 100) i \
+             WHERE order_customer = 1 GROUP BY 1 LIMIT 10",
+        ] {
+            assert_eq!(
+                limit_pushdown_of(sql, &indices).await,
+                vec!["ClusterSend, indices: [[2]], limit: 100, reverse: false"],
+                "{}",
+                sql
+            );
+        }
+        // Nothing but projections in between: the tighter limit wins.
+        assert_eq!(
+            limit_pushdown_of(
+                "SELECT order_id FROM (SELECT * FROM s.Orders LIMIT 100) i LIMIT 10",
+                &indices
+            )
+            .await,
+            vec!["ClusterSend, indices: [[2]], limit: 10, reverse: false"]
+        );
+
+        // The limit counts the rows of the aggregate, not of the scan below it.
+        for sql in [
+            "SELECT count(*) FROM s.Orders LIMIT 10",
+            "SELECT order_id + 1, sum(order_amount) FROM s.Orders GROUP BY 1 LIMIT 10",
+            "SELECT DISTINCT order_amount FROM s.Orders LIMIT 10",
+        ] {
+            let pushdown = limit_pushdown_of(sql, &indices).await;
+            assert_eq!(pushdown.len(), 1, "{}", sql);
+            assert!(!pushdown[0].contains("limit:"), "{}: {:?}", sql, pushdown);
+        }
+
+        // Neither side of a join is bounded by the limit on its output.
+        assert_eq!(
+            limit_pushdown_of(
+                "SELECT * FROM s.Orders o JOIN s.Customers c \
+                 ON o.order_customer = c.customer_id LIMIT 10",
+                &indices
+            )
+            .await,
+            vec!["ClusterSend, indices: [[3], [0]]"]
+        );
+
+        // An aggregate grouped by the index sort prefix owns the limit and rides the index.
+        assert_eq!(
+            limit_pushdown_of(
+                "SELECT order_id, sum(order_amount) FROM s.Orders GROUP BY 1 LIMIT 10",
+                &indices
+            )
+            .await,
+            vec!["ClusterSend, indices: [[2]], limit: 10, reverse: false"]
+        );
+
+        assert_eq!(
+            limit_pushdown_of_ext("SELECT * FROM s.Orders LIMIT 10", &indices, false).await,
+            vec!["ClusterSend, indices: [[2]]"]
+        );
+    }
+
     fn default_indices() -> TestIndices {
         make_test_indices(false)
     }
@@ -3629,6 +3876,17 @@ pub mod tests {
             // Note that this is missing HLL functions.
             let name = name_param.to_ascii_lowercase();
             self.session_state.aggregate_functions().get(&name).cloned()
+        }
+
+        fn get_higher_order_meta(
+            &self,
+            _name: &str,
+        ) -> Option<Arc<datafusion::logical_expr::HigherOrderUDF>> {
+            None
+        }
+
+        fn higher_order_function_names(&self) -> Vec<String> {
+            Vec::new()
         }
 
         fn get_window_meta(&self, name: &str) -> Option<Arc<WindowUDF>> {

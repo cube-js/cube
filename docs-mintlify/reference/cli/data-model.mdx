@@ -1,0 +1,666 @@
+---
+title: Data model commands
+description: Edit, validate, compare, test, branch and merge a deployment's data model from a terminal or a CI job.
+---
+
+The `data-model` commands read and edit a deployment's data model files and run its
+Git workflow: branches, development mode, commits and merges. You can use them to
+change the data model from a script without touching production until you merge.
+`cube validate` compiles a branch and exits non-zero on errors, so it works as a CI
+gate. A CI job can also [list the measures a branch
+changes](#compare-a-branch-with-production) and [test them on the data
+source](#test-the-measures-a-branch-changes). For how branches and development mode work,
+see [Development mode](/docs/data-modeling/dev-mode).
+
+## Validate the data model
+
+`cube validate` compiles a deployment's data model and prints the compiler's errors:
+
+```bash
+cube validate DEPLOYMENT_ID                      # the deploy branch (production)
+cube validate DEPLOYMENT_ID --branch my-branch   # a shared branch
+cube validate DEPLOYMENT_ID --dev-mode           # your dev-mode branch, uncommitted changes included
+```
+
+The model compiles in the environment that serves the branch, so it's checked with the
+[Cube version](/admin/deployment/environments) that environment runs. With `--dev-mode`,
+you can check your changes before you commit them.
+
+When the model doesn't compile, the command lists each error with the file it was
+reported against and exits non-zero:
+
+```text
+✗ Data model on dev-alice-1a2b3c4d failed to compile:
+  cubes/broken.yml: broken cube: (value = [object Object]) must contain at least one of [sql, sqlTable]
+error: data model on dev-alice-1a2b3c4d has 1 compilation error(s)
+```
+
+With `--json`, the command prints `valid`, `cubesCount` and `errors`, each error with
+its `fileName`. The exit code is the same either way.
+
+Validation runs no queries. To also check that measures run on the data source, [test the
+measures a branch changes](#test-the-measures-a-branch-changes).
+
+## Compare a branch with production
+
+You can compare a branch's compiled data model with production's to see which measures
+and other members the branch changes. For example, a CI job can ask the owner named in a
+measure's [`meta`](/reference/data-modeling/measures#meta) for approval, or list the
+changed measures in release notes. An empty comparison doesn't mean that no measure
+changed: some changes, such as one to the `trailing` parameter of a measure's
+`rolling_window`, [don't show](#limitations).
+
+To compare a shared branch, first [keep it
+queryable](#keeping-a-branch-queryable-with-enable-branch), then pass its name as
+`branchName`. To compare your own dev-mode branch, uncommitted changes included, pass
+`devMode=true` instead.
+
+<Tabs>
+<Tab title="CLI">
+
+The comparison has no command of its own, so call its endpoint with
+[`cube api`](/reference/cli#find-and-call-api-endpoints):
+
+```bash
+cube api GET /build/api/v1/deployments/DEPLOYMENT_ID/data-model/semantic-diff \
+  -q branchName=my-branch   # a shared branch
+cube api GET /build/api/v1/deployments/DEPLOYMENT_ID/data-model/semantic-diff \
+  -q devMode=true           # your dev-mode branch
+```
+
+</Tab>
+<Tab title="API">
+
+Authenticate with an [API key](/admin/account-billing/api-keys):
+
+```bash
+curl \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  "https://TENANT.cubecloud.dev/build/api/v1/deployments/DEPLOYMENT_ID/data-model/semantic-diff?branchName=my-branch"
+```
+
+See [Compare a branch's compiled data model with
+production's](/api-reference/data-model/compare-a-branchs-compiled-data-model-with-productions)
+in the API reference.
+
+</Tab>
+</Tabs>
+
+The result lists cubes, views, measures, dimensions and segments, including those that
+aren't public. Here, a branch changes the formula of a measure and names its owner. The
+definitions are shortened:
+
+```json
+{
+  "deploymentId": 42,
+  "branchName": "my-branch",
+  "branchCommit": "5e923cd311c6eead9d1fce50836b9e67b4922d8d",
+  "added": [],
+  "modified": [
+    {
+      "type": "measure",
+      "name": "orders.completed_percentage",
+      "cubeName": "orders",
+      "changedFields": ["meta", "sql"],
+      "before": {
+        "name": "orders.completed_percentage",
+        "sql": "`(${completed_count} / NULLIF(${count}, 0)) * 1.0`"
+      },
+      "after": {
+        "name": "orders.completed_percentage",
+        "sql": "`1.0 * ${completed_count} / NULLIF(${count}, 0)`",
+        "meta": { "owner": "finance" }
+      }
+    }
+  ],
+  "deleted": []
+}
+```
+
+- `modified` holds what both sides have but define differently. `before` is the
+  definition in production, `after` is the one on the branch, and `changedFields` names
+  the fields that differ.
+- `added` and `deleted` hold what only the branch or only production has, each with its
+  `definition`. A renamed member is in both lists, under its old and its new name.
+- Moving a definition to another file isn't a change.
+- If production changed after you created the branch, those changes show in reverse. [Update
+  the branch](#limitations) first.
+
+If production or the branch doesn't compile, or its API doesn't start, the request fails
+with the status `422` and a message that names the side. `cube api` then exits non-zero.
+
+### List the changed measures in CI
+
+Cube picks up pushes to each branch that's been [added to
+it](/admin/deployment/continuous-deployment#keeping-your-repository-in-sync). Until you add
+the branch, `enable-branch` fails with `not found (404)`.
+
+Right after a push, the branch's API can still serve the previous commit. `branchCommit` is
+the commit the API started from, or `null` while it's starting, so repeat the request until
+`branchCommit` is the commit you pushed.
+
+This script prints each added, modified or deleted measure with its owner in production, or
+with its owner on the branch if production names none. Set `COMMIT` to the full SHA of the
+commit you pushed, which the script waits for. In a GitHub Actions job that runs on
+`pull_request`, that's `github.event.pull_request.head.sha`: `github.sha` is a merge commit
+there.
+
+```bash
+set -euo pipefail
+
+cube data-model enable-branch DEPLOYMENT_ID my-branch > /dev/null
+
+for attempt in $(seq 30); do
+  if cube api GET /build/api/v1/deployments/DEPLOYMENT_ID/data-model/semantic-diff \
+      -q branchName=my-branch > diff.json &&
+    jq -e --arg commit "$COMMIT" '.branchCommit == $commit' diff.json > /dev/null; then
+    break
+  elif [ "$attempt" = 30 ]; then
+    echo "No comparison for $COMMIT after 30 attempts" >&2
+    exit 1
+  fi
+  sleep 10
+done
+
+jq -r '(.added + .modified + .deleted)[] | select(.type == "measure")
+  | (.before.meta.owner // .after.meta.owner // .definition.meta.owner // "no owner") as $owner
+  | "\(.name): \($owner)"' diff.json
+```
+
+The script also repeats a request that fails, because the previous commit may not compile. If the
+commit you pushed doesn't compile, each attempt prints the error, and the script fails after
+the last one. It also fails if a newer commit reaches the branch before the script sees yours.
+Then run it again with `COMMIT` set to the newer commit.
+
+If the branch in the [sample result](#compare-a-branch-with-production) also renamed
+`line_items.price_range` to `line_items.price_span`, the script would print:
+
+```text
+line_items.price_span: no owner
+orders.completed_percentage: finance
+line_items.price_range: no owner
+```
+
+## Test the measures a branch changes
+
+You can run a test query on the data source for each measure that a branch adds or
+modifies. It catches a measure that compiles but fails when someone queries it, for example
+because its SQL has a wrong column name. Run it in a CI job to find such a measure before
+you merge.
+
+To test a shared branch, first [keep it
+queryable](#keeping-a-branch-queryable-with-enable-branch), then pass its name as
+`branchName`. To test your own dev-mode branch, uncommitted changes included, pass
+`"devMode": true` instead. Your role needs the **Edit data model** or **Edit data model on
+dev branches** [permission](/admin/users-and-permissions/custom-roles#actions).
+
+<Tabs>
+<Tab title="CLI">
+
+The test has no command of its own, so call its endpoint with
+[`cube api`](/reference/cli#find-and-call-api-endpoints):
+
+```bash
+cube api POST /build/api/v1/deployments/DEPLOYMENT_ID/data-model/test-measures \
+  -d '{"branchName": "my-branch"}'   # a shared branch
+cube api POST /build/api/v1/deployments/DEPLOYMENT_ID/data-model/test-measures \
+  -d '{"devMode": true}'             # your dev-mode branch
+```
+
+</Tab>
+<Tab title="API">
+
+Authenticate with an [API key](/admin/account-billing/api-keys):
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"branchName": "my-branch"}' \
+  "https://TENANT.cubecloud.dev/build/api/v1/deployments/DEPLOYMENT_ID/data-model/test-measures"
+```
+
+</Tab>
+</Tabs>
+
+Here, one measure passes, one names a column that doesn't exist, and one isn't tested:
+
+```json
+{
+  "deploymentId": 42,
+  "branchName": "my-branch",
+  "branchCommit": "75106fb9bf4f1b76c92867d2693b979bd08b15b5",
+  "passedCount": 1,
+  "failedCount": 1,
+  "skippedCount": 1,
+  "measures": [
+    {
+      "name": "line_items.max_price",
+      "change": "added",
+      "status": "passed",
+      "query": { "measures": ["line_items.max_price"], "limit": 1 }
+    },
+    {
+      "name": "orders.refunded_amount",
+      "change": "added",
+      "status": "failed",
+      "message": "Binder Error: Table \"orders\" does not have a column named \"refund_amount\"",
+      "query": { "measures": ["orders.refunded_amount"], "limit": 1 }
+    },
+    {
+      "name": "tenant_orders.count",
+      "change": "modified",
+      "status": "skipped",
+      "reason": "needs_context",
+      "message": "Filter for tenant_id is required"
+    }
+  ]
+}
+```
+
+- `passed` means that the data source ran the measure's `query` without an error. See
+  [Limitations](#limitations) for what this doesn't prove.
+- `failed` comes with the error in `message`, where `…` replaces what looks like a value
+  from your data, or the end of a long error. To see the full error, [run the `query`
+  yourself](/admin/deployment/environments#query-an-environment-from-a-script). In
+  rollup-only mode, [every measure on a shared branch can fail](#limitations).
+- `skipped` means that the measure wasn't tested. The `reason` tells you [how to test
+  it](#test-the-skipped-measures).
+
+The queries read the data source, not the cache or pre-aggregations, so each test adds load
+there. If the measure's cube has a time dimension, the query reads the last 7 days. For a
+measure in a view, the view has to include that dimension. Without a time dimension, the
+test reads all the data. It does the same if the query on those days returns no rows, for
+example because it fails. To run fewer queries, list some of the added or modified measures
+in `measures`:
+`{"branchName": "my-branch", "measures": ["orders.refunded_amount"]}`.
+
+### Fail a CI job when a measure fails
+
+The request succeeds even when measures fail, so the job has to check `failedCount`. The
+request itself fails if it can't test the branch, for example because the branch or
+production doesn't compile. It also fails if `measures` names a measure that the branch
+doesn't add or modify.
+
+Start with the [script that waits for the pushed
+commit](#list-the-changed-measures-in-ci), so that you test that commit and not the previous
+one. Replace its last command, which lists the owners, with these:
+
+```bash
+cube api POST /build/api/v1/deployments/DEPLOYMENT_ID/data-model/test-measures \
+  -d '{"branchName": "my-branch"}' > tests.json
+
+jq -r '.measures[] | select(.status != "passed")
+  | "\(.reason // .status): \(.name): \(.message)"' tests.json
+
+jq -e '.failedCount == 0' tests.json > /dev/null
+```
+
+The script prints each measure that failed or was skipped, with the reason, and exits
+non-zero if any failed. To also fail the job when a measure wasn't tested, check
+`.failedCount + .skippedCount == 0`. Neither check covers a changed measure that [the
+comparison doesn't show](#limitations).
+
+### Test the skipped measures
+
+What to do depends on the `reason`:
+
+| Reason | Why the measure was skipped | What to do |
+| --- | --- | --- |
+| `needs_context` | Cube rejects the query, usually because it lacks a filter or a value from the security context. | [Query the measure on the branch](/admin/deployment/environments#query-an-environment-from-a-script) and pass what the `message` asks for: a filter in the query, or a value in the token's security context. |
+| `no_access` | Your access policies deny or mask the measure. | Use the API key of a user who can see the measure. |
+| `pre_aggregation` | Every query that Cube tried would read a pre-aggregation. | [Query the measure on the branch](/admin/deployment/environments#query-an-environment-from-a-script). If the branch changes the pre-aggregation, this builds it, and the build fails if the measure does. |
+| `timeout` | Testing the measure took over 2 minutes, or the call reached its limit of 4 minutes. | List the measure in `measures` in another call. If it times out again on its own, [query it on the branch](/admin/deployment/environments#query-an-environment-from-a-script). |
+| `limit` | The call had already taken 100 measures, the most it can test. | List the measure in `measures` in another call. |
+
+`Filter for … is required` names the column that the model compares with a value from
+`SECURITY_CONTEXT`. Find that value in the model and pass it in the token's security
+context. A rejection can also come from your
+[`query_rewrite`](/reference/configuration/config#query_rewrite).
+
+If a pre-aggregation is large, build it in a separate deployment: a build from a branch
+[can remove older production tables](/admin/deployment/environments#pre-aggregations).
+
+## Change the data model on a branch {#data-model-git-workflow}
+
+You can write files only to a personal `dev-…` branch. `data-model dev-mode` forks
+one from a shared branch and prints its name. This script adds a cube on a new branch
+and merges it into production:
+
+```bash
+set -euo pipefail
+
+cube data-model create-branch DEPLOYMENT_ID add-line-items
+DEV=$(cube data-model dev-mode DEPLOYMENT_ID add-line-items --json | jq -er .branchName)
+cube data-model put DEPLOYMENT_ID model/cubes/line_items.yml --file line_items.yml --branch "$DEV"
+cube validate DEPLOYMENT_ID --dev-mode
+cube data-model commit DEPLOYMENT_ID --branch "$DEV" -m "Add line_items cube"
+cube data-model exit-dev-mode DEPLOYMENT_ID
+cube data-model delete-branch DEPLOYMENT_ID "$DEV"
+cube data-model merge-to-default DEPLOYMENT_ID --branch add-line-items -m "Add line_items cube"
+```
+
+1. `create-branch` creates the shared branch `add-line-items` off the deploy branch.
+2. `dev-mode` forks your `dev-…` branch from it. `set -o pipefail` and `jq -e` stop the
+   script if `dev-mode` fails, so no later command runs with an empty `$DEV`.
+3. `put` writes the file, and `validate --dev-mode` compiles your uncommitted changes.
+4. `commit` commits your changes to `add-line-items`.
+5. `exit-dev-mode` and `delete-branch` release your session and remove the fork. Your
+   dev-mode session belongs to your credential, not to this script. While it's open,
+   `put`, `delete`, `rename`, `commit` and the merge commands that omit `--branch` act
+   on your `dev-…` branch.
+6. `merge-to-default` merges `add-line-items` into the deploy branch, rebuilds
+   production and deletes `add-line-items`. On a deployment that
+   [deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli),
+   the merge doesn't change production. To ship it, [copy the changes into your
+   project](/admin/deployment/continuous-deployment#development-mode-with-cli-deployments)
+   and run `cube deploy`.
+
+To review the changes in the Cube UI before they reach production, stop after
+`commit` and merge from [Development mode](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
+
+### Keep a branch queryable for tests {#keeping-a-branch-queryable-with-enable-branch}
+
+`enable-branch` keeps a shared branch's
+[staging environment](/admin/deployment/environments#staging-environments) queryable
+at any time, also while no one has the branch selected in the Cube UI. You can use it
+to run tests against a branch from CI. The environment still suspends after 10 minutes
+without requests and resumes on the next one. `disable-branch` reverts to the default,
+where the environment is active only while someone has the branch selected.
+
+```bash
+cube data-model enable-branch DEPLOYMENT_ID my-branch
+cube data-model disable-branch DEPLOYMENT_ID my-branch
+```
+
+Tests send queries to `DEPLOYMENT_URL/dev-mode/BRANCH/cubejs-api/v1`, where
+`DEPLOYMENT_URL` is the `deploymentUrl` that `cube deployments get DEPLOYMENT_ID --json`
+prints. `cube environments list DEPLOYMENT_ID --type staging --json` prints this URL and
+the SQL API host, port and database of each enabled branch. The **ENABLED** column of
+`cube data-model branches DEPLOYMENT_ID` shows which branches are enabled.
+
+## Commands
+
+Every command takes the deployment ID as its first argument.
+
+### `validate`
+
+Compiles a branch's data model and exits non-zero on compilation errors. See
+[Validate the data model](#validate-the-data-model).
+
+```bash
+cube validate DEPLOYMENT_ID --branch my-branch
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch to compile. Defaults to the deploy branch. |
+| `--dev-mode` | Compile your active dev-mode branch, including changes you haven't committed. Can't be combined with `--branch`. |
+
+### `data-model list`
+
+Lists the files and folders of the data model, folders with a trailing `/`.
+
+```bash
+cube data-model list DEPLOYMENT_ID --branch my-branch
+cube data-model list DEPLOYMENT_ID --content > model.json
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch to read. Defaults to the deploy branch, also while you're in dev mode. |
+| `--content` | Include each file's content. The output is then the JSON file tree, with or without `--json`. |
+
+### `data-model get`
+
+Prints a single file's content.
+
+```bash
+cube data-model get DEPLOYMENT_ID model/cubes/orders.yml --branch my-branch
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch to read. Defaults to the deploy branch. |
+
+### `data-model put`
+
+Creates a file or overwrites it on a `dev-…` branch. Writes to any other branch are
+rejected.
+
+```bash
+cube data-model put DEPLOYMENT_ID model/cubes/orders.yml --file orders.yml --branch "$DEV"
+```
+
+| Option | Description |
+| --- | --- |
+| `--file PATH` | Read the content from a local file. |
+| `--content TEXT` | Content to write. Pass `-` to read it from standard input. Can't be combined with `--file`. |
+| `--branch BRANCH` | `dev-…` branch to write to, as printed by `dev-mode`. Defaults to your active dev-mode branch. |
+
+### `data-model delete`
+
+Deletes one or more files from a `dev-…` branch.
+
+```bash
+cube data-model delete DEPLOYMENT_ID model/cubes/old_orders.yml model/views/old_view.yml --branch "$DEV"
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | `dev-…` branch to write to. Defaults to your active dev-mode branch. |
+
+### `data-model rename`
+
+Renames or moves a file on a `dev-…` branch. If the new path names a folder that
+doesn't exist yet, `rename` creates it.
+
+```bash
+cube data-model rename DEPLOYMENT_ID model/cubes/orders.yml model/cubes/sales/orders.yml --branch "$DEV"
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | `dev-…` branch to write to. Defaults to your active dev-mode branch. |
+
+### `data-model branches`
+
+Lists the deployment's branches with their parent branch and whether their staging
+environment is enabled.
+
+```bash
+cube data-model branches DEPLOYMENT_ID --first 50
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the branches. |
+
+### `data-model create-branch`
+
+Creates a shared branch off the deploy branch.
+
+```bash
+cube data-model create-branch DEPLOYMENT_ID my-branch
+```
+
+| Option | Description |
+| --- | --- |
+| `--dev-mode` | Also point your dev-mode session at the new branch. Writes to the new branch are still rejected: run `dev-mode` on it to get a `dev-…` branch you can write to. |
+
+### `data-model enable-branch`, `data-model disable-branch` {#data-model-enable-branch}
+
+Keep a shared branch's staging environment queryable at any time, or make it active only
+while someone has the branch selected. See
+[Keep a branch queryable for tests](#keeping-a-branch-queryable-with-enable-branch).
+A `dev-…` branch can't have a staging environment, so enabling one is rejected.
+
+```bash
+cube data-model enable-branch DEPLOYMENT_ID my-branch
+cube data-model disable-branch DEPLOYMENT_ID my-branch
+```
+
+### `data-model delete-branch` {#data-model-delete-branch}
+
+Deletes a branch from the deployment. Use it to remove the `dev-…` branches you're done
+with and the branches that dbt syncs create.
+
+```bash
+cube data-model delete-branch DEPLOYMENT_ID my-branch --remove-on-upstream
+```
+
+| Option | Description |
+| --- | --- |
+| `--remove-on-upstream` | Also delete the branch on the connected Git provider, such as GitHub or GitLab. Off by default. |
+
+### `data-model dev-mode`, `data-model exit-dev-mode` {#data-model-dev-mode}
+
+`dev-mode` enters development mode on a shared branch: it forks your personal `dev-…`
+branch from it and prints that branch's name, which file writes must target. Running it
+again on the same branch prints the same `dev-…` branch until you delete it.
+`exit-dev-mode` leaves development mode.
+
+```bash
+cube data-model dev-mode DEPLOYMENT_ID my-branch
+cube data-model exit-dev-mode DEPLOYMENT_ID
+```
+
+```text
+✓ Entered dev mode on dev-alice-1a2b3c4d (forked from my-branch)
+Data-model writes target it: pass --branch 'dev-alice-1a2b3c4d' (or omit --branch to use your active dev-mode branch).
+```
+
+With `--json`, `dev-mode` prints `branchName` (the `dev-…` branch), `parentBranch` and
+`active`.
+
+### `data-model commit`
+
+Commits a `dev-…` branch's changes to the shared branch it was forked from.
+
+```bash
+cube data-model commit DEPLOYMENT_ID --branch "$DEV" -m "Add orders cube"
+```
+
+| Option | Description |
+| --- | --- |
+| `-m`, `--message TEXT` | Commit message. Optional. |
+| `--branch BRANCH` | Branch to commit. Defaults to your active dev-mode branch. |
+
+### `data-model file-hashes`
+
+Prints, as JSON, the files on a branch keyed by path, each with the hash that
+`cube deploy` compares local files against to upload only what changed.
+
+```bash
+cube data-model file-hashes DEPLOYMENT_ID --branch my-branch
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch to read. If you omit it, the command reads the deploy branch. On a deployment that [deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli), it reads the files of the last `cube deploy` instead, which can differ from the deploy branch. |
+
+### `data-model pull`
+
+Updates a branch from its remote and rebuilds it if it changed.
+
+```bash
+cube data-model pull DEPLOYMENT_ID --branch my-branch
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch to update. Defaults to the deploy branch. |
+
+### `data-model merge`
+
+Merges a branch into the branch it was created from. Cube writes the merge commit's
+message from the changes, as in [Development mode](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
+
+- A shared branch merges into its parent: the deploy branch, for a branch that
+  `create-branch` made.
+- A `dev-…` branch merges into its parent, the shared branch it was forked from. Cube
+  commits the branch's changes and lands them there.
+
+```bash
+cube data-model merge DEPLOYMENT_ID --branch my-branch --squash --delete-branch
+```
+
+If the branch conflicts with its parent, the command fails.
+[Resolve the conflict](/docs/data-modeling/dev-mode#resolve-conflicts) in the Cube UI,
+then merge again.
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch to merge. Defaults to your active dev-mode branch. |
+| `--squash` | Squash the branch's commits into one. A `dev-…` branch always lands as one commit, so it has no effect there. |
+| `--switch-to-parent` | Switch your dev-mode session to the parent branch after merging. |
+| `--delete-branch` | Delete the merged branch. For a `dev-…` branch, Cube moves your session onto the parent branch, then deletes only the `dev-…` branch. If a change is saved to the `dev-…` branch during the merge, the command fails and keeps the branch. Merge again to land that change. |
+
+### `data-model merge-to-default`
+
+Merges a branch into the deploy branch, rebuilds production and deletes the merged
+branch. On a deployment that
+[deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli), it
+doesn't rebuild production. To ship the merge, [copy the changes into your
+project](/admin/deployment/continuous-deployment#development-mode-with-cli-deployments)
+and run `cube deploy`. Without `-m`, Cube writes the commit message from the changes.
+
+```bash
+cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders cube"
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch to merge. Defaults to your active dev-mode branch. |
+| `-m`, `--message TEXT` | Commit message. Optional. |
+| `--keep-branch` | Ask to keep the merged branch. The branch is still deleted: see [Limitations](#limitations). |
+
+## Limitations
+
+- `data-model merge-to-default --keep-branch` still deletes the merged branch.
+- [Comparing a branch with production](#compare-a-branch-with-production) doesn't show
+  changes to some parameters. Review changes to the model files even when the comparison is
+  empty. The parameters include:
+  - In cubes and views: `access_policy`, `calendar`, `data_source`, `default_filters`,
+    `sql_alias`, `sql_table`, the SQL of a refresh key and the `join_path` of a cube in a
+    view.
+  - In measures: `case`, `drill_filters`, `filter`, `grain`, `mask`, `multi_stage`,
+    `order_by`, `time_shift` and the parameters inside a `rolling_window`.
+  - In dimensions: `add_group_by`, `filter`, `latitude`, `longitude`, `mask`,
+    `multi_stage`, `propagate_filters_to_sub_query` and `sub_query`.
+  - In pre-aggregations: `rollups`, `segments`, the `columns` of an index and the SQL of
+    `build_range_start` and `build_range_end`.
+- The comparison can list members that you didn't edit:
+  - A changed `title` or `public` of a cube or view changes the `title` or `public` of its
+    members. A changed `access_policy` can change their `public` too.
+  - A change to a parameter of a cube's member such as `meta`, `title`, `description` or
+    `format` is also listed for the view members that include it, unless the view overrides
+    it.
+  - A change to one of these parameters, or to `public`, on a cube or its member is also
+    listed for the cubes that [extend](/reference/data-modeling/cube#extends) the cube,
+    unless they set their own.
+  - If production runs another [Cube version](/admin/deployment/environments) than the
+    branch, members can differ in what Cube generates, such as default titles.
+- When the SQL or a filter of a cube's member changes, the comparison lists the cube's
+  member, but not the view members that include it or the same member of cubes that extend
+  the cube. Look for formula changes in the cube that defines the member.
+- The comparison is with production as it is now. If production changed after you created
+  the branch, those changes show in reverse: a measure added to production is in
+  `deleted`. First [bring production's changes into the
+  branch](/docs/data-modeling/dev-mode#updating-the-branch), or merge the deploy branch
+  into it in Git.
+- [Testing the changed measures](#test-the-measures-a-branch-changes) runs each measure on
+  its own and usually reads only the last 7 days. A pass doesn't prove that the value is
+  right, that older rows don't cause an error, or that the measure works with other
+  dimensions or for users with other access. [Query the measure on the
+  branch](/admin/deployment/environments#query-an-environment-from-a-script) to check these.
+- The test leaves out a measure that the comparison with production doesn't show as changed,
+  and doesn't list it as skipped either. This happens when only something the measure depends
+  on changed, such as another measure in its formula, or only a parameter that the comparison
+  misses. Query these measures on the branch, too.
+- In [rollup-only mode](/docs/pre-aggregations/using-pre-aggregations#rollup-only-mode), a
+  measure on a shared branch fails the test with `No pre-aggregation table has been built for
+  this query yet`, because the test avoids pre-aggregations. To check that the measure runs
+  on the data source, enter development mode on the branch with
+  [`data-model dev-mode`](#data-model-dev-mode) and test with `"devMode": true` instead. In
+  production, a query with the measure still fails unless a pre-aggregation serves it.
