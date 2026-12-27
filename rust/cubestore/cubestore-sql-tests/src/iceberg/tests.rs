@@ -2166,9 +2166,17 @@ pub async fn iceberg_file_cache(service: Box<dyn SqlClient>) -> TestResult {
     let old = storage.take_data_reads();
     assert!(old.len() >= FILES as usize, "{:?}", old);
     // Files get to the disk in the background.
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    assert_eq!(query(service, &sum("remote", 2)).await, expected(FILES, 2));
-    assert_eq!(storage.take_data_reads(), HashSet::new());
+    let mut read = old.clone();
+    for plus in 100..120 {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let sql = sum("remote", plus);
+        assert_eq!(query(service, &sql).await, expected(FILES, plus));
+        read = storage.take_data_reads();
+        if read.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(read, HashSet::new());
     let kept = plan(service, &sum("remote", 3)).await;
     assert!(kept.contains("disk_cache_bytes="), "{}", kept);
     assert!(!kept.contains("storage_bytes="), "{}", kept);

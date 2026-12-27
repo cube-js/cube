@@ -85,20 +85,22 @@ together:
 - When Iceberg files reach what is left of the limit, Cube Store deletes those that no
   query used for the longest time.
 
-With or without a limit, Cube Store deletes Iceberg files when less than 10% of the disk is
-free, starting with those that no query used for the longest time.
+By default, there is no limit, and Iceberg files can fill the disk until 10% of it is free.
+Below that, with or without a limit, Cube Store deletes Iceberg files, starting with those
+that no query used for the longest time.
 
-The files stay on the disk when a node restarts. Keep
-[`CUBESTORE_DATA_DIR`][ref-data-dir] on a volume that outlives the node to use them after
-an update too, and choose a fast one, such as a local SSD.
+The files stay on the disk when Cube Store restarts. If you run it in a container, mount a
+volume at [`CUBESTORE_DATA_DIR`][ref-data-dir], because otherwise the files are lost when an
+update replaces the container. Use a fast disk, such as a local SSD.
 
 To see whether a query read its files from the disk, run it with `EXPLAIN ANALYZE`. The
 steps that scan a table show `disk_cache_bytes`, which came from the disk, and
 `storage_bytes`, which came from object storage. If a scan read all of its data from the
 disk, the plan leaves out `storage_bytes`. File footers and delete files don't count there.
 A repeated query that still shows a high `storage_bytes` can mean that
-[other workers ran it](#limitations), or that the tables you query need more space than the
-limit or the disk leaves for Iceberg files.
+[other workers ran it, or that the options of the source changed](#limitations). It can also
+mean that the tables you query need more space than the limit or the disk leaves for Iceberg
+files.
 
 To stop Cube Store from keeping rows of Iceberg tables on the nodes, set
 [`CUBESTORE_ICEBERG_FILE_CACHE`][ref-file-cache] to `false` and
@@ -279,6 +281,12 @@ sure that each worker can connect to every other worker at its address in
   query and by how busy they are. So another query that reads less than about
   [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] per worker can run on workers that don't
   have the files on their disks yet.
+- Cube Store keeps files separately for each set of
+  [storage options](/docs/pre-aggregations/iceberg-tables#storage), so that a source can't
+  use files that only another source has access to. After you change these options, such as
+  `s3.session-token`, queries read the files from object storage again. If the catalog sends
+  the storage credentials, a change of any option of the source has this effect. Two sources
+  with different storage options each keep their own copy of a file.
 - If a table is itself on the local filesystem, Cube Store reads its files where they are and
   doesn't copy them. `EXPLAIN ANALYZE` then shows neither `disk_cache_bytes` nor
   `storage_bytes` for its scans.
