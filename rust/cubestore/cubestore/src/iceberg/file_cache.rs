@@ -212,6 +212,7 @@ impl FileCache {
         self.opened().await.is_some()
             && self.has_room.load(Ordering::Relaxed)
             && !self.write_failed.load(Ordering::Relaxed)
+            && self.pending.available_permits() >= PART_SIZE as usize
     }
 
     fn open_directory(&self) -> std::io::Result<Opened> {
@@ -978,6 +979,9 @@ mod tests {
         // As if that much was being written.
         let pending = cache.pending.acquire_many(MAX_PENDING as u32).await;
         assert_eq!(file.read(0..MB).await.unwrap(), remote.content);
+        // The end is known now, but reading up to it would be for nothing.
+        assert_eq!(file.read(5..10).await.unwrap(), remote.content[5..10]);
+        assert_eq!(remote.take_reads(), [0..MB, 5..10]);
         drop(pending);
         assert_eq!(size_on_disk(&cache), 0);
         remote.check(&file, 0..MB).await;
