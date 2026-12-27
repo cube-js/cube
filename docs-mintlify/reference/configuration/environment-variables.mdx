@@ -4543,12 +4543,11 @@ can't use the disk. Such steps include:
 - A scan whose delete files or deletion vectors list more rows than fit in memory. They
   count towards the limit if they or the data files are ORC or Avro. Equality deletes in Parquet files
   also count if they compare a column that the table is partitioned by without a function
-  such as `month`, or a column with a default value. If the scan fails, compact the table with
-  the engine that writes it. Other engines can't change a table in the built-in catalog. For
-  such a table, raise the limit first, because the next step reads the delete files and
-  deletion vectors too. Then
-  [merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) to
-  remove the delete files and deletion vectors.
+  such as `month`, or a column with a default value. If the scan fails, raise the limit, then
+  [merge the files of the table](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files)
+  to remove the delete files and deletion vectors. The merge reads them too, so it needs the
+  higher limit. If you can't raise the limit, compact the table with another engine. Other
+  engines can't change a table in the built-in catalog.
 
 A query also fails if its result doesn't fit in the memory that running Iceberg queries
 leave free, or if a sort, an aggregation or a join needs more disk space than
