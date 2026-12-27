@@ -438,7 +438,8 @@ impl Grouping {
             if let Some(mut parts) = parts {
                 let timer = compute.timer();
                 parts.write(table)?;
-                reservation.free();
+                // The pool would keep a share for it while the parts run.
+                drop(reservation);
                 let spills = parts.spills.clone();
                 let parts = parts.finish()?;
                 drop(timer);
