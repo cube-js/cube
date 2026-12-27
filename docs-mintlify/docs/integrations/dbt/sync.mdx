@@ -326,8 +326,9 @@ error and an **Open dbt settings** button. Later failures in a row send no email
 so a broken integration doesn't flood anyone's mailbox; the next failure after
 any successful sync emails again. The email goes to the recipients who are Cube
 users, or to the admins if none of them are. Only webhook syncs send failure
-emails. For any other sync, including one that an automation runs on a schedule,
-check the inbox or the [sync history](/docs/integrations/dbt#review-sync-history).
+emails. To see whether any other sync failed, including one that an automation
+runs on a schedule, check the
+[sync history](/docs/integrations/dbt#review-sync-history).
 
 ## Multiple dbt projects
 
