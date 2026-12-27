@@ -1424,8 +1424,9 @@ before that or after `build_range_end`. To serve rows newer than `build_range_en
 [`rollup_lambda`][self-rolluplambda]. To query the data source instead, set
 [`fallback_to_source_outside_build_range`][self-fallback].
 
-Cube runs these queries on the schedule of the pre-aggregation's
-[`refresh_key`][self-refreshkey].
+Cube caches the start and the end of the range for up to 24 hours. It reads the
+start again sooner when the [`refresh_key`][self-refreshkey] of the first
+partition changes, and the end when that of the last partition changes.
 
 <CodeGroup>
 
