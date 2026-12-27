@@ -110,10 +110,9 @@ fn selected_by_position<'a>(
     }
 }
 
-/// Gives the columns of all sets of an aggregation the same order. DataFusion numbers the sets that
-/// are there several times, to keep their rows apart. It chooses the type of these numbers by sets
-/// that are equal with their order, but counts them without it, so the numbers could be too large.
-/// The analyzer brings the types in the steps above up to date.
+/// Gives the columns of all sets of an aggregation the same order. DataFusion numbers repeated sets,
+/// and chooses the type of the numbers by sets that are equal with their order, but counts them
+/// without it. So the numbers could be too large for their type.
 pub fn order_grouping_sets(plan: LogicalPlan) -> Result<LogicalPlan, DataFusionError> {
     let plan = plan.transform_up_with_subqueries(|plan| match plan {
         LogicalPlan::Aggregate(aggregate) => {

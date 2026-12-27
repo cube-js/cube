@@ -163,12 +163,7 @@ pub trait IcebergService: DIService + Send + Sync {
     async fn clean_up(&self, is_router: bool, stop_token: CancellationToken);
 }
 
-/// Whether the query reads any Iceberg table.
-pub fn reads_iceberg(query: &Query) -> bool {
-    names_iceberg(query)
-}
-
-/// Whether the statement names any Iceberg table. Those have names of three parts; longer names are
+/// Whether the statement or query names any Iceberg table. Those have names of three parts; longer names are
 /// a mistake that this module explains.
 pub fn names_iceberg(statement: &impl Visit) -> bool {
     visit_relations(statement, |relation| {
