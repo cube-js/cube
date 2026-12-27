@@ -118,6 +118,12 @@ pub async fn iceberg_select(service: Box<dyn SqlClient>) -> TestResult {
     );
     let sql = "SELECT count(*), count(DISTINCT t) FROM (SELECT id, NOW() t FROM lake.db.orders) x WHERE t > '2020-01-01'";
     assert_eq!(query(service, sql).await, rows(&[(5, 1)]));
+    assert_eq!(
+        query(service, "SELECT count(*), count(*) FILTER (WHERE city = 'Oslo'), sum(amount) FILTER (WHERE id < 3), max(id) FILTER (WHERE id > 9) FROM lake.db.orders").await,
+        vec![vec![TableValue::Int(5), TableValue::Int(2), TableValue::Int(30), TableValue::Null]]
+    );
+    let message = query_error(service, "SELECT id FROM lake.db.orders LIMIT 1 more text").await;
+    assert!(message.contains("end of statement"), "{}", message);
     // No rows still have columns.
     let empty = service
         .exec_query("SELECT id, city FROM lake.db.orders WHERE id > 100")
@@ -2034,6 +2040,14 @@ pub async fn iceberg_stage_cache(service: Box<dyn SqlClient>) -> TestResult {
     let other = "SELECT count(*) FROM (SELECT page, count(*), sum(id) FROM lake.db.visits WHERE id >= 5 GROUP BY page) t";
     assert_eq!(query(service, other).await, rows(&[10]));
 
+    // Aggregates of other rows don't.
+    let below = |id: i64| {
+        format!("SELECT count(*), sum(c) FROM (SELECT page, count(*) FILTER (WHERE id < {}) c FROM lake.db.visits GROUP BY page) t", id)
+    };
+    keep_stages(service, &below(20)).await;
+    assert_eq!(query(service, &below(20)).await, rows(&[(10, 20)]));
+    assert_eq!(query(service, &below(30)).await, rows(&[(10, 30)]));
+
     // New files and deleted rows.
     append(FILES).await;
     let rows_now = visits + ROWS / 10 - 1;
@@ -2205,6 +2219,11 @@ pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
     let sql = "SELECT client, sum(c) FROM (SELECT client, count(*) c FROM lake.db.sales GROUP BY client UNION ALL SELECT client, count(*) c FROM lake.db.clients GROUP BY client) t GROUP BY client ORDER BY client LIMIT 1";
     let of_both = count + clients / 1000;
     assert_eq!(query(service, sql).await, rows(&[(0, of_both)]));
+    let sql = "SELECT client, count(*) FILTER (WHERE id >= 300000), count(DISTINCT id % 7) FILTER (WHERE id % 7 < 3) FROM lake.db.sales GROUP BY client ORDER BY client LIMIT 1";
+    let filtered = plan(service, sql).await;
+    assert_eq!(filtered.contains("NetworkShuffleExec"), is_cluster);
+    let later = (total - 300_000) / 1000;
+    assert_eq!(query(service, sql).await, rows(&[(0, later, 3)]));
     // A function of Cube Store itself, a filter with a subquery and a union.
     let sql = "SELECT sum(n) FROM (SELECT count(*) n FROM lake.db.sales WHERE client = (SELECT min(client) + 1 FROM lake.db.clients) UNION ALL SELECT count(DISTINCT client) FROM lake.db.clients WHERE DATE_ADD(TIMESTAMP '2026-01-01T00:00:00Z', INTERVAL '1 day') > TIMESTAMP '2026-01-01T00:00:00Z' AND id < 500) t";
     assert_eq!(query(service, sql).await, rows(&[count + 500]));
@@ -2314,6 +2333,7 @@ pub async fn iceberg_grouping_sets(service: Box<dyn SqlClient>) -> TestResult {
     let of_oslo = "WHERE city = 'Oslo' OR year IS NULL";
     let of_2024 = "WHERE year = 2024";
     let max = "max(amount) AS m";
+    let filtered = "count(*) FILTER (WHERE amount % 7 = 0) AS n";
     let queries = [
         (
             format!("{sales} ROLLUP (year, city)"),
@@ -2362,6 +2382,10 @@ pub async fn iceberg_grouping_sets(service: Box<dyn SqlClient>) -> TestResult {
         (
             format!("SELECT year, city, amount, count(*) FROM lake.db.sales {of_2024} GROUP BY GROUPING SETS ((year, city, amount), (year, city, amount), (city, amount), (city, amount))"),
             format!("SELECT y.year, t.* FROM (SELECT city, amount, count(*) FROM lake.db.sales {of_2024} GROUP BY city, amount) t CROSS JOIN (SELECT 2024 AS year UNION ALL SELECT 2024 UNION ALL SELECT NULL UNION ALL SELECT NULL) y"),
+        ),
+        (
+            format!("SELECT year, city, {filtered} FROM lake.db.sales GROUP BY ROLLUP (year, city)"),
+            union(filtered, &[both, year, all]),
         ),
         // Filters on the groups can't drop rows before they are counted in the totals.
         (

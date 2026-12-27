@@ -143,6 +143,15 @@ GROUP BY 1
 ORDER BY 2 DESC;
 ```
 
+To aggregate only some of the rows, add `FILTER (WHERE ...)` to an aggregate:
+
+```sql
+SELECT
+  count(*) AS orders,
+  count(*) FILTER (WHERE amount > 1000) AS large_orders
+FROM lake.sales.orders;
+```
+
 If a namespace has several levels, put it in quotes:
 `lake."sales.europe".orders`. AWS Glue, S3 Tables and Hive Metastores have no
 such namespaces, and keep names of namespaces and tables in lower case, so write them
@@ -150,9 +159,9 @@ that way. In other catalogs, names are case-sensitive.
 
 A query reads the latest snapshot of each table, unless you
 [ask for an earlier one](#query-an-earlier-version-of-a-table), and leaves out rows that
-delete files remove. Filters on partition columns and on columns with
-statistics let Cube Store skip files. To see how many files a query reads, run
-it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table:
+delete files remove. Conditions in `WHERE` on partition columns and on columns with
+statistics let Cube Store skip files. Conditions in `FILTER (WHERE ...)` don't. To see
+how many files a query reads, run it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table:
 
 ```sql
 EXPLAIN ANALYZE
@@ -490,6 +499,10 @@ behind, and a later insert can write another file with the same number.
 ## Limitations
 
 - You can add rows, but not update, delete or merge them.
+- `FILTER (WHERE ...)` works for Iceberg tables only. In queries of pre-aggregations and
+  other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
+  `count(CASE WHEN amount > 1000 THEN 1 END)` instead of
+  `count(*) FILTER (WHERE amount > 1000)`.
 - Files that an insert wrote stay in storage if it fails, or if it loses a worker and the
   router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
   again and succeeds can leave files of its earlier attempts too. S3 Tables removes such
