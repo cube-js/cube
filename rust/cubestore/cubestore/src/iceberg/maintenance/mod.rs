@@ -228,6 +228,20 @@ pub fn is_below(path: &str, directory: &str) -> bool {
     storage == expected
         && inside.is_some_and(|inside| inside.starts_with('/'))
         && !path.split('/').any(|part| part == "..")
+        && (storage != "file" || !leaves_through_link(&path, &directory))
+}
+
+/// Whether a symbolic link leads from the directory to the place of the file. A path that doesn't
+/// exist has nothing to delete.
+fn leaves_through_link(path: &str, directory: &str) -> bool {
+    let parent = path.rsplit_once('/').map_or("/", |(parent, _)| parent);
+    match (
+        std::fs::canonicalize(parent),
+        std::fs::canonicalize(directory),
+    ) {
+        (Ok(parent), Ok(directory)) => !parent.starts_with(directory),
+        (Err(e), _) | (_, Err(e)) => e.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 
 /// The time before which files and snapshots are older than `retention`.
@@ -472,6 +486,31 @@ pub mod tests {
         ] {
             let path = format!("{}{}", location, path);
             assert_eq!(is_below(&path, location), expected, "{}", path);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_out_of_a_location() {
+        let root = tempfile::tempdir().unwrap();
+        let (location, other) = (root.path().join("t"), root.path().join("other"));
+        for directory in [&location.join("data"), &other] {
+            std::fs::create_dir_all(directory).unwrap();
+        }
+        std::os::unix::fs::symlink(&other, location.join("data/link")).unwrap();
+        // The location itself can be behind one.
+        let alias = root.path().join("alias");
+        std::os::unix::fs::symlink(&location, &alias).unwrap();
+        for location in [location, alias] {
+            let location = format!("file://{}", location.display());
+            for (path, expected) in [
+                ("data/1.parquet", true),
+                ("missing/1.parquet", true),
+                ("data/link/1.parquet", false),
+            ] {
+                let path = format!("{}/{}", location, path);
+                assert_eq!(is_below(&path, &location), expected, "{}", path);
+            }
         }
     }
 
