@@ -187,10 +187,9 @@ if the query on the last 7 days returns no rows or fails.
 
 **Passed** means that the query ran, not that the measure's value is right. If a
 measure **Failed**, fix it with **Open in IDE** or **Ask about these changes**,
-then test again once the fix is committed. In
-[rollup-only mode](/docs/pre-aggregations/using-pre-aggregations#rollup-only-mode),
-a measure can fail the test even though it works: see
-[Limitations](/reference/cli/data-model#limitations) of the same test in the CLI.
+then test again once the fix is committed. If the error names `rollupOnlyMode`,
+see [Limitations](/reference/cli/data-model#limitations) of the same test in the
+CLI.
 
 The test covers only the measures in the list. Query the ones that
 [the list leaves out](#see-what-changes-in-the-data-model) yourself, such as a
@@ -209,7 +208,8 @@ instead.
 | --- | --- |
 | Its cube needs a filter or a security context value | Query the measure in Explore, with that filter or [under a security context](/docs/explore-analyze/explore#checking-a-query-against-the-data-model) that has the value. |
 | Your access policies don't let you query it | Ask an admin who can query the measure to run the test. |
-| It could only be read from a pre-aggregation | Query the measure in Explore. If the change request changes the measure's SQL or the pre-aggregation, this builds the pre-aggregation. The build fails if the measure's SQL does. |
+| It could only be read from a pre-aggregation, and [rollup-only mode](/docs/pre-aggregations/using-pre-aggregations#rollup-only-mode) is on | [Test the measure in development mode](/reference/cli/data-model#test-the-skipped-measures) from the CLI or the API. If the test skips it there too, query the measure in Explore. |
+| It could only be read from a pre-aggregation, and rollup-only mode is off | Query the measure in Explore. If the change request changes the measure's SQL or the pre-aggregation, this builds the pre-aggregation. The build fails if the measure's SQL does. |
 | Time ran out | Test again. If time runs out again, query the measure in Explore. |
 | One run tests up to 100 measures | [Test the rest from the CLI or the API](/reference/cli/data-model#test-the-measures-a-branch-changes). A run here always takes the first 100 measures by name. |
 

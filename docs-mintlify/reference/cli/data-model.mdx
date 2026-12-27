@@ -262,8 +262,8 @@ Here, one measure passes, one names a column that doesn't exist, and one isn't t
   [Limitations](#limitations) for what this doesn't prove.
 - `failed` comes with the error in `message`, where `…` replaces what looks like a value
   from your data, or the end of a long error. To see the full error, [run the `query`
-  yourself](/admin/deployment/environments#query-an-environment-from-a-script). In
-  rollup-only mode, [every measure on a shared branch can fail](#limitations).
+  yourself](/admin/deployment/environments#query-an-environment-from-a-script). If the
+  error names `rollupOnlyMode`, see [Limitations](#limitations).
 - `skipped` means that the measure wasn't tested. The `reason` tells you [how to test
   it](#test-the-skipped-measures).
 
@@ -301,6 +301,13 @@ non-zero if any failed. To also fail the job when a measure wasn't tested, check
 `.failedCount + .skippedCount == 0`. Neither check covers a changed measure that [the
 comparison doesn't show](#limitations).
 
+In [rollup-only mode](/docs/pre-aggregations/using-pre-aggregations#rollup-only-mode), use the
+check with `.skippedCount`. Unless [your configuration file sets the mode](#limitations), a
+shared branch's measures are skipped instead of running on the data source, so with
+`.failedCount` alone, the job can pass without testing them. When the job fails on skipped
+measures, [test them in development mode](#test-the-skipped-measures) and check that result
+before you merge. The job itself keeps failing, because it tests the shared branch.
+
 ### Test the skipped measures
 
 What to do depends on the `reason`:
@@ -310,6 +317,7 @@ What to do depends on the `reason`:
 | `needs_context` | Cube rejects the query, usually because it lacks a filter or a value from the security context. | [Query the measure on the branch](/admin/deployment/environments#query-an-environment-from-a-script) and pass what the `message` asks for: a filter in the query, or a value in the token's security context. |
 | `no_access` | Your access policies deny or mask the measure. | Use the API key of a user who can see the measure. |
 | `pre_aggregation` | Every query that Cube tried would read a pre-aggregation. | [Query the measure on the branch](/admin/deployment/environments#query-an-environment-from-a-script). If the branch changes the pre-aggregation, this builds it, and the build fails if the measure does. |
+| `pre_aggregation`, with a `message` about Rollup Only mode | [Rollup-only mode](/docs/pre-aggregations/using-pre-aggregations#rollup-only-mode) is on, so Cube refuses to run the test's queries on the data source. A measure with broken SQL is skipped, too. | [Enter development mode](/docs/data-modeling/dev-mode#enter-and-exit-development-mode) on the branch and test with `"devMode": true`. Rollup-only mode is off there, unless [your configuration file sets it](#limitations). |
 | `timeout` | Testing the measure took over 2 minutes, or the call reached its limit of 4 minutes. | List the measure in `measures` in another call. If it times out again on its own, [query it on the branch](/admin/deployment/environments#query-an-environment-from-a-script). |
 | `limit` | The call had already taken 100 measures, the most it can test. | List the measure in `measures` in another call. |
 
@@ -346,7 +354,7 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch add-line-items -m "Add l
 3. `put` writes the file, and `validate --dev-mode` compiles your uncommitted changes.
 4. `commit` commits your changes to `add-line-items`.
 5. `exit-dev-mode` and `delete-branch` release your session and remove the fork. Your
-   dev-mode session belongs to your credential, not to this script. While it's open,
+   dev-mode session belongs to your user, not to this script. While it's open,
    `put`, `delete`, `rename`, `commit` and the merge commands that omit `--branch` act
    on your `dev-…` branch.
 6. `merge-to-default` merges `add-line-items` into the deploy branch, rebuilds
@@ -659,8 +667,10 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders
   on changed, such as another measure in its formula, or only a parameter that the comparison
   misses. Query these measures on the branch, too.
 - In [rollup-only mode](/docs/pre-aggregations/using-pre-aggregations#rollup-only-mode), a
-  measure on a shared branch fails the test with `No pre-aggregation table has been built for
-  this query yet`, because the test avoids pre-aggregations. To check that the measure runs
-  on the data source, enter development mode on the branch with
-  [`data-model dev-mode`](#data-model-dev-mode) and test with `"devMode": true` instead. In
-  production, a query with the measure still fails unless a pre-aggregation serves it.
+  measure that passes the test in development mode can still fail in production: a query
+  with the measure fails there unless a pre-aggregation serves it.
+- If your configuration file sets
+  [`rollupOnlyMode`](/reference/configuration/config#orchestrator_options) to `true`, measures
+  fail the test on a shared branch and in development mode, with an error that names
+  `rollupOnlyMode`. To test them, remove the option on your `dev-…` branch, and restore it
+  before you commit.
