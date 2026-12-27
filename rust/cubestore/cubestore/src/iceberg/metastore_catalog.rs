@@ -23,6 +23,7 @@ const LOCATION_PROPERTY: &str = "location";
 
 /// The built-in catalog. The metastore knows which metadata file of a table is the current one,
 /// and everything else about the table is in files.
+#[derive(Clone)]
 pub struct MetastoreCatalog {
     name: String,
     warehouse: String,
@@ -267,7 +268,7 @@ impl Catalog for MetastoreCatalog {
     }
 
     async fn purge_table(&self, table: &TableIdent) -> Result<()> {
-        purge(self, table).await
+        purge(Arc::new(self.clone()), table).await
     }
 
     async fn table_exists(&self, table: &TableIdent) -> Result<bool> {

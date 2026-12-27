@@ -461,7 +461,7 @@ impl IcebergCatalogs {
                         let storage = c.file_io().config().clone();
                         let warehouse = settings.properties.get("warehouse").cloned();
                         let catalog = CubeGlueCatalog {
-                            catalog: c,
+                            catalog: Arc::new(c),
                             warehouse: warehouse.unwrap_or_default(),
                         };
                         (Arc::new(catalog) as Arc<dyn Catalog>, Some(storage))

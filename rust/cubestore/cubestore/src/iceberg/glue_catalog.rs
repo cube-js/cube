@@ -9,12 +9,13 @@ use iceberg::{
 };
 use iceberg_catalog_glue::GlueCatalog;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// The library's client of AWS Glue, except that it writes and deletes files only where those of
 /// the table belong.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct CubeGlueCatalog {
-    pub catalog: GlueCatalog,
+    pub catalog: Arc<GlueCatalog>,
     pub warehouse: String,
 }
 
@@ -130,7 +131,7 @@ impl Catalog for CubeGlueCatalog {
     }
 
     async fn purge_table(&self, table: &TableIdent) -> Result<()> {
-        purge(self, table).await
+        purge(Arc::new(self.clone()), table).await
     }
 
     async fn table_exists(&self, table: &TableIdent) -> Result<bool> {

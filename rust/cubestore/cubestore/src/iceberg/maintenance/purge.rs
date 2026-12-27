@@ -8,6 +8,7 @@ use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, Result, TableIdent};
 use std::future::Future;
+use std::sync::Arc;
 use tracing::Instrument;
 
 /// How often the files of a table that others change are read.
@@ -15,32 +16,56 @@ const MAX_ATTEMPTS: usize = 5;
 
 /// Drops a table with its files. Those outside of its location stay: a metadata file can name any
 /// file, and whoever wrote it may not have the access that this node has.
-pub async fn purge(catalog: &dyn Catalog, ident: &TableIdent) -> Result<()> {
+pub async fn purge(catalog: Arc<dyn Catalog>, ident: &TableIdent) -> Result<()> {
     let (table, files) = files_to_delete(|| catalog.load_table(ident)).await?;
-    catalog.drop_table(ident).await?;
-    // A task of its own goes on if the statement runs out of time. Nothing else knows the files now.
-    let file_io = table.file_io().clone();
-    let delete = async move { try_delete(&file_io, files).await };
-    let deleted = tokio::spawn(delete.in_current_span()).await;
-    let deleted = deleted.unwrap_or_else(|e| {
-        Err(Error::new(ErrorKind::Unexpected, "The deletion stopped").with_source(e))
-    });
-    deleted.map_err(|e| {
-        Error::new(
-            e.kind(),
-            format!(
-                "Table {} was dropped, but some of its files in {} could not be deleted",
-                ident,
-                table.metadata().location()
-            ),
-        )
-        .with_source(e)
+    let name = ident.clone();
+    drop_with_files(async move { catalog.drop_table(&name).await }, table, files).await
+}
+
+/// Goes on if the statement runs out of time, also while the catalog drops the table. Nothing else
+/// knows the files once the table is gone.
+async fn drop_with_files(
+    drop_table: impl Future<Output = Result<()>> + Send + 'static,
+    table: Table,
+    files: OwnFiles,
+) -> Result<()> {
+    let drop = async move {
+        drop_table.await?;
+        if files.skipped > 0 {
+            log::warn!(
+                "{} files of the dropped Iceberg table {} are outside of its location and stay",
+                files.skipped,
+                table.identifier()
+            );
+        }
+        let deleted = try_delete(table.file_io(), files.paths).await;
+        deleted.map_err(|e| {
+            Error::new(
+                e.kind(),
+                format!(
+                    "Table {} was dropped, but some of its files in {} could not be deleted",
+                    table.identifier(),
+                    table.metadata().location()
+                ),
+            )
+            .with_source(e)
+        })
+    };
+    let dropped = tokio::spawn(drop.in_current_span()).await;
+    dropped.unwrap_or_else(|e| {
+        Err(Error::new(ErrorKind::Unexpected, "Dropping the table stopped").with_source(e))
     })
+}
+
+struct OwnFiles {
+    paths: Vec<String>,
+    /// How many others are outside of the location.
+    skipped: usize,
 }
 
 /// The current table and all files that are its own. They are read before the table is gone, because
 /// nobody could find them again if that fails.
-async fn files_to_delete<F>(load: impl Fn() -> F) -> Result<(Table, Vec<String>)>
+async fn files_to_delete<F>(load: impl Fn() -> F) -> Result<(Table, OwnFiles)>
 where
     F: Future<Output = Result<Table>> + Send,
 {
@@ -83,18 +108,18 @@ fn drop_without_purge(error: Error) -> Error {
     Error::new(error.kind(), message).with_source(error)
 }
 
-async fn own_files(table: &Table) -> Result<Vec<String>> {
+async fn own_files(table: &Table) -> Result<OwnFiles> {
     let metadata = table.metadata();
     let location = metadata.location();
     // The sets ignore the bucket, so a file elsewhere could hide one of the table in a common set.
     let (mut own, mut others) = (FileSet::default(), FileSet::default());
-    let mut found = Vec::new();
+    let mut paths = Vec::new();
     let mut skipped = 0;
     let mut take = |path: &str| {
         if !is_below(path, location) {
             skipped += others.insert(path) as usize;
         } else if own.insert(path) {
-            found.push(path.to_string());
+            paths.push(path.to_string());
         }
     };
     // Other engines may have deleted some of the files already.
@@ -112,14 +137,7 @@ async fn own_files(table: &Table) -> Result<Vec<String>> {
     metadata.snapshots().for_each(|s| take(s.manifest_list()));
     metadata_files(metadata).for_each(&mut take);
     take(table.metadata_location_result()?);
-    if skipped > 0 {
-        log::warn!(
-            "{} files of the dropped Iceberg table {} are outside of its location and stay",
-            skipped,
-            table.identifier()
-        );
-    }
-    Ok(found)
+    Ok(OwnFiles { paths, skipped })
 }
 
 /// Whether `path` is an earlier metadata file of the table whose current one is `current`. The table
@@ -165,6 +183,7 @@ mod tests {
     use super::*;
     use crate::iceberg::maintenance::tests::{new_table, table};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::sync::oneshot;
 
     /// The table after some commits. Its log has a file in another bucket with the path of its own one.
     fn version(commits: usize) -> Table {
@@ -199,21 +218,28 @@ mod tests {
     async fn files_go_after_a_timeout() {
         let directory = tempfile::tempdir().unwrap();
         let (catalog, table) = new_table(directory.path()).await;
-        let ident = table.identifier();
+        let ident = table.identifier().clone();
         let metadata = table.metadata_location_result().unwrap().to_string();
-        let exists = || table.file_io().exists(&metadata);
-        assert!(exists().await.unwrap());
-        let is_dropped = async {
-            while catalog.table_exists(ident).await.unwrap() {
-                tokio::task::yield_now().await;
-            }
+        let file_io = table.file_io().clone();
+        let exists = || file_io.exists(&metadata);
+        let (answer, answered) = oneshot::channel::<()>();
+        let (sent, mut dropped) = oneshot::channel::<()>();
+        let (_, files) = files_to_delete(|| catalog.load_table(&ident))
+            .await
+            .unwrap();
+        // The catalog dropped the table, but its answer takes long.
+        let drop_table = async move {
+            catalog.drop_table(&ident).await?;
+            sent.send(()).unwrap();
+            answered.await.unwrap();
+            Ok(())
         };
         tokio::select! {
-            biased;
-            _ = purge(catalog.as_ref(), ident) => panic!("The statement deleted the files itself"),
-            _ = is_dropped => {}
+            _ = drop_with_files(drop_table, table, files) => panic!("The catalog has not answered"),
+            dropped = &mut dropped => dropped.unwrap(),
         }
         assert!(exists().await.unwrap());
+        answer.send(()).unwrap();
         while exists().await.unwrap() {
             tokio::task::yield_now().await;
         }
@@ -230,10 +256,10 @@ mod tests {
             match files_to_delete(load).await {
                 Ok((_, mut files)) => {
                     assert!(expected);
-                    files.sort();
+                    files.paths.sort();
                     let paths =
                         [0, commits].map(|n| format!("s3://bucket/t/metadata/{}.metadata.json", n));
-                    assert_eq!(files, paths);
+                    assert_eq!((files.paths, files.skipped), (paths.to_vec(), 1));
                 }
                 Err(e) => {
                     assert!(
