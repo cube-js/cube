@@ -114,8 +114,9 @@ dimensions: {
 
 </CodeGroup>
 
-Only functions that Cube Store has work, so some Postgres functions don't. When you connect to
-Cube Store with a MySQL client, the dialect is another one, with backticks around names.
+You can call only the functions that Cube Store supports, and some Postgres functions aren't
+among them. Statements that you run through a MySQL client, such as the ones in
+[Join tables](#join-tables), use a different dialect, with backticks around names.
 
 ## Environment variables
 
