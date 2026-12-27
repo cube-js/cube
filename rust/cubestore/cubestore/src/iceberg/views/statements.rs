@@ -5,7 +5,9 @@ use crate::iceberg::schema::{check_not_reserved, is_metadata_table};
 use crate::iceberg::views::expand::plain;
 use crate::iceberg::views::stored::{combines_wildcard, has_wildcard, StoredView};
 use crate::iceberg::views::{NewView, ViewCatalog, COMMENT};
-use crate::iceberg::{catalog_error, identifier, is_in_own_source, IcebergServiceImpl};
+use crate::iceberg::{
+    catalog_error, identifier, is_in_own_source, jittered, IcebergServiceImpl, RETRY_INTERVAL,
+};
 use crate::sql::parser::add_source_to_columns;
 use crate::store::DataFrame;
 use crate::CubeError;
@@ -24,7 +26,7 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 
 /// How often to replace a view that others replace at the same time.
-const MAX_ATTEMPTS: usize = 5;
+const MAX_ATTEMPTS: u32 = 5;
 const LOCATION: &str = "location";
 
 impl IcebergServiceImpl {
@@ -96,6 +98,7 @@ impl IcebergServiceImpl {
             if !existed && !exists {
                 return Err(catalog_error(error));
             }
+            tokio::time::sleep(jittered(RETRY_INTERVAL * attempt)).await;
         }
         Ok(DataFrame::empty())
     }

@@ -242,7 +242,8 @@ conditions allow. Other conditions, such as `LIKE`, don't reduce the number it a
 
 `tables` and `columns` leave out the tables of namespaces that the credentials of the
 source have no access to. A query that asks only for such namespaces
-[fails](#tables-cant-be-listed). `columns` also leaves out tables whose metadata Cube
+[fails](#tables-cant-be-listed). If the credentials can't list the views of a namespace, `tables`,
+`columns` and `views` leave these views out, and the query doesn't fail because of it. `columns` also leaves out tables whose metadata Cube
 Store can't read, such as tables in AWS Glue that aren't Iceberg tables, but `tables`
 still lists them.
 If Cube Store can't read any of the tables that a query on `columns` asks for, the query
@@ -731,7 +732,7 @@ them. If the settings of the source are wrong,
 options.
 
 The error also appears if the credentials of the source have no access to any namespace
-that the query asks for, for example when you filter by a single one. In the catalog, give
+that a query on `tables` or `columns` asks for, for example when you filter by a single one. In the catalog, give
 the credentials access to the namespaces you need, or ask for other namespaces.
 
 The error also appears if the catalog lists tables, but doesn't let the credentials of the

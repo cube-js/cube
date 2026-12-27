@@ -169,6 +169,16 @@ impl CatalogServer {
         self.state.lock().unwrap().views.insert(key, metadata);
     }
 
+    /// The catalog in which the engine that wrote the view looks for tables.
+    pub fn set_default_catalog(&self, namespace: &str, view: &str, catalog: &str) {
+        let key = (vec![namespace.to_string()], view.to_string());
+        let mut state = self.state.lock().unwrap();
+        let metadata = state.views.get_mut(&key).unwrap();
+        let mut json = serde_json::to_value(&*metadata).unwrap();
+        json["versions"][0]["default-catalog"] = json!(catalog);
+        *metadata = serde_json::from_value(json).unwrap();
+    }
+
     pub fn set_view_property(&self, namespace: &str, name: &str, property: (&str, &str)) {
         let key = (vec![namespace.to_string()], name.to_string());
         let mut state = self.state.lock().unwrap();

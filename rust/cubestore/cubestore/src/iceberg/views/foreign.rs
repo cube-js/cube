@@ -70,6 +70,31 @@ pub fn read_foreign(
     }
 }
 
+/// The table that a name of one part means, if it has a longer name in `FROM`.
+fn table_without_alias<'a>(
+    from: &'a [TableWithJoins],
+    name: &ObjectName,
+) -> Option<&'a ObjectName> {
+    let [name] = name.0.as_slice() else {
+        return None;
+    };
+    let name = &name.as_ident()?.value;
+    let factors = from.iter().flat_map(|table| {
+        let joined = table.joins.iter().map(|join| &join.relation);
+        std::iter::once(&table.relation).chain(joined)
+    });
+    let mut tables = factors.filter_map(|factor| match factor {
+        TableFactor::Table {
+            name, alias: None, ..
+        } if name.0.len() > 1 => Some(name),
+        _ => None,
+    });
+    tables.find(|table| {
+        let last = table.0.last().and_then(ObjectNamePart::as_ident);
+        last.is_some_and(|last| last.value == *name)
+    })
+}
+
 struct Reader<'a> {
     dialect: ViewDialect,
     names: &'a Names<'a>,
@@ -212,7 +237,7 @@ impl Reader<'_> {
             (value_table_mode.is_some(), "SELECT AS"),
             (*flavor != SelectFlavor::Standard, "FROM before SELECT"),
         ])?;
-        for TableWithJoins { relation, joins } in from {
+        for TableWithJoins { relation, joins } in from.iter_mut() {
             self.table(relation)?;
             for join in joins {
                 self.join(join)?;
@@ -220,6 +245,16 @@ impl Reader<'_> {
         }
         for item in projection.iter_mut() {
             self.select_item(item)?;
+            // `orders.*` has to name the table as `FROM` does by now.
+            if let SelectItem::QualifiedWildcard(
+                SelectItemQualifiedWildcardKind::ObjectName(name),
+                _,
+            ) = item
+            {
+                if let Some(table) = table_without_alias(from, name) {
+                    *name = table.clone();
+                }
+            }
         }
         if let Some(condition) = selection {
             self.expr(condition)?;
@@ -815,7 +850,7 @@ mod tests {
             ("SELECT sum(x) AS y FROM t HAVING y > 1", "HAVING with 'y'"),
             ("SELECT x FROM t EXCEPT SELECT x FROM u", "EXCEPT"),
             ("SELECT x FROM t TABLESAMPLE BERNOULLI (10)", "TABLESAMPLE"),
-            ("SELECT x FROM unnest(ARRAY[1])", ""),
+            ("SELECT x FROM unnest(ARRAY[1])", "UNNEST"),
             ("SELECT x FROM \"t$snapshots\"", "the name"),
             ("SELECT x FROM a.b.c.d", "the name"),
             ("SELECT x FROM t GROUP BY ROLLUP (x)", "ROLLUP"),
@@ -844,7 +879,10 @@ mod tests {
                 "SELECT x FROM t LEFT ANTI JOIN u ON t.x = u.x",
                 "joins other than",
             ),
-            ("SELECT x FROM t LATERAL VIEW explode(y) AS z", ""),
+            (
+                "SELECT x FROM t LATERAL VIEW explode(y) AS z",
+                "LATERAL VIEW",
+            ),
         ] {
             let error = read(ViewDialect::Spark, sql).unwrap_err();
             assert!(error.contains(reason), "{}: {}", sql, error);

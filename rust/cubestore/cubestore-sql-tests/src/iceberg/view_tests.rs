@@ -121,7 +121,11 @@ async fn views_work(service: &dyn SqlClient, s: &str) {
         "no Iceberg table or view",
     )
     .await;
-    error("CREATE MATERIALIZED VIEW $s.w AS SELECT 1 AS x", "").await;
+    error(
+        "CREATE MATERIALIZED VIEW $s.w AS SELECT 1 AS x",
+        "MATERIALIZED",
+    )
+    .await;
 
     // Rows of the metadata are read by one node only.
     run("CREATE VIEW $s.history AS SELECT count(*) AS n FROM $s.\"orders$snapshots\"").await;
@@ -401,6 +405,39 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
     add("mixed_case", "spark", sql, &columns);
     let sql = "SELECT id, \"Total\" FROM lake.db.mixed_case";
     assert_eq!(query(service, sql).await, rows(&[(4, 80)]));
+    let sql = "SELECT orders.*, db.orders.id AS again FROM orders";
+    let columns = [id, city, amount, ("again", "long")];
+    add("of_table", "trino", sql, &columns);
+    let sql = "SELECT city, again FROM lake.db.of_table WHERE id = 4";
+    assert_eq!(query(service, sql).await, rows(&[("Rome", 4)]));
+
+    // The engine can have saved the catalog of the tables.
+    let other = Lake::start().await;
+    create_orders(&other).await;
+    let other_order = vec![longs([9]), strings(&["Bern"]), longs([1])];
+    other.append("orders", other_order).await;
+    other.create_source(service, "elsewhere_lake").await;
+    add(
+        "saved",
+        "trino",
+        "SELECT count(*) AS n FROM orders",
+        &[("n", "long")],
+    );
+    let sql = "SELECT n FROM lake.db.saved";
+    assert_eq!(query(service, sql).await, rows(&[4]));
+    lake.server
+        .set_default_catalog("db", "saved", "elsewhere_lake");
+    assert_eq!(query(service, sql).await, rows(&[5]));
+    lake.server.set_default_catalog("db", "saved", "nowhere");
+    let message = query_error(service, sql).await;
+    assert!(message.contains("'nowhere' is not found"), "{}", message);
+
+    query(service, "CREATE TABLE lake.db.prices AS SELECT CAST(1.5 AS decimal(15, 2)) AS exact, CAST(1.5 AS decimal(16, 2)) AS longer").await;
+    let sql = "SELECT CAST(exact AS double) AS x FROM prices";
+    add("exact", "trino", sql, &[("x", "double")]);
+    let sql = "SELECT x FROM lake.db.exact";
+    assert_eq!(query(service, sql).await, rows(&[1.5]));
+
     // The best of several dialects is read, and views read each other.
     let both = [
         ("hive", "SELECT nonsense"),
@@ -437,6 +474,31 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
             "SELECT weight FROM sales GROUP BY 1",
             ("weight", "double"),
             "floating",
+        ),
+        (
+            "SELECT DISTINCT weight FROM sales",
+            ("weight", "double"),
+            "floating",
+        ),
+        (
+            "SELECT a.id FROM sales a JOIN sales b ON a.weight = b.weight",
+            ("id", "long"),
+            "floating",
+        ),
+        (
+            "SELECT price * price * price * price AS x FROM sales",
+            ("x", "decimal(38, 8)"),
+            "the digits of",
+        ),
+        (
+            "SELECT CAST(longer AS double) AS x FROM prices",
+            ("x", "double"),
+            "CAST",
+        ),
+        (
+            "SELECT id FROM orders UNION ALL SELECT city FROM orders",
+            ("id", "long"),
+            "types",
         ),
         (
             "SELECT id FROM sales WHERE day > TIMESTAMP '2024-01-01 00:00:00'",

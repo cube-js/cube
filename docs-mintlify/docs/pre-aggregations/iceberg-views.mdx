@@ -112,6 +112,11 @@ only SQL that gives the same result in Cube Store:
 - `CASE`, `coalesce`, `nullif`, and `CAST` of integer columns to `INTEGER`, `BIGINT`, `DOUBLE` or `VARCHAR`, of `DECIMAL` columns with a precision of up to 15 to `DOUBLE`, and of `TIMESTAMP` columns without a time zone to `DATE`
 - `count`, `sum`, `min` and `max`, `avg` of integers and `DOUBLE` values, and `date_trunc` in views of Trino
 
+Values that the SQL compares or combines, for example with `+`, `CASE`, `coalesce` or `UNION`, have
+to be of the same type, whatever their size or precision. Integers can also go with `DECIMAL`
+values, and with `DOUBLE` values except in comparisons. Cube Store doesn't compare floating point
+values in such views, which rules out `GROUP BY`, `DISTINCT`, `min` and `max` on them.
+
 Queries on other views fail with an error that names what isn't supported, for example `LIMIT`, `/`
 or a comparison of floating point values. To use such a view, create one with the same purpose from
 Cube Store, under another name.
@@ -119,7 +124,7 @@ Cube Store, under another name.
 Cube Store looks for the tables of such a view in the source that has the name of their catalog.
 That's the catalog that the SQL names, as in `iceberg.sales.orders`, or else the default catalog
 that the engine saved with the view. So [connect the catalog][ref-catalog] under the name that it
-has in that engine. If the view has neither, Cube Store looks in the source of the view.
+has in that engine. If the SQL names the catalog, write the name of the source in lower case. If the view has neither, Cube Store looks in the source of the view.
 
 ## Limitations
 
@@ -129,6 +134,9 @@ has in that engine. If the view has neither, Cube Store looks in the source of t
 - You can't rename a view or change its comment on its own. Create the view again instead.
 - You can't use `FOR TIMESTAMP AS OF` or `FOR VERSION AS OF` on a view. To read an earlier version,
   put it after the name of a table in the query of the view.
+- Cube Store reads the names in the SQL of Trino and Spark in lower case. It can't read a view whose
+  SQL names a table or namespace that has upper-case letters in the catalog. Create such a view from
+  Cube Store, under another name.
 - Cube Store doesn't read the views that Trino and Athena keep in AWS Glue or a Hive Metastore in a
   format of their own. In Trino, only views of a REST catalog are Iceberg views.
 
