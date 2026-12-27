@@ -441,7 +441,7 @@ To read a certain snapshot, give its id, which you can find in
 SELECT count(*) FROM lake.sales.orders FOR VERSION AS OF 3051729675574597004;
 ```
 
-To read a branch or a tag that another engine created, give its name, which you can find in
+To read a [branch or a tag][ref-branches], give its name, which you can find in
 [`$refs`](#inspect-a-table):
 
 ```sql
@@ -898,6 +898,12 @@ AS SELECT * FROM lake.sales.orders;
 
 All columns of a table created this way accept `NULL`, also those that were `NOT NULL`.
 
+## Use branches and tags
+
+To check changes before anyone else sees them, make them on a branch and publish it afterwards. To
+keep a version of a table under a name, add a tag. See
+[Use branches and tags of Iceberg tables][ref-branches].
+
 ## Add a table that already exists
 
 To add a table that already exists in storage to a catalog, give its current
@@ -1173,6 +1179,7 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 [ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
+[ref-branches]: /docs/pre-aggregations/iceberg-branches
 [ref-maintenance]: /docs/pre-aggregations/iceberg-table-maintenance
 [ref-performance]: /docs/pre-aggregations/iceberg-query-performance
 [ref-reuse]: /docs/pre-aggregations/iceberg-query-performance#reuse-results-between-queries

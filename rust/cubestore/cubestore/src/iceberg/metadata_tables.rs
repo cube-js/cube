@@ -1,6 +1,7 @@
 //! Tables such as `orders$files` that describe an Iceberg table. The Iceberg library has a few of
 //! them, and the rest are here. Their columns are named as in Trino.
 
+use crate::iceberg::branches::references;
 use crate::iceberg::statistics::{to_scalar, Bounds};
 use async_trait::async_trait;
 use datafusion::arrow::array::{
@@ -26,7 +27,7 @@ use iceberg::arrow::{schema_to_arrow_schema, type_to_arrow_type};
 use iceberg::spec::{
     DataContentType, DataFile, Datum, Literal, ManifestContentType, ManifestEntryRef, ManifestFile,
     NestedFieldRef, PrimitiveLiteral, PrimitiveType, Schema as IcebergSchema, SnapshotRef,
-    SnapshotReference, SnapshotRetention, TableMetadata, Transform, Type, MAIN_BRANCH,
+    SnapshotRetention, TableMetadata, Transform, Type,
 };
 use iceberg::table::Table;
 use iceberg::util::snapshot::snapshot_id_as_of_time;
@@ -863,19 +864,7 @@ fn bound_json(bound: &Datum) -> Option<serde_json::Value> {
 }
 
 fn refs(metadata: &TableMetadata) -> Result<Vec<(String, ArrayRef)>> {
-    // The library has no other way to list them.
-    let json = serde_json::to_value(metadata).map_err(|e| DataFusionError::External(e.into()))?;
-    let mut refs: BTreeMap<String, SnapshotReference> = match json.get("refs") {
-        Some(refs) => {
-            serde_json::from_value(refs.clone()).map_err(|e| DataFusionError::External(e.into()))?
-        }
-        None => BTreeMap::new(),
-    };
-    // Tables of the first format version have only this one, and don't store it.
-    if let (true, Some(current)) = (refs.is_empty(), metadata.current_snapshot_id()) {
-        let main = SnapshotReference::new(current, SnapshotRetention::branch(None, None, None));
-        refs.insert(MAIN_BRANCH.to_string(), main);
-    }
+    let refs = references(metadata).map_err(to_datafusion_error)?;
     let retention = refs.values().map(|reference| match &reference.retention {
         SnapshotRetention::Branch {
             min_snapshots_to_keep,
