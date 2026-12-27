@@ -310,10 +310,12 @@ You can also write a new driver or improve an
   [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout], Cube returns an error, but
   the query keeps running.
 - The Databricks, Microsoft Fabric and generic JDBC (`jdbc`) drivers stop a query
-  after 10 minutes, whatever the value of `CUBEJS_DB_QUERY_TIMEOUT`, unless the
-  query is streamed. With a lower value, Cube returns an error at the timeout,
-  but the query keeps running until it finishes or the 10 minutes are up. A
-  higher value doesn't let the query run longer.
+  after 10 minutes, whatever the value of `CUBEJS_DB_QUERY_TIMEOUT`. With a lower
+  value, Cube returns an error at the timeout, but the query keeps running until
+  it finishes or the 10 minutes are up. A higher value doesn't let the query run
+  longer. The 10-minute limit doesn't apply to streamed queries, such as
+  Databricks pre-aggregation builds into Cube Store when no
+  [export bucket][ref-export-bucket] is set.
 
 [ref-config-multi-data-src]: /admin/connect-to-data/multiple-data-sources
 [ref-save-without-testing]: /admin/connect-to-data/multiple-data-sources#save-without-testing
@@ -323,6 +325,7 @@ You can also write a new driver or improve an
 [ref-create-from-script]: /admin/deployment#create-a-deployment-from-a-script
 [ref-env-db-type]: /reference/configuration/environment-variables#cubejs_db_type
 [ref-env-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
+[ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-dependencies]: /admin#runtimes-and-dependencies
 [ref-postgres-form]: /admin/connect-to-data/data-sources/postgres#connection-form
 [ref-postgres-env]: /admin/connect-to-data/data-sources/postgres#environment-variables
