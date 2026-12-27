@@ -58,9 +58,11 @@ A target that was never published gets the slug and the draft change only: viewe
 
 ### Add a drill-through with the Workbook Agent
 
-You can also ask the [Workbook Agent][ref-workbook-agent] in the dashboard builder to add a drill-through, for example *"when I click a bar on Orders by status, open the Order details dashboard"*. It can also remove one, or tell you where a chart drills through to. The agent finds the target by its name, and it needs the target to have a slug: for a dashboard without one, it tells you to set one in that dashboard's options first.
+You can also ask the [Workbook Agent][ref-workbook-agent] in the dashboard builder to add a drill-through, for example *"when I click a bar on Orders by status, open the Order details dashboard"*. It can also remove one, or tell you where a chart drills through to. The agent finds the target by its name or slug.
 
-Before it adds a drill-through, the agent checks that the target's published version has a filter, placed or allowed by its Dynamic controls widget, for every dimension of the chart. An [app][ref-apps] target needs no filters, so the agent adds a drill-through to a published app right away. When a filter is missing, the agent names the dimensions the target lacks and adds nothing yet:
+When the target has no slug, the agent offers one made from the first three words of its title. Agree or name another slug, and the agent sets it on the target. If another dashboard holds that slug, the agent offers a different one. If you decline, or you can't edit the target, it adds no drill-through. A slug the agent set stays on the target, even if the agent then can't add the drill-through.
+
+Before it adds a drill-through, the agent also checks that the target's published version has a filter, placed or allowed by its Dynamic controls widget, for every dimension of the chart. An [app][ref-apps] target needs no filters, so the agent adds a drill-through to a published app once it has a slug. When a filter is missing, the agent names the dimensions the target lacks and adds nothing yet:
 
 - **The target has no unpublished changes.** The agent offers to allow the filters in the target's Dynamic controls widget and publish the target, and notes that publishing can remove the target's [certification][ref-certification]. When you agree, it allows the filters, adding the widget at the top when there is none, publishes the target and adds the drill-through.
 - **The target has unpublished changes, or was never published.** The agent changes neither dashboard and sends you to the chart's [drill-through dialog](#adding-a-drill-through) to add the filters.
