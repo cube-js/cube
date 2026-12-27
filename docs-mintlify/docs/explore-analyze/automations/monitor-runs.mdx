@@ -1,6 +1,6 @@
 ---
 title: Test and monitor runs
-description: Start an automation on demand, inspect its runs and outputs, get notified when it fails, and recover from failures.
+description: Start an automation on demand, inspect its runs and compare them with earlier ones, get notified when it fails, and recover from failures.
 ---
 
 Check that an automation does what you want before you rely on it, and find out
@@ -44,7 +44,9 @@ lists its **Artifacts**, such as a **Summary** or a file, which you can
 lists the sheet under **Sources**, with **Open in Google Sheets**. The run's
 details show who started it, how long the agent worked, and what the run cost.
 A data model run can also open a
-[change request](/docs/explore-analyze/automations/review-changes).
+[change request](/docs/explore-analyze/automations/review-changes). To see
+whether the run's queries got slower or its eval accuracy dropped,
+[compare it with earlier runs](#compare-a-run-with-earlier-runs).
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/automations/run-results-light.jpg" alt="Automation run with the Runs list, agent response, and Artifacts panel" />
@@ -68,8 +70,10 @@ Platform API, it's the person who started it. Anyone else needs **Access chat
 history** to read it, unless that person [shares the
 chat](/docs/explore-analyze/analytics-chat#sharing) with them. Owning the
 automation or having **Manage all automations** isn't enough: on the run's
-page, you then see its details and files, but not its instructions, the
-conversation or the **Summary**.
+page, you then see its details, files and
+[measurements](#compare-a-run-with-earlier-runs), but not its instructions, the
+conversation or the **Summary**. The measurements include the column names of
+the queries that the agent ran.
 
 Through the API, you can read the same details. On someone else's automation,
 you need **Manage all automations** for everything except the list of runs. As
@@ -85,6 +89,96 @@ the `runUuid`, use the `run` parameter from the run's link in Cube.
   you can read the final answer without it, but not the transcript.
 - [List a run's files](/api-reference/automation-run-files/list-an-automation-runs-files)
   and [download one](/api-reference/automation-run-files/download-an-automation-runs-file).
+- [Compare what a run measured with earlier runs](#compare-a-run-with-earlier-runs):
+  `GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements`.
+  During a run, it returns what the run has measured so far.
+
+### Compare a run with earlier runs
+
+Find out whether a query got slower, or the agent's [eval](/admin/ai/evals)
+accuracy dropped, without comparing the agent's answers yourself. When an agent
+run finishes, **Measurements** in the side panel shows what it measured, next to
+the values from an earlier run of the same automation.
+
+{/* TODO: video — a run's Measurements compared with an earlier run (GTM-342) */}
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/60533412-819c-498e-8e47-77ebab5a59a5/-/format/auto/-/quality/smart/automation-run-measurements-light.png" alt="Finished automation run with Measurements in the side panel, comparing the duration and rows of two queries under Before, Now and Change" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f2fc2b8a-698e-494e-a15f-a8d2ab68118a/-/format/auto/-/quality/smart/automation-run-measurements-dark.png" alt="Finished automation run with Measurements in the side panel, comparing the duration and rows of two queries under Before, Now and Change" />
+</Frame>
+
+| What the agent did | What you can compare |
+| --- | --- |
+| Queried your data model | The query's **Duration**, and the number of **Rows** it returned |
+| Started an [eval run](/admin/ai/evals#running-an-eval) and read its results after it finished | **Accuracy**, and the number of **Failed questions**: the ones with a `fail` or `error` [verdict](/admin/ai/evals#verdicts) |
+| Checked the status of a pre-aggregation | The number of **Partitions** it has, built or not |
+
+Each query is named after the columns of its result. A query isn't measured if it
+failed, if it ran inside a
+[Python analysis](/docs/explore-analyze/workbooks/python-analysis), or if the
+agent ran it under a [security context set for that
+query](/docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context).
+Testing a single eval question isn't measured either: to compare accuracy, tell
+the agent to start an eval run. If the agent did nothing from the table, the run
+has no **Measurements**.
+
+Each value is compared with the latest earlier run that measured the same
+thing, which isn't always the previous run. To open the earlier run, select its
+date under the values. If a run measured the same thing several times, you see
+the last values.
+
+An eval is compared with the latest earlier one that tested the same agent on the
+same question file, under the same
+[security context](/admin/ai/evals#running-an-eval-under-a-security-context). A
+test of all questions is compared only with an earlier test of all questions. If
+you edited the questions in between, the accuracy can change for that reason
+alone.
+
+The two runs can use different people's data access, for example when a schedule
+started one and you started the other with **Run now**. If those people can see
+different data, the values can differ for that reason alone.
+
+The first time a run measures something, there's nothing to compare it with. If
+an earlier run already ran the query, the agent probably wrote it differently
+this time. To keep a query comparable, [give the agent the SQL to
+run](#limitations).
+
+**Change** also says whether the difference is good:
+
+- **Better** is a duration at least 5% shorter, a higher accuracy or fewer failed
+  questions. **Worse** is the opposite.
+- **About the same** is a duration that changed by less than 5%.
+- Rows and partitions get no rating, because a higher number isn't better or
+  worse.
+
+If you changed the data model between the two runs, a **Better** or **Worse**
+duration doesn't prove that your change caused it. To rule out other causes,
+select **Open in Query History** in this run and in the earlier one, and compare
+the two [requests](/admin/monitoring/query-history#inspecting-api-queries). You
+need [access to Query History](/admin/monitoring/query-history). For a run that
+used someone else's data access, a custom role also needs **View all query
+history**.
+Your [tier](/admin/account-billing/pricing#query-history-tiers) sets how long
+Query History keeps the earlier request.
+
+1. On the **Query** tab, compare the dates, the other filter values and the row
+   limit. On the **Security context** tab, see whether the runs used different
+   people's data access. Any of these differences can change the duration on its
+   own.
+2. On the **Pre-Aggregation** tab, see whether a pre-aggregation served the
+   query. If it served only one of the two, that's the likely cause. Your
+   change can be behind it even if you didn't edit the pre-aggregation: a change
+   to a measure, a dimension or an access policy can make a query start or stop
+   [matching it](/docs/pre-aggregations/matching-pre-aggregations). If it served
+   both, look for a notice that one request triggered or waited for a
+   pre-aggregation build, which can make it slower.
+3. If no pre-aggregation served either query, compare the times of each request.
+   A **Refresh time** before the **Request time** means that Cube reused an
+   earlier result, so the duration doesn't show how long the query takes to run.
+
+If none of this explains the difference, your change may be the cause. Check that
+the next runs show it too, because durations also depend on how busy your data
+source is.
 
 ### Find out who got an email
 
@@ -96,9 +190,7 @@ For more than 20 people, Cube sends the copies in the background, and the run
 can finish before they're all out. The agent can say only that the email is on
 its way, and the run's page doesn't show who got it.
 [Get the run](/api-reference/automations/get-an-automation-run) through the API
-instead, and read `emailDeliveries`. As the `runUuid`, use the `run` parameter
-from the run's link in Cube. You need to own the automation or have **Manage
-all automations**.
+instead, and read `emailDeliveries`.
 
 `emailDeliveries` lists each email that the agent sent to more than 20 people,
 with its `status`:
@@ -403,3 +495,12 @@ Taking over changes only the owner. After you take over:
 
 Through the API,
 [take over an automation](/api-reference/automations/take-over-an-automation).
+
+## Limitations
+
+- A run's query is [compared with an earlier one](#compare-a-run-with-earlier-runs)
+  only if the agent wrote the same SQL. Formatting can differ, and so can the row
+  limit and the dates and other values that its filters compare with. Even a
+  renamed column or another sort order makes it a different query. To keep
+  queries comparable, put the SQL in the automation's instructions, and tell the
+  agent to change nothing except the dates.
