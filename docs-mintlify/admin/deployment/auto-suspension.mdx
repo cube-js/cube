@@ -165,10 +165,13 @@ its **Settings → General**, find **Suspend deployment** in the **Danger zone**
 section, and click **Suspend**. To start it again, click **Resume** in the
 same row, which then reads **Resume deployment**.
 
-Suspending works on Single-instance deployments, and on Cluster deployments with
-auto-suspension turned on. On other deployments, **Suspend** has no effect: to
-suspend a Cluster deployment manually, first [turn on
-auto-suspension](#configuration).
+You can suspend a Single-instance deployment, or a Cluster deployment with
+[auto-suspension turned on](#configuration). **Suspend** has no effect on:
+
+- A Cluster deployment with auto-suspension turned off.
+- A Multi-cluster deployment.
+- A Single-instance deployment, if Single-instance deployments never
+  auto-suspend on your account.
 
 Some Single-instance deployments don't have the **Suspend deployment** row, because
 Cube already stops them after 10 minutes without activity: those whose
