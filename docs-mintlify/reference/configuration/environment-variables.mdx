@@ -777,7 +777,7 @@ instead. On some data sources, the driver's own timeout also limits the whole
 run. See
 [`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`](#cubejs_db_query_stream_idle_timeout).
 
-Some drivers [can't cancel a query][ref-data-sources-limitations].
+Some drivers [don't stop a query at the timeout][ref-data-sources-limitations].
 
 On the Cube cloud platform, set this variable with **Query timeout** in [Model
 configuration][ref-model-config-query-timeout].

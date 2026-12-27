@@ -204,9 +204,9 @@ ones such as `CUBEJS_PRE_AGGREGATIONS_JDBC_URL`,
 uses the data source's driver, so `CUBEJS_PRE_AGGREGATIONS_DB_TYPE` doesn't
 change the driver.
 
-Over the dedicated connection, a build is still cancelled at
+Over the dedicated connection, a build still fails at
 `CUBEJS_DB_QUERY_TIMEOUT`. With the Athena, BigQuery, ClickHouse, Dremio, Pinot,
-Postgres, Presto, Redshift, Snowflake and Trino drivers, it's cancelled sooner
+Postgres, Presto, Redshift, Snowflake and Trino drivers, it fails sooner
 if `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`
 (`CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` for a named data source)
 is lower. Both default to `10m`, so to let builds run longer, raise both. In

@@ -137,7 +137,7 @@ that build [pre-aggregations][ref-pre-aggregations], within the limits under
 legitimate query, so that runaway queries stop instead of holding your data
 source's resources.
 
-Some drivers [can't cancel a query][ref-data-sources-limitations].
+Some drivers [don't stop a query at the timeout][ref-data-sources-limitations].
 
 The value is a whole number of seconds, such as `600`, or a whole number followed
 by `s`, `m` or `h`, such as `30s`, `10m` or `2h`. The default is `10m`.
