@@ -95,6 +95,12 @@ pub async fn iceberg_cube_store_tables(service: Box<dyn SqlClient>) -> TestResul
         assert_eq!(query(service, sql).await, expected, "{}", sql);
     }
 
+    // Each step of a recursive query reads the table again.
+    let sql = "WITH RECURSIVE s AS (SELECT min(id) AS id FROM lake.db.orders UNION ALL SELECT s.id + 1 AS id FROM s JOIN (SELECT count(*) AS n FROM pre.cities) c ON s.id < c.n) SELECT count(*) = max(id) FROM s";
+    assert_eq!(query(service, sql).await, rows(&[true]));
+    let sql = sql.replace("count(*) = max(id)", "max(id) > 2");
+    assert_eq!(query(service, &sql).await, rows(&[true]));
+
     // Only the last row of each key counts, and these chunks are only in the memory of one node.
     run(
         service,

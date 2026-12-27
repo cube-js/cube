@@ -637,6 +637,11 @@ impl ExecutionPlan for CubeStoreScanExec {
         Ok(self)
     }
 
+    /// Recursive queries read their tables again in each step.
+    fn reset_state(self: Arc<Self>) -> Result<Arc<dyn ExecutionPlan>> {
+        Ok(self.with_scan(self.scan.clone()))
+    }
+
     fn execute(
         &self,
         partition: usize,
@@ -815,8 +820,10 @@ mod tests {
     use super::*;
     use crate::config::{Config, CubeServices};
     use crate::metastore::chunks::chunk_file_name;
+    use crate::metastore::{deactivate_table_on_corrupt_data, Partition};
     use crate::remotefs::RemoteFs;
     use crate::store::ChunkDataStore;
+    use crate::CubeError;
     use datafusion::execution::SessionStateBuilder;
     use datafusion::logical_expr::{cast, col, lit};
     use datafusion::physical_plan::collect;
@@ -973,7 +980,32 @@ mod tests {
             }
             // It would be wrong to take a table for corrupt because of a file that was replaced.
             let table = store.get_table("s".to_string(), "files".to_string());
-            assert!(table.await?.get_row().has_data());
+            assert!(table.await?.get_row().is_ready());
+
+            let index = store
+                .get_partition(chunk.get_row().get_partition_id())
+                .await?;
+            let index = index.get_row().get_index_id();
+            let replaced = store
+                .get_active_partitions_by_index_id(index)
+                .await?
+                .remove(0);
+            let child = Partition::new_child(&replaced, None);
+            let child = store.create_partition(child).await?;
+            store
+                .swap_active_partitions(
+                    vec![(replaced.clone(), Vec::new())],
+                    vec![(child.clone(), 1)],
+                    vec![(0, (None, None), (None, None))],
+                )
+                .await?;
+            let child = store.get_partition(child.get_id()).await?;
+            for (partition, ready) in [(replaced, true), (child, false)] {
+                let missing = Err::<(), _>(CubeError::file_not_found("gone".to_string()));
+                deactivate_table_on_corrupt_data(store.clone(), &missing, &partition, None).await;
+                let table = store.get_table("s".to_string(), "files".to_string());
+                assert_eq!(table.await?.get_row().is_ready(), ready);
+            }
             Ok(())
         };
         config.start_test(test).await;

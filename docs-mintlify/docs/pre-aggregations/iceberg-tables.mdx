@@ -220,9 +220,12 @@ it's also `2` for the total of a city name in all countries.
 To add detail from your data lake to results that Cube already keeps in Cube Store, or to
 export a pre-aggregation to a catalog where Spark or Trino can read it, name both kinds of
 tables in one statement. Iceberg tables have names of three parts, `source.namespace.table`,
-and Cube Store tables of two, `schema.table`.
-[External tables](/docs/pre-aggregations/iceberg-external-tables) are Iceberg tables too, but
-their names have two parts:
+and Cube Store tables of two, `schema.table`. The exception is
+[external tables](/docs/pre-aggregations/iceberg-external-tables), which are Iceberg tables with
+names of two parts.
+
+This query adds the number of open orders in the data lake to the revenue of each country in a
+pre-aggregation:
 
 ```sql
 SELECT r.orders__country, r.orders__revenue, count(o.id) AS open_orders
@@ -231,6 +234,8 @@ JOIN lake.sales.orders AS o ON o.country = r.orders__country
 WHERE o.status = 'open'
 GROUP BY 1, 2;
 ```
+
+This statement exports the pre-aggregation to an Iceberg table:
 
 ```sql
 CREATE TABLE lake.reports.revenue_by_country AS
