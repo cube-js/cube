@@ -136,6 +136,10 @@ export type StreamOptions = {
    * database job/query for tracing (e.g. BigQuery job labels).
    */
   requestId?: string;
+  /**
+   * The rows are going to be written as CSV that Cube Store reads.
+   */
+  forImport?: boolean;
 };
 
 export type StreamingSourceOptions = {

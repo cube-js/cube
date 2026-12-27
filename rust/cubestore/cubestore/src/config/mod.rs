@@ -3581,6 +3581,7 @@ impl Config {
                         config.transport_max_message_size(),
                         config.transport_max_frame_size(),
                         config.max_ws_connections_per_user(),
+                        Duration::from_secs(config.query_timeout()),
                     )
                 })
                 .await;

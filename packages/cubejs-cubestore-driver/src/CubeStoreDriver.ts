@@ -23,6 +23,7 @@ import {
   QueryTablesResult,
   Row,
   StreamingSourceTableData,
+  StreamOptions,
   StreamTableData,
   TableColumnQueryResult,
   TableStructure,
@@ -31,7 +32,7 @@ import { AsyncDebounce, escapeStringMySql, formatCubeStore, formatPostgres, getE
 import fetch from 'node-fetch';
 
 import { ConnectionConfig } from './types';
-import { ServerRequirement, WebSocketConnection } from './WebSocketConnection';
+import { QueryParameter, ServerRequirement, WebSocketConnection, WebSocketQueryOptions } from './WebSocketConnection';
 import { QueryResultFormat, SqlDialect } from '../codegen';
 
 const CubeStoreCapabilityMinVersion = {
@@ -67,6 +68,20 @@ const GenericTypeToCubeStore: Record<string, string> = {
  * Unlike `flat()`, also takes the result of a query, which is iterable but isn't an array.
  */
 const concatRows = <T>(results: Iterable<T>[]): T[] => results.flatMap(rows => [...rows]);
+
+const bytesColumnNames = (types: TableStructure) => types.filter(({ type }) => type === 'bytes').map(({ name }) => name);
+
+/**
+ * Bytes come as `0x0102`, but both inserts and CSV imports take them only as `01 02 `
+ */
+function formatBytesForImport(row: Record<string, unknown>, columns: string[]) {
+  for (const name of columns) {
+    const value = row[name];
+    if (typeof value === 'string') {
+      row[name] = value.replace(/^0x/, '').replace(/../g, '$& ');
+    }
+  }
+}
 
 /**
  * Generic type of a column by its Arrow type, as `arrow_typeof` spells it
@@ -210,6 +225,36 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   }
 
   public async query<R = any>(query: string, values?: any[], options?: CubeStoreQueryOptions): Promise<R[]> {
+    return this.connection.query(...await this.connectionQuery(query, values, options));
+  }
+
+  /**
+   * Rows have the same values as those of `query`. Cube Store holds the query back while nobody
+   * reads the stream, and fails it if that takes longer than its query timeout.
+   */
+  public async stream(
+    query: string,
+    values: unknown[],
+    { highWaterMark, requestId, forImport }: StreamOptions
+  ): Promise<StreamTableData> {
+    // Only Arrow results are sent in parts, and that format depends on the version of Cube Store.
+    await this.connection.connect();
+    const types = forImport ? await this.queryColumnTypes(query, values, { requestId }) : undefined;
+    const bytesColumns = bytesColumnNames(types ?? []);
+    const connectionQuery = await this.connectionQuery(query, values, { requestId });
+    const rowStream = this.connection.queryStream(
+      ...connectionQuery,
+      highWaterMark,
+      bytesColumns.length ? row => formatBytesForImport(row, bytesColumns) : undefined
+    );
+    return { rowStream, types };
+  }
+
+  protected async connectionQuery(
+    query: string,
+    values?: any[],
+    options?: CubeStoreQueryOptions
+  ): Promise<[string, QueryParameter[], WebSocketQueryOptions]> {
     const { inlineTables, sendParameters, responseFormat, dialect, requirement, ...queryTracingObj } = options ?? {};
 
     if (!sendParameters) {
@@ -219,7 +264,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
 
     const tracingObj = { ...queryTracingObj, instance: getEnv('instanceId') };
 
-    return this.connection.query(query, sendParameters ? (values || []) : [], {
+    return [query, sendParameters ? (values || []) : [], {
       inlineTables: inlineTables ?? [],
       queryTracingObj: tracingObj,
       responseFormat: responseFormat ?? (
@@ -231,7 +276,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
         feature: 'the Postgres dialect',
         minVersion: CubeStoreCapabilityMinVersion.postgresDialect,
       } : requirement,
-    });
+    }];
   }
 
   public async release() {
@@ -256,13 +301,11 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
       this.queryColumnTypes(query, values, queryOptions),
     ]);
 
-    // Bytes come as `0x0102`, but both inserts and CSV imports take them only as `01 02 `
-    for (const { name } of types.filter(({ type }) => type === 'bytes')) {
-      for (const row of rows as Record<string, unknown>[]) {
-        const value = row[name];
-        if (typeof value === 'string') {
-          row[name] = value.replace(/^0x/, '').replace(/../g, '$& ');
-        }
+    const bytesColumns = bytesColumnNames(types);
+
+    if (bytesColumns.length) {
+      for (const row of rows) {
+        formatBytesForImport(row, bytesColumns);
       }
     }
 

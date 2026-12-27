@@ -6,6 +6,12 @@ import express from 'express';
 import { CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
 import { CubejsServerCore } from '../../../src';
 
+class TestServerCore extends CubejsServerCore {
+  public apiGateway() {
+    return super.apiGateway();
+  }
+}
+
 const modelOf = (schema: string) => `
 cubes:
   - name: customers
@@ -43,6 +49,12 @@ cubes:
         multi_stage: true
         time_shift:
           - { time_dimension: created_at, interval: 1 month, type: prior }
+
+  - name: events
+    sql_table: ${schema}.events
+    dimensions:
+      - { name: id, sql: id, type: number, primary_key: true }
+      - { name: payload, sql: payload, type: string }
 
   - name: orders_rollup
     extends: orders
@@ -89,7 +101,7 @@ describe.each([
   const index = (sql: string) => (isIceberg ? '' : `INDEX ${sql}`);
 
   let cubeStore: CubeStoreDriver;
-  let core: CubejsServerCore;
+  let core: TestServerCore;
   let http: Server;
   let apiUrl: string;
 
@@ -114,7 +126,7 @@ describe.each([
       await cubeStore.query(statement, []);
     }
 
-    core = new CubejsServerCore({
+    core = new TestServerCore({
       apiSecret: 'secret',
       checkAuth: async (req) => { req.securityContext = {}; },
       devServer: false,
@@ -412,6 +424,63 @@ describe.each([
     } finally {
       query.mockRestore();
     }
+  });
+
+  test('large results are streamed in parts', async () => {
+    const rowCount = 6000;
+    const batch = 1000;
+    const maxMessageSize = process.env.CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE;
+    await cubeStore.query(`${createTable} ${SCHEMA}.events (id int, payload varchar)`, []);
+
+    for (let first = 0; first < rowCount; first += batch) {
+      const rows = Array.from({ length: batch }, (_, i) => `(${first + i}, '${`${first + i}-`.padEnd(1000, 'x')}')`);
+      await cubeStore.query(`INSERT INTO ${SCHEMA}.events (id, payload) VALUES ${rows.join(', ')}`, []);
+    }
+
+    // The whole result is twice as large, so it can only arrive in parts
+    process.env.CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE = `${3 * 1024 * 1024}`;
+    // Streams with its first call, before it knows the version of Cube Store
+    const smallMessages = new CubeStoreDriver({});
+
+    try {
+      const { rowStream } = await smallMessages.stream(
+        `SELECT id, payload FROM ${SCHEMA}.events ORDER BY id`, [], { highWaterMark: 100 }
+      );
+      const ids: number[] = [];
+
+      for await (const row of rowStream as any) {
+        if (!ids.length) {
+          // Cube Store waits for the reader
+          await new Promise(resolve => { setTimeout(resolve, 1000); });
+        }
+        expect(row.payload).toHaveLength(1000);
+        ids.push(Number(row.id));
+      }
+
+      expect(ids).toEqual(Array.from({ length: rowCount }, (_, i) => i));
+
+      await expect(smallMessages.query(`SELECT id, payload FROM ${SCHEMA}.events`, []))
+        .rejects.toThrow(/exceeds the maximum message size/);
+    } finally {
+      if (maxMessageSize === undefined) {
+        delete process.env.CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE;
+      } else {
+        process.env.CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE = maxMessageSize;
+      }
+      await smallMessages.release();
+    }
+
+    const result = await core.apiGateway().stream(
+      { securityContext: {}, requestId: `stream-${suffix}` } as any,
+      { measures: [], dimensions: ['events.id', 'events.payload'], timezone: 'UTC' }
+    );
+    const ids = new Set<number>();
+
+    for await (const row of result!.stream as any) {
+      ids.add(Number(row['events.id']));
+    }
+
+    expect(ids.size).toBe(rowCount);
   });
 
   test('SQL API functions', async () => {

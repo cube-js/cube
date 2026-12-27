@@ -126,6 +126,33 @@ async fn late_queries_fail() {
 }
 
 #[tokio::test]
+async fn slow_readers_do_not_make_queries_late() {
+    let limit = |c: &mut ConfigObjImpl| c.query_timeout = 3;
+    with_service("iceberg_slow_readers", limit, |service| async move {
+        let client = client(&service);
+        let lake = Lake::connect(&client).await;
+        create_orders(&lake).await;
+        // Far more batches than wait for the reader.
+        let numbers = "SELECT unnest(generate_series(1, 50000)) n FROM lake.db.orders";
+        let QueryResult::Stream { mut batches, .. } = service.exec_query(numbers).await? else {
+            panic!("The result is not a stream");
+        };
+        let mut count = 0;
+        for pause in [1300, 1300, 1300] {
+            count += batches.next().await.unwrap()?.num_rows();
+            tokio::time::sleep(Duration::from_millis(pause)).await;
+        }
+        while let Some(batch) = batches.next().await {
+            count += batch?.num_rows();
+        }
+        let sql = format!("SELECT count(*) FROM ({numbers}) t");
+        assert_eq!(query(&client, &sql).await, rows(&[count as i64]));
+        Ok(())
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn dropped_results_free_memory() {
     let limit = |c: &mut ConfigObjImpl| c.iceberg.memory_limit = 8 << 20;
     with_service("iceberg_dropped_results", limit, |service| async move {

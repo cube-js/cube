@@ -393,7 +393,8 @@ aggregation reaches it, Cube Store moves part of the data to disk, so the query
 gets slower instead of running the node out of memory. Some queries can still
 [fail at the limit][ref-memory-limit], such as those that join large tables on
 something other than equal values, read tables that have ORC or Avro files and very many
-deleted rows, or return very large results.
+deleted rows, or return very large results without
+[streaming](/reference/core-data-apis/sql-api#streaming).
 
 In a cluster, set these variables on the router and every worker:
 

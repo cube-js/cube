@@ -981,12 +981,17 @@ data source: it has no `CUBEJS_DS_<NAME>_` or `PRE_AGGREGATIONS_` form.
 
 A client that stops reading a large result can also run into this timeout: when
 Cube's buffers are full, it takes no more rows from the data source. If your
-clients pause while they read, set a timeout longer than their pauses.
+clients pause while they read, set a timeout longer than their pauses. For a [Cube
+Store data source](/admin/connect-to-data/data-sources/cube-store#large-results), also
+set [`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout) longer than their pauses.
 
 On some data sources, such as Postgres, the driver's own timeout also cancels a
 streamed query that runs too long, even while rows arrive. To let a stream run
 longer, raise [`CUBEJS_DB_QUERY_TIMEOUT`](#cubejs_db_query_timeout), or
-`CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` for a named data source.
+`CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` for a named data source. For a Cube Store data source,
+raise [`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout) instead. If a query can take
+longer than `CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT` to return its first row, raise
+`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT` as well.
 
 ### `CUBEJS_DB_SCHEMA`
 
@@ -2626,7 +2631,7 @@ waits one second longer after each attempt, so the default gives up after about
 ### `CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE`
 
 The maximum size of a single message Cube will send to or accept from Cube
-Store. A result above this size is reported as `Cube Store response size exceeds the maximum message size`; see [message size
+Store. A result above this size that isn't [streamed][ref-sql-api-streaming] is reported as `Cube Store response size exceeds the maximum message size`; see [message size
 limits][ref-message-size-limits]. This is Cube's own limit and is independent of
 [`CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE`](#cubestore_transport_max_message_size),
 which Cube Store applies to what it receives.
@@ -2935,10 +2940,7 @@ streamed.
 | --------------- | ------- |
 | `true`, `false` | `false` |
 
-Cube Store can't stream, so a streamed query reads the data source, not
-pre-aggregations in Cube Store. With a [Cube Store data
-source](/admin/connect-to-data/data-sources/cube-store), streamed queries fail,
-so keep this variable set to `false`.
+A streamed query reads the data source, not pre-aggregations in Cube Store.
 
 In streaming mode, a [pushed down][ref-sql-api-pushdown] query reads
 pre-aggregations in Cube Store only when a `LIMIT` at or below
@@ -3119,7 +3121,8 @@ workers ignore it.
 
 How long, in seconds, Cube Store keeps a query result for a client that
 disconnected before the result was delivered, so the client can pick it up
-after reconnecting. See also
+after reconnecting. Cube Store doesn't keep results that it
+[streams][ref-sql-api-streaming] in parts. See also
 [`CUBESTORE_WS_COMPLETE_MESSAGES_MAX_SIZE`](#cubestore_ws_complete_messages_max_size).
 
 | Possible values           | Default |
@@ -4362,7 +4365,9 @@ space.
 ### `CUBESTORE_QUERY_TIMEOUT`
 
 How long, in seconds, Cube Store runs a query before it fails it. A query also
-waits for a planning slot no longer than this.
+waits for a planning slot no longer than this. When Cube [streams][ref-sql-api-streaming]
+a result from Cube Store, the time that Cube Store waits for the client to read
+doesn't count, but each such wait can't be longer than this either.
 
 | Possible values           | Default |
 | ------------------------- | ------- |
@@ -4566,7 +4571,8 @@ can't use the disk. Such steps include:
   [copy the table](/docs/pre-aggregations/iceberg-tables#copy-a-table) if it has format version 3.
 
 A query also fails if its result doesn't fit in the memory that running Iceberg queries
-leave free, or if a sort, an aggregation or a join needs more disk space than
+leave free, unless Cube [streams][ref-sql-api-streaming] the result. It fails too if a sort,
+an aggregation or a join needs more disk space than
 [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) leaves.
 Raise the limit that the query reached, or make the query read or return less.
 

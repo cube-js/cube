@@ -87,10 +87,13 @@ pub mod cache;
 pub mod cachestore;
 mod explain_detailed;
 pub mod parser;
+mod result_chunks;
 pub(crate) mod table_creator;
 
 use crate::cluster::rate_limiter::ProcessRateLimiter;
 use crate::sql::cachestore::CacheStoreSqlService;
+use crate::sql::result_chunks::{encode_arrow_ipc, rows_to_batch};
+pub use crate::sql::result_chunks::{ArrowChunk, ArrowChunks};
 use crate::util::metrics;
 use mockall::automock;
 use table_creator::{convert_columns_type, TableCreator, TableOfQuery};
@@ -178,15 +181,10 @@ impl QueryResult {
         };
 
         cube_ext::spawn_blocking(move || -> Result<Vec<u8>, CubeError> {
-            use datafusion::arrow::ipc::writer::{IpcWriteOptions, StreamWriter};
-            use std::io::Cursor;
-
             let (schema, batches, _memory) = match pending {
                 Pending::Frame(df) => {
-                    let schema = df.get_schema();
-                    let arrays = data::rows_to_columns(df.get_columns(), df.get_rows());
-                    let batch = RecordBatch::try_new(schema.clone(), arrays)?;
-                    (schema, vec![batch], None)
+                    let batch = rows_to_batch(&df, 0..df.get_rows().len())?;
+                    (batch.schema(), vec![batch], None)
                 }
                 Pending::Batches {
                     schema,
@@ -194,33 +192,14 @@ impl QueryResult {
                     memory,
                 } => (schema, batches, memory),
             };
-
-            // Our arrow-rs fork advertises a non-standard `bitWidth` (64/96)
-            // in IPC schemas for `Decimal128` fields with precision <= 27, so
-            // parquet-embedded schemas and inter-node IPC stay readable by
-            // older CubeStore versions (cube-js/arrow-rs#48). The buffers
-            // still hold 16 bytes per value, and standard Arrow readers trust
-            // the advertised width: the JS orchestrator (upstream arrow)
-            // reads bitWidth 64 with an 8-byte stride — interleaving real
-            // values with zeros — and rejects bitWidth 96 outright. This
-            // stream only feeds standard readers, so write the honest width.
-            let options = IpcWriteOptions::default().with_standard_decimal_bit_width(true);
-            let mut writer = StreamWriter::try_new_with_options(
-                Cursor::new(Vec::new()),
-                schema.as_ref(),
-                options,
-            )?;
-
-            // Writes multiple batches, because it's Arrow IPC stream format, client should handle it
-            for batch in &batches {
-                writer.write(batch)?;
-            }
-
-            writer.finish()?;
-
-            Ok(writer.into_inner()?.into_inner())
+            encode_arrow_ipc(&schema, &batches)
         })
         .await?
+    }
+
+    /// Splits the result into messages of about `chunk_size` bytes, made as they are asked for.
+    pub fn into_arrow_chunks(self, chunk_size: usize) -> ArrowChunks {
+        ArrowChunks::new(self, chunk_size)
     }
 }
 

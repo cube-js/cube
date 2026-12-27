@@ -2913,8 +2913,7 @@ class ApiGateway {
       // on, so its cube query can only read a Cube Store rollup when cubesql rendered the
       // SQL on top for Cube Store and says so with `external`
       const external = Boolean(request.sqlQuery && request.external);
-      // Cube Store returns a whole result in one message, so a streamed query reads the
-      // data source instead of a Cube Store rollup
+      // Streamed queries run in the data source, so they can't read a Cube Store rollup
       const disableExternalPreAggregations = Boolean(request.streaming) || (Boolean(request.sqlQuery) && !external);
       const sqlQueries = await this
         .getSqlQueriesInternal(
