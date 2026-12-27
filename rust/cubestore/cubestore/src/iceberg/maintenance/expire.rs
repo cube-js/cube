@@ -1,8 +1,8 @@
 use crate::iceberg::maintenance::files::{
-    earlier_versions, heads, metadata_files, unsafe_to_delete, FileSet, Snapshots,
+    earlier_versions, heads, metadata_files, statistics_of, unsafe_to_delete, FileSet, Snapshots,
 };
 use crate::iceberg::maintenance::options::ExpireOptions;
-use crate::iceberg::maintenance::orphans::check_location;
+use crate::iceberg::maintenance::orphans::{check_location, check_not_replaced};
 use crate::iceberg::maintenance::{
     cutoff, delete_files, files_are_left, is_below, Maintenance, Metrics,
 };
@@ -53,13 +53,28 @@ impl Maintenance {
             .apply(transaction)?
             .commit(self.catalog.as_ref())
             .await?;
-        let expired = Expired::find(&before, &after, &others, cutoff)
-            .await
-            .map_err(files_are_left)?;
+        let expired = async {
+            let after = self.stored(&after).await?;
+            check_not_replaced(before.metadata(), after.metadata(), &self.ident)?;
+            check_location(&after)?;
+            check_later(before.metadata(), after.metadata())?;
+            Expired::find(&before, &after, &others, cutoff).await
+        };
+        let expired = expired.await.map_err(files_are_left)?;
         let metrics = expired.metrics();
         delete_files(before.file_io(), expired.into_paths()).await?;
         Ok(metrics)
     }
+}
+
+/// A version from before the expiry lacks newer snapshots, which would look like expired ones.
+fn check_later(before: &TableMetadata, after: &TableMetadata) -> Result<()> {
+    if after.last_updated_ms() >= before.last_updated_ms() {
+        return Ok(());
+    }
+    Err(unsafe_to_delete(
+        "The catalog returned an older version of the table after the commit".to_string(),
+    ))
 }
 
 /// Whether there is a branch or tag that expires because of its own age.
@@ -137,6 +152,13 @@ fn check_branch_ages(
             Some(snapshot)
         });
         for (i, snapshot) in snapshots.enumerate() {
+            // The library would never finish.
+            if i >= metadata.snapshots().len() {
+                return Err(unsafe_to_delete(format!(
+                    "The snapshots of branch {} are parents of each other",
+                    name
+                )));
+            }
             if i < count || snapshot.timestamp_ms() >= older_than {
                 retained.insert(snapshot.snapshot_id());
             } else {
@@ -196,6 +218,9 @@ impl Expired {
             .chain(replaced_on_branches(after.metadata(), cutoff))
             .chain(heads(before.metadata())?)
             .collect();
+        statistics_of(before.metadata(), &read_since).for_each(|path| {
+            needed.insert(path);
+        });
         let read = expired
             .iter()
             .filter(|snapshot| read_since.contains(&snapshot.snapshot_id()));
@@ -277,6 +302,7 @@ impl Expired {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::maintenance::options::OrphanOptions;
     use crate::iceberg::maintenance::tests::{append, new_table, table, with_metadata};
     use crate::iceberg::storage::IcebergStorageFactory;
     use async_trait::async_trait;
@@ -294,6 +320,8 @@ mod tests {
     struct BusyCatalog {
         inner: Arc<dyn Catalog>,
         is_loaded: AtomicBool,
+        /// Sends metadata without snapshots, unlike that in the file.
+        hides_snapshots: bool,
     }
 
     #[async_trait]
@@ -303,7 +331,16 @@ mod tests {
             if !self.is_loaded.swap(true, Ordering::Relaxed) {
                 append(self.inner.as_ref(), table, "meanwhile").await;
             }
-            loaded
+            let loaded = loaded?;
+            if !self.hides_snapshots {
+                return Ok(loaded);
+            }
+            let mut metadata = serde_json::to_value(loaded.metadata())?;
+            let fields = metadata.as_object_mut().unwrap();
+            for name in ["snapshots", "snapshot-log", "refs", "current-snapshot-id"] {
+                fields.remove(name);
+            }
+            Ok(with_metadata(&loaded, metadata.to_string()))
         }
 
         async fn update_table(&self, commit: TableCommit) -> Result<Table> {
@@ -381,6 +418,7 @@ mod tests {
         let catalog = BusyCatalog {
             inner,
             is_loaded: AtomicBool::new(false),
+            hides_snapshots: false,
         };
         let maintenance = Maintenance {
             catalog: Arc::new(catalog),
@@ -397,6 +435,40 @@ mod tests {
         // The version of the new commit is not one of another catalog, which would need the files.
         assert_eq!(metrics[0], ("expired_snapshots_count", 2));
         assert_eq!(metrics[3], ("deleted_manifest_lists_count", 2));
+    }
+
+    #[tokio::test]
+    async fn catalogs_can_send_other_metadata_than_the_file_has() {
+        let directory = tempfile::tempdir().unwrap();
+        let (inner, table) = new_table(directory.path()).await;
+        for name in ["1", "2"] {
+            append(inner.as_ref(), table.identifier(), name).await;
+        }
+        let maintenance = Maintenance {
+            catalog: Arc::new(BusyCatalog {
+                inner,
+                is_loaded: AtomicBool::new(true),
+                hides_snapshots: true,
+            }),
+            ident: table.identifier().clone(),
+            storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
+            runtime: Runtime::current(),
+        };
+        let sent = maintenance.catalog.load_table(&maintenance.ident).await;
+        assert_eq!(sent.unwrap().metadata().snapshots().len(), 0);
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        let options = OrphanOptions {
+            retention: Duration::ZERO,
+            dry_run: true,
+        };
+        let metrics = maintenance.remove_orphan_files(options).await.unwrap();
+        assert_eq!(metrics[1], ("orphan_files_count", 0));
+        let options = ExpireOptions {
+            retention: Duration::ZERO,
+            retain_last: None,
+        };
+        let metrics = maintenance.expire_snapshots(options).await.unwrap();
+        assert_eq!(metrics[0], ("expired_snapshots_count", 0));
     }
 
     #[tokio::test]
@@ -492,6 +564,30 @@ mod tests {
         // The first one was the current one there until 9.
         assert_eq!(replaced_before(&metadata, 5), 1);
         assert_eq!(replaced_before(&metadata, 9), 2);
+    }
+
+    #[tokio::test]
+    async fn snapshots_can_be_parents_of_each_other() {
+        let table = table(&[1, 2], &[(1, 1), (2, 2)]);
+        let mut metadata = serde_json::to_value(table.metadata()).unwrap();
+        for snapshot in metadata["snapshots"].as_array_mut().unwrap() {
+            let other = 3 - snapshot["snapshot-id"].as_i64().unwrap();
+            snapshot["parent-snapshot-id"] = json!(other);
+        }
+        let metadata = serde_json::from_value(metadata).unwrap();
+        let error = check_branch_ages(&metadata, 9, None).unwrap_err();
+        assert!(error.to_string().contains("branch main"), "{}", error);
+    }
+
+    #[tokio::test]
+    async fn older_versions_are_not_results_of_a_commit() {
+        let directory = tempfile::tempdir().unwrap();
+        let (catalog, first) = new_table(directory.path()).await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        append(catalog.as_ref(), first.identifier(), "1").await;
+        let second = catalog.load_table(first.identifier()).await.unwrap();
+        check_later(first.metadata(), second.metadata()).unwrap();
+        check_later(second.metadata(), first.metadata()).unwrap_err();
     }
 
     #[tokio::test]

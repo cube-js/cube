@@ -161,6 +161,21 @@ pub fn metadata_files(metadata: &TableMetadata) -> impl Iterator<Item = &str> {
         .chain(partition_statistics.map(|s| s.statistics_path.as_str()))
 }
 
+/// The files with statistics of some snapshots.
+pub fn statistics_of<'a>(
+    metadata: &'a TableMetadata,
+    snapshots: &'a HashSet<i64>,
+) -> impl Iterator<Item = &'a str> {
+    let statistics = metadata.statistics_iter();
+    let statistics = statistics.map(|s| (s.snapshot_id, &s.statistics_path));
+    let of_partitions = metadata.partition_statistics_iter();
+    let of_partitions = of_partitions.map(|s| (s.snapshot_id, &s.statistics_path));
+    statistics
+        .chain(of_partitions)
+        .filter(|(id, _)| snapshots.contains(id))
+        .map(|(_, path)| path.as_str())
+}
+
 /// The latest snapshots of all branches and tags.
 pub fn heads(metadata: &TableMetadata) -> Result<HashSet<i64>> {
     let refs = serde_json::to_value(metadata)?["refs"].take();
@@ -272,9 +287,12 @@ impl Maintenance {
             let Some(metadata) = read_metadata(table, path).await? else {
                 continue;
             };
-            let heads = heads(&metadata)?.into_iter();
-            let snapshots = heads.filter_map(|id| metadata.snapshot_by_id(id).cloned());
-            let snapshots = snapshots.collect();
+            let heads = heads(&metadata)?;
+            statistics_of(&metadata, &heads).for_each(|path| {
+                files.insert(path);
+            });
+            let snapshots = heads.iter().filter_map(|id| metadata.snapshot_by_id(*id));
+            let snapshots = snapshots.cloned().collect();
             let version = self.with_metadata(table, path, metadata)?;
             return Snapshots::that_may_lack_files(&version)
                 .add_files(snapshots, files)
@@ -283,7 +301,12 @@ impl Maintenance {
         Ok(())
     }
 
-    fn with_metadata(&self, table: &Table, path: &str, metadata: TableMetadata) -> Result<Table> {
+    pub fn with_metadata(
+        &self,
+        table: &Table,
+        path: &str,
+        metadata: TableMetadata,
+    ) -> Result<Table> {
         Table::builder()
             .file_io(table.file_io().clone())
             .metadata_location(path)
@@ -323,7 +346,7 @@ impl Maintenance {
 }
 
 /// Reads a metadata file in the storage of `table`, if it still exists: catalogs delete old ones.
-async fn read_metadata(table: &Table, path: &str) -> Result<Option<TableMetadata>> {
+pub async fn read_metadata(table: &Table, path: &str) -> Result<Option<TableMetadata>> {
     let file_io = table.file_io();
     let error = match TableMetadata::read_from(file_io, path).await {
         Ok(metadata) => return Ok(Some(metadata)),

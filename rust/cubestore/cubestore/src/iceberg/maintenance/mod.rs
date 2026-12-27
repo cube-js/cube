@@ -12,7 +12,7 @@ mod orphans;
 
 pub use options::Procedure;
 
-use crate::iceberg::maintenance::files::FileSet;
+use crate::iceberg::maintenance::files::{read_metadata, unsafe_to_delete, FileSet};
 use crate::iceberg::maintenance::listing::{list_files, modified_at};
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::metastore::{Column, ColumnType};
@@ -53,6 +53,7 @@ impl Maintenance {
     /// Loads the table, unless its owner says that others need its files.
     async fn load_table(&self) -> Result<Table> {
         let table = self.catalog.load_table(&self.ident).await?;
+        let table = self.stored(&table).await?;
         if !table.metadata().table_properties().gc_enabled()? {
             return Err(Error::new(
                 ErrorKind::PreconditionFailed,
@@ -63,6 +64,19 @@ impl Maintenance {
             ));
         }
         Ok(table)
+    }
+
+    /// The table as its metadata file has it. REST catalogs send the content too, and could send
+    /// any, to have files of others deleted.
+    async fn stored(&self, table: &Table) -> Result<Table> {
+        let path = table.metadata_location_result()?;
+        match read_metadata(table, path).await? {
+            Some(metadata) => self.with_metadata(table, path, metadata),
+            None => Err(unsafe_to_delete(format!(
+                "The metadata file {} of table {} doesn't exist",
+                path, self.ident
+            ))),
+        }
     }
 }
 
@@ -215,13 +229,16 @@ pub mod tests {
 
     /// The table with other metadata.
     pub fn with_metadata(table: &Table, metadata: String) -> Table {
-        Table::builder()
+        let changed = Table::builder()
             .metadata(serde_json::from_str::<TableMetadata>(&metadata).unwrap())
             .identifier(table.identifier().clone())
             .file_io(table.file_io().clone())
-            .runtime(Runtime::current())
-            .build()
-            .unwrap()
+            .runtime(Runtime::current());
+        let changed = match table.metadata_location() {
+            Some(path) => changed.metadata_location(path),
+            None => changed,
+        };
+        changed.build().unwrap()
     }
 
     /// An empty table in a catalog that has its files in `directory`.

@@ -98,7 +98,7 @@ pub fn check_location(table: &Table) -> Result<()> {
     )))
 }
 
-fn check_not_replaced(
+pub fn check_not_replaced(
     before: &TableMetadata,
     after: &TableMetadata,
     ident: &TableIdent,

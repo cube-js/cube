@@ -39,12 +39,13 @@ the table doesn't need anymore.
 
 | Argument | Description |
 | --- | --- |
-| `retention_threshold` | How far back you need the table, as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay, except those of branches and tags that [expire because of their age](#limitations). If a branch has its own `max-snapshot-age-ms`, that age applies to it instead, and the statement can [fail because of it](#limitations). [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
+| `retention_threshold` | How far back you need the table, as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay, except those of branches and tags that [expire because of their age](#limitations). If a branch has its own `max-snapshot-age-ms`, that age applies to it instead, and the statement can [fail because of it](#expire_snapshots-fails-because-of-a-branch). [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
 | `retain_last` | How many of the latest snapshots of each branch to keep whatever their age. If a branch has its own `min-snapshots-to-keep`, that number applies to it instead. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
 
 The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
-default. If it fails or runs out of time, it can leave files of snapshots that it already
-removed. Running it again doesn't delete these files, so
+default. If it runs out of time, raise that value on the router and run the statement again. If
+it stopped after it removed snapshots, it can leave their files. Running it again doesn't
+delete these files, so
 [run `remove_orphan_files`](#delete-files-that-no-snapshot-has).
 
 ## Delete files that no snapshot has
