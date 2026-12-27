@@ -189,7 +189,9 @@ paths:
         - in: query
           name: search
           required: false
-          description: Free-text filter.
+          description: >-
+            Free-text filter. Matches events whose attributes, error, or user email contain this
+            text. Case-sensitive. To filter by event name, use `eventName`.
           schema:
             type: string
         - in: query
