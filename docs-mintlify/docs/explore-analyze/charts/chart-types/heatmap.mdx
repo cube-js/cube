@@ -39,10 +39,9 @@ both axes:
 - **Color** is the field that colors each cell, usually a measure. A cell with
   no row in the query results stays blank. If several rows fall in one cell, for
   example because the query has a third dimension, the chart adds up their
-  values, [unless you change the **Color** field](#limitations). The total is
-  correct only for a count or a sum. For any other measure, such as a distinct
-  count, an average or a ratio, query only the two dimensions on the axes, and
-  pick a granularity for a time dimension.
+  values. The total is correct only for a count or a sum. For any other measure,
+  such as a distinct count, an average or a ratio, query only the two dimensions
+  on the axes, and pick a granularity for a time dimension.
 
 Under each axis field, you can set how the chart reads it:
 
@@ -57,10 +56,9 @@ Under each axis field, you can set how the chart reads it:
   - **Quantitative** doesn't suit a heatmap: its cells cover each other.
 - **Time unit** is there for a time dimension queried without a granularity. It
   groups the dates by a period, from **Year** down to seconds, and **Month** is
-  the default. The chart adds up the measure's values in each period, [unless
-  you change the **Color** field](#limitations). That total is correct only for
-  a count or a sum. For any other measure, pick a granularity in the query
-  instead.
+  the default. The chart adds up the measure's values in each period. That total
+  is correct only for a count or a sum. For any other measure, pick a
+  granularity in the query instead.
 - **Sort** orders the rows or columns of an **Ordinal** axis. To order them
   by their highest cell, set the measure to **DESC** in the query's
   [**Order & limit**][ref-order-limit], drag it above any other sorted member,
@@ -183,9 +181,6 @@ by** to split its value by another dimension. See
   of each cell. They cross out the data labels and can hide a reference line.
   Turn off **Grid** in the **X-axis** and **Y-axis** sections of the **Style**
   tab.
-- If you change the **Color** field when several rows fall in one cell, the
-  chart stops adding up their values. Query only the two dimensions on the axes,
-  and pick a granularity for a time dimension.
 - With the default color scale, data labels are hard to read on most cells in
   the dark theme, and on the darkest cells in the light theme. Hover a cell to
   see its value.
