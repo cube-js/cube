@@ -887,12 +887,8 @@ impl SchedulerImpl {
     }
 
     async fn drop_not_ready_tables(&self) -> Result<(), CubeError> {
-        // Creating a table takes up to one timeout to write the rows and two to finish.
-        let longest = i64::try_from(self.config.import_job_timeout()).unwrap_or(i64::MAX);
-        let not_ready_tables = self
-            .meta_store
-            .not_ready_tables(longest.saturating_mul(3).max(1800))
-            .await?;
+        let abandoned_after = abandoned_table_age(self.config.import_job_timeout());
+        let not_ready_tables = self.meta_store.not_ready_tables(abandoned_after).await?;
         for table in not_ready_tables.into_iter() {
             self.meta_store.drop_table(table.get_id()).await?;
         }
@@ -1638,6 +1634,13 @@ pub enum GCTask {
     DeletePartition(/*partition_id*/ u64),
 }
 
+/// Seconds after which nobody can be creating a table that isn't ready. Creating one takes up to one
+/// timeout to write the rows and two to finish.
+fn abandoned_table_age(import_job_timeout: u64) -> i64 {
+    let timeout = i64::try_from(import_job_timeout).unwrap_or(i64::MAX);
+    timeout.saturating_mul(3).max(1800)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1658,6 +1661,14 @@ mod tests {
         assert!(!reporter.should_report(7, at(1500)), "throttled");
         assert!(reporter.should_report(0, at(1600)), "drained");
         assert!(!reporter.should_report(0, at(1700)), "already drained");
+    }
+
+    #[test]
+    fn tables_are_not_abandoned_while_they_can_be_created() {
+        assert_eq!(abandoned_table_age(60), 1800);
+        assert_eq!(abandoned_table_age(600), 1800);
+        assert_eq!(abandoned_table_age(3600), 3 * 3600);
+        assert_eq!(abandoned_table_age(u64::MAX), i64::MAX);
     }
 
     #[tokio::test]

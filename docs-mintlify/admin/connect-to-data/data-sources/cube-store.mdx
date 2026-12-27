@@ -249,7 +249,8 @@ CREATE TABLE shop.orders_by_customer AS (SELECT * FROM shop.orders)
 
 The new table gets its columns from the query. You can query the table once it has all rows. If
 the query fails, there's no new table. The query fails if it takes longer than
-[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default.
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. It can also reach the
+same memory and disk limits as [pre-aggregation builds](#pre-aggregation-build-strategies).
 
 To query the copy, set `sql_table` of the cube to its name, here `shop.orders_by_customer`. Rows
 that you add to `shop.orders` later aren't added to the copy.
@@ -263,8 +264,10 @@ pre-aggregations that Cube builds from Cube Store tables.
 
 ## Pre-aggregation build strategies
 
-Cube Store builds pre-aggregations from its own tables and from Iceberg tables by itself. It runs
-the query on its workers, and each worker writes its part of the rows, so none of them pass
+Cube Store builds pre-aggregations from its own tables and from Iceberg tables by itself.
+Depending on how much data the query reads and which nodes have it,
+[workers share the query](/docs/pre-aggregations/iceberg-query-performance#run-queries-on-workers)
+and each writes its part of the rows, or the router does all the work. In both cases, no rows pass
 through Cube. This way, a large pre-aggregation needs no more memory on the Cube instance than a
 small one, and you don't need an [export bucket][ref-export-bucket]. Partitions, incremental
 refresh and indexes work as with other data sources.

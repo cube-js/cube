@@ -147,7 +147,9 @@ table loaded that way gets its own row threshold: the estimated row count of
 the files divided by the number of workers, kept between
 `CUBESTORE_PARTITION_SPLIT_THRESHOLD`, 2,097,152 by default, and
 `CUBESTORE_PARTITION_MAX_SPLIT_THRESHOLD`, 8,388,608 by default. A table
-loaded with `INSERT` uses `CUBESTORE_PARTITION_SPLIT_THRESHOLD`.
+loaded with `INSERT` or created with `CREATE TABLE ... AS`, such as a
+[pre-aggregation that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
+uses `CUBESTORE_PARTITION_SPLIT_THRESHOLD`.
 
 ```text
 Before compaction:                    After a split at compaction:
