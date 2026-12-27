@@ -472,6 +472,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn metadata_is_not_where_the_table_says() {
+        let directory = tempfile::tempdir().unwrap();
+        let (catalog, table) = new_table(directory.path()).await;
+        let mut metadata = serde_json::to_value(table.metadata()).unwrap();
+        metadata["properties"]["write.metadata.path"] = json!("file:///elsewhere");
+        let changed = with_metadata(&table, metadata.to_string());
+        let maintenance = Maintenance {
+            catalog,
+            ident: table.identifier().clone(),
+            storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
+            runtime: Runtime::current(),
+        };
+        check_location(&changed).unwrap();
+        let found = maintenance.list_metadata_files(&changed).await.unwrap();
+        assert_eq!(found.len(), 1);
+    }
+
+    #[tokio::test]
     async fn snapshots_replaced_during_the_commit() {
         let directory = tempfile::tempdir().unwrap();
         let (catalog, table) = new_table(directory.path()).await;

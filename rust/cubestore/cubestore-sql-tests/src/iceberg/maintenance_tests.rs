@@ -457,6 +457,10 @@ async fn check_location_with_files(
         let message = query_error(service, &sql).await;
         assert!(message.contains("has files already"), "{}", message);
         assert!(message.contains("export.parquet"), "{}", message);
+        if source == "rest" {
+            // Its metadata file is that of the catalog.
+            std::fs::remove_dir_all(location.join("metadata")).unwrap();
+        }
         assert_eq!(files(directory), [file]);
         let message = query_error(service, &format!("SELECT * FROM {}", table)).await;
         assert!(message.contains("not found"), "{}", message);

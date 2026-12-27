@@ -1,6 +1,7 @@
 //! Finds the files that snapshots and metadata files refer to.
 
 use crate::iceberg::maintenance::listing::list_files;
+use crate::iceberg::maintenance::orphans::metadata_directory;
 use crate::iceberg::maintenance::{Maintenance, CONCURRENCY};
 use futures::stream::{self, StreamExt, TryStreamExt};
 use futures::FutureExt;
@@ -333,9 +334,10 @@ impl Maintenance {
             .await
     }
 
-    /// The metadata files in the directory where the table has its own.
+    /// The metadata files in the directory that `check_location` asks for. The table can name
+    /// another one that its catalog doesn't use.
     pub async fn list_metadata_files(&self, table: &Table) -> Result<Vec<String>> {
-        let location = table.metadata().metadata_location()?;
+        let location = metadata_directory(table.metadata());
         let files = list_files(&self.storage, table.file_io().config(), &location).await?;
         files
             .map_ok(|file| file.path)

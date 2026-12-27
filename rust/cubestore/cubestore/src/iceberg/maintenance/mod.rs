@@ -392,4 +392,24 @@ pub mod tests {
             assert!(cutoff < 0, "{} days: {}", days, cutoff);
         }
     }
+
+    #[tokio::test]
+    async fn files_that_cannot_be_deleted() {
+        let directory = tempfile::tempdir().unwrap();
+        let (_, table) = new_table(directory.path()).await;
+        // Directories aren't deleted like files.
+        let nested = directory.path().join("nested");
+        std::fs::create_dir(&nested).unwrap();
+        let last = directory.path().join("last.parquet");
+        std::fs::write(&last, "").unwrap();
+        let missing = directory.path().join("missing.parquet");
+        let mut paths = vec![nested];
+        paths.resize(DELETE_BATCH, missing);
+        paths.push(last.clone());
+        let paths = paths.iter().map(|path| path.display().to_string());
+        let error = delete_files(table.file_io(), paths.collect()).await;
+        let error = error.unwrap_err().to_string();
+        assert!(error.contains("Run remove_orphan_files"), "{}", error);
+        assert!(!last.exists());
+    }
 }

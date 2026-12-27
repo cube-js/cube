@@ -822,11 +822,9 @@ impl IcebergServiceImpl {
         let engine = self.engine().await?;
         let storage = engine.storage.clone();
         let source = source_name(name)?.unwrap_or_default();
-        if let (Some(config), Some(location)) = (
-            engine.catalogs.storage_settings(&source),
-            &creation.location,
-        ) {
-            let checked = check_new_location(&storage, &config, location, None).await;
+        let settings = engine.catalogs.storage_settings(&source);
+        if let (Some(config), Some(location)) = (&settings, &creation.location) {
+            let checked = check_new_location(&storage, config, location, None).await;
             let ident = TableIdent::new(namespace.clone(), creation.name.clone());
             // The files can be those of the table itself, which the catalog says then.
             if let Err(e) = checked {
@@ -837,12 +835,13 @@ impl IcebergServiceImpl {
         }
         // Some catalogs give access to a location only after they created the table. A statement
         // that runs out of time must not leave the table there without the check.
+        let is_rest = settings.is_none();
         let create = async move {
             let table = match catalog.create_table(&namespace, creation).await {
                 Ok(table) => table,
                 Err(e) => return Ok(Err(e)),
             };
-            keep_if_alone(&storage, catalog.as_ref(), &table).await?;
+            keep_if_alone(&storage, catalog.as_ref(), &table, is_rest).await?;
             Ok(Ok(table))
         };
         tokio::spawn(create.in_current_span()).await?
@@ -947,6 +946,7 @@ async fn keep_if_alone(
     storage: &IcebergStorageFactory,
     catalog: &dyn Catalog,
     table: &Table,
+    is_rest: bool,
 ) -> Result<(), CubeError> {
     let location = table.metadata().location();
     let config = table.file_io().config();
@@ -956,7 +956,7 @@ async fn keep_if_alone(
         Ok(Err(e)) => CubeError::user(e.to_string()),
         Err(_) => CubeError::user(format!("Listing the files in {} took too long", location)),
     };
-    if let Err(e) = drop_refused(catalog, table).await {
+    if let Err(e) = drop_refused(catalog, table, is_rest).await {
         error.message = format!(
             "{}. The new iceberg table '{}' could not be removed. Drop it without PURGE: {}",
             error.message,
@@ -969,8 +969,13 @@ async fn keep_if_alone(
 
 /// Drops a new table whose location isn't allowed, even if others added rows since then, and
 /// deletes its metadata files. Either would give them a way to delete the files that are there.
-/// Another table with its name stays.
-async fn drop_refused(catalog: &dyn Catalog, created: &Table) -> iceberg::Result<()> {
+/// Another table with its name stays. REST catalogs write the metadata files themselves and could
+/// name any others, so what they left stays.
+async fn drop_refused(
+    catalog: &dyn Catalog,
+    created: &Table,
+    is_rest: bool,
+) -> iceberg::Result<()> {
     let ident = created.identifier();
     let table = match catalog.load_table(ident).await {
         Err(e) if e.kind() == ErrorKind::TableNotFound => return Ok(()),
@@ -980,6 +985,9 @@ async fn drop_refused(catalog: &dyn Catalog, created: &Table) -> iceberg::Result
         return Ok(());
     }
     catalog.drop_table(ident).await?;
+    if is_rest {
+        return Ok(());
+    }
     let earlier = table.metadata().metadata_log().iter();
     let earlier = earlier.map(|version| version.metadata_file.as_str());
     for path in table.metadata_location().into_iter().chain(earlier) {
@@ -1509,13 +1517,34 @@ mod tests {
         let (ident, metadata) = (created.identifier(), created.metadata());
         let dropped = drop_if_unused(catalog.as_ref(), ident, metadata).await;
         assert!(!dropped.unwrap());
-        drop_refused(catalog.as_ref(), &created).await.unwrap();
+        drop_refused(catalog.as_ref(), &created, false)
+            .await
+            .unwrap();
         assert!(!catalog.table_exists(ident).await.unwrap());
         // Nobody can add the table again.
         let metadata = std::fs::read_dir(directory.path().join("db/t/metadata")).unwrap();
         let mut names = metadata.map(|file| file.unwrap().file_name().into_string().unwrap());
         assert!(!names.any(|name| name.ends_with(".metadata.json")));
-        drop_refused(catalog.as_ref(), &created).await.unwrap();
+        drop_refused(catalog.as_ref(), &created, false)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn files_that_rest_catalogs_name_stay() {
+        let directory = tempfile::tempdir().unwrap();
+        let (catalog, created) = new_table(directory.path()).await;
+        append(catalog.as_ref(), created.identifier(), "1").await;
+        let table = catalog.load_table(created.identifier()).await.unwrap();
+        drop_refused(catalog.as_ref(), &created, true)
+            .await
+            .unwrap();
+        assert!(!catalog.table_exists(created.identifier()).await.unwrap());
+        let earlier = table.metadata().metadata_log().iter();
+        let earlier = earlier.map(|version| version.metadata_file.as_str());
+        for path in table.metadata_location().into_iter().chain(earlier) {
+            assert!(table.file_io().exists(path).await.unwrap(), "{}", path);
+        }
     }
 
     #[tokio::test]
@@ -1524,7 +1553,7 @@ mod tests {
         let (catalog, created) = new_table(directory.path()).await;
         append(catalog.as_ref(), created.identifier(), "1").await;
         let storage = IcebergStorageFactory::new(true, Vec::new(), false);
-        let check = async || keep_if_alone(&storage, catalog.as_ref(), &created).await;
+        let check = async || keep_if_alone(&storage, catalog.as_ref(), &created, false).await;
         check().await.unwrap();
 
         let path = directory.path().join("db/t/export.parquet");

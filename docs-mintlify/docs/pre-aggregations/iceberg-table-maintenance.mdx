@@ -24,9 +24,12 @@ page except `SELECT` needs **Enable DDL operations in SQL** to be on.
 ## Delete old snapshots
 
 Every insert adds a snapshot, and storage keeps the files of all snapshots until you
-delete them. Expire old snapshots regularly to use less storage and to keep the metadata
-of the table small. The statement also deletes the files that only these snapshots used, and
-you can't undo it. If two catalogs have the table, read
+delete them. Expire old snapshots regularly to keep the metadata of the table small. The
+statement also deletes the files that only these snapshots used. Inserts only add data files,
+so on a table that only gets inserts, these are metadata files. If data files were replaced
+or removed, for example because another engine compacted the table, it frees their storage too.
+
+You can't undo the statement. If two catalogs have the table, read
 [Tables in two catalogs](#tables-in-two-catalogs) before you run it:
 
 ```sql
@@ -173,8 +176,10 @@ behind, and a later insert can write another file with the same number.
 ### `expire_snapshots` fails because of a branch
 
 If a branch of the table has its own `max-snapshot-age-ms`, and it would expire snapshots that
-`retention_threshold` keeps, `expire_snapshots` fails without a change. Raise or remove that
-setting with the engine that made the branch. For a table that is already in the built-in
+`retention_threshold` keeps, `expire_snapshots` fails without a change. This can happen even if
+the setting is longer than `retention_threshold`. The setting counts the age of a snapshot
+from its commit, and `retention_threshold` counts from when the snapshot was replaced. Remove
+the setting with the engine that made the branch. For a table that is already in the built-in
 catalog, see [Limitations](#limitations).
 
 ## Limitations
@@ -199,11 +204,9 @@ catalog, see [Limitations](#limitations).
   [run `remove_orphan_files`](#delete-files-that-no-snapshot-has) once `retention_threshold`
   has passed again.
 - Nothing can change the settings of a branch while its table is in the built-in catalog. If a
-  branch there has its own `max-snapshot-age-ms`, `expire_snapshots` can fail every time, even
-  if that setting is longer than `retention_threshold`. The setting counts the age of a snapshot
-  from its commit, and `retention_threshold` counts from when the snapshot was replaced. Remove
-  the setting before you add the table to the built-in catalog. If the table is already there,
-  raise `retain_last` until the statement succeeds. This doesn't help if the branch has its own
+  branch there has its own `max-snapshot-age-ms`, `expire_snapshots` can
+  [fail every time](#expire_snapshots-fails-because-of-a-branch). Remove the setting before you
+  add the table to the built-in catalog. If the table is already there, raise `retain_last` until the statement succeeds. This doesn't help if the branch has its own
   `min-snapshots-to-keep`.
 
 [ref-connecting]: /reference/cubestore/sql-commands#connecting

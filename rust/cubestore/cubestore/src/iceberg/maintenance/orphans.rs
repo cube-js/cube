@@ -88,14 +88,19 @@ async fn add_files(table: &Table, files: &mut FileSet) -> Result<()> {
 /// can have put it in the metadata directory of that location.
 pub fn check_location(table: &Table) -> Result<()> {
     let path = table.metadata_location_result()?;
-    let location = table.metadata().location().trim_end_matches('/');
-    if is_in_directory(path, &format!("{}/metadata", location)) {
+    let directory = metadata_directory(table.metadata());
+    if is_in_directory(path, &directory) {
         return Ok(());
     }
     Err(unsafe_to_delete(format!(
-        "The metadata file {} is not in {}/metadata, so the files in this location may belong to others",
-        path, location
+        "The metadata file {} is not in {}, so the files in this location may belong to others",
+        path, directory
     )))
+}
+
+/// Where tables have their metadata unless they name another place.
+pub fn metadata_directory(metadata: &TableMetadata) -> String {
+    format!("{}/metadata", metadata.location().trim_end_matches('/'))
 }
 
 pub fn check_not_replaced(
