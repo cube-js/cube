@@ -330,6 +330,8 @@ mod tests {
             let loaded = self.inner.load_table(table).await;
             if !self.is_loaded.swap(true, Ordering::Relaxed) {
                 append(self.inner.as_ref(), table, "meanwhile").await;
+                // The new files are older than a retention of 0 then.
+                tokio::time::sleep(Duration::from_millis(5)).await;
             }
             let loaded = loaded?;
             if !self.hides_snapshots {
@@ -435,6 +437,31 @@ mod tests {
         // The version of the new commit is not one of another catalog, which would need the files.
         assert_eq!(metrics[0], ("expired_snapshots_count", 2));
         assert_eq!(metrics[3], ("deleted_manifest_lists_count", 2));
+    }
+
+    #[tokio::test]
+    async fn commits_while_orphans_are_listed() {
+        let directory = tempfile::tempdir().unwrap();
+        let (inner, table) = new_table(directory.path()).await;
+        append(inner.as_ref(), table.identifier(), "1").await;
+        let maintenance = Maintenance {
+            catalog: Arc::new(BusyCatalog {
+                inner,
+                is_loaded: AtomicBool::new(false),
+                hides_snapshots: false,
+            }),
+            ident: table.identifier().clone(),
+            storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
+            runtime: Runtime::current(),
+        };
+        let options = OrphanOptions {
+            retention: Duration::ZERO,
+            dry_run: true,
+        };
+        let metrics = maintenance.remove_orphan_files(options).await.unwrap();
+        assert_eq!(metrics[1], ("orphan_files_count", 0));
+        let table = maintenance.load_table().await.unwrap();
+        assert_eq!(table.metadata().snapshots().len(), 2);
     }
 
     #[tokio::test]

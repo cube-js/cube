@@ -967,10 +967,9 @@ async fn keep_if_alone(
     Err(error)
 }
 
-/// Drops a new table whose location isn't allowed, even if others added rows since then, and
-/// deletes its metadata files. Either would give them a way to delete the files that are there.
-/// Another table with its name stays. REST catalogs write the metadata files themselves and could
-/// name any others, so what they left stays.
+/// Drops a refused table even if others added rows, and deletes its metadata files, or either
+/// could be used to delete the files that are there. REST catalogs could name any files, so theirs
+/// stay.
 async fn drop_refused(
     catalog: &dyn Catalog,
     created: &Table,
