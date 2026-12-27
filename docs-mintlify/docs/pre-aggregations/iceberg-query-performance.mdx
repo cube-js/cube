@@ -342,11 +342,13 @@ that can't have a match.
 
 If `skipped_splits` is lower than you expect, find out whether the wait is the reason:
 
-1. Set [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on every node and run
-   the query. Note the number and how long the query took.
+1. Set [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on every node. Run the
+   query until two runs in a row take about the same time, because the first runs can be slower
+   while Cube Store [puts files on the local disks](#keep-files-on-local-disks). Note the number
+   and how long the last run took.
 2. Raise [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] on the router to more
-   milliseconds than the query took, and run the query again. If the number grows, the wait was the
-   reason.
+   milliseconds than that run took. Run the query again until two runs in a row take about the
+   same time, and compare the last one. If the number grows, the wait was the reason.
 3. Keep the higher value only if the query also got faster, because the scan starts later when it
    waits longer. Otherwise, set `CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS` back. The value applies to
    all queries over Iceberg tables.
