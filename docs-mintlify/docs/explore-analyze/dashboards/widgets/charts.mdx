@@ -30,9 +30,11 @@ Build the chart's query on that tab. Then return to the builder with the **Build
 
 ## Filter charts with dashboard controls {#interaction-with-controls}
 
-Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A control applies to every chart built on the same semantic view as the control's member. To apply it to a chart built on another view, open [**Controls mapping**][ref-controls-mapping] in the chart's gear menu (`⚙`) in the builder, and map the control there. A filter that [fills a SQL parameter][ref-parameter-filters] applies to every chart whose SQL uses the parameter, whatever view the chart is built on. A control [placed in a tab][ref-controls-in-a-tab] of a [tabs container][ref-layout-tabs] on the dashboard applies only to the charts in that tab.
+Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A filter applies to every chart built on the same semantic view as its member. A switcher applies only to those whose query has a member it can change. To apply a control to a chart built on another view, open [**Controls mapping**][ref-controls-mapping] in the chart's gear menu (`⚙`) in the builder, and map the control there. A filter that [fills a SQL parameter][ref-parameter-filters] applies to every chart whose SQL uses the parameter, whatever view the chart is built on. A control [placed in a tab][ref-controls-in-a-tab] of a [tabs container][ref-layout-tabs] on the dashboard applies only to the charts in that tab.
 
-If a control doesn't change a chart, open the chart's **Controls mapping** in the builder to see whether the control is turned off or not mapped. A time granularity switcher also changes nothing on a chart that isn't grouped by a time dimension. When a chart's query can't take a control, the chart shows its data without it and, in most cases, without the other controls of the same type. It usually shows a warning icon too. Hover over the icon to see why. In the builder, click it to remap the control or turn it off for the chart. Do this before you publish, because a published chart can show an error instead. For which controls a chart skips, what each icon means and when a published chart shows an error, see [Incompatible controls][ref-incompatible-controls]. For the charts a field switcher leaves as they were built, see [When a chart can't take the switch][ref-cant-take-switch].
+If a control doesn't change a chart, open the chart's **Controls mapping** in the builder to see whether the control is turned off or not mapped. A time granularity switcher also changes nothing on a chart that isn't grouped by a time dimension. For the charts a field switcher leaves as they were built, see [When a chart can't take the switch][ref-cant-take-switch].
+
+When a chart's query can't take a control, the chart shows its data without it and, in most cases, without the other controls of the same type. It usually shows a warning icon too. Hover over the icon to see why. In the builder, click it to remap the control or turn it off for the chart. Do this before you publish, because a published chart can show an error instead. For which controls a chart skips, what each icon means and when a published chart shows an error, see [Incompatible controls][ref-incompatible-controls].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-light.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
@@ -81,7 +83,7 @@ To open the tab, choose **Edit in workbook** in the chart's menu: `⋮` on a pub
 
 ### See a chart's numbers in the workbook {#filters-carried-into-the-workbook}
 
-When you open a chart in the workbook from a published dashboard, the dashboard's [filters][ref-filters] and [cross-filters][ref-cross-filtering] come with it, so you can check the chart's numbers there.
+When you open a chart in the workbook, the dashboard's [filters][ref-filters] come with it, so you can check the chart's numbers there. From a published dashboard, your [cross-filters][ref-cross-filtering] come too.
 
 The numbers can still differ when:
 

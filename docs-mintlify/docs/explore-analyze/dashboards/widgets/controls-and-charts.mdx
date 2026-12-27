@@ -78,7 +78,7 @@ To bring a chart back, or to map the control onto another member for it, open th
 
 ## Incompatible controls
 
-If controls of a certain type are incompatible with a particular chart's query, the chart skips all controls of that type and renders the data without them. A [`top` or `bottom` filter](/docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n) that can't run beside a chart's Top N field is the exception: only that filter is skipped. Each type is skipped independently — if filters fail but a time granularity switcher works, the chart shows the granularity-adjusted data without filtering, and vice versa. A [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) that can't be applied leaves the chart as it was built. See [When a chart can't take the switch](/docs/explore-analyze/dashboards/widgets/switchers#when-a-chart-cant-take-the-switch).
+If controls of a certain type are incompatible with a particular chart's query, the chart skips all controls of that type and renders the data without them. A published chart can [show an error](#check-before-you-publish) instead. A [`top` or `bottom` filter](/docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n) that can't run beside a chart's Top N field is the exception: only that filter is skipped. Each type is skipped independently — if filters fail but a time granularity switcher works, the chart shows the granularity-adjusted data without filtering, and vice versa. A [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) that can't be applied leaves the chart as it was built. See [When a chart can't take the switch](/docs/explore-analyze/dashboards/widgets/switchers#when-a-chart-cant-take-the-switch).
 
 The chart displays a warning icon to indicate the problem:
 
@@ -95,7 +95,14 @@ Hover over the icon for details. Click it to open the chart's [Controls mapping]
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-dark.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
 </Frame>
 
-Before you publish, set values in the dashboard's filters and look for the crossed-out filter icon in the builder. The icon also appears when the chart's query fails with a filter, and its tooltip gives the query's error. The builder usually still shows the chart's data, without the filters that target a member, but the published chart shows an error instead. To fix the chart, click the icon, then remap the filter that causes the error to a member of the same type or disable it for this chart. When you finish checking, set the filters back to the values viewers should start with. By default, a filter on the published dashboard [opens on the value](/docs/explore-analyze/dashboards/widgets/filters#default-values) it has in the builder.
+### Check charts before you publish {#check-before-you-publish}
+
+Before you publish, set values in the dashboard's filters and time granularity switchers, and look for these icons in the builder. In two cases, the builder usually still shows the chart's data, but the published chart shows an error instead:
+
+- **Crossed-out filter, when the chart's query fails with a filter.** The icon's tooltip gives the query's error. The builder shows the data without the filters that target a member. Click the icon, then remap the filter that causes the error to a member of the same type or disable it for this chart.
+- **Crossed-out clock.** The builder shows the data at the chart's own granularity. Click the icon, then remap the time granularity switcher to another time dimension or disable it for this chart.
+
+When you finish checking, set the filters and switchers back to the values viewers should start with. By default, [filters](/docs/explore-analyze/dashboards/widgets/filters#default-values) and [switchers](/docs/explore-analyze/dashboards/widgets/switchers#which-value-a-switcher-opens-on) on the published dashboard open on the value they have in the builder.
 
 ## Controls mapping
 
@@ -122,11 +129,11 @@ Four mapping states show up for controls that target a member. Filters that fill
 
 Two semantic views can share a member name and mean different things by it, so a suggestion reaches a chart only once the mapping is saved. Among members of the control's type, an exact name match wins. Failing that, names are compared ignoring case, and a suggestion is made only when exactly one member matches. Controls you turned off for the chart are not suggested.
 
-Each control's picker offers only the members it can actually be resolved against, so a mapping you can stage is a mapping that will work:
+Each control's picker offers only these members:
 
 | Control | What the picker offers |
 |---|---|
-| [Filter](/docs/explore-analyze/dashboards/widgets/filters) | Dimensions on the chart's semantic view. |
+| [Filter](/docs/explore-analyze/dashboards/widgets/filters) | Dimensions on the chart's semantic view. Pick one of the same type as the filter's dimension: with another type, the chart's query can [fail](#incompatible-controls). |
 | [Time granularity switcher](/docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher) | Time-typed dimensions only — other types can't be resolved by the time granularity pipeline. |
 | [Field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) set to **Dimension** | Dimensions. |
 | [Field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) set to **Measure** | Measures, since the control replaces a measure. |
