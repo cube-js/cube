@@ -405,8 +405,10 @@ the wrong answer, ask the agent in
 
 The agent reads the run's [transcript](/docs/integrations/mcp-server/tools#read-a-run):
 the task, each message the run's agent wrote, and each query or tool call with
-its error. For someone else's automation, you need **Manage all automations**. If
-the run used someone else's data access, you also need
+its error. In Analytics Chat, the answer can contain personal information even
+with [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information)
+on. For someone else's automation, you need **Manage all automations**. If the
+run used someone else's data access, you also need
 [**Access chat history**](#inspect-a-run).
 
 Through the API,
