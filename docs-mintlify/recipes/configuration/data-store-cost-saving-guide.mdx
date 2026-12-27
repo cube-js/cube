@@ -14,6 +14,8 @@ Cube queries your data source to:
 
 - answer queries that no pre-aggregation in Cube Store serves;
 - build and refresh pre-aggregations;
+- find the time range that a partitioned pre-aggregation covers, at least once a
+  day;
 - check whether data has changed, when a refresh key has `sql`.
 
 ## Serve queries from pre-aggregations
@@ -244,10 +246,11 @@ In Cube, you can see each partition, when it was built, and its size on the
 ## Set the build range without scanning the table
 
 To find the time range to split into partitions, Cube runs `MIN` and `MAX` over
-the time dimension on your data source at each refresh. On a large table, that can
-scan the whole column. To avoid the scan, set [`build_range_start` and
-`build_range_end`][ref-build-range] in the pre-aggregation to queries that don't
-read the table:
+the time dimension on your data source. It runs both at least once a day, even if
+the pre-aggregation refreshes less often. If it refreshes more often, Cube can run
+them at each refresh. On a large table, that can scan the whole column. To avoid
+the scan, set [`build_range_start` and `build_range_end`][ref-build-range] in the
+pre-aggregation to queries that don't read the table:
 
 <CodeGroup>
 
