@@ -179,6 +179,11 @@ Some drivers don't read the prefix: see
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
 </Frame>
 
+You can't open **Settings** until you finish or leave the deployment wizard. If
+the wizard's connection step has a **Set up later** button, click it to leave the
+wizard, then add the variables. If there's no such button, or you have no
+deployment yet, [create one from a script][ref-create-from-script].
+
 If your database accepts connections only from allowed IP addresses, add your
 deployment's [egress IP addresses][ref-egress-ips] to its allowlist. In
 **Settings → Data sources**, you can copy them from **Allow queries from these
@@ -245,7 +250,8 @@ The CrateDB and Dremio drivers are community-supported.
   To connect with a personal access token, set `CUBEJS_DB_DREMIO_AUTH_TOKEN`
   instead of `CUBEJS_DB_USER` and `CUBEJS_DB_PASS`. The connection form has no
   field for the token. In Cube, set `CUBEJS_DB_TYPE=dremio`, the token and the
-  other variables in **Settings → Environment variables** instead.
+  other variables in **Settings → Environment variables** instead. If you're
+  still in the deployment wizard, [leave it first](#connection-form).
 
   For Dremio Cloud, use a personal access token and also set `CUBEJS_DB_URL` to
   `https://api.dremio.cloud/v0/projects/<PROJECT_ID>`. The URL replaces
@@ -303,6 +309,7 @@ You can also write a new driver or improve an
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-sources
 [ref-byoc]: /admin/deployment/infrastructure#deployments
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-create-from-script]: /admin/deployment#create-a-deployment-from-a-script
 [ref-env-db-type]: /reference/configuration/environment-variables#cubejs_db_type
 [ref-env-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
 [ref-dependencies]: /admin#runtimes-and-dependencies
