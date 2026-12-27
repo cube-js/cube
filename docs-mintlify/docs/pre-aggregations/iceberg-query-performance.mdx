@@ -108,7 +108,9 @@ To stop Cube Store from keeping rows of Iceberg tables on the nodes, set
 [`CUBESTORE_ICEBERG_FILE_CACHE`][ref-file-cache] to `false` and
 [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on the router and every
 worker. Queries and writes that reach the memory limit still
-[move rows to the disk](#set-memory-disk-and-time-limits) while they run.
+[move rows to the disk](#set-memory-disk-and-time-limits) while they run. With
+`CUBESTORE_ICEBERG_FILE_CACHE` set to `false`, `EXPLAIN ANALYZE` shows neither
+`disk_cache_bytes` nor `storage_bytes`, although queries read all files from object storage.
 
 ## Reuse results between queries
 

@@ -69,6 +69,8 @@ pub struct FileCache {
     opens_slowly: AtomicBool,
     /// Whether the free space of the disk was unknown the last time.
     disk_failed: AtomicBool,
+    /// Whether a part could not be written. Cleared from time to time to try again.
+    write_failed: AtomicBool,
     /// Whether at least one part could be kept the last time that room was made.
     has_room: AtomicBool,
     pending: Arc<Semaphore>,
@@ -153,6 +155,7 @@ impl FileCache {
             failed: AtomicBool::new(false),
             opens_slowly: AtomicBool::new(false),
             disk_failed: AtomicBool::new(false),
+            write_failed: AtomicBool::new(false),
             has_room: AtomicBool::new(true),
             pending: Arc::new(Semaphore::new(MAX_PENDING)),
             writing: Mutex::new(HashMap::new()),
@@ -206,7 +209,9 @@ impl FileCache {
 
     /// Whether it makes sense to read whole parts.
     async fn has_room(self: &Arc<Self>) -> bool {
-        self.opened().await.is_some() && self.has_room.load(Ordering::Relaxed)
+        self.opened().await.is_some()
+            && self.has_room.load(Ordering::Relaxed)
+            && !self.write_failed.load(Ordering::Relaxed)
     }
 
     fn open_directory(&self) -> std::io::Result<Opened> {
@@ -428,7 +433,8 @@ impl FileCache {
             };
             for (key, content) in parts {
                 if let Err(e) = this.put(opened, key, &content) {
-                    log::warn!("Can't keep a part of an Iceberg file: {}", e);
+                    let level = first_as_warning(&this.write_failed);
+                    log::log!(level, "Can't keep a part of an Iceberg file: {}", e);
                     return;
                 }
             }
@@ -484,6 +490,7 @@ impl FileCache {
             let measure = measured_at.is_none_or(|at| at.elapsed() >= MAINTENANCE_INTERVAL);
             if measure {
                 measured_at = Some(Instant::now());
+                self.write_failed.store(false, Ordering::Relaxed);
                 // Nodes that never read an Iceberg table have no such directory.
                 if self.failed.load(Ordering::Relaxed) || self.directory.exists() {
                     self.open(true).await;
@@ -1055,6 +1062,32 @@ mod tests {
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
+        remote.check(&file, 5..10).await;
+        assert_eq!(remote.take_reads(), [0..10]);
+        remote.check(&file, 5..10).await;
+        assert_eq!(remote.take_reads(), []);
+    }
+
+    #[tokio::test]
+    async fn exact_ranges_are_read_while_the_disk_can_not_be_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = cache(dir.path(), None);
+        cache.opened().await.unwrap();
+        // A file in place of the directory: the free space is known, but nothing can be written.
+        std::fs::remove_dir_all(&cache.directory).unwrap();
+        File::create(&cache.directory).unwrap();
+        let remote = Remote::new(100);
+        let file = remote.open(&cache, SCOPE, "f");
+        for expected in [0..10, 5..10, 5..10] {
+            remote.check(&file, 5..10).await;
+            assert_eq!(remote.take_reads(), [expected]);
+        }
+
+        std::fs::remove_file(&cache.directory).unwrap();
+        std::fs::create_dir(&cache.directory).unwrap();
+        let stop = CancellationToken::new();
+        stop.cancel();
+        cache.maintain(stop).await;
         remote.check(&file, 5..10).await;
         assert_eq!(remote.take_reads(), [0..10]);
         remote.check(&file, 5..10).await;
