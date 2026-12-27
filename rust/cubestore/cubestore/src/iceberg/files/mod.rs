@@ -1,8 +1,10 @@
-//! Reads data files that are not Parquet, and applies delete files of every format.
+//! Reads data files that are not Parquet, those of Hive tables, and applies delete files of every
+//! format.
 
 mod avro;
 mod columns;
 mod deletes;
+mod hive_parquet;
 mod orc;
 mod orc_statistics;
 mod source;
@@ -11,7 +13,7 @@ mod tests;
 
 use crate::iceberg::files::columns::{ColumnMapper, ColumnValue, FileColumn};
 use crate::iceberg::files::deletes::{DeleteFiles, RowFilter};
-use crate::iceberg::files::source::FileSource;
+use crate::iceberg::files::hive_parquet::HiveFile;
 use crate::iceberg::splits::{can_split, is_partition_value, with_columns_and_deletes};
 use datafusion::arrow::array::RecordBatch;
 use datafusion::arrow::compute::cast;
@@ -40,6 +42,9 @@ use std::fmt::Formatter;
 use std::ops::Range;
 use std::sync::Arc;
 
+pub use hive_parquet::{count_rows, is_lost_file};
+pub use source::FileSource;
+
 pub type BatchStream = BoxStream<'static, Result<RecordBatch>>;
 
 /// Opens files by their format. Shared by the partitions of a scan, as are the delete files that
@@ -50,6 +55,8 @@ pub struct FileReader {
     parquet: ArrowReader,
     deletes: Arc<DeleteFiles>,
     batch_size: usize,
+    /// Whether the files are of a Hive table, and not of an Iceberg table.
+    is_of_hive: bool,
 }
 
 impl std::fmt::Debug for FileReader {
@@ -71,7 +78,19 @@ impl FileReader {
             file_io,
             parquet,
             batch_size: config.batch_size(),
+            is_of_hive: false,
         }
+    }
+
+    pub fn of_hive(&self) -> Self {
+        Self {
+            is_of_hive: true,
+            ..self.clone()
+        }
+    }
+
+    pub fn is_of_hive(&self) -> bool {
+        self.is_of_hive
     }
 
     pub fn file_io(&self) -> &FileIO {
@@ -87,6 +106,9 @@ impl FileReader {
         memory: &Arc<dyn MemoryPool>,
     ) -> Result<BatchStream> {
         let path = split.data_file_path().to_string();
+        if self.is_of_hive {
+            return self.open_hive(split, schema, memory).await;
+        }
         let opened = match split.data_file_format() {
             DataFileFormat::Parquet => {
                 let batches = self.open_parquet(split, memory).await;
@@ -103,6 +125,24 @@ impl FileReader {
         match opened {
             Ok(batches) => Ok(batches.map_err(context).boxed()),
             Err(e) => Err(context(e)),
+        }
+    }
+
+    async fn open_hive(
+        &self,
+        split: FileScanTask,
+        schema: &SchemaRef,
+        memory: &Arc<dyn MemoryPool>,
+    ) -> Result<BatchStream> {
+        let file = HiveFile::new(&self.file_io, &split);
+        match self.open_other(split, schema, memory).await {
+            Ok(batches) => Ok(batches
+                .or_else(move |e| {
+                    let file = file.clone();
+                    async move { Err(file.explain(e).await) }
+                })
+                .boxed()),
+            Err(e) => Err(file.explain(e).await),
         }
     }
 
@@ -181,12 +221,16 @@ impl FileReader {
             predicate: split.predicate().cloned(),
             batch_size: self.batch_size,
         };
-        let source = FileSource::open(
-            &self.file_io,
-            split.data_file_path(),
-            split.file_size_in_bytes(),
-        );
-        let file = async { open_file(source.await?, split.data_file_format(), request).await };
+        let (path, size) = (split.data_file_path(), split.file_size_in_bytes());
+        let file = async {
+            if self.is_of_hive {
+                let version = split.data_sequence_number();
+                let source = FileSource::open_version(&self.file_io, path, size, version);
+                return hive_parquet::open(source.await?, request).await;
+            }
+            let source = FileSource::open(&self.file_io, path, size).await?;
+            open_file(source, split.data_file_format(), request).await
+        };
         let filter = self
             .deletes
             .load(&split, split.deletes(), &field_ids, memory);

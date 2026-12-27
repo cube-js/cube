@@ -6,7 +6,9 @@ use datafusion::arrow::array::{
     RecordBatch, RecordBatchOptions, StructArray,
 };
 use datafusion::arrow::compute::{cast_with_options, CastOptions};
-use datafusion::arrow::datatypes::{DataType, Field, Fields, SchemaRef as ArrowSchemaRef};
+use datafusion::arrow::datatypes::{
+    DataType, Field, Fields, Float32Type, Float64Type, SchemaRef as ArrowSchemaRef,
+};
 use datafusion::common::{exec_datafusion_err, exec_err, ScalarValue};
 use datafusion::error::Result;
 use iceberg::spec::{
@@ -87,7 +89,7 @@ pub fn assign_missing_ids(
     }
 }
 
-fn assign_ids(columns: &mut [FileColumn], names: &[impl Borrow<MappedField>]) {
+pub fn assign_ids(columns: &mut [FileColumn], names: &[impl Borrow<MappedField>]) {
     for column in columns {
         let mut names = names.iter().map(|n| n.borrow());
         if let Some(found) = names.find(|n| n.names().contains(&column.name)) {
@@ -97,7 +99,7 @@ fn assign_ids(columns: &mut [FileColumn], names: &[impl Borrow<MappedField>]) {
     }
 }
 
-fn names_of_fields(fields: &[NestedFieldRef]) -> Vec<MappedField> {
+pub fn names_of_fields(fields: &[NestedFieldRef]) -> Vec<MappedField> {
     fields.iter().map(|f| names_of(f, &f.name)).collect()
 }
 
@@ -369,12 +371,28 @@ fn cast(array: &ArrayRef, to: &DataType) -> Result<ArrayRef> {
         safe: false,
         ..Default::default()
     };
-    cast_with_options(array, to, &options).map_err(|e| {
+    let result = cast_with_options(array, to, &options).map_err(|e| {
         exec_datafusion_err!(
             "The file has values of type {} that are not {}: {}",
             array.data_type(),
             to,
             e
         )
-    })
+    })?;
+    // The cast makes infinity of values that are too large.
+    if let (Some(from), Some(result)) = (
+        array.as_primitive_opt::<Float64Type>(),
+        result.as_primitive_opt::<Float32Type>(),
+    ) {
+        let mut values = from.iter().flatten().zip(result.iter().flatten());
+        if let Some((value, _)) = values.find(|(from, to)| from.is_finite() && !to.is_finite()) {
+            return exec_err!(
+                "The file has values of type {} that are not {}: {}",
+                array.data_type(),
+                to,
+                value
+            );
+        }
+    }
+    Ok(result)
 }

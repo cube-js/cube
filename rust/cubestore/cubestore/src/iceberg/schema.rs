@@ -1,16 +1,20 @@
+use crate::iceberg::catalog::OpenedCatalog;
+use crate::iceberg::hive_catalog::AnyTable;
+use crate::iceberg::hive_tables::HiveTable;
 use crate::iceberg::information_schema::{InformationSchema, INFORMATION_SCHEMA};
 use crate::iceberg::metadata_tables::{MetadataTable, MetadataTableKind};
+use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::table::IcebergTable;
-use crate::iceberg::views::ViewCatalog;
 use crate::CubeError;
 use async_trait::async_trait;
 use datafusion::catalog::{CatalogProvider, SchemaProvider};
+use datafusion::common::plan_err;
 use datafusion::datasource::TableProvider;
 use datafusion::error::{DataFusionError, Result};
 use iceberg::inspect::MetadataTableType;
 use iceberg::spec::ViewMetadata;
 use iceberg::table::Table;
-use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
+use iceberg::{ErrorKind, NamespaceIdent, TableIdent};
 use iceberg_datafusion::metadata::IcebergMetadataTableProvider;
 use std::collections::HashMap;
 use std::fmt::{Debug, Formatter};
@@ -25,10 +29,10 @@ pub const NAMESPACE_SEPARATOR: char = '.';
 pub struct QueryCatalog {
     source: String,
     source_key: Arc<[u8]>,
-    catalog: Arc<dyn Catalog>,
-    views: Option<Arc<dyn ViewCatalog>>,
+    catalog: OpenedCatalog,
+    storage: Arc<IcebergStorageFactory>,
     /// Tables this query has loaded. Keeps all references to a table on one snapshot.
-    tables: Arc<Mutex<HashMap<TableIdent, Table>>>,
+    tables: Arc<Mutex<HashMap<TableIdent, QueryTable>>>,
     /// Views this query reads. The planner finds them here only.
     planned_views: Arc<SyncMutex<HashMap<TableIdent, PlannedView>>>,
 }
@@ -42,19 +46,25 @@ pub struct PlannedView {
     pub height: usize,
 }
 
+#[derive(Clone)]
+enum QueryTable {
+    Iceberg(Table),
+    Hive(HiveTable),
+}
+
 impl QueryCatalog {
     /// `source_key` changes with the settings of the source.
     pub fn new(
         source: String,
         source_key: Arc<[u8]>,
-        catalog: Arc<dyn Catalog>,
-        views: Option<Arc<dyn ViewCatalog>>,
+        catalog: OpenedCatalog,
+        storage: Arc<IcebergStorageFactory>,
     ) -> Self {
         Self {
             source,
             source_key,
             catalog,
-            views,
+            storage,
             tables: Default::default(),
             planned_views: Default::default(),
         }
@@ -70,7 +80,7 @@ impl QueryCatalog {
 
     /// Finds a view. A table with the name comes first, as catalogs can list one as both.
     pub async fn find_view(&self, view: &TableIdent) -> Result<Option<ViewMetadata>> {
-        let Some(views) = &self.views else {
+        let Some(views) = &self.catalog.views else {
             return Ok(None);
         };
         if self.load_table(view).await?.is_some() {
@@ -84,12 +94,12 @@ impl QueryCatalog {
         })
     }
 
-    async fn load_table(&self, ident: &TableIdent) -> Result<Option<Table>> {
+    async fn load_table(&self, ident: &TableIdent) -> Result<Option<QueryTable>> {
         let mut tables = self.tables.lock().await;
         if let Some(table) = tables.get(ident) {
             return Ok(Some(table.clone()));
         }
-        match self.catalog.load_table(ident).await {
+        match self.load_new_table(ident).await {
             Ok(table) => {
                 tables.insert(ident.clone(), table.clone());
                 Ok(Some(table))
@@ -100,6 +110,22 @@ impl QueryCatalog {
                 ident, self.source, e
             ))),
         }
+    }
+
+    async fn load_new_table(&self, ident: &TableIdent) -> iceberg::Result<QueryTable> {
+        let Some(hive) = &self.catalog.hive else {
+            let table = self.catalog.catalog.load_table(ident).await?;
+            return Ok(QueryTable::Iceberg(table));
+        };
+        Ok(match hive.load_any_table(ident).await? {
+            AnyTable::Iceberg(table) => QueryTable::Iceberg(table),
+            AnyTable::Other(table) => QueryTable::Hive(HiveTable::try_new(
+                hive.clone(),
+                self.storage.clone(),
+                &table,
+                self.source_key.clone(),
+            )?),
+        })
     }
 }
 
@@ -119,7 +145,6 @@ impl CatalogProvider for QueryCatalog {
             return Some(Arc::new(InformationSchema::new(
                 self.source.clone(),
                 self.catalog.clone(),
-                self.views.clone(),
             )));
         }
         Some(Arc::new(QueryNamespace {
@@ -209,8 +234,16 @@ impl SchemaProvider for QueryNamespace {
     ) -> std::result::Result<Option<Arc<dyn TableProvider>>, DataFusionError> {
         let ident = |name: &str| TableIdent::new(self.namespace.clone(), name.to_string());
         if let Some((name, metadata)) = parse_metadata_table(name) {
-            let Some(table) = self.catalog.load_table(&ident(name)).await? else {
-                return Ok(None);
+            let table = match self.catalog.load_table(&ident(name)).await? {
+                Some(QueryTable::Iceberg(table)) => table,
+                Some(QueryTable::Hive(_)) => {
+                    return plan_err!(
+                        "'{}.{}' is a Hive table, and only Iceberg tables have metadata tables",
+                        self.namespace.join("."),
+                        name
+                    )
+                }
+                None => return Ok(None),
             };
             return Ok(Some(match metadata {
                 AnyMetadataTable::Library(metadata) => {
@@ -224,8 +257,9 @@ impl SchemaProvider for QueryNamespace {
             return Ok(Some(view.table));
         }
         Ok(match self.catalog.load_table(&ident).await? {
-            Some(table) => {
-                let table = IcebergTable::try_new(self.catalog.catalog.clone(), table)?;
+            Some(QueryTable::Hive(table)) => Some(Arc::new(table)),
+            Some(QueryTable::Iceberg(table)) => {
+                let table = IcebergTable::try_new(self.catalog.catalog.catalog.clone(), table)?;
                 Some(Arc::new(table.with_source(self.catalog.source_key.clone())))
             }
             None => None,

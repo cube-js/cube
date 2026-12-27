@@ -76,6 +76,16 @@ impl IcebergScan {
         self
     }
 
+    /// Reads files as those of a Hive table.
+    pub fn with_hive_files(mut self) -> Self {
+        self.files = self.files.of_hive();
+        self
+    }
+
+    pub fn has_hive_files(&self) -> bool {
+        self.files.is_of_hive()
+    }
+
     pub fn filters(&self) -> &ScanFilters {
         &self.filters
     }
@@ -185,7 +195,12 @@ impl DataSource for IcebergScan {
     fn fmt_as(&self, _t: DisplayFormatType, f: &mut Formatter) -> std::fmt::Result {
         let columns = self.schema.fields().iter().map(|c| c.name().as_str());
         let columns = columns.collect::<Vec<_>>().join(", ");
-        write!(f, "format=iceberg, projection=[{}]", columns)?;
+        let format = if self.has_hive_files() {
+            "hive"
+        } else {
+            "iceberg"
+        };
+        write!(f, "format={}, projection=[{}]", format, columns)?;
         self.splits.fmt_as(f)?;
         if let Some(fetch) = self.fetch {
             write!(f, ", fetch={}", fetch)?;

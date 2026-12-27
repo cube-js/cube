@@ -9,6 +9,7 @@ pub mod format_tests;
 pub mod function_tests;
 pub mod grouping_tests;
 mod hive_server;
+pub mod hive_table_tests;
 mod lake;
 pub mod new_table_tests;
 mod s3_server;

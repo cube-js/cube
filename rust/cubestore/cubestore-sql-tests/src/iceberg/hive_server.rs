@@ -199,6 +199,8 @@ type TableKey = (String, String);
 struct State {
     databases: BTreeMap<String, Struct>,
     tables: BTreeMap<TableKey, Struct>,
+    /// By the names of the partitions.
+    partitions: BTreeMap<TableKey, BTreeMap<String, Struct>>,
     /// Who holds a lock, and who waits for it.
     locks: Vec<(i64, TableKey)>,
     last_lock: i64,
@@ -320,6 +322,57 @@ impl HiveServer {
         let fields = Struct::from([(1, string(table)), (2, string(database))]);
         let key = (database.to_string(), table.to_string());
         self.state.lock().unwrap().tables.insert(key, fields);
+    }
+
+    /// Adds a table of files that others write, in the directory `location`.
+    pub fn add_file_table(
+        &self,
+        name: &str,
+        columns: &[(&str, &str)],
+        partitions: &[(&str, &str)],
+        format: &str,
+        location: &str,
+    ) {
+        let (database, table) = name.split_once('.').unwrap();
+        let list = |columns: &[(&str, &str)]| {
+            let columns = columns.iter().map(|(name, kind)| {
+                Value::Struct(Struct::from([(1, string(name)), (2, string(kind))]))
+            });
+            Value::List(STRUCT, columns.collect())
+        };
+        let storage = Struct::from([
+            (1, list(columns)),
+            (2, string(location)),
+            (3, string(format)),
+        ]);
+        let fields = Struct::from([
+            (1, string(table)),
+            (2, string(database)),
+            (7, Value::Struct(storage)),
+            (8, list(partitions)),
+            (12, string("EXTERNAL_TABLE")),
+        ]);
+        let key = (database.to_string(), table.to_string());
+        self.state.lock().unwrap().tables.insert(key, fields);
+    }
+
+    /// Adds a partition by its name, such as `day=1/hour=2`, below the directory of its table.
+    pub fn add_partition(&self, table: &str, name: &str, values: &[&str]) {
+        let (database, table) = table.split_once('.').unwrap();
+        let key = (database.to_string(), table.to_string());
+        let mut state = self.state.lock().unwrap();
+        let mut storage = inner(&state.tables[&key], 7);
+        let location = format!("{}/{}", text(&storage, 2), name);
+        storage.insert(2, string(location));
+        let values = values.iter().map(string).collect();
+        let partition = Struct::from([
+            (1, Value::List(STRING, values)),
+            (2, string(database)),
+            (3, string(table)),
+            (6, Value::Struct(storage)),
+        ]);
+        let partitions = state.partitions.entry(key).or_default();
+        partitions.insert(name.to_string(), partition);
     }
 
     /// Takes the lock of a table, as another engine would, until it is released.
@@ -451,6 +504,21 @@ impl HiveServer {
                 let table = state.tables.get(&key).cloned();
                 let result = |table| Some(Value::Struct(Struct::from([(1, Value::Struct(table))])));
                 Some(table.map(result).ok_or(Failure(2, no_table(&key))))
+            }
+            "get_partition_names" => {
+                assert_eq!(arguments[&3], Value::I16(-1), "Not all partitions");
+                let partitions = state.partitions.get(&key(arguments, 1, 2));
+                names(partitions.into_iter().flat_map(|p| p.keys()).collect())
+            }
+            "get_partitions_by_names" => {
+                let Some(Value::List(_, names)) = arguments.get(&3) else {
+                    panic!("Expected the names of partitions")
+                };
+                let partitions = state.partitions.get(&key(arguments, 1, 2));
+                let partitions = partitions.into_iter().flatten();
+                let partitions = partitions.filter(|(name, _)| names.contains(&string(name)));
+                let partitions = partitions.map(|(_, p)| Value::Struct(p.clone()));
+                Some(Ok(Some(Value::List(STRUCT, partitions.collect()))))
             }
             "create_table" => {
                 let table = inner(arguments, 1);

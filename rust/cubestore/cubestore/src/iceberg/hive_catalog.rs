@@ -1,4 +1,5 @@
 use crate::iceberg::hive_connection::{connect, is_metastore_option, Connection};
+use crate::iceberg::hive_tables::refusal;
 use crate::iceberg::maintenance::purge;
 use crate::iceberg::staged_commit::{
     discard_metadata, new_table_location, path_part, write_new_metadata, StagedCommit,
@@ -6,12 +7,13 @@ use crate::iceberg::staged_commit::{
 use crate::iceberg::views::{dialect_of, read_metadata, write_metadata, NewView, ViewCatalog};
 use async_trait::async_trait;
 use futures::future::{BoxFuture, FutureExt};
+use futures::{StreamExt, TryStreamExt};
 use hive_metastore::lock::{
     CheckLockRequest, LockComponent, LockLevel, LockRequest, LockState, LockType, UnlockRequest,
 };
 use hive_metastore::model::{
-    AlterTableRequest, Database, EnvironmentContext, FieldSchema, SerDeInfo, StorageDescriptor,
-    Table as HiveTable,
+    AlterTableRequest, Database, EnvironmentContext, FieldSchema, Partition, SerDeInfo,
+    StorageDescriptor, Table as HiveTable,
 };
 use hive_metastore::txn::ShowLocksRequest;
 use hive_metastore::{Client, DropDatabaseOptions};
@@ -39,6 +41,8 @@ const LOCK_TIMEOUT: Duration = Duration::from_secs(180);
 const MIN_LOCK_POLL: Duration = Duration::from_millis(50);
 const MAX_LOCK_POLL: Duration = Duration::from_secs(5);
 const TABLES_PER_REQUEST: usize = 300;
+const PARTITIONS_PER_REQUEST: usize = 500;
+const CONCURRENT_REQUESTS: usize = 8;
 
 // Parameters of a Hive table that all engines agree on.
 const TABLE_TYPE: &str = "table_type";
@@ -48,6 +52,10 @@ const METADATA_LOCATION: &str = "metadata_location";
 const PREVIOUS_METADATA_LOCATION: &str = "previous_metadata_location";
 const DO_NOT_UPDATE_STATS: &str = "DO_NOT_UPDATE_STATS";
 const TABLE_LOCK_ENABLED: &str = "engine.hive.lock-enabled";
+
+/// Whether files in directories inside of that of a partition, or of a table without partitions,
+/// belong to it.
+const RECURSIVE_DIRECTORIES: &str = "hive.recursive-directories";
 
 const LOCATION: &str = "location";
 const COMMENT: &str = "comment";
@@ -59,6 +67,7 @@ pub struct HiveCatalog {
     metastore: Metastore,
     warehouse: Option<String>,
     file_io: FileIO,
+    recursive_directories: bool,
     runtime: Runtime,
     /// Threads that opened the catalog, which are not those of queries.
     service_runtime: Handle,
@@ -88,7 +97,10 @@ impl HiveCatalog {
             connect(properties).map_err(|e| Error::new(ErrorKind::DataInvalid, e.message))?;
         let storage_properties = properties
             .iter()
-            .filter(|(name, _)| !is_metastore_option(name) && *name != LOCK_ENABLED)
+            .filter(|(name, _)| {
+                !is_metastore_option(name)
+                    && ![LOCK_ENABLED, RECURSIVE_DIRECTORIES].contains(&name.as_str())
+            })
             .map(|(name, value)| (name.clone(), value.clone()));
         let file_io = FileIOBuilder::new(storage)
             .with_props(storage_properties)
@@ -104,6 +116,9 @@ impl HiveCatalog {
                 .get(WAREHOUSE)
                 .map(|w| w.trim_end_matches('/').to_string()),
             file_io,
+            recursive_directories: properties
+                .get(RECURSIVE_DIRECTORIES)
+                .is_some_and(|value| value.eq_ignore_ascii_case("true")),
             runtime,
             service_runtime: Handle::current(),
         })
@@ -111,6 +126,66 @@ impl HiveCatalog {
 
     pub fn storage_settings(&self) -> &StorageConfig {
         self.file_io.config()
+    }
+
+    pub fn file_io(&self) -> &FileIO {
+        &self.file_io
+    }
+
+    pub fn runtime(&self) -> &Runtime {
+        &self.runtime
+    }
+
+    pub fn has_recursive_directories(&self) -> bool {
+        self.recursive_directories
+    }
+
+    /// Finds a table in any format.
+    pub async fn load_any_table(&self, ident: &TableIdent) -> Result<AnyTable> {
+        let (database, name) = names(ident)?;
+        let found = self.metastore.any_table(database, name).await?;
+        if is_iceberg_view(&found) {
+            check_kind(&found, false)?;
+        }
+        if is_iceberg(&found) {
+            return Ok(AnyTable::Iceberg(self.load_metadata(ident, &found).await?));
+        }
+        Ok(AnyTable::Other(Box::new(found)))
+    }
+
+    async fn load_metadata(&self, ident: &TableIdent, found: &HiveTable) -> Result<Table> {
+        let (database, name) = names(ident)?;
+        let location = metadata_location(found)
+            .cloned()
+            .ok_or_else(|| no_metadata_location(database, name))?;
+        let metadata = TableMetadata::read_from(&self.file_io, &location).await?;
+        self.table(ident.clone(), location, metadata)
+    }
+
+    /// Names of all partitions of a table that isn't in the Iceberg format.
+    pub async fn partition_names(&self, database: &str, name: &str) -> Result<Vec<String>> {
+        let client = &self.metastore.client;
+        let names = client.get_partition_names(database, name, -1).await;
+        names.map_err(hive_error)
+    }
+
+    /// The partitions with these names that are still there.
+    pub async fn partitions(
+        &self,
+        database: &str,
+        name: &str,
+        partitions: &[&str],
+    ) -> Result<Vec<Partition>> {
+        let client = &self.metastore.client;
+        let requests = partitions
+            .chunks(PARTITIONS_PER_REQUEST)
+            .map(|names| client.get_partitions_by_names(database, name, names));
+        // Not `map` of the stream, whose futures the compiler can't tell are `Send`.
+        let found = futures::stream::iter(requests.collect::<Vec<_>>())
+            .buffered(CONCURRENT_REQUESTS)
+            .try_collect::<Vec<_>>()
+            .await;
+        Ok(found.map_err(hive_error)?.into_iter().flatten().collect())
     }
 
     fn table(
@@ -145,8 +220,13 @@ impl HiveCatalog {
         Ok(new_table_location(&base, name))
     }
 
-    /// The names of the Iceberg tables and views in a namespace, with whether each is a view.
-    async fn list(&self, namespace: &NamespaceIdent) -> Result<Vec<(TableIdent, bool)>> {
+    /// The names of the tables and views in a namespace that queries can read, with whether each is
+    /// a view. If `only_iceberg`, without tables in other formats.
+    async fn list(
+        &self,
+        namespace: &NamespaceIdent,
+        only_iceberg: bool,
+    ) -> Result<Vec<(TableIdent, bool)>> {
         // The metastore has no tables for a database that doesn't exist.
         self.get_namespace(namespace).await?;
         let name = database(namespace)?;
@@ -158,7 +238,9 @@ impl HiveCatalog {
             let tables = tables.map_err(hive_error)?.into_iter();
             idents.extend(tables.filter_map(|table| {
                 let is_view = is_iceberg_view(&table);
-                check_kind(&table, is_view).ok()?;
+                if only_iceberg || refusal(&table).is_some() {
+                    check_kind(&table, is_view).ok()?;
+                }
                 let ident = TableIdent::new(namespace.clone(), table.table_name);
                 Some((ident, is_view))
             }));
@@ -171,7 +253,7 @@ impl HiveCatalog {
         namespace: &NamespaceIdent,
         are_views: bool,
     ) -> Result<Vec<TableIdent>> {
-        let listed = self.list(namespace).await?.into_iter();
+        let listed = self.list(namespace, true).await?.into_iter();
         let listed = listed.filter(|(_, is_view)| *is_view == are_views);
         Ok(listed.map(|(ident, _)| ident).collect())
     }
@@ -225,6 +307,12 @@ impl HiveCatalog {
         }
         Err(refused.into())
     }
+}
+
+/// A table as `load_any_table` finds it.
+pub enum AnyTable {
+    Iceberg(Table),
+    Other(Box<HiveTable>),
 }
 
 fn names(ident: &TableIdent) -> Result<(&str, &str)> {
@@ -335,11 +423,15 @@ struct Metastore {
 }
 
 impl Metastore {
-    async fn find(&self, database: &str, name: &str, is_view: bool) -> Result<HiveTable> {
-        let table = self.client.get_table(database, name).await.map_err(|e| {
+    async fn any_table(&self, database: &str, name: &str) -> Result<HiveTable> {
+        self.client.get_table(database, name).await.map_err(|e| {
             let ident = format!("Table {}.{}", database, name);
             missing(e, ErrorKind::TableNotFound, ident)
-        })?;
+        })
+    }
+
+    async fn find(&self, database: &str, name: &str, is_view: bool) -> Result<HiveTable> {
+        let table = self.any_table(database, name).await?;
         check_kind(&table, is_view)?;
         Ok(table)
     }
@@ -892,11 +984,7 @@ impl Catalog for HiveCatalog {
     async fn load_table(&self, table: &TableIdent) -> Result<Table> {
         let (database, name) = names(table)?;
         let found = self.metastore.find(database, name, false).await?;
-        let location = metadata_location(&found)
-            .cloned()
-            .ok_or_else(|| no_metadata_location(database, name))?;
-        let metadata = TableMetadata::read_from(&self.file_io, &location).await?;
-        self.table(table.clone(), location, metadata)
+        self.load_metadata(table, &found).await
     }
 
     async fn drop_table(&self, table: &TableIdent) -> Result<()> {
@@ -982,7 +1070,7 @@ impl ViewCatalog for HiveCatalog {
         &'a self,
         namespace: &'a NamespaceIdent,
     ) -> Option<BoxFuture<'a, Result<Vec<(TableIdent, bool)>>>> {
-        Some(self.list(namespace).boxed())
+        Some(self.list(namespace, false).boxed())
     }
 
     async fn load_view(&self, view: &TableIdent) -> Result<Option<ViewMetadata>> {

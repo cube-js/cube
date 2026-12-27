@@ -30,6 +30,7 @@ mod grouping_sets;
 mod hdfs;
 mod hive_catalog;
 mod hive_connection;
+mod hive_tables;
 mod information_schema;
 mod join_filters;
 mod join_order;
@@ -85,8 +86,10 @@ pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConn
 use crate::iceberg::estimates::statistics_registry;
 use crate::iceberg::exact_numbers::{keep_digits, DecimalComparisons, ExactDecimals};
 use crate::iceberg::file_cache::FileCache;
+use crate::iceberg::files::is_lost_file;
 use crate::iceberg::filtered_groups::FilteredGroups;
 use crate::iceberg::grouping_sets::{order_grouping_sets, rewrite_grouping_sets};
+use crate::iceberg::hive_tables::{forget_files, reads_hive_files, HiveTable};
 use crate::iceberg::information_schema::INFORMATION_SCHEMA;
 use crate::iceberg::join_filters::{
     bloom_function, load_bounds, without_unsent_filters, JoinFilterWait, UsefulFilters,
@@ -189,7 +192,7 @@ const DEFAULT_SCHEMA: &str = "(inline)";
 const RESULT_BUFFER: usize = 2;
 const BATCH_SIZE: usize = 8192;
 /// Rows to gather before anyone sees them, because until then a query can run again. Only for those
-/// that can lose a worker, or rows of a Cube Store table.
+/// that can lose a worker, rows of a Cube Store table or files of a Hive table.
 const GATHERED_SIZE: usize = 16 << 20;
 /// Planning and expression evaluation recurse over deep queries.
 const THREAD_STACK_SIZE: usize = 8 << 20;
@@ -405,6 +408,8 @@ enum Lost {
     KeptResult,
     /// Compaction replaced files or chunks of a Cube Store table before they were read.
     Rows,
+    /// A file of a Hive table was deleted or replaced after it was listed.
+    File,
 }
 
 /// Threads of Iceberg queries. They are apart from those of the metastore and the cluster, which
@@ -851,15 +856,15 @@ impl IcebergServiceImpl {
 
     async fn open_query_catalog(&self, name: &str) -> Result<QueryCatalog, CubeError> {
         let settings = self.source_settings(name).await?;
-        let opened = self.engine().await?.catalogs.get(name, &settings).await?;
+        let engine = self.engine().await?;
+        let opened = engine.catalogs.get(name, &settings).await?;
         // Only the hash goes on, because the settings have secrets.
         let key = hash(&[name.as_bytes(), &serde_json::to_vec(&settings)?]).into_bytes();
-        let (catalog, views) = (opened.catalog, opened.views);
         Ok(QueryCatalog::new(
             name.to_string(),
             key.into(),
-            catalog,
-            views,
+            opened,
+            engine.storage.clone(),
         ))
     }
 
@@ -966,6 +971,10 @@ impl IcebergServiceImpl {
             };
             let lost = match workers {
                 _ if attempt < MAX_ATTEMPTS && is_moved(&error) => Some(Lost::Rows),
+                _ if is_lost_file(&error) => {
+                    let runs_again = attempt < MAX_ATTEMPTS && forget_files(&query.logical).await?;
+                    runs_again.then_some(Lost::File)
+                }
                 Some(_) if reuse && is_missing_file(&error) => Some(Lost::KeptResult),
                 Some(workers) if attempt < MAX_ATTEMPTS => self.lost(&error, workers).await?,
                 _ => None,
@@ -974,7 +983,7 @@ impl IcebergServiceImpl {
                 return Err(query_error(error));
             };
             log::warn!(
-                "Running an Iceberg query again, it lost a worker, a kept result or rows: {}",
+                "Running an Iceberg query again, it lost a worker, a kept result, rows or a file: {}",
                 error
             );
             if lost == Lost::Rows {
@@ -1751,6 +1760,12 @@ async fn find_table(
             name
         )));
     };
+    if found.is::<HiveTable>() {
+        return Err(CubeError::user(format!(
+            "'{}' is a Hive table, which can only be read",
+            name
+        )));
+    }
     let table = found.downcast_ref::<IcebergTable>();
     table
         .cloned()
@@ -1763,6 +1778,12 @@ fn insert_target(insert: &LogicalPlan) -> Result<IcebergTable, CubeError> {
         let provider = source_as_provider(&insert.target)?;
         if let Some(table) = provider.downcast_ref::<IcebergTable>() {
             return Ok(table.clone());
+        }
+        if provider.is::<HiveTable>() {
+            return Err(CubeError::user(format!(
+                "'{}' is a Hive table, which can only be read",
+                insert.table_name
+            )));
         }
     }
     Err(CubeError::internal(
@@ -1908,11 +1929,10 @@ impl StartedQuery {
         plan: Arc<dyn ExecutionPlan>,
         context: Arc<TaskContext>,
     ) -> datafusion::error::Result<Self> {
-        let limit = if plan.is::<DistributedExec>() || reads_tables(plan.as_ref()) {
-            GATHERED_SIZE
-        } else {
-            0
-        };
+        let can_run_again = plan.is::<DistributedExec>()
+            || reads_tables(plan.as_ref())
+            || reads_hive_files(plan.as_ref());
+        let limit = if can_run_again { GATHERED_SIZE } else { 0 };
         let mut batches = execute_stream(plan, context.clone())?;
         let held = MemoryConsumer::new("first rows of a result").register(context.memory_pool());
         let mut first = Vec::new();

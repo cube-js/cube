@@ -115,6 +115,7 @@ struct ScanStep {
     filter_wait: Duration,
     retyped: BTreeSet<i32>,
     bounds: FileBounds,
+    is_hive: bool,
 }
 
 /// A value of the partition of a split. Tasks write decimals in a form that they can't read.
@@ -193,6 +194,7 @@ fn encode_scan(
         filter_wait: source.filters().wait(),
         retyped: source.filters().retyped().clone(),
         bounds: source.filters().bounds_of(splits.groups().iter().flatten()),
+        is_hive: source.has_hive_files(),
     })
 }
 
@@ -296,6 +298,11 @@ impl IcebergCodec {
             step.retyped,
             step.bounds,
         ));
+        let source = if step.is_hive {
+            source.with_hive_files()
+        } else {
+            source
+        };
         Ok(DataSourceExec::from_data_source(source))
     }
 

@@ -3,8 +3,11 @@
 //! It is apart from the `information_schema` of Cube Store, which Cube reads all the time to find
 //! its pre-aggregations: that one must neither wait for a catalog nor fail with it.
 
+use crate::iceberg::catalog::OpenedCatalog;
+use crate::iceberg::hive_catalog::AnyTable;
+use crate::iceberg::hive_tables::Definition;
 use crate::iceberg::schema::{is_missing, parse_namespace, NAMESPACE_SEPARATOR};
-use crate::iceberg::views::{definition_of, ViewCatalog};
+use crate::iceberg::views::definition_of;
 use async_trait::async_trait;
 use datafusion::arrow::array::{ArrayRef, StringArray};
 use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
@@ -17,7 +20,7 @@ use datafusion::logical_expr::{BinaryExpr, Expr, Operator, TableProviderFilterPu
 use datafusion::physical_plan::ExecutionPlan;
 use futures::{stream, FutureExt, StreamExt, TryStreamExt};
 use iceberg::spec::{NestedFieldRef, PrimitiveType, Schema as IcebergSchema, Type};
-use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
+use iceberg::{ErrorKind, NamespaceIdent, TableIdent};
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt::{Debug, Formatter};
@@ -31,21 +34,12 @@ const CONCURRENT_REQUESTS: usize = 16;
 
 pub struct InformationSchema {
     source: String,
-    catalog: Arc<dyn Catalog>,
-    views: Option<Arc<dyn ViewCatalog>>,
+    catalog: OpenedCatalog,
 }
 
 impl InformationSchema {
-    pub fn new(
-        source: String,
-        catalog: Arc<dyn Catalog>,
-        views: Option<Arc<dyn ViewCatalog>>,
-    ) -> Self {
-        Self {
-            source,
-            catalog,
-            views,
-        }
+    pub fn new(source: String, catalog: OpenedCatalog) -> Self {
+        Self { source, catalog }
     }
 }
 
@@ -67,7 +61,6 @@ impl SchemaProvider for InformationSchema {
             Arc::new(ListingTable {
                 source: self.source.clone(),
                 catalog: self.catalog.clone(),
-                views: self.views.clone(),
                 listing,
                 schema: listing.schema(),
             }) as Arc<dyn TableProvider>
@@ -115,8 +108,7 @@ impl Listing {
 
 struct ListingTable {
     source: String,
-    catalog: Arc<dyn Catalog>,
-    views: Option<Arc<dyn ViewCatalog>>,
+    catalog: OpenedCatalog,
     listing: Listing,
     schema: SchemaRef,
 }
@@ -209,7 +201,7 @@ impl ListingTable {
         &self,
         namespaces: &[NamespaceIdent],
     ) -> Result<(Vec<TableIdent>, Vec<TableIdent>)> {
-        let together = self.views.as_ref().and_then(|views| {
+        let together = self.catalog.views.as_ref().and_then(|views| {
             let requests = namespaces.iter();
             requests
                 .map(|n| Some((name_of(n), views.list_with_tables(n)?)))
@@ -224,7 +216,7 @@ impl ListingTable {
         }
         let requests = namespaces
             .iter()
-            .map(|n| (name_of(n), self.catalog.list_tables(n)))
+            .map(|n| (name_of(n), self.catalog.catalog.list_tables(n)))
             .collect();
         let tables = self.gather(requests, is_inaccessible).await?;
         Ok((tables, self.views(namespaces).await?))
@@ -232,7 +224,7 @@ impl ListingTable {
 
     /// Views of the namespaces. Catalogs that have none can refuse the request.
     async fn views(&self, namespaces: &[NamespaceIdent]) -> Result<Vec<TableIdent>> {
-        let Some(views) = &self.views else {
+        let Some(views) = &self.catalog.views else {
             return Ok(Vec::new());
         };
         let list = async |namespace| match views.list_views(namespace).await {
@@ -292,7 +284,7 @@ impl ListingTable {
             .filter(|name| *name != INFORMATION_SCHEMA)
             .filter_map(|name| parse_namespace(name).ok())
             .map(|namespace| async {
-                let exists = match self.catalog.namespace_exists(&namespace).await {
+                let exists = match self.catalog.catalog.namespace_exists(&namespace).await {
                     // The tables of one that doesn't exist are an empty list.
                     Err(e) if is_unsupported(&e) || is_forbidden(&e) => true,
                     exists => exists.map_err(|e| self.error(e))?,
@@ -310,7 +302,7 @@ impl ListingTable {
     /// Namespaces of all levels, without those that queries can't read because of their names.
     async fn namespaces(&self) -> Result<Vec<NamespaceIdent>> {
         let mut found = Vec::new();
-        let top = self.catalog.list_namespaces(None).await;
+        let top = self.catalog.catalog.list_namespaces(None).await;
         let mut level = top.map_err(|e| self.error(e))?;
         while !level.is_empty() {
             level.retain(is_readable);
@@ -327,7 +319,7 @@ impl ListingTable {
 
     /// Catalogs with a single level refuse to list the next one, or ignore the parent.
     async fn children(&self, parent: &NamespaceIdent) -> Result<Vec<NamespaceIdent>> {
-        match self.catalog.list_namespaces(Some(parent)).await {
+        match self.catalog.catalog.list_namespaces(Some(parent)).await {
             Ok(mut children) => {
                 children.retain(|child| {
                     child.len() > parent.len() && child.as_ref().starts_with(parent.as_ref())
@@ -349,12 +341,20 @@ impl ListingTable {
     }
 
     async fn columns(&self, ident: &TableIdent) -> iceberg::Result<Vec<Vec<String>>> {
-        let table = self.catalog.load_table(ident).await?;
+        let table = match &self.catalog.hive {
+            Some(hive) => match hive.load_any_table(ident).await? {
+                AnyTable::Iceberg(table) => table,
+                AnyTable::Other(table) => {
+                    return Ok(columns_of(ident, &Definition::try_new(&table)?.schema))
+                }
+            },
+            None => self.catalog.catalog.load_table(ident).await?,
+        };
         Ok(columns_of(ident, table.metadata().current_schema()))
     }
 
     async fn view_rows(&self, ident: &TableIdent) -> iceberg::Result<Vec<Vec<String>>> {
-        let view = match &self.views {
+        let view = match &self.catalog.views {
             Some(views) => views.load_view(ident).await?,
             None => None,
         };

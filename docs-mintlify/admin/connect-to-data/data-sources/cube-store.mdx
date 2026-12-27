@@ -8,8 +8,9 @@ where you run Cube Store yourself, it can also be a data source. Connect it to b
 tables that are already in Cube Store, with no second database to run. Cube can also build
 pre-aggregations from those cubes, in the same Cube Store.
 
-In Cube Core and in Cube, the cubes can also read [Iceberg tables][ref-iceberg-model] through
-Cube Store. Iceberg tables are in preview: reach out to the
+In Cube Core and in Cube, the cubes can also read [Iceberg tables][ref-iceberg-model] and
+[Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables) through Cube Store.
+Both are in preview: reach out to the
 [Cube support team](/admin/account-billing/support) to activate them for your account.
 
 ## Prerequisites
@@ -17,7 +18,7 @@ Cube Store. Iceberg tables are in preview: reach out to the
 - In Cube Core, Cube Store of the same version as Cube, already
   [set up for pre-aggregations][ref-connecting]. In Cube, every deployment already has
   Cube Store.
-- Tables to query: Iceberg tables in a [catalog connected to Cube Store][ref-iceberg-catalog],
+- Tables to query: Iceberg or Hive tables in a [catalog connected to Cube Store][ref-iceberg-catalog],
   [Iceberg tables in the storage of Cube Store](/docs/pre-aggregations/iceberg-external-tables)
   or, in Cube Core only, other tables that are in Cube Store.
 
@@ -117,7 +118,7 @@ For a [named data source](#next-to-another-data-source), put its name in each va
 ## Join tables
 
 The rules in this section are for queries that read only tables of Cube Store itself. Joins need
-no indexes in a query that reads an Iceberg table, in `CREATE TABLE ... AS`, and in
+no indexes in a query that reads an Iceberg or Hive table, in `CREATE TABLE ... AS`, and in
 [pre-aggregations that Cube Store builds by itself](#pre-aggregation-build-strategies). A query
 can also join both kinds of tables. See
 [Join with pre-aggregations and other Cube Store tables](/docs/pre-aggregations/iceberg-tables#join-with-cube-store-tables).
@@ -250,7 +251,8 @@ CREATE TABLE shop.customers_by_city AS (SELECT * FROM shop.customers)
   INDEX by_city (city);
 ```
 
-The query can read tables of Cube Store itself, [Iceberg tables][ref-iceberg-model] or both. The new
+The query can read tables of Cube Store itself, [Iceberg tables][ref-iceberg-model] and
+[Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables). The new
 table gets its columns from the query, but not the indexes of the tables that the query reads. List
 every index that the new table needs. You can query the table once it has all rows. If
 the query fails, there's no new table. The query fails if it takes longer than
@@ -268,7 +270,7 @@ result must fit within the [message size limits][ref-message-size]. To read larg
 through the SQL API, turn on [streaming][ref-sql-api-streaming]. Cube Store then sends the result
 in parts, and only as fast as the client reads them.
 
-A streamed query on Iceberg tables runs while the client reads. For tables of Cube Store itself,
+A streamed query on Iceberg or Hive tables runs while the client reads. For tables of Cube Store itself,
 the Cube Store router first loads the whole result into its memory, so it needs enough memory for
 the result.
 
@@ -293,7 +295,7 @@ pre-aggregations that Cube builds from Cube Store tables.
 
 ## Pre-aggregation build strategies
 
-Cube Store builds pre-aggregations from its own tables and from Iceberg tables by itself.
+Cube Store builds pre-aggregations from its own tables and from Iceberg and Hive tables by itself.
 Depending on how much data the query reads and which nodes have it,
 [workers share the query](/docs/pre-aggregations/iceberg-query-performance#run-queries-on-workers)
 and each writes its part of the rows, or the router does all the work. In both cases, no rows pass
@@ -311,7 +313,7 @@ time out while they wait, see
 [Set memory, disk and time limits](/docs/pre-aggregations/iceberg-query-performance#set-memory-disk-and-time-limits).
 
 In Cube Store, these builds share the memory and disk limits of Iceberg queries, even if they
-read no Iceberg table. If a build reaches one of these limits, split the pre-aggregation into smaller
+read no Iceberg or Hive table. If a build reaches one of these limits, split the pre-aggregation into smaller
 partitions. If you run Cube Store yourself, you can also raise
 [`CUBESTORE_ICEBERG_MEMORY_LIMIT`](/reference/configuration/environment-variables#cubestore_iceberg_memory_limit)
 for the memory limit, or
@@ -356,8 +358,8 @@ differently. They stay in the Cube Store that has the tables, which builds them 
 - If the `sql` of a dimension or measure returns a `DATE`, queries that read it can fail with
   `unsupported type Date32`, and so can
   [builds that load rows into Cube](#builds-that-load-rows-into-cube). Use `DATE_TRUNC('day', created_at)` instead of
-  `CAST(created_at AS DATE)`. Queries of Iceberg tables don't have this problem, because
-  Cube Store returns their dates as timestamps.
+  `CAST(created_at AS DATE)`. Queries of Iceberg and Hive tables don't have this problem,
+  because Cube Store returns their dates as timestamps.
 - In the SQL API, a cast to text of an expression with a date in it, such as
   `MAX(created_at::date)::text`, includes the time. A cast of the date itself, such as
   `created_at::date::text`, doesn't.
@@ -384,7 +386,8 @@ differently. They stay in the Cube Store that has the tables, which builds them 
   variable applies to all SQL API queries, so it can also reject others with post-processing,
   such as a sort or a filter that Cube runs itself.
 - In the SQL API, `GROUP BY ROLLUP` and `GROUP BY CUBE` over a subquery fail if the query reads
-  only tables of Cube Store itself. This includes pre-aggregations of cubes on Iceberg tables.
+  only tables of Cube Store itself. This includes pre-aggregations of cubes on Iceberg
+  or Hive tables.
   For such cubes, set
   [`CUBESQL_SQL_PUSH_DOWN_PRE_AGGREGATIONS`](/reference/configuration/environment-variables#cubesql_sql_push_down_pre_aggregations)
   to `false`. All [queries with pushdown][ref-pushdown] then read your tables, not
