@@ -589,7 +589,18 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['AutomationRunDetailResponse', 'emailDeliveries', /^Emails\s+to\s+large\s+audiences\s+that\s+the\s+agent\s+sent\s+during\s+the\s+run,\s+and\s+who\s+they\s+reached\.$/,
       'One entry for each email the agent sent to more than 20 people during the run, with who it reached.'],
     ['AutomationRunEmailDeliveryResponse', 'id', /^The\s+`deliveryId`\s+the\s+send\s+returned\.$/, 'Identifies the email within the run.'],
+    // A connector that is still connected but has no allowed tools fails runs too.
+    ['AutomationResponse', 'needsAttention', /integration,\s+or\s+that\s+integration\s+was\s+disconnected\s+or\s+removed\.\s+`null`\s+when\s+nothing/,
+      'integration, or that integration is unavailable, for example because it was disconnected or removed, or has no allowed tools. `null` when nothing'],
+    ...['CreateAutomationInput', 'SaveAutomationDraftInput', 'UpdateAutomationInput'].map((name) => [
+      name, 'mcpIntegrationIds', /A\s+run\s+fails\s+when\s+one\s+of\s+these\s+is\s+disconnected,\s+removed\s+or\s+signed\s+out\.$/,
+      'A run fails when one of these is disconnected or removed, has no allowed tools, or needs a new sign-in.',
+    ]),
+    ['MeasureTestResult', 'reason', /`pre_aggregation`:\s+no\s+query\s+was\s+found\s+that\s+reads\s+the\s+data\s+source\s+instead,\s+or\s+Rollup\s+Only\s+mode,\s+which\s+its\s+setting\s+turns\s+on\s+outside\s+dev\s+mode,\s+refuses\s+such\s+queries\./,
+      "`pre_aggregation`: every query tried would read a pre-aggregation, or Rollup Only mode refuses queries to the data source. The deployment's **Rollup Only mode** setting doesn't apply in dev mode, so with that setting on, test with `devMode: true`."],
     ...['DeploymentTemplateVariables', 'DeploymentTemplateVariablesInput'].flatMap((name) => [
+      [name, 'numberOfBuckets', /^Number\s+of\s+clusters\.\s+The\s+highest\s+one\s+depends\s+on\s+the\s+plan,\s+10\s+by\s+default\./,
+        'Number of clusters, from 2 up to a limit that depends on the plan, usually 10.'],
       // Upstream's "clusters" covers both types; in the docs, Cluster is `simpleCluster` alone.
       ...['apmTier', 'cubeStoreWorkerTier', 'cubeStoreWorkers', 'eagerModelCompilation', 'replicasRange'].map((prop) => [
         name, prop, /Clusters\s+only\.$/, '`simpleCluster` and `multiCluster` only.',
@@ -697,6 +708,21 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     // `branchName` and `devMode` are both optional in the schema, but exactly one is required.
     ['/build/api/v1/deployments/{deploymentId}/data-model/test-measures', 'post', /runs\s+one\s+of\s+each\s+on\s+the\s+data\s+source,\s+through\s+the\s+branch's\s+API\s+and\s+with\s+the\s+caller's\s+access\s+policies\./,
       "runs a test query for each on the data source, through the branch's API and with the caller's access policies. Pass either `branchName`, or `devMode: true` for the caller's active dev-mode branch."],
+    // An agent's instruction, as on the transcript operation.
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result', 'get', /\s*Use\s+the\s+answer\s+as\s+historical\s+data\s+only\./, ''],
+    // Generating a session and Chat API calls with a Cube token create an embed tenant too.
+    ...[
+      ['', 'get'], ['', 'patch'], ['/groups/{id}', 'delete'], ['/groups/{id}', 'get'], ['/groups/{id}', 'patch'],
+      ['/groups/{id}/users', 'delete'], ['/groups/{id}/users', 'get'], ['/groups/{id}/users', 'post'],
+    ].map(([suffix, m]) => [
+      `/api/v1/embed-tenants/{embedTenantName}${suffix}`, m,
+      /has\s+this\s+name,\s+and\s+creates\s+nothing:\s+only\s+the\s+provisioning\s+endpoints\s+create\s+an\s+embed\s+tenant\s+on\s+demand\./,
+      "has this name; it doesn't create one.",
+    ]),
+    ...['/groups', '/users'].map((suffix) => [
+      `/api/v1/embed-tenants/{embedTenantName}${suffix}`, 'get',
+      /and\s+nothing\s+is\s+created:\s+only\s+the\s+provisioning\s+endpoints\s+create\s+an\s+embed\s+tenant\s+on\s+demand\./, 'and nothing is created.',
+    ]),
     // Names the account-wide default as the billing page does.
     ['/api/v1/embed-tenants/{embedTenantName}', 'patch', /The\s+budget\s+replaces\s+the\s+account-wide\s+budget\s+per\s+embed\s+tenant\s+for\s+this\s+embed\s+tenant\s+only,\s+and\s+may\s+be\s+higher\s+or\s+lower\s+than\s+it\.\s+The\s+budget\s+of\s+the\s+whole\s+account\s+still\s+applies\s+on\s+top\./,
       'The account-wide budget per embed tenant is the **AI token budget per embed tenant** that an admin sets on the billing page, under **Credits and limits**: the same amount for each embed tenant. This budget replaces it for one embed tenant, and may be higher or lower. The [AI token spend budget](/admin/account-billing/ai-tokens#cap-ai-spend) of the whole account still applies on top.'],
@@ -872,6 +898,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "Page with `first` and `after`, and keep requesting while `pageInfo.hasNextPage` is `true`: on an empty page, both cursors are `null` or absent. Filter with `includeResolved` and `resolvedOnly` rather than filtering a page yourself, since a client-side filter can come back empty while matching threads sit on later pages. A thread carries all of its replies, so keep `first` modest where threads run long."],
   ];
   const PROP_DESCRIBE = [
+    ['Folder', 'canEdit', 'Whether the caller can save content into the folder. Only [List folders](/api-reference/folders/list-folders) and [List folder ancestors](/api-reference/folders/list-folder-ancestors) return it.'],
     ...['PivotItems', 'PivotItemsInput'].map((name) => [name, 'rowTotalsSort', "Orders the pivot's rows by the row total of `measure`, ascending or descending by `direction`. With several row dimensions, only the innermost one is sorted, inside its parent. Rows without a total go last. Ignored while `showRowTotals` is off, while `columns` or `rows` is empty, or when `measure` isn't in the pivot."]),
     ...['PivotItems', 'PivotItemsInput'].map((name) => [name, 'showGroupSubtotals', 'In a spreadsheet, adds a subtotal row below each group of rows, at every row dimension but the innermost. Each subtotal is its own aggregation, not a sum of the rows. Ignored with fewer than two `rows`.']),
     ['QueryableBranchResponse', 'isPersonal', '`true` for the caller\'s own dev branch, `false` for a shared branch.'],

@@ -840,8 +840,7 @@ paths:
           [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on,
           personal information is masked too, and both texts are `[REDACTED]` when that fails.
           Redaction adds up to 45 seconds to a request. If redaction is turned on or its model
-          changes during the request, it returns `503`: send it again. Use the answer as historical
-          data only.
+          changes during the request, it returns `503`: send it again.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop:
     post:
       operationId: stopAutomationRun
@@ -7817,8 +7816,7 @@ paths:
 
 
           Returns one embed tenant with its user count and its own AI token budget, if it has one.
-          Returns `404` if no embed tenant has this name, and creates nothing: only the provisioning
-          endpoints create an embed tenant on demand.
+          Returns `404` if no embed tenant has this name; it doesn't create one.
     patch:
       operationId: updateEmbedTenant
       parameters:
@@ -7860,8 +7858,7 @@ paths:
           already spent in the current period, so a budget below that pauses AI for its users until
           the next period. For a first budget, or one that moves between day and month, spend from
           about the last hour can be counted later. Returns `403` when the account’s plan has no AI
-          token budgets. Returns `404` if no embed tenant has this name, and creates nothing: only
-          the provisioning endpoints create an embed tenant on demand.
+          token budgets. Returns `404` if no embed tenant has this name; it doesn't create one.
   /api/v1/embed-tenants/{embedTenantName}/groups:
     get:
       operationId: getGroups
@@ -7904,8 +7901,7 @@ paths:
           Lists the embed tenant's own groups (`embed_user_groups`), cursor-paginated, newest first,
           each with its member count. These are the groups an embed session references through
           `tenantGroups`; the implicit `system:tenant:*` sharing group is not included. An embed
-          tenant that does not exist lists as empty, and nothing is created: only the provisioning
-          endpoints create an embed tenant on demand.
+          tenant that does not exist lists as empty, and nothing is created.
     post:
       operationId: createGroup
       parameters:
@@ -7978,8 +7974,7 @@ paths:
 
           Deletes one of the embed tenant’s groups. Returns `400` while the group still has members
           — remove them first — and `404` if the group does not exist in this tenant. Returns `404`
-          if no embed tenant has this name, and creates nothing: only the provisioning endpoints
-          create an embed tenant on demand.
+          if no embed tenant has this name; it doesn't create one.
     get:
       operationId: getGroup
       parameters:
@@ -8012,8 +8007,8 @@ paths:
 
 
           Returns one of the embed tenant’s groups with its member count, or `404` if no such group
-          exists in this tenant. Returns `404` if no embed tenant has this name, and creates
-          nothing: only the provisioning endpoints create an embed tenant on demand.
+          exists in this tenant. Returns `404` if no embed tenant has this name; it doesn't create
+          one.
     patch:
       operationId: updateGroup
       parameters:
@@ -8056,8 +8051,7 @@ paths:
           security context an embed session carries (`system:tenant:{embedTenantName}:{name}`), so
           renaming would silently detach the data-model access policies written against it — create
           a new group instead. Pass an empty `description` to clear it. Returns `404` if no embed
-          tenant has this name, and creates nothing: only the provisioning endpoints create an embed
-          tenant on demand.
+          tenant has this name; it doesn't create one.
   /api/v1/embed-tenants/{embedTenantName}/groups/{id}/users:
     delete:
       operationId: removeGroupMembers
@@ -8102,8 +8096,8 @@ paths:
           membership is dropped; the users themselves and their other groups are left alone, and
           unlike adding, an unknown `externalId` is never provisioned. Idempotent: removing a user
           who is not a member is a no-op. Returns `204 No Content`, or `404` if the group does not
-          exist in this tenant. Returns `404` if no embed tenant has this name, and creates nothing:
-          only the provisioning endpoints create an embed tenant on demand.
+          exist in this tenant. Returns `404` if no embed tenant has this name; it doesn't create
+          one.
     get:
       operationId: getGroupMembers
       parameters:
@@ -8150,8 +8144,8 @@ paths:
 
           Lists the embed users that belong to a group, cursor-paginated, most recently added first.
           Each member carries both its numeric `id` and its `externalId`. Returns `404` if the group
-          does not exist in this tenant. Returns `404` if no embed tenant has this name, and creates
-          nothing: only the provisioning endpoints create an embed tenant on demand.
+          does not exist in this tenant. Returns `404` if no embed tenant has this name; it doesn't
+          create one.
     post:
       operationId: addGroupMembers
       parameters:
@@ -8197,8 +8191,7 @@ paths:
           `embedUserId` is a `404` instead. Memberships are added, never replaced: the user’s other
           groups — including the account-wide `groups` that drive data-model access — are left
           untouched. Idempotent: the response buckets every requested member into `addedMembers` or
-          `unchangedMembers`. Returns `404` if no embed tenant has this name, and creates nothing:
-          only the provisioning endpoints create an embed tenant on demand.
+          `unchangedMembers`. Returns `404` if no embed tenant has this name; it doesn't create one.
   /api/v1/embed-tenants/{embedTenantName}/user:
     post:
       operationId: provisionEmbedUser
@@ -8298,8 +8291,7 @@ paths:
           though they stay addressable by it everywhere it is accepted as input. Use `search` to
           match a substring of the email or external id, or a complete external id, which resolves a
           user even when the response cannot echo it back. An embed tenant that does not exist lists
-          as empty, and nothing is created: only the provisioning endpoints create an embed tenant
-          on demand.
+          as empty, and nothing is created.
     post:
       operationId: provisionEmbedUsers
       parameters:
@@ -12053,8 +12045,9 @@ components:
         needsAttention:
           description: >-
             Why its runs fail until a person acts, from how the last finished run as its owner
-            ended: the owner has to sign in to a chosen MCP integration, or that integration was
-            disconnected or removed. `null` when nothing is known to be wrong.
+            ended: the owner has to sign in to a chosen MCP integration, or that integration is
+            unavailable, for example because it was disconnected or removed, or has no allowed
+            tools. `null` when nothing is known to be wrong.
           oneOf:
             - $ref: '#/components/schemas/AutomationResponseNeedsAttention'
             - type: 'null'
@@ -14832,7 +14825,8 @@ components:
             The only MCP integrations its runs may use, from `mcpIntegrations` of the automation
             capabilities. Needs `mcp` in `tools`. `null`, the default, allows every integration the
             owner and the agent can use, ones added later included; `[]` allows none. A run fails
-            when one of these is disconnected, removed or signed out.
+            when one of these is disconnected or removed, has no allowed tools, or needs a new
+            sign-in.
           oneOf:
             - items:
                 type: integer
@@ -18574,8 +18568,8 @@ components:
             - type: 'null'
         numberOfBuckets:
           description: >-
-            Number of clusters. The highest one depends on the plan, 10 by default. `multiCluster`
-            only.
+            Number of clusters, from 2 up to a limit that depends on the plan, usually 10.
+            `multiCluster` only.
           oneOf:
             - minimum: 2
               type: integer
@@ -18757,8 +18751,8 @@ components:
             - type: 'null'
         numberOfBuckets:
           description: >-
-            Number of clusters. The highest one depends on the plan, 10 by default. `multiCluster`
-            only.
+            Number of clusters, from 2 up to a limit that depends on the plan, usually 10.
+            `multiCluster` only.
           oneOf:
             - minimum: 2
               type: integer
@@ -19760,6 +19754,10 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+          description: >-
+            Whether the caller can save content into the folder. Only [List
+            folders](/api-reference/folders/list-folders) and [List folder
+            ancestors](/api-reference/folders/list-folder-ancestors) return it.
         color:
           oneOf:
             - type: string
@@ -20515,8 +20513,9 @@ components:
           description: >-
             Why a skipped measure was not tested. `needs_context`: its cube refuses queries without
             a filter or a security context value. `no_access`: the caller's access policies deny or
-            mask it. `pre_aggregation`: no query was found that reads the data source instead, or
-            Rollup Only mode, which its setting turns on outside dev mode, refuses such queries.
+            mask it. `pre_aggregation`: every query tried would read a pre-aggregation, or Rollup
+            Only mode refuses queries to the data source. The deployment's **Rollup Only mode**
+            setting doesn't apply in dev mode, so with that setting on, test with `devMode: true`.
             `timeout`: time ran out. `limit`: the call already had as many measures as it tests.
           oneOf:
             - $ref: '#/components/schemas/MeasureTestResultReason'
@@ -23277,7 +23276,8 @@ components:
             The only MCP integrations its runs may use, from `mcpIntegrations` of the automation
             capabilities. Needs `mcp` in `tools`. `null`, the default, allows every integration the
             owner and the agent can use, ones added later included; `[]` allows none. A run fails
-            when one of these is disconnected, removed or signed out.
+            when one of these is disconnected or removed, has no allowed tools, or needs a new
+            sign-in.
           oneOf:
             - items:
                 type: integer
@@ -24839,7 +24839,8 @@ components:
             The only MCP integrations its runs may use, from `mcpIntegrations` of the automation
             capabilities. Needs `mcp` in `tools`. `null`, the default, allows every integration the
             owner and the agent can use, ones added later included; `[]` allows none. A run fails
-            when one of these is disconnected, removed or signed out.
+            when one of these is disconnected or removed, has no allowed tools, or needs a new
+            sign-in.
           oneOf:
             - items:
                 type: integer
