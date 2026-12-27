@@ -1691,20 +1691,9 @@ impl IcebergService for IcebergServiceImpl {
             };
             let metrics = match procedure {
                 Procedure::Optimize(options) => self.optimize(catalog, ident, options).await?,
-                Procedure::OptimizeManifests => {
-                    let run = async move { maintenance.optimize_manifests().await };
-                    let result = engine.runtime.spawn(run)?.await?;
-                    result.map_err(|e| CubeError::user(e.to_string()))?
-                }
-                Procedure::ExpireSnapshots(options) => {
-                    let run = async move { maintenance.expire_snapshots(options).await };
-                    let result = engine.runtime.spawn(run)?.await?;
-                    result.map_err(maintenance_error)?
-                }
-                Procedure::RemoveOrphanFiles(options) => {
-                    let run = async move { maintenance.remove_orphan_files(options).await };
-                    let result = engine.runtime.spawn(run)?.await?;
-                    result.map_err(maintenance_error)?
+                _ => {
+                    let run = async move { maintenance.run(procedure).await };
+                    engine.runtime.spawn(run)?.await??
                 }
             };
             Ok(named_counts(["metric_name", "metric_value"], metrics))

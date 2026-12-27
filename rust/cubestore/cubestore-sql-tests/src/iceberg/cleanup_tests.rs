@@ -926,6 +926,33 @@ pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestR
         optimized(0, 0, 1)
     );
 
+    // More work than fits into one step, with a delete that all steps need.
+    let table = "lake.db.steps";
+    lake.create_table("steps", vec![("n", long())], None).await;
+    for n in 0..60 {
+        lake.append("steps", vec![longs([n % 30, 100])]).await;
+    }
+    let sizes = lake.files("steps").await;
+    let size = sizes.iter().map(|f| f.file_size_in_bytes()).max().unwrap();
+    // Two files fit into a new one.
+    let target = (size * 5 / 2).to_string();
+    lake.set_property("steps", "write.target-file-size-bytes", &target)
+        .await;
+    lake.delete_equal("steps", 1, longs([100])).await;
+    let sql = "SELECT count(*), sum(n) FROM lake.db.steps";
+    let expected = rows(&[(60, 870)]);
+    assert_eq!(query(service, sql).await, expected);
+    let snapshots = r#"SELECT count(*) FROM lake.db."steps$snapshots""#;
+    assert_eq!(query(service, snapshots).await, rows(&[61]));
+    assert_eq!(
+        execute(service, table, "optimize").await,
+        optimized(60, 30, 1)
+    );
+    assert_eq!(query(service, sql).await, expected);
+    assert_eq!(count_files(&lake, "steps").await, (30, 0));
+    let steps = lake.table("steps").await.metadata().snapshots().count() - 61;
+    assert!(steps > 1, "{}", steps);
+
     // The column that tells which rows are deleted can be dropped later.
     for format in [
         DataFileFormat::Orc,
@@ -961,6 +988,7 @@ pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestR
     assert!(message.contains("its name is reserved"), "{}", message);
 
     // Someone deletes a row while the files are merged.
+    let table = "lake.db.numbers";
     let file = lake.append("numbers", vec![longs([1, 2])]).await;
     lake.append("numbers", vec![longs([3])]).await;
     let commits = lake.server.delayed_commits();

@@ -135,11 +135,26 @@ impl IcebergServiceImpl {
                     );
                     tokio::time::sleep(jittered(RETRY_INTERVAL * conflicts as u32)).await;
                 }
-                Err(e) => return Err(CubeError::user(e.to_string())),
+                Err(e) => return Err(step_error(e, now.rewritten_files)),
             }
             progress = Some(now);
         }
     }
+}
+
+/// Earlier steps are in the table already.
+fn step_error(error: CommitError, rewritten_files: usize) -> CubeError {
+    let error = match error {
+        CommitError::Conflict(reason) => format!(
+            "Files of the iceberg table can't be merged, because others change it at the same time: {}.",
+            reason
+        ),
+        e => format!("{}.", e),
+    };
+    CubeError::user(match rewritten_files {
+        0 => error,
+        _ => format!("{} The files merged so far are kept.", error),
+    })
 }
 
 /// Refuses tables whose files can't be written again without losing something.

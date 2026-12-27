@@ -279,8 +279,9 @@ catalog, see [Limitations](#limitations).
   because Cube Store writes only Parquet files. To use it,
   [change the property](/docs/pre-aggregations/iceberg-tables#limitations) to `parquet`. Small
   ORC and Avro files that the table already has are then merged into Parquet files.
-- `optimize` fails on a table with a column whose name Iceberg reserves, such as `_pos` or
-  `_file`. Rename the column with the engine that manages the table.
+- `optimize` fails on a table with a column that has the name of an Iceberg metadata column, such
+  as `_pos` or `_file`. For what to do with such a table, see the
+  [limitation on these names](/docs/pre-aggregations/iceberg-tables#limitations).
 - Files that were written before the partitioning of the table changed get the partitioning
   that it has now, if `optimize` merges them.
 - `expire_snapshots` and `remove_orphan_files` can't run on these tables:

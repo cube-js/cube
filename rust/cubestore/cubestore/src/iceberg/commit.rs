@@ -266,6 +266,11 @@ impl TableChange {
         if guarded.is_empty() {
             return Ok(());
         }
+        // Rows that move to another partition spec leave the reach of deletes for their old partition,
+        // and come into that of others.
+        let replaced = || self.removed_data_files.iter().chain(&self.added_data_files);
+        let spec = replaced().next().map(|f| f.partition_spec_id());
+        let changes_spec = replaced().any(|f| Some(f.partition_spec_id()) != spec);
         let new = manifests.iter().filter(|m| {
             m.content == ManifestContentType::Deletes && m.sequence_number > base_sequence_number
         });
@@ -278,11 +283,18 @@ impl TableChange {
                     continue;
                 }
                 let deletes = entry.data_file();
+                let keeps_age = self.data_sequence_number.is_some()
+                    && deletes.content_type() == DataContentType::EqualityDeletes;
+                if keeps_age
+                    && changes_spec
+                    && !is_global(table.metadata(), deletes)
+                    && replaced().any(|f| may_delete_from(table.metadata(), deletes, f))
+                {
+                    return conflict("it deleted rows of a partition that this one changes");
+                }
                 let changed = guarded.iter().find(|(file, is_removed)| {
                     // They apply to the added files too, by the sequence number of those.
-                    let still_applies = *is_removed
-                        && self.data_sequence_number.is_some()
-                        && deletes.content_type() == DataContentType::EqualityDeletes;
+                    let still_applies = *is_removed && keeps_age;
                     !still_applies && may_delete_from(table.metadata(), deletes, file)
                 });
                 if let Some((file, _)) = changed {
@@ -978,13 +990,17 @@ fn is_ancestor(snapshot_id: Option<i64>, metadata: &TableMetadata) -> bool {
     false
 }
 
+/// Whether an equality delete file is for all partitions, also of other partition specs.
+fn is_global(metadata: &TableMetadata, deletes: &DataFile) -> bool {
+    metadata
+        .partition_spec_by_id(deletes.partition_spec_id())
+        .map_or(true, |spec| spec.is_unpartitioned())
+}
+
 /// Whether a delete file can have deletes for rows of a data file that was there before.
 pub fn may_delete_from(metadata: &TableMetadata, deletes: &DataFile, file: &DataFile) -> bool {
     if deletes.content_type() == DataContentType::EqualityDeletes {
-        let is_global = metadata
-            .partition_spec_by_id(deletes.partition_spec_id())
-            .map_or(true, |spec| spec.is_unpartitioned());
-        return is_global
+        return is_global(metadata, deletes)
             || deletes.partition_spec_id() == file.partition_spec_id()
                 && deletes.partition() == file.partition();
     }

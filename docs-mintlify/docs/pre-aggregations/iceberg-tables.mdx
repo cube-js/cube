@@ -793,8 +793,8 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   than about 5 minutes to write a single file with credentials that a REST catalog sent. They can expire in that time, and Cube Store
   doesn't renew them for a file that it's writing. To avoid this, set your own
   [keys for the storage](#storage) in the source.
-- An `INSERT`, `UPDATE` or `MERGE` on a partitioned table that Cube Store didn't create takes more
-  memory for every partition it writes to, and doesn't move it to disk. To avoid
+- An `INSERT`, `UPDATE`, `MERGE` or `optimize` on a partitioned table that Cube Store didn't
+  create takes more memory for every partition it writes to, and doesn't move it to disk. To avoid
   this, set the table property `write.datafusion.fanout.enabled` to `false` with
   the engine that manages the table. For the built-in catalog, do this
   [before you add the table](#add-a-table-that-already-exists). If the table is already in

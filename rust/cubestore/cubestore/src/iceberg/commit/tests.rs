@@ -537,6 +537,62 @@ async fn equality_deletes_of_others_apply_to_replaced_files() {
 }
 
 #[tokio::test]
+async fn equality_deletes_of_others_and_a_new_partitioning() {
+    // The old file is in spec 0, the new one in spec 2. Spec 1 has no partitions.
+    for (deletes_spec, is_conflict) in [(0, true), (1, false), (2, true)] {
+        let catalog = TestCatalog::new().await;
+        catalog.create(FormatVersion::V2).await;
+        let a = data("a", 0);
+        catalog.append([a.clone()]).await;
+        let by_ten = UnboundPartitionField::builder()
+            .source_ids(vec![2])
+            .name("ten".to_string())
+            .transform(Transform::Truncate(10))
+            .build()
+            .unwrap();
+        let by_ten = UnboundPartitionSpec::builder().add_partition_field(by_ten);
+        for spec in [
+            UnboundPartitionSpec::builder().build(),
+            by_ten.unwrap().build(),
+        ] {
+            let updates = vec![
+                TableUpdate::AddSpec { spec },
+                TableUpdate::SetDefaultSpec { spec_id: -1 },
+            ];
+            let commit = TableCommit::builder()
+                .ident(ident())
+                .updates(updates)
+                .requirements(vec![])
+                .build();
+            catalog.inner.update_table(commit).await.unwrap();
+        }
+        let base = catalog.table().await;
+        let read = base.metadata().last_sequence_number();
+        assert_eq!(base.metadata().default_partition_spec_id(), 2);
+        let mut deletes = file(DataContentType::EqualityDeletes, "equal", 0);
+        deletes
+            .equality_ids(Some(vec![1]))
+            .partition_spec_id(deletes_spec);
+        if deletes_spec == 1 {
+            deletes.partition(Struct::empty());
+        }
+        catalog.delete(deletes.build().unwrap(), &a).await;
+
+        let new = file(DataContentType::Data, "a2", 0)
+            .partition_spec_id(2)
+            .build();
+        let change = replace(base, &a, new.unwrap()).with_data_sequence_number(read);
+        if is_conflict {
+            let reason = conflict_reason(change, &catalog).await;
+            assert!(reason.contains("rows of a partition"), "{}", reason);
+        } else {
+            let table = change.commit(&catalog).await.unwrap();
+            assert_eq!(files(&table).await, named(&[("a2", 1), ("equal", 2)]));
+        }
+    }
+}
+
+#[tokio::test]
 async fn deletion_vectors_are_replaced() {
     let catalog = TestCatalog::new().await;
     catalog.create(FormatVersion::V3).await;

@@ -19,8 +19,10 @@ use crate::iceberg::maintenance::files::{
 };
 use crate::iceberg::maintenance::listing::{list_files, modified_at};
 use crate::iceberg::maintenance::orphans::{check_location, check_not_replaced};
+use crate::iceberg::maintenance_error;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::vended::in_one_storage;
+use crate::CubeError;
 use chrono::Utc;
 use futures::TryStreamExt;
 use iceberg::io::{FileIO, FileIOBuilder, StorageConfig};
@@ -49,6 +51,22 @@ pub struct Maintenance {
 pub type Metrics = Vec<(&'static str, usize)>;
 
 impl Maintenance {
+    pub async fn run(&self, procedure: Procedure) -> std::result::Result<Metrics, CubeError> {
+        let result = match procedure {
+            Procedure::Optimize(_) => {
+                let message = "Files are merged by a query".to_string();
+                return Err(CubeError::internal(message));
+            }
+            Procedure::OptimizeManifests => {
+                let result = self.optimize_manifests().await;
+                return result.map_err(|e| CubeError::user(e.to_string()));
+            }
+            Procedure::ExpireSnapshots(options) => self.expire_snapshots(options).await,
+            Procedure::RemoveOrphanFiles(options) => self.remove_orphan_files(options).await,
+        };
+        result.map_err(maintenance_error)
+    }
+
     /// Loads the table, unless its owner says that others need its files.
     async fn load_table(&self) -> Result<Table> {
         let table = self.catalog.load_table(&self.ident).await?;
