@@ -179,6 +179,13 @@ cube(`customers`, {
 
 </CodeGroup>
 
+## Pre-aggregation feature support
+
+### `count_distinct_approx`
+
+You can use measures of type [`count_distinct_approx`][ref-measure-types] in
+pre-aggregations that Cube builds from Cube Store tables.
+
 ## Pre-aggregation build strategies
 
 Cube builds pre-aggregations from Cube Store tables with the
@@ -194,8 +201,6 @@ pre-aggregation into partitions with [`partition_granularity`][ref-partition-gra
 - Pre-aggregations with [`external: false`][ref-external] don't work, because Cube Store has no
   `CREATE TABLE AS SELECT`. This includes `original_sql` pre-aggregations, which default to
   `external: false`.
-- `count_distinct_approx` measures work in queries to your tables, but not in a
-  `rollup` pre-aggregation.
 - A query that returns a value of type `DATE` fails. In the `sql` of a dimension, use
   `DATE_TRUNC('day', created_at)` instead of `CAST(created_at AS DATE)`.
 - In the SQL API, `CURRENT_DATE`, `DATE` and casts to `DATE` return midnight timestamps
@@ -221,4 +226,5 @@ pre-aggregation into partitions with [`partition_granularity`][ref-partition-gra
 [ref-message-size]: /docs/pre-aggregations/cube-store-cache-and-queue#message-size-limits
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
 [ref-driver-factory]: /reference/configuration/config#driver_factory
+[ref-measure-types]: /reference/data-modeling/measures#type
 [ref-external]: /reference/data-modeling/pre-aggregations#external

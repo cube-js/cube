@@ -38,6 +38,7 @@ cubes:
       - { name: count, type: count }
       - { name: amount, sql: amount, type: sum }
       - { name: rates, sql: rate, type: count_distinct_approx }
+      - { name: rolling_rates, sql: rate, type: count_distinct_approx, rolling_window: { trailing: 1 quarter } }
       - { name: rolling_amount, sql: amount, type: sum, rolling_window: { trailing: 1 quarter } }
       - name: prev_month_amount
         sql: "{amount}"
@@ -50,7 +51,7 @@ cubes:
     extends: orders
     pre_aggregations:
       - name: main
-        measures: [count, amount]
+        measures: [count, amount, rates]
         dimensions: [code, paid]
         segments: [paid_only]
         time_dimension: created_at
@@ -231,6 +232,17 @@ describe('Cube Store data source', () => {
     ]);
   });
 
+  test('rolling window of approximate distinct counts', async () => {
+    const { rows } = await load(byMonth('orders.rolling_rates'));
+
+    expect(rows.map((r: any) => [r['orders.created_at.month'], r['orders.rolling_rates']])).toEqual([
+      ['2024-01-01T00:00:00.000', '2'],
+      ['2024-02-01T00:00:00.000', '3'],
+      ['2024-03-01T00:00:00.000', '5'],
+      ['2024-04-01T00:00:00.000', '3'],
+    ]);
+  });
+
   test('time shift', async () => {
     const { rows } = await load(byMonth('orders.prev_month_amount'));
 
@@ -258,6 +270,17 @@ describe('Cube Store data source', () => {
       { 'orders_rollup.code': '0100', 'orders_rollup.paid': true, 'orders_rollup.count': '1', 'orders_rollup.amount': '7' },
       { 'orders_rollup.code': '7', 'orders_rollup.paid': true, 'orders_rollup.count': '1', 'orders_rollup.amount': '5.1' },
     ]);
+  });
+
+  test('approximate distinct counts are merged from a pre-aggregation', async () => {
+    const { rows, preAggregations } = await load({
+      measures: ['orders_rollup.rates'],
+      timeDimensions: [{ dimension: 'orders_rollup.created_at', dateRange: ['2024-01-01', '2024-07-31'] }],
+    });
+
+    expect(preAggregations).toEqual([expect.stringContaining('orders_rollup_main')]);
+    // The rate of the last order is also in another partition
+    expect(rows).toEqual([{ 'orders_rollup.rates': '5' }]);
   });
 
   test('SQL API functions over a pre-aggregation', async () => {
