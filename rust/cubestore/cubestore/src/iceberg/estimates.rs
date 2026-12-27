@@ -389,6 +389,23 @@ pub fn matched_part(counts: impl Iterator<Item = (Option<f64>, Option<f64>)>) ->
     parts.fold(1.0, f64::min)
 }
 
+/// The part of a side's rows that have no match, or 1 if the statistics don't tell. `kept` and
+/// `filter` are the parts of the matches that conditions on the other side and on both keep.
+pub fn unmatched_part(
+    counts: impl Iterator<Item = (Option<f64>, Option<f64>)> + Clone,
+    kept: f64,
+    filter: f64,
+) -> f64 {
+    let is_known = counts.clone().all(|(l, r)| l.is_some() && r.is_some());
+    // This is the most that can match. If that is all, a key without counts can make it far less.
+    let matched = matched_part(counts).min(kept);
+    if is_known || matched < 1.0 {
+        rest(matched * filter)
+    } else {
+        1.0
+    }
+}
+
 /// The part of matching rows that the other conditions of a join keep. `columns` are those that the
 /// filter uses.
 pub fn join_filter_part(filter: &JoinFilter, columns: &[ColumnStatistics]) -> f64 {
@@ -628,6 +645,20 @@ mod tests {
             .with_distinct_count(Precision::Inexact(100));
         let c = ColumnStatistics::new_unknown().with_distinct_count(Precision::Inexact(10));
         (schema, vec![a, ColumnStatistics::new_unknown(), c])
+    }
+
+    #[test]
+    fn rows_without_a_match_need_counts_of_all_keys() {
+        let known = (Some(100.0), Some(100.0));
+        let fewer = (Some(100.0), Some(40.0));
+        let unknown = (Some(100.0), None);
+        let part = |counts: &[_], kept| unmatched_part(counts.iter().copied(), kept, 1.0);
+        assert_eq!(part(&[known], 1.0), LEAST_REST);
+        assert_eq!(part(&[unknown], 1.0), 1.0);
+        assert_eq!(part(&[known, unknown], 1.0), 1.0);
+        // Most rows have no match, whatever the other key is.
+        assert_eq!(part(&[fewer, unknown], 1.0), 0.6);
+        assert_eq!(part(&[unknown], 0.25), 0.75);
     }
 
     #[test]

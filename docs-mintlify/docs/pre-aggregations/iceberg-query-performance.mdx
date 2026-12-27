@@ -146,12 +146,12 @@ also picks the order of these joins. It starts with those that it estimates to l
 fewest rows, such as a join with the products of a single brand. So you can list the
 tables of these joins in any order, with [some exceptions][ref-join-reordering].
 
-The same goes for filters by other tables on equal columns: `IN` with a subquery, `EXISTS`
-and `NOT EXISTS`, with the same [exceptions][ref-join-reordering]. If Cube Store estimates
-that such a filter drops many rows, it applies it before the inner joins, even if the query
-joins only two tables. A `NOT IN` filter stays after the
-joins if its column or the subquery can return `NULL`. If you know that neither has any,
-write it as `NOT EXISTS`.
+Cube Store also picks when to apply filters by other tables on equal columns: `IN` with a
+subquery, `EXISTS` and `NOT EXISTS`, with the same [exceptions][ref-join-reordering]. It
+applies such a filter before some or all of the inner joins if it estimates that this makes
+the query much cheaper, even if the query joins only two tables. A `NOT IN` filter stays
+after the joins if its column or the subquery can return `NULL`. If you know that neither has
+any, write it as `NOT EXISTS`.
 
 Cube Store doesn't move inner joins or these filters into or out of a `LEFT`, `RIGHT` or
 `FULL` join. If an inner join drops many rows, write it before the outer join. If a filter

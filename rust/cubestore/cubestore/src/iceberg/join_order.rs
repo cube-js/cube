@@ -1,6 +1,6 @@
 use crate::iceberg::estimates::{
-    distinct, distinct_keys, join_filter_part, kept_keys, matched_part, rest, rows,
-    statistics_registry, table_rows, width,
+    distinct, distinct_keys, join_filter_part, kept_keys, matched_part, rows, statistics_registry,
+    table_rows, unmatched_part, width,
 };
 use datafusion::arrow::datatypes::{DataType, Field, Schema};
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode};
@@ -757,9 +757,7 @@ impl Sizes {
             };
             let counts = check.keys.iter();
             let counts = counts.map(|(checked, own)| (count(checked), count(own)));
-            let has_counts = counts.clone().any(|(l, r)| l.is_some() && r.is_some());
-            let matched =
-                matched_part(counts).min(kept) * check.filter.as_ref().map_or(1.0, filter_part);
+            let filter = check.filter.as_ref().map_or(1.0, filter_part);
             let keys = check.keys.iter().map(|(checked, _)| {
                 let sets = equal.iter().filter(|set| set.contains(checked));
                 let mut columns = sets.flatten().copied().collect::<Vec<_>>();
@@ -776,11 +774,10 @@ impl Sizes {
                     .filter(|column| column.input != check.input)
                     .copied()
                     .collect(),
-                kept: match check.is_anti {
-                    false => matched,
-                    true if has_counts || kept < 1.0 => rest(matched),
-                    // Nothing says that rows have a match, so nothing says that any are dropped.
-                    true => 1.0,
+                kept: if check.is_anti {
+                    unmatched_part(counts, kept, filter)
+                } else {
+                    matched_part(counts).min(kept) * filter
                 },
             }
         });
