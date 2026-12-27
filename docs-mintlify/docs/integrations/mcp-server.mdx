@@ -5,8 +5,10 @@ description: Let Claude, ChatGPT, Cursor and other AI clients query your data, b
 
 <Note>
 
-The MCP server is available on [all plans](https://cube.dev/pricing). Users need the
-[Viewer][ref-roles] role or higher to use it.
+The MCP server is available on [all plans](https://cube.dev/pricing). Every built-in
+[role][ref-roles] can use it. A [custom role][ref-custom-roles] needs **Access
+deployment** and **Access AI agents** on the deployment, and **Sign in to Cube
+Platform** to approve an AI client.
 
 </Note>
 
@@ -40,8 +42,8 @@ cover the rest:
 - [Connect AI clients](/docs/integrations/mcp-server/clients): add Cube to Claude,
   ChatGPT, Codex, Cursor, Visual Studio Code, Windsurf, Zed, Microsoft 365 Copilot or
   another MCP client.
-- [Authenticate with an API key](/docs/integrations/mcp-server/api-keys): get a token
-  for a backend app without a browser sign-in.
+- [Authenticate with an API key](/docs/integrations/mcp-server/api-keys): connect a cloud
+  agent, scheduled job or backend app without a browser sign-in.
 - [Tools](/docs/integrations/mcp-server/tools): what an AI client can do in Cube, tool
   by tool, and how to choose the deployment, agent and branch it works on.
 
@@ -53,9 +55,10 @@ The single endpoint is one URL for every account and region:
 https://cubecloud.dev/mcp
 ```
 
-Cube identifies your account from the OAuth sign-in and routes each connection to the
-region that serves your deployment, so there is no per-account host to look up. If Cube
-runs in your own cloud account or on your own domain, use that console domain instead:
+Cube identifies your account from the OAuth sign-in or the API key, and routes each
+connection to the region that serves your deployment, so there is no per-account host to
+look up. If Cube runs in your own cloud account or on your own domain, use that console
+domain instead:
 `https://<your-console-domain>/mcp`.
 
 Each deployment also has a **region-specific endpoint**, such as
@@ -65,9 +68,12 @@ Each deployment also has a **region-specific endpoint**, such as
   control plane;
 - a client needs a deployment that the single endpoint doesn't serve (see below).
 
-Both endpoints work for every account, unless Cube has turned off the single endpoint for
-yours. Then sign-in on it fails, and clients use the region-specific endpoint. You copy
-the endpoint to hand out on the [MCP server page](#open-the-mcp-server-page).
+Both endpoints work for every account in a region where the MCP server is set up (see
+[Troubleshooting](#troubleshooting)). If Cube has turned off the single endpoint for your
+account, that endpoint refuses sign-ins and API keys. Clients then use the region-specific
+endpoint, which accepts an API key only
+[in exchange for a token](/docs/integrations/mcp-server/api-keys#endpoints). You copy the
+endpoint to hand out on the [MCP server page](#open-the-mcp-server-page).
 
 ### Deployments in more than one region
 
@@ -109,7 +115,9 @@ Go to **Admin → MCP server**. The page shows the endpoint to hand to users und
 **MCP endpoint** shows the region-specific endpoint, unless it has a **Use the
 centralized endpoint** switch. The switch is on by default and shows the single endpoint;
 turn it off to copy the region-specific endpoint instead. The switch changes only which
-URL this page and its client instructions show, for you alone. Either URL works.
+URL this page and its client instructions show, for you alone.
+Either URL works for a client that signs in. For a client that uses an API key, see
+[Authenticate with an API key][ref-api-key-auth].
 
 If your deployments are served by more than one endpoint, **MCP endpoint** also lists each
 endpoint with the deployments it serves. See
@@ -142,36 +150,38 @@ You can turn off [tools][ref-tools] that you don't want any AI client to use, su
 [data model editing](/docs/integrations/mcp-server/tools#data-model-editing) and
 [publishing](/docs/integrations/mcp-server/tools#committing-and-publishing-changes)
 tools. In **Disabled tools**, select the tools and click **Save**.
-Disabled tools are hidden from every MCP client and refuse calls, for every user. This
-applies to interactive sign-in and to [tokens issued for an API key][ref-api-key-auth]. To
-turn a tool back on, deselect it and click **Save**.
+Disabled tools are hidden from every MCP client and refuse calls, for every user.
+This applies to interactive sign-in and to [API keys][ref-api-key-auth]. To turn a tool
+back on, deselect it and click **Save**.
 
-To stop clients from changing the data model, disable `startDataModelEdit`,
-`writeDataModelFile`, `deleteDataModelFile`, `commitDataModelChanges`, `commitToNewBranch`
-and `mergeToDefaultBranch`. Add `runSourceQuery` if clients mustn't run SQL directly
+To stop clients from changing the data model, disable `start_data_model_edit`,
+`write_data_model_file`, `delete_data_model_file`, `commit_data_model_changes`, `commit_to_new_branch`
+and `merge_to_default_branch`. Add `run_source_query` if clients mustn't run SQL directly
 against your data sources.
 
 <Warning>
 
 **Disabling a tool doesn't limit the agent behind `chat`.** The agent queries data with its
-own tools, not the MCP ones. For example, with `runQuery` disabled, a client can still get
+own tools, not the MCP ones. For example, with `run_query` disabled, a client can still get
 data through [`chat`][ref-chat]. To block that too, disable `chat`. A `chat` turn is
 read-only, so it can't change the data model.
 
 </Warning>
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/mcp-server/disabled-tools-light.png" alt="Disabled tools section of the Admin MCP server page with the picker open, runQuery and exportQueryResults selected, and the Save button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/mcp-server/disabled-tools-dark.png" alt="Disabled tools section of the Admin MCP server page with the picker open, runQuery and exportQueryResults selected, and the Save button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c5f9d7e5-bf88-4fa5-9ba1-1d7eb8a2d8a1/-/format/auto/-/quality/smart/disabled-tools-light.png" alt="Disabled tools section of the Admin MCP server page with the picker open, run_query and export_query_results selected, and the Save button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/df9f605d-91c4-4490-847e-e67b6865733b/-/format/auto/-/quality/smart/disabled-tools-dark.png" alt="Disabled tools section of the Admin MCP server page with the picker open, run_query and export_query_results selected, and the Save button" />
 </Frame>
 
-A change reaches each client with its next access token, within 24 hours. Until then, a
-client that is already connected can still list and call a tool you've disabled.
+A client that signed in sees a change within 24 hours, and one that uses a token requested
+with an API key, within an hour. A client that sends the API key itself sees it within
+about a minute. Until then, a client that is already connected can still list and call a
+tool you've disabled.
 
 The picker lists every tool the MCP server can offer, by the names on the
 [Tools][ref-tools] page, including the tools behind the
 [interactive views](/docs/integrations/mcp-server/tools#interactive-views), such as
-`loadDashboardTiles` and `openExploration`. Disabling one of those breaks the views that
+`load_dashboard_tiles` and `open_exploration`. Disabling one of those breaks the views that
 call it.
 
 ## Allow other OAuth clients
@@ -226,8 +236,11 @@ Any MCP client that supports remote servers with OAuth connects with the
 
 ## Authenticate with an API key
 
-A backend app can get an MCP access token with a Cube API key instead of an interactive
-sign-in. See [Authenticate with an API key][ref-api-key-auth].
+A client that can't sign in through a browser can use a Cube API key instead. A client that
+takes only a fixed credential, such as a cloud agent,
+[sends the key itself](/docs/integrations/mcp-server/api-keys#send-the-api-key). A backend
+app that you code can also [request a token][ref-api-key-auth] with the key, to act as
+another user or to limit access to some tools.
 
 ### Act as another user
 
@@ -243,7 +256,7 @@ query views, build dashboards and edit the data model.
 ### Deployments and chat
 
 `chat` asks a question of a Cube agent and returns its answer with the SQL it generated.
-A `chat` turn is read-only: it can't change anything in Cube. `listDeployments` lists the
+A `chat` turn is read-only: it can't change anything in Cube. `list_deployments` lists the
 deployments and agents a client can target. See [Deployments and chat][ref-chat].
 
 ### Pin an agent for the session
@@ -254,33 +267,34 @@ that agent. See
 
 ### Query and discovery
 
-`searchDataModel` finds views and members, and `runQuery` runs SQL against them. See
+`search_data_model` finds views and members, and `run_query` runs SQL against them. See
 [Query and discovery](/docs/integrations/mcp-server/tools#query-and-discovery).
 
 #### Period comparisons
 
-`runQuery` can add month-over-month or year-over-year columns to a query's result. See
+`run_query` can add month-over-month or year-over-year columns to a query's result. See
 [Period comparisons](/docs/integrations/mcp-server/tools#period-comparisons).
 
 ### Pre-aggregations
 
-`getPreAggregationStatus` and `buildPreAggregation` check and build pre-aggregations. See
+`get_pre_aggregation_status` and `build_pre_aggregation` check and build pre-aggregations. See
 [Pre-aggregations](/docs/integrations/mcp-server/tools#pre-aggregations).
 
 ### How model edits stay safe
 
 Data model edits go to a personal development branch, and publishing them takes a
-separate step. One tool can skip it: `commitDataModelChanges` with
-`confirmPublishToDefaultBranch` can publish to production without a prompt. See
+separate step. One tool can skip it: if the deployment allows direct commits to the deploy
+branch, `commit_data_model_changes` can publish to it without a prompt. See
 [How model edits stay safe](/docs/integrations/mcp-server/tools#how-model-edits-stay-safe).
 
 ## Troubleshooting
 
-### The page shows "MCP server configuration is unavailable"
+### The page shows "MCP endpoint is unavailable"
 
-The MCP server isn't set up for your account's region yet, so the page has no endpoint
-to show. This is also the case when the page shows "Error loading MCP server
-configuration". Contact the [Cube support team](/admin/account-billing/support).
+Cube couldn't load the region-specific endpoint for your account. Either the MCP server
+isn't set up in your account's region yet, or the request for the endpoint failed. "MCP
+server configuration is unavailable." means the same. Try again later, and if the message
+stays, contact the [Cube support team](/admin/account-billing/support).
 
 ### Clients reach no deployments
 
@@ -293,7 +307,7 @@ account, check [Deployment access](#2-configure-deployment-access). Turn off
 A request fails with `403 Forbidden` and
 `Deployment <id> is not available via MCP for this account`. Either
 **Limit available deployments** is on and the deployment isn't among
-**Available deployments**, or the signed-in user can't access it. Call `listDeployments`
+**Available deployments**, or the signed-in user can't access it. Call `list_deployments`
 to see which deployments the client can reach. An admin can add the deployment under
 [Deployment access](#2-configure-deployment-access).
 

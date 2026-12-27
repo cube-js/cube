@@ -1,4 +1,6 @@
-use crate::planner::filter::{FilterGroupOperator, FilterItem};
+use crate::planner::filter::{
+    allowed_values, standalone_predicates, FilterGroupOperator, FilterItem,
+};
 use crate::planner::symbols::transforms::SpecializerInputs;
 use crate::planner::{
     MemberSymbol, QueryNodeContext, QueryNodeFilter, QueryNodeTimeDimension, QueryProperties,
@@ -9,8 +11,8 @@ impl SpecializerInputs {
     /// The inputs of the node planned at `state` within `query`.
     pub fn from_node(state: &QueryProperties, query: &QueryProperties) -> Self {
         Self {
-            case_filters: state.dimensions_filters().clone(),
-            activity_filters: state.all_filter_items(),
+            allowed_values: allowed_values(state.dimensions_filters()),
+            predicates: standalone_predicates(&state.all_filter_items()),
             node_context: QueryNodeContext::from_node(state, query),
         }
     }

@@ -8,6 +8,7 @@ import { BirdBox, getBirdbox } from '../src';
 import {
   DEFAULT_API_TOKEN,
   DEFAULT_CONFIG,
+  DEFAULT_SYSTEM_TOKEN,
   JEST_AFTER_ALL_DEFAULT_TIMEOUT,
   JEST_BEFORE_ALL_DEFAULT_TIMEOUT,
   stopIfStarted,
@@ -119,7 +120,7 @@ describe('postgres pa', () => {
 
     const partitionsResponse = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/partitions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
       body: JSON.stringify({
         query: {
           preAggregations: [{ id }]
@@ -143,12 +144,47 @@ describe('postgres pa', () => {
     expect(timeAndStatusIndexSql).toContain('orders_p_a_index_granularity__status');
   });
 
+  test('refreshes a rollup over cubes that join each other', async () => {
+    const id = 'PaymentsPA.byDay';
+
+    const { preAggregationPartitions } = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/partitions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
+      body: JSON.stringify({
+        query: {
+          preAggregations: [{ id }]
+        }
+      }),
+    })).json();
+
+    expect(preAggregationPartitions).toHaveLength(1);
+    // A rollup its own refresh query doesn't match is reported as `Unused pre-aggregation`
+    expect(preAggregationPartitions[0].errors).toEqual([]);
+    expect(preAggregationPartitions[0].partitions.map((p: { tableName: string }) => p.tableName)).toEqual([
+      expect.stringMatching(/payments_p_a_by_day20240101$/),
+      expect.stringMatching(/payments_p_a_by_day20240201$/),
+    ]);
+
+    const result = await client.load({
+      measures: ['PaymentsPAView.totalAmount'],
+      dimensions: ['PaymentsPAView.name'],
+      order: { 'PaymentsPAView.name': 'asc' },
+    });
+    expect(result.rawData()).toEqual([
+      { 'PaymentsPAView.name': 'acme', 'PaymentsPAView.totalAmount': '300' },
+      { 'PaymentsPAView.name': 'globex', 'PaymentsPAView.totalAmount': '300' },
+    ]);
+    expect(Object.keys(result.serialize().loadResponse.results[0].usedPreAggregations || {})).toEqual([
+      expect.stringMatching(/payments_p_a_by_day/),
+    ]);
+  });
+
   test('preview', async () => {
     const id = 'OrdersPA.ordersByStatus';
 
     const partitions = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/partitions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
       body: JSON.stringify({
         query: {
           preAggregations: [
@@ -166,7 +202,7 @@ describe('postgres pa', () => {
 
     const preview = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/preview`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
       body: JSON.stringify({
         query: {
           preAggregationId: id,

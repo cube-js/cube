@@ -15,11 +15,9 @@ menu. The filter bar then shows above the results, with **Add filter** for more
 filters.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-picker-light.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add custom SQL in its footer" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-picker-dark.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add custom SQL in its footer" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/760dc40c-11bc-4d11-a7d8-ac5496b8ecd3/-/format/auto/-/quality/smart/filter-picker-light.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add SQL expression in its footer" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/00ea33e7-2957-4aa2-bb79-0031b9aab8bd/-/format/auto/-/quality/smart/filter-picker-dark.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add SQL expression in its footer" />
 </Frame>
-
-{/* TODO: screenshot — retake the filter picker with Add advanced filter and Add SQL expression in its footer (CUB-11605) */}
 
 Each filter is a chip with its member, operator and value. Click the chip to
 edit it. A filter without a value yet is highlighted and left out of the query
@@ -69,6 +67,11 @@ year](#filtering-on-a-week-month-quarter-or-year).
 On a number member, the chip shows the comparisons as **=**, **≠**, **>**,
 **≥**, **&lt;** and **≤**. **top** and **bottom** are offered on dimensions only;
 see [Keeping the top or bottom N](#top-n-and-bottom-n).
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/85dcd953-529b-4c0e-88ab-98bb4c6ac630/-/format/auto/-/quality/smart/workbook-filter-operator-menu-light.png" alt="Operator menu of a Status filter chip in a workbook, with is checked and the string operators down to top and bottom" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/99dec60a-15bb-4dc2-9d36-99b58216fb58/-/format/auto/-/quality/smart/workbook-filter-operator-menu-dark.png" alt="Operator menu of a Status filter chip in a workbook, with is checked and the string operators down to top and bottom" />
+</Frame>
 
 ## Setting the value {#values}
 
@@ -121,7 +124,7 @@ exact dates a range covers, hover over the filter's chip.
 You can also type a range in the popover's search field, such as "past 5 years"
 or "Q1 2026". When AI features are available for your account, you can type
 ranges such as "Q3" or "since Black Friday" too. The popover is the same as on
-a [dashboard filter][ref-time-filter-values], whose page lists the phrases it
+a [dashboard filter][ref-typed-date-range], whose page lists the phrases it
 reads.
 
 <Frame>
@@ -226,24 +229,42 @@ query.
 
 ## Filtering with SQL {#custom-sql-filters}
 
-For a condition the operators can't express, use **Add SQL expression** in the
-filter picker's footer. Type the condition in the editor and click **Apply**.
-Cube adds the condition as written to the `WHERE` clause of the report's
-[Semantic SQL][ref-semantic-sql], so write it the same way: in the Postgres
-dialect, with each dimension as `view.dimension`, such as
-`orders_view.status = 'completed'`. The editor autocompletes members and
-functions, and the [Semantic SQL function reference][ref-function-reference]
+For a condition the operators can't express, write it in SQL. Use **Add SQL
+expression** in the filter picker's footer, type the condition in the **SQL
+expression** popover, and click **Apply**. The filter shows as a **Custom SQL**
+chip. Cube adds the condition as written to the `WHERE` clause of the report's
+[Semantic SQL][ref-semantic-sql]. So write it in the Postgres dialect, and
+refer to each member by its name in the view: `LENGTH(users_city) > 12` keeps
+the cities whose names are longer than 12 characters. Like a filter on a
+dimension, it applies before aggregation.
+
+{/* TODO: video — the function reference in a custom SQL filter (GTM-384) */}
+
+As you type, the editor completes the SQL API's functions and the members of
+the report's view, and shows a function's arguments while the cursor is inside
+its call. To browse the functions by category instead, click **Insert
+function** in the popover's header: it inserts the call with its first argument
+selected. Like the [calculated field editor][ref-expression-editor], the
+editor leaves out statement keywords, such as `SELECT`, because a filter holds
+one condition. The [Semantic SQL function reference][ref-function-reference]
 lists the functions you can use.
 
-{/* TODO: screenshot — Custom SQL filter chip open on the SQL expression editor with Discard and Apply */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c5557254-abfb-432b-a8f3-563b4696791f/-/format/auto/-/quality/smart/sql-expression-filter-light.png" alt="SQL expression popover under a Custom SQL filter chip, with Insert function in its header, a LENGTH call whose argument completes to users_city, and Discard and Apply" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6f11c3de-cedb-42ec-9715-c1b207637d1c/-/format/auto/-/quality/smart/sql-expression-filter-dark.png" alt="SQL expression popover under a Custom SQL filter chip, with Insert function in its header, a LENGTH call whose argument completes to users_city, and Discard and Apply" />
+</Frame>
 
 ## Starting from default filters {#default-filters}
 
-When you pick a view for an empty query, the workbook adds the view's default
-filters, such as orders from the last 7 days. You can edit or remove them like
-your own. A data model author sets them with the
-[`default_ui_filters`][ref-default-ui-filters] key in the view's `meta`, and
-[Cube for Sheets][ref-sheets] and [Cube for Excel][ref-excel] add them too.
+When you pick a view for an empty query, a workbook or [Explore][ref-explore]
+adds the view's default filters, such as orders from the last 7 days. You can
+edit or remove them like your own. [Cube for Sheets][ref-sheets] and
+[Cube for Excel][ref-excel] add them too, and
+[the agent][ref-chat-default-filters] starts from them when it answers a
+question in chat. A data model author sets them with the
+[`default_ui_filters`][ref-default-ui-filters] key in the view's `meta`.
+
+{/* TODO: screenshot — a workbook report with a view's default filters in the filter bar, and the view's name at the top of the data pane */}
 
 **Reset the report** clears the default filters with the rest of the query. To
 add them back, click the view's name at the top of the data pane and pick the
@@ -257,14 +278,17 @@ filters.
   dimensions. For any other ranking, remove the Top N field.
 
 [ref-calculated-fields-top-n]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields
+[ref-chat-default-filters]: /docs/explore-analyze/analytics-chat#what-you-can-ask
 [ref-default-ui-filters]: /reference/data-modeling/view#default_ui_filters
 [ref-excel]: /docs/integrations/microsoft-excel
+[ref-explore]: /docs/explore-analyze/explore
+[ref-expression-editor]: /docs/explore-analyze/workbooks/calculated-fields#writing-an-expression
 [ref-function-reference]: /docs/explore-analyze/workbooks/semantic-sql#function-reference
-[ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
+[ref-period-comparison]: /docs/explore-analyze/workbooks/comparing-periods
 [ref-querying-data]: /docs/explore-analyze/workbooks/querying-data
 [ref-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql#editing-semantic-sql-by-hand
 [ref-sheets]: /docs/integrations/google-sheets
 [ref-sparklines]: /docs/explore-analyze/charts/chart-types/table#sparklines
 [ref-sql-parameters-filter]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter
-[ref-time-filter-values]: /docs/explore-analyze/dashboards/widgets/filters#operators-by-dimension-type
+[ref-typed-date-range]: /docs/explore-analyze/dashboards/widgets/filters#type-a-date-range
 [ref-totals]: /docs/explore-analyze/workbooks/querying-data#totals

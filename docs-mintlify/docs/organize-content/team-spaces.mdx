@@ -33,8 +33,9 @@ aren't the [agent spaces][ref-agent-spaces] that admins set up for the agent.
 
 Only admins can create team spaces at the workspace root. Inside a team
 space, admins with **Can edit** on it can create team spaces too. So can its
-[leads](#leads), if their [role][ref-roles] can create folders (Developer or
-Explorer). See [Nesting team spaces](#nesting-team-spaces).
+[leads](#leads), if their [role][ref-roles] can create folders (Developer,
+Explorer, or a custom role that can create and edit workbooks). See [Nesting
+team spaces](#nesting-team-spaces).
 
 1. Navigate to the **Workspace** page. To create the team space inside
    another one, open that team space.
@@ -99,7 +100,7 @@ space above shows in the dialog with that team space's name, and you change it
 there.
 
 To manage the members of a team space or any folder from a script, you need
-ids. `cube deployments list` or [Get deployments][ref-api-deployments] shows
+IDs. `cube deployments list` or [Get deployments][ref-api-deployments] shows
 your deployment's, and `cube workspace list DEPLOYMENT_ID --search NAME`, or
 `search` in [List workspace items][ref-api-list], finds a team space or a
 folder by name. [List folder members][ref-api-members] returns the `id` of each
@@ -163,8 +164,8 @@ the team space is shared with. With **Full access**, click the leads or the
 members to open **Members**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bf03942e-b46e-4ce1-8a56-4d36c3920128/-/format/auto/-/quality/smart/team-space-page-light.png" alt="Marketing team space with the Members button, its description under the title, 3 leads above 5 members as avatars on the right, and the Brand team space card inside it" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3473437c-eaa9-48fc-9f3e-a6923e694422/-/format/auto/-/quality/smart/team-space-page-dark.png" alt="Marketing team space with the Members button, its description under the title, 3 leads above 5 members as avatars on the right, and the Brand team space card inside it" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d8c2df5c-5c93-4547-ae1a-6cfa4f20c14c/-/format/auto/-/quality/smart/team-space-page-v2-light.png" alt="Marketing team space with the Members button, its description under the title, 1 lead above 6 members as avatars on the right, and the Brand team space card inside it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c68c27ec-44e6-4f73-878b-c1480e7e7e4f/-/format/auto/-/quality/smart/team-space-page-v2-dark.png" alt="Marketing team space with the Members button, its description under the title, 1 lead above 6 members as avatars on the right, and the Brand team space card inside it" />
 </Frame>
 
 To open a team space's action menu, click the arrow next to its name in the
@@ -189,8 +190,8 @@ with **Can edit** on it can label it. The other items need **Full access** to
 the team space.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ba069764-b3e5-4ba6-84d7-8a09d727e342/-/format/auto/-/quality/smart/team-space-menu-v3-light.png" alt="Finance team space with its action menu open under the arrow next to its name, listing Set as my start page, Members, Edit space, Label, Convert to folder, Move and Move to Trash" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c5f5e212-48da-4ee9-842e-4c9cac5974e0/-/format/auto/-/quality/smart/team-space-menu-v3-dark.png" alt="Finance team space with its action menu open under the arrow next to its name, listing Set as my start page, Members, Edit space, Label, Convert to folder, Move and Move to Trash" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/206d1fd8-9e35-4440-ad7b-65ce5552c440/-/format/auto/-/quality/smart/team-space-menu-v4-light.png" alt="Finance team space with its action menu open under the arrow next to its name, listing Set as my start page, Members, Edit space, Label, Convert to folder, Move and Move to Trash" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ab7763a9-dfc1-4d31-a410-31ea30e8cd4b/-/format/auto/-/quality/smart/team-space-menu-v4-dark.png" alt="Finance team space with its action menu open under the arrow next to its name, listing Set as my start page, Members, Edit space, Label, Convert to folder, Move and Move to Trash" />
 </Frame>
 
 ## Featuring a dashboard
@@ -228,8 +229,8 @@ published and in the team space. It comes back when you restore the item from
 the [Trash][ref-trash], move it back or republish it.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f07a9da9-91a9-42a0-ba65-3ef70e1871bd/-/format/auto/-/quality/smart/team-space-featured-light.png" alt="Marketing team space with the Marketing overview link under its description, and the flag after Marketing overview in the list between the Campaign performance and Web traffic workbooks" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b26c48cb-f31f-4d5f-8fac-39bd5fb0c848/-/format/auto/-/quality/smart/team-space-featured-dark.png" alt="Marketing team space with the Marketing overview link under its description, and the flag after Marketing overview in the list between the Campaign performance and Web traffic workbooks" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d64c7ddd-8c2c-409e-be98-ee5ab0411895/-/format/auto/-/quality/smart/team-space-featured-v2-light.png" alt="Marketing team space with the Marketing overview link under its description, and the flag after Marketing overview in the list between the Campaign performance and Web traffic workbooks" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fc0c2602-0f43-4d9c-8846-e95d89f0398d/-/format/auto/-/quality/smart/team-space-featured-v2-dark.png" alt="Marketing team space with the Marketing overview link under its description, and the flag after Marketing overview in the list between the Campaign performance and Web traffic workbooks" />
 </Frame>
 
 In the list, the featured item keeps its place, with a flag after its name.
@@ -272,7 +273,7 @@ Your start page shows [**Your favorites**][ref-favorites] above its folders and
 workbooks. When your start page is a team space, the workspace root doesn't
 show them.
 
-{/* TODO: video — setting a team space as your start page, choosing it in Preferences, and starting a group in a team space (GTM-395) */}
+{/* TODO: video — setting a team space as your start page, choosing it in Preferences, and starting a group in a team space */}
 
 To make a team space your start page, open its action menu and select **Set
 as my start page**. A home icon then shows next to its name, on its card and in
@@ -364,7 +365,7 @@ item](#featuring-a-dashboard), and **Undo** doesn't bring it back: choose it
 again after you undo.
 
 From a script, set `isTeamSpace` to `true` or `false` (see [Adding
-members](#adding-members) for how to find the folder's id):
+members](#adding-members) for how to find the folder's ID):
 
 <Tabs>
   <Tab title="CLI">
@@ -423,9 +424,9 @@ access changes (see [Moving content into folders][ref-moving]).
 
 [ref-folders]: /docs/organize-content/folders
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
-[ref-pinning]: /docs/organize-content/folders#pinning-items-to-the-top
-[ref-favorites]: /docs/organize-content/folders#favorites
-[ref-search]: /docs/organize-content/folders#searching-your-workspace
+[ref-pinning]: /docs/organize-content/finding-content#pinning-items-to-the-top
+[ref-favorites]: /docs/organize-content/finding-content#favorites
+[ref-search]: /docs/organize-content/finding-content#searching-your-workspace
 [ref-moving]: /docs/organize-content/folders#moving-content-into-folders
 [ref-moving-folders]: /docs/organize-content/folders#moving-folders
 [ref-deleting-folders]: /docs/organize-content/folders#deleting-folders

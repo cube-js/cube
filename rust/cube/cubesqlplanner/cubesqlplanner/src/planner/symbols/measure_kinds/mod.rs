@@ -334,20 +334,6 @@ impl MeasureKind {
         Self::from_type_str(new_type, member_sql, pk_sqls)
     }
 
-    /// Render form when this kind sits under a row-multiplying join:
-    /// a `Count` becomes a distinct `MultipliedCount`; every other
-    /// kind is unchanged (only counts switch wrap under multiplication).
-    pub fn into_multiplied(&self) -> Self {
-        match self {
-            Self::Count(c) => Self::MultipliedCount(c.clone()),
-            Self::MultipliedCount(_)
-            | Self::Aggregated(_)
-            | Self::AggregatedState(_)
-            | Self::Calculated(_)
-            | Self::Rank => self.clone(),
-        }
-    }
-
     /// The same kind aggregating `input` instead of its declared SQL. `Rank`
     /// is returned unchanged: a window function has no input to replace.
     pub fn over_input_sql(&self, input: Rc<SqlCall>) -> Self {

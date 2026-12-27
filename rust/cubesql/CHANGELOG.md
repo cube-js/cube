@@ -3,6 +3,27 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.48](https://github.com/cube-js/cube/compare/v1.8.47...v1.8.48) (2026-12-27)
+
+### Bug Fixes
+
+- **cubesql:** Push down timestamp +/- month interval to BigQuery via DATETIME ([#13421](https://github.com/cube-js/cube/issues/13421)) ([c10e891](https://github.com/cube-js/cube/commit/c10e891bc67948e0ba69d889f2846722d93030a3))
+
+## [1.8.47](https://github.com/cube-js/cube/compare/v1.8.46...v1.8.47) (2026-12-23)
+
+### Bug Fixes
+
+- **cubesql:** Return an error when a query stream closes before its end ([#14413](https://github.com/cube-js/cube/issues/14413)) ([a8f0af3](https://github.com/cube-js/cube/commit/a8f0af38a588be960c83b44f49b903fb25700935)), closes [#13931](https://github.com/cube-js/cube/issues/13931)
+- **cubesql:** Return an error when a SQL API query over HTTP panics ([#14339](https://github.com/cube-js/cube/issues/14339)) ([00a41db](https://github.com/cube-js/cube/commit/00a41dba8676b54836f392aa6353b1bc42405c8d))
+
+### Performance Improvements
+
+- **cubesql:** Cut rewrite e-graph memory and allocations ([#14028](https://github.com/cube-js/cube/issues/14028)) ([b3daf4a](https://github.com/cube-js/cube/commit/b3daf4a7ec77147bd3e7a1426aaa36aaebc75457))
+
+## [1.8.46](https://github.com/cube-js/cube/compare/v1.8.45...v1.8.46) (2026-12-21)
+
+**Note:** Version bump only for package @cubejs-backend/cubesql
+
 ## [1.8.45](https://github.com/cube-js/cube/compare/v1.8.44...v1.8.45) (2026-12-18)
 
 **Note:** Version bump only for package @cubejs-backend/cubesql

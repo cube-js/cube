@@ -2,6 +2,7 @@
 import { expect } from '@jest/globals';
 import { CubeApi } from '@cubejs-client/core';
 import { sign } from 'jsonwebtoken';
+import { PLAYGROUND_AUTH_SECRET } from '../src';
 
 export const DEFAULT_CONFIG = {
   CUBEJS_DEV_MODE: 'true',
@@ -14,6 +15,10 @@ export const DEFAULT_CONFIG = {
 };
 
 export const DEFAULT_API_TOKEN = sign({}, DEFAULT_CONFIG.CUBEJS_API_SECRET, {
+  expiresIn: '2 days'
+});
+
+export const DEFAULT_SYSTEM_TOKEN = sign({ scope: ['dev-token'] }, PLAYGROUND_AUTH_SECRET, {
   expiresIn: '2 days'
 });
 

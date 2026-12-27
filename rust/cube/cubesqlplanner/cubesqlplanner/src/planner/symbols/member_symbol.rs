@@ -274,8 +274,9 @@ impl MemberSymbol {
         current
     }
 
-    /// Follows `Ref` targets only — unlike `resolve_reference_chain`, an
-    /// in-cube proxy is not followed — and returns the first non-`Ref`.
+    /// Follows `Ref` targets only (no in-cube proxies, unlike `resolve_reference_chain`)
+    /// and stops at the first non-`Ref` or a terminal `Ref`. A time dimension is
+    /// returned as is: use `base_symbol()` to look into it.
     pub fn peel_refs(self: &Rc<Self>) -> Rc<MemberSymbol> {
         let mut current = self.clone();
         while let Self::Ref(r) = current.as_ref() {

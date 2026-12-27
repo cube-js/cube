@@ -294,6 +294,31 @@ describe.each([true, false])('CompilerApi access policies inside sub-query dimen
     expect(subQuerySql(sql[0], 'products_total_sales_subquery')).toMatch(/tenant_id\s*=\s*\$\d/);
   });
 
+  test('filters the sub-query of a dimension only a sub-query join condition reads', async () => {
+    const { query, denied } = await applyRls({
+      dimensions: ['products.name'],
+      subqueryJoins: [{
+        sql: 'SELECT 1 AS v',
+        on: {
+          cubeName: 'products',
+          // eslint-disable-next-line @typescript-eslint/no-shadow
+          expression: (products: any) => `${products.total_sales} = "d"."v"`,
+        },
+        joinType: 'INNER',
+        alias: 'd',
+      }],
+    });
+    expect(denied).toBe(false);
+    expect((query as any).subQueryFilters).toEqual([{ dimension: 'products.total_sales', filter: tenantFilter }]);
+
+    // Tesseract does not join the sub-query of a dimension read only in the join condition
+    if (!useNativeSqlPlanner) {
+      const { sql } = await compilerApi.getSql(query);
+      expect(subQuerySql(sql[0], 'products_total_sales_subquery')).toMatch(/tenant_id\s*=\s*\$\d/);
+      expect(sql[1]).toEqual(['A']);
+    }
+  });
+
   test('filters the sub-query of a dimension the query only filters by', async () => {
     const { query, denied } = await applyRls({
       dimensions: ['products.name'],

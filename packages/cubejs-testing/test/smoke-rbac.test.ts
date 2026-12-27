@@ -120,6 +120,22 @@ describe('Cube RBAC Engine', () => {
       expect(res.rows).toMatchSnapshot('line_items_view_price_gt_200');
     });
 
+    test('view row-level filter applies to a view read only in a join condition', async () => {
+      const res = await connection.query(
+        `SELECT d.v FROM line_items_view_price_gt_200 l
+         INNER JOIN (SELECT CASE WHEN price_dim > 0 THEN 1 ELSE 0 END AS v FROM line_items_view_price_gt_200 GROUP BY 1) d
+         ON (CASE WHEN l.price_dim <= 200 THEN 1 END) = d.v`
+      );
+      expect(res.rows).toEqual([]);
+
+      const allowed = await connection.query(
+        `SELECT d.v FROM line_items_view_price_gt_200 l
+         INNER JOIN (SELECT CASE WHEN price_dim > 0 THEN 1 ELSE 0 END AS v FROM line_items_view_price_gt_200 GROUP BY 1) d
+         ON (CASE WHEN l.price_dim > 200 THEN 1 END) = d.v`
+      );
+      expect(allowed.rows.length).toBeGreaterThan(0);
+    });
+
     test('SELECT * from orders', async () => {
       let failed = false;
 
@@ -295,6 +311,21 @@ describe('Cube RBAC Engine', () => {
       const res = await connection.query('SELECT count FROM customers');
       // Count should reflect the filtered rows
       expect(res.rows).toMatchSnapshot('customers_developer_count');
+    });
+
+    test('row-level filter applies to a cube read only in a join condition', async () => {
+      const cities = '(SELECT city FROM customers GROUP BY 1)';
+      const own = await connection.query(
+        `SELECT d.city FROM customers c INNER JOIN ${cities} d ON c.city = d.city`
+      );
+      const count = await connection.query('SELECT MEASURE(count) AS count FROM customers');
+      expect(own.rows.length).toBe(Number(count.rows[0].count));
+
+      const other = await connection.query(
+        `SELECT d.city FROM customers c INNER JOIN ${cities} d
+         ON (CASE WHEN c.city IN ('Los Angeles', 'New York') THEN 'none' ELSE 'Los Angeles' END) = d.city`
+      );
+      expect(other.rows).toEqual([]);
     });
   });
   
@@ -545,6 +576,24 @@ describe('Cube RBAC Engine', () => {
         expect(row.secret_number).toBe(-1);
         expect(Number(row.count)).toBe(12345);
       }
+    });
+
+    test('masked member read only in a join condition stays masked', async () => {
+      // The sub-query yields the mask itself, so the join matches only while the outer read is masked too
+      const res = await connection.query(
+        `SELECT m.public_dim, d.v FROM masking_test m
+         INNER JOIN (SELECT secret_number AS v FROM masking_test GROUP BY 1) d ON m.secret_number = d.v`
+      );
+      const all = await connection.query('SELECT public_dim FROM masking_test');
+      expect(res.rows.length).toBeGreaterThan(0);
+      expect(res.rows.length).toBe(all.rows.length);
+
+      const real = await connection.query(
+        `SELECT m.public_dim, d.v FROM masking_test m
+         INNER JOIN (SELECT secret_number AS v FROM masking_test GROUP BY 1) d
+         ON (CASE WHEN m.secret_number <> -1 THEN -1 END) = d.v`
+      );
+      expect(real.rows).toEqual([]);
     });
 
     test('masked MEASURE() grouped by real dimension', async () => {

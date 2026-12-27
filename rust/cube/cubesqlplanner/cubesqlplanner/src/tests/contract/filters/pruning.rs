@@ -1,7 +1,9 @@
 //! Pruning a filter tree down to some members, and reading what it allows.
 
 use super::{eq, item_shape, shape, Filters, Node};
-use crate::planner::filter::{tree_ops, FilterItem, FilterOperator};
+use crate::planner::filter::{
+    allowed_values, standalone_predicates, tree_ops, FilterItem, FilterOperator,
+};
 use crate::planner::{MemberId, QueryProperties};
 use crate::tests::contract::table::check_table;
 
@@ -668,6 +670,51 @@ const SUBTREE: &[(&str, Subtree)] = &[
         },
     ),
     (
+        "a whole or beside another member",
+        Subtree {
+            filter: Node::And(&[
+                Node::Or(&[eq("base.col"), Node::Segment("view.segment_over_col")]),
+                eq("base.other_col"),
+            ]),
+            targets: &["base.col", "base.segment_over_col"],
+            subtree: Some("or(base.col, segment(view.segment_over_col))"),
+        },
+    ),
+    (
+        "an or over a wholly matching and",
+        Subtree {
+            filter: Node::Or(&[
+                Node::And(&[eq("base.col"), eq("base.other_col")]),
+                eq("base.col"),
+            ]),
+            targets: &["base.col", "base.other_col"],
+            subtree: Some("or(and(base.col, base.other_col), base.col)"),
+        },
+    ),
+    (
+        "an or over an empty group",
+        Subtree {
+            filter: Node::Or(&[eq("base.col"), Node::And(&[])]),
+            targets: &["base.col"],
+            subtree: None,
+        },
+    ),
+    (
+        "an or with an expression",
+        Subtree {
+            filter: Node::Or(&[
+                eq("base.col"),
+                Node::Expression {
+                    cube: "base",
+                    name: "reads_col",
+                    sql: "{base.col} = 'a'",
+                },
+            ]),
+            targets: &["base.col", "base.reads_col"],
+            subtree: None,
+        },
+    ),
+    (
         "empty group",
         Subtree {
             filter: Node::And(&[]),
@@ -694,6 +741,13 @@ fn test_subtree() {
                 .as_ref()
                 .map(item_shape),
             expected.subtree.map(str::to_string),
+        );
+        cells.eq(
+            "standalone_predicates cover it",
+            standalone_predicates(&[item])
+                .iter()
+                .any(|predicate| predicate.is_covered_by(&targets)),
+            expected.subtree.is_some(),
         );
     });
 }
@@ -817,6 +871,11 @@ fn test_restrictions() {
             item.find_value_restriction(&col),
             owned(expected.find_value_restriction),
         );
+        cells.eq(
+            "allowed_values",
+            allowed_values(&[item]).get(&col).map(<[String]>::to_vec),
+            owned(expected.find_value_restriction),
+        );
     });
 }
 
@@ -921,9 +980,15 @@ fn test_group_restrictions() {
         "group restrictions",
         GROUP_RESTRICTIONS,
         |_, (filter, expected), cells| {
+            let item = filters.build(filter);
             cells.eq(
                 "find_value_restriction",
-                filters.build(filter).find_value_restriction(&col),
+                item.find_value_restriction(&col),
+                owned(*expected),
+            );
+            cells.eq(
+                "allowed_values",
+                allowed_values(&[item]).get(&col).map(<[String]>::to_vec),
                 owned(*expected),
             );
         },

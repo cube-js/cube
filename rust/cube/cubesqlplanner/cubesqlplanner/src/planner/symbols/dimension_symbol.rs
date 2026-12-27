@@ -150,7 +150,11 @@ impl DimensionSymbol {
     /// multi-stage dimensions, switches, and members defined as pure
     /// compositions of other members (no `{CUBE}` references).
     pub fn owned_by_cube(&self) -> bool {
-        !self.is_multi_stage() && !self.kind.is_switch() && self.kind.is_owned_by_cube()
+        Self::is_owned_by_cube(&self.kind, self.is_multi_stage())
+    }
+
+    pub(super) fn is_owned_by_cube(kind: &DimensionKind, is_multi_stage: bool) -> bool {
+        !is_multi_stage && !kind.is_switch() && kind.is_owned_by_cube()
     }
 
     pub fn multi_stage(&self) -> Option<&MultiStageProperties> {

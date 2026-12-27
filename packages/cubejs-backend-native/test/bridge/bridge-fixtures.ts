@@ -278,6 +278,7 @@ export const baseQueryOptionsFixture = (): unknown => ({
   // Static fields
   exportAnnotatedSql: false,
   disableExternalPreAggregations: false,
+  disableRollupPreAggregations: false,
   // Optional static — omitted intentionally; serde fills None.
   //
   // Trait fields (all `field, optional, vec` except the four required ones)

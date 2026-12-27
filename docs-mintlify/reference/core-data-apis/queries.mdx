@@ -72,12 +72,15 @@ is set to `false`. To compute something else from a timestamp in
 the query's time zone, such as the hour of the day, use the
 [`SQL_UTILS` context variable][ref-sql-utils] in the member's SQL.
 
-Cube builds a separate copy of a rollup pre-aggregation for each time zone in
-[`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones]. In
-production, a query that a rollup serves fails with *No pre-aggregation
-partitions were built yet* if its time zone isn't listed there, because API
-instances don't build pre-aggregations by default. See [Matching time
-dimensions][ref-matching-preaggs-time-dimensions].
+Cube builds a copy of a rollup pre-aggregation that [converts values to the
+query's time zone][ref-conf-scheduled-refresh-time-zones], such as one with a
+time dimension, for each time zone in `scheduled_refresh_time_zones`, `UTC` by
+default. Other rollups have one table that serves every time zone. If the
+query's time zone isn't listed, a rollup that converts values has no copy for
+it. In production, API instances don't build pre-aggregations by default, so
+the query fails with *No pre-aggregation partitions were built yet*, unless the
+rollup [falls back to the data source][ref-fallback-to-source]. See also
+[Matching time dimensions][ref-matching-preaggs-time-dimensions].
 
 In the Cube cloud platform, queries run from the interface, dashboards, and Analytics Chat
 can resolve a time zone per account, per user, or per dashboard — see
@@ -431,6 +434,7 @@ called `count` to be defined in the cube or view. Add one to resolve this issue.
 [ref-sql-utils]: /reference/data-modeling/context-variables#sql_utils
 [ref-matching-preaggs-time-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
 [ref-conf-scheduled-refresh-time-zones]: /reference/configuration/config#scheduled_refresh_time_zones
+[ref-fallback-to-source]: /reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range
 [ref-env-allow-ungrouped]: /reference/configuration/environment-variables#cubejs_allow_ungrouped_without_primary_key
 [ref-matching-preaggs-ungrouped]: /docs/pre-aggregations/matching-pre-aggregations#matching-ungrouped-queries
 [ref-pagination-recipe]: /recipes/core-data-api/pagination

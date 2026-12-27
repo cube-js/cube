@@ -342,7 +342,7 @@ enum Shift {
     NoShift,
     Common(&'static str),
     Named(&'static str),
-    /// `(dimension, interval, name)`, ordered by dimension.
+    /// `(dimension, interval, name)`, in declaration order.
     PerDimension(&'static [(&'static str, Option<&'static str>, Option<&'static str>)]),
 }
 
@@ -352,11 +352,10 @@ fn shift_of(shifts: Option<&MeasureTimeShifts>) -> String {
         Some(MeasureTimeShifts::Common(interval)) => format!("common {interval:?}"),
         Some(MeasureTimeShifts::Named(name)) => format!("named {name}"),
         Some(MeasureTimeShifts::Dimensions(shifts)) => {
-            let mut entries = shifts
+            let entries = shifts
                 .iter()
                 .map(|s| format!("{} {:?} {:?}", sym(&s.dimension), s.interval, s.name))
                 .collect::<Vec<_>>();
-            entries.sort();
             format!("per dimension [{}]", entries.join(", "))
         }
     }
@@ -368,7 +367,7 @@ fn expected_shift(shift: &Shift) -> String {
         Shift::Common(text) => format!("common {:?}", interval(text)),
         Shift::Named(name) => format!("named {name}"),
         Shift::PerDimension(entries) => {
-            let mut entries = entries
+            let entries = entries
                 .iter()
                 .map(|(dimension, text, name)| {
                     format!(
@@ -379,7 +378,6 @@ fn expected_shift(shift: &Shift) -> String {
                     )
                 })
                 .collect::<Vec<_>>();
-            entries.sort();
             format!("per dimension [{}]", entries.join(", "))
         }
     }
@@ -397,6 +395,13 @@ const TIME_SHIFTS: &[(&str, Shift)] = &[
         Shift::PerDimension(&[
             (r#"Dimension("base.col_time")"#, Some("1 month"), None),
             (r#"Dimension("base.other_time")"#, Some("-1 week"), None),
+        ]),
+    ),
+    (
+        "base.shift_per_dimension_reversed",
+        Shift::PerDimension(&[
+            (r#"Dimension("base.other_time")"#, Some("-1 week"), None),
+            (r#"Dimension("base.col_time")"#, Some("1 month"), None),
         ]),
     ),
     (

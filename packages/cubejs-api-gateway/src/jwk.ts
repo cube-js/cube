@@ -7,7 +7,6 @@ import {
   getHttpAgentForProxySettings
 } from '@cubejs-backend/shared';
 import fetch from 'node-fetch';
-import jwkToPem from 'jwk-to-pem';
 import { JWTOptions } from './interfaces';
 
 const HEADER_REGEXP = /([a-zA-Z][a-zA-Z_-]*)\s*(?:=(?:"([^"]*)"|([^ \t",;]*)))?/g;
@@ -52,6 +51,21 @@ function parseCacheControl(header: string) {
   return result;
 }
 
+/**
+ * Returns the SPKI PEM of the public key. A private JWK yields its public half.
+ */
+export function jwkToPublicKeyPem(jwk: crypto.JsonWebKey): string {
+  return <string>crypto.createPublicKey({ key: jwk, format: 'jwk' }).export({ type: 'spki', format: 'pem' });
+}
+
+export type JWKVerificationKey = {
+  pem: string,
+  /**
+   * Algorithm the key is intended for, when the JWK declares one.
+   */
+  alg?: string,
+};
+
 export type JWKsFetcherOptions = Pick<BackgroundMemoizeOptions<any, any>, 'onBackgroundException'>;
 
 export const createJWKsFetcher = (jwtOptions: JWTOptions, options: JWKsFetcherOptions) => {
@@ -65,7 +79,7 @@ export const createJWKsFetcher = (jwtOptions: JWTOptions, options: JWKsFetcherOp
       throw new Error('Unable to find keys inside response from JWK_URL');
     }
 
-    const result = new Map<string, string>();
+    const result = new Map<string, JWKVerificationKey>();
 
     // eslint-disable-next-line no-restricted-syntax
     for (const jwk of json.keys) {
@@ -73,7 +87,13 @@ export const createJWKsFetcher = (jwtOptions: JWTOptions, options: JWKsFetcherOp
         throw new Error('Unable to find kid inside JWK');
       }
 
-      result.set(jwk.kid, jwkToPem(jwk));
+      // RFC 7517 4.2: a key declared for another use (e.g. "enc") must not verify signatures
+      if (jwk.use === undefined || jwk.use === 'sig') {
+        result.set(jwk.kid, {
+          pem: jwkToPublicKeyPem(jwk),
+          alg: typeof jwk.alg === 'string' ? jwk.alg : undefined,
+        });
+      }
     }
 
     let lifeTime = 0;
@@ -120,7 +140,7 @@ export const createJWKsFetcher = (jwtOptions: JWTOptions, options: JWKsFetcherOp
       const { result, doneDate } = await fetchJwkUrl(url);
 
       if (result.has(kid)) {
-        return <string>result.get(kid);
+        return <JWKVerificationKey>result.get(kid);
       }
 
       /**
@@ -132,7 +152,7 @@ export const createJWKsFetcher = (jwtOptions: JWTOptions, options: JWKsFetcherOp
         const newResults = await fetchJwkUrl.force(url);
 
         if (newResults.result.has(kid)) {
-          return <string>newResults.result.get(kid);
+          return <JWKVerificationKey>newResults.result.get(kid);
         }
       }
 

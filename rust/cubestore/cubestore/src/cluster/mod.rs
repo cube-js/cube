@@ -1676,6 +1676,7 @@ impl ClusterImpl {
         ),
         CubeError,
     > {
+        plan_node.check_version()?;
         let start = SystemTime::now();
         debug!("Running select");
         let warmup_guard = crate::trace::OpGuard::start(OpKind::WarmupIo, "worker.warmup");
@@ -1846,6 +1847,7 @@ impl ClusterImpl {
         plan_node: SerializedPlan,
         worker_planning_params: WorkerPlanningParams,
     ) -> Result<String, CubeError> {
+        plan_node.check_version()?;
         let remote_to_local_names = self.warmup_select_worker_files(&plan_node).await?;
         let chunk_id_to_record_batches = plan_node
             .in_memory_chunks_to_load()

@@ -159,6 +159,8 @@ export type PreAggregationDefinitionRollup = BasePreAggregationDefinition & {
   rollupReferences: (...args: any[]) => ToString[];
   scheduledRefresh: boolean;
   external: boolean;
+  /** Run a query whose date range isn't fully within the build range against the data source */
+  fallbackToSourceOutsideBuildRange?: boolean;
 };
 
 // PreAggregationDefinition is widely used in the codebase, but it's assumed to be rollup,

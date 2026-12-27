@@ -188,10 +188,10 @@ command loads the dashboard as you, or, with `--token`, as the embed user the
 token belongs to. Needs no role, only access to the dashboard. As you, that
 means read access to its workbook. A token from a session generated with
 `internalId` has that Cube user's own access, so the same rule applies. A token
-from a session generated with `externalId` can read every dashboard, unless
-each session you generated for that `externalId` passed
-[`publicDashboardId`](/api-reference/embed/generate-an-embed-session). Then it
-can read only the dashboards those sessions named.
+from a session generated with `externalId` can read only the dashboard that
+the session named with
+[`publicDashboardId`](/api-reference/embed/generate-an-embed-session), or every
+dashboard when the session didn't pass it.
 
 Either way, the command fails with `403` while signed embedding isn't allowed
 on the dashboard, so a run as you tests that flag too. A token from a
@@ -220,13 +220,14 @@ cube embed disable-dashboard PUBLIC_ID
 
 ### `embed tenant delete`
 
-Delete an embed tenant. Needs the Admin role. Stop generating sessions for
-the customer first (see [Delete an embed tenant when a customer
+Delete an embed tenant. Needs the Admin role. First stop every call that would
+create the tenant again (see [Delete an embed tenant when a customer
 leaves](/embedding/iframe/embed-tenants#delete-an-embed-tenant)). The name must
 match exactly, in lowercase. Deleting a name that has no tenant also succeeds,
-so check the name first with [List embed
-tenants](/api-reference/embed-tenants/list-embed-tenants): `cube api GET
-/api/v1/embed-tenants`.
+so check the name first. [List embed
+tenants](/api-reference/embed-tenants/list-embed-tenants) finds the embed
+tenants whose name contains the `search` text:
+`cube api GET /api/v1/embed-tenants -q search=acme-corp`.
 
 <Warning>
 
@@ -252,6 +253,11 @@ plan](https://cube.dev/pricing).
 
 List an embed tenant's [tenant groups](/embedding/iframe/embed-tenants#groups),
 with their IDs and member counts. Needs the Admin role.
+
+For a name that has no embed tenant, the command lists no groups, so an empty
+list can also mean a mistyped name. To check the name, search for it with
+[List embed tenants](/api-reference/embed-tenants/list-embed-tenants):
+`cube api GET /api/v1/embed-tenants -q search=acme-corp`.
 
 ```bash
 cube embed tenant groups acme-corp --first 50
@@ -281,6 +287,9 @@ cube api GET /api/v1/embed-tenants/acme-corp/groups/GROUP_ID/users
 cube api DELETE /api/v1/embed-tenants/acme-corp/groups/GROUP_ID/users --data '{"members": [{"externalId": "alice"}, {"externalId": "bob"}]}'
 cube embed tenant delete-group acme-corp GROUP_ID
 ```
+
+For a name that has no embed tenant, the command fails with
+`Embed tenant "<name>" not found`, with the name in lowercase.
 
 ## App configuration
 

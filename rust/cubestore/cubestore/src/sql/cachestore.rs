@@ -687,7 +687,8 @@ impl SqlService for CacheStoreSqlService {
         query: &str,
     ) -> Result<QueryResult, CubeError> {
         let stmt = {
-            let mut parser = CubeStoreParser::new(query, ctx.parameters.take())?;
+            let mut parser =
+                CubeStoreParser::new_with_dialect(query, ctx.parameters.take(), ctx.dialect)?;
             parser.parse_statement()?
         };
 

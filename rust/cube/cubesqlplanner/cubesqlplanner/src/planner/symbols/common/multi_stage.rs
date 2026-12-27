@@ -1,6 +1,5 @@
 use super::super::measure_symbol::MeasureTimeShifts;
 use super::super::MemberSymbol;
-use crate::planner::filter::FilterItem;
 use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,21 +12,35 @@ pub enum MultiStageFilterMode {
 ///
 /// `mode` defaults to `Relative` when omitted in the user-facing schema —
 /// normalized at construction time so the planner sees a single concrete
-/// value. `include_*` entries are full `FilterItem` predicates split by
-/// member type at construction time (using `FilterCompiler`). The split lets
-/// the planner just append each bucket to the matching `QueryProperties`
-/// filter list without re-classifying. They are AND-combined with whatever
-/// survives `exclude` / `keep_only` against the chosen base state.
+/// value. The `include` predicates are AND-combined with whatever survives
+/// `exclude` / `keep_only` against the chosen base state.
 #[derive(Clone)]
 pub struct MultiStageFilter {
     pub mode: MultiStageFilterMode,
     pub exclude: Option<Vec<Rc<MemberSymbol>>>,
     pub keep_only: Option<Vec<Rc<MemberSymbol>>>,
-    pub include_dimension: Vec<FilterItem>,
-    // Date ranges on time dimensions, which bound rolling windows like a
-    // query's `dateRange`.
-    pub include_time_dimension: Vec<FilterItem>,
-    pub include_measure: Vec<FilterItem>,
+    pub include: Vec<IncludeFilter>,
+}
+
+/// A predicate of `filter.include` as the model declares it: its member is
+/// resolved, its operator and values are left for the filters to interpret.
+#[derive(Clone)]
+pub enum IncludeFilter {
+    Member {
+        member: Rc<MemberSymbol>,
+        operator: String,
+        values: Vec<IncludeFilterValue>,
+    },
+    And(Vec<IncludeFilter>),
+    Or(Vec<IncludeFilter>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum IncludeFilterValue {
+    Str(String),
+    Bool(bool),
+    Num(f64),
+    Null,
 }
 
 /// Set operation on the inherited grain context of a multi-stage member.

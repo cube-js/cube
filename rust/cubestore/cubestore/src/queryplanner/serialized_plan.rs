@@ -7,25 +7,33 @@ use crate::queryplanner::providers::InfoSchemaQueryCacheTableProvider;
 use crate::queryplanner::query_executor::{CubeTable, InlineTableId, InlineTableProvider};
 use crate::queryplanner::rolling::RollingWindowAggregate;
 use crate::queryplanner::topk::{ClusterAggregateTopKLower, ClusterAggregateTopKUpper};
+use crate::queryplanner::AsAnyCompat;
 use crate::queryplanner::{
     pretty_printers, CubeTableLogical, InfoSchemaTableProvider, QueryPlannerImpl,
 };
 use crate::table::Row;
 use crate::CubeError;
-use datafusion::arrow::datatypes::SchemaRef;
+use datafusion::arrow::datatypes::{DataType, SchemaRef};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::optimizer::propagate_empty_relation::apply_aliasing_projection_if_necessary;
 use serde_derive::{Deserialize, Serialize};
 
 use datafusion::catalog::TableProvider;
 use datafusion::common::tree_node::{Transformed, TreeNode, TreeNodeRecursion, TreeNodeVisitor};
-use datafusion::common::DFSchemaRef;
 use datafusion::common::TableReference;
+use datafusion::common::{Column, DFSchema, DFSchemaRef};
 use datafusion::datasource::physical_plan::ParquetFileReaderFactory;
 use datafusion::datasource::DefaultTableSource;
 use datafusion::error::DataFusionError;
-use datafusion::logical_expr::expr::{BinaryExpr, Exists, InSubquery};
-use datafusion::logical_expr::Expr;
+use datafusion::execution::TaskContext;
+use datafusion::logical_expr::expr::{
+    AggregateFunction, BinaryExpr, Exists, InSubquery, ScalarFunction,
+};
+use datafusion::logical_expr::expr_rewriter::NamePreserver;
+use datafusion::logical_expr::simplify::{ExprSimplifyResult, SimplifyContext};
+use datafusion::logical_expr::type_coercion::functions::{fields_with_udf, UDFCoercionExt};
+use datafusion::logical_expr::utils::merge_schema;
+use datafusion::logical_expr::{cast, Expr, ExprSchemable};
 use datafusion::logical_expr::{
     Aggregate, Distinct, DistinctOn, EmptyRelation, Extension, Filter, Join, Limit, LogicalPlan,
     Projection, RecursiveQuery, Repartition, Sort, Subquery, SubqueryAlias, TableScan, Union,
@@ -36,7 +44,276 @@ use datafusion_proto::bytes::logical_plan_from_bytes_with_extension_codec;
 use datafusion_proto::logical_plan::LogicalExtensionCodec;
 use std::collections::HashMap;
 use std::fmt::{Debug, Formatter};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+
+/// Expands `coalesce`, `nvl` and `nvl2` to `CASE`, as DataFusion's optimizer does.
+///
+/// DataFusion 55 can't execute them any more, so plans that skip the optimizer need this. Those are
+/// the plans that workers get from a router on an older version, while a cluster is being upgraded,
+/// and the plans that process streamed rows.
+pub(crate) fn expand_functions_without_execution(
+    plan: LogicalPlan,
+) -> Result<LogicalPlan, DataFusionError> {
+    let expanded = plan.transform_up_with_subqueries(|node| {
+        let names = NamePreserver::new(&node);
+        node.map_expressions(|expr| {
+            let name = names.save(&expr);
+            let expanded = expand_expr_without_execution(expr)?;
+            Ok(if expanded.transformed {
+                expanded.update_data(|expr| name.restore(expr))
+            } else {
+                expanded
+            })
+        })
+    })?;
+    Ok(expanded.data)
+}
+
+/// Like [expand_functions_without_execution], for an expression sent outside of a plan.
+pub(crate) fn expand_expr_without_execution(
+    expr: Expr,
+) -> Result<Transformed<Expr>, DataFusionError> {
+    let context = SimplifyContext::default();
+    expr.transform_up(|expr| match expr {
+        Expr::ScalarFunction(ScalarFunction { func, args })
+            if matches!(func.name(), "coalesce" | "nvl" | "nvl2") =>
+        {
+            Ok(match func.simplify(args, &context)? {
+                ExprSimplifyResult::Simplified(expr) => Transformed::yes(expr),
+                ExprSimplifyResult::Original(args) => {
+                    Transformed::no(Expr::ScalarFunction(ScalarFunction { func, args }))
+                }
+            })
+        }
+        expr => Ok(Transformed::no(expr)),
+    })
+}
+
+/// Casts arguments of functions to the types that DataFusion 55 runs them on.
+///
+/// A router on an older version still sends plans with the types that DataFusion 46 accepted, while
+/// a cluster is being upgraded, and workers don't coerce types in the plans they get.
+fn cast_arguments_of_older_plans(plan: LogicalPlan) -> Result<LogicalPlan, DataFusionError> {
+    let mut restored_types = false;
+    let cast_plan = plan.transform_up_with_subqueries(|node| {
+        // Nodes above were decoded with the types of arguments that are already cast.
+        let node = if restored_types {
+            node.recompute_schema()?
+        } else {
+            node
+        };
+        let mut has_calls = false;
+        node.apply_expressions(|expr| {
+            has_calls = expr.exists(|expr| Ok(takes_fewer_types(expr)))?;
+            Ok(if has_calls {
+                TreeNodeRecursion::Stop
+            } else {
+                TreeNodeRecursion::Continue
+            })
+        })?;
+        if !has_calls {
+            return Ok(Transformed::no(node));
+        }
+        let mut schema = merge_schema(&node.inputs());
+        if let LogicalPlan::TableScan(scan) = &node {
+            schema.merge(&DFSchema::try_from_qualified_schema(
+                scan.table_name.clone(),
+                &scan.source.schema(),
+            )?);
+        }
+        let old_types = old_percentile_types(&node, &schema)?;
+        restored_types |= old_types.iter().any(|t| t.is_some());
+        let names = NamePreserver::new(&node);
+        let node = node.map_expressions(|expr| {
+            let name = names.save(&expr);
+            let cast_expr = expr.transform_up(|expr| cast_arguments(expr, &schema))?;
+            Ok(if cast_expr.transformed {
+                cast_expr.update_data(|expr| name.restore(expr))
+            } else {
+                cast_expr
+            })
+        })?;
+        node.map_data(|node| restore_types(node, old_types))
+    })?;
+    Ok(cast_plan.data)
+}
+
+/// The types that `approx_*` functions of an aggregate had, which are the types of their arguments.
+/// The schema doesn't have them: DataFusion 55 computes it for arguments that are already cast.
+fn old_percentile_types(
+    node: &LogicalPlan,
+    schema: &DFSchema,
+) -> Result<Vec<Option<DataType>>, DataFusionError> {
+    let LogicalPlan::Aggregate(aggregate) = node else {
+        return Ok(Vec::new());
+    };
+    let old_type = |expr: &Expr| match expr.clone().unalias_nested().data {
+        Expr::AggregateFunction(f) if f.func.name().starts_with("approx_") => {
+            let old_type = f.params.args[0].get_type(schema)?;
+            Ok(
+                (takes_fewer_types(&Expr::AggregateFunction(f)) && old_type.is_integer())
+                    .then_some(old_type),
+            )
+        }
+        _ => Ok(None),
+    };
+    aggregate.aggr_expr.iter().map(old_type).collect()
+}
+
+/// Casts results of aggregate functions back to the types that the nodes above were planned with.
+fn restore_types(
+    node: LogicalPlan,
+    old_types: Vec<Option<DataType>>,
+) -> Result<LogicalPlan, DataFusionError> {
+    if old_types.iter().all(|t| t.is_none()) {
+        return Ok(node);
+    }
+    let schema = node.schema().clone();
+    let group_columns = schema.fields().len() - old_types.len();
+    let old_types = std::iter::repeat_n(None, group_columns).chain(old_types);
+    let exprs = schema
+        .iter()
+        .zip(old_types)
+        .map(|((table, field), old_type)| {
+            let column = Expr::Column(Column::new(table.cloned(), field.name()));
+            match old_type {
+                Some(old_type) => {
+                    cast(column, old_type).alias_qualified(table.cloned(), field.name())
+                }
+                None => column,
+            }
+        })
+        .collect();
+    Ok(LogicalPlan::Projection(Projection::try_new(
+        exprs,
+        Arc::new(node),
+    )?))
+}
+
+/// Whether `expr` calls a function that ran on more argument types in DataFusion 46.
+fn takes_fewer_types(expr: &Expr) -> bool {
+    match expr {
+        Expr::ScalarFunction(f) => {
+            matches!(f.name(), "encode" | "decode" | "make_date")
+        }
+        Expr::AggregateFunction(f) => {
+            let name = f.func.name();
+            matches!(
+                name,
+                "corr"
+                    | "covar_pop"
+                    | "covar_samp"
+                    | "stddev"
+                    | "stddev_pop"
+                    | "var"
+                    | "var_pop"
+                    | "approx_median"
+                    | "approx_percentile_cont"
+                    | "approx_percentile_cont_with_weight"
+            ) || name.starts_with("regr_")
+        }
+        _ => false,
+    }
+}
+
+fn cast_arguments(expr: Expr, schema: &DFSchema) -> Result<Transformed<Expr>, DataFusionError> {
+    if !takes_fewer_types(&expr) {
+        return Ok(Transformed::no(expr));
+    }
+    match expr {
+        Expr::ScalarFunction(ScalarFunction { func, args }) => {
+            let args = cast_to_signature(args, func.as_ref(), schema)?;
+            Ok(args.update_data(|args| Expr::ScalarFunction(ScalarFunction { func, args })))
+        }
+        Expr::AggregateFunction(AggregateFunction { func, mut params }) => {
+            let args = cast_to_signature(std::mem::take(&mut params.args), func.as_ref(), schema)?;
+            Ok(args.update_data(|args| {
+                params.args = args;
+                Expr::AggregateFunction(AggregateFunction { func, params })
+            }))
+        }
+        expr => Ok(Transformed::no(expr)),
+    }
+}
+
+fn cast_to_signature<F: UDFCoercionExt>(
+    args: Vec<Expr>,
+    func: &F,
+    schema: &DFSchema,
+) -> Result<Transformed<Vec<Expr>>, DataFusionError> {
+    let fields = args
+        .iter()
+        .map(|arg| Ok(arg.to_field(schema)?.1))
+        .collect::<Result<Vec<_>, DataFusionError>>()?;
+    let accepted = fields_with_udf(&fields, func)?;
+    let mut transformed = false;
+    let args = args
+        .into_iter()
+        .zip(fields.iter().zip(&accepted))
+        .map(|(arg, (field, accepted))| {
+            if field.data_type() == accepted.data_type() {
+                return arg;
+            }
+            transformed = true;
+            cast(arg, accepted.data_type().clone())
+        })
+        .collect();
+    Ok(Transformed::new_transformed(args, transformed))
+}
+
+/// Builds a union with the schema that DataFusion 46 derived for it.
+///
+/// Its columns keep the names and table qualifiers of the first input. DataFusion 55 drops the
+/// qualifiers and renames repeated columns.
+fn union_of_older_versions(inputs: Vec<Arc<LogicalPlan>>) -> Result<Union, DataFusionError> {
+    let mut union = Union::try_new_with_loose_types(inputs)?;
+    let fields = union.inputs[0]
+        .schema()
+        .iter()
+        .zip(union.schema.fields())
+        .map(|((table, first), field)| {
+            let field = field.as_ref().clone().with_name(first.name());
+            (table.cloned(), Arc::new(field))
+        })
+        .collect();
+    let metadata = union.schema.metadata().clone();
+    union.schema = Arc::new(DFSchema::new_with_metadata(fields, metadata)?);
+    Ok(union)
+}
+
+/// Whether the schemas of unions in a decoded plan are the ones it was planned with: columns used
+/// above them exist, and their names are the ones that the physical plan gets from the first input.
+fn has_planned_union_schemas(plan: &LogicalPlan) -> Result<bool, DataFusionError> {
+    let mut matches = true;
+    plan.apply_with_subqueries(|node| {
+        let inputs = node.inputs();
+        if let LogicalPlan::Union(union) = node {
+            let first = inputs[0].schema().fields().iter();
+            matches = first
+                .zip(union.schema.fields())
+                .all(|(first, field)| first.name() == field.name());
+        } else if !inputs.is_empty() {
+            node.apply_expressions(|expr| {
+                matches = expr.column_refs().into_iter().all(|column| {
+                    let mut schemas = inputs.iter().map(|input| input.schema());
+                    schemas.any(|schema| schema.is_column_from_schema(column))
+                });
+                Ok(if matches {
+                    TreeNodeRecursion::Continue
+                } else {
+                    TreeNodeRecursion::Stop
+                })
+            })?;
+        }
+        Ok(if matches {
+            TreeNodeRecursion::Continue
+        } else {
+            TreeNodeRecursion::Stop
+        })
+    })?;
+    Ok(matches)
+}
 
 /// The plan nests subqueries as deep as the whole budget allows, so it is over budget whatever
 /// its exact depth is.
@@ -215,8 +492,17 @@ pub struct PreSerializedPlan {
     max_query_plan_depth: usize,
 }
 
+/// Bump it when nodes of this version and the previous one can't run each other's plans, or run
+/// them with other results: after an upgrade of DataFusion, or with a field they must not ignore.
+pub const SERIALIZED_PLAN_VERSION: u32 = 1;
+
+/// Version of plans from before [SERIALIZED_PLAN_VERSION] was sent.
+const UNKNOWN_PLAN_VERSION: u32 = 0;
+
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct SerializedPlan {
+    #[serde(default)]
+    version: u32,
     /// Sent as one byte string when `slim_select_plans()` is on: serialized element by element,
     /// flexbuffers builds a value per byte, which costs tens of times the plan size for every
     /// worker a select fans out to. Read in both encodings.
@@ -399,10 +685,7 @@ impl PreSerializedPlan {
                 }
             }
             LogicalPlan::Filter(Filter {
-                predicate,
-                input,
-                having,
-                ..
+                predicate, input, ..
             }) => {
                 let input = PreSerializedPlan::remove_unused_tables(
                     &input,
@@ -416,11 +699,7 @@ impl PreSerializedPlan {
                         schema: schema.clone(),
                     })
                 } else {
-                    LogicalPlan::Filter(if *having {
-                        Filter::try_new_with_having(predicate.clone(), Arc::new(input))
-                    } else {
-                        Filter::try_new(predicate.clone(), Arc::new(input))
-                    }?)
+                    LogicalPlan::Filter(Filter::try_new(predicate.clone(), Arc::new(input))?)
                 }
             }
             LogicalPlan::Aggregate(Aggregate {
@@ -486,9 +765,14 @@ impl PreSerializedPlan {
                         apply_aliasing_projection_if_necessary(plan, schema)?
                     }
                     _ => {
-                        let plan = LogicalPlan::Union(Union::try_new_with_loose_types(
-                            new_inputs.into_iter().map(Arc::new).collect(),
-                        )?);
+                        let new_inputs = new_inputs.into_iter().map(Arc::new).collect();
+                        // Only plans of older routers have qualifiers here.
+                        let union = if schema.iter().any(|(table, _)| table.is_some()) {
+                            union_of_older_versions(new_inputs)?
+                        } else {
+                            Union::try_new_with_loose_types(new_inputs)?
+                        };
+                        let plan = LogicalPlan::Union(union);
                         apply_aliasing_projection_if_necessary(plan, schema)?
                     }
                 };
@@ -501,6 +785,7 @@ impl PreSerializedPlan {
                 projected_schema,
                 filters,
                 fetch,
+                statistics_requests,
             }) => {
                 let is_empty = if let Some(default_source) =
                     source.as_any().downcast_ref::<DefaultTableSource>()
@@ -541,6 +826,7 @@ impl PreSerializedPlan {
                         projected_schema: projected_schema.clone(),
                         filters: filters.clone(),
                         fetch: *fetch,
+                        statistics_requests: statistics_requests.clone(),
                     })
                 }
             }
@@ -579,7 +865,8 @@ impl PreSerializedPlan {
                 join_type,
                 join_constraint,
                 schema,
-                null_equals_null,
+                null_equality,
+                null_aware,
             }) => {
                 let left = PreSerializedPlan::remove_unused_tables(
                     left,
@@ -600,7 +887,8 @@ impl PreSerializedPlan {
                     join_type: join_type.clone(),
                     join_constraint: *join_constraint,
                     schema: schema.clone(),
-                    null_equals_null: *null_equals_null,
+                    null_equality: *null_equality,
+                    null_aware: *null_aware,
                 })
             }
             LogicalPlan::Repartition(Repartition {
@@ -628,6 +916,7 @@ impl PreSerializedPlan {
             LogicalPlan::Subquery(Subquery {
                 subquery,
                 outer_ref_columns,
+                spans,
             }) => {
                 let subquery: LogicalPlan = PreSerializedPlan::remove_unused_tables(
                     subquery,
@@ -644,6 +933,7 @@ impl PreSerializedPlan {
                     LogicalPlan::Subquery(Subquery {
                         subquery: Arc::new(subquery),
                         outer_ref_columns: outer_ref_columns.clone(),
+                        spans: spans.clone(),
                     })
                 }
             }
@@ -765,6 +1055,7 @@ impl PreSerializedPlan {
                 static_term,
                 recursive_term,
                 is_distinct,
+                schema,
             }) => {
                 let static_term = PreSerializedPlan::remove_unused_tables(
                     static_term,
@@ -781,6 +1072,7 @@ impl PreSerializedPlan {
                     static_term: Arc::new(static_term),
                     recursive_term: Arc::new(recursive_term),
                     is_distinct: *is_distinct,
+                    schema: schema.clone(),
                 })
             }
             LogicalPlan::Values(Values { schema, values }) => LogicalPlan::Values(Values {
@@ -909,6 +1201,8 @@ impl PreSerializedPlan {
                         lower_bound,
                         upper_bound,
                         offset_to_end,
+                        lower_bound_exclusive,
+                        upper_bound_exclusive,
                     } = rolling_window;
                     let input = PreSerializedPlan::remove_unused_tables(
                         input,
@@ -932,6 +1226,8 @@ impl PreSerializedPlan {
                             upper_bound: upper_bound.clone(),
                             dimension_alias: dimension_alias.clone(),
                             offset_to_end: *offset_to_end,
+                            lower_bound_exclusive: *lower_bound_exclusive,
+                            upper_bound_exclusive: *upper_bound_exclusive,
                         }),
                     })
                 } else {
@@ -1014,6 +1310,7 @@ impl PreSerializedPlan {
                     LogicalPlan::Subquery(Subquery {
                         subquery,
                         outer_ref_columns,
+                        spans,
                     }) => {
                         let subquery: LogicalPlan = PreSerializedPlan::remove_unused_tables(
                             &subquery,
@@ -1025,6 +1322,7 @@ impl PreSerializedPlan {
                         Ok(Transformed::yes(LogicalPlan::Subquery(Subquery {
                             subquery: Arc::new(subquery),
                             outer_ref_columns,
+                            spans,
                         })))
                     }
                     _ => Err(DataFusionError::Internal(
@@ -1049,11 +1347,10 @@ impl PreSerializedPlan {
         let serialized_logical_plan =
             datafusion_proto::bytes::logical_plan_to_bytes_with_extension_codec(
                 &self.logical_plan,
-                &CubeExtensionCodec {
-                    worker_context: None,
-                },
+                &CubeExtensionCodec::new(None),
             )?;
         Ok(SerializedPlan {
+            version: SERIALIZED_PLAN_VERSION,
             logical_plan: Arc::new(serialized_logical_plan.to_vec()),
             schema_snapshot: self.schema_snapshot.clone(),
             partition_ids_to_execute: self.partition_ids_to_execute.clone(),
@@ -1194,11 +1491,10 @@ impl SerializedPlan {
         let serialized_logical_plan =
             datafusion_proto::bytes::logical_plan_to_bytes_with_extension_codec(
                 &plan,
-                &CubeExtensionCodec {
-                    worker_context: None,
-                },
+                &CubeExtensionCodec::new(None),
             )?;
         Ok(SerializedPlan {
+            version: SERIALIZED_PLAN_VERSION,
             logical_plan: Arc::new(serialized_logical_plan.to_vec()),
             schema_snapshot: Arc::new(SchemaSnapshot { index_snapshots }),
             partition_ids_to_execute: Vec::new(),
@@ -1238,6 +1534,8 @@ impl SerializedPlan {
         chunk_id_to_record_batches: HashMap<u64, Vec<RecordBatch>>,
         parquet_metadata_cache: Arc<dyn ParquetFileReaderFactory>,
     ) -> Result<LogicalPlan, CubeError> {
+        self.check_version()?;
+
         // TODO upgrade DF: We might avoid constructing so many one-time-use SessionContexts.
 
         // We need registered Cube UDFs and UDAFs (and there are no UDWFs) to deserialize the plan,
@@ -1246,20 +1544,58 @@ impl SerializedPlan {
             QueryPlannerImpl::minimal_session_state_from_final_config(SessionConfig::new()).build(),
         );
 
-        let logical_plan = logical_plan_from_bytes_with_extension_codec(
-            self.logical_plan.as_slice(),
-            &session_context,
-            &CubeExtensionCodec {
-                worker_context: Some(WorkerContext {
-                    remote_to_local_names,
-                    worker_partition_ids: self.partition_ids_to_execute.clone(),
-                    inline_table_ids_to_execute: self.inline_table_ids_to_execute.clone(),
-                    chunk_id_to_record_batches,
-                    parquet_metadata_cache,
-                }),
-            },
-        )?;
-        Ok(logical_plan)
+        let codec = CubeExtensionCodec::new(Some(WorkerContext {
+            remote_to_local_names,
+            worker_partition_ids: self.partition_ids_to_execute.clone(),
+            inline_table_ids_to_execute: self.inline_table_ids_to_execute.clone(),
+            chunk_id_to_record_batches,
+            parquet_metadata_cache,
+        }));
+        let logical_plan = self.decode_logical_plan(&session_context.task_ctx(), codec)?;
+        Ok(cast_arguments_of_older_plans(
+            expand_functions_without_execution(logical_plan)?,
+        )?)
+    }
+
+    /// Plans of an unknown version are still tried: released nodes don't send one.
+    pub fn check_version(&self) -> Result<(), CubeError> {
+        match self.version {
+            SERIALIZED_PLAN_VERSION | UNKNOWN_PLAN_VERSION => Ok(()),
+            version => Err(CubeError::internal(format!(
+                "Can't run a query plan of version {}: this node runs version {}. Nodes of the \
+                 cluster run different versions of Cube Store.",
+                version, SERIALIZED_PLAN_VERSION
+            ))),
+        }
+    }
+
+    /// The encoded plan has no schemas of unions, and doesn't tell the version that planned it. So
+    /// this derives them as DataFusion 55 does, and as DataFusion 46 did if they don't fit the plan.
+    /// That is a plan of a router on an older version, while a cluster is being upgraded.
+    fn decode_logical_plan(
+        &self,
+        ctx: &TaskContext,
+        mut codec: CubeExtensionCodec,
+    ) -> Result<LogicalPlan, DataFusionError> {
+        let decode = |codec: &CubeExtensionCodec| {
+            logical_plan_from_bytes_with_extension_codec(self.logical_plan.as_slice(), ctx, codec)
+        };
+        let plan = decode(&codec);
+        if !codec.has_unions.load(Ordering::Relaxed) {
+            return plan;
+        }
+        let fits = match &plan {
+            Ok(plan) => has_planned_union_schemas(plan)?,
+            Err(_) => false,
+        };
+        if fits {
+            return plan;
+        }
+        codec.older_unions = true;
+        match decode(&codec) {
+            Ok(older) if plan.is_err() || has_planned_union_schemas(&older)? => Ok(older),
+            _ => plan,
+        }
     }
 
     pub fn trace_obj(&self) -> Option<String> {
@@ -1439,6 +1775,20 @@ impl Debug for CubeExtensionCodec {
 
 struct CubeExtensionCodec {
     worker_context: Option<WorkerContext>,
+    /// Decode unions as [union_of_older_versions].
+    older_unions: bool,
+    /// Set when a union is decoded.
+    has_unions: AtomicBool,
+}
+
+impl CubeExtensionCodec {
+    fn new(worker_context: Option<WorkerContext>) -> Self {
+        Self {
+            worker_context,
+            older_unions: false,
+            has_unions: AtomicBool::new(false),
+        }
+    }
 }
 
 impl LogicalExtensionCodec for CubeExtensionCodec {
@@ -1446,7 +1796,7 @@ impl LogicalExtensionCodec for CubeExtensionCodec {
         &self,
         buf: &[u8],
         inputs: &[LogicalPlan],
-        ctx: &SessionContext,
+        ctx: &datafusion::execution::TaskContext,
     ) -> datafusion::common::Result<Extension> {
         use serde::Deserialize;
         let r = flexbuffers::Reader::get_root(buf)
@@ -1511,12 +1861,21 @@ impl LogicalExtensionCodec for CubeExtensionCodec {
         Ok(())
     }
 
+    fn try_decode_union(&self, inputs: Vec<Arc<LogicalPlan>>) -> datafusion::common::Result<Union> {
+        self.has_unions.store(true, Ordering::Relaxed);
+        if self.older_unions {
+            union_of_older_versions(inputs)
+        } else {
+            Union::try_new_with_loose_types(inputs)
+        }
+    }
+
     fn try_decode_table_provider(
         &self,
         buf: &[u8],
         _table_ref: &TableReference,
         _schema: SchemaRef,
-        _ctx: &SessionContext,
+        _ctx: &datafusion::execution::TaskContext,
     ) -> datafusion::common::Result<Arc<dyn TableProvider>> {
         use serde::Deserialize;
         let r = flexbuffers::Reader::get_root(buf)
@@ -1587,10 +1946,35 @@ pub enum SerializedTableProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use datafusion::logical_expr::{col, lit, LogicalPlanBuilder};
+    use datafusion::common::ScalarValue;
+    use datafusion::functions::core::expr_fn::{coalesce, nvl, nvl2};
+    use datafusion::functions::expr_fn::{encode, md5};
+    use datafusion::functions_aggregate::expr_fn::{
+        approx_percentile_cont, corr, max, stddev_pop, sum, var_pop,
+    };
+    use datafusion::logical_expr::{col, lit, JoinType, LogicalPlanBuilder};
+    use datafusion::physical_plan::ExecutionPlan;
+    use datafusion::physical_planner::{DefaultPhysicalPlanner, PhysicalPlanner};
+    use datafusion::sql::parser::Statement as DFStatement;
 
-    use crate::config::DEFAULT_MAX_QUERY_PLAN_DEPTH as DEFAULT_LIMIT;
+    use crate::cluster::message::NetworkMessage;
+    use crate::cluster::{Cluster, PlanningFlags, WorkerPlanningParams};
+    use crate::config::{
+        Config, CubeServices, TopKAggregateStrategy, DEFAULT_MAX_QUERY_PLAN_DEPTH as DEFAULT_LIMIT,
+    };
+    use crate::metastore::{self, ColumnType};
     use crate::queryplanner::metadata_cache::NoopParquetMetadataCache;
+    use crate::queryplanner::planning::CubeExtensionPlanner;
+    use crate::queryplanner::query_executor::{batches_to_dataframe, QueryExecutor};
+    use crate::queryplanner::rolling::RollingWindowPlanner;
+    use crate::queryplanner::topk::SortColumn;
+    use crate::queryplanner::udfs::registerable_scalar_udfs_iter;
+    use crate::queryplanner::{QueryPlan, QueryPlanner};
+    use crate::remotefs::RemoteFs;
+    use crate::sql::parser::{CubeStoreParser, Statement as CubeStoreStatement};
+    use crate::sql::{InlineTable, InlineTables, SqlQueryContext};
+    use crate::store::DataFrame;
+    use crate::table::TableValue;
 
     /// The shape Cube Store gets from a chain of multi-stage stages: a CTE body inlined at each
     /// reference, so one stage becomes a projection under a subquery alias.
@@ -1664,6 +2048,293 @@ mod tests {
             HashMap::new(),
             crate::queryplanner::metadata_cache::NoopParquetMetadataCache::new(),
         )?)
+    }
+
+    /// The plan an older router sends: unlike the ones planned here, it still calls the functions.
+    #[tokio::test]
+    async fn decoded_plans_run_functions_that_need_expanding() {
+        let row = |a: Option<i64>, b: i64| vec![lit(ScalarValue::Int64(a)), lit(b)];
+        let plan = LogicalPlanBuilder::values(vec![row(None, 1), row(Some(5), 2), row(None, 9)])
+            .unwrap()
+            .filter(coalesce(vec![col("column1"), col("column2")]).lt(lit(9i64)))
+            .unwrap()
+            .aggregate(
+                vec![coalesce(vec![
+                    col("column1"),
+                    nvl(col("column1"), lit(7i64)),
+                ])],
+                vec![sum(nvl2(col("column1"), col("column2"), lit(100i64)))],
+            )
+            .unwrap()
+            .sort(vec![
+                col("sum(nvl2(column1,column2,Int64(100)))").sort(true, false)
+            ])
+            .unwrap()
+            .build()
+            .unwrap();
+
+        let decoded = roundtrip(&plan).unwrap();
+        assert_eq!(decoded.schema().field_names(), plan.schema().field_names());
+
+        let context = SessionContext::new_with_state(
+            QueryPlannerImpl::minimal_session_state_from_final_config(SessionConfig::new()).build(),
+        );
+        let state = context.state();
+        let physical = state
+            .query_planner()
+            .create_physical_plan(&decoded, &state)
+            .await
+            .unwrap();
+        let batches = datafusion::physical_plan::collect(physical, state.task_ctx())
+            .await
+            .unwrap();
+        let rows = datafusion::arrow::util::pretty::pretty_format_batches(&batches)
+            .unwrap()
+            .to_string();
+        let rows = rows.lines().skip(3).collect::<Vec<_>>();
+        let values = |line: &str| {
+            line.split(|c: char| !c.is_ascii_digit())
+                .filter_map(|v| v.parse::<i64>().ok())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(values(rows[0]), vec![5, 2]);
+        assert_eq!(values(rows[1]), vec![7, 100]);
+    }
+
+    /// The types an older router plans these functions with. It coerces arguments itself, so its
+    /// plan is built here without coercion.
+    #[tokio::test]
+    async fn decoded_plans_run_functions_on_types_of_older_versions() {
+        let decimal = DataType::Decimal128(18, 5);
+        let row = |n: i64, d: f64| vec![lit(n), cast(lit(d), decimal.clone())];
+        let input = LogicalPlanBuilder::values(vec![row(2, 1.5), row(3, 2.5), row(4, 3.5)])
+            .unwrap()
+            .build()
+            .unwrap();
+        let (int, decimal) = (col("column1"), col("column2"));
+        let power = registerable_scalar_udfs_iter()
+            .find(|f| f.name() == "power")
+            .unwrap();
+        let power = |exponent: i64| power.call(vec![int.clone(), lit(exponent)]);
+        let plan = LogicalPlanBuilder::from(input)
+            .filter(power(2).gt(lit(4i64)))
+            .unwrap()
+            .project(vec![int.clone(), decimal.clone(), power(3).alias("cube")])
+            .unwrap()
+            .aggregate(
+                Vec::<Expr>::new(),
+                vec![
+                    sum(col("cube") + lit(1i64)),
+                    max(md5(encode(cast(int.clone(), DataType::Utf8), lit("hex")))),
+                    var_pop(decimal.clone()),
+                    stddev_pop(int.clone()),
+                    corr(int.clone(), int.clone()),
+                    approx_percentile_cont(int.sort(true, false), lit(1.0f64), None),
+                ],
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+
+        let decoded = roundtrip(&plan).unwrap();
+        assert_eq!(decoded.schema().field_names(), plan.schema().field_names());
+        let float = |f: f64| TableValue::Float(f.into());
+        assert_eq!(
+            &rows(&decoded).await,
+            &vec![Row::new(vec![
+                TableValue::Int(28 + 65),
+                TableValue::String("e369853df766fa44e1ed0ff613f563bd".to_string()),
+                float(0.25),
+                float(0.5),
+                float(1.0),
+                TableValue::Int(4),
+            ])]
+        );
+    }
+
+    #[tokio::test]
+    async fn decoded_plans_keep_types_of_percentiles() {
+        let percentile =
+            approx_percentile_cont(col("column1").sort(true, false), lit(1.0f64), None);
+        let plan = LogicalPlanBuilder::values(vec![vec![lit(2i64)], vec![lit(4i64)]])
+            .unwrap()
+            .aggregate(Vec::<Expr>::new(), vec![percentile.alias("p")])
+            .unwrap()
+            .filter(col("p").gt(lit(3i64)))
+            .unwrap()
+            .alias("z")
+            .unwrap()
+            .aggregate(
+                Vec::<Expr>::new(),
+                vec![max(col("z.p")), sum(col("z.p") + lit(1i64))],
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+
+        let decoded = roundtrip(&plan).unwrap();
+        assert_eq!(
+            rows(&decoded).await,
+            vec![Row::new(vec![TableValue::Int(4), TableValue::Int(5)])]
+        );
+    }
+
+    async fn rows(plan: &LogicalPlan) -> Vec<Row> {
+        let context = SessionContext::new_with_state(
+            QueryPlannerImpl::minimal_session_state_from_final_config(SessionConfig::new()).build(),
+        );
+        let state = context.state();
+        let physical = state
+            .query_planner()
+            .create_physical_plan(plan, &state)
+            .await
+            .unwrap();
+        let batches = datafusion::physical_plan::collect(physical, state.task_ctx())
+            .await
+            .unwrap();
+        batches_to_dataframe(batches).unwrap().get_rows().clone()
+    }
+
+    async fn decode_and_plan(plan: LogicalPlan) -> (Arc<dyn ExecutionPlan>, SessionContext) {
+        let decoded = roundtrip(&plan).unwrap();
+        assert_eq!(decoded.schema(), plan.schema());
+        // Planning accepts the functions, only running them fails.
+        decoded
+            .apply_with_subqueries(|node| {
+                node.apply_expressions(|root| {
+                    root.apply(|expr| {
+                        if let Expr::ScalarFunction(f) = expr {
+                            assert!(f.name() != "coalesce", "not expanded: {root}");
+                        }
+                        Ok(TreeNodeRecursion::Continue)
+                    })
+                })
+            })
+            .unwrap();
+        let planner = DefaultPhysicalPlanner::with_extension_planners(vec![
+            Arc::new(CubeExtensionPlanner {
+                cluster: None,
+                worker_partition_count: Some(1),
+                serialized_plan: Arc::new(pre_serialized(decoded.clone())),
+                planning_flags: PlanningFlags {
+                    group_by_limit_factor: 1,
+                    topk_strategy: TopKAggregateStrategy::VectorizedStreaming,
+                },
+            }),
+            Arc::new(RollingWindowPlanner {}),
+        ]);
+        let context = SessionContext::new_with_state(
+            QueryPlannerImpl::minimal_session_state_from_final_config(SessionConfig::new()).build(),
+        );
+        let physical = planner
+            .create_physical_plan(&decoded, &context.state())
+            .await
+            .unwrap();
+        (physical, context)
+    }
+
+    fn sum_of_coalesce() -> Expr {
+        sum(coalesce(vec![col("column2"), lit(0i64)]))
+    }
+
+    #[tokio::test]
+    async fn decoded_top_k_plans_expand_functions_in_aggregates() {
+        let input = LogicalPlanBuilder::values(vec![vec![lit(1i64), lit(5i64)]])
+            .unwrap()
+            .build()
+            .unwrap();
+        let (group_expr, aggregate_expr) = (vec![col("column1")], vec![sum_of_coalesce()]);
+        let aggregate = Aggregate::try_new(
+            Arc::new(input.clone()),
+            group_expr.clone(),
+            aggregate_expr.clone(),
+        )
+        .unwrap();
+        let lower = LogicalPlan::Extension(Extension {
+            node: Arc::new(ClusterAggregateTopKLower {
+                input: Arc::new(input),
+                group_expr,
+                aggregate_expr,
+                schema: aggregate.schema,
+                snapshots: Vec::new(),
+            }),
+        });
+        let upper = LogicalPlan::Extension(Extension {
+            node: Arc::new(ClusterAggregateTopKUpper {
+                input: Arc::new(lower),
+                limit: 1,
+                order_by: vec![SortColumn {
+                    agg_index: 0,
+                    asc: false,
+                    nulls_first: false,
+                }],
+                having_expr: Some(sum_column().gt(lit(1i64))),
+            }),
+        });
+
+        let (physical, _) = decode_and_plan(upper).await;
+        assert_eq!(physical.name(), "AggregateTopKExec");
+    }
+
+    fn sum_column() -> Expr {
+        Expr::Column(datafusion::common::Column::new_unqualified(
+            sum_of_coalesce().schema_name().to_string(),
+        ))
+    }
+
+    #[tokio::test]
+    async fn decoded_rolling_windows_expand_functions_in_aggregates() {
+        let row = |day: i64, n: Option<i64>| vec![lit(day), lit(ScalarValue::Int64(n))];
+        let input =
+            LogicalPlanBuilder::values(vec![row(1, Some(5)), row(2, None), row(3, Some(4))])
+                .unwrap()
+                .build()
+                .unwrap();
+        let dimension = datafusion::common::Column::from_name("column1");
+        let (from, rolling_aggs) = (lit(1i64), vec![sum_of_coalesce()]);
+        let (dimension_alias, rolling_aggs_alias) = ("day".to_string(), vec!["n".to_string()]);
+        let schema = RollingWindowAggregate::schema_from(
+            &input,
+            &dimension,
+            &Vec::new(),
+            &rolling_aggs,
+            &dimension_alias,
+            &rolling_aggs_alias,
+            &from,
+        )
+        .unwrap();
+        let rolling = LogicalPlan::Extension(Extension {
+            node: Arc::new(RollingWindowAggregate {
+                schema,
+                input: Arc::new(input),
+                dimension,
+                dimension_alias,
+                from,
+                to: lit(3i64),
+                every: lit(1i64),
+                partition_by: Vec::new(),
+                rolling_aggs,
+                rolling_aggs_alias,
+                group_by_dimension: None,
+                aggs: Vec::new(),
+                lower_bound: Some(lit(-1i64)),
+                upper_bound: Some(lit(0i64)),
+                offset_to_end: false,
+                lower_bound_exclusive: false,
+                upper_bound_exclusive: false,
+            }),
+        });
+
+        let (physical, context) = decode_and_plan(rolling).await;
+        let batches = datafusion::physical_plan::collect(physical, context.task_ctx())
+            .await
+            .unwrap();
+        let rows = batches_to_dataframe(batches).unwrap();
+        let values = |day, n| Row::new(vec![TableValue::Int(day), TableValue::Int(n)]);
+        assert_eq!(
+            rows.get_rows(),
+            &vec![values(1, 5), values(2, 5), values(3, 4)]
+        );
     }
 
     /// A plan of exactly the budget is served all the way through the roundtrip. The boundary is
@@ -1842,6 +2513,7 @@ mod tests {
                 .project(vec![Expr::ScalarSubquery(Subquery {
                     subquery: Arc::new(plan),
                     outer_ref_columns: vec![],
+                    spans: Default::default(),
                 })
                 .alias("nested")])
                 .unwrap()
@@ -1871,6 +2543,7 @@ mod tests {
                 Subquery {
                     subquery: Arc::new(chained_stage_plan(DEFAULT_LIMIT)),
                     outer_ref_columns: vec![],
+                    spans: Default::default(),
                 },
                 false,
             )))
@@ -1892,6 +2565,7 @@ mod tests {
     /// `SerializedPlan` with the legacy element-by-element encoding of its plan bytes.
     #[derive(Serialize)]
     struct SerializedPlanBefore {
+        version: u32,
         logical_plan: Arc<Vec<u8>>,
         schema_snapshot: Arc<SchemaSnapshot>,
         partition_ids_to_execute: Vec<(u64, RowFilter)>,
@@ -1906,6 +2580,7 @@ mod tests {
     /// `SerializedPlan` with its plan bytes as a blob whatever the switch says.
     #[derive(Serialize)]
     struct SerializedPlanBlob {
+        version: u32,
         #[serde(serialize_with = "write_blob")]
         logical_plan: Arc<Vec<u8>>,
         schema_snapshot: Arc<SchemaSnapshot>,
@@ -1931,6 +2606,7 @@ mod tests {
         let values = LogicalPlanBuilder::values(rows).unwrap().build().unwrap();
         let plan = pre_serialized(values).to_serialized_plan().unwrap();
         let before = SerializedPlanBefore {
+            version: plan.version,
             logical_plan: plan.logical_plan.clone(),
             schema_snapshot: plan.schema_snapshot.clone(),
             partition_ids_to_execute: plan.partition_ids_to_execute.clone(),
@@ -1950,6 +2626,7 @@ mod tests {
         );
 
         let encoded_blob = to_flexbuffers(&SerializedPlanBlob {
+            version: plan.version,
             logical_plan: plan.logical_plan.clone(),
             schema_snapshot: plan.schema_snapshot.clone(),
             partition_ids_to_execute: plan.partition_ids_to_execute.clone(),
@@ -1989,5 +2666,305 @@ mod tests {
         assert_eq!(ipc, bincode::serialize(&before).unwrap());
         let read: SerializedPlan = bincode::deserialize(&ipc).unwrap();
         assert_eq!(read.logical_plan, plan.logical_plan);
+    }
+
+    /// `SerializedPlan` as released nodes read and write it.
+    #[derive(Serialize, Deserialize)]
+    struct SerializedPlanWithoutVersion {
+        logical_plan: Arc<Vec<u8>>,
+        schema_snapshot: Arc<SchemaSnapshot>,
+        partition_ids_to_execute: Vec<(u64, RowFilter)>,
+        inline_table_ids_to_execute: Vec<InlineTableId>,
+        trace_obj: Option<String>,
+    }
+
+    fn decode(plan: &SerializedPlan) -> Result<LogicalPlan, CubeError> {
+        plan.logical_plan(
+            HashMap::new(),
+            HashMap::new(),
+            NoopParquetMetadataCache::new(),
+        )
+    }
+
+    #[test]
+    fn plans_of_another_version_are_refused() {
+        let mut plan = pre_serialized(chained_stage_plan(1))
+            .to_serialized_plan()
+            .unwrap();
+        assert_eq!(plan.version, SERIALIZED_PLAN_VERSION);
+        decode(&from_flexbuffers(&to_flexbuffers(&plan))).unwrap();
+
+        plan.version = SERIALIZED_PLAN_VERSION + 1;
+        let err = decode(&from_flexbuffers(&to_flexbuffers(&plan))).unwrap_err();
+        let versions = format!(
+            "plan of version {}: this node runs version {}",
+            SERIALIZED_PLAN_VERSION + 1,
+            SERIALIZED_PLAN_VERSION
+        );
+        assert!(err.message.contains(&versions), "{}", err.message);
+    }
+
+    #[test]
+    fn released_nodes_exchange_plans_without_a_version() {
+        let plan = pre_serialized(chained_stage_plan(1))
+            .to_serialized_plan()
+            .unwrap();
+        let released: SerializedPlanWithoutVersion = serde::Deserialize::deserialize(
+            flexbuffers::Reader::get_root(to_flexbuffers(&plan).as_slice()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(released.logical_plan, plan.logical_plan);
+
+        let received = from_flexbuffers(&to_flexbuffers(&released));
+        assert_eq!(received.version, UNKNOWN_PLAN_VERSION);
+        decode(&received).unwrap();
+    }
+
+    #[tokio::test]
+    async fn workers_refuse_plans_of_another_version_before_downloads() {
+        let test = |services: CubeServices| async move {
+            for sql in [
+                "CREATE SCHEMA s",
+                "CREATE TABLE s.t (id int)",
+                "INSERT INTO s.t (id) VALUES (1)",
+            ] {
+                services.sql_service.exec_query(sql).await?;
+            }
+            let statement = CubeStoreParser::new("SELECT id FROM s.t", None)?.parse_statement()?;
+            let CubeStoreStatement::Statement(statement) = statement else {
+                panic!("not a query: {:?}", statement)
+            };
+            let statement = DFStatement::Statement(Box::new(statement));
+            let planner = services
+                .injector
+                .get_service_typed::<dyn QueryPlanner>()
+                .await;
+            let QueryPlan::Select(plan, _) = planner
+                .logical_plan(statement, &InlineTables::new(), None)
+                .await?
+            else {
+                panic!("not a select")
+            };
+            let partitions = plan.index_snapshots()[0]
+                .partitions()
+                .iter()
+                .map(|p| (p.partition().get_id(), RowFilter::default()))
+                .collect();
+            let mut plan = plan
+                .with_partition_id_to_execute(partitions, Vec::new())?
+                .to_serialized_plan()?;
+
+            let files = plan.files_to_download();
+            assert!(!files.is_empty());
+            let remote_fs = services.injector.get_service_typed::<dyn RemoteFs>().await;
+            for (_, file, _, _) in files {
+                remote_fs.delete_file(file).await?;
+            }
+
+            let params = WorkerPlanningParams {
+                worker_partition_count: 1,
+                flags: None,
+            };
+            let errors = async |plan: &SerializedPlan| {
+                let mut errors = Vec::new();
+                for message in [
+                    NetworkMessage::Select(plan.clone(), params),
+                    NetworkMessage::ExplainAnalyze(plan.clone(), params),
+                ] {
+                    let response = services.cluster.process_message_on_worker(message).await;
+                    errors.push(response.error().unwrap().message.clone());
+                }
+                errors
+            };
+            let is_refusal = |error: &String| error.contains("Can't run a query plan of version");
+            let missing_files = errors(&plan).await;
+            assert!(!missing_files.iter().any(is_refusal), "{missing_files:?}");
+            plan.version = SERIALIZED_PLAN_VERSION + 1;
+            let refused = errors(&plan).await;
+            assert!(refused.iter().all(is_refusal), "{refused:?}");
+            Ok(())
+        };
+        Config::test("refuse_plans_before_downloads")
+            .start_test(test)
+            .await;
+    }
+
+    /// Plans that a router on DataFusion 46 sends. See the README next to them.
+    fn union_plan_of_older_version(name: &str) -> SerializedPlan {
+        let path = format!("testing-fixtures/union_plans_df46/{name}.plan");
+        from_flexbuffers(&std::fs::read(path).unwrap())
+    }
+
+    /// The queries that the plans were made from.
+    fn union_queries() -> Vec<(&'static str, &'static str)> {
+        include_str!("../../testing-fixtures/union_plans_df46/queries.tsv")
+            .lines()
+            .map(|line| line.split_once('\t').unwrap())
+            .collect()
+    }
+
+    /// The tables that the plans carry. The amounts are `first`, `first + 1` and so on.
+    fn union_table(id: u64, first: i64) -> InlineTable {
+        let columns = vec![
+            metastore::Column::new("orders__event".to_string(), ColumnType::String, 0),
+            metastore::Column::new("orders__amount".to_string(), ColumnType::Int, 1),
+        ];
+        let rows = (first..).zip(["view", "click", "view", "buy"]);
+        let rows = rows
+            .map(|(n, event)| {
+                Row::new(vec![
+                    TableValue::String(event.to_string()),
+                    TableValue::Int(n),
+                ])
+            })
+            .collect();
+        let data = Arc::new(DataFrame::new(columns, rows));
+        InlineTable::new(id, format!("orders_{id}"), data)
+    }
+
+    async fn execute(services: &CubeServices, plan: SerializedPlan) -> Result<Vec<Row>, CubeError> {
+        let executor = services
+            .injector
+            .get_service_typed::<dyn QueryExecutor>()
+            .await;
+        let (_, batches) = executor
+            .execute_router_plan(plan, services.cluster.clone())
+            .await?;
+        Ok(batches_to_dataframe(batches)?.get_rows().clone())
+    }
+
+    fn sorted(rows: &[Row]) -> Vec<Row> {
+        let mut rows = rows.to_vec();
+        rows.sort_by_key(|row| format!("{row:?}"));
+        rows
+    }
+
+    fn event_row(event: &str, n: i64) -> Row {
+        Row::new(vec![
+            TableValue::String(event.to_string()),
+            TableValue::Int(n),
+        ])
+    }
+
+    #[tokio::test]
+    async fn unions_of_older_and_current_routers_return_the_same_rows() {
+        let config = Config::test("unions_of_older_and_current_routers");
+        let test = |services: CubeServices| async move {
+            let tables = vec![union_table(1, 1), union_table(2, 11), union_table(3, 21)];
+            let context = SqlQueryContext::default().with_inline_tables(&tables);
+            for (name, sql) in union_queries() {
+                let current = services
+                    .sql_service
+                    .exec_query_with_context(context.clone(), sql)
+                    .await?
+                    .collect()
+                    .await?;
+                let older = execute(&services, union_plan_of_older_version(name)).await?;
+                assert!(!older.is_empty(), "{name}");
+                if sql.contains("ORDER BY") {
+                    assert_eq!(&older, current.get_rows(), "{name}");
+                } else {
+                    assert_eq!(sorted(&older), sorted(current.get_rows()), "{name}");
+                }
+            }
+            Ok(())
+        };
+        config.start_test(test).await;
+    }
+
+    /// A worker that runs the upper part of a plan sends each worker only the tables it has.
+    #[tokio::test]
+    async fn unions_of_older_routers_lose_tables_without_partitions() {
+        let config = Config::test("unions_of_older_routers_lose_tables");
+        let test = |services: CubeServices| async move {
+            let pruned = |name: &str, tables: Vec<InlineTableId>| {
+                union_plan_of_older_version(name)
+                    .to_pre_serialized(
+                        HashMap::new(),
+                        HashMap::new(),
+                        NoopParquetMetadataCache::new(),
+                        DEFAULT_LIMIT,
+                    )?
+                    .with_partition_id_to_execute(Vec::new(), tables)?
+                    .to_serialized_plan()
+            };
+            let without_first = pruned("aggregate", vec![2, 3])?;
+            assert_eq!(
+                sorted(&execute(&services, without_first).await?),
+                vec![
+                    event_row("buy", 14 + 24),
+                    event_row("click", 12 + 22),
+                    event_row("view", 11 + 13 + 21 + 23),
+                ]
+            );
+            let only_last = pruned("aggregate", vec![3])?;
+            assert_eq!(
+                sorted(&execute(&services, only_last).await?),
+                vec![
+                    event_row("buy", 24),
+                    event_row("click", 22),
+                    event_row("view", 21 + 23),
+                ]
+            );
+            let all = union_plan_of_older_version("duplicate_names");
+            let unpruned = pruned("duplicate_names", vec![1, 2, 3])?;
+            assert_eq!(
+                sorted(&execute(&services, unpruned).await?),
+                sorted(&execute(&services, all).await?)
+            );
+            Ok(())
+        };
+        config.start_test(test).await;
+    }
+
+    /// Unions planned by this version have no qualifiers, and stay that way.
+    #[tokio::test]
+    async fn unions_of_current_routers_keep_their_schemas() {
+        let row = |a: i64, b: i64| vec![lit(a), lit(b)];
+        let values = |alias: &str, rows| {
+            LogicalPlanBuilder::values(rows)
+                .unwrap()
+                .alias(alias)
+                .unwrap()
+        };
+        let first = values("t1", vec![row(1, 10), row(2, 20)]);
+        let second = values("t2", vec![row(3, 30)]).build().unwrap();
+        let plan = first
+            .union(second)
+            .unwrap()
+            .filter(col("column1").gt(lit(1i64)))
+            .unwrap()
+            .project(vec![col("column1").alias("k"), col("column2").alias("n")])
+            .unwrap()
+            .join_on(
+                values("t1", vec![row(2, 200), row(3, 300)])
+                    .build()
+                    .unwrap(),
+                JoinType::Inner,
+                vec![col("n").lt(col("t1.column2"))],
+            )
+            .unwrap()
+            .aggregate(vec![col("n")], vec![sum(col("t1.column2"))])
+            .unwrap()
+            .build()
+            .unwrap();
+
+        let decoded = roundtrip(&plan).unwrap();
+        assert_eq!(
+            decoded.display_indent_schema().to_string(),
+            plan.display_indent_schema().to_string()
+        );
+        let schemas = |plan: &LogicalPlan| {
+            let mut schemas = Vec::new();
+            plan.apply(|node| {
+                schemas.push(node.schema().clone());
+                Ok(TreeNodeRecursion::Continue)
+            })
+            .unwrap();
+            schemas
+        };
+        assert_eq!(schemas(&decoded), schemas(&plan));
+        let n = |n, sum| Row::new(vec![TableValue::Int(n), TableValue::Int(sum)]);
+        assert_eq!(sorted(&rows(&decoded).await), vec![n(20, 500), n(30, 500)]);
     }
 }

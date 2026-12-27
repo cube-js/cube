@@ -84,11 +84,6 @@ impl State {
             request_options,
         });
 
-        result
-            .compiler
-            .borrow_mut()
-            .set_query_tools(Rc::downgrade(&result.query_tools));
-
         // Compile mask filters now that both the Compiler and the
         // Rc<QueryTools> exist; the result is stored back into QueryTools.
         if let Some(items) = masked_members {

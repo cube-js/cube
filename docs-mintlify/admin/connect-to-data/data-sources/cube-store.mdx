@@ -1,0 +1,288 @@
+---
+title: Cube Store
+description: Build a data model on tables that are in Cube Store, over the same connection that Cube uses for pre-aggregations.
+---
+
+[Cube Store][ref-cube-store] keeps [pre-aggregations][ref-pre-aggs] for Cube. In Cube Core,
+where you run Cube Store yourself, it can also be a data source. Connect it to build cubes on
+tables that are already in Cube Store, with no second database to run. Cube can also build
+pre-aggregations from those cubes, in the same Cube Store.
+
+## Prerequisites
+
+- Cube Store of the same version as Cube, already
+  [set up for pre-aggregations][ref-connecting].
+- Tables to query in Cube Store.
+
+## Setup
+
+Add the following to the `.env` file of your project:
+
+```dotenv
+CUBEJS_DB_TYPE=cubestore
+CUBEJS_CUBESTORE_HOST=cube-store-router
+CUBEJS_CUBESTORE_PORT=3030
+```
+
+Cube then queries your tables over the connection it already has for pre-aggregations.
+
+### Next to another data source
+
+If you have a data warehouse too, add Cube Store as one of
+[multiple data sources][ref-multiple-data-sources]. Keep the variables of the warehouse and
+the `CUBEJS_CUBESTORE_*` variables, and add these:
+
+```dotenv
+CUBEJS_DATASOURCES=default,cubestore
+CUBEJS_DS_CUBESTORE_DB_TYPE=cubestore
+```
+
+In `CUBEJS_DATASOURCES`, `cubestore` is a name you choose. The second variable has the same
+name in uppercase, after `CUBEJS_DS_`. Set `data_source` to this name in the cubes that read
+from Cube Store:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: shop.orders
+    data_source: cubestore
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `shop.orders`,
+  data_source: `cubestore`
+})
+```
+
+</CodeGroup>
+
+### A separate Cube Store
+
+To query tables in another Cube Store than the one with your pre-aggregations, keep the
+`CUBEJS_CUBESTORE_*` variables, and set the address of the other one in `CUBEJS_DB_*`:
+
+```dotenv
+CUBEJS_DB_TYPE=cubestore
+CUBEJS_DB_HOST=another-cube-store-router
+CUBEJS_DB_PORT=3030
+```
+
+You can also set the address as a URL, `CUBEJS_DB_URL=ws://another-cube-store-router:3030`.
+
+If Cube Store is [next to another data source](#next-to-another-data-source), put the name of
+the data source in these variables too:
+
+```dotenv
+CUBEJS_DS_CUBESTORE_DB_TYPE=cubestore
+CUBEJS_DS_CUBESTORE_DB_HOST=another-cube-store-router
+CUBEJS_DS_CUBESTORE_DB_PORT=3030
+```
+
+Cube uses the address only if a variable sets the type to `cubestore`, as in these examples. If
+[`driver_factory`][ref-driver-factory] sets the type instead, return the `host` and `port`
+from it too.
+
+## Environment variables
+
+For a [named data source](#next-to-another-data-source), put its name in each variable, as in
+`CUBEJS_DS_CUBESTORE_DB_HOST` or `CUBEJS_DS_CUBESTORE_CONCURRENCY`.
+
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host of a Cube Store other than the one for pre-aggregations. If it, `CUBEJS_DB_PORT` and `CUBEJS_DB_URL` aren't set, Cube uses the connection for pre-aggregations. | A valid host name | ❌ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the Cube Store at `CUBEJS_DB_HOST`. If it isn't set, Cube uses `CUBEJS_CUBESTORE_PORT`. If only the port is set, the host is `CUBEJS_CUBESTORE_HOST`. | A valid port number | ❌ |
+| [`CUBEJS_DB_URL`](/reference/configuration/environment-variables#cubejs_db_url) | The WebSocket URL of a Cube Store other than the one for pre-aggregations. It takes precedence over `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT`. | A valid URL | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `5`. | A valid number | ❌ |
+
+## Join tables
+
+Cube Store joins two tables if each of them has an index that starts with the columns of the
+join, or has these columns first in `CREATE TABLE`. In both cases, only columns that the query
+filters with `=` can come before them. Otherwise, the query fails with
+`Can't find index to join table`.
+
+The tables you join to, such as `customers` below, must also be small. By default, they can
+have at most 4 Cube Store partitions in total, or the query fails with
+`Max number of joined partitions per batch limit is hit`. See
+[Distributed joins][ref-distributed-joins] for all the rules and how to raise the limit.
+
+Create the indexes together with the tables, because Cube Store can't add an index to a table
+that has data. If a table with data lacks the index, create the table again with the index and
+reload the data. To run these statements, [connect to Cube Store][ref-sql-connecting] with a
+MySQL client:
+
+```sql
+CREATE SCHEMA IF NOT EXISTS shop;
+
+CREATE TABLE shop.orders (id int, customer_id int, amount decimal(18, 4))
+  INDEX by_customer (customer_id);
+
+CREATE TABLE shop.customers (id int, city varchar);
+
+INSERT INTO shop.orders (id, customer_id, amount) VALUES (1, 1, 10.5), (2, 1, 20);
+INSERT INTO shop.customers (id, city) VALUES (1, 'Berlin');
+```
+
+`shop.customers` needs no `INDEX`, because `id`, its column in the join, is its first column.
+
+You can then join the cubes as usual:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: shop.orders
+
+    joins:
+      - name: customers
+        sql: "{CUBE}.customer_id = {customers.id}"
+        relationship: many_to_one
+
+    measures:
+      - name: amount
+        sql: amount
+        type: sum
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+  - name: customers
+    sql_table: shop.customers
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: city
+        sql: city
+        type: string
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `shop.orders`,
+
+  joins: {
+    customers: {
+      sql: `${CUBE}.customer_id = ${customers.id}`,
+      relationship: `many_to_one`
+    }
+  },
+
+  measures: {
+    amount: {
+      sql: `amount`,
+      type: `sum`
+    }
+  },
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    }
+  }
+})
+
+cube(`customers`, {
+  sql_table: `shop.customers`,
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    city: {
+      sql: `city`,
+      type: `string`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+## Pre-aggregation feature support
+
+### `count_distinct_approx`
+
+You can use measures of type [`count_distinct_approx`][ref-measure-types] in
+pre-aggregations that Cube builds from Cube Store tables.
+
+## Pre-aggregation build strategies
+
+Cube builds pre-aggregations from Cube Store tables with the
+[simple][ref-build-strategies] strategy: it loads the whole result of the query into memory,
+and uploads it to Cube Store as a new table. Batching and export buckets aren't supported, so
+a large pre-aggregation needs a lot of memory on the Cube instance. The result of each build
+query must also fit in one message from Cube Store, 100 MiB by default. Otherwise, the build
+fails with `Cube Store response size exceeds the maximum message size`. To make the results
+smaller, split the pre-aggregation into partitions with
+[`partition_granularity`][ref-partition-granularity]. You can also raise the limit (see
+[Message size limits][ref-message-size]).
+
+## Limitations
+
+- Pre-aggregations with [`external: false`][ref-external] don't work, because Cube Store has no
+  `CREATE TABLE AS SELECT`. This includes `original_sql` pre-aggregations, which default to
+  `external: false`.
+- If the `sql` of a dimension or measure returns a `DATE`, queries or pre-aggregation builds that
+  read it can fail with `unsupported type Date32`. Use `DATE_TRUNC('day', created_at)` instead of
+  `CAST(created_at AS DATE)`.
+- In the SQL API, a cast to text of an expression with a date in it, such as
+  `MAX(created_at::date)::text`, includes the time. A cast of the date itself, such as
+  `created_at::date::text`, doesn't.
+- In the SQL API, Cube always runs a `RIGHT` or `FULL` join of two subqueries itself, as
+  [post-processing][ref-post-processing], and not in Cube Store. It can do the same with a
+  `LEFT` or `INNER` join if the cube in the right subquery has pre-aggregations. Cube then reads
+  each subquery only up to the [row limit][ref-row-limit], 50,000 rows by default, so the result
+  can be wrong, with no error.
+
+  To run a `RIGHT` join in Cube Store, swap the subqueries and use a `LEFT` join. If
+  pre-aggregations keep a `LEFT` or `INNER` join out of Cube Store, set
+  [`CUBESQL_SQL_PUSH_DOWN_PRE_AGGREGATIONS`](/reference/configuration/environment-variables#cubesql_sql_push_down_pre_aggregations)
+  to `false`. All [queries with pushdown][ref-pushdown] then read your tables, not
+  pre-aggregations. A `FULL` join can't run in Cube Store, so its result is correct only if each
+  subquery returns no more rows than the row limit.
+
+  To get an error instead of a wrong result, set
+  [`CUBESQL_FAIL_ON_LIMITLESS_POST_PROCESSING`](/reference/configuration/environment-variables#cubesql_fail_on_limitless_post_processing)
+  to `true`. Such a join then fails unless each subquery has a `LIMIT` within the row limit. The
+  variable applies to all SQL API queries, so it can also reject others with post-processing,
+  such as a sort or a filter that Cube runs itself.
+- In the SQL API, `GROUP BY ROLLUP` and `GROUP BY CUBE` over a subquery fail.
+- In the SQL API, streamed queries fail, because Cube Store can't stream. Keep
+  [`CUBESQL_STREAM_MODE`](/reference/configuration/environment-variables#cubesql_stream_mode)
+  set to `false`, its default.
+- A [custom granularity][ref-custom-granularities] can't have an `interval` that mixes years,
+  quarters or months with weeks, days or smaller units, such as `1 month 2 days`.
+
+[ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
+[ref-pre-aggs]: /docs/pre-aggregations
+[ref-connecting]: /cube-core/running-in-production
+[ref-distributed-joins]: /docs/pre-aggregations/cube-store-architecture#distributed-joins
+[ref-sql-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#simple
+[ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
+[ref-message-size]: /docs/pre-aggregations/cube-store-cache-and-queue#message-size-limits
+[ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-driver-factory]: /reference/configuration/config#driver_factory
+[ref-measure-types]: /reference/data-modeling/measures#type
+[ref-external]: /reference/data-modeling/pre-aggregations#external
+[ref-pushdown]: /reference/core-data-apis/queries#query-with-pushdown
+[ref-post-processing]: /reference/core-data-apis/queries#query-with-post-processing
+[ref-row-limit]: /reference/core-data-apis/queries#row-limit

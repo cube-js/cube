@@ -12,7 +12,7 @@ use cuberockstore::rocksdb::checkpoint::Checkpoint;
 use cuberockstore::rocksdb::{
     DBCompressionType, Env, Snapshot, WriteBatch, WriteBatchIterator, DB,
 };
-use log::{info, trace};
+use log::{error, info, trace};
 use serde::{Deserialize, Serialize};
 use serde_repr::*;
 use std::collections::HashMap;
@@ -579,7 +579,9 @@ impl WriteBatchContainer {
         let serialized = flexbuffers::to_vec(self)?;
 
         let mut file = File::create(file_name).await?;
-        Ok(tokio::io::AsyncWriteExt::write_all(&mut file, &serialized).await?)
+        tokio::io::AsyncWriteExt::write_all(&mut file, &serialized).await?;
+        // `write_all` returns before the data is in the file, and an upload would read it empty.
+        Ok(tokio::io::AsyncWriteExt::flush(&mut file).await?)
     }
 
     pub async fn read_from_file(file_name: &str) -> Result<Self, CubeError> {
@@ -1042,6 +1044,41 @@ impl RocksStoreRWLoop {
     }
 }
 
+/// Delays the next snapshot after failed ones. A snapshot is a full copy of the store, so while
+/// uploads keep failing the attempts get less frequent.
+#[derive(Debug, Default)]
+struct SnapshotRetry {
+    failures: u32,
+    next_attempt: Option<Instant>,
+}
+
+impl SnapshotRetry {
+    fn delay(failures: u32, first: Duration, max: Duration) -> Duration {
+        let factor = 2u32.saturating_pow(failures.saturating_sub(1));
+        first.saturating_mul(factor).min(max)
+    }
+
+    fn failed(&mut self, first: Duration, max: Duration) {
+        self.failures = self.failures.saturating_add(1);
+        self.next_attempt = Some(Instant::now() + Self::delay(self.failures, first, max));
+    }
+
+    fn is_waiting(&self) -> bool {
+        self.next_attempt.is_some_and(|at| Instant::now() < at)
+    }
+
+    fn is_due(&self) -> bool {
+        self.next_attempt.is_some_and(|at| Instant::now() >= at)
+    }
+}
+
+/// A snapshot sent to the remote storage.
+#[derive(Debug, Clone, Copy)]
+struct UploadedSnapshot {
+    time: SystemTime,
+    last_seq: u64,
+}
+
 #[derive(Clone)]
 pub struct RocksStore {
     pub db: Arc<DB>,
@@ -1049,7 +1086,13 @@ pub struct RocksStore {
     seq_store: Arc<Mutex<HashMap<TableId, u64>>>,
     pub listeners: Arc<RwLock<Vec<Sender<MetaStoreEvent>>>>,
     metastore_fs: Arc<dyn MetaStoreFs>,
+    /// Time of the last snapshot that became current, which names the directory of its logs. Before
+    /// the first one it is the start time.
     last_checkpoint_time: Arc<RwLock<SystemTime>>,
+    snapshot_retry: Arc<Mutex<SnapshotRetry>>,
+    /// Set when an upload reported an error. The snapshot may be current anyway, e.g. when only the
+    /// check after writing `metastore-current` failed, so which one new logs belong to is not known.
+    unconfirmed_snapshot: Arc<Mutex<Option<UploadedSnapshot>>>,
     write_notify: Arc<Notify>,
     pub(crate) write_completed_notify: Arc<Notify>,
     last_upload_seq: Arc<RwLock<u64>>,
@@ -1102,6 +1145,8 @@ impl RocksStore {
             listeners: Arc::new(RwLock::new(listeners)),
             metastore_fs,
             last_checkpoint_time: Arc::new(RwLock::new(SystemTime::now())),
+            snapshot_retry: Arc::new(Mutex::new(SnapshotRetry::default())),
+            unconfirmed_snapshot: Arc::new(Mutex::new(None)),
             snapshot_uploaded: Arc::new(RwLock::new(false)),
             write_notify: Arc::new(Notify::new()),
             write_completed_notify: Arc::new(Notify::new()),
@@ -1326,7 +1371,10 @@ impl RocksStore {
         if events.len() > 0 {
             for listener in self.listeners.read().await.clone().iter_mut() {
                 for event in events.iter() {
-                    listener.send(event.clone())?;
+                    // `send` fails only when nothing subscribes to the channel yet, e.g. a write
+                    // that runs before the scheduler starts. The write has committed by then, so
+                    // failing it would report an error for a change that was made.
+                    let _ = listener.send(event.clone());
                 }
             }
         }
@@ -1342,6 +1390,27 @@ impl RocksStore {
         if last_check_seq == last_db_seq {
             trace!("Persisting {}: nothing to update", self.details.get_name());
             return Ok(());
+        }
+
+        self.confirm_snapshot().await?;
+
+        // Logs are replayed on top of the snapshot they belong to, so nothing written since the start
+        // is durable until this process uploads its own snapshot. The logs of the snapshot it was
+        // restored from can't take these changes: the node that uploaded it may still write there.
+        if self.details.log_enabled() && !self.snapshot_uploaded().await {
+            if self.snapshot_retry.lock().unwrap().is_waiting() {
+                return Ok(());
+            }
+            self.upload_check_point().await?;
+            // Still false when uploads are stopped by `set_current_snapshot`.
+            if self.snapshot_uploaded().await {
+                info!(
+                    "Persisting {} first snapshot: done ({:?})",
+                    self.details.get_name(),
+                    time.elapsed()?
+                );
+                return Ok(());
+            }
         }
 
         if self.details.log_enabled() {
@@ -1368,8 +1437,7 @@ impl RocksStore {
                 )
             };
             if max.is_some() {
-                let snapshot_uploaded = self.snapshot_uploaded.read().await;
-                if *snapshot_uploaded {
+                if self.snapshot_uploaded().await {
                     let checkpoint_time = self.last_checkpoint_time.read().await;
                     let dir_name = format!("{}-logs", self.get_store_path(&checkpoint_time));
                     self.metastore_fs
@@ -1385,10 +1453,14 @@ impl RocksStore {
         }
 
         let last_checkpoint_time: SystemTime = self.last_checkpoint_time.read().await.clone();
-        if last_checkpoint_time
+        let interval_passed = last_checkpoint_time
             + time::Duration::from_secs(self.config.meta_store_snapshot_interval())
-            < SystemTime::now()
-        {
+            < SystemTime::now();
+        let (retry_waiting, retry_due) = {
+            let retry = self.snapshot_retry.lock().unwrap();
+            (retry.is_waiting(), retry.is_due())
+        };
+        if retry_due || interval_passed && !retry_waiting {
             self.upload_check_point().await?;
         }
 
@@ -1489,36 +1561,111 @@ impl RocksStore {
         info!("Uploading {} check point", self.details.get_name());
         let upload_stopped = self.snapshots_upload_stopped.lock().await;
         if !*upload_stopped {
-            let mut check_point_time = self.last_checkpoint_time.write().await;
+            // The next snapshot replaces the record of the unconfirmed one.
+            self.confirm_snapshot().await?;
 
-            let (remote_path, checkpoint_path) = {
-                let _db = self.db.clone();
-                *check_point_time = SystemTime::now();
-                self.prepare_checkpoint(&check_point_time).await?
-            };
-
-            let details = self.details.clone();
-            let config = self.config.clone();
-            let path_to_move = checkpoint_path.clone();
-            let checkpoint_last_seq =
-                cube_ext::spawn_blocking(move || -> Result<u64, CubeError> {
-                    let snap_db = details.open_readonly_db(&path_to_move, &config)?;
-                    Ok(snap_db.latest_sequence_number())
-                })
-                .await??;
-
-            self.metastore_fs
-                .upload_checkpoint(remote_path, checkpoint_path)
-                .await?;
-            let mut snapshot_uploaded = self.snapshot_uploaded.write().await;
-            *snapshot_uploaded = true;
-            let mut last_uploaded_check_seq = self.last_check_seq.write().await;
-            *last_uploaded_check_seq = checkpoint_last_seq;
-            let mut last_uploaded_seq = self.last_upload_seq.write().await;
-            *last_uploaded_seq = checkpoint_last_seq;
-            self.write_completed_notify.notify_waiters();
+            if let Err(e) = self.upload_snapshot().await {
+                self.snapshot_retry.lock().unwrap().failed(
+                    Duration::from_secs(self.config.meta_store_log_upload_interval()),
+                    Duration::from_secs(self.config.meta_store_snapshot_interval()),
+                );
+                return Err(e);
+            }
         }
         Ok(())
+    }
+
+    /// Makes a snapshot, uploads it and makes it current.
+    async fn upload_snapshot(&self) -> Result<(), CubeError> {
+        // Held during the upload, so that logs wait for the snapshot they belong to.
+        let mut last_checkpoint_time = self.last_checkpoint_time.write().await;
+
+        let time = SystemTime::now();
+        let remote_path = self.get_store_path(&time);
+        let checkpoint_path = self.db.path().join("..").join(&remote_path);
+
+        let res = self
+            .upload_snapshot_from(time, remote_path, checkpoint_path.clone())
+            .await;
+        match res {
+            Ok(snapshot) => {
+                self.set_snapshot_uploaded(&mut last_checkpoint_time, snapshot)
+                    .await;
+                Ok(())
+            }
+            Err(e) => {
+                // The next attempt makes a new checkpoint, and nothing else removes this one.
+                match fs::remove_dir_all(&checkpoint_path).await {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                        error!("Error removing {}: {}", checkpoint_path.display(), e)
+                    }
+                    _ => {}
+                }
+                Err(e)
+            }
+        }
+    }
+
+    async fn upload_snapshot_from(
+        &self,
+        time: SystemTime,
+        remote_path: String,
+        checkpoint_path: PathBuf,
+    ) -> Result<UploadedSnapshot, CubeError> {
+        self.prepare_checkpoint(checkpoint_path.clone()).await?;
+
+        let details = self.details.clone();
+        let config = self.config.clone();
+        let path_to_move = checkpoint_path.clone();
+        let last_seq = cube_ext::spawn_blocking(move || -> Result<u64, CubeError> {
+            let snap_db = details.open_readonly_db(&path_to_move, &config)?;
+            Ok(snap_db.latest_sequence_number())
+        })
+        .await??;
+
+        let snapshot = UploadedSnapshot { time, last_seq };
+        *self.unconfirmed_snapshot.lock().unwrap() = Some(snapshot);
+        self.metastore_fs
+            .upload_checkpoint(remote_path, checkpoint_path)
+            .await?;
+        Ok(snapshot)
+    }
+
+    /// Finds out whether a snapshot whose upload reported an error is current. Fails while that
+    /// can't be read, and logs must not be uploaded until then: a restart would replay only the logs
+    /// of the current snapshot.
+    async fn confirm_snapshot(&self) -> Result<(), CubeError> {
+        // Taken first, because an upload that is still running sets the same record.
+        let mut last_checkpoint_time = self.last_checkpoint_time.write().await;
+        let Some(snapshot) = *self.unconfirmed_snapshot.lock().unwrap() else {
+            return Ok(());
+        };
+        let current = self.metastore_fs.get_current_snapshot_id().await?;
+        if current == Some(Self::snapshot_id(&snapshot.time)) {
+            self.set_snapshot_uploaded(&mut last_checkpoint_time, snapshot)
+                .await;
+        } else {
+            *self.unconfirmed_snapshot.lock().unwrap() = None;
+        }
+        Ok(())
+    }
+
+    async fn set_snapshot_uploaded(
+        &self,
+        last_checkpoint_time: &mut SystemTime,
+        snapshot: UploadedSnapshot,
+    ) {
+        *last_checkpoint_time = snapshot.time;
+        *self.snapshot_uploaded.write().await = true;
+        *self.last_check_seq.write().await = snapshot.last_seq;
+        *self.last_upload_seq.write().await = snapshot.last_seq;
+        *self.snapshot_retry.lock().unwrap() = SnapshotRetry::default();
+        *self.unconfirmed_snapshot.lock().unwrap() = None;
+        self.write_completed_notify.notify_waiters();
+    }
+
+    async fn snapshot_uploaded(&self) -> bool {
+        *self.snapshot_uploaded.read().await
     }
 
     async fn last_upload_seq(&self) -> u64 {
@@ -1534,35 +1681,32 @@ impl RocksStore {
         self.db.latest_sequence_number()
     }
 
+    fn snapshot_id(checkpoint_time: &SystemTime) -> u128 {
+        checkpoint_time
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+    }
+
     fn get_store_path(&self, checkpoint_time: &SystemTime) -> String {
         format!(
             "{}-{}",
             self.details.get_name(),
-            checkpoint_time
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap()
-                .as_millis()
+            Self::snapshot_id(checkpoint_time)
         )
     }
 
-    async fn prepare_checkpoint(
-        &self,
-        checkpoint_time: &SystemTime,
-    ) -> Result<(String, PathBuf), CubeError> {
-        let remote_path = self.get_store_path(checkpoint_time);
-        let checkpoint_path = self.db.path().join("..").join(remote_path.clone());
-
-        let path_to_move = checkpoint_path.clone();
+    async fn prepare_checkpoint(&self, checkpoint_path: PathBuf) -> Result<(), CubeError> {
         let db_to_move = self.db.clone();
 
         cube_ext::spawn_blocking(move || -> Result<(), CubeError> {
             let checkpoint = Checkpoint::new(db_to_move.as_ref())?;
-            checkpoint.create_checkpoint(path_to_move.as_path())?;
+            checkpoint.create_checkpoint(checkpoint_path.as_path())?;
             Ok(())
         })
         .await??;
 
-        Ok((remote_path, checkpoint_path))
+        Ok(())
     }
 
     #[inline(always)]
@@ -1743,10 +1887,26 @@ mod tests {
     use crate::metastore::rocks_table::RocksTable;
     use crate::metastore::schema::SchemaRocksTable;
     use crate::metastore::Schema;
-    use crate::metastore::{BaseRocksStoreFs, RocksMetaStoreDetails};
-    use crate::remotefs::LocalDirRemoteFs;
+    use crate::metastore::{BaseRocksStoreFs, MetaStore, RocksMetaStore, RocksMetaStoreDetails};
+    use crate::remotefs::{ExtendedRemoteFs, LocalDirRemoteFs, RemoteFile, RemoteFs};
     use chrono::Timelike;
+    use futures::stream::BoxStream;
     use std::{env, fs};
+
+    #[tokio::test]
+    async fn test_write_with_unsubscribed_listener() -> Result<(), CubeError> {
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("write_with_unsubscribed_listener");
+        let (sender, receiver) = tokio::sync::broadcast::channel(16);
+        drop(receiver);
+        meta_store.add_listener(sender).await;
+
+        let schema = meta_store.create_schema("foo".to_string(), false).await?;
+        assert_eq!(meta_store.get_schema("foo".to_string()).await?, schema);
+
+        RocksMetaStore::cleanup_test_metastore("write_with_unsubscribed_listener");
+        Ok(())
+    }
 
     #[test]
     fn test_rocks_secondary_index_encoding_with_ttl() -> Result<(), CubeError> {
@@ -2035,6 +2195,529 @@ mod tests {
 
         let _ = fs::remove_dir_all(store_path.clone());
         let _ = fs::remove_dir_all(remote_store_path.clone());
+
+        Ok(())
+    }
+
+    /// Local and remote directories of a test, removed when it starts and when it ends.
+    struct UploadTestDirs {
+        local: PathBuf,
+        remote: PathBuf,
+    }
+
+    impl UploadTestDirs {
+        fn new(name: &str) -> Self {
+            let base = env::current_dir().unwrap();
+            let dirs = Self {
+                local: base.join(format!("{}-local", name)),
+                remote: base.join(format!("{}-remote", name)),
+            };
+            dirs.remove();
+            dirs
+        }
+
+        fn remove(&self) {
+            let _ = fs::remove_dir_all(&self.local);
+            let _ = fs::remove_dir_all(&self.remote);
+        }
+
+        fn remote_fs(&self) -> Arc<LocalDirRemoteFs> {
+            LocalDirRemoteFs::new(Some(self.remote.clone()), self.local.clone())
+        }
+
+        /// Starts a metastore on a node that has no local copy, so it restores the remote one.
+        async fn start_on_new_node(
+            &self,
+            config: &Config,
+            remote_fs: Arc<dyn ExtendedRemoteFs>,
+        ) -> Arc<RocksStore> {
+            let _ = fs::remove_dir_all(&self.local);
+            BaseRocksStoreFs::new_for_metastore(remote_fs, config.config_obj())
+                .load_from_remote(
+                    self.local.join("metastore").to_str().unwrap(),
+                    config.config_obj(),
+                    Arc::new(RocksMetaStoreDetails {}),
+                )
+                .await
+                .unwrap()
+        }
+
+        fn remote_snapshots(&self) -> Vec<String> {
+            Self::snapshots_in(&self.remote)
+        }
+
+        fn local_snapshots(&self) -> Vec<String> {
+            Self::snapshots_in(&self.local)
+        }
+
+        fn snapshots_in(dir: &Path) -> Vec<String> {
+            let mut names = fs::read_dir(dir)
+                .map(|dir| {
+                    dir.map(|e| e.unwrap().file_name().into_string().unwrap())
+                        .filter(|n| n.starts_with("metastore-") && n != "metastore-current")
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            names.sort();
+            names
+        }
+    }
+
+    impl Drop for UploadTestDirs {
+        fn drop(&mut self) {
+            self.remove();
+        }
+    }
+
+    async fn schema_names(rocks_store: &Arc<RocksStore>) -> Vec<String> {
+        rocks_store
+            .read_operation_out_of_queue("schema_names", move |db_ref| {
+                SchemaRocksTable::new(db_ref).all_rows()
+            })
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| row.get_row().get_name().clone())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn test_restart_before_snapshot_interval() -> Result<(), CubeError> {
+        let config = Config::test("restart_before_snapshot_interval");
+        let dirs = UploadTestDirs::new("restart_before_snapshot_interval");
+
+        // Every node stops long before the snapshot interval (300 seconds) passes.
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        write_test_data(&store, "first_node".to_string()).await;
+        store.run_upload().await?;
+        drop(store);
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        assert_eq!(schema_names(&store).await, vec!["first_node"]);
+        write_test_data(&store, "second_node".to_string()).await;
+        store.run_upload().await?;
+        // Goes to the log of the snapshot uploaded above.
+        write_test_data(&store, "second_node_log".to_string()).await;
+        store.run_upload().await?;
+        drop(store);
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        assert_eq!(
+            schema_names(&store).await,
+            vec!["first_node", "second_node", "second_node_log"]
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_overlapping_nodes_do_not_mix_logs() -> Result<(), CubeError> {
+        let config = Config::test("overlapping_nodes");
+        let dirs = UploadTestDirs::new("overlapping_nodes");
+        let new_node_dirs = UploadTestDirs {
+            local: dirs.local.with_file_name("overlapping_nodes_new-local"),
+            remote: dirs.remote.clone(),
+        };
+
+        let old_node = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        write_test_data(&old_node, "before_overlap".to_string()).await;
+        old_node.run_upload().await?;
+
+        let new_node = new_node_dirs
+            .start_on_new_node(&config, new_node_dirs.remote_fs())
+            .await;
+        write_test_data(&new_node, "new_node".to_string()).await;
+        new_node.run_upload().await?;
+        // The old node is still running and keeps writing to its own snapshot.
+        write_test_data(&old_node, "old_node".to_string()).await;
+        old_node.run_upload().await?;
+        write_test_data(&new_node, "new_node_log".to_string()).await;
+        new_node.run_upload().await?;
+        drop(old_node);
+        drop(new_node);
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        assert_eq!(
+            schema_names(&store).await,
+            vec!["before_overlap", "new_node", "new_node_log"]
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_first_upload_with_snapshots_stopped() -> Result<(), CubeError> {
+        let config = Config::test("first_upload_snapshots_stopped");
+        let dirs = UploadTestDirs::new("first_upload_snapshots_stopped");
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        // What `set_current_snapshot` does, so that the snapshot it picked stays current.
+        *store.snapshots_upload_stopped.lock().await = true;
+        write_test_data(&store, "discarded".to_string()).await;
+        store.run_upload().await?;
+
+        assert_eq!(dirs.remote_snapshots(), Vec::<String>::new());
+        // `wait_for_current_seq_to_sync` waits for this sequence number.
+        assert_eq!(store.last_upload_seq().await, store.last_seq() - 1);
+
+        Ok(())
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Fault {
+        None,
+        /// The listing that the cleanup of old snapshots starts with fails.
+        Cleanup,
+        /// One of the files of a snapshot fails to upload.
+        SnapshotFile,
+        /// `metastore-current` is written, but the upload reports an error.
+        CurrentReported,
+        /// The same, and `metastore-current` can't be read either.
+        CurrentUnknown,
+    }
+
+    #[derive(Debug)]
+    struct FaultyRemoteFs {
+        base: Arc<LocalDirRemoteFs>,
+        fault: Mutex<Fault>,
+        snapshot_attempts: AtomicU64,
+        empty_uploads: Mutex<Vec<String>>,
+    }
+
+    impl FaultyRemoteFs {
+        fn new(base: Arc<LocalDirRemoteFs>, fault: Fault) -> Arc<Self> {
+            Arc::new(Self {
+                base,
+                fault: Mutex::new(fault),
+                snapshot_attempts: AtomicU64::new(0),
+                empty_uploads: Mutex::new(Vec::new()),
+            })
+        }
+
+        fn set_fault(&self, fault: Fault) {
+            *self.fault.lock().unwrap() = fault;
+        }
+
+        fn has_fault(&self, fault: Fault) -> bool {
+            *self.fault.lock().unwrap() == fault
+        }
+
+        fn snapshot_attempts(&self) -> u64 {
+            self.snapshot_attempts.load(Ordering::Relaxed)
+        }
+    }
+
+    crate::di_service!(FaultyRemoteFs, [RemoteFs, ExtendedRemoteFs]);
+
+    #[async_trait::async_trait]
+    impl RemoteFs for FaultyRemoteFs {
+        async fn temp_upload_path(&self, remote_path: String) -> Result<String, CubeError> {
+            self.base.temp_upload_path(remote_path).await
+        }
+
+        async fn uploads_dir(&self) -> Result<String, CubeError> {
+            self.base.uploads_dir().await
+        }
+
+        async fn check_upload_file(&self, path: String, size: u64) -> Result<(), CubeError> {
+            self.base.check_upload_file(path, size).await
+        }
+
+        async fn upload_file(&self, from: String, to: String) -> Result<u64, CubeError> {
+            let is_current = to == "metastore-current";
+            // Every snapshot has exactly one file with this name.
+            let is_snapshot_file = to.ends_with("/CURRENT");
+            if (is_current || to.ends_with(".flex")) && fs::metadata(&from)?.len() == 0 {
+                self.empty_uploads.lock().unwrap().push(to.clone());
+            }
+            if is_snapshot_file {
+                self.snapshot_attempts.fetch_add(1, Ordering::Relaxed);
+            }
+            let size = self.base.upload_file(from, to).await?;
+            if is_snapshot_file && self.has_fault(Fault::SnapshotFile)
+                || is_current
+                    && (self.has_fault(Fault::CurrentReported)
+                        || self.has_fault(Fault::CurrentUnknown))
+            {
+                return Err(CubeError::internal("test upload error".to_string()));
+            }
+            Ok(size)
+        }
+
+        async fn download_file(
+            &self,
+            path: String,
+            size: Option<u64>,
+        ) -> Result<String, CubeError> {
+            self.base.download_file(path, size).await
+        }
+
+        async fn delete_file(&self, remote_path: String) -> Result<(), CubeError> {
+            self.base.delete_file(remote_path).await
+        }
+
+        async fn list(&self, remote_prefix: String) -> Result<Vec<String>, CubeError> {
+            if remote_prefix == "metastore-current" && self.has_fault(Fault::CurrentUnknown) {
+                return Err(CubeError::internal("test listing error".to_string()));
+            }
+            self.base.list(remote_prefix).await
+        }
+
+        async fn list_with_metadata(&self, prefix: String) -> Result<Vec<RemoteFile>, CubeError> {
+            self.base.list_with_metadata(prefix).await
+        }
+
+        async fn local_path(&self) -> Result<String, CubeError> {
+            self.base.local_path().await
+        }
+
+        async fn local_file(&self, remote_path: String) -> Result<String, CubeError> {
+            self.base.local_file(remote_path).await
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl ExtendedRemoteFs for FaultyRemoteFs {
+        async fn list_by_page(
+            &self,
+            remote_prefix: String,
+        ) -> Result<BoxStream<'static, Result<Vec<String>, CubeError>>, CubeError> {
+            if self.has_fault(Fault::Cleanup) {
+                return Err(CubeError::internal("test listing error".to_string()));
+            }
+            self.base.list_by_page(remote_prefix).await
+        }
+    }
+
+    #[tokio::test]
+    async fn test_logs_after_failed_snapshot() -> Result<(), CubeError> {
+        let config = Config::test("logs_after_failed_snapshot");
+        let dirs = UploadTestDirs::new("logs_after_failed_snapshot");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::None);
+
+        let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
+        write_test_data(&store, "snapshot".to_string()).await;
+        store.run_upload().await?;
+
+        remote_fs.set_fault(Fault::SnapshotFile);
+        write_test_data(&store, "during_failure".to_string()).await;
+        assert!(store.upload_check_point().await.is_err());
+        write_test_data(&store, "after_failure".to_string()).await;
+        store.run_upload().await?;
+        drop(store);
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        assert_eq!(
+            schema_names(&store).await,
+            vec!["snapshot", "during_failure", "after_failure"]
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_failed_snapshot_removes_local_checkpoint() -> Result<(), CubeError> {
+        let config = Config::test("failed_snapshot_local_checkpoint");
+        let dirs = UploadTestDirs::new("failed_snapshot_local_checkpoint");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::SnapshotFile);
+
+        let store = dirs.start_on_new_node(&config, remote_fs).await;
+        write_test_data(&store, "test".to_string()).await;
+        assert!(store.run_upload().await.is_err());
+        assert_eq!(dirs.local_snapshots(), Vec::<String>::new());
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_snapshot_retry_delay() {
+        let delay = |failures| {
+            SnapshotRetry::delay(failures, Duration::from_secs(30), Duration::from_secs(300))
+                .as_secs()
+        };
+        let delays = [1, 2, 3, 4, 5, 6, u32::MAX].map(delay);
+        assert_eq!(delays, [30, 60, 120, 240, 300, 300, 300]);
+    }
+
+    #[tokio::test]
+    async fn test_failed_first_snapshot_retry() -> Result<(), CubeError> {
+        let config = Config::test("failed_first_snapshot_retry").update_config(|mut c| {
+            c.meta_store_log_upload_interval = 1;
+            c
+        });
+        let dirs = UploadTestDirs::new("failed_first_snapshot_retry");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::SnapshotFile);
+
+        let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
+        write_test_data(&store, "test".to_string()).await;
+        assert!(store.run_upload().await.is_err());
+        assert_eq!(remote_fs.snapshot_attempts(), 1);
+
+        // Not due yet, and the change must not be reported as uploaded meanwhile.
+        store.run_upload().await?;
+        assert_eq!(remote_fs.snapshot_attempts(), 1);
+        assert!(store.has_pending_changes().await?);
+
+        remote_fs.set_fault(Fault::None);
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        store.run_upload().await?;
+        assert_eq!(remote_fs.snapshot_attempts(), 2);
+        drop(store);
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        assert_eq!(schema_names(&store).await, vec!["test"]);
+
+        Ok(())
+    }
+
+    /// Fails the second snapshot and checks when `run_upload` attempts the next one.
+    async fn check_later_snapshot_retry(
+        name: &str,
+        snapshot_interval: u64,
+    ) -> Result<(), CubeError> {
+        let config = Config::test(name).update_config(|mut c| {
+            c.meta_store_log_upload_interval = 1;
+            c.meta_store_snapshot_interval = snapshot_interval;
+            c
+        });
+        let dirs = UploadTestDirs::new(name);
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::None);
+
+        let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
+        write_test_data(&store, "first".to_string()).await;
+        store.run_upload().await?;
+        assert_eq!(remote_fs.snapshot_attempts(), 1);
+
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        remote_fs.set_fault(Fault::SnapshotFile);
+        write_test_data(&store, "second".to_string()).await;
+        assert!(store.upload_check_point().await.is_err());
+        assert_eq!(remote_fs.snapshot_attempts(), 2);
+
+        store.run_upload().await?;
+        assert_eq!(remote_fs.snapshot_attempts(), 2);
+
+        remote_fs.set_fault(Fault::None);
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        store.run_upload().await?;
+        assert_eq!(remote_fs.snapshot_attempts(), 3);
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_later_snapshot_retry_before_interval() -> Result<(), CubeError> {
+        check_later_snapshot_retry("later_snapshot_retry_before_interval", 300).await
+    }
+
+    #[tokio::test]
+    async fn test_later_snapshot_retry_after_interval() -> Result<(), CubeError> {
+        // The interval has passed by the time of the failure, and the retry still has to wait.
+        check_later_snapshot_retry("later_snapshot_retry_after_interval", 1).await
+    }
+
+    #[tokio::test]
+    async fn test_logs_after_current_reported_as_failed() -> Result<(), CubeError> {
+        let config = Config::test("current_reported_as_failed");
+        let dirs = UploadTestDirs::new("current_reported_as_failed");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::None);
+
+        let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
+        write_test_data(&store, "first_snapshot".to_string()).await;
+        store.run_upload().await?;
+
+        remote_fs.set_fault(Fault::CurrentReported);
+        write_test_data(&store, "second_snapshot".to_string()).await;
+        // A restart restores this snapshot whatever the result, so the logs have to follow it.
+        let _ = store.upload_check_point().await;
+        write_test_data(&store, "log".to_string()).await;
+        store.run_upload().await?;
+        drop(store);
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        assert_eq!(
+            schema_names(&store).await,
+            vec!["first_snapshot", "second_snapshot", "log"]
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_logs_wait_for_unknown_current() -> Result<(), CubeError> {
+        let config = Config::test("logs_wait_for_unknown_current");
+        let dirs = UploadTestDirs::new("logs_wait_for_unknown_current");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::None);
+
+        let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
+        write_test_data(&store, "first_snapshot".to_string()).await;
+        store.run_upload().await?;
+
+        remote_fs.set_fault(Fault::CurrentUnknown);
+        write_test_data(&store, "second_snapshot".to_string()).await;
+        assert!(store.upload_check_point().await.is_err());
+        write_test_data(&store, "log".to_string()).await;
+        // Which snapshot the log belongs to is not known, so it must not be reported as uploaded.
+        let _ = store.run_upload().await;
+        assert!(store.has_pending_changes().await?);
+
+        remote_fs.set_fault(Fault::None);
+        store.run_upload().await?;
+        assert_eq!(remote_fs.snapshot_attempts(), 2);
+        drop(store);
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        assert_eq!(
+            schema_names(&store).await,
+            vec!["first_snapshot", "second_snapshot", "log"]
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_uploaded_files_are_flushed() -> Result<(), CubeError> {
+        let config = Config::test("uploaded_files_are_flushed");
+        let dirs = UploadTestDirs::new("uploaded_files_are_flushed");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::None);
+        let metastore_fs =
+            BaseRocksStoreFs::new_for_metastore(remote_fs.clone(), config.config_obj());
+
+        // An unflushed file is empty only when the upload wins a race, hence the repetitions.
+        for i in 0..200 {
+            let _ = metastore_fs
+                .upload_log("metastore-1-logs", i, WriteBatchContainer::new())
+                .await;
+            let _ = metastore_fs.write_metastore_current("metastore-1").await;
+        }
+        assert_eq!(
+            *remote_fs.empty_uploads.lock().unwrap(),
+            Vec::<String>::new()
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_failed_cleanup_does_not_repeat_snapshot() -> Result<(), CubeError> {
+        let config = Config::test("failed_snapshot_cleanup");
+        let dirs = UploadTestDirs::new("failed_snapshot_cleanup");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::Cleanup);
+
+        let store = dirs.start_on_new_node(&config, remote_fs).await;
+        write_test_data(&store, "snapshot".to_string()).await;
+        store.run_upload().await?;
+        write_test_data(&store, "log".to_string()).await;
+        store.run_upload().await?;
+        drop(store);
+
+        // One snapshot and its log, not a full snapshot per upload.
+        let snapshots = dirs.remote_snapshots();
+        assert_eq!(snapshots.len(), 2, "{:?}", snapshots);
+        assert_eq!(snapshots[1], format!("{}-logs", snapshots[0]));
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        assert_eq!(schema_names(&store).await, vec!["snapshot", "log"]);
 
         Ok(())
     }

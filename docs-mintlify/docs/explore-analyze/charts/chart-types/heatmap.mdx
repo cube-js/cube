@@ -7,50 +7,88 @@ A heatmap draws a grid with one dimension across and another down, and colors
 each cell by a measure. Use it to spot patterns, clusters and outliers across
 two dimensions at once, such as which months and statuses have the most orders.
 
+## Build a heatmap
+
+1. Add two dimensions and a measure to the query, such as `Created at` by month,
+   `Status` and `Count`.
+2. On the **Chart** tab, pick **Heatmap** in the chart type picker. If the chart
+   already has a type, click **Design** to open the configuration panel, then
+   click the chart type button at the top of it to open the picker.
+3. If the configuration panel is closed, click **Design**. On the **Fields**
+   tab, check the fields Cube picked: the dimensions in **X-axis** and
+   **Y-axis**, and the measure in **Color**.
+4. Under a time dimension with a granularity, such as `Created at (Month)`, set
+   **Type** to **Ordinal**. This centers the labels on the cells. Keep
+   **Temporal** to show a gap for a period with no data.
+5. To show the numbers in the cells, turn on **Data labels**. Then, on the
+   **Style** tab, turn off **Grid** for both axes, so that the grid lines don't
+   cross out the numbers. If readers need to [drill down](#drill-down) from the
+   cells, leave **Data labels** off.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3eb04a57-8fd2-460f-a5cf-f4a8fd7a2fef/-/format/auto/-/quality/smart/heatmap-fields-light.png" alt="Heatmap of monthly order count by status with a value centered in each cell, beside the Fields tab with Type set to Ordinal on both axes, Color, Tooltips and Data labels" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3b8f2864-d8e2-4283-824e-9a2cd46780f7/-/format/auto/-/quality/smart/heatmap-fields-dark.png" alt="Heatmap of monthly order count by status with a value centered in each cell, beside the Fields tab with Type set to Ordinal on both axes, Color, Tooltips and Data labels" />
+</Frame>
+
 ## Fields
 
-A heatmap takes three fields, set on the **Fields** tab:
+The **Fields** tab sets what the grid shows. Put dimensions, not measures, on
+both axes:
 
 - **X-axis** is the dimension across, one column per value.
 - **Y-axis** is the dimension down, one row per value.
-- **Color** is the field that colors each cell, usually a measure.
-
-A cell with no row in the query results stays blank.
-
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6e3a60eb-cebf-4d72-ab06-4fc0f0203b0d/-/format/auto/-/quality/smart/heatmap-fields-light.png" alt="Heatmap of monthly order count by status with a value in each cell, beside the Fields tab with X-axis, Y-axis, Color, Tooltips and Data labels" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/21cc34a2-aca8-4051-bb3f-081916bb5383/-/format/auto/-/quality/smart/heatmap-fields-dark.png" alt="Heatmap of monthly order count by status with a value in each cell, beside the Fields tab with X-axis, Y-axis, Color, Tooltips and Data labels" />
-</Frame>
+- **Color** is the field that colors each cell, usually a measure. A cell with
+  no row in the query results stays blank. If several rows fall in one cell, for
+  example because the query has a third dimension, the chart adds up their
+  values, [unless you change the **Color** field](#limitations). The total is
+  correct only for a count or a sum. For any other measure, such as a distinct
+  count, an average or a ratio, query only the two dimensions on the axes, and
+  pick a granularity for a time dimension.
 
 Under each axis field, you can set how the chart reads it:
 
-- **Type** sets the scale. **Ordinal** gives each value its own row or column,
-  in order, and is what a heatmap of categories or periods needs. **Temporal**
-  places dates on a time scale, and **Quantitative** places numbers on a
-  continuous scale.
-- **Time unit** groups the dates of a time dimension by a period, from **Year**
-  down to seconds. It's there only for a time dimension queried without a
-  granularity. With a granularity, such as `Created at (Month)`, the query
-  already groups the dates.
-- **Sort** orders the rows or columns. **Ascending** is the default.
-  **Descending** reverses it, and **None** keeps the order of the query results.
-  **Y-axis ascending** and **Y-axis descending** on the **X-axis** field, and
-  their **X-axis** counterparts on the **Y-axis** field, sort by the values on
-  the other axis. A time dimension with a granularity has no **Sort**: its
-  periods are always in date order.
-
-A heatmap needs dimensions on both axes. A measure on an axis gets **Aggregate**
-and **Stacking** instead of **Type** and **Sort**; replace it with a dimension.
+- **Type** sets how the axis places its values:
+  - **Ordinal** gives each value its own row or column. Use it for categories,
+    numbers and periods. **Ordinal** is the default for everything except a time
+    dimension with a granularity. It leaves out a period with no data in any
+    cell.
+  - **Temporal** places dates on a time scale, and is the default for a time
+    dimension with a granularity. It shows a gap for a period with no data. The
+    axis labels and data labels sit on the edges of the cells.
+  - **Quantitative** doesn't suit a heatmap: its cells cover each other.
+- **Time unit** is there for a time dimension queried without a granularity. It
+  groups the dates by a period, from **Year** down to seconds, and **Month** is
+  the default. The chart adds up the measure's values in each period, [unless
+  you change the **Color** field](#limitations). That total is correct only for
+  a count or a sum. For any other measure, pick a granularity in the query
+  instead.
+- **Sort** orders the rows or columns of an **Ordinal** axis. To order them
+  by their highest cell, set the measure to **DESC** in the query's
+  [**Order & limit**][ref-order-limit], drag it above any other sorted member,
+  and set **Sort** to **None**. A time dimension with a granularity has no
+  **Sort**: its periods are in date order.
+  - **Ascending** is the default, and **Descending** reverses it.
+  - **None** keeps the order of the query results. It's the default for a
+    [bin or group field][ref-bins] or a [Top N field][ref-top-n].
+  - **X-axis ascending** and **X-axis descending**, on the **Y-axis** field,
+    order the rows by their lowest **X-axis** value, such as statuses by the
+    first month they appear in. Rows with the same lowest value keep the order
+    of the query results. On the **X-axis** field, **Y-axis ascending** and
+    **Y-axis descending** order the columns the same way, by their lowest
+    **Y-axis** value.
 
 ## Data labels
 
-Data labels print each cell's value in the cell, so readers can compare exact
-numbers without hovering. Turn them on with the **Data labels** switch on the
-**Fields** tab, and expand the section to set:
+When **Color** is a measure, data labels print its value in each cell, so
+readers can compare exact numbers. Turn them on with the **Data labels** switch
+on the **Fields** tab, and expand the section to set:
 
 - **Format**, the number format of the values. See
   [Number formatting][ref-number-formatting].
 - **Font size**, 12 px by default.
+
+With the default color scale, labels can be [hard to read](#limitations),
+especially in the dark theme.
 
 ## Color
 
@@ -63,19 +101,19 @@ reverse the scale. See [Color & stacking][ref-color] for the color scale
 settings.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/color-scale-light.png" alt="Color scale popover of a heatmap with Sequential (2-stop) selected in Scale family, Start and End swatch rows, More stops and Fewer stops buttons, Reverse and the Link colors switch" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/color-scale-dark.png" alt="Color scale popover of a heatmap with Sequential (2-stop) selected in Scale family, Start and End swatch rows, More stops and Fewer stops buttons, Reverse and the Link colors switch" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/410e371f-1232-4b0e-bc61-786558993fb7/-/format/auto/-/quality/smart/color-scale-light.png" alt="Color scale popover of a heatmap with Sequential (2-stop) selected in Scale family, Start and End swatch rows, More stops and Fewer stops buttons, Reverse and the Link colors switch" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2dd9cbd7-4d0c-4cc5-9de3-f7cd7965ec88/-/format/auto/-/quality/smart/color-scale-dark.png" alt="Color scale popover of a heatmap with Sequential (2-stop) selected in Scale family, Start and End swatch rows, More stops and Fewer stops buttons, Reverse and the Link colors switch" />
 </Frame>
 
-When **Color** is a text dimension, each value takes its own color instead,
+When **Color** is any other dimension, each value takes its own color instead,
 from the **Palette** dropdown in the **Color** section. See
 [Choose a palette][ref-palettes].
 
 ## Legend
 
-The legend shows which color stands for which value. Hide it with the
-**Legend** switch in the **Color** section of the **Style** tab, or move it
-with **Orientation**: **Right** by default, or **Left**, **Top** or **Bottom**.
+Hide the legend with the **Legend** switch in the **Color** section of the
+**Style** tab, or move it with **Orientation**: **Right** by default, or
+**Left**, **Top** or **Bottom**.
 
 ## Axes
 
@@ -85,42 +123,94 @@ looks. The switch next to the section's name hides or shows the whole axis.
 - **Title** replaces the axis title, which is the field's name by default.
 - **Grid** draws grid lines from the axis ticks. It's on by default.
 - **Labels** hides or shows the tick labels. Under it:
-  - **Label angle** rotates the labels, in degrees.
-  - **Format** sets how dates or numbers read on the axis, such as **Year and
-    month**. A dimension of text values has no **Format**. See
-    [Number formatting][ref-number-formatting].
-  - **Label overlap** decides what happens when labels would collide. **Auto**
-    hides some of them to make room, and **None** shows them all.
-- **Reference lines** adds lines at fixed values. See
-  [Reference lines][ref-reference-lines].
+  - **Label angle** rotates the labels, in degrees. On a new heatmap, the labels
+    of the **X-axis** start at `-45`, except for a time dimension with a
+    granularity.
+  - **Format** sets how the dates of a time dimension read on the axis, such as
+    **Year and month**. See [Number formatting][ref-number-formatting].
+  - **Label overlap** sets which labels to hide when they would collide. **Auto**
+    and **Parity** hide every other label until the rest fit. **Greedy** keeps as
+    many labels as fit, and **None** shows them all. An axis of text or numbers
+    [hides none until you pick an option](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f53baf92-6805-411e-8ce6-626aef38b016/-/format/auto/-/quality/smart/heatmap-light.png" alt="Heatmap of monthly order count by status, beside the Style tab with the X-axis, Y-axis and Color sections" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a0366fe4-f299-4b3e-8931-b5e592163756/-/format/auto/-/quality/smart/heatmap-dark.png" alt="Heatmap of monthly order count by status, beside the Style tab with the X-axis, Y-axis and Color sections" />
 </Frame>
 
+### Reference lines
+
+A reference line marks a value on an axis, such as a launch month. To add one,
+expand **Reference lines** in the axis section and click **Add reference line**.
+In the line's row, set the value: a date on a time axis, or a category's name,
+exactly as the axis shows it, on a text axis. On an axis of numbers, a value you
+enter [puts the line in the wrong place](#limitations). You can also change the
+line's color, label and **Line style**. To remove the line, choose **Remove
+reference line** in the **⋮** menu of its row.
+
+On an **Ordinal** axis, turn off **Grid**, so that a grid line doesn't
+[cover the reference line](#limitations). While the chart has a reference line,
+its cells [don't offer **Drill down** or **Break out by**](#limitations).
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1ad7d837-4eb3-4daa-a396-464ff19a1e2a/-/format/auto/-/quality/smart/heatmap-reference-lines-light.png" alt="Heatmap of monthly order count by status with a dashed line labeled Launch at 2025-07, beside the Style tab with Reference lines expanded to the line's color, style, label and date, and Add reference line" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/271786db-a880-4c80-8876-8ea63062c504/-/format/auto/-/quality/smart/heatmap-reference-lines-dark.png" alt="Heatmap of monthly order count by status with a dashed line labeled Launch at 2025-07, beside the Style tab with Reference lines expanded to the line's color, style, label and date, and Add reference line" />
+</Frame>
+
 ## Tooltips
 
-Hovering a cell shows the columns checked in **Tooltips** on the **Fields** tab.
+Hovering a cell shows the fields checked in **Tooltips** on the **Fields** tab.
 The two axis fields and the **Color** field are checked by default. See
 [Tooltips][ref-tooltips].
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/fd480ba8-c8fc-4004-a713-1afc656f38e0/-/format/auto/-/quality/smart/heatmap-tooltip-light.png" alt="Heatmap of monthly order count by status, with the tooltip of one cell showing Created at (Month), Status and Count" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/db800646-1924-4173-9ef0-1e6c5f9b2584/-/format/auto/-/quality/smart/heatmap-tooltip-dark.png" alt="Heatmap of monthly order count by status, with the tooltip of one cell showing Created at (Month), Status and Count" />
+</Frame>
 
 ## Drill down
 
 Click a cell to open the [value menu][ref-value-menu]. When **Color** is a
-measure that defines [`drill_members`][ref-drill-members], choose **Drill down**
-there to see the rows behind the cell.
+measure, choose **Drill down** to see the rows behind the cell, or **Break out
+by** to split its value by another dimension. The menu has neither while the
+chart has [data labels or reference lines](#limitations). See
+[Drilling down][ref-drilling-down] for when each one is offered.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/69298340-851d-479c-8f28-0419960b2eeb/-/format/auto/-/quality/smart/heatmap-value-menu-light.png" alt="Value menu of a heatmap cell, with its month, status and count, Drill down, Break out by and Copy value" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/50132a31-eb92-4d74-9841-ab376aa7b50d/-/format/auto/-/quality/smart/heatmap-value-menu-dark.png" alt="Value menu of a heatmap cell, with its month, status and count, Drill down, Break out by and Copy value" />
+</Frame>
 
 ## Limitations
 
-- With **Grid** on, the grid lines run through the middle of each cell and
-  cross out the data labels. Turn off **Grid** in the **X-axis** and **Y-axis**
-  sections of the **Style** tab.
+- With **Grid** on, the grid lines of an **Ordinal** axis run through the middle
+  of each cell. They cross out the data labels and can hide a reference line.
+  Turn off **Grid** in the **X-axis** and **Y-axis** sections of the **Style**
+  tab.
+- If you change the **Color** field when several rows fall in one cell, the
+  chart stops adding up their values. Query only the two dimensions on the axes,
+  and pick a granularity for a time dimension.
+- With **Data labels** on or a reference line on an axis, the value menu of a
+  cell doesn't offer **Drill down** or **Break out by**. Turn off **Data
+  labels** and remove the reference lines to use them.
+- On an axis of numbers, a reference line moves to the edge of the chart when you
+  enter its value. To put it in place, enter the value, click **Edit Vega Spec**
+  at the bottom of the **Style** tab, and remove the quotes around the value of
+  `_refValue`: change `"40"` to `40`. See
+  [Custom visualizations][ref-custom].
+- With the default color scale, data labels are hard to read on most cells in
+  the dark theme, and on the darkest cells in the light theme. Hover a cell to
+  see its value.
+- On an axis of text or numbers, **Label overlap** reads **Auto** but hides no
+  labels until you pick an option. Pick **Auto** to apply it.
 
+[ref-bins]: /docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups
+[ref-top-n]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields
+[ref-order-limit]: /docs/explore-analyze/workbooks/querying-data#sorting-control
 [ref-number-formatting]: /docs/explore-analyze/charts/configuration/number-formatting
 [ref-color]: /docs/explore-analyze/charts/configuration/color-and-stacking#color-scale
 [ref-palettes]: /docs/explore-analyze/charts/configuration/color-and-stacking#palettes
-[ref-reference-lines]: /docs/explore-analyze/charts/configuration/axes#reference-lines
 [ref-tooltips]: /docs/explore-analyze/charts/configuration/tooltips
 [ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value
-[ref-drill-members]: /reference/data-modeling/measures#drill_members
+[ref-drilling-down]: /docs/explore-analyze/charts/drilling-down
+[ref-custom]: /docs/explore-analyze/charts/custom

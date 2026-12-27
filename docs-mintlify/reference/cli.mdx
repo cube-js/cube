@@ -146,9 +146,12 @@ or `--data` wins for the same field.
 
 ### Pagination
 
-List commands return one page of results. `--first` sets the page size. To get
-the next page, pass the `endCursor` from the `pageInfo` of the `--json` output
-to `--after`; with `--json`, the page's results are under `items`:
+If a command's reference lists `--first` and `--after`, the command can return
+its results in pages. `--first` sets the page size. Without it, some commands
+return everything, and others only the first page: `cube groups list` returns the
+first 100 results. To get the next page, pass the `endCursor` from the `pageInfo`
+of the `--json` output to `--after`; with `--json`, the page's results are under
+`items`:
 
 ```bash
 cube regions --first 10 --json > page1.json
@@ -167,7 +170,7 @@ import`](/reference/cli/ossie#ossie-import) always wait, so they take `--timeout
 and `--poll` without `--wait`:
 
 ```bash
-cube deployments build-status DEPLOYMENT_ID --wait --timeout 20m --poll 10s
+cube deployments build-status DEPLOYMENT_ID --branch main --wait --timeout 20m --poll 10s
 ```
 
 `--timeout` sets how long to wait before giving up with an error, and `--poll`
@@ -290,10 +293,10 @@ in its area, with an example and their options:
 | [Apache Ossie](/reference/cli/ossie) | `ossie` |
 | [Databricks Metric Views](/reference/cli/databricks-metric-views) | `dbx-mv` |
 | [Workspace content](/reference/cli/workspace) | `folders`, `workbooks`, `reports`, `workspace`, `notifications` |
-| [Users and access](/reference/cli/users-and-access) | `users`, `attributes`, `roles`, `api-keys`, `scim` |
+| [Users and access](/reference/cli/users-and-access) | `users`, `groups`, `attributes`, `roles`, `api-keys`, `scim` |
 | [Administration](/reference/cli/administration) | `tenant`, `oidc`, `embed`, `app` |
 
-This page covers the rest: `login`, `logout`, `whoami`, `context`, `onboarding`,
+This page covers `login`, `logout`, `whoami`, `context`, `onboarding`,
 `spec`, `api`, `update` and `completion`.
 
 ## Environment variables

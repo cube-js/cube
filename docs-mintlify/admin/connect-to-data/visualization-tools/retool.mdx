@@ -35,7 +35,8 @@ attributes][ref-user-attributes] and [data access policies][ref-dap] apply.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-dark.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
 </Frame>
 
-The token expires after 365 days. When you regenerate it, the old token stops
+The token expires after 365 days, or sooner if an admin [lowered the
+maximum][ref-token-lifetime]. When you regenerate it, the old token stops
 working at once, so paste the new one into each Retool resource that uses it.
 
 ## Connect from Cube Core
@@ -182,6 +183,7 @@ increase the [concurrency][ref-concurrency].
 [ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
 [ref-orchestrator-options]: /reference/configuration/config#orchestrator_options
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-token-lifetime]: /reference/core-data-apis#limit-how-long-personal-tokens-last
 [ref-jwt-generate]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes

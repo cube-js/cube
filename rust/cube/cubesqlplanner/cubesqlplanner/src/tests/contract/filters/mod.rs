@@ -1,5 +1,6 @@
 mod compilation;
 mod dates;
+mod include;
 mod members;
 mod operators;
 mod pruning;
@@ -76,6 +77,10 @@ impl Filters {
 
     pub fn query_tools(&self) -> Rc<QueryTools> {
         self.ctx.query_tools().query_tools().clone()
+    }
+
+    pub fn context(&self) -> &TestContext {
+        &self.ctx
     }
 
     pub fn compiler(&self) -> RefMut<'_, Compiler> {

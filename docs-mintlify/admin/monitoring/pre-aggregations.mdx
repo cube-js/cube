@@ -196,7 +196,7 @@ Click a partition's name on the **Partitions** tab to open its page. The page
 has three tabs:
 
 - **Builds** lists the builds of this partition. Pick a time range of up to the
-  last 24 hours, and click a build to see its [details](#read-a-builds-details).
+  last 24 hours, and click a build to see its [details](#read-build-details).
 - **SQL** shows the SQL query that builds the partition, to copy and run against
   your data source when a build fails or returns unexpected data.
 - **Preview** shows up to 1,000 rows of the partition.
@@ -210,8 +210,8 @@ deployment, newest first. Use it to see which builds failed, what started them,
 and how long they took:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-history-light.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-history-dark.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-history-v2-light.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-history-v2-dark.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
 </Frame>
 
 To narrow the list:
@@ -236,7 +236,7 @@ triggered it:
 To cancel a queued or running build, click the cancel icon at the end of its
 row.
 
-### Read a build's details
+### Read build details
 
 Click a build to open its details:
 
@@ -264,10 +264,14 @@ The details also show:
 - **Build steps:** each step of the build with its time, to find which step was
   slow or failed.
 
-To get an email when pre-aggregation builds start failing, set up a
-**Pre-aggregation build failures** [alert][ref-alerts]. To keep build history in
-your own monitoring tools, use [pre-aggregation builds
+To keep build history in your own monitoring tools, use [pre-aggregation builds
 export][ref-pre-aggregation-builds-export].
+
+### Get notified when builds fail
+
+To get an email or a Slack message when pre-aggregation builds start failing,
+set up a **Pre-aggregation build failures** [alert][ref-alerts]. It can watch all
+pre-aggregations or [only the ones your team owns][ref-alerts-pre-aggregations].
 
 [ref-caching-gs-preaggs]: /docs/pre-aggregations/getting-started-pre-aggregations
 [ref-model-ref-preaggs]: /reference/data-modeling/pre-aggregations
@@ -288,4 +292,5 @@ export][ref-pre-aggregation-builds-export].
 [ref-query-history-api]: /admin/monitoring/query-history#inspecting-api-queries
 [ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
 [ref-alerts]: /admin/monitoring/alerts
+[ref-alerts-pre-aggregations]: /admin/monitoring/alerts#pre-aggregations
 [ref-pre-aggregation-builds-export]: /admin/monitoring/monitoring-integrations#pre-aggregation-builds-export

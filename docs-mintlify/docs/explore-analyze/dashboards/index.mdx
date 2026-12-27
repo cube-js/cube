@@ -7,7 +7,7 @@ A dashboard is the published face of a [workbook][ref-workbooks]. In the
 dashboard builder, you arrange charts from the workbook's reports alongside
 text, controls and other [widgets][ref-widgets], then publish. Viewers see the
 published version, with the filters, cross-filtering and drill-throughs you set
-up, and never your work in progress.
+up, while you keep working on your draft.
 
 Once it's published, you can:
 
@@ -25,8 +25,9 @@ Once it's published, you can:
 
 A workbook holds a single dashboard, which stays a **draft** until you publish
 it. Click **Publish** in the dashboard builder to publish the current draft as a
-new **version**. Viewers always see the latest published version, never your
-draft.
+new **version**. The published dashboard always shows the latest version, never
+your draft. People who can view the workbook can also [open its draft in an AI
+client][ref-mcp-draft].
 
 The button next to **Publish** opens the [version history](#revision-history).
 It reads `v{N}` when the published version and your draft match, and **Draft**
@@ -160,10 +161,11 @@ users or groups, or share with your whole organization. You need **Full
 access** on the workbook to share it. Sharing a dashboard shares its workbook,
 at the same access level:
 
-- **Can view** lets them open the published dashboard.
+- **Can view** lets them open the published dashboard, and [its draft in an AI
+  client][ref-mcp-draft].
 - **Can edit** also lets them edit the draft in the dashboard builder and
   publish it.
-- **Full access** also lets them share, [deprecate](#workbook-menu), move,
+- **Full access** also lets them share, [deprecate][ref-deprecation], move,
   delete and transfer the workbook, and unpublish the dashboard.
 
 An access level never grants more than the user's [role][ref-roles] allows. See
@@ -257,8 +259,8 @@ that each action needs (see [Sharing][ref-sharing-workbooks]):
   [Certifying workbooks and dashboards][ref-certification]).
 - **Deprecate…** (**Full access**) marks a stale workbook and its dashboard as
   deprecated, with a note and a link to the replacement. Only an admin can
-  deprecate a certified workbook (see
-  [Certification and deprecation][ref-deprecation]).
+  deprecate a certified workbook. On a deprecated workbook, the item is **Edit
+  deprecation…** (see [Deprecating workbooks and dashboards][ref-deprecation]).
 - **Unpublish dashboard** (**Full access**) moves the dashboard to the
   [Trash][ref-trash] and opens its workbook.
 - **Move workbook to Trash** (**Full access**) moves the workbook and its dashboard
@@ -280,17 +282,6 @@ that each action needs (see [Sharing][ref-sharing-workbooks]):
 The same menu opens from the down arrow after the workbook's name on its tabs
 and in the dashboard builder. There, **Unpublish dashboard** keeps you on the
 workbook, so you can publish it again.
-
-To deprecate a workbook, click **Deprecate…** and fill in the optional fields.
-In **Replacement**, search for the workbook or dashboard that viewers should
-use instead. In **Note**, say why this one is deprecated, in up to 500
-characters. If some people can open this workbook but not the replacement, the
-dialog names them. With **Full access** to the replacement, you can also select
-**Copy sharing settings to the replacement**. Then click **Deprecate**. To
-change it later, click **Edit deprecation…** in the same menu. To undo it,
-click **Remove deprecation** in that dialog.
-
-{/* TODO: screenshot — Deprecate workbook dialog with a replacement picked and a note filled in */}
 
 Unpublishing and moving to the Trash happen right away, and a notification
 offers **Undo**. Until you restore it from the [Trash][ref-trash], the
@@ -329,10 +320,12 @@ your edit.
 
 ## Data freshness
 
-To check that a dashboard is up to date, look at its freshness leaf. Each
-widget's [freshness][ref-freshness] leaf shows how recently its data was
-refreshed, and the dashboard's own leaf shows its least recently refreshed
-widget.
+To check that a dashboard is up to date, look at its freshness indicator, a
+refresh icon in the header. Each widget's [freshness indicator][ref-freshness]
+shows how recently its data was refreshed, and the dashboard's own indicator
+shows its least recently refreshed widget.
+
+{/* TODO: video — the freshness indicator with the refresh wheel (GTM-407) */}
 
 <iframe
   width="100%"
@@ -345,11 +338,11 @@ widget.
 />
 
 To get fresh data for every chart, click **Refresh all charts** on the
-dashboard's freshness leaf.
+dashboard's freshness indicator.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2fb1dc80-e956-4ab9-b340-296b607b47c4/-/format/auto/-/quality/smart/refresh-all-charts-light.png" alt="Dashboard header with the freshness leaf open on Refresh all charts" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/edf4258a-e53d-4df9-aef3-cfebae4b72c6/-/format/auto/-/quality/smart/refresh-all-charts-dark.png" alt="Dashboard header with the freshness leaf open on Refresh all charts" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/14c711ae-a4a4-4f3a-b2ae-71f7838f7b2d/-/format/auto/-/quality/smart/refresh-all-charts-light.png" alt="Dashboard header with the freshness indicator open on Refresh all charts" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/959b9894-63a6-4307-b42e-227873fe9b1b/-/format/auto/-/quality/smart/refresh-all-charts-dark.png" alt="Dashboard header with the freshness indicator open on Refresh all charts" />
 </Frame>
 
 To refresh the dashboard without clicking, see [Keep a dashboard current](#auto-refresh).
@@ -407,17 +400,48 @@ works across environments.
 To set it, open the dashboard in the builder, open the dashboard's options, and
 fill in **Slug**. You can also pick the dashboard as a target in a chart's
 drill-through dialog, which offers a slug for a dashboard you can edit.
+[Creator Mode][ref-creator-mode] has neither control: ask the agent there instead.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/slug-field-light.png" alt="Editing tab of the dashboard options sidebar with the Slug field set to dashboard-examples" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/slug-field-dark.png" alt="Editing tab of the dashboard options sidebar with the Slug field set to dashboard-examples" />
 </Frame>
 
+To set the slug from a script, update the dashboard's workbook. To find the
+deployment and workbook IDs and sign in to the CLI, see [Publish from a
+pipeline](#publish-from-a-pipeline).
+
+<Tabs>
+<Tab title="CLI">
+
+Run [`cube workbooks update`][ref-cli-update]:
+
+```bash
+cube workbooks update DEPLOYMENT_ID WORKBOOK_ID --slug orders-detail
+```
+
+</Tab>
+<Tab title="API">
+
+Call [Update a workbook][ref-update-api] with an [API key][ref-api-keys]:
+
+```bash
+curl --request PUT \
+  --url 'https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID' \
+  --header 'Authorization: Bearer sk-YOUR_API_KEY' \
+  --header 'Content-Type: application/json' \
+  --data '{"slug": "orders-detail"}'
+```
+
+</Tab>
+</Tabs>
+
 You can set up the data model and the dashboard in either order. A link to a
 slug that no dashboard has yet opens a not-found page, until a dashboard in the
 deployment takes that slug. If you clear or change a slug that links or
-drill-throughs use, the dashboard's options warn you and list them. The slug
-doesn't change the dashboard's own link.
+drill-throughs use, the dashboard's options warn you and list them. The CLI,
+the API and the agent don't warn you. The slug doesn't change the dashboard's own
+link.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-widgets]: /docs/explore-analyze/dashboards/widgets
@@ -427,7 +451,9 @@ doesn't change the dashboard's own link.
 [ref-builder-download]: /docs/explore-analyze/dashboards/downloads#download-from-the-dashboard-builder
 [ref-cli-publish]: /reference/cli/workspace#workbooks-publish
 [ref-cli-login]: /reference/cli#log-in
+[ref-cli-update]: /reference/cli/workspace#workbooks-update
 [ref-publish-api]: /api-reference/workbooks/publish-a-dashboard
+[ref-update-api]: /api-reference/workbooks/update-a-workbook
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-get-deployments]: /api-reference/deployments/get-deployments
 [ref-list-workspace-items]: /api-reference/workspace/list-workspace-items
@@ -443,7 +469,7 @@ doesn't change the dashboard's own link.
 [ref-auto-refresh]: /docs/explore-analyze/dashboards/presentation-mode#auto-refresh
 [ref-tv]: /docs/explore-analyze/dashboards/presentation-mode#tv
 [ref-print-version]: /docs/explore-analyze/dashboards/downloads#print-version
-[ref-deprecation]: /docs/organize-content/certification#certification-and-deprecation
+[ref-deprecation]: /docs/organize-content/deprecation
 [ref-downloads]: /docs/explore-analyze/dashboards/downloads
 [ref-automations-create]: /docs/explore-analyze/automations/create#start-from-a-template
 [ref-trigger]: /docs/explore-analyze/automations/create#choose-a-trigger
@@ -456,9 +482,11 @@ doesn't change the dashboard's own link.
 [ref-trash]: /docs/organize-content/trash
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-mcp-server]: /docs/integrations/mcp-server
+[ref-mcp-draft]: /docs/integrations/mcp-server/tools#review-and-publish-a-draft
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-freshness]: /docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance
 [ref-dimension-links]: /docs/data-modeling/dimensions#links
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
+[ref-creator-mode]: /embedding/iframe/creator-mode#slugs-and-drill-throughs

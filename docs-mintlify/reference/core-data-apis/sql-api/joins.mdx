@@ -1,6 +1,6 @@
 ---
 title: Joins in the SQL API
-description: "The best practice is to use views to specify explicit join paths for SQL API queries."
+description: "Join views in the SQL API to combine measures of several facts without inflated numbers, and join cubes with `CROSS JOIN` or `__cubeJoinField`."
 ---
 
 ## Views
@@ -209,15 +209,90 @@ evaluated in the final query as it isn't used in any way.
 
 ## Joining views on a common dimension {#joining-views-on-a-shared-dimension}
 
-When you join two views on a dimension that resolves to the **same underlying
-cube member** and group by that dimension, Cube doesn't perform a row-level
-join. Instead it merges them into a single
-[multi-fact query][ref-multi-fact-views]: each view becomes its own
-aggregating subquery and the results are stitched together on the join key,
-so measures from both views are combined without fan-out. Each view must
-include that member's cube at a root-level join path, such as `customers`, not
-`orders.customers`. Otherwise, the query fails with `Can't find join path to
-join …`.
+To get the measures of several views in one result, join the views on a common
+dimension and group by it. This is useful when each fact already has its own
+view. Cube doesn't join the rows: it merges the views into one [multi-fact
+query][ref-multi-fact-views], which aggregates each view in its own subquery
+and joins the results on the key, so no measure is inflated.
+
+The `JOIN` type doesn't limit the result to the keys of one view (see
+[Limitations](#limitations)). To keep only the keys of one view, or to filter
+one view only, use [per-view CTEs](#multi-fact-queries-across-views) instead.
+
+Cube merges the views when:
+
+- Tesseract, the default SQL planner, is on:
+  [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] isn't set to `false`;
+- each view includes the cube of the common dimension at a root-level join
+  path, such as `customers`, not `orders.customers`;
+- every column in the join condition is a dimension, and both sides of each
+  equality resolve to the same cube member;
+- the query groups by exactly the join key.
+
+If Cube can't merge the views, the query fails, usually with `Can't detect Cube
+query` or `Can't find join path to join …` (see
+[Troubleshooting](#troubleshooting)).
+
+These two views use the cubes defined in [Multi-fact
+views][ref-multi-fact-cubes]. Both include `customers` and `dates` at
+root-level join paths:
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes:
+          - status
+          - count
+          - total_amount
+      - join_path: customers
+        includes:
+          - name
+          - city
+      - join_path: dates
+        includes:
+          - date
+
+  - name: returns_view
+    cubes:
+      - join_path: returns
+        includes:
+          - count
+          - total_refund
+      - join_path: customers
+        includes:
+          - name
+          - city
+      - join_path: dates
+        includes:
+          - date
+```
+
+```javascript title="JavaScript"
+view(`orders_view`, {
+  cubes: [
+    { join_path: orders, includes: [`status`, `count`, `total_amount`] },
+    { join_path: customers, includes: [`name`, `city`] },
+    { join_path: dates, includes: [`date`] }
+  ]
+})
+
+view(`returns_view`, {
+  cubes: [
+    { join_path: returns, includes: [`count`, `total_refund`] },
+    { join_path: customers, includes: [`name`, `city`] },
+    { join_path: dates, includes: [`date`] }
+  ]
+})
+```
+
+</CodeGroup>
+
+Joining the views on `name` and grouping by it returns the orders and returns
+of each customer:
 
 ```sql
 SELECT
@@ -229,22 +304,36 @@ FULL JOIN returns_view r ON r.name = o.name
 GROUP BY 1
 ```
 
-Whatever the `JOIN` type, the merged query returns the keys of every view, as a
-`FULL JOIN` does. `INNER`, `LEFT` and `RIGHT` joins only drop the rows whose
-join key is `NULL`. To keep the keys of one view, join per-view CTEs as shown
-in [Multi-fact queries across views](#multi-fact-queries-across-views). The
-merge applies only to grouped queries whose `GROUP BY` is the join key.
+To add a third view, chain another join on the same key, such as `FULL JOIN
+payments_view p ON p.name = o.name`. A join key can also have several
+dimensions, such as `ON r.name = o.name AND r.city = o.city` with `GROUP BY` on
+both.
 
-## Multi-fact queries across views
+To join on a time dimension, truncate both sides to the granularity you group
+by:
 
-Joins between views in the SQL API are for multi-fact queries: measures from
-different views, each aggregated on a common dimension, combined into
-one result. They are not a way to navigate the data model. A dimension you want
-next to a measure belongs in the view through its [join path][ref-join-paths],
-not in a join between views.
+```sql
+SELECT
+  DATE_TRUNC('day', o.date),
+  MEASURE(o.total_amount),
+  MEASURE(r.total_refund)
+FROM orders_view o
+FULL JOIN returns_view r ON DATE_TRUNC('day', r.date) = DATE_TRUNC('day', o.date)
+GROUP BY 1
+```
 
-Write a multi-fact query as one common table expression (CTE) per view,
-aggregated by the common dimension, and join the CTEs on it:
+Joins on `DATE_TRUNC(…)` have [limitations](#limitations): for example, they
+can't merge a third view.
+
+To filter the merged query, add a `WHERE` condition. It applies to every view,
+so it can use only common dimensions, as in [a multi-fact
+view][ref-multi-fact-filters].
+
+## Filter one view or keep its keys {#multi-fact-queries-across-views}
+
+To filter only one view, or to keep only the keys of one view, write one common
+table expression (CTE) per view, aggregate each by the common dimension, and
+join the CTEs:
 
 ```sql
 WITH o AS (
@@ -258,38 +347,102 @@ r AS (
   FROM returns_view
   GROUP BY 1
 )
-SELECT o.city, o.total_amount, r.total_refund
+SELECT COALESCE(o.city, r.city) AS city, o.total_amount, r.total_refund
 FROM o
 FULL JOIN r ON r.city = o.city
 ```
 
 Each CTE is a [regular query][ref-queries-regular] against one view, so every
-measure is aggregated before the join and nothing fans out. [Joining views on a
-common dimension](#joining-views-on-a-shared-dimension) with `FULL JOIN`
-produces the same subquery-then-join query from a single `SELECT`.
+measure is aggregated before the join and nothing fans out.
 
 - Put filters inside the CTE they apply to, as `WHERE status = 'completed'`
-  above. There they are part of that view's query. A `WHERE` on the outer
-  query is applied after the join.
+  above. A `WHERE` on the outer query is applied after the join.
 - The `JOIN` type works as in SQL: `FULL JOIN` keeps every city from both
   views, `LEFT JOIN` keeps the cities of the left view, `INNER JOIN` keeps the
-  cities present in both.
+  cities present in both. With a `FULL JOIN`, select the key with `COALESCE`, as
+  above: `o.city` alone is `NULL` for a city that only `returns_view` has.
 - Aggregating the joined result again, for example `SUM(total_amount)` by a
   coarser dimension, is only correct for additive measures. For non-additive
   measures, group each CTE at the grain you need.
 
+Joins between views are for combining measures, not for navigating the data
+model. A dimension you want next to a measure belongs in the view through its
+[join path][ref-join-paths].
+
 With [query pushdown][ref-queries-wpd] enabled, which is the default, Cube
 generates a single SQL statement for the data source, with one aggregating
-subquery per view. With pushdown disabled via
-[`CUBESQL_SQL_PUSH_DOWN`][ref-env-push-down], Cube runs each CTE as its own
-query and joins the results as [post-processing][ref-queries-wpp].
+subquery per view. Cube runs each CTE as its own query and joins the results as
+[post-processing][ref-queries-wpp] if pushdown is disabled via
+[`CUBESQL_SQL_PUSH_DOWN`][ref-env-push-down], or if the data source doesn't
+support the join type, such as `FULL JOIN` in MySQL.
 
+## Troubleshooting
+
+### `Can't detect Cube query`
+
+A query that joins views fails with this error when Cube can't merge the views
+into one multi-fact query. The causes, each with its fix:
+
+- **A join on columns that aren't dimensions, or that resolve to different
+  members.** Join only on dimensions that resolve to the same cube member.
+- **A `GROUP BY` that isn't the join key.** Group by exactly the dimensions
+  you join on.
+- **A join on a raw time dimension in a query that groups by `DATE_TRUNC(…)`.**
+  Truncate both sides of the join to the granularity you group by.
+- **A join of three or more views on `DATE_TRUNC(…)`.** Add the facts to one
+  [multi-fact view][ref-multi-fact-views] and query it instead.
+- **Tesseract is off.** Unset
+  [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] or set it to `true`.
+
+### `Can't find join path to join …`
+
+A query that joins views fails with this error when Cube can't merge a join on
+an expression, such as `DATE_TRUNC(…)`, or when one view has no join path to a
+member the query uses. The causes, each with its fix:
+
+- **A `GROUP BY` that isn't the truncated join key,** such as a join by month
+  in a query that groups by day. Truncate both sides of the join to the
+  granularity you group by, and group by exactly the join key.
+- **Another condition in the `ON` clause of a join on `DATE_TRUNC(…)`.** Move a
+  condition on a common dimension to `WHERE`. Put a condition on a dimension of
+  one view in that view's [CTE](#multi-fact-queries-across-views).
+- **A join on another expression,** such as `LOWER(r.city) = LOWER(o.city)`.
+  Join on the dimensions themselves.
+- **A `WHERE` condition on a dimension of one view,** such as `o.status`. Filter
+  that view in [its own CTE](#multi-fact-queries-across-views).
+- **A view that includes the common dimension's cube under its fact,** such as
+  `returns.customers`. Include the cube at a root-level join path, such as
+  `customers`.
+- **Tesseract is off, in a join on `DATE_TRUNC(…)`.** Unset
+  [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] or set it to `true`.
+
+## Limitations
+
+- When Cube merges joined views, the `JOIN` type doesn't limit the keys to
+  those of one view. `INNER`, `LEFT` and `RIGHT` joins return the keys of every
+  view, as a `FULL JOIN` does, and only drop the rows whose join key is
+  `NULL`. To keep the keys of one view, join [per-view
+  CTEs](#multi-fact-queries-across-views).
+- A `FULL JOIN` on `DATE_TRUNC(…)` also drops the rows whose date is `NULL`. To
+  keep them, join per-view CTEs.
+- An extra condition in the `ON` clause, such as `AND o.city = 'New York'`, fails
+  in most joins, for example with `Unsupported expressions in Full JOIN`. Put a
+  condition on a common dimension in `WHERE` instead. Put a condition on a
+  dimension of one view, such as `o.status`, in that view's
+  [CTE](#multi-fact-queries-across-views).
+- A join on `DATE_TRUNC(…)` can merge only two views. For more, add the facts to
+  one [multi-fact view][ref-multi-fact-views].
+- A join on `DATE_TRUNC(…)` and another dimension works only as an `INNER
+  JOIN`. For another join type, join per-view CTEs.
 
 [ref-views]: /docs/data-modeling/views
 [ref-join-paths]: /docs/data-modeling/joins#join-paths
 [ref-join-hints]: /docs/data-modeling/joins#join-hints
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
+[ref-multi-fact-cubes]: /docs/data-modeling/multi-fact-views#how-to-model-it
+[ref-multi-fact-filters]: /docs/data-modeling/multi-fact-views#filters-and-segments
 [ref-queries-regular]: /reference/core-data-apis/queries#regular-query
 [ref-queries-wpp]: /reference/core-data-apis/queries#query-with-post-processing
 [ref-queries-wpd]: /reference/core-data-apis/queries#query-with-pushdown
 [ref-env-push-down]: /reference/configuration/environment-variables#cubesql_sql_push_down
+[ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner

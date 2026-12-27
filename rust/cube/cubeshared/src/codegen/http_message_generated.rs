@@ -319,6 +319,94 @@ impl ::flatbuffers::SimpleToVerifyInSlice for QueryResultFormat {}
     since = "2.0.0",
     note = "Use associated constants instead. This will no longer be generated in 2021."
 )]
+pub const ENUM_MIN_SQL_DIALECT: u8 = 0;
+#[deprecated(
+    since = "2.0.0",
+    note = "Use associated constants instead. This will no longer be generated in 2021."
+)]
+pub const ENUM_MAX_SQL_DIALECT: u8 = 1;
+#[deprecated(
+    since = "2.0.0",
+    note = "Use associated constants instead. This will no longer be generated in 2021."
+)]
+#[allow(non_camel_case_types)]
+pub const ENUM_VALUES_SQL_DIALECT: [SqlDialect; 2] = [SqlDialect::Legacy, SqlDialect::Postgres];
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[repr(transparent)]
+pub struct SqlDialect(pub u8);
+#[allow(non_upper_case_globals)]
+impl SqlDialect {
+    pub const Legacy: Self = Self(0);
+    pub const Postgres: Self = Self(1);
+
+    pub const ENUM_MIN: u8 = 0;
+    pub const ENUM_MAX: u8 = 1;
+    pub const ENUM_VALUES: &'static [Self] = &[Self::Legacy, Self::Postgres];
+    /// Returns the variant's name or "" if unknown.
+    pub fn variant_name(self) -> Option<&'static str> {
+        match self {
+            Self::Legacy => Some("Legacy"),
+            Self::Postgres => Some("Postgres"),
+            _ => None,
+        }
+    }
+}
+impl ::core::fmt::Debug for SqlDialect {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        if let Some(name) = self.variant_name() {
+            f.write_str(name)
+        } else {
+            f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+        }
+    }
+}
+impl<'a> ::flatbuffers::Follow<'a> for SqlDialect {
+    type Inner = Self;
+    #[inline]
+    unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+        let b = unsafe { ::flatbuffers::read_scalar_at::<u8>(buf, loc) };
+        Self(b)
+    }
+}
+
+impl ::flatbuffers::Push for SqlDialect {
+    type Output = SqlDialect;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        unsafe { ::flatbuffers::emplace_scalar::<u8>(dst, self.0) };
+    }
+}
+
+impl ::flatbuffers::EndianScalar for SqlDialect {
+    type Scalar = u8;
+    #[inline]
+    fn to_little_endian(self) -> u8 {
+        self.0.to_le()
+    }
+    #[inline]
+    #[allow(clippy::wrong_self_convention)]
+    fn from_little_endian(v: u8) -> Self {
+        let b = u8::from_le(v);
+        Self(b)
+    }
+}
+
+impl<'a> ::flatbuffers::Verifiable for SqlDialect {
+    #[inline]
+    fn run_verifier(
+        v: &mut ::flatbuffers::Verifier,
+        pos: usize,
+    ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+        u8::run_verifier(v, pos)
+    }
+}
+
+impl ::flatbuffers::SimpleToVerifyInSlice for SqlDialect {}
+#[deprecated(
+    since = "2.0.0",
+    note = "Use associated constants instead. This will no longer be generated in 2021."
+)]
 pub const ENUM_MIN_HTTP_QUERY_RESULT_DATA: u8 = 0;
 #[deprecated(
     since = "2.0.0",
@@ -1718,6 +1806,7 @@ impl<'a> HttpQuery<'a> {
     pub const VT_INLINE_TABLES: ::flatbuffers::VOffsetT = 8;
     pub const VT_PARAMETERS: ::flatbuffers::VOffsetT = 10;
     pub const VT_RESPONSE_FORMAT: ::flatbuffers::VOffsetT = 12;
+    pub const VT_DIALECT: ::flatbuffers::VOffsetT = 14;
 
     #[inline]
     pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -1746,6 +1835,7 @@ impl<'a> HttpQuery<'a> {
         if let Some(x) = args.query {
             builder.add_query(x);
         }
+        builder.add_dialect(args.dialect);
         builder.add_response_format(args.response_format);
         builder.finish()
     }
@@ -1810,6 +1900,17 @@ impl<'a> HttpQuery<'a> {
                 .unwrap()
         }
     }
+    #[inline]
+    pub fn dialect(&self) -> SqlDialect {
+        // Safety:
+        // Created from valid Table for this object
+        // which contains a valid value in this slot
+        unsafe {
+            self._tab
+                .get::<SqlDialect>(HttpQuery::VT_DIALECT, Some(SqlDialect::Legacy))
+                .unwrap()
+        }
+    }
 }
 
 impl ::flatbuffers::Verifiable for HttpQuery<'_> {
@@ -1832,6 +1933,7 @@ impl ::flatbuffers::Verifiable for HttpQuery<'_> {
                 ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<HttpParameter>>,
             >>("parameters", Self::VT_PARAMETERS, false)?
             .visit_field::<QueryResultFormat>("response_format", Self::VT_RESPONSE_FORMAT, false)?
+            .visit_field::<SqlDialect>("dialect", Self::VT_DIALECT, false)?
             .finish();
         Ok(())
     }
@@ -1850,6 +1952,7 @@ pub struct HttpQueryArgs<'a> {
         >,
     >,
     pub response_format: QueryResultFormat,
+    pub dialect: SqlDialect,
 }
 impl<'a> Default for HttpQueryArgs<'a> {
     #[inline]
@@ -1860,6 +1963,7 @@ impl<'a> Default for HttpQueryArgs<'a> {
             inline_tables: None,
             parameters: None,
             response_format: QueryResultFormat::Legacy,
+            dialect: SqlDialect::Legacy,
         }
     }
 }
@@ -1910,6 +2014,11 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> HttpQueryBuilder<'a, 'b, A> {
         );
     }
     #[inline]
+    pub fn add_dialect(&mut self, dialect: SqlDialect) {
+        self.fbb_
+            .push_slot::<SqlDialect>(HttpQuery::VT_DIALECT, dialect, SqlDialect::Legacy);
+    }
+    #[inline]
     pub fn new(
         _fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
     ) -> HttpQueryBuilder<'a, 'b, A> {
@@ -1934,6 +2043,7 @@ impl ::core::fmt::Debug for HttpQuery<'_> {
         ds.field("inline_tables", &self.inline_tables());
         ds.field("parameters", &self.parameters());
         ds.field("response_format", &self.response_format());
+        ds.field("dialect", &self.dialect());
         ds.finish()
     }
 }

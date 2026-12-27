@@ -6444,6 +6444,14 @@ Object {
                               "object",
                             ],
                           },
+                          "^fallbackToSourceOutsideBuildRange$": Object {
+                            "allOf": Array [
+                              Object {
+                                "$ref": "#/definitions/pre_aggregation_fallback_to_source_outside_build_range",
+                              },
+                            ],
+                            "deprecated": true,
+                          },
                           "^measureReferences$": Object {
                             "items": Object {
                               "type": Array [
@@ -6749,6 +6757,9 @@ Object {
                           "external": Object {
                             "$ref": "#/definitions/pre_aggregation_external",
                           },
+                          "fallback_to_source_outside_build_range": Object {
+                            "$ref": "#/definitions/pre_aggregation_fallback_to_source_outside_build_range",
+                          },
                           "granularity": Object {
                             "description": "Time granularity for rollup pre-aggregations",
                             "type": "string",
@@ -6864,6 +6875,14 @@ Object {
                                 "allOf": Array [
                                   Object {
                                     "$ref": "#/definitions/pre_aggregation_build_range_start",
+                                  },
+                                ],
+                                "deprecated": true,
+                              },
+                              "^fallbackToSourceOutsideBuildRange$": Object {
+                                "allOf": Array [
+                                  Object {
+                                    "$ref": "#/definitions/pre_aggregation_fallback_to_source_outside_build_range",
                                   },
                                 ],
                                 "deprecated": true,
@@ -7116,6 +7135,9 @@ Object {
                               "external": Object {
                                 "$ref": "#/definitions/pre_aggregation_external",
                               },
+                              "fallback_to_source_outside_build_range": Object {
+                                "$ref": "#/definitions/pre_aggregation_fallback_to_source_outside_build_range",
+                              },
                               "granularity": Object {
                                 "description": "Time granularity for rollup pre-aggregations",
                                 "type": "string",
@@ -7264,6 +7286,14 @@ Object {
                                 "allOf": Array [
                                   Object {
                                     "$ref": "#/definitions/pre_aggregation_build_range_start",
+                                  },
+                                ],
+                                "deprecated": true,
+                              },
+                              "^fallbackToSourceOutsideBuildRange$": Object {
+                                "allOf": Array [
+                                  Object {
+                                    "$ref": "#/definitions/pre_aggregation_fallback_to_source_outside_build_range",
                                   },
                                 ],
                                 "deprecated": true,
@@ -7502,6 +7532,9 @@ Object {
                               "external": Object {
                                 "$ref": "#/definitions/pre_aggregation_external",
                               },
+                              "fallback_to_source_outside_build_range": Object {
+                                "$ref": "#/definitions/pre_aggregation_fallback_to_source_outside_build_range",
+                              },
                               "indexes": Object {
                                 "$ref": "#/definitions/pre_aggregation_indexes",
                               },
@@ -7664,6 +7697,14 @@ Object {
                               "array",
                               "object",
                             ],
+                          },
+                          "^fallbackToSourceOutsideBuildRange$": Object {
+                            "allOf": Array [
+                              Object {
+                                "$ref": "#/definitions/pre_aggregation_fallback_to_source_outside_build_range",
+                              },
+                            ],
+                            "deprecated": true,
                           },
                           "^measureReferences$": Object {
                             "items": Object {
@@ -7935,6 +7976,9 @@ Object {
                           "external": Object {
                             "$ref": "#/definitions/pre_aggregation_external",
                           },
+                          "fallback_to_source_outside_build_range": Object {
+                            "$ref": "#/definitions/pre_aggregation_fallback_to_source_outside_build_range",
+                          },
                           "indexes": Object {
                             "$ref": "#/definitions/pre_aggregation_indexes",
                           },
@@ -8019,6 +8063,14 @@ Object {
                             "allOf": Array [
                               Object {
                                 "$ref": "#/definitions/pre_aggregation_build_range_start",
+                              },
+                            ],
+                            "deprecated": true,
+                          },
+                          "^fallbackToSourceOutsideBuildRange$": Object {
+                            "allOf": Array [
+                              Object {
+                                "$ref": "#/definitions/pre_aggregation_fallback_to_source_outside_build_range",
                               },
                             ],
                             "deprecated": true,
@@ -8245,6 +8297,9 @@ Object {
                           },
                           "external": Object {
                             "$ref": "#/definitions/pre_aggregation_external",
+                          },
+                          "fallback_to_source_outside_build_range": Object {
+                            "$ref": "#/definitions/pre_aggregation_fallback_to_source_outside_build_range",
                           },
                           "indexes": Object {
                             "$ref": "#/definitions/pre_aggregation_indexes",
@@ -11905,6 +11960,10 @@ Object {
     },
     "pre_aggregation_external": Object {
       "description": "Whether to store the pre-aggregation in Cube Store instead of the source database; defaults to true for rollup and rollup_join unless CUBEJS_EXTERNAL_DEFAULT is false, and to false for original_sql",
+      "type": "boolean",
+    },
+    "pre_aggregation_fallback_to_source_outside_build_range": Object {
+      "description": "Whether a query whose date range isn't fully within the pre-aggregation's build range is run against the data source instead, as a whole. Takes effect only with partition_granularity",
       "type": "boolean",
     },
     "pre_aggregation_indexes": Object {

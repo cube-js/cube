@@ -1,33 +1,34 @@
 openapi: 3.1.0
 info:
-  title: Cube Cloud SCIM API
+  title: Cube SCIM API
   version: "1.0.0"
   description: |
     The SCIM 2.0 API lets identity providers (Okta, Azure AD/Entra ID, OneLogin,
-    and others) provision and de-provision users and groups in Cube Cloud
+    and others) provision and de-provision users and groups in Cube
     automatically. It implements the System for Cross-domain Identity Management
     protocol as defined in [RFC 7643](https://datatracker.ietf.org/doc/html/rfc7643)
     and [RFC 7644](https://datatracker.ietf.org/doc/html/rfc7644).
 
     ## Base URL
 
-    All SCIM endpoints live under the `/scim/v2` namespace on your Cube Cloud
+    All SCIM endpoints live under the `/scim/v2` namespace on your Cube
     tenant's API host:
 
     ```text
     https://<tenant>.cubecloud.dev/api/scim/v2
     ```
 
-    Replace `<tenant>` with your Cube Cloud subdomain, or swap the whole host
+    Replace `<tenant>` with your Cube subdomain, or swap the whole host
     if your account uses a custom domain.
 
     ## Authentication
 
-    SCIM requests are authenticated with a bearer token issued from your Cube
-    Cloud account settings. Include it in the `Authorization` header:
+    SCIM requests are authenticated with a Cube
+    [API key](/admin/account-billing/api-keys), sent as a bearer token in the
+    `Authorization` header:
 
     ```text
-    Authorization: Bearer <YOUR_SCIM_TOKEN>
+    Authorization: Bearer <YOUR_API_KEY>
     ```
 
     ## Content type
@@ -36,11 +37,11 @@ info:
     `application/scim+json` is also accepted.
 servers:
   - url: https://{tenant}.cubecloud.dev/api
-    description: Cube Cloud API base URL. Replace the whole host if you use a custom domain.
+    description: Cube API base URL. Replace the whole host if you use a custom domain.
     variables:
       tenant:
         default: your-tenant
-        description: Your Cube Cloud tenant subdomain
+        description: Your Cube tenant subdomain
 security:
   - bearerAuth: []
 tags:
@@ -75,11 +76,11 @@ paths:
                   - urn:ietf:params:scim:api:messages:2.0:ListResponse
                 totalResults: 1
                 startIndex: 1
-                itemsPerPage: 20
+                itemsPerPage: 100
                 Resources:
                   - schemas:
                       - urn:ietf:params:scim:schemas:core:2.0:User
-                    id: "2819c223-7f76-453a-919d-413861904646"
+                    id: "42"
                     userName: jane@example.com
                     name:
                       givenName: Jane
@@ -139,7 +140,16 @@ paths:
     put:
       operationId: replaceUser
       summary: Replace user
-      description: Replaces all attributes of an existing user with the supplied representation.
+      description: |
+        Updates an existing user from a full representation. Cube clears each
+        attribute value that the request leaves out of
+        `urn:cube:params:1.0:UserAttribute`, even if the request passes others. A
+        cleared attribute goes back to its default value. Cube also clears the
+        alternate username that was set through SCIM if the request leaves out
+        `urn:cube:params:1.0:UserAliases`. A request that sets `active` to `false`
+        clears neither. Other fields that the request leaves out keep their values,
+        but a `name` replaces the whole name: with only `givenName`, the user loses
+        their family name.
       tags:
         - SCIM Users
       parameters:
@@ -195,7 +205,10 @@ paths:
     delete:
       operationId: deleteUser
       summary: Delete user
-      description: De-provisions (deletes) a user by their SCIM `id`.
+      description: |
+        Deletes a user by their SCIM `id`. You can't undo this. To block the
+        user's access but keep their account, set `active` to `false` with
+        [Patch user](/api-reference/scim-users/patch-user) instead.
       tags:
         - SCIM Users
       parameters:
@@ -269,7 +282,12 @@ paths:
     put:
       operationId: replaceGroup
       summary: Replace group
-      description: Replaces all attributes of an existing group, including its full membership list.
+      description: |
+        Updates an existing group from a full representation. The `members` in the
+        request replace the group's membership list, so a request without `members`
+        removes every member, within the [limits of a key whose owner isn't an
+        admin](/admin/users-and-permissions/custom-roles#scim-provisioning).
+        Setting `active` to `false` deletes the group.
       tags:
         - SCIM Groups
       parameters:
@@ -279,10 +297,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Group'
+              $ref: '#/components/schemas/ReplaceGroupRequest'
       responses:
         '200':
-          description: The updated group.
+          description: The updated or deleted group.
           content:
             application/json:
               schema:
@@ -295,6 +313,9 @@ paths:
       description: |
         Applies a partial update to a group using a SCIM PatchOp. Commonly used
         to add or remove members without resending the entire membership list.
+
+        A `replace` operation on `members` adds the members and keeps the others.
+        Setting `active` to `false` deletes the group.
       tags:
         - SCIM Groups
       parameters:
@@ -312,14 +333,10 @@ paths:
                 - op: add
                   path: members
                   value:
-                    - value: "2819c223-7f76-453a-919d-413861904646"
+                    - value: "42"
       responses:
-        '200':
-          description: The updated group.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Group'
+        '204':
+          description: The group was updated or deleted. The response has no body.
         '404':
           $ref: '#/components/responses/NotFound'
     delete:
@@ -340,7 +357,10 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: SCIM bearer token issued from your Cube Cloud account settings.
+      description: |
+        A Cube [API key](/admin/account-billing/api-keys), sent as a bearer token. See
+        [Authentication](/api-reference/authentication#scim-api-apiscimv2) for who can
+        own the key and what scope it needs.
   parameters:
     ResourceId:
       name: id
@@ -354,8 +374,11 @@ components:
       in: query
       required: false
       description: |
-        SCIM filter expression used to narrow results, for example
-        `userName eq "jane@example.com"`.
+        SCIM filter expression used to narrow results. List users takes
+        `userName eq "jane@example.com"` or `emails.value eq "jane@example.com"`.
+        List groups takes `displayName eq "Analysts"`, which ignores case and
+        treats `_` and `%` as [wildcards](/reference/cli/users-and-access#limitations).
+        Any other filter is ignored, and the response lists everything.
       schema:
         type: string
     StartIndex:
@@ -371,10 +394,11 @@ components:
       name: count
       in: query
       required: false
-      description: Maximum number of results to return per page.
+      description: Maximum number of results to return per page, up to `100`. Defaults to `100`.
       schema:
         type: integer
-        minimum: 0
+        minimum: 1
+        default: 100
     ExcludedAttributes:
       name: excludedAttributes
       in: query
@@ -409,7 +433,7 @@ components:
             - urn:ietf:params:scim:schemas:core:2.0:User
         id:
           type: string
-          description: Unique identifier assigned by Cube Cloud. Read-only.
+          description: Unique identifier assigned by Cube. Read-only.
           readOnly: true
         userName:
           type: string
@@ -435,7 +459,26 @@ components:
           description: Whether the user is active. Set to `false` to deactivate.
         externalId:
           type: string
-          description: Identifier of the user as defined by the provisioning client.
+          description: |
+            Identifier of the user as defined by the provisioning client. Cube
+            accepts it, but doesn't store or return it.
+        urn:cube:params:1.0:UserAttribute:
+          type: object
+          description: |
+            The user's [attribute](/admin/users-and-permissions/user-attributes)
+            values, by attribute name. Each attribute must already exist in Cube:
+            Create user and Patch user return `400` for an unknown name, and
+            Replace user ignores it.
+          additionalProperties: true
+          example:
+            region: APAC
+        urn:cube:params:1.0:UserAliases:
+          type: object
+          properties:
+            alternateUserName:
+              type: string
+              description: |
+                The user's [alternate username](/admin/sso/microsoft-entra-id/scim#sync-an-alternate-username).
         meta:
           $ref: '#/components/schemas/Meta'
     Group:
@@ -468,6 +511,14 @@ components:
                 type: string
         meta:
           $ref: '#/components/schemas/Meta'
+    ReplaceGroupRequest:
+      allOf:
+        - $ref: '#/components/schemas/Group'
+        - type: object
+          properties:
+            active:
+              type: boolean
+              description: Set to `false` to delete the group.
     PatchOp:
       type: object
       description: A SCIM 2.0 PatchOp request.

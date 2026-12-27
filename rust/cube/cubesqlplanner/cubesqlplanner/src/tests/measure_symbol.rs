@@ -681,11 +681,8 @@ mod multi_stage {
 
         assert!(filter.keep_only.is_none());
 
-        // Include is split by classification: `revenue gt 0` (measure) +
-        // `or { city = NYC, city = SF }` (dimension OR group).
-        assert_eq!(filter.include_dimension.len(), 1);
-        assert_eq!(filter.include_measure.len(), 1);
-        assert!(filter.include_time_dimension.is_empty());
+        // `revenue gt 0` and `or { city = NYC, city = SF }`.
+        assert_eq!(filter.include.len(), 2);
     }
 
     #[test]
@@ -707,9 +704,7 @@ mod multi_stage {
         assert_eq!(keep_only.len(), 1);
         assert_eq!(keep_only[0].full_name(), "orders.city");
         assert!(filter.exclude.is_none());
-        assert_eq!(filter.include_dimension.len(), 1);
-        assert!(filter.include_measure.is_empty());
-        assert!(filter.include_time_dimension.is_empty());
+        assert_eq!(filter.include.len(), 1);
         assert!(ms.grain.exclude.is_none());
         assert!(ms.grain.keep_only.is_none());
     }

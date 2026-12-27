@@ -49,6 +49,8 @@ pub struct YamlBaseQueryOptions {
     #[serde(default)]
     pub disable_external_pre_aggregations: Option<bool>,
     #[serde(default)]
+    pub disable_rollup_pre_aggregations: Option<bool>,
+    #[serde(default)]
     pub pre_aggregation_id: Option<String>,
     #[serde(default)]
     pub convert_tz_for_raw_time_dimension: Option<bool>,

@@ -3,7 +3,7 @@
 //! it can take.
 
 use super::{kind, modifier_name, owned, strings, sym, wrap, Model};
-use crate::planner::symbols::transforms::{into_multiplied, measures_as_state};
+use crate::planner::symbols::transforms::{measures_as_state, regular_in_multiplied};
 use crate::planner::symbols::{MeasureRenderModifier, RowCombination, SingleRow};
 use crate::planner::{MeasureSymbol, MemberSymbol};
 use crate::tests::contract::table::check_table;
@@ -18,7 +18,7 @@ fn measure_form(model: &mut Model, row: &str) -> Rc<MeasureSymbol> {
     let measure = model.member(member).as_measure().unwrap();
     let form = match transform {
         None => return measure,
-        Some("into_multiplied") => into_multiplied(&measure),
+        Some("regular_in_multiplied") => regular_in_multiplied(&measure).unwrap(),
         Some("as_state") => measures_as_state(&MemberSymbol::new_measure(measure)).unwrap(),
         Some(other) => panic!("unknown transform {other}"),
     };
@@ -33,8 +33,6 @@ struct KindAnswers {
     is_stored_as_state: bool,
     survives_row_multiplication: bool,
     regular_in_multiplied: Option<&'static str>,
-    /// `None` when `into_multiplied` leaves the kind as it is.
-    into_multiplied_changes_to: Option<&'static str>,
 }
 
 const NO_GUARANTEE: KindAnswers = KindAnswers {
@@ -43,12 +41,10 @@ const NO_GUARANTEE: KindAnswers = KindAnswers {
     is_stored_as_state: false,
     survives_row_multiplication: false,
     regular_in_multiplied: None,
-    into_multiplied_changes_to: None,
 };
 
 const COUNT: KindAnswers = KindAnswers {
     is_additive: true,
-    into_multiplied_changes_to: Some("count · count distinct"),
     ..NO_GUARANTEE
 };
 
@@ -145,7 +141,7 @@ const KINDS: &[(&str, (&str, KindAnswers))] = &[
     ("base.boolean", ("boolean · as is", CALCULATED)),
     ("base.rank", ("rank · as is", NO_GUARANTEE)),
     (
-        "into_multiplied(base.count)",
+        "regular_in_multiplied(base.count)",
         (
             "count · count distinct",
             KindAnswers {
@@ -205,14 +201,6 @@ fn test_kinds() {
             "regular_in_multiplied",
             measure_kind.regular_in_multiplied().map(|k| kind(&k)),
             owned(expected.regular_in_multiplied),
-        );
-        cells.eq(
-            "into_multiplied",
-            kind(&measure_kind.into_multiplied()),
-            expected
-                .into_multiplied_changes_to
-                .unwrap_or(label)
-                .to_string(),
         );
     });
 }
@@ -355,7 +343,7 @@ const AGGREGATION_FORMS: &[(&str, AggregationForms)] = &[
         },
     ),
     (
-        "into_multiplied(base.count)",
+        "regular_in_multiplied(base.count)",
         AggregationForms {
             on_single_row: SingleRow::NotNullIndicator,
             partial_merge: None,
@@ -442,7 +430,7 @@ const ROW_READINGS: &[(&str, RowReading)] = &[
     ("base.time", EXPRESSION),
     ("base.boolean", EXPRESSION),
     ("base.rank", RANK),
-    ("into_multiplied(base.count)", AGGREGATE),
+    ("regular_in_multiplied(base.count)", AGGREGATE),
     (
         "as_state(base.count_distinct_approx)",
         RowReading {

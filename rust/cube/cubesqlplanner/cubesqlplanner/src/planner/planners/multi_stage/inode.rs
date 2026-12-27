@@ -9,6 +9,8 @@ use crate::planner::filter::tree_ops;
 use crate::planner::filter::BaseFilter;
 use crate::planner::filter::FilterItem;
 use crate::planner::filter::FilterOperator;
+use crate::planner::filter::IncludeFilters;
+use crate::planner::query_tools::QueryTools;
 use crate::planner::state::State;
 use crate::planner::symbols::{AggregateWrap, RowCombination};
 use crate::planner::Case;
@@ -164,7 +166,11 @@ impl<'a> InodeStagePlanner<'a> {
             };
 
             if let Some(filter) = &directive_filter {
-                apply_filter_directive_to_state(filter, &mut filtered_state)?;
+                apply_filter_directive_to_state(
+                    filter,
+                    &mut filtered_state,
+                    self.query_tools.query_tools(),
+                )?;
             }
             filtered_state
         };
@@ -849,6 +855,7 @@ fn computes_over_cumulative(member: &Rc<MemberSymbol>) -> bool {
 fn apply_filter_directive_to_state(
     filter: &MultiStageFilter,
     state: &mut QueryProperties,
+    query_tools: &Rc<QueryTools>,
 ) -> Result<(), CubeError> {
     if let Some(exclude) = &filter.exclude {
         let names: Vec<MemberId> = exclude.iter().map(|s| s.id().clone()).collect();
@@ -858,15 +865,16 @@ fn apply_filter_directive_to_state(
         let names: Vec<MemberId> = keep_only.iter().map(|s| s.id().clone()).collect();
         state.keep_only_filters_for_members(&names);
     }
-    if !filter.include_dimension.is_empty() {
-        state.add_dimension_filters(filter.include_dimension.clone());
+    let include = IncludeFilters::compile(&filter.include, query_tools)?;
+    if !include.dimension.is_empty() {
+        state.add_dimension_filters(include.dimension);
     }
-    if !filter.include_time_dimension.is_empty() {
-        narrow_time_dimensions_to_include(&filter.include_time_dimension, state)?;
-        state.add_time_dimension_filters(filter.include_time_dimension.clone());
+    if !include.time_dimension.is_empty() {
+        narrow_time_dimensions_to_include(&include.time_dimension, state)?;
+        state.add_time_dimension_filters(include.time_dimension);
     }
-    if !filter.include_measure.is_empty() {
-        state.add_measure_filters(filter.include_measure.clone());
+    if !include.measure.is_empty() {
+        state.add_measure_filters(include.measure);
     }
     Ok(())
 }

@@ -238,6 +238,28 @@ let mutexCounter = 0;
 
 const MUTEX_ERROR = 'Mutex has been changed';
 
+// Cube never answers 200 with an empty body, but Chrome reads one as an empty string, with no
+// error, when it is longer than a string can be (about 512 MB)
+const EMPTY_RESPONSE_MESSAGE = 'The response is empty or too large to read. If the result is large, limit the number of rows or select fewer columns.';
+
+/** The message for a `response.text()` that threw. */
+function readErrorMessage(error: any): string {
+  // Node.js throws where Chrome returns an empty string
+  if (error?.code === 'ERR_STRING_TOO_LONG') {
+    return EMPTY_RESPONSE_MESSAGE;
+  }
+
+  if (error?.name === 'TimeoutError') {
+    return 'timeout';
+  }
+
+  if (error?.name === 'AbortError') {
+    return 'aborted';
+  }
+
+  return `Failed to read the response: ${error?.message || error}`;
+}
+
 function mutexPromise<T>(promise: Promise<T>): Promise<T | null> {
   return promise
     .then((result) => result)
@@ -458,8 +480,16 @@ class CubeApi {
       response = (response as Response);
       let body: BodyResponse = {};
       let text = '';
+      let unreadable: string | null = null;
       try {
         text = await response.text();
+        if (!text) {
+          unreadable = EMPTY_RESPONSE_MESSAGE;
+        }
+      } catch (e) {
+        unreadable = readErrorMessage(e);
+      }
+      try {
         body = JSON.parse(text);
       } catch (_) {
         body.error = text;
@@ -482,6 +512,8 @@ class CubeApi {
       let error: RequestError | null = null;
       if (response.status !== 200) {
         error = new RequestError(body.error || (response as any).error || '', body, response.status);
+      } else if (unreadable) {
+        error = new RequestError(unreadable, body, response.status);
       } else {
         try {
           result = toResult(body);
