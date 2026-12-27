@@ -463,7 +463,8 @@ tables and views created after that state are gone, and older ones are as they w
 [Create later sources again](/docs/pre-aggregations/iceberg-tables#connect-a-catalog). To
 recover later tables and rows of the built-in catalog, see
 [Tables of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone).
-The same section shows how to create later views again from their files.
+The same section shows how to get back views that were created or
+replaced later, from their files.
 
 `SYS METASTORE TRUNCATE` deletes the keys of the store as one range, without
 reading them, so it works even when the metastore is too damaged to read.

@@ -556,7 +556,7 @@ impl Reader<'_> {
                     }) if !pattern.contains('\\')
                 );
                 self.refuse_any([(!is_plain, "LIKE with such a pattern")])?;
-                self.expr(expr)
+                self.exprs([expr.as_mut(), pattern.as_mut()])
             }
             Expr::Like { .. } => Err(self.refuse("LIKE with ANY or ESCAPE")),
             Expr::Case {
@@ -632,6 +632,12 @@ impl Reader<'_> {
     /// What to write instead, if a literal means something else here.
     fn literal(&self, value: &Value) -> Result<Option<Expr>, CubeError> {
         match value {
+            // Spark reads 'it''s' as two strings next to each other, which make "its".
+            Value::SingleQuotedString(text)
+                if self.dialect == ViewDialect::Spark && text.contains('\'') =>
+            {
+                Err(self.refuse("two quotes in a string"))
+            }
             Value::SingleQuotedString(_) | Value::Boolean(_) | Value::Null => Ok(None),
             Value::Number(number, false) => {
                 let Some((whole, fraction)) = number.split_once('.') else {
@@ -800,9 +806,10 @@ mod tests {
             "SELECT date_trunc('month', d), count(*), count(DISTINCT x) FROM `lake`.`sales.eu`.`t` WHERE d >= CAST('2024-01-31' AS DATE) AND at < CAST('2024-01-31 10:00:00.5' AS TIMESTAMP(6)) GROUP BY 1"
         );
         assert_eq!(
-            read(ViewDialect::Spark, "SELECT `A b` FROM t WHERE c = 'it''s'").unwrap(),
-            "SELECT `a b` FROM `lake`.`sales.eu`.`t` WHERE c = 'it''s'"
+            read(ViewDialect::Spark, "SELECT `A b` FROM t WHERE c = ''").unwrap(),
+            "SELECT `a b` FROM `lake`.`sales.eu`.`t` WHERE c = ''"
         );
+        assert!(trino("SELECT 'it''s'").contains("'it''s'"));
     }
 
     #[test]
@@ -869,6 +876,9 @@ mod tests {
         for (sql, reason) in [
             ("SELECT \"a\" FROM t", "a double quote"),
             ("SELECT 'a\\n' FROM t", "a backslash"),
+            ("SELECT x FROM t WHERE y = 'it''s'", "two quotes"),
+            ("SELECT x FROM t WHERE y LIKE 'it''s%'", "two quotes"),
+            ("SELECT 'it' 's'", "the name 's'"),
             (
                 "SELECT x FROM t WHERE y > TIMESTAMP '2024-01-01 00:00:00'",
                 "the literal",

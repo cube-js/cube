@@ -243,8 +243,9 @@ belong to views, query `information_schema.views` of the source, and keep every 
 starts with the name of a view. Also keep every directory whose table you can't identify.
 
 The directory `iceberg-tables` in the storage of Cube Store has the files of
-[external tables](/docs/pre-aggregations/iceberg-external-tables). Before you delete anything there,
-also check the tables of the source `cubestore`, which `system.sources` doesn't list.
+[external tables](/docs/pre-aggregations/iceberg-external-tables) and of the views in their schemas.
+Before you delete anything there, also check the tables and views of the source `cubestore`, which
+`system.sources` doesn't list.
 
 ## Troubleshooting
 
@@ -256,8 +257,9 @@ directory and can't restore the metastore from
 [persistent storage](/cube-core/running-in-production#persistent-storage), for example
 because none is set up, or because Cube Store now uses another bucket.
 [`SYS METASTORE SET_CURRENT`][ref-metastore] removes the sources, namespaces, tables and views
-that were created after the state it restores. Older tables stay, but go back to the rows they
-had in that state: later inserts, updates and deletes are undone. Neither statement deletes the files of the tables.
+that were created after the state it restores. Older tables and views stay, but go back
+to that state: later inserts, updates and deletes are undone, and a view that was replaced later has
+its earlier query again. Neither statement deletes the files of the tables.
 
 `SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
 state. If their files were deleted, for example by `PURGE`, queries to these
@@ -295,8 +297,8 @@ leave its file behind, and one that was undone by
 [`SYS METASTORE SET_CURRENT`][ref-metastore] does too. A later statement can then write
 another file with the same number.
 
-You can't add a view from its metadata file. Create lost views again once the tables that they read
-are back:
+You can't add a view from its metadata file. Once the tables that they read are back, create lost
+views again, and replace views that have an earlier query:
 
 1. Find the [directory of the view](#find-the-files-of-a-table) in storage. It has the same form as
    that of a table.
@@ -304,7 +306,8 @@ are back:
    number. The version with the id `current-version-id` has the SQL, and its schema in `schemas` has
    the names and comments of the columns. The comment of the view is in `properties`.
 3. Add the source to the table names that have none, as in `lake.sales.orders` for `sales.orders`,
-   and [create the view](/docs/pre-aggregations/iceberg-views#create-a-view).
+   and [create the view](/docs/pre-aggregations/iceberg-views#create-a-view). If the view is still
+   there with an earlier query, use `CREATE OR REPLACE VIEW`.
 
 `SYS METASTORE SET_CURRENT` also brings back views that were dropped after the state it
 restores. `DROP VIEW` deleted their files, so queries on them fail. They can also

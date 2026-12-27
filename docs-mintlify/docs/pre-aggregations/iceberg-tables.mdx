@@ -414,7 +414,7 @@ cube(`orders`, {
 You can also [generate the cubes][ref-generate]. The tables to choose from include the
 tables and views of all Iceberg sources, except
 [external tables and the views in their schemas](/docs/pre-aggregations/iceberg-external-tables#limitations) and
-[tables whose metadata Cube Store can't read](#list-tables-and-columns).
+[tables and views whose metadata Cube Store can't read](#list-tables-and-columns).
 Their schemas are named `<source>.<namespace>`, such as `lake.sales`. In the generated cubes, a namespace with several levels is in quotes of its own:
 ``lake.`sales.europe`.orders``.
 
