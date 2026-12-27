@@ -180,7 +180,7 @@ impl Workers {
         workers: Arc<QueryWorkers>,
         codec: IcebergCodec,
         task_size: usize,
-    ) -> SessionStateBuilder {
+    ) -> Result<SessionStateBuilder> {
         let for_scans = workers.clone();
         let mut builder = builder
             .with_distributed_planner()
@@ -193,13 +193,15 @@ impl Workers {
             .with_distributed_scale_up_leaf_node_handler(move |event: ScaleUpLeafNodeEvent<'_>| {
                 divide_scan(event, for_scans.urls())
             })
-            .with_distributed_route_task_handler(TaskPlacement(workers.clone()));
+            .with_distributed_route_task_handler(TaskPlacement(workers.clone()))
+            // Only for plans that are shown, and it sends all keys again.
+            .with_distributed_dynamic_filter_collection(false)?;
         let config = builder.config().get_or_insert_default();
         // InterleaveExec needs the same partitions in all inputs, but the numbers of tasks that
         // are chosen for them later change those.
         config.options_mut().optimizer.prefer_existing_union = true;
         config.set_extension(workers);
-        builder
+        Ok(builder)
     }
 }
 

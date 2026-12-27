@@ -401,7 +401,7 @@ fn not_found(method: &str, path: &[&str]) -> Failure {
     )
 }
 
-/// The metadata files are named, but never written: clients get their content from the catalog.
+/// Clients get the metadata from the catalog, but maintenance also looks at the files.
 fn new_entry(metadata: TableMetadata, version: usize) -> Entry {
     let metadata_location = format!(
         "{}/metadata/{:05}-{}.metadata.json",
@@ -409,6 +409,9 @@ fn new_entry(metadata: TableMetadata, version: usize) -> Entry {
         version,
         uuid::Uuid::new_v4()
     );
+    let path = Path::new(metadata_location.trim_start_matches("file://"));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, serde_json::to_vec(&metadata).unwrap()).unwrap();
     Entry {
         metadata,
         metadata_location,

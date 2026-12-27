@@ -5,22 +5,31 @@ use crate::iceberg::analyze::DISTINCT_COUNT_PROPERTY;
 use datafusion::arrow::datatypes::{DataType, Schema as ArrowSchema};
 use datafusion::common::stats::Precision;
 use datafusion::common::{ColumnStatistics, ScalarValue};
+use futures::future::try_join_all;
 use futures::{FutureExt, StreamExt};
 use iceberg::spec::{
     DataFile, Datum, Manifest, ManifestContentType, ManifestFile, PrimitiveLiteral, PrimitiveType,
     SnapshotRef, TableMetadata,
 };
 use iceberg::table::Table;
+use serde_derive::{Deserialize, Serialize};
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::OnceCell;
 
 /// Columns of manifests to remember, about 100 bytes each.
 const CACHED_COLUMNS: u64 = 500_000;
+/// Bytes of the bounds of files to remember.
+const CACHED_BOUNDS: u64 = 64 << 20;
+/// Entries of manifest lists to remember, a few hundred bytes each.
+const CACHED_MANIFESTS: u64 = 50_000;
 /// Longer than this costs more than a better plan brings.
 const LOAD_TIMEOUT: Duration = Duration::from_secs(5);
+/// Without the bounds, a scan only opens more files.
+const BOUNDS_TIMEOUT: Duration = Duration::from_secs(2);
 const CONCURRENT_LOADS: usize = 16;
 /// Bytes that a text is taken for if it may be long.
 const LONG_TEXT: usize = 64;
@@ -40,7 +49,7 @@ struct Column {
     bounds: Option<Bounds>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Bounds {
     OnlyNulls,
     Between(Datum, Datum),
@@ -80,6 +89,68 @@ impl Column {
                 .bounds
                 .zip(other.bounds.as_ref())
                 .and_then(merge_bounds),
+        }
+    }
+}
+
+/// What a file tells about the values of a column.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ColumnBounds {
+    bounds: Bounds,
+    has_nulls: bool,
+}
+
+impl ColumnBounds {
+    fn of_file(file: &DataFile, id: i32) -> Option<Self> {
+        Some(Self {
+            bounds: Column::of_file(file, id).bounds?,
+            // A file that doesn't count them may have some.
+            has_nulls: file.null_value_counts().get(&id) != Some(&0),
+        })
+    }
+
+    /// Bytes in memory.
+    fn size(&self) -> usize {
+        let of_value = |value: &Datum| match value.literal() {
+            PrimitiveLiteral::String(text) => text.len(),
+            PrimitiveLiteral::Binary(bytes) => bytes.len(),
+            _ => 0,
+        };
+        let values = match &self.bounds {
+            Bounds::OnlyNulls => 0,
+            Bounds::Between(min, max) => of_value(min) + of_value(max),
+        };
+        size_of::<Self>() + values
+    }
+
+    pub fn has_nulls(&self) -> bool {
+        self.has_nulls
+    }
+
+    pub fn is_only_null(&self) -> bool {
+        self.bounds == Bounds::OnlyNulls
+    }
+
+    /// The bounds as values of the type that the column has now.
+    pub fn range(&self, data_type: &DataType) -> Option<(ScalarValue, ScalarValue)> {
+        let Bounds::Between(min, max) = &self.bounds else {
+            return None;
+        };
+        let value = |bound| scalar(bound)?.cast_to(data_type).ok();
+        value(min).zip(value(max))
+    }
+
+    #[cfg(test)]
+    pub fn between(min: Datum, max: Datum, has_nulls: bool) -> Self {
+        let bounds = Bounds::Between(min, max);
+        Self { bounds, has_nulls }
+    }
+
+    #[cfg(test)]
+    pub fn only_nulls() -> Self {
+        Self {
+            bounds: Bounds::OnlyNulls,
+            has_nulls: true,
         }
     }
 }
@@ -320,15 +391,43 @@ pub fn to_scalar(value: &PrimitiveLiteral, data_type: &PrimitiveType) -> Option<
     })
 }
 
+/// Bounds of a column in the files of a manifest that have them, by path.
+type FileBounds = Arc<HashMap<String, ColumnBounds>>;
+/// The key has the source of the table, the path of the manifest and the id of the column. Sources
+/// can have other files at the same paths.
+type BoundsCache = moka::future::Cache<(Option<Arc<[u8]>>, String, i32), FileBounds>;
+
+/// Manifests with data files. The key has the source of the table and the path of the list.
+type ManifestsCache = moka::future::Cache<(Option<Arc<[u8]>>, String), Arc<Vec<ManifestFile>>>;
+
 /// Loads statistics, and remembers the columns of manifests and manifest lists, whose files never change.
-pub struct StatisticsCache(Cache);
+pub struct StatisticsCache {
+    columns: Cache,
+    bounds: BoundsCache,
+    manifests: ManifestsCache,
+}
 
 impl Default for StatisticsCache {
     fn default() -> Self {
         let cache = moka::future::Cache::builder()
             .weigher(|_, columns: &Arc<Columns>| columns.len() as u32 + 1)
             .max_capacity(CACHED_COLUMNS);
-        Self(cache.build())
+        let bounds = moka::future::Cache::builder()
+            .weigher(|(_, path, _): &(_, String, _), files: &FileBounds| {
+                let sizes = files
+                    .iter()
+                    .map(|(path, bounds)| path.len() + bounds.size());
+                u32::try_from(path.len() + sizes.sum::<usize>()).unwrap_or(u32::MAX)
+            })
+            .max_capacity(CACHED_BOUNDS);
+        let manifests = moka::future::Cache::builder()
+            .weigher(|_, manifests: &Arc<Vec<_>>| manifests.len() as u32 + 1)
+            .max_capacity(CACHED_MANIFESTS);
+        Self {
+            columns: cache.build(),
+            bounds: bounds.build(),
+            manifests: manifests.build(),
+        }
     }
 }
 
@@ -347,8 +446,92 @@ impl StatisticsCache {
         snapshot: &SnapshotRef,
     ) -> Result<Arc<Columns>, Arc<iceberg::Error>> {
         let path = snapshot.manifest_list().to_string();
-        let load = load_columns(self.0.clone(), table.clone(), snapshot.clone());
-        self.0.try_get_with(path, load).await
+        let load = load_columns(self.columns.clone(), table.clone(), snapshot.clone());
+        self.columns.try_get_with(path, load).await
+    }
+
+    /// Bounds of columns in files of a snapshot, by the ids of the columns. Has less if
+    /// they can't be read in time, and may have more files. `versions` are the sequence numbers of
+    /// the files, if all have one. Manifests without files of these versions are not read.
+    pub async fn bounds(
+        &self,
+        table: &Table,
+        snapshot: &SnapshotRef,
+        source: Option<Arc<[u8]>>,
+        ids: &[i32],
+        versions: Option<&BTreeSet<i64>>,
+    ) -> HashMap<i32, Vec<FileBounds>> {
+        let mut all = HashMap::<_, Vec<_>>::new();
+        let load = async {
+            let manifests = self.data_manifests(table, snapshot, &source).await?;
+            let manifests = manifests.iter().filter(|manifest| {
+                let range = manifest.min_sequence_number..=manifest.sequence_number;
+                let has_files = |versions: &BTreeSet<_>| {
+                    range.is_empty() || versions.range(range).next().is_some()
+                };
+                versions.is_none_or(has_files)
+            });
+            let load = |manifest| self.bounds_in(table, &source, manifest, ids).boxed();
+            let loads = manifests.map(load);
+            let loads = loads.collect::<Vec<_>>();
+            let mut loaded = futures::stream::iter(loads).buffer_unordered(CONCURRENT_LOADS);
+            while let Some(columns) = loaded.next().await {
+                for (id, files) in columns? {
+                    all.entry(id).or_default().push(files);
+                }
+            }
+            Ok::<_, Arc<iceberg::Error>>(())
+        };
+        match tokio::time::timeout(BOUNDS_TIMEOUT, load).await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => log::warn!("Can't read bounds of {}: {}", table.identifier(), e),
+            // The next query finds those that were read.
+            Err(_) => log::warn!("Reading bounds of {} timed out", table.identifier()),
+        }
+        all
+    }
+
+    async fn data_manifests(
+        &self,
+        table: &Table,
+        snapshot: &SnapshotRef,
+        source: &Option<Arc<[u8]>>,
+    ) -> Result<Arc<Vec<ManifestFile>>, Arc<iceberg::Error>> {
+        let load = async {
+            let manifests = table.manifest_list_reader(snapshot).load().await?;
+            let manifests = manifests.consume_entries().into_iter();
+            let manifests = manifests.filter(|m| m.content == ManifestContentType::Data);
+            Ok(Arc::new(manifests.collect()))
+        };
+        let key = (source.clone(), snapshot.manifest_list().to_string());
+        self.manifests.try_get_with(key, load).await
+    }
+
+    async fn bounds_in(
+        &self,
+        table: &Table,
+        source: &Option<Arc<[u8]>>,
+        file: &ManifestFile,
+        ids: &[i32],
+    ) -> Result<Vec<(i32, FileBounds)>, Arc<iceberg::Error>> {
+        let manifest = OnceCell::new();
+        let read = || table.manifest_reader().read(file);
+        let columns = ids.iter().map(async |id| {
+            let load = async {
+                let manifest = manifest.get_or_try_init(read).await?;
+                let files = manifest.entries().iter().filter(|entry| entry.is_alive());
+                let files = files.filter_map(|entry| {
+                    let file = entry.data_file();
+                    let bounds = ColumnBounds::of_file(file, *id)?;
+                    Some((file.file_path().to_string(), bounds))
+                });
+                Ok(Arc::new(files.collect::<HashMap<_, _>>()))
+            };
+            // Queries that need the same at the same time read it once.
+            let key = (source.clone(), file.manifest_path.clone(), *id);
+            Ok((*id, self.bounds.try_get_with(key, load).await?))
+        });
+        try_join_all(columns).await
     }
 }
 

@@ -2353,6 +2353,10 @@ impl Config {
                         None,
                         None,
                     ),
+                    join_filter_wait: Duration::from_millis(env_parse(
+                        "CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS",
+                        1000,
+                    )),
                     join_reordering: env_bool("CUBESTORE_ICEBERG_JOIN_REORDERING", true),
                     stage_cache_size: env_parse_size(
                         "CUBESTORE_ICEBERG_STAGE_CACHE_SIZE",
@@ -2370,6 +2374,10 @@ impl Config {
                     )),
                     file_cache: env_flag("CUBESTORE_ICEBERG_FILE_CACHE", true),
                     file_cache_free_percent: 10,
+                    min_retention: Duration::from_secs(env_parse(
+                        "CUBESTORE_ICEBERG_MIN_RETENTION_SECS",
+                        7 * 24 * 60 * 60,
+                    )),
                 },
                 enable_topk: env_bool("CUBESTORE_ENABLE_TOPK", true),
                 load_aware_import_placement_enabled: env_flag(
@@ -2694,12 +2702,15 @@ impl Config {
                     target_partitions: 4,
                     task_size: 1,
                     broadcast_size: 1 << 20,
+                    // Tests on a busy machine still have to see the filters.
+                    join_filter_wait: Duration::from_secs(10),
                     join_reordering: true,
                     stage_cache_size: 1 << 30,
                     stage_cache_ttl: Duration::from_secs(60 * 60),
                     stage_cache_min_time: Duration::ZERO,
                     file_cache: true,
                     file_cache_free_percent: 0,
+                    min_retention: Duration::ZERO,
                 },
                 enable_topk: true,
                 load_aware_import_placement_enabled: true,

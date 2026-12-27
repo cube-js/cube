@@ -2,6 +2,7 @@ use crate::iceberg::output::is_fixed;
 use crate::CubeError;
 use datafusion::arrow::datatypes::{DataType as ArrowType, Field, Schema as ArrowSchema, TimeUnit};
 use iceberg::arrow::arrow_schema_to_schema_auto_assign_ids;
+use iceberg::metadata_columns::is_metadata_column_name;
 use iceberg::spec::{
     NestedField, PrimitiveType, Schema, TableProperties, Transform, Type, UnboundPartitionField,
     UnboundPartitionSpec,
@@ -72,6 +73,13 @@ pub fn table_creation(
         Some(schema) => schema_of_query(schema)?,
         None => schema_of_columns(&statement.columns)?,
     };
+    let mut names = schema.as_struct().fields().iter().map(|f| &f.name);
+    if let Some(name) = names.find(|name| is_metadata_column_name(name)) {
+        return Err(CubeError::user(format!(
+            "Iceberg tables can't have a column '{}', because its name is reserved",
+            name
+        )));
+    }
     let partition_spec = statement
         .partition_by
         .as_deref()

@@ -3,18 +3,23 @@
 use super::catalog_server::CatalogServer;
 use crate::SqlClient;
 use arrow_avro::writer::AvroWriter;
-use datafusion::arrow::array::{ArrayRef, Int64Array, RecordBatch, StringArray};
+use datafusion::arrow::array::{ArrayRef, AsArray, Int64Array, RecordBatch, StringArray};
 use datafusion::arrow::compute::cast;
-use datafusion::arrow::datatypes::SchemaRef as ArrowSchemaRef;
+use datafusion::arrow::datatypes::{DataType, Int64Type, SchemaRef as ArrowSchemaRef};
 use datafusion::parquet::arrow::ArrowWriter;
 use datafusion::parquet::file::properties::WriterProperties;
+use futures::TryStreamExt;
 use iceberg::arrow::{schema_to_arrow_schema, RecordBatchPartitionSplitter};
 use iceberg::io::LocalFsStorageFactory;
+use iceberg::metadata_columns::{
+    RESERVED_COL_NAME_LAST_UPDATED_SEQUENCE_NUMBER, RESERVED_COL_NAME_ROW_ID,
+};
 use iceberg::spec::{
     BlobMetadata, DataContentType, DataFile, DataFileBuilder, DataFileFormat, FormatVersion,
     Literal, ManifestListWriter, ManifestWriterBuilder, NestedField, Operation, PartitionKey,
-    Schema, SchemaRef, Snapshot, SnapshotReference, SnapshotRetention, StatisticsFile, Struct,
-    Summary, Transform, Type, UnboundPartitionField, UnboundPartitionSpec, MAIN_BRANCH,
+    PartitionStatisticsFile, Schema, SchemaRef, Snapshot, SnapshotReference, SnapshotRetention,
+    StatisticsFile, Struct, Summary, Transform, Type, UnboundPartitionField, UnboundPartitionSpec,
+    MAIN_BRANCH,
 };
 use iceberg::table::Table;
 use iceberg::transaction::{ApplyTransactionAction, Transaction};
@@ -495,13 +500,13 @@ impl Lake {
     }
 
     /// Adds the number of distinct values of a column to the current snapshot, as `ANALYZE` of
-    /// other engines does. The file with the sketch isn't written, as only this number is read.
+    /// other engines does. The file has no sketch, as only this number is read.
     pub async fn set_distinct_count(&self, name: &str, field_id: i32, count: u64) {
         let table = self.table(name).await;
         let snapshot = table.metadata().current_snapshot().unwrap();
         let statistics = StatisticsFile {
             snapshot_id: snapshot.snapshot_id(),
-            statistics_path: format!("{}/metadata/s.stats", table.metadata().location()),
+            statistics_path: statistics_file(&table, "stats").await,
             file_size_in_bytes: 0,
             file_footer_size_in_bytes: 0,
             key_metadata: None,
@@ -517,6 +522,47 @@ impl Lake {
         let update = transaction.update_statistics().set_statistics(statistics);
         let transaction = update.apply(transaction).unwrap();
         transaction.commit(&self.catalog).await.unwrap();
+    }
+
+    pub async fn set_property(&self, name: &str, key: &str, value: &str) {
+        let updates = HashMap::from([(key.to_string(), value.to_string())]);
+        self.commit(&ident(name), vec![TableUpdate::SetProperties { updates }])
+            .await;
+    }
+
+    /// Removes all snapshots but the current one from the table. Their files stay.
+    pub async fn forget_snapshots(&self, name: &str) {
+        let table = self.table(name).await;
+        let current = table.metadata().current_snapshot_id();
+        let ids = table.metadata().snapshots().map(|s| s.snapshot_id());
+        let snapshot_ids = ids.filter(|id| Some(*id) != current).collect();
+        let updates = vec![TableUpdate::RemoveSnapshots { snapshot_ids }];
+        self.commit(table.identifier(), updates).await;
+    }
+
+    /// Makes the first snapshot the current one again.
+    pub async fn roll_back(&self, name: &str) {
+        let table = self.table(name).await;
+        let first = table.metadata().history()[0].snapshot_id;
+        let updates = vec![TableUpdate::SetSnapshotRef {
+            ref_name: MAIN_BRANCH.to_string(),
+            reference: SnapshotReference::new(first, SnapshotRetention::branch(None, None, None)),
+        }];
+        self.commit(table.identifier(), updates).await;
+    }
+
+    /// Adds a file with statistics of the partitions to the current snapshot. The file is empty.
+    pub async fn set_partition_statistics(&self, name: &str) {
+        let table = self.table(name).await;
+        let partition_statistics = PartitionStatisticsFile {
+            snapshot_id: table.metadata().current_snapshot_id().unwrap(),
+            statistics_path: statistics_file(&table, "parquet").await,
+            file_size_in_bytes: 0,
+        };
+        let update = TableUpdate::SetPartitionStatistics {
+            partition_statistics,
+        };
+        self.commit(table.identifier(), vec![update]).await;
     }
 
     /// Replaces the columns of a table, given by field id. Doesn't add a snapshot.
@@ -545,6 +591,26 @@ impl Lake {
             TableUpdate::AddSchema { schema },
             // The one that was just added.
             TableUpdate::SetCurrentSchema { schema_id: -1 },
+        ];
+        self.commit(&ident(name), updates).await;
+    }
+
+    /// Forgets all but the current snapshot and schema.
+    pub async fn clean_metadata(&self, name: &str) {
+        let table = self.table(name).await;
+        let metadata = table.metadata();
+        let current = metadata.current_snapshot().unwrap().snapshot_id();
+        let snapshots = metadata.snapshots().map(|s| s.snapshot_id());
+        let schemas = metadata.schemas_iter().map(|s| s.schema_id());
+        let updates = vec![
+            TableUpdate::RemoveSnapshots {
+                snapshot_ids: snapshots.filter(|id| *id != current).collect(),
+            },
+            TableUpdate::RemoveSchemas {
+                schema_ids: schemas
+                    .filter(|id| *id != metadata.current_schema_id())
+                    .collect(),
+            },
         ];
         self.commit(&ident(name), updates).await;
     }
@@ -602,6 +668,35 @@ impl Lake {
         files
     }
 
+    /// The value of the first column, the id of the row and the last commit that changed it, for all
+    /// rows.
+    pub async fn row_lineage(&self, name: &str) -> Vec<(i64, Option<i64>, Option<i64>)> {
+        let table = self.table(name).await;
+        let first = table.metadata().current_schema().as_struct().fields()[0].clone();
+        let columns = [
+            first.name.as_str(),
+            RESERVED_COL_NAME_ROW_ID,
+            RESERVED_COL_NAME_LAST_UPDATED_SEQUENCE_NUMBER,
+        ];
+        let scan = table.scan().select(columns).build().unwrap();
+        let batches = scan.to_arrow().await.unwrap();
+        let batches: Vec<RecordBatch> = batches.try_collect().await.unwrap();
+        let mut rows = Vec::new();
+        for batch in batches {
+            let columns = batch.columns().iter().map(|column| {
+                let column = cast(column, &DataType::Int64).unwrap();
+                column.as_primitive::<Int64Type>().iter().collect()
+            });
+            let columns = columns.collect::<Vec<Vec<_>>>();
+            rows.extend(
+                (0..batch.num_rows())
+                    .map(|i| (columns[0][i].unwrap(), columns[1][i], columns[2][i])),
+            );
+        }
+        rows.sort();
+        rows
+    }
+
     /// All files with rows or deletes that are in the storage, also those of no snapshot.
     pub fn stored_files(&self, name: &str) -> usize {
         fn count(path: &Path) -> usize {
@@ -637,6 +732,21 @@ impl Lake {
             response.text().await
         );
     }
+}
+
+/// Writes an empty file for the current snapshot, and returns its path.
+async fn statistics_file(table: &Table, file_type: &str) -> String {
+    let metadata = table.metadata();
+    let snapshot = metadata.current_snapshot_id().unwrap();
+    let path = format!(
+        "{}/metadata/{}.{}",
+        metadata.location(),
+        snapshot,
+        file_type
+    );
+    let output = table.file_io().new_output(&path).unwrap();
+    output.write(Default::default()).await.unwrap();
+    path
 }
 
 fn encode(batch: &RecordBatch, format: DataFileFormat) -> Vec<u8> {

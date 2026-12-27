@@ -112,7 +112,7 @@ For all options, see [Options of a source](#options-of-a-source).
 
 If the source has no keys for storage, Cube Store asks a REST catalog for credentials
 to the files of each table. Shortly before they expire, it gets new ones, so a query
-can run longer than the credentials last. Inserts have [a limitation](#limitations).
+can run longer than the credentials last. Writes have [a limitation](#limitations).
 
 When Cube Store takes credentials from its environment, it ignores the
 `CUBESTORE_AWS_*` and `CUBESTORE_GCP_*` variables. If your keys are in those
@@ -162,21 +162,54 @@ the latest snapshot of each table, unless you
 [ask for an earlier one](#query-an-earlier-version-of-a-table), and leaves out rows that
 delete files or deletion vectors remove. Conditions in `WHERE` on partition columns and on
 columns with statistics let Cube Store skip files. Conditions in `FILTER (WHERE ...)`
-don't. To see how many files a query reads, run it with `EXPLAIN ANALYZE`, and look for
-`files` in the scan of the table:
+don't. To see how many files a query reads, run it with `EXPLAIN ANALYZE`:
 
 ```sql
 EXPLAIN ANALYZE
 SELECT count(*) FROM lake.sales.orders WHERE created_at >= '2026-01-01T00:00:00Z';
 ```
 
-If the query reuses results of earlier ones, see [how to read its plan][ref-reuse]. If
-[workers share the query][ref-workers], add up the `files` of all parts of the scan. The
-sum counts a large file once for every worker that reads a part of it, so it can be higher
-than the number of files.
+Look for `files` in the scan of the table. The number includes files that a join
+[skips][ref-join-skips] while the query runs. If the query reuses results of earlier ones,
+see [how to read its plan][ref-reuse]. If [workers share the query][ref-workers], add up the
+`files` of all parts of the scan. The sum counts a large file once for every worker that reads
+a part of it, so it can be higher than the number of files.
 
 Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
 structs and maps as JSON.
+
+### Add subtotals and a grand total
+
+To get subtotals together with the groups, use one of these in `GROUP BY`:
+
+- `ROLLUP (a, b)` returns the groups by `a` and `b`, the total of each `a`, and the
+  grand total.
+- `CUBE (a, b)` returns the same rows as `ROLLUP (a, b)`, and the total of each `b`.
+- `GROUPING SETS ((a, b), (b), ())` returns only the groupings that you list. `()` stands
+  for the grand total.
+
+For example, this query returns the revenue of each city, each country and all countries:
+
+```sql
+SELECT
+  c.country,
+  c.city,
+  grouping(c.country, c.city) AS level,
+  sum(o.amount) AS revenue
+FROM lake.sales.orders AS o
+JOIN lake.sales.customers AS c ON o.customer_id = c.id
+GROUP BY ROLLUP (c.country, c.city)
+ORDER BY level, revenue DESC;
+```
+
+A grouping column is `NULL` in rows that add up all of its values: `city` in the total
+of a country, and both columns in the grand total. To tell these rows from missing
+values in the data, use `grouping`. For one column, it returns `1` if the row adds up
+all values of the column, and `0` otherwise. For several columns, each
+column for which `grouping` alone would return `1` adds a number to the result: the last
+column adds 1, the one before it adds 2, the one before that adds 4, and so on. So here
+`level` is `0` for a city, `1` for a country and `3` for the grand total. With `CUBE`,
+it's also `2` for the total of a city name in all countries.
 
 ### List tables and columns
 
@@ -386,9 +419,13 @@ Columns can be `BOOLEAN`, `INT` (32-bit), `BIGINT`, `REAL`, `DOUBLE`,
 `TIME`, `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` or `VARBINARY`. `FLOAT` is the
 same as `DOUBLE`, and `DECIMAL` on its own means `DECIMAL(18, 5)`. The only constraint a column can have is `NOT NULL`.
 
-`WITH` sets [table properties][link-properties]. Use `location` there to choose
-where the files of the table go. S3 Tables doesn't take a `location`, because it chooses one
-itself. To partition by more than plain columns, use
+`WITH` sets [table properties][link-properties]. Use `location` there to choose the
+directory for the files of the table. That directory can't have any files yet, and it can't
+be the root of a bucket. Cube Store lists the directory to check this, so the credentials for
+the files have to allow it. On S3, that takes `s3:ListBucket` on the bucket. S3 Tables doesn't take a
+`location`, because it chooses one itself.
+
+To partition by more than plain columns, use
 `year`, `month`, `day` or `hour` of a column, `bucket(16, id)` or
 `truncate(2, country)`.
 
@@ -512,8 +549,9 @@ Cube Store ignores the table properties `write.delete.mode`, `write.update.mode`
 
 ### Copy a table
 
-Copy a table of the built-in catalog to get rid of its delete files, to change its properties,
-or, if it has format version 1, to get a table whose rows you can change:
+Copy a table of the built-in catalog to get rid of its delete files, to partition it in another
+way, to change its properties, or, if it has format version 1, to get a table whose rows you can
+change:
 
 1. Stop all writes to the table, inserts included. The copy lacks rows that are written after
    it starts.
@@ -528,8 +566,8 @@ or, if it has format version 1, to get a table whose rows you can change:
 
    If the file lists several schemas or partition specs, `current-schema-id` and
    `default-spec-id` tell which ones the table uses.
-3. [Create a new table](#create-tables-and-insert-rows) with the same columns and partitioning,
-   and with the table properties that you want.
+3. [Create a new table](#create-tables-and-insert-rows) with the same columns, except those that
+   [can't be read](#limitations), and with the partitioning and table properties that you want.
 4. Copy the rows with `INSERT INTO ... SELECT`.
 5. Use the name of the new table in your queries and writes. Cube Store can't rename a table.
 
@@ -560,8 +598,10 @@ S3 Tables doesn't take tables this way.
 Take the address of the file from the catalog that has the table. In AWS Glue and Hive
 Metastore, it's the `metadata_location` parameter of the table. With an older metadata file, the
 table lacks the rows added after it, and has the rows deleted or updated after it as they
-were before. If the metastore was erased, see
-[Tables of the built-in catalog are gone](#tables-of-the-built-in-catalog-are-gone).
+were before. The file has to be where its table has its metadata:
+in the `metadata` directory of its location, or in the one that the table property
+`write.metadata.path` names. If the metastore was erased, see
+[Tables of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone).
 
 Other engines can't change a table that is in the built-in catalog. Before you add a table
 there, use the engine that manages it to make these changes, if you need them:
@@ -573,38 +613,20 @@ there, use the engine that manages it to make these changes, if you need them:
 - Set `write.format.default` to `parquet` if it's `orc` or `avro`, so that you can
   [insert and update rows](#limitations).
 - Set the [isolation level](#when-others-write-to-the-table) of its changes.
+- Rename columns that have the [name of a metadata column](#limitations), such as `_row_id`.
+- Sort the rows by a column that you join by, so that joins can
+  [skip more files][ref-join-skips].
 
 Don't write through two catalogs to a table that you added by its metadata file: neither
 of them sees the commits of the other. While another catalog still has the table, drop it without
-`PURGE`, because `PURGE` deletes the files that both catalogs use.
+`PURGE`, because `PURGE` deletes the files that both catalogs use. If both will keep it,
+read [Tables in two catalogs](/docs/pre-aggregations/iceberg-table-maintenance#tables-in-two-catalogs) before you add it.
 
-## Files of the built-in catalog
+## Maintain tables
 
-The built-in catalog puts the files of a new table in
-`<warehouse>/<namespace>/<table>-<random id>`, with a directory for every level of
-the namespace. Characters other than ASCII letters, digits, `-` and `_` become `_`
-in these names. A table created with `location` has its files in that location
-instead, and a table added by its metadata file keeps them where they were.
-
-Several directories can start with the name of the same table, because a table
-dropped without `PURGE` and a failed `CREATE TABLE ... AS` leave theirs behind. To
-find the one that a table uses now, look at the paths of its snapshots:
-
-```sql
-SELECT manifest_list FROM lake.sales."orders$snapshots";
-```
-
-Before you delete a directory, make sure that no table uses it. Sources with the same
-`warehouse` put their tables next to each other, so check the tables of every such
-source. To [list the tables](#list-tables-and-columns) of a source, run
-`SELECT table_schema, table_name FROM lake.information_schema.tables` with the name of
-that source instead of `lake`. Then query the `$snapshots` of each table. Keep every
-directory whose table you can't identify. A table that has never had rows returns no
-paths. To find its directory, look at the path of its metadata file:
-
-```sql
-SELECT file FROM lake.sales."orders$metadata_log_entries";
-```
+Every insert and every change of rows adds a snapshot, and storage keeps the files of all snapshots until you
+delete them. To delete old files, find the files of a table, or get back tables that the
+built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenance].
 
 ## Options of a source
 
@@ -614,7 +636,7 @@ SELECT file FROM lake.sales."orders$metadata_log_entries";
 | --- | --- |
 | `type` | `cubestore`, `rest`, `glue`, `s3tables` or `hive`. Required |
 | `uri` | Address of the catalog. Required for `rest` and `hive`. A Hive Metastore can have several, separated by commas. For `glue` and `s3tables`, set it only to use an endpoint other than the AWS default. For `s3tables`, include the path, as in the default `https://s3tables.us-east-1.amazonaws.com/iceberg` |
-| `warehouse` | Where the catalog keeps its tables. Required for `cubestore`, `glue` and `s3tables`. For `rest`, the name or address that the catalog has for the warehouse, if it asks for one. For `cubestore` and `glue`, the storage location for tables, such as `s3://my-bucket/warehouse`. For `s3tables`, the ARN of the table bucket. For `hive`, the storage location for new namespaces, and for new tables in namespaces that aren't in object storage |
+| `warehouse` | Where the catalog keeps its tables. Required for `cubestore`, `glue` and `s3tables`. For `rest`, the name or address that the catalog has for the warehouse, if it asks for one. For `cubestore`, the storage location for tables, such as `s3://my-bucket/warehouse`. For `glue`, the storage location for new tables in databases that have no location of their own. For `s3tables`, the ARN of the table bucket. For `hive`, the storage location for new namespaces, and for new tables in namespaces that aren't in object storage |
 | `credential` | OAuth client of a REST catalog, as `id:secret` |
 | `token` | Bearer token for a REST catalog, instead of `credential` |
 | `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from. The default address is `<uri>/v1/oauth/tokens`, where `<uri>` is the address of the catalog |
@@ -692,46 +714,6 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 );
 ```
 
-### Tables of the built-in catalog are gone
-
-`SYS METASTORE TRUNCATE` erases the sources, and the namespaces and tables of the
-built-in catalog. They are also gone if Cube Store starts without its local data
-directory and can't restore the metastore from
-[persistent storage](/cube-core/running-in-production#persistent-storage), for example
-because none is set up, or because Cube Store now uses another bucket. [`SYS METASTORE SET_CURRENT`][ref-metastore] removes those that were
-created after the state it restores. Older tables stay, but go back to the rows they
-had in that state: later inserts, updates and deletes are undone. Neither statement deletes the files of the tables.
-
-`SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
-state. If their files were deleted, for example by `PURGE`, queries to these
-tables fail. Drop them again without `PURGE`.
-
-If a table is still there but lacks rows or has old ones, start at step 3, and drop the table without
-`PURGE` before step 4. To get a table back:
-
-1. [Create the source](#connect-a-catalog) again with the same `warehouse`.
-2. Create the namespace, for example
-   `CREATE SCHEMA IF NOT EXISTS lake.sales`.
-3. Find the [directory of the table](#files-of-the-built-in-catalog) in storage. If
-   several start with its name, compare the dates and the columns in their metadata
-   files.
-4. In the `metadata` directory of the table, find the files that end with
-   `.metadata.json`. Take the one whose name has the highest number, and add the table:
-
-   ```sql
-   CREATE TABLE lake.sales.orders
-   WITH (metadata_location = 's3://my-bucket/warehouse/sales/orders-<random id>/metadata/<file>.metadata.json');
-   ```
-
-5. Check the rows of the table. If it has rows it shouldn't have, or lacks some, drop
-   it without `PURGE` and add it from another file. Try the other files with the same
-   number first, then those with the next lower number.
-
-The file with the highest number isn't always the right one. A statement that failed can
-leave its file behind, and one that was undone by
-[`SYS METASTORE SET_CURRENT`][ref-metastore] does too. A later statement can then write
-another file with the same number.
-
 ## Limitations
 
 - You can't change rows of tables with format version 1. Upgrade such a table to version
@@ -742,10 +724,15 @@ another file with the same number.
   delete files in the ORC or Avro format from before its upgrade to that version. Compact
   the table with another engine first, so that these files go away. If the table is in the
   built-in catalog, [copy its rows to a new table](#copy-a-table) instead.
+- You can't read a column that has the name of an Iceberg metadata column: `_file`, `_pos`,
+  `_deleted`, `_spec_id`, `_partition`, `_row_id` or `_last_updated_sequence_number`.
+  `SELECT *` fails too, so list the other columns instead. Changes of rows can also fail in
+  such a table. To avoid this, rename the column with the engine that manages the table. For
+  the built-in catalog, do this [before you add the table](#add-a-table-that-already-exists).
+  If the table is already in that catalog, [copy its other columns to a new
+  table](#copy-a-table) instead. `CREATE TABLE` refuses these names.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
-- In tables of format version 3, updated rows get a new `_row_id`. An engine that tracks
-  changes by row ID sees a deleted and an added row instead of an update.
 - `FILTER (WHERE ...)` works for Iceberg tables only. In queries of pre-aggregations and
   other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
   `count(CASE WHEN amount > 1000 THEN 1 END)` instead of
@@ -758,24 +745,27 @@ another file with the same number.
   the name of the table has such a character, `tables` lists it, but `columns` doesn't.
 - Files that an insert or a change of rows wrote can stay in storage if it fails, or if it
   loses a worker and the router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
-  again and succeeds can leave files of its earlier attempts too. S3 Tables removes such
-  files itself. If the table is in a REST, Glue or Hive catalog, remove them with the
-  orphan file cleanup of another engine, such as Spark. There is no such cleanup for tables of
-  the built-in catalog, so leave the files there.
+  again and succeeds can leave files of its earlier attempts too. S3 Tables removes
+  such files itself. In other catalogs, use
+  [`remove_orphan_files`](/docs/pre-aggregations/iceberg-table-maintenance#delete-files-that-no-snapshot-has).
 - A failed `CREATE TABLE ... AS` can leave its table in the catalog. The next
   attempt then says that the table already exists. With `IF NOT EXISTS`, the next
   attempt succeeds but adds no rows. Check the table before you drop it. If it's
-  empty, drop it and repeat the statement. If it has rows, keep it: either the
+  empty, drop it, delete the files that the failed attempt left in its `location` if you
+  set one, and repeat the statement. If it has rows, keep it: either the
   earlier attempt added its whole result, or another statement created the table or
   added rows to it.
 - A failed `CREATE TABLE ... AS` also leaves files in storage, even when its table is
-  gone. This doesn't apply to S3 Tables, which deletes the files with the table. With any
-  other catalog, if the table isn't in the catalog, delete the files in its location before you
-  repeat the statement. To know where they are, set `location` in the `WITH` of the
-  statement. In the built-in catalog, you can also look for the
-  [directory of the table](#files-of-the-built-in-catalog).
-- An insert or a change of rows can fail if Cube Store takes more than about 5 minutes to write a single file
-  with credentials that a REST catalog sent. They can expire in that time, and Cube Store
+  gone. This doesn't apply to S3 Tables, which deletes the files with the table. In other
+  catalogs, to know where the files go, set `location` in the `WITH` of the statement. The next
+  attempt with the same `location` fails while the files are there, so delete them first
+  if the table isn't in the catalog. If the error says that the location has files already,
+  the statement didn't write those files. Delete them only if they are from an earlier
+  attempt, and choose another location otherwise. Without `location`, the built-in catalog,
+  Glue and Hive Metastore use a new directory for each attempt. To delete an old one, look for the
+  [directory of the table](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table).
+- An insert, a `CREATE TABLE ... AS` or a change of rows can fail if Cube Store takes more
+  than about 5 minutes to write a single file with credentials that a REST catalog sent. They can expire in that time, and Cube Store
   doesn't renew them for a file that it's writing. To avoid this, set your own
   [keys for the storage](#storage) in the source.
 - An `INSERT`, `UPDATE` or `MERGE` on a partitioned table that Cube Store didn't create takes more
@@ -787,6 +777,9 @@ another file with the same number.
   sets the property for the partitioned tables it creates.
 - A statement can't use Cube Store tables and Iceberg tables together. For example,
   you can't insert rows from a pre-aggregation into an Iceberg table.
+- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in queries of Iceberg tables. For
+  pre-aggregations and other Cube Store tables, compute each level of grouping in a
+  separate query with a plain `GROUP BY`.
 - Cube Store writes only Parquet files. `INSERT`, `UPDATE` and `MERGE` fail on a table with the
   property `write.format.default` set to `orc` or `avro`. To use them, set the property to
   `parquet` with the engine that manages the table. The files that the table already has
@@ -813,6 +806,8 @@ another file with the same number.
 [ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
+[ref-maintenance]: /docs/pre-aggregations/iceberg-table-maintenance
 [ref-performance]: /docs/pre-aggregations/iceberg-query-performance
 [ref-reuse]: /docs/pre-aggregations/iceberg-query-performance#reuse-results-between-queries
+[ref-join-skips]: /docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops
 [ref-workers]: /docs/pre-aggregations/iceberg-query-performance#run-queries-on-workers

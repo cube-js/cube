@@ -737,6 +737,7 @@ fn statement_kind(statement: &CubeStoreStatement) -> &'static str {
         CubeStoreStatement::CreateTable { .. } => "create_table",
         CubeStoreStatement::CreateSchema { .. } => "create_schema",
         CubeStoreStatement::CreateSource { .. } => "create_source",
+        CubeStoreStatement::ExecuteProcedure { .. } => "execute_procedure",
         CubeStoreStatement::Cache(_) => "cache",
         CubeStoreStatement::Queue(_) => "queue",
         CubeStoreStatement::System(_) => "system",
@@ -1014,6 +1015,18 @@ impl SqlServiceImpl {
                     .write(statement, &context.inline_tables)
                     .await?;
                 Ok(written.into())
+            }
+            CubeStoreStatement::ExecuteProcedure {
+                table,
+                procedure,
+                arguments,
+            } => {
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag("command", "maintain_iceberg")]),
+                );
+                let maintained = self.iceberg.maintain(&table, &procedure, &arguments);
+                Ok(maintained.await?.into())
             }
             CubeStoreStatement::CreateTable {
                 create_table,

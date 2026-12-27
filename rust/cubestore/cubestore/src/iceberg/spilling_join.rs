@@ -1,3 +1,4 @@
+use crate::iceberg::join_filters::BuildKeys;
 use datafusion::arrow::array::{Array, RecordBatch, UInt32Array};
 use datafusion::arrow::compute::{take_record_batch, BatchCoalescer};
 use datafusion::arrow::datatypes::SchemaRef;
@@ -23,7 +24,7 @@ use datafusion::physical_plan::{DisplayAs, DisplayFormatType, ExecutionPlan, Pla
 use futures::future::BoxFuture;
 use futures::{FutureExt, Stream, StreamExt, TryFutureExt, TryStreamExt};
 use std::fmt::Formatter;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// Parts that both sides of a join are divided into when the build side doesn't fit in memory.
 const PARTS: usize = 16;
@@ -40,6 +41,9 @@ const SPILL_BUFFER_SIZE: usize = 8 << 20;
 pub struct SpillingJoinExec {
     /// Describes the join. This step reads its inputs and builds the joins that run.
     join: Arc<dyn ExecutionPlan>,
+    /// Sets the filter for the probe side. The joins that run are apart, and see only a part of
+    /// the keys.
+    build_keys: OnceLock<Option<Arc<BuildKeys>>>,
     properties: Arc<PlanProperties>,
     metrics: ExecutionPlanMetricsSet,
 }
@@ -61,6 +65,7 @@ impl SpillingJoinExec {
         );
         Ok(Self {
             join,
+            build_keys: OnceLock::new(),
             properties: Arc::new(properties),
             metrics: ExecutionPlanMetricsSet::new(),
         })
@@ -124,7 +129,10 @@ impl ExecutionPlan for SpillingJoinExec {
         let Some(join) = self.join.downcast_ref::<HashJoinExec>() else {
             return self.join.execute(partition, context);
         };
-        let build = join.left().execute(partition, context.clone())?;
+        let mut build = join.left().execute(partition, context.clone())?;
+        if let Some(keys) = self.build_keys.get_or_init(|| BuildKeys::of(join)) {
+            build = keys.clone().observe(partition, build, &context)?;
+        }
         let probe = join.right().execute(partition, context.clone())?;
         let parts = PartsJoin {
             join: self.join.clone(),

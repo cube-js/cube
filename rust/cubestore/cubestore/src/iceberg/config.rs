@@ -17,6 +17,8 @@ pub struct IcebergConfig {
     pub task_size: usize,
     /// Bytes of the smaller side of a join up to which every node gets a copy of it.
     pub broadcast_size: usize,
+    /// How long a scan waits for a join to tell which rows it needs. 0 turns that off.
+    pub join_filter_wait: Duration,
     /// Whether the statistics of tables decide the order of joins, or only the query does.
     pub join_reordering: bool,
     /// Bytes of results of query stages to keep for later queries. 0 turns it off.
@@ -30,6 +32,8 @@ pub struct IcebergConfig {
     pub file_cache: bool,
     /// Part of the disk that kept files leave free.
     pub file_cache_free_percent: u64,
+    /// The shortest time for which maintenance of tables can be told to keep old files.
+    pub min_retention: Duration,
 }
 
 const FALLBACK_MEMORY_LIMIT: usize = 2 << 30;

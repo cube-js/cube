@@ -23,8 +23,12 @@ use datafusion::physical_plan::{
 };
 use futures::{StreamExt, TryStreamExt};
 use iceberg::arrow::{schema_to_arrow_schema, PROJECTED_PARTITION_VALUE_COLUMN};
-use iceberg::metadata_columns::{RESERVED_COL_NAME_FILE, RESERVED_COL_NAME_POS};
+use iceberg::metadata_columns::{
+    row_id_field, RESERVED_COL_NAME_FILE, RESERVED_COL_NAME_POS, RESERVED_COL_NAME_ROW_ID,
+};
+use iceberg::spec::FormatVersion;
 use iceberg::table::Table;
+use iceberg::Runtime;
 use iceberg_datafusion::to_datafusion_error;
 use iceberg_datafusion::write::IcebergWriteExec;
 use parking_lot::Mutex;
@@ -45,7 +49,8 @@ const MEASURE_INTERVAL: usize = 1 << 20;
 pub type Positions = HashMap<String, RoaringTreemap>;
 
 /// The input has the columns of the table, if rows are written, and then `_file`, `_pos` and
-/// `IS_WRITTEN_COLUMN`. The first two are null in rows that are new.
+/// `IS_WRITTEN_COLUMN`. The first two are null in rows that are new. A column `_row_id` with the ids
+/// of the old rows can follow.
 #[derive(Debug)]
 pub struct ChangeWriteExec {
     table: Table,
@@ -273,6 +278,28 @@ fn column<'a>(batch: &'a RecordBatch, name: &str) -> Result<&'a ArrayRef> {
         .ok_or_else(|| DataFusionError::Internal(format!("Changed rows have no column {}", name)))
 }
 
+/// The table for a writer that stores the ids of rows too. Rows with null there are new and get
+/// their id from the place in the file. This schema is never committed.
+fn with_row_ids(table: &Table) -> iceberg::Result<Table> {
+    let metadata = table.metadata().clone();
+    let schema = metadata.current_schema().as_ref().clone();
+    let schema = schema
+        .into_builder()
+        .with_fields([row_id_field().clone()])
+        .build()?;
+    let metadata = metadata
+        .into_builder(None)
+        .add_current_schema(schema)?
+        .build()?
+        .metadata;
+    Table::builder()
+        .identifier(table.identifier().clone())
+        .file_io(table.file_io().clone())
+        .metadata(metadata)
+        .runtime(Runtime::try_current()?)
+        .build()
+}
+
 /// Takes the rows to write from a batch, without the columns that are not in the table.
 fn rows_to_write(batch: &RecordBatch, schema: &SchemaRef) -> Result<RecordBatch> {
     let is_written = column(batch, IS_WRITTEN_COLUMN)?;
@@ -403,8 +430,20 @@ impl ExecutionPlan for ChangeWriteExec {
             )));
         }
 
-        let schema = self.table.metadata().current_schema();
-        let schema = schema_to_arrow_schema(schema).map_err(to_datafusion_error)?;
+        // Tables of earlier versions can have a column of their own with this name.
+        let has_row_ids = self.table.metadata().format_version() >= FormatVersion::V3
+            && self
+                .input
+                .schema()
+                .index_of(RESERVED_COL_NAME_ROW_ID)
+                .is_ok();
+        let table = if has_row_ids {
+            with_row_ids(&self.table).map_err(to_datafusion_error)?
+        } else {
+            self.table.clone()
+        };
+        let schema = schema_to_arrow_schema(table.metadata().current_schema())
+            .map_err(to_datafusion_error)?;
         let partition_values = self.input.schema();
         let partition_values = partition_values
             .column_with_name(PROJECTED_PARTITION_VALUE_COLUMN)
@@ -428,7 +467,7 @@ impl ExecutionPlan for ChangeWriteExec {
             )))),
         };
         let rows = StreamingTableExec::try_new(schema, vec![Arc::new(rows)], None, [], false, None);
-        let write = IcebergWriteExec::new(self.table.clone(), Arc::new(rows?));
+        let write = IcebergWriteExec::new(table, Arc::new(rows?));
         let results = async move {
             let written = collect(Arc::new(write), context).await?;
             let mut results = Vec::with_capacity(written.len() + 1);

@@ -1,7 +1,10 @@
 use crate::iceberg::distributed::QueryWorkers;
+use crate::iceberg::join_filters::{JoinFilterWait, ScanFilters};
 use crate::iceberg::output::mark_fixed;
 use crate::iceberg::scan::IcebergScan;
-use crate::iceberg::splits::{is_partition_value, with_predicate, with_schema, IcebergSplits};
+use crate::iceberg::splits::{
+    is_partition_value, retyped_columns, with_predicate, with_schema, IcebergSplits,
+};
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::write::{nullable_columns, PartitionValuesExec, WriteInputExec};
 use async_trait::async_trait;
@@ -22,10 +25,11 @@ use iceberg::arrow::{datum_to_arrow_type_with_ree, schema_to_arrow_schema};
 use iceberg::expr::Predicate;
 use iceberg::metadata_columns::{
     get_metadata_field_id, is_metadata_column_name, RESERVED_COL_NAME_FILE, RESERVED_COL_NAME_POS,
+    RESERVED_COL_NAME_ROW_ID,
 };
 use iceberg::scan::FileScanTask;
 use iceberg::spec::{
-    DataFileFormat, Datum, NestedFieldRef, PartitionSpecRef, PrimitiveType,
+    DataFileFormat, Datum, FormatVersion, NestedFieldRef, PartitionSpecRef, PrimitiveType,
     Schema as IcebergSchema, SchemaRef as IcebergSchemaRef, SnapshotRef, Type,
 };
 use iceberg::table::Table;
@@ -36,6 +40,7 @@ use parking_lot::Mutex;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// One snapshot of an Iceberg table, the current one unless `at` picked another. The table's
 /// metadata is not loaded again, so every scan of a query sees the same snapshot.
@@ -44,6 +49,8 @@ pub struct IcebergTable {
     catalog: Arc<dyn Catalog>,
     table: Table,
     schema: SchemaRef,
+    /// Columns at the end of `schema` that are not in the table.
+    added_columns: usize,
     /// The snapshot that the query asked for, if not for the current state.
     version: Option<SnapshotRef>,
     /// The condition of all rows that scans read, for tables that tell where the rows are.
@@ -74,6 +81,7 @@ impl IcebergTable {
             catalog,
             table,
             schema,
+            added_columns: 0,
             version: None,
             scanned: None,
             source: None,
@@ -87,18 +95,24 @@ impl IcebergTable {
             catalog: self.catalog.clone(),
             table: self.table.clone(),
             schema: arrow_schema(schema.map_err(to_datafusion_error)?.as_ref())?,
+            added_columns: 0,
             version: Some(snapshot),
             scanned: None,
             source: self.source.clone(),
         })
     }
 
-    /// Adds the columns `_file` and `_pos`, by which the rows can be deleted.
-    pub fn with_positions(mut self) -> Result<Self> {
-        let reserved = [
+    /// Adds the columns `_file` and `_pos`, by which the rows can be deleted, and, if
+    /// `keeps_row_ids`, `_row_id`, which an updated row keeps.
+    pub fn with_positions(mut self, keeps_row_ids: bool) -> Result<Self> {
+        let mut reserved = vec![
             Field::new(RESERVED_COL_NAME_FILE, DataType::Utf8View, false),
             Field::new(RESERVED_COL_NAME_POS, DataType::Int64, false),
         ];
+        if keeps_row_ids {
+            // Null in files from before the table got format version 3.
+            reserved.push(Field::new(RESERVED_COL_NAME_ROW_ID, DataType::Int64, true));
+        }
         for field in &reserved {
             if self.schema.index_of(field.name()).is_ok() {
                 return plan_err!(
@@ -108,12 +122,17 @@ impl IcebergTable {
                 );
             }
         }
+        self.added_columns = reserved.len();
         let fields = self.schema.fields().iter().map(|f| f.as_ref().clone());
         let fields = fields.chain(reserved).collect::<Vec<_>>();
         let metadata = self.schema.metadata().clone();
         self.schema = Arc::new(Schema::new_with_metadata(fields, metadata));
         self.scanned = Some(Default::default());
         Ok(self)
+    }
+
+    pub fn has_row_ids(&self) -> bool {
+        self.table.metadata().format_version() >= FormatVersion::V3
     }
 
     pub fn table(&self) -> &Table {
@@ -126,11 +145,14 @@ impl IcebergTable {
 
     /// The columns of the table itself.
     pub fn table_schema(&self) -> SchemaRef {
-        if self.scanned.is_none() {
+        if self.added_columns == 0 {
             return self.schema.clone();
         }
         let fields = self.schema.fields();
-        let fields = fields.iter().take(fields.len() - 2).cloned();
+        let fields = fields
+            .iter()
+            .take(fields.len() - self.added_columns)
+            .cloned();
         Arc::new(Schema::new(fields.collect::<Vec<_>>()))
     }
 
@@ -155,9 +177,19 @@ impl IcebergTable {
 
     fn field_ids(&self, projected: &Schema) -> Result<Vec<i32>> {
         let schema = self.version_schema()?;
+        let fields = self.schema.fields();
+        let added = &fields[fields.len() - self.added_columns..];
         let ids = projected.fields().iter().map(|field| {
-            if self.scanned.is_some() && is_metadata_column_name(field.name()) {
+            if added.iter().any(|f| f.name() == field.name()) {
                 return get_metadata_field_id(field.name()).map_err(to_datafusion_error);
+            }
+            // A scan would return the metadata instead of the column.
+            if is_metadata_column_name(field.name()) {
+                return plan_err!(
+                    "Column '{}' of iceberg table {} can't be read, because its name is reserved",
+                    field.name(),
+                    self.table.identifier()
+                );
             }
             schema.field_id_by_name(field.name()).ok_or_else(|| {
                 DataFusionError::Internal(format!("Iceberg table lacks column {}", field.name()))
@@ -247,18 +279,9 @@ impl IcebergTable {
     ) -> Result<Vec<FileScanTask>> {
         let metadata = self.table.metadata();
         let schema = self.version_schema()?;
-        // Expiry of snapshots can remove schemas whose files are still in the table.
-        let is_history_complete = metadata.schemas_iter().map(|s| s.schema_id()).max()
-            == i32::try_from(metadata.schemas_iter().len() - 1).ok();
-        let is_changed = |field: &NestedFieldRef| {
-            let mut before = metadata.schemas_iter();
-            field.initial_default.is_some()
-                || !is_history_complete && can_be_widened(&field.field_type)
-                || before.any(|s| {
-                    s.field_by_id(field.id)
-                        .is_some_and(|f| f.field_type != field.field_type)
-                })
-        };
+        let retyped = retyped_columns(metadata);
+        let is_changed =
+            |field: &NestedFieldRef| field.initial_default.is_some() || retyped.contains(&field.id);
         // The filters that are safe for files of a partition spec. None if all are.
         let safe_filters = |spec: Option<&PartitionSpecRef>| {
             let is_safe = |filter: &&Expr| {
@@ -291,21 +314,6 @@ impl IcebergTable {
             }
         }
         Ok(files)
-    }
-}
-
-/// Whether a column of this type can have had another one before.
-fn can_be_widened(field_type: &Type) -> bool {
-    match field_type {
-        Type::Primitive(t) => matches!(
-            t,
-            PrimitiveType::Long
-                | PrimitiveType::Double
-                | PrimitiveType::Decimal { .. }
-                | PrimitiveType::Timestamp
-                | PrimitiveType::TimestampNs
-        ),
-        _ => true,
     }
 }
 
@@ -368,9 +376,10 @@ impl TableProvider for IcebergTable {
         }
         let config = state.config();
         let cache = config.get_extension::<StatisticsCache>();
+        let current = self.table.metadata().current_snapshot();
+        let snapshot = self.version.as_ref().or(current);
         let statistics = async {
-            let current = self.table.metadata().current_snapshot();
-            match cache.zip(self.version.as_ref().or(current)) {
+            match cache.zip(snapshot) {
                 Some((cache, snapshot)) => cache.load(&self.table, snapshot).await,
                 None => Default::default(),
             }
@@ -385,6 +394,8 @@ impl TableProvider for IcebergTable {
         let splits = splits
             .with_statistics(columns, statistics.rows())
             .with_source(self.source.clone());
+        let wait = config.get_extension::<JoinFilterWait>();
+        let wait = wait.map_or(Duration::ZERO, |wait| wait.0);
         let source = IcebergScan::new(
             config,
             Arc::new(read_schema(&schema)),
@@ -392,7 +403,12 @@ impl TableProvider for IcebergTable {
             self.table.reader_builder(),
             Arc::new(splits),
         )
-        .with_limit(limit);
+        .with_limit(limit)
+        .with_filters(ScanFilters::of_table(
+            self.table.clone(),
+            snapshot.cloned(),
+            wait,
+        ));
         let scan = DataSourceExec::from_data_source(source);
         if scan.schema() == schema {
             return Ok(scan);

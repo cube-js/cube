@@ -1,6 +1,8 @@
 use crate::files::{serve_file, write_tmp_file};
 use crate::iceberg::change_tests::*;
+use crate::iceberg::cleanup_tests::*;
 use crate::iceberg::format_tests::*;
+use crate::iceberg::grouping_tests::*;
 use crate::iceberg::tests::*;
 use crate::rows::{rows, NULL};
 use crate::SqlClient;
@@ -412,9 +414,27 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_changed_schema", iceberg_changed_schema),
         t("iceberg_analyze", iceberg_analyze),
         t("iceberg_joins", iceberg_joins),
+        t("iceberg_join_filters", iceberg_join_filters),
         t("iceberg_join_order", iceberg_join_order),
         t("iceberg_deletes", iceberg_deletes),
         t("iceberg_pruning", iceberg_pruning),
+        t("iceberg_expire_snapshots", iceberg_expire_snapshots),
+        t("iceberg_remove_orphan_files", iceberg_remove_orphan_files),
+        t("iceberg_remove_leftovers", iceberg_remove_leftovers),
+        t("iceberg_location_with_files", iceberg_location_with_files),
+        t(
+            "iceberg_metadata_in_another_place",
+            iceberg_metadata_in_another_place,
+        ),
+        t(
+            "iceberg_table_without_catalog",
+            iceberg_table_without_catalog,
+        ),
+        t("iceberg_shared_files", iceberg_shared_files),
+        t(
+            "iceberg_shared_files_without_new_rows",
+            iceberg_shared_files_without_new_rows,
+        ),
         t("iceberg_large_files", iceberg_large_files),
         t("iceberg_types", iceberg_types),
         t("iceberg_file_formats", iceberg_file_formats),
@@ -447,10 +467,12 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_s3_tables", iceberg_s3_tables),
         t("iceberg_distributed", iceberg_distributed),
         t("iceberg_stage_cache", iceberg_stage_cache),
+        t("iceberg_grouping_sets", iceberg_grouping_sets),
         t("iceberg_concurrent_changes", iceberg_concurrent_changes),
         t("iceberg_delete_rows", iceberg_delete_rows),
         t("iceberg_distributed_changes", iceberg_distributed_changes),
         t("iceberg_merge", iceberg_merge),
+        t("iceberg_row_ids", iceberg_row_ids),
         t("iceberg_update", iceberg_update),
         t(
             "iceberg_changes_after_repartitioning",
@@ -509,6 +531,7 @@ lazy_static::lazy_static! {
         "iceberg_deletes",
         "iceberg_distributed",
         "iceberg_file_cache",
+        "iceberg_grouping_sets",
         "iceberg_file_formats",
         "iceberg_file_format_deletes",
         "iceberg_file_format_changes",
@@ -519,15 +542,25 @@ lazy_static::lazy_static! {
         "iceberg_information_schema_failures",
         "iceberg_insert",
         "iceberg_insert_into_partitions",
+        "iceberg_join_filters",
         "iceberg_join_order",
         "iceberg_joins",
         "iceberg_large_files",
         "iceberg_merge",
+        "iceberg_row_ids",
         "iceberg_metadata_tables",
         "iceberg_names",
         "iceberg_partitioned_formats",
         "iceberg_pruning",
+        "iceberg_expire_snapshots",
+        "iceberg_remove_orphan_files",
         "iceberg_select",
+        "iceberg_remove_leftovers",
+        "iceberg_location_with_files",
+        "iceberg_metadata_in_another_place",
+        "iceberg_table_without_catalog",
+        "iceberg_shared_files",
+        "iceberg_shared_files_without_new_rows",
         "iceberg_snapshots",
         "iceberg_stage_cache",
         "iceberg_sources",

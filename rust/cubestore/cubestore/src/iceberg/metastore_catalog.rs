@@ -1,3 +1,4 @@
+use crate::iceberg::maintenance::check_metadata_directory;
 use crate::iceberg::staged_commit::{
     discard_metadata, new_table_location, path_part, write_new_metadata, StagedCommit,
 };
@@ -316,6 +317,7 @@ impl Catalog for MetastoreCatalog {
             ));
         }
         let metadata = TableMetadata::read_from(&self.file_io, &metadata_location).await?;
+        check_metadata_directory(&metadata, &metadata_location)?;
         let created = self
             .meta_store
             .create_iceberg_table(

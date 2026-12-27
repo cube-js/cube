@@ -1,4 +1,5 @@
 use crate::iceberg::distributed::iceberg_scan;
+use crate::iceberg::spilling_join::SpillingJoinExec;
 use crate::iceberg::stages::key::{hash, Steps};
 use crate::iceberg::stages::parts::is_divisible;
 use crate::iceberg::stages::{
@@ -8,11 +9,17 @@ use crate::metastore::iceberg_stage::IcebergStage;
 use crate::CubeError;
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode, TreeNodeRecursion};
 use datafusion::error::{DataFusionError, Result};
+use datafusion::physical_expr::aggregate::AggregateFunctionExpr;
+use datafusion::physical_expr::PhysicalExpr;
+use datafusion::physical_plan::aggregates::AggregateExec;
 use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
 use datafusion::physical_plan::coop::CooperativeExec;
 use datafusion::physical_plan::filter::FilterExec;
+use datafusion::physical_plan::joins::HashJoinExec;
 use datafusion::physical_plan::projection::ProjectionExec;
 use datafusion::physical_plan::repartition::RepartitionExec;
+use datafusion::physical_plan::sorts::sort::SortExec;
+use datafusion::physical_plan::sorts::sort_preserving_merge::SortPreservingMergeExec;
 use datafusion::physical_plan::union::UnionExec;
 use datafusion::physical_plan::ExecutionPlan;
 use datafusion_distributed::{BroadcastExec, DistributedLeafExec, NetworkBoundaryExt};
@@ -25,6 +32,9 @@ struct Stage {
     number: usize,
     /// Identifies its rows, if another run would return the same.
     key: Option<String>,
+    /// Whether another run surely returns the same rows. A stage with a key can return others if
+    /// it stops at a limit.
+    is_fixed: bool,
     /// Keys of its tasks, if their results are worth a file.
     tasks: Option<Vec<String>>,
     /// Identifies its steps without the splits, and the splits of each task, if it can aggregate
@@ -41,7 +51,7 @@ pub async fn materialize_stages(
     reuse: bool,
 ) -> Result<Arc<dyn ExecutionPlan>, CubeError> {
     let mut stages = Vec::new();
-    find_stages(&plan, &mut stages)?;
+    find_stages(&plan, &mut stages, &mut JoinFilters::default())?;
     let keys = stages.iter().filter(|_| reuse);
     let keys = keys.filter_map(|stage| stage.tasks.clone());
     let kept = store.find(keys.flatten().collect()).await?;
@@ -95,10 +105,91 @@ fn materialize(
     }
 }
 
+/// Filters that joins set for scans in the stages below them.
+#[derive(Default)]
+struct JoinFilters {
+    joins: HashMap<u64, Arc<dyn ExecutionPlan>>,
+    keys: HashMap<u64, Option<String>>,
+}
+
+impl JoinFilters {
+    fn add(&mut self, plan: &Arc<dyn ExecutionPlan>) {
+        let join = plan.downcast_ref::<HashJoinExec>();
+        let filter = join.and_then(|join| join.dynamic_filter_expr());
+        if let Some(id) = filter.and_then(|filter| filter.expression_id()) {
+            self.joins.insert(id, plan.clone());
+        }
+    }
+
+    /// Identifies the values of a filter: the keys that the build side of its join has. The
+    /// stages of the build side come before those that use the filter. `None` if another run may
+    /// have other keys.
+    fn key(&mut self, id: u64, stages: &[Stage]) -> Result<Option<String>> {
+        if let Some(key) = self.keys.get(&id) {
+            return Ok(key.clone());
+        }
+        let key = self.compute_key(id, stages)?;
+        self.keys.insert(id, key.clone());
+        Ok(key)
+    }
+
+    fn compute_key(&mut self, id: u64, stages: &[Stage]) -> Result<Option<String>> {
+        let Some(plan) = self.joins.get(&id).cloned() else {
+            return Ok(None);
+        };
+        let Some(join) = plan.downcast_ref::<HashJoinExec>() else {
+            return Ok(None);
+        };
+        // Filters of the build side are set by joins further up, so this comes to an end.
+        let Some(steps) = Steps::of(join.left())? else {
+            return Ok(None);
+        };
+        let Some(steps) = steps.with_filters(|id| self.key(id, stages))? else {
+            return Ok(None);
+        };
+        // The results that a filter leaves don't fit to other keys, and nothing tells later
+        // whether the keys were the same.
+        if !has_same_rows(join.left())? {
+            return Ok(None);
+        }
+        let mut inputs = Some(Vec::new());
+        join.left().apply(|plan| {
+            let Some(boundary) = plan.as_network_boundary() else {
+                return Ok(TreeNodeRecursion::Continue);
+            };
+            let number = boundary.input_stage().num();
+            let stage = stages.iter().find(|stage| stage.number == number);
+            let stage = stage.filter(|stage| stage.is_fixed);
+            match (stage.and_then(|stage| stage.key.clone()), &mut inputs) {
+                (Some(key), Some(inputs)) => inputs.push(key),
+                _ => inputs = None,
+            }
+            Ok(TreeNodeRecursion::Jump)
+        })?;
+        let Some(inputs) = inputs else {
+            return Ok(None);
+        };
+        let keys = join
+            .on()
+            .iter()
+            .map(|(build, probe)| format!("{} = {}", build, probe));
+        let mut parts = vec![steps.whole_key(&inputs)?];
+        // Filters of NOT IN keep the NULLs of the probe side.
+        parts.push(format!("{:?} {}", join.null_equality(), join.null_aware));
+        parts.extend(keys);
+        Ok(Some(hash(&parts)))
+    }
+}
+
 /// Adds the stages that a plan reads, and returns their indexes.
-fn find_stages(plan: &Arc<dyn ExecutionPlan>, stages: &mut Vec<Stage>) -> Result<Vec<usize>> {
+fn find_stages(
+    plan: &Arc<dyn ExecutionPlan>,
+    stages: &mut Vec<Stage>,
+    filters: &mut JoinFilters,
+) -> Result<Vec<usize>> {
     let mut found = Vec::new();
     plan.apply(|plan| {
+        filters.add(plan);
         let Some(boundary) = plan.as_network_boundary() else {
             return Ok(TreeNodeRecursion::Continue);
         };
@@ -106,8 +197,15 @@ fn find_stages(plan: &Arc<dyn ExecutionPlan>, stages: &mut Vec<Stage>) -> Result
         let plan = stage.local_plan().ok_or_else(|| {
             DataFusionError::Internal("A stage was sent before it was planned".to_string())
         })?;
-        let inputs = find_stages(plan, stages)?;
-        let stage = describe(stage.num(), plan, stage.task_count(), inputs, stages)?;
+        let inputs = find_stages(plan, stages, filters)?;
+        let stage = describe(
+            stage.num(),
+            plan,
+            stage.task_count(),
+            inputs,
+            stages,
+            filters,
+        )?;
         found.push(stages.len());
         stages.push(stage);
         Ok(TreeNodeRecursion::Jump)
@@ -121,10 +219,12 @@ fn describe(
     task_count: usize,
     inputs: Vec<usize>,
     stages: &[Stage],
+    filters: &mut JoinFilters,
 ) -> Result<Stage> {
     let mut stage = Stage {
         number,
         key: None,
+        is_fixed: false,
         tasks: None,
         parts: None,
         inputs,
@@ -134,7 +234,11 @@ fn describe(
         return Ok(stage);
     };
     let input = without_exchange(plan).unwrap_or(plan);
-    let (Some(all), Some(steps)) = (Steps::of(plan)?, Steps::of(input)?) else {
+    let mut steps_of = |plan| match Steps::of(plan)? {
+        Some(steps) => steps.with_filters(|id| filters.key(id, stages)),
+        None => Ok(None),
+    };
+    let (Some(all), Some(steps)) = (steps_of(plan)?, steps_of(input)?) else {
         return Ok(stage);
     };
     let partitions = input.properties().partitioning.partition_count();
@@ -146,6 +250,8 @@ fn describe(
         return Ok(stage);
     };
     stage.key = Some(hash(&[all.steps_key(), tasks.concat()]));
+    let mut inputs = stage.inputs.iter().map(|input| &stages[*input]);
+    stage.is_fixed = inputs.all(|input| input.is_fixed) && has_same_rows(plan)?;
     if is_worth_keeping(input)? {
         stage.tasks = Some(tasks);
         if is_divisible(input) {
@@ -153,6 +259,54 @@ fn describe(
         }
     }
     Ok(stage)
+}
+
+/// Whether steps return the same rows in each run if they read the same. Rows come in any order, so
+/// steps that depend on it may not.
+fn has_same_rows(plan: &Arc<dyn ExecutionPlan>) -> Result<bool> {
+    let mut is_same = true;
+    plan.apply(|plan| {
+        if plan.is_network_boundary() {
+            return Ok(TreeNodeRecursion::Jump);
+        }
+        let plan = match plan.downcast_ref::<DistributedLeafExec>() {
+            Some(leaf) => leaf.original(),
+            None => plan,
+        };
+        let is_known = match plan.downcast_ref::<AggregateExec>() {
+            Some(aggregate) => {
+                let mut functions = aggregate.aggr_expr().iter();
+                aggregate.limit_options().is_none()
+                    && functions.all(|function| is_same_in_any_order(function))
+            }
+            None => {
+                plan.is::<FilterExec>()
+                    || plan.is::<ProjectionExec>()
+                    || plan.is::<CooperativeExec>()
+                    || plan.is::<RepartitionExec>()
+                    || plan.is::<BroadcastExec>()
+                    || plan.is::<CoalescePartitionsExec>()
+                    || plan.is::<UnionExec>()
+                    || plan.is::<SortExec>()
+                    || plan.is::<SortPreservingMergeExec>()
+                    || plan.is::<HashJoinExec>()
+                    || plan.is::<SpillingJoinExec>()
+                    || iceberg_scan(plan.as_ref()).is_some()
+            }
+        };
+        is_same &= is_known && plan.fetch().is_none();
+        Ok(TreeNodeRecursion::Continue)
+    })?;
+    Ok(is_same)
+}
+
+/// Sums of floats depend on the order in the last digits.
+fn is_same_in_any_order(function: &AggregateFunctionExpr) -> bool {
+    match function.fun().name() {
+        "count" | "min" | "max" => true,
+        "sum" | "avg" => !function.field().data_type().is_floating(),
+        _ => false,
+    }
 }
 
 /// Whether a stage does more than to read files, which is as fast as reading its result. One that
@@ -302,6 +456,7 @@ mod tests {
         let stage = |number: usize, inputs: Vec<usize>| Stage {
             number,
             key: Some(number.to_string()),
+            is_fixed: true,
             tasks: Some([0, 1].map(|task| format!("{}.{}", number, task)).to_vec()),
             parts: None,
             inputs,

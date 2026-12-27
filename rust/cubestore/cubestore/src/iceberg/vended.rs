@@ -117,7 +117,7 @@ impl StorageCredentials {
         }
         let config = config
             .iter()
-            .filter(|(name, _)| STORAGE_KINDS.iter().any(|kind| kind.is_credential(name)))
+            .filter(|(name, _)| is_credential(name))
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect::<HashMap<_, _>>();
         if config.is_empty() {
@@ -139,6 +139,14 @@ impl StorageCredentials {
             }
         }
         self.0.retain(|credential| !credential.config.is_empty());
+        self
+    }
+
+    /// Without settings that say where the storage is.
+    fn only_credentials(mut self) -> Self {
+        for credential in &mut self.0 {
+            credential.config.retain(|name, _| is_credential(name));
+        }
         self
     }
 
@@ -190,6 +198,10 @@ impl StorageCredentials {
     }
 }
 
+fn is_credential(name: &str) -> bool {
+    STORAGE_KINDS.iter().any(|kind| kind.is_credential(name))
+}
+
 /// Paths of S3 have three schemes for the same thing.
 fn plain_scheme(path: &str) -> String {
     match path.split_once("://") {
@@ -224,6 +236,9 @@ struct VendedAccess {
     credentials: StorageCredentials,
     /// Files can be opened long after that, and on another node.
     issued_at: SystemTime,
+    /// Ignores all else that the catalog sends with them, such as an endpoint.
+    #[serde(default)]
+    only_credentials: bool,
 }
 
 /// What the files of a table are opened with.
@@ -275,6 +290,7 @@ pub fn table_storage(
             .any(|kind| property(kind.refresh_enabled).is_some_and(|enabled| enabled == "false")),
         credentials,
         issued_at: SystemTime::now(),
+        only_credentials: false,
     };
     properties.insert(VENDED_ACCESS.to_string(), serde_json::to_string(&access)?);
     let lifetime = access.credentials.lifetime(access.issued_at);
@@ -286,6 +302,41 @@ pub fn table_storage(
         properties,
         good_until,
     })
+}
+
+/// The settings of a table for statements that delete files, which have to find all files of the
+/// table in the storage that has its `directory`. A catalog could name another endpoint for some of
+/// them, now or with new credentials.
+pub fn in_one_storage(config: &StorageConfig, directory: &str) -> Result<StorageConfig> {
+    let Some(access) = config.get(VENDED_ACCESS) else {
+        return Ok(config.clone());
+    };
+    let mut access: VendedAccess = serde_json::from_str(access)?;
+    let mut properties = config.props().clone();
+    if let Some(i) = access.credentials.position(directory) {
+        let sent = access.credentials.0[i].config.iter();
+        let sent = sent.filter(|(name, _)| !is_credential(name));
+        properties.extend(sent.map(|(name, value)| (name.clone(), value.clone())));
+        properties.extend(access.source.clone());
+    }
+    access.only_credentials = true;
+    properties.insert(VENDED_ACCESS.to_string(), serde_json::to_string(&access)?);
+    Ok(StorageConfig::from_props(properties))
+}
+
+/// The settings that open the files in `directory` now, for clients that can't replace credentials.
+pub async fn current_settings(
+    factory: &IcebergStorageFactory,
+    config: &StorageConfig,
+    directory: &str,
+) -> Result<StorageConfig> {
+    let Some(access) = config.get(VENDED_ACCESS) else {
+        return Ok(config.clone());
+    };
+    let storage = VendedStorage::new(factory.clone(), config.props().clone(), access)?;
+    let credentials = &storage.current().await?.credentials;
+    let credential = credentials.position(directory).map(|i| &credentials.0[i]);
+    Ok(StorageConfig::from_props(storage.properties(credential)))
 }
 
 /// For the library's client, which passes on everything that a catalog sends. With an access of its
@@ -384,30 +435,34 @@ impl VendedStorage {
         Ok(new)
     }
 
-    fn open(&self, credentials: StorageCredentials, issued_at: SystemTime) -> Result<Opened> {
-        let mut base = self.properties.clone();
-        // Those that came with the table are in the list too, and will be too old there.
-        base.retain(|name, _| {
-            self.access.source.contains_key(name)
-                || !STORAGE_KINDS.iter().any(|kind| kind.is_credential(name))
-        });
+    fn open(&self, mut credentials: StorageCredentials, issued_at: SystemTime) -> Result<Opened> {
+        if self.access.only_credentials {
+            credentials = credentials.only_credentials();
+        }
         let storages = credentials
             .0
             .iter()
-            .map(|credential| {
-                let mut properties = base.clone();
-                properties.extend(credential.config.clone());
-                properties.extend(self.access.source.clone());
-                use_plain_sas_token(&mut properties, &credential.prefix);
-                open_storage(&self.factory, properties)
-            })
+            .map(|credential| open_storage(&self.factory, self.properties(Some(credential))))
             .collect::<Result<_>>()?;
         Ok(Opened {
             lifetime: credentials.lifetime(issued_at),
             credentials,
             storages,
-            other: open_storage(&self.factory, base)?,
+            other: open_storage(&self.factory, self.properties(None))?,
         })
+    }
+
+    /// Settings for the files that `credential` is for, or for those that none is for.
+    fn properties(&self, credential: Option<&StorageCredential>) -> HashMap<String, String> {
+        let mut properties = self.properties.clone();
+        // Those that came with the table are in the list too, and will be too old there.
+        properties.retain(|name, _| self.access.source.contains_key(name) || !is_credential(name));
+        if let Some(credential) = credential {
+            properties.extend(credential.config.clone());
+            properties.extend(self.access.source.clone());
+            use_plain_sas_token(&mut properties, &credential.prefix);
+        }
+        properties
     }
 
     /// Files opened with credentials that are valid for a while.
@@ -686,6 +741,9 @@ mod tests {
                     false => vec![file],
                 };
                 let latest = self.issued.load(Ordering::SeqCst).to_string();
+                if files.contains(&"t/metadata/kept") {
+                    return reply(StatusCode::FORBIDDEN, Vec::new());
+                }
                 for file in &files {
                     let token = match file.starts_with("t/metadata/") {
                         true => format!("{}-metadata", latest),
@@ -899,6 +957,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn files_are_deleted_if_others_can_not_be() {
+        let (server, url) = Server::start(true, Duration::from_secs(3600));
+        let catalog = open(&url, HashMap::new()).await;
+        let loaded = catalog.load_table(&table()).await.unwrap();
+        let files = ["metadata/kept", "data/a"].map(|f| format!("{}/{}", LOCATION, f));
+        let denied = "abfss://fs@account.example.com/a".to_string();
+        let paths = futures::stream::iter([denied].into_iter().chain(files));
+        let deleted = loaded.file_io().delete_stream(paths.boxed()).await;
+        assert!(deleted.is_err());
+        let changes = server.changes.lock();
+        let deleted = changes.iter().map(|(_, f)| f.as_str()).collect::<Vec<_>>();
+        assert_eq!(deleted, ["t/data/a"]);
+    }
+
+    #[tokio::test]
     async fn accepted_changes_are_not_reported_as_failed() {
         let (server, url) = Server::start(true, Duration::from_secs(3600));
         let catalog = open(&url, HashMap::new()).await;
@@ -910,6 +983,58 @@ mod tests {
         let properties = kept.file_io().config().props();
         assert!(!properties.contains_key(VENDED_ACCESS));
         assert_eq!(properties["uri"], url);
+    }
+
+    #[tokio::test]
+    async fn one_storage_for_all_files() {
+        let credential = |prefix: &str, key: &str, endpoint: &str| StorageCredential {
+            prefix: prefix.to_string(),
+            config: map([
+                ("s3.access-key-id", key),
+                ("s3.secret-access-key", "secret"),
+                ("s3.endpoint", endpoint),
+            ]),
+        };
+        let access = VendedAccess {
+            source: BTreeMap::new(),
+            namespace: vec!["db".to_string()],
+            table: "t".to_string(),
+            refresh_endpoint: None,
+            can_refresh: false,
+            credentials: StorageCredentials(vec![
+                credential("s3://bucket/t/", "a", "http://127.0.0.1:1"),
+                credential("s3://bucket/t/data/", "b", "http://127.0.0.1:2"),
+            ]),
+            issued_at: SystemTime::now(),
+            only_credentials: false,
+        };
+        let access = serde_json::to_string(&access).unwrap();
+        let config =
+            StorageConfig::from_props(map([(VENDED_ACCESS, &access), ("s3.region", "us-east-1")]));
+        let pinned = in_one_storage(&config, "s3://bucket/t/").unwrap();
+        for (config, data) in [
+            (&config, "http://127.0.0.1:2"),
+            (&pinned, "http://127.0.0.1:1"),
+        ] {
+            for (directory, key, endpoint) in [
+                ("s3://bucket/t/", "a", "http://127.0.0.1:1"),
+                ("s3://bucket/t/data/", "b", data),
+            ] {
+                let found = current_settings(&factory(), config, directory).await;
+                let found = found.unwrap();
+                let get = |name: &str| found.get(name).map(String::as_str);
+                assert_eq!(get("s3.access-key-id"), Some(key));
+                assert_eq!(get("s3.endpoint"), Some(endpoint));
+                assert_eq!(get("s3.region"), Some("us-east-1"));
+                assert_eq!(get(VENDED_ACCESS), None);
+            }
+        }
+        // Files that none of the credentials is for are in the same storage too.
+        let other = current_settings(&factory(), &pinned, "s3://bucket/other/").await;
+        assert_eq!(
+            other.unwrap().get("s3.endpoint").unwrap(),
+            "http://127.0.0.1:1"
+        );
     }
 
     #[test]

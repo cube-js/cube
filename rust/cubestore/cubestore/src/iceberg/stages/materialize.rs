@@ -1,3 +1,4 @@
+use crate::iceberg::join_filters::finish_without_run;
 use crate::iceberg::stages::parts::{divide, DividedSplits, PartsRun, TaskParts};
 use crate::iceberg::stages::spool::{read_chunk, Spool, StageFile};
 use crate::iceberg::stages::store::{missing_file, KeptFile, StageStore};
@@ -144,6 +145,7 @@ impl MaterializeExec {
         let count = |name| MetricBuilder::new(&self.metrics).global_counter(name);
         let new = if let Some(size) = task.kept {
             count("reused_tasks").add(1);
+            finish_without_run(&self.input)?;
             Run::Kept(Kept {
                 store: store.clone(),
                 kept: KeptFile {
