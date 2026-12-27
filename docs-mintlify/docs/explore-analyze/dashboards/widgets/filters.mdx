@@ -685,12 +685,13 @@ pre-aggregations][ref-matching-pre-aggregations].
 For a filter on a [workbook calculated dimension](#calculated-dimensions),
 include every dimension that the field's formula uses, not the field itself. For
 example, include `status` for a filter on `UPPER(status)`. Do the same for each
-source on a workbook calculated dimension.
+source on a workbook calculated dimension of the same view. If a formula uses a
+time dimension, put it under `dimensions` too, not only under `time_dimension`.
 
-A rollup can't serve a formula that uses a [function Cube Store doesn't
-support][ref-pushdown-by-data-source], such as `TO_CHAR` or `DATEDIFF`, so the
-list loads from the data source. To serve it from a rollup, [add the field to
-the data
+A rollup can't serve a formula that uses a function listed for *Cube Store,
+pre-aggregations* in [Pushdown by data source][ref-pushdown-by-data-source],
+such as `TO_CHAR` or `DATEDIFF`, so the list loads from the data source. To
+serve it from a rollup, [add the field to the data
 model](/docs/explore-analyze/workbooks/calculated-fields#promoting-to-the-data-model)
 and include the new dimension in the rollup's `dimensions`. Then, in each filter
 that uses the workbook field, pick the new dimension instead.
