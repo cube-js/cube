@@ -72,7 +72,8 @@ To list the views of a source with their SQL, query
 
 To change the query of a view, replace the view. Replace it too if queries on it fail because a
 column that it reads was renamed, removed or got another type. If the query of the view names a
-renamed column, use the new name there. Repeat the list of columns and the comments that you want
+renamed column, use the new name there. If it names a removed column, take that out of the query,
+and out of the list of columns if it's there. Repeat the list of columns and the comments that you want
 to keep, because the new view has only those in the statement. Properties from `WITH` stay unless
 the statement sets them:
 
@@ -107,10 +108,13 @@ The catalog keeps a view as the SQL of the engine that created it, and the same 
 another result in another engine. Cube Store reads views that Trino and Spark created if they use
 only SQL that gives the same result in Cube Store:
 
-- `SELECT` with `DISTINCT`, `WHERE`, `GROUP BY` and `HAVING`, `WITH`, subqueries in `FROM`, joins with `ON`, `CROSS JOIN` and `UNION`. `ORDER BY` is accepted too, but doesn't order the rows of the view
-- `+`, `-` and `*`, comparisons, `AND`, `OR`, `NOT`, `IN` with a list of values, `BETWEEN`, `LIKE`, `IS NULL` and `||`
+- `SELECT` with `DISTINCT`, `WHERE`, `GROUP BY` and `HAVING`, `WITH`, subqueries in `FROM`, inner and outer joins with `ON`, `CROSS JOIN` and `UNION`. `ORDER BY` is accepted too, but doesn't order the rows of the view
+- `+`, `-` and `*`, comparisons, `AND`, `OR`, `NOT`, `IN` with a list of values, `BETWEEN`, `LIKE` with a string as the pattern and without `ESCAPE`, `IS NULL` and `||`
 - `CASE`, `coalesce`, `nullif`, and `CAST` of integer columns to `INTEGER`, `BIGINT`, `DOUBLE` or `VARCHAR`, of `DECIMAL` columns with a precision of up to 15 to `DOUBLE`, and of `TIMESTAMP` columns without a time zone to `DATE`
 - `count`, `sum`, `min` and `max`, `avg` of integers and `DOUBLE` values, and `date_trunc` in views of Trino
+
+The SQL of a Spark view can't have a double quote or a backslash anywhere, so strings in it have to
+be in single quotes.
 
 Values that the SQL compares or combines, for example with `+`, `CASE`, `coalesce` or `UNION`, have
 to be of the same type. The size of integers and the precision of `DECIMAL` values can differ, but
@@ -137,7 +141,7 @@ has in that engine. If the SQL names the catalog, write the name of the source i
 - You can't use `FOR TIMESTAMP AS OF` or `FOR VERSION AS OF` on a view. To read an earlier version,
   put it after the name of a table in the query of the view.
 - Cube Store reads the names in the SQL of Trino and Spark in lower case. It can't read a view whose
-  SQL names a table or namespace that has upper-case letters in the catalog. Create such a view from
+  SQL names a table, namespace or column that has upper-case letters in the catalog. Create such a view from
   Cube Store, under another name.
 - If an integer in the result of `+`, `-`, `*` or `sum` is too large for its type, Trino stops with
   an error. Cube Store can return a wrong number instead.

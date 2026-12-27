@@ -262,15 +262,20 @@ pub async fn iceberg_views_in_rest_catalog(service: Box<dyn SqlClient>) -> TestR
     assert!(!sql_of().0.contains_key("comment"));
     assert_eq!(lake.server.view("db", "v").unwrap().versions().len(), 2);
 
+    query(service, "CREATE VIEW lake.db.w AS SELECT 1 AS x").await;
     let schema = "WHERE table_schema = 'db' ORDER BY table_name";
     let sql = format!("SELECT table_name FROM lake.information_schema.tables {schema}");
-    assert_eq!(query(service, &sql).await, rows(&["orders", "v"]));
+    assert_eq!(query(service, &sql).await, rows(&["orders", "v", "w"]));
     let sql =
         format!("SELECT table_name, view_definition FROM lake.information_schema.views {schema}");
     assert_eq!(
         query(service, &sql).await,
-        rows(&[("v", "SELECT id + 1 AS id FROM db.orders")])
+        rows(&[
+            ("v", "SELECT id + 1 AS id FROM db.orders"),
+            ("w", "SELECT 1 AS x")
+        ])
     );
+    query(service, "DROP VIEW lake.db.w").await;
     let sql =
         "SELECT column_name, data_type FROM lake.information_schema.columns WHERE table_name = 'v'";
     assert_eq!(query(service, sql).await, rows(&[("id", "bigint")]));

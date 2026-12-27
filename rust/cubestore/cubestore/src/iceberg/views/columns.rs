@@ -80,7 +80,7 @@ pub fn with_stored_columns(
         let column = Expr::Column(Column::from((qualifier, from)));
         let from = stored_type(from)?;
         let to = field.field_type.as_ref();
-        let column = if is_same(&from, to) {
+        let column = if name_of(&from) == name_of(to) {
             column
         } else if is_wider(&from, to) {
             let to = type_to_arrow_type(to).map_err(|e| CubeError::user(e.to_string()))?;
@@ -88,7 +88,9 @@ pub fn with_stored_columns(
         } else {
             return Err(changed(format!(
                 "the column '{}' is '{}' and its query returns '{}'",
-                field.name, to, from
+                field.name,
+                name_of(to),
+                name_of(&from)
             )));
         };
         columns.push(column.alias(&field.name));
@@ -115,13 +117,20 @@ fn stored_type(field: &Field) -> Result<Type, CubeError> {
     Ok(field.field_type.as_ref().clone())
 }
 
-fn is_same(from: &Type, to: &Type) -> bool {
-    match (from, to) {
-        // Those inside have ids, which are different.
-        (Type::Struct(_), Type::Struct(_))
-        | (Type::List(_), Type::List(_))
-        | (Type::Map(_), Type::Map(_)) => true,
-        (from, to) => from == to,
+/// Equal for types that differ only in the ids of the fields inside, or in whether those can be null.
+fn name_of(t: &Type) -> String {
+    match t {
+        Type::Struct(t) => {
+            let fields = t.fields().iter();
+            let mut fields = fields.map(|f| format!("{:?} {}", f.name, name_of(&f.field_type)));
+            format!("struct<{}>", fields.join(", "))
+        }
+        Type::List(t) => format!("list<{}>", name_of(&t.element_field.field_type)),
+        Type::Map(t) => {
+            let (key, value) = (&t.key_field.field_type, &t.value_field.field_type);
+            format!("map<{}, {}>", name_of(key), name_of(value))
+        }
+        t => t.to_string(),
     }
 }
 
@@ -146,7 +155,7 @@ mod tests {
     use datafusion::arrow::datatypes::DataType;
     use datafusion::common::ScalarValue;
     use datafusion::logical_expr::lit;
-    use iceberg::spec::NestedField;
+    use iceberg::spec::{ListType, MapType, NestedField, StructType};
 
     fn stored(columns: &[(&str, PrimitiveType)]) -> Schema {
         let fields = columns.iter().enumerate().map(|(i, (name, t))| {
@@ -220,5 +229,50 @@ mod tests {
             [("p".into(), DataType::Decimal128(38, 4))]
         );
         assert!(fit(&price, &[("p", decimal(1))], false).is_err());
+    }
+
+    #[test]
+    fn nested_types() {
+        let list_of = |id, element: PrimitiveType| {
+            let element = NestedField::list_element(id, Type::Primitive(element), true);
+            Type::List(ListType::new(element.into()))
+        };
+        let struct_of = |fields: &[(&str, Type)]| {
+            let fields = fields.iter().zip(20..);
+            let fields =
+                fields.map(|((name, t), id)| NestedField::optional(id, *name, t.clone()).into());
+            Type::Struct(StructType::new(fields.collect()))
+        };
+        let map_of = |key: PrimitiveType, value: Type| {
+            let key = NestedField::map_key_element(30, Type::Primitive(key));
+            let value = NestedField::map_value_element(31, value, false);
+            Type::Map(MapType::new(key.into(), value.into()))
+        };
+        let (int, text) = (PrimitiveType::Int, PrimitiveType::String);
+        let tags =
+            |id, element: &PrimitiveType| struct_of(&[("tags", list_of(id, element.clone()))]);
+        let stored = map_of(text.clone(), tags(7, &text));
+        let fits = |table: &Type| {
+            let table = Field::new("c", type_to_arrow_type(table).unwrap(), true);
+            let row = ScalarValue::try_new_null(table.data_type()).unwrap();
+            let columns = NestedField::optional(1, "c", stored.clone()).into();
+            let columns = Schema::builder().with_fields([columns]).build().unwrap();
+            with_stored_columns(found(&[("c", row)]), &columns, None).map_err(|e| e.message)
+        };
+        fits(&map_of(text.clone(), tags(8, &text))).unwrap();
+        let error = fits(&map_of(text.clone(), tags(8, &int))).unwrap_err();
+        let expected = r#"is 'map<string, struct<"tags" list<string>>>' and its query returns 'map<string, struct<"tags" list<int>>>'"#;
+        assert!(error.contains(expected), "{}", error);
+        let list = || list_of(8, text.clone());
+        for changed in [
+            map_of(int.clone(), tags(8, &text)),
+            map_of(text.clone(), struct_of(&[("labels", list())])),
+            map_of(
+                text.clone(),
+                struct_of(&[("tags", list()), ("n", Type::Primitive(int.clone()))]),
+            ),
+        ] {
+            assert!(fits(&changed).is_err(), "{:?}", changed);
+        }
     }
 }

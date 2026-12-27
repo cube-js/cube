@@ -361,10 +361,16 @@ impl CatalogServer {
             ("GET", ["v1", "namespaces", namespace, "views"]) => {
                 let namespace = levels(namespace);
                 let views = state.views.keys().filter(|key| key.0 == namespace);
+                // One view on each page
+                let page = query.split('&').find_map(|p| p.strip_prefix("pageToken="));
+                let page = page.map_or(0, |page| page.parse().unwrap());
+                let next = (page + 1 < views.clone().count()).then(|| (page + 1).to_string());
                 let identifiers = views
+                    .skip(page)
+                    .take(1)
                     .map(|key| json!({"namespace": key.0, "name": key.1}))
                     .collect::<Vec<_>>();
-                Ok(json!({ "identifiers": identifiers }))
+                Ok(json!({ "identifiers": identifiers, "next-page-token": next }))
             }
             ("POST", ["v1", "namespaces", namespace, "views"]) => {
                 self.create_view(&mut state, levels(namespace), body)
