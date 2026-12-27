@@ -154,11 +154,15 @@ Base64-encoded in the `CUBE_XMLA_KRB5_KEYTAB_B64` environment variable. The
 `CUBE_XMLA_SPN` and `KRB5_KTNAME` environment variables are managed by Cube
 automatically and don’t need to be set.
 
+{/* TODO: screenshot — Settings → Power BI, keytab upload */}
+
 ### Setting the XMLA service account
 
 On the **Settings → Power BI** page, set the **XMLA service account** name and password.
 They are stored in the `CUBE_XMLA_API_USER` and `CUBE_XMLA_API_PASSWORD` environment
 variables and default to the deployment’s SQL API credentials.
+
+{/* TODO: screenshot — Settings → Power BI, XMLA service account name and password */}
 
 A connection authenticated as this account is allowed to impersonate other users: when
 Power BI Service passes an end user’s UPN via `EffectiveUserName`, Cube switches the
@@ -319,11 +323,11 @@ password since Entra Domain Services was enabled.
 ## Provisioning users with SCIM
 
 The user principal name passed by Kerberos is often not the email a user is provisioned
-into Cube Cloud with. For example, Power BI sends a UPN like `alice@INTERNAL.REALM`, while
+into Cube with. For example, Power BI sends a UPN like `alice@INTERNAL.REALM`, while
 the user exists in Cube as `alice@example.com`. For authentication to succeed, the principal
 name must resolve to a Cube user.
 
-To bridge this, Cube Cloud's [SCIM API][ref-scim] exposes an extension that lets your identity
+To bridge this, Cube's [SCIM API](/api-reference/scim-users/list-users) exposes an extension that lets your identity
 provider sync an **alternate username** alongside each user. During username-based
 authentication Cube checks the user's email, username, and any aliases — so the Kerberos UPN
 resolves to the same user.
@@ -332,7 +336,7 @@ resolves to the same user.
 
 Map an IdP attribute to the following single-valued, string target attribute:
 
-```
+```text
 urn:cube:params:1.0:UserAliases:alternateUserName
 ```
 
@@ -343,8 +347,8 @@ user's email, username, or an existing alias, the sync is rejected with `409 Con
 
 ### Setting it up in Microsoft Entra
 
-These steps assume you already have a SCIM provisioning app connected to Cube Cloud. If not,
-enable SCIM first under **Cube → Settings → Authentication & SSO**.
+These steps assume you already have a SCIM provisioning app connected to Cube. If not,
+[set up SCIM provisioning][ref-scim] first.
 
 1. In **Enterprise applications → [your Cube SCIM app] → Provisioning → Attribute mappings →
    Provision Microsoft Entra ID Users**, tick **Show advanced options** and click
@@ -359,13 +363,15 @@ enable SCIM first under **Cube → Settings → Authentication & SSO**.
    - **Target attribute:** `urn:cube:params:1.0:UserAliases:alternateUserName`
    - **Apply this mapping:** Always
 4. Save the mapping and the provisioning configuration.
-5. Verify with **Provision on demand** on a test user, then fetch them via
-   `GET /api/scim/v2/Users/:id` to confirm the alias appears under the extension.
+5. Verify with **Provision on demand** on a test user, then check that the alternate
+   username appears under **User aliases** on their page in **Admin → Users**.
+
+   {/* TODO: screenshot — User aliases on a user's page, with an alternate username */}
 
 <Note>
 
 Entra only syncs a user when their source data changes, so existing users won't receive the
-alias until their next change — use **Restart provisioning** to force a full re-sync.
+alternate username until their next change — use **Restart provisioning** to force a full re-sync.
 `onPremisesUserPrincipalName` is only populated for users synced from on-prem AD; cloud-only
 users need a different source attribute or an expression with a fallback.
 
@@ -373,10 +379,9 @@ users need a different source attribute or an expression with a fallback.
 
 ### Other identity providers
 
-The Cube-side target attribute is always `urn:cube:params:1.0:UserAliases:alternateUserName`;
-only the IdP-side mapping UI differs. In Okta, add a custom attribute on the SCIM app via the
-Profile Editor, then bind your source attribute to it on the Mappings tab. The value Cube
-receives is just a string — what you map to it is your decision.
+Every identity provider sends the alternate username to the same attribute,
+`urn:cube:params:1.0:UserAliases:alternateUserName`. For Okta, [Sync user attributes and an
+alternate username][ref-okta-alternate-username] shows which fields to fill in.
 
 ## Troubleshooting
 
@@ -415,6 +420,7 @@ when [`CUBEJS_LOG_LEVEL`][ref-log-level] is `trace`. Set it while testing, e.g.,
 [ref-ntlm]: /reference/core-data-apis/dax-api/ntlm
 [link-power-bi-opdg]: https://learn.microsoft.com/en-us/power-bi/connect-data/service-gateway-onprem
 [ref-scim]: /admin/sso/microsoft-entra-id/scim
+[ref-okta-alternate-username]: /admin/sso/okta/scim#sync-user-attributes-and-an-alternate-username
 [link-entra-ds]: https://learn.microsoft.com/en-us/entra/identity/domain-services/overview
 [ref-cli]: /reference/cli
 [ref-cli-install]: /reference/cli#installation
