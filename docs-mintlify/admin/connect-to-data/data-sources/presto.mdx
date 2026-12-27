@@ -70,6 +70,7 @@ CUBEJS_DB_NAME=my_presto_schema
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The user's password. Don't set it together with `CUBEJS_DB_PRESTO_AUTH_TOKEN`. | A valid password | ❌ |
 | [`CUBEJS_DB_PRESTO_AUTH_TOKEN`](/reference/configuration/environment-variables#cubejs_db_presto_auth_token) | A token to authenticate with instead of the password (see [Token authentication](#token-authentication)) | A valid token | ❌ |
 | [`CUBEJS_DB_PRESTO_CATALOG`](/reference/configuration/environment-variables#cubejs_db_presto_catalog) | The catalog to query. In Cube, **Catalog** in the connection form sets this variable. | A valid catalog name | ✅ |
+| [`CUBEJS_DB_PRESTO_HEADERS`](/reference/configuration/environment-variables#cubejs_db_presto_headers) | The HTTP headers to send on every request to the coordinator (see [Custom headers](#custom-headers)) | A JSON object of header names and values | ❌ |
 | [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The schema to run queries in. In Cube, **Schema** in the connection form sets this variable. Default: `default`. | A valid schema name | ❌ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`](/reference/configuration/environment-variables#cubejs_db_ssl_reject_unauthorized) | If `true`, Cube verifies the coordinator's certificate and connects over HTTPS. If `false`, Cube accepts any certificate. Default: `false`. | `true`, `false` | ❌ |
@@ -199,10 +200,19 @@ logs for the query, without its `-span-<n>` suffix.
 
 You can send your own HTTP headers on every request to the Presto coordinator,
 such as `X-Presto-Client-Tags`, or any header a proxy in front of the
-coordinator expects. Environment variables can't set them: return a `headers`
-object from the
+coordinator expects.
+
+Set `CUBEJS_DB_PRESTO_HEADERS` to a JSON object of header names and
+values:
+
+```dotenv
+CUBEJS_DB_PRESTO_HEADERS='{"X-Presto-Client-Tags": "team=analytics,app=cube"}'
+```
+
+To build the headers in code, return a `headers` object from the
 [`driver_factory`](/reference/configuration/config#driver_factory) configuration
-option. Cube still reads the other settings from the environment variables:
+option instead. It replaces the headers from `CUBEJS_DB_PRESTO_HEADERS`. Cube
+still reads the other settings from the environment variables:
 
 <CodeGroup>
 
