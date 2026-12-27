@@ -78,6 +78,9 @@ pub struct IcebergTable {
     namespace_id: u64,
     name: String,
     metadata_location: String,
+    /// Views are here too, because tables and views share their names.
+    #[serde(default)]
+    is_view: bool,
 }
 
 impl RocksEntity for IcebergTable {}
@@ -88,7 +91,19 @@ impl IcebergTable {
             namespace_id,
             name,
             metadata_location,
+            is_view: false,
         }
+    }
+
+    pub fn new_view(namespace_id: u64, name: String, metadata_location: String) -> Self {
+        Self {
+            is_view: true,
+            ..Self::new(namespace_id, name, metadata_location)
+        }
+    }
+
+    pub fn is_view(&self) -> bool {
+        self.is_view
     }
 
     pub fn name(&self) -> &String {

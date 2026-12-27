@@ -1555,7 +1555,7 @@ pub async fn iceberg_information_schema(service: Box<dyn SqlClient>) -> TestResu
         query(service, "SELECT name, type FROM system.sources").await,
         rows(&[("lake", "iceberg")])
     );
-    let message = query_error(service, "SELECT * FROM lake.information_schema.views").await;
+    let message = query_error(service, "SELECT * FROM lake.information_schema.triggers").await;
     assert!(message.contains("not found"), "{}", message);
     Ok(())
 }

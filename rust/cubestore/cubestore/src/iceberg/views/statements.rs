@@ -1,0 +1,485 @@
+//! `CREATE VIEW` and `DROP VIEW`.
+
+use crate::iceberg::ddl::{property, schema_of_query, unique_options};
+use crate::iceberg::schema::{check_not_reserved, is_metadata_table};
+use crate::iceberg::views::expand::plain;
+use crate::iceberg::views::stored::{has_wildcard, StoredView};
+use crate::iceberg::views::{NewView, ViewCatalog, COMMENT};
+use crate::iceberg::{catalog_error, identifier, is_in_own_source, IcebergServiceImpl};
+use crate::store::DataFrame;
+use crate::CubeError;
+use datafusion::arrow::datatypes::{Field, Schema as ArrowSchema};
+use datafusion::catalog::{CatalogProviderList, MemoryCatalogProviderList};
+use iceberg::spec::{NestedField, Schema};
+use iceberg::{ErrorKind, TableIdent};
+use itertools::Itertools;
+use sqlparser::ast::{
+    visit_expressions, ColumnOption, ColumnOptions, CreateTableOptions, CreateView, Expr, Ident,
+    ObjectName, ObjectNamePart, Query, Select, SelectItem, SelectItemQualifiedWildcardKind,
+    TableFactor, TableVersion, Value, ValueWithSpan, ViewColumnDef, VisitMut, VisitorMut,
+};
+use std::collections::HashMap;
+use std::ops::ControlFlow;
+use std::sync::Arc;
+
+/// How often to replace a view that others replace at the same time.
+const MAX_ATTEMPTS: usize = 5;
+const LOCATION: &str = "location";
+
+impl IcebergServiceImpl {
+    pub(in crate::iceberg) async fn create_view(
+        &self,
+        statement: CreateView,
+    ) -> Result<DataFrame, CubeError> {
+        let properties = properties(&statement)?;
+        let (source, views, opened, ident) = self.open_view_name(&statement.name).await?;
+        let name = &statement.name;
+        if is_metadata_table(ident.name()) {
+            return Err(CubeError::user(format!(
+                "The name '{}' is reserved for the metadata of a table",
+                ident.name()
+            )));
+        }
+        check_not_reserved(ident.namespace())?;
+        let has_table = opened.table_exists(&ident).await.map_err(catalog_error)?;
+        let mut exists = !has_table && find(views.as_ref(), &ident).await?;
+        if statement.if_not_exists && (has_table || exists) {
+            return Ok(DataFrame::empty());
+        }
+        if has_table {
+            return Err(CubeError::user(format!("'{}' is already a table", name)));
+        }
+        if exists && !statement.or_replace {
+            return Err(CubeError::user(format!(
+                "The view '{}' already exists. Use CREATE OR REPLACE VIEW to replace it.",
+                name
+            )));
+        }
+        if is_in_own_source(name) {
+            self.prepare_own_schema(opened.as_ref(), &ident).await?;
+        }
+
+        let sql = text_of(&statement.query, &source)?;
+        let view = StoredView::new(sql.clone(), &source)?;
+        let catalogs: Arc<dyn CatalogProviderList> = Arc::new(MemoryCatalogProviderList::new());
+        let plan = self.plan_new_view(name, view, &catalogs).await?;
+        let new = NewView {
+            sql,
+            schema: schema(&statement, plan.schema().as_arrow())?,
+            properties,
+        };
+        for attempt in 1.. {
+            let created = match exists {
+                true => views.replace_view(&ident, &new).await,
+                false => views.create_view(&ident, &new).await,
+            };
+            let error = match created {
+                Ok(()) => break,
+                Err(e) => e,
+            };
+            let is_outdated = matches!(
+                error.kind(),
+                ErrorKind::CatalogCommitConflicts
+                    | ErrorKind::TableAlreadyExists
+                    | ErrorKind::TableNotFound
+            );
+            if statement.if_not_exists && error.kind() == ErrorKind::TableAlreadyExists {
+                break;
+            }
+            if !statement.or_replace || !is_outdated || attempt == MAX_ATTEMPTS {
+                return Err(catalog_error(error));
+            }
+            let existed = std::mem::replace(&mut exists, find(views.as_ref(), &ident).await?);
+            // The name belongs to something that isn't a view.
+            if !existed && !exists {
+                return Err(catalog_error(error));
+            }
+        }
+        Ok(DataFrame::empty())
+    }
+
+    pub(in crate::iceberg) async fn drop_views(
+        &self,
+        names: Vec<ObjectName>,
+        if_exists: bool,
+    ) -> Result<DataFrame, CubeError> {
+        // A name that is wrong is found before any view is gone.
+        let mut found = Vec::with_capacity(names.len());
+        for name in names.iter().unique_by(|name| plain(name)) {
+            let (_, views, opened, ident) = self.open_view_name(name).await?;
+            if find(views.as_ref(), &ident).await? {
+                found.push((views, ident));
+                continue;
+            }
+            if opened.table_exists(&ident).await.map_err(catalog_error)? {
+                return Err(CubeError::user(format!(
+                    "'{}' is a table. Drop it with DROP TABLE.",
+                    name
+                )));
+            }
+            if !if_exists {
+                return Err(CubeError::user(format!("View '{}' does not exist", name)));
+            }
+        }
+        for (views, ident) in found {
+            match views.drop_view(&ident).await {
+                Err(e) if if_exists && e.kind() == ErrorKind::TableNotFound => {}
+                dropped => dropped.map_err(catalog_error)?,
+            }
+        }
+        Ok(DataFrame::empty())
+    }
+
+    async fn open_view_name(
+        &self,
+        name: &ObjectName,
+    ) -> Result<
+        (
+            String,
+            Arc<dyn ViewCatalog>,
+            Arc<dyn iceberg::Catalog>,
+            TableIdent,
+        ),
+        CubeError,
+    > {
+        if name.0.len() < 2 {
+            return Err(CubeError::user(format!(
+                "Name the schema of the view '{}' too, as in 'schema.{}'",
+                name, name
+            )));
+        }
+        let (opened, ident) = self.open_name(name).await?;
+        let source = identifier(&name.0[0])?;
+        let views = opened.views.ok_or_else(|| {
+            CubeError::user(format!(
+                "The catalog of the source '{}' can't keep Iceberg views. The built-in catalog, REST catalogs and Hive Metastore can.",
+                source
+            ))
+        })?;
+        Ok((source, views, opened.catalog, ident))
+    }
+}
+
+async fn find(views: &dyn ViewCatalog, ident: &TableIdent) -> Result<bool, CubeError> {
+    let found = views.load_view(ident).await.map_err(catalog_error)?;
+    Ok(found.is_some())
+}
+
+/// Refuses clauses that aren't supported.
+fn properties(statement: &CreateView) -> Result<HashMap<String, String>, CubeError> {
+    let refuse = |what: &str| {
+        Err(CubeError::user(format!(
+            "CREATE VIEW of an Iceberg view doesn't support {}",
+            what
+        )))
+    };
+    let CreateView {
+        or_alter,
+        or_replace,
+        materialized,
+        secure,
+        name: _,
+        name_before_not_exists: _,
+        columns,
+        query,
+        options,
+        cluster_by,
+        comment,
+        with_no_schema_binding,
+        if_not_exists,
+        temporary,
+        copy_grants,
+        to,
+        params,
+    } = statement;
+    let unsupported = [
+        (*or_alter, "OR ALTER"),
+        (*materialized, "MATERIALIZED"),
+        (*secure, "SECURE"),
+        (*temporary, "TEMPORARY"),
+        (!cluster_by.is_empty(), "CLUSTER BY"),
+        (*with_no_schema_binding, "NO SCHEMA BINDING"),
+        (*copy_grants, "COPY GRANTS"),
+        (to.is_some(), "TO"),
+        (params.is_some(), "ALGORITHM, DEFINER and SQL SECURITY"),
+        (
+            *or_replace && *if_not_exists,
+            "OR REPLACE together with IF NOT EXISTS",
+        ),
+        (
+            !columns.is_empty() && has_wildcard(query),
+            "a list of columns for a query with *. Name the columns in the query",
+        ),
+    ];
+    if let Some((_, what)) = unsupported.iter().find(|(is_there, _)| *is_there) {
+        return refuse(what);
+    }
+    let options = match options {
+        CreateTableOptions::None => &[],
+        CreateTableOptions::With(options) => options.as_slice(),
+        _ => return refuse("these options"),
+    };
+    let mut properties = unique_options(options.iter().map(property))?;
+    if properties.contains_key(LOCATION) {
+        return refuse("a location");
+    }
+    if let Some(comment) = comment {
+        if properties
+            .insert(COMMENT.to_string(), comment.clone())
+            .is_some()
+        {
+            return refuse("two comments");
+        }
+    }
+    Ok(properties)
+}
+
+/// The query as it is stored. Tables in the source of the view are without the source, because its
+/// name can be another one elsewhere.
+fn text_of(query: &Query, source: &str) -> Result<String, CubeError> {
+    let parameter = visit_expressions(query, |expr| match expr {
+        Expr::Value(ValueWithSpan {
+            value: Value::Placeholder(_),
+            ..
+        }) => ControlFlow::Break(()),
+        _ => ControlFlow::Continue(()),
+    });
+    if parameter.is_break() {
+        return Err(CubeError::user(
+            "The query of a view can't have parameters".to_string(),
+        ));
+    }
+    let visited = |is_stored| {
+        let mut query = query.clone();
+        match query.visit(&mut Rewrite { source, is_stored }) {
+            ControlFlow::Break(e) => Err(e),
+            ControlFlow::Continue(()) => Ok(query),
+        }
+    };
+    let sql = visited(true)?.to_string();
+    // Not everything that can be read can be written so that it's read as the same again.
+    let read = StoredView::new(sql.clone(), source)?;
+    if *read.query != visited(false)? {
+        return Err(CubeError::user(format!(
+            "The query can't be kept as text without a change. Write strings and names with quotes or backslashes in another way. The text would be: {}",
+            sql
+        )));
+    }
+    Ok(sql)
+}
+
+struct Rewrite<'a> {
+    source: &'a str,
+    /// Whether this is the query to write, and not the one that has to come out of it.
+    is_stored: bool,
+}
+
+impl Rewrite<'_> {
+    fn name(&self, name: &mut ObjectName) {
+        let is_here = name.0.len() == 3
+            && name.0[0]
+                .as_ident()
+                .is_some_and(|source| source.value == self.source);
+        if !is_here {
+            return;
+        }
+        name.0.remove(0);
+        if !self.is_stored {
+            let source = ObjectNamePart::Identifier(Ident::new(self.source));
+            name.0.insert(0, source);
+        }
+    }
+}
+
+impl VisitorMut for Rewrite<'_> {
+    type Break = CubeError;
+
+    fn post_visit_relation(&mut self, name: &mut ObjectName) -> ControlFlow<CubeError> {
+        if name.0.len() == 2 {
+            return ControlFlow::Break(CubeError::user(format!(
+                "There is no Iceberg table or view '{}', and views can read only those",
+                name
+            )));
+        }
+        self.name(name);
+        ControlFlow::Continue(())
+    }
+
+    fn post_visit_select(&mut self, select: &mut Select) -> ControlFlow<CubeError> {
+        for item in &mut select.projection {
+            if let SelectItem::QualifiedWildcard(
+                SelectItemQualifiedWildcardKind::ObjectName(name),
+                _,
+            ) = item
+            {
+                self.name(name);
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn post_visit_table_factor(&mut self, table: &mut TableFactor) -> ControlFlow<CubeError> {
+        if let TableFactor::Table {
+            version: Some(version),
+            ..
+        } = table
+        {
+            // The parser reads versions as this, but not if they are written like it.
+            if let (TableVersion::ForSystemTimeAsOf(expr), true) = (&version, self.is_stored) {
+                *version = TableVersion::VersionAsOf(expr.clone());
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn post_visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<CubeError> {
+        if let Expr::CompoundIdentifier(names) = expr {
+            // `namespace.table.column` finds the table too.
+            if names.len() == 4 && names[0].value == self.source {
+                names.remove(0);
+            }
+        }
+        ControlFlow::Continue(())
+    }
+}
+
+/// The columns of the view, with the names and comments from the statement.
+fn schema(statement: &CreateView, found: &ArrowSchema) -> Result<Schema, CubeError> {
+    let columns = &statement.columns;
+    if !columns.is_empty() && columns.len() != found.fields().len() {
+        return Err(CubeError::user(format!(
+            "The view has {} columns in its list, and its query returns {}",
+            columns.len(),
+            found.fields().len()
+        )));
+    }
+    let names = match columns.is_empty() {
+        true => found
+            .fields()
+            .iter()
+            .map(|f| f.name().clone())
+            .collect_vec(),
+        false => columns.iter().map(|c| c.name.value.clone()).collect_vec(),
+    };
+    if let Some(name) = names.iter().duplicates().next() {
+        return Err(CubeError::user(format!(
+            "The view would have several columns '{}'. Give them different names.",
+            name
+        )));
+    }
+    let fields = found.fields().iter().zip(names);
+    let fields = fields.map(|(field, name)| field.as_ref().clone().with_name(name));
+    let schema = schema_of_query(&ArrowSchema::new(fields.collect::<Vec<Field>>()))?;
+    let mut fields = schema.as_struct().fields().to_vec();
+    for (field, column) in fields.iter_mut().zip(columns) {
+        if let Some(comment) = comment_of(column)? {
+            *field = NestedField::clone(field).with_doc(comment).into();
+        }
+    }
+    let schema = Schema::builder().with_fields(fields).build();
+    schema.map_err(|e| CubeError::user(format!("Invalid Iceberg view: {}", e)))
+}
+
+fn comment_of(column: &ViewColumnDef) -> Result<Option<&str>, CubeError> {
+    let options = match &column.options {
+        None => return Ok(None),
+        Some(ColumnOptions::SpaceSeparated(options) | ColumnOptions::CommaSeparated(options)) => {
+            options.as_slice()
+        }
+    };
+    match options {
+        [ColumnOption::Comment(comment)] => Ok(Some(comment)),
+        _ => Err(CubeError::user(format!(
+            "Unsupported options of the view column '{}'",
+            column.name
+        ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sql::parser::{CubeStoreParser, Statement as ParsedStatement, StatementTokens};
+    use crate::sql::SqlDialect;
+    use sqlparser::ast::Statement;
+
+    fn parse(sql: &str, dialect: SqlDialect) -> CreateView {
+        let tokens = StatementTokens::new(sql, None, dialect).unwrap();
+        // As if there was a table `db.t` in the source that is always there.
+        let mut names = tokens.two_part_names();
+        names.retain(|(_, table)| table == "t");
+        let mut parser = CubeStoreParser::with_own_tables(tokens, names);
+        match parser.parse_statement().unwrap() {
+            ParsedStatement::Statement(Statement::CreateView(view)) => view,
+            other => panic!("{:?}", other),
+        }
+    }
+
+    fn text(query: &str, dialect: SqlDialect, source: &str) -> Result<String, String> {
+        let view = parse(
+            &format!("CREATE VIEW {}.db.v AS {}", source, query),
+            dialect,
+        );
+        text_of(&view.query, source).map_err(|e| e.message)
+    }
+
+    #[test]
+    fn stored_text() {
+        let legacy = |sql: &str| text(sql, SqlDialect::Legacy, "lake").unwrap();
+        assert_eq!(
+            legacy(
+                "SELECT u.*, lake.db.u.a, `lake`.db.u.* FROM `lake`.db.u JOIN other.db.u o ON true"
+            ),
+            "SELECT u.*, db.u.a, db.u.* FROM db.u JOIN other.db.u o ON true"
+        );
+        assert_eq!(
+            legacy("SELECT sum(a) FILTER (WHERE b > 1) FROM lake.db.u GROUP BY ROLLUP (c)"),
+            "SELECT sum(a) FILTER (WHERE b > 1) FROM db.u GROUP BY ROLLUP (c)"
+        );
+        assert_eq!(
+            legacy("SELECT * FROM lake.db.u FOR VERSION AS OF 5"),
+            "SELECT * FROM db.u VERSION AS OF 5"
+        );
+        assert_eq!(
+            text("SELECT * FROM db.t", SqlDialect::Legacy, "cubestore").unwrap(),
+            "SELECT * FROM db.t"
+        );
+        let postgres = |sql: &str| text(sql, SqlDialect::Postgres, "lake").unwrap();
+        assert_eq!(
+            postgres(r#"SELECT "a B"::bigint, 'x\y' FROM "lake"."db"."u" WHERE c = 'it''s'"#),
+            r#"SELECT "a B"::BIGINT, 'x\y' FROM "db"."u" WHERE c = 'it''s'"#
+        );
+    }
+
+    #[test]
+    fn what_views_cant_read() {
+        let error = |sql: &str| text(sql, SqlDialect::Legacy, "lake").unwrap_err();
+        assert!(error("SELECT * FROM lake.db.u, db.other")
+            .contains("no Iceberg table or view 'db.other'"));
+        assert!(error("SELECT a FROM lake.db.u WHERE a = ?").contains("parameters"));
+    }
+
+    #[test]
+    fn unsupported_clauses() {
+        let error = |sql: &str| {
+            properties(&parse(sql, SqlDialect::Legacy))
+                .unwrap_err()
+                .message
+        };
+        let columns = error("CREATE VIEW db.v (a) AS SELECT * FROM lake.db.u");
+        assert!(columns.contains("query with *"), "{}", columns);
+        let both = error("CREATE OR REPLACE VIEW IF NOT EXISTS db.v AS SELECT 1");
+        assert!(both.contains("IF NOT EXISTS"), "{}", both);
+        let location = error("CREATE VIEW db.v WITH (location = 's3://b/v') AS SELECT 1");
+        assert!(location.contains("location"), "{}", location);
+
+        let view = "CREATE VIEW db.v (a COMMENT 'One', b) COMMENT 'Two' WITH (owner = 'me') AS SELECT 1, 2";
+        let view = parse(view, SqlDialect::Legacy);
+        assert_eq!(view.name.to_string(), "cubestore.db.v");
+        let properties = properties(&view).unwrap();
+        assert_eq!(properties[COMMENT], "Two");
+        assert_eq!(properties["owner"], "me");
+        assert_eq!(comment_of(&view.columns[0]).unwrap(), Some("One"));
+        assert_eq!(comment_of(&view.columns[1]).unwrap(), None);
+    }
+}

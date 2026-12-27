@@ -779,6 +779,16 @@ impl MetaStore for MetaStoreMock {
         panic!("MetaStore mock!")
     }
 
+    async fn create_iceberg_view(
+        &self,
+        _catalog: String,
+        _namespace: Vec<String>,
+        _name: String,
+        _metadata_location: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
     async fn commit_iceberg_table(
         &self,
         _catalog: String,

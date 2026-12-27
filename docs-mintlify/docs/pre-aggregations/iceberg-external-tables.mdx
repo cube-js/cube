@@ -74,6 +74,12 @@ snapshots until you [delete old ones][ref-maintenance]:
 ALTER TABLE sales.orders EXECUTE expire_snapshots(retention_threshold => '7d');
 ```
 
+To give a query on external tables a name, [create a view][ref-views]. It's kept with the tables:
+
+```sql
+CREATE VIEW sales.revenue AS SELECT country, sum(amount) AS revenue FROM sales.orders GROUP BY 1;
+```
+
 The full name of the table is `cubestore.sales.orders`: it's in the
 [built-in catalog][ref-catalog], under the source `cubestore`. Except where this page says
 otherwise, what the documentation says about tables of the built-in catalog applies to it too. This
@@ -210,6 +216,7 @@ External tables also have these:
 [ref-copy]: /docs/pre-aggregations/iceberg-tables#copy-a-table
 [ref-create]: /docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows
 [ref-change]: /docs/pre-aggregations/iceberg-tables#change-and-delete-rows
+[ref-views]: /docs/pre-aggregations/iceberg-tables#use-a-query-as-a-table
 [ref-versions]: /docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table
 [ref-inspect]: /docs/pre-aggregations/iceberg-tables#inspect-a-table
 [ref-access]: /docs/pre-aggregations/iceberg-tables#storage

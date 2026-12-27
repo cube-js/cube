@@ -234,7 +234,7 @@ fn column_type(data_type: &DataType) -> Option<PrimitiveType> {
     })
 }
 
-fn schema_of_query(schema: &ArrowSchema) -> Result<Schema, CubeError> {
+pub fn schema_of_query(schema: &ArrowSchema) -> Result<Schema, CubeError> {
     let fields = schema
         .fields()
         .iter()

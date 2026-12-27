@@ -445,7 +445,7 @@ SYS METASTORE TRUNCATE;
 | `HEALTHCHECK` | Returns an empty result when the metastore can be read, and an error otherwise |
 | `COMPACTION` | Runs a RocksDB compaction of the metastore now |
 | `SET_CURRENT` | Rolls the metastore back to a snapshot from [`system.snapshots`](#system-tables), and replays the changes logged before the next snapshot. See the steps below |
-| `TRUNCATE` | Erases the whole metastore. Queries to pre-aggregations fail until they're built again. The sources of Iceberg tables are erased too, whatever catalog they use: [create them again](/docs/pre-aggregations/iceberg-tables#connect-a-catalog). The built-in Iceberg catalog also loses its namespaces and tables: [add them again](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone) |
+| `TRUNCATE` | Erases the whole metastore. Queries to pre-aggregations fail until they're built again. The sources of Iceberg tables are erased too, whatever catalog they use: [create them again](/docs/pre-aggregations/iceberg-tables#connect-a-catalog). The built-in Iceberg catalog also loses its namespaces, tables and views: [add the tables again](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone) and create the views again |
 
 To roll the metastore back to a snapshot:
 

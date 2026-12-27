@@ -10,3 +10,4 @@ mod s3_server;
 #[cfg(test)]
 mod service_tests;
 pub mod tests;
+pub mod view_tests;

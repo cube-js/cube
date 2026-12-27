@@ -2,6 +2,7 @@ use crate::iceberg::maintenance::purge;
 use crate::iceberg::staged_commit::{
     discard_metadata, new_table_location, path_part, write_new_metadata, StagedCommit,
 };
+use crate::iceberg::views::{dialect_of, read_metadata, write_metadata, NewView, ViewCatalog};
 use crate::CubeError;
 use async_trait::async_trait;
 use hive_metastore::lock::{
@@ -15,7 +16,7 @@ use hive_metastore::transport::Framing;
 use hive_metastore::txn::ShowLocksRequest;
 use hive_metastore::{Client, DropDatabaseOptions, Endpoint};
 use iceberg::io::{FileIO, FileIOBuilder, StorageConfig, StorageFactory};
-use iceberg::spec::{PrimitiveType, TableMetadata, Type};
+use iceberg::spec::{PrimitiveType, Schema, TableMetadata, Type, ViewMetadata};
 use iceberg::table::Table;
 use iceberg::{
     Catalog, Error, ErrorKind, Namespace, NamespaceIdent, Result, Runtime, TableCommit,
@@ -49,6 +50,7 @@ const TABLES_PER_REQUEST: usize = 300;
 // Parameters of a Hive table that all engines agree on.
 const TABLE_TYPE: &str = "table_type";
 const ICEBERG: &str = "ICEBERG";
+const ICEBERG_VIEW: &str = "ICEBERG-VIEW";
 const METADATA_LOCATION: &str = "metadata_location";
 const PREVIOUS_METADATA_LOCATION: &str = "previous_metadata_location";
 const DO_NOT_UPDATE_STATS: &str = "DO_NOT_UPDATE_STATS";
@@ -174,6 +176,38 @@ impl HiveCatalog {
         Some(format!("{}/{}.db", warehouse, path_part(database)))
     }
 
+    fn new_table_location(&self, namespace: &Namespace, name: &str) -> Result<String> {
+        let own = namespace.properties().get(LOCATION).cloned();
+        let default = || self.database_location(database(namespace.name()).ok()?);
+        let base = match own {
+            Some(own) if is_object_storage(&own) => own,
+            own => default().or(own).ok_or_else(|| {
+                Error::new(
+                    ErrorKind::DataInvalid,
+                    format!("Namespace {} has no location", namespace.name()),
+                )
+            })?,
+        };
+        Ok(new_table_location(&base, name))
+    }
+
+    /// The names of the Iceberg tables in a namespace, or of the views if `are_views`.
+    async fn list(&self, namespace: &NamespaceIdent, are_views: bool) -> Result<Vec<TableIdent>> {
+        // The metastore has no tables for a database that doesn't exist.
+        self.get_namespace(namespace).await?;
+        let name = database(namespace)?;
+        let client = &self.metastore.client;
+        let names = client.get_all_tables(name).await.map_err(hive_error)?;
+        let mut idents = Vec::new();
+        for names in names.chunks(TABLES_PER_REQUEST) {
+            let tables = client.get_table_objects_by_name(name, names).await;
+            let tables = tables.map_err(hive_error)?.into_iter();
+            let tables = tables.filter(|table| check_kind(table, are_views).is_ok());
+            idents.extend(tables.map(|t| TableIdent::new(namespace.clone(), t.table_name)));
+        }
+        Ok(idents)
+    }
+
     /// Runs a change to its end, even if the query that made it is cancelled: it can hold a lock.
     async fn run<T: Send + 'static>(
         &self,
@@ -203,6 +237,25 @@ impl HiveCatalog {
         self.run(async move { metastore.create(table, is_new).await })
             .await
             .map_err(Refused::Unknown)?
+    }
+}
+
+impl HiveCatalog {
+    /// Removes the new metadata file of a view if the metastore didn't take it.
+    async fn settle_view(
+        &self,
+        changed: Result<std::result::Result<(), Refused>>,
+        location: &str,
+    ) -> Result<()> {
+        let refused = match changed {
+            Ok(Ok(())) => return Ok(()),
+            Ok(Err(refused)) => refused,
+            Err(e) => Refused::Unknown(e),
+        };
+        if matches!(refused, Refused::Surely(_)) {
+            discard_metadata(&self.file_io, location).await;
+        }
+        Err(refused.into())
     }
 }
 
@@ -247,6 +300,30 @@ fn metadata_location(table: &HiveTable) -> Option<&String> {
     table.parameters.get(METADATA_LOCATION)
 }
 
+/// Refuses everything but Iceberg tables, or Iceberg views if `is_view`.
+fn check_kind(table: &HiveTable, is_view: bool) -> Result<()> {
+    let (database, name) = (&table.db_name, &table.table_name);
+    let table_type = table.parameters.get(TABLE_TYPE);
+    if table_type.is_some_and(|t| t.eq_ignore_ascii_case(ICEBERG_VIEW)) != is_view {
+        let kind = if is_view {
+            "not an Iceberg view"
+        } else {
+            "a view"
+        };
+        return Err(Error::new(
+            ErrorKind::TableNotFound,
+            format!("{}.{} is {}", database, name, kind),
+        ));
+    }
+    if !is_view && !is_iceberg(table) {
+        return Err(Error::new(
+            ErrorKind::FeatureUnsupported,
+            format!("Table {}.{} is not an Iceberg table", database, name),
+        ));
+    }
+    Ok(())
+}
+
 /// Whether a change that failed can still have been made.
 enum Refused {
     /// It was not.
@@ -286,17 +363,12 @@ struct Metastore {
 }
 
 impl Metastore {
-    async fn iceberg_table(&self, database: &str, name: &str) -> Result<HiveTable> {
+    async fn find(&self, database: &str, name: &str, is_view: bool) -> Result<HiveTable> {
         let table = self.client.get_table(database, name).await.map_err(|e| {
             let ident = format!("Table {}.{}", database, name);
             missing(e, ErrorKind::TableNotFound, ident)
         })?;
-        if !is_iceberg(&table) {
-            return Err(Error::new(
-                ErrorKind::FeatureUnsupported,
-                format!("Table {}.{} is not an Iceberg table", database, name),
-            ));
-        }
+        check_kind(&table, is_view)?;
         Ok(table)
     }
 
@@ -379,25 +451,28 @@ impl Metastore {
             parameters.insert(PREVIOUS_METADATA_LOCATION.to_string(), base.clone());
             table.sd.columns = columns.clone();
         };
-        self.alter(&database, &name, &base, table_locks, change)
+        self.alter(&database, &name, &base, false, table_locks, change)
             .await
     }
 
-    /// Changes a table while no other engine does.
+    /// Changes a table, or a view if `is_view`, while no other engine does.
     async fn alter(
         &self,
         database: &str,
         name: &str,
         base: &str,
+        is_view: bool,
         table_locks: Option<bool>,
         change: impl FnOnce(&mut HiveTable),
     ) -> std::result::Result<(), Refused> {
         // As in Iceberg's own client, the setting of the table wins.
         if !table_locks.unwrap_or(self.locks) {
-            return self.alter_locked(database, name, base, false, change).await;
+            let altered = self.alter_locked(database, name, base, is_view, false, change);
+            return altered.await;
         }
         let lock_id = self.lock(database, name).await?;
-        let altered = self.alter_locked(database, name, base, true, change).await;
+        let altered = self.alter_locked(database, name, base, is_view, true, change);
+        let altered = altered.await;
         match &altered {
             // If the change is still under way, it would undo the next one. The metastore releases
             // a lock that nobody renews.
@@ -416,10 +491,11 @@ impl Metastore {
         database: &str,
         name: &str,
         base: &str,
+        is_view: bool,
         is_locked: bool,
         change: impl FnOnce(&mut HiveTable),
     ) -> std::result::Result<(), Refused> {
-        let mut table = self.iceberg_table(database, name).await?;
+        let mut table = self.find(database, name, is_view).await?;
         let Some(current) = metadata_location(&table).cloned() else {
             return Err(no_metadata_location(database, name).into());
         };
@@ -561,19 +637,8 @@ fn hive_table(
     metadata: &TableMetadata,
     metadata_location: &str,
 ) -> HiveTable {
-    let serde = "org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe";
-    let mut serde_info = SerDeInfo::default();
-    serde_info.serialization_lib = serde.to_string();
-    let storage = StorageDescriptor::builder()
-        .columns(hive_columns(metadata))
-        .location(metadata.location())
-        .input_format("org.apache.hadoop.mapred.FileInputFormat")
-        .output_format("org.apache.hadoop.mapred.FileOutputFormat")
-        .serde_info(serde_info)
-        .build();
-    let mut table = HiveTable::builder(database, name).sd(storage).build();
-    table.owner = owner.to_string();
-    table.create_time = i32::try_from(chrono::Utc::now().timestamp()).unwrap_or_default();
+    let columns = hive_columns(metadata.current_schema());
+    let mut table = new_hive_table(database, name, owner, columns, metadata.location());
     table.table_type = "EXTERNAL_TABLE".to_string();
     table.parameters = [
         ("EXTERNAL", "TRUE".to_string()),
@@ -587,9 +652,58 @@ fn hive_table(
     table
 }
 
+fn new_hive_table(
+    database: &str,
+    name: &str,
+    owner: &str,
+    columns: Vec<FieldSchema>,
+    location: &str,
+) -> HiveTable {
+    let serde = "org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe";
+    let mut serde_info = SerDeInfo::default();
+    serde_info.serialization_lib = serde.to_string();
+    let storage = StorageDescriptor::builder()
+        .columns(columns)
+        .location(location)
+        .input_format("org.apache.hadoop.mapred.FileInputFormat")
+        .output_format("org.apache.hadoop.mapred.FileOutputFormat")
+        .serde_info(serde_info)
+        .build();
+    let mut table = HiveTable::builder(database, name).sd(storage).build();
+    table.owner = owner.to_string();
+    table.create_time = i32::try_from(chrono::Utc::now().timestamp()).unwrap_or_default();
+    table
+}
+
+/// Sets everything that the metastore keeps about a view, as Iceberg's own client does.
+fn describe_view(table: &mut HiveTable, metadata: &ViewMetadata, location: &str) {
+    let previous = metadata_location(table).cloned();
+    table.sd.columns = hive_columns(metadata.current_schema());
+    table.table_type = "VIRTUAL_VIEW".to_string();
+    // Iceberg's client takes any dialect if there is no `hive`.
+    let representations = metadata.current_version().representations().iter();
+    let sql = representations.map(dialect_of).next().map(|(_, sql)| sql);
+    table.view_original_text = sql.map(str::to_string);
+    table.view_expanded_text = sql.map(str::to_string);
+    let parameters = &mut table.parameters;
+    parameters.remove(COMMENT);
+    let properties = metadata.properties().iter();
+    parameters.extend(properties.map(|(name, value)| (name.clone(), value.clone())));
+    parameters.extend(
+        [
+            (TABLE_TYPE, ICEBERG_VIEW.to_string()),
+            (METADATA_LOCATION, location.to_string()),
+            ("uuid", metadata.uuid().to_string()),
+        ]
+        .map(|(name, value)| (name.to_string(), value)),
+    );
+    if let Some(previous) = previous {
+        parameters.insert(PREVIOUS_METADATA_LOCATION.to_string(), previous);
+    }
+}
+
 /// Columns as Hive shows them. Engines read the real ones from the metadata file.
-fn hive_columns(metadata: &TableMetadata) -> Vec<FieldSchema> {
-    let schema = metadata.current_schema();
+fn hive_columns(schema: &Schema) -> Vec<FieldSchema> {
     let fields = schema.as_struct().fields().iter();
     fields
         .map(|field| {
@@ -761,19 +875,7 @@ impl Catalog for HiveCatalog {
     }
 
     async fn list_tables(&self, namespace: &NamespaceIdent) -> Result<Vec<TableIdent>> {
-        // The metastore has no tables for a database that doesn't exist.
-        self.get_namespace(namespace).await?;
-        let name = database(namespace)?;
-        let client = &self.metastore.client;
-        let names = client.get_all_tables(name).await.map_err(hive_error)?;
-        let mut idents = Vec::new();
-        for names in names.chunks(TABLES_PER_REQUEST) {
-            let tables = client.get_table_objects_by_name(name, names).await;
-            let tables = tables.map_err(hive_error)?;
-            let tables = tables.into_iter().filter(is_iceberg);
-            idents.extend(tables.map(|t| TableIdent::new(namespace.clone(), t.table_name)));
-        }
-        Ok(idents)
+        self.list(namespace, false).await
     }
 
     async fn create_table(
@@ -791,18 +893,7 @@ impl Catalog for HiveCatalog {
             ));
         }
         if creation.location.is_none() {
-            let own = parent.properties().get(LOCATION).cloned();
-            let default = || self.database_location(database(namespace).ok()?);
-            let base = match own {
-                Some(own) if is_object_storage(&own) => own,
-                own => default().or(own).ok_or_else(|| {
-                    Error::new(
-                        ErrorKind::DataInvalid,
-                        format!("Namespace {} has no location", namespace),
-                    )
-                })?,
-            };
-            creation.location = Some(new_table_location(&base, &creation.name));
+            creation.location = Some(self.new_table_location(&parent, &creation.name)?);
         }
         let (metadata, location) = write_new_metadata(&self.file_io, creation).await?;
         if let Err(refused) = self.add_table(&ident, &metadata, &location, true).await {
@@ -816,7 +907,7 @@ impl Catalog for HiveCatalog {
 
     async fn load_table(&self, table: &TableIdent) -> Result<Table> {
         let (database, name) = names(table)?;
-        let found = self.metastore.iceberg_table(database, name).await?;
+        let found = self.metastore.find(database, name, false).await?;
         let location = metadata_location(&found)
             .cloned()
             .ok_or_else(|| no_metadata_location(database, name))?;
@@ -827,12 +918,9 @@ impl Catalog for HiveCatalog {
     async fn drop_table(&self, table: &TableIdent) -> Result<()> {
         let (database, name) = names(table)?;
         // Other tables of Hive are not Cube Store's to drop.
-        self.metastore.iceberg_table(database, name).await?;
-        let dropped = self
-            .metastore
-            .client
-            .drop_table(database, name, false)
-            .await;
+        self.metastore.find(database, name, false).await?;
+        let client = &self.metastore.client;
+        let dropped = client.drop_table(database, name, false).await;
         dropped.map_err(|e| missing(e, ErrorKind::TableNotFound, table))
     }
 
@@ -844,10 +932,14 @@ impl Catalog for HiveCatalog {
         let Ok((database, name)) = names(table) else {
             return Ok(false);
         };
-        // Any other table has the name too.
+        // Tables of other kinds have the name too, but Iceberg views are not tables.
         match self.metastore.client.get_table(database, name).await {
             Err(e) if e.is_not_found() => Ok(false),
-            found => found.map(|_| true).map_err(hive_error),
+            Err(e) => Err(hive_error(e)),
+            Ok(table) => {
+                let table_type = table.parameters.get(TABLE_TYPE);
+                Ok(table_type.is_none_or(|t| !t.eq_ignore_ascii_case(ICEBERG_VIEW)))
+            }
         }
     }
 
@@ -878,7 +970,7 @@ impl Catalog for HiveCatalog {
             staged.base_location().to_string(),
             staged.location()?.to_string(),
         );
-        let columns = hive_columns(staged.metadata());
+        let columns = hive_columns(staged.metadata().current_schema());
         let change = async move {
             let change = metastore.commit(database, name, base, new, columns, table_locks);
             change.await
@@ -896,6 +988,71 @@ impl Catalog for HiveCatalog {
                 Err(refused.into())
             }
         }
+    }
+}
+
+#[async_trait]
+impl ViewCatalog for HiveCatalog {
+    async fn list_views(&self, namespace: &NamespaceIdent) -> Result<Vec<TableIdent>> {
+        self.list(namespace, true).await
+    }
+
+    async fn load_view(&self, view: &TableIdent) -> Result<Option<ViewMetadata>> {
+        let Ok((database, name)) = names(view) else {
+            return Ok(None);
+        };
+        let found = match self.metastore.find(database, name, true).await {
+            Err(e) if e.kind() == ErrorKind::TableNotFound => return Ok(None),
+            found => found?,
+        };
+        let location =
+            metadata_location(&found).ok_or_else(|| no_metadata_location(database, name))?;
+        read_metadata(&self.file_io, location).await.map(Some)
+    }
+
+    async fn create_view(&self, view: &TableIdent, new: &NewView) -> Result<()> {
+        let (database, name) = names(view)?;
+        let parent = self.get_namespace(view.namespace()).await?;
+        let metadata = new.create(view, self.new_table_location(&parent, name)?)?;
+        let location = write_metadata(&self.file_io, &metadata, None).await?;
+        let owner = &self.metastore.user;
+        let mut table = new_hive_table(database, name, owner, Vec::new(), metadata.location());
+        describe_view(&mut table, &metadata, &location);
+        let metastore = self.metastore.clone();
+        let created = self.run(async move { metastore.create(table, true).await });
+        self.settle_view(created.await, &location).await
+    }
+
+    async fn replace_view(&self, view: &TableIdent, new: &NewView) -> Result<()> {
+        let (database, name) = names(view)?;
+        let found = self.metastore.find(database, name, true).await?;
+        let base = metadata_location(&found)
+            .cloned()
+            .ok_or_else(|| no_metadata_location(database, name))?;
+        let current = read_metadata(&self.file_io, &base).await?;
+        let metadata = new.replace(view, current)?.0;
+        let location = write_metadata(&self.file_io, &metadata, Some(&base)).await?;
+        let metastore = self.metastore.clone();
+        let (database, name, new) = (database.to_string(), name.to_string(), location.clone());
+        let altered = self.run(async move {
+            let change = |table: &mut HiveTable| describe_view(table, &metadata, &new);
+            metastore
+                .alter(&database, &name, &base, true, None, change)
+                .await
+        });
+        self.settle_view(altered.await, &location).await
+    }
+
+    async fn drop_view(&self, view: &TableIdent) -> Result<()> {
+        let (database, name) = names(view)?;
+        let found = self.metastore.find(database, name, true).await?;
+        let client = &self.metastore.client;
+        let dropped = client.drop_table(database, name, false).await;
+        dropped.map_err(|e| missing(e, ErrorKind::TableNotFound, view))?;
+        if let Some(location) = metadata_location(&found) {
+            discard_metadata(&self.file_io, location).await;
+        }
+        Ok(())
     }
 }
 

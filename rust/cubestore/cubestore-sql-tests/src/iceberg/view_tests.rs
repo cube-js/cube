@@ -1,0 +1,453 @@
+//! Views of Iceberg catalogs.
+
+use super::hive_server::HiveServer;
+use super::lake::Lake;
+use super::tests::{create_orders, is_cluster, query, query_error, TestResult};
+use crate::rows::rows;
+use crate::SqlClient;
+use iceberg::spec::ViewRepresentation;
+use pretty_assertions::assert_eq;
+
+/// What all catalogs with views have in common. `s` is a schema with nothing in it.
+async fn views_work(service: &dyn SqlClient, s: &str) {
+    let run = async |sql: &str| query(service, &sql.replace("$s.", &format!("{}.", s))).await;
+    let error = async |sql: &str, expected: &str| {
+        let message = query_error(service, &sql.replace("$s.", &format!("{}.", s))).await;
+        assert!(message.contains(expected), "{}: {}", sql, message);
+    };
+    let external = match s.contains('.') {
+        true => "",
+        false => "EXTERNAL",
+    };
+    run(&format!("CREATE {external} TABLE $s.orders AS SELECT * FROM (VALUES (1, 'Oslo', CAST(10.5 AS decimal(10, 2))), (2, 'Rome', 20), (3, 'Rome', NULL)) AS v (id, city, amount)")).await;
+
+    run("CREATE VIEW $s.cities (city COMMENT 'Where to', n, total) COMMENT 'Orders by city' AS SELECT city, count(*), sum(amount) FROM $s.orders GROUP BY city").await;
+    let cities = "SELECT city, n, CAST(total AS text) FROM $s.cities ORDER BY city";
+    let expected = rows(&[("Oslo", 1, "10.50"), ("Rome", 2, "20.00")]);
+    assert_eq!(run(cities).await, expected);
+    // Later rows are there, and the plan reads only what the query needs.
+    run("INSERT INTO $s.orders VALUES (4, 'Bern', 1)").await;
+    let sql = "SELECT v.n, o.id FROM $s.cities AS v JOIN $s.orders o ON v.city = o.city WHERE v.city = 'Bern'";
+    assert_eq!(run(sql).await, rows(&[(1, 4)]));
+    let sql = "WITH v AS (SELECT * FROM $s.cities) SELECT sum(n) FROM v UNION ALL SELECT count(*) FROM $s.cities ORDER BY 1";
+    assert_eq!(run(sql).await, rows(&[3, 4]));
+    let sql = "SELECT count(*) FROM (SELECT * FROM $s.cities LIMIT 2) v";
+    assert_eq!(run(sql).await, rows(&[2]));
+
+    error("CREATE VIEW $s.cities AS SELECT 1 AS x", "already exists").await;
+    error(
+        "CREATE VIEW $s.orders AS SELECT 1 AS x",
+        "is already a table",
+    )
+    .await;
+    error(
+        "CREATE OR REPLACE VIEW $s.orders AS SELECT 1 AS x",
+        "is already a table",
+    )
+    .await;
+    run("CREATE VIEW IF NOT EXISTS $s.cities AS SELECT 1 AS x").await;
+    run("CREATE VIEW IF NOT EXISTS $s.orders AS SELECT 1 AS x").await;
+    error(
+        &format!("CREATE {external} TABLE $s.cities (id int)"),
+        "already exists",
+    )
+    .await;
+
+    run("CREATE OR REPLACE VIEW $s.cities AS SELECT DISTINCT city FROM $s.orders WHERE id < 4")
+        .await;
+    let sql = "SELECT * FROM $s.cities ORDER BY 1";
+    assert_eq!(run(sql).await, rows(&["Oslo", "Rome"]));
+    run("CREATE OR REPLACE VIEW $s.new AS SELECT * FROM $s.cities WHERE city <> 'it''s'").await;
+    assert_eq!(
+        run("SELECT city FROM $s.new ORDER BY 1").await,
+        rows(&["Oslo", "Rome"])
+    );
+    error(
+        "CREATE OR REPLACE VIEW $s.cities AS SELECT * FROM $s.new",
+        "read each other",
+    )
+    .await;
+    error(
+        "CREATE VIEW $s.itself AS SELECT * FROM $s.itself",
+        "itself'",
+    )
+    .await;
+
+    // Only tables can be changed.
+    for sql in [
+        "INSERT INTO $s.cities VALUES ('Bergen')",
+        "DELETE FROM $s.cities",
+        "UPDATE $s.cities SET city = 'Bergen'",
+        "MERGE INTO $s.cities c USING $s.orders o ON o.city = c.city WHEN MATCHED THEN DELETE",
+        "ALTER TABLE $s.cities EXECUTE optimize",
+    ] {
+        error(sql, "is a view").await;
+    }
+    error("ANALYZE $s.cities", "not a view").await;
+    error("DROP TABLE $s.cities", "DROP VIEW").await;
+    error("DROP VIEW $s.orders", "DROP TABLE").await;
+    error("DROP VIEW $s.missing", "does not exist").await;
+    error("DROP VIEW $s.cities, $s.missing", "does not exist").await;
+    error(
+        "SELECT * FROM $s.cities FOR VERSION AS OF 1",
+        "as of a version",
+    )
+    .await;
+
+    error("CREATE VIEW $s.w AS SELECT * FROM $s.missing", "missing'").await;
+    error(
+        "CREATE VIEW $s.w AS SELECT nothing FROM $s.orders",
+        "nothing",
+    )
+    .await;
+    error(
+        "CREATE VIEW $s.w AS SELECT id, city AS id FROM $s.orders",
+        "id",
+    )
+    .await;
+    error(
+        "CREATE VIEW $s.w (a) AS SELECT id, city FROM $s.orders",
+        "1 columns in its list",
+    )
+    .await;
+    error(
+        "CREATE VIEW $s.w AS SELECT * FROM other.local",
+        "no Iceberg table or view",
+    )
+    .await;
+    error("CREATE MATERIALIZED VIEW $s.w AS SELECT 1 AS x", "").await;
+
+    // Rows of the metadata are read by one node only.
+    run("CREATE VIEW $s.history AS SELECT count(*) AS n FROM $s.\"orders$snapshots\"").await;
+    assert_eq!(run("SELECT n FROM $s.history").await, rows(&[2]));
+
+    // A view stays as it is when its table gets other columns.
+    run("CREATE VIEW $s.everything AS SELECT * FROM $s.orders").await;
+    run("DROP TABLE $s.orders").await;
+    error("SELECT * FROM $s.everything", "everything").await;
+    run(&format!("CREATE {external} TABLE $s.orders AS SELECT 'new' AS extra, 'Bern' AS city, 7 AS id, CAST(1 AS decimal(10, 2)) AS amount")).await;
+    let sql = "SELECT id, city FROM $s.everything";
+    assert_eq!(run(sql).await, rows(&[(7, "Bern")]));
+    run("DROP TABLE $s.orders").await;
+    run(&format!("CREATE {external} TABLE $s.orders AS SELECT 'x' AS id, 'Bern' AS city, CAST(1 AS decimal(10, 2)) AS amount")).await;
+    error("SELECT * FROM $s.everything", "CREATE OR REPLACE VIEW").await;
+
+    run("DROP VIEW $s.cities").await;
+    run("DROP VIEW IF EXISTS $s.cities, $s.new, $s.everything, $s.history").await;
+    error("SELECT * FROM $s.cities", "cities").await;
+    run("DROP TABLE $s.orders").await;
+}
+
+pub async fn iceberg_views(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    // Next to the tables of Cube Store
+    query(service, "CREATE SCHEMA other").await;
+    query(service, "CREATE TABLE other.local (id int)").await;
+    query(service, "CREATE SCHEMA sales").await;
+    Box::pin(views_work(service, "sales")).await;
+    let error = query_error(service, "CREATE VIEW other.local AS SELECT 1 AS x").await;
+    assert!(error.contains("not an iceberg table"), "{}", error);
+    let error = query_error(service, "CREATE VIEW nowhere.v AS SELECT 1 AS x").await;
+    assert!(error.contains("CREATE SCHEMA"), "{}", error);
+    let error = query_error(service, "CREATE VIEW v AS SELECT 1 AS x").await;
+    assert!(error.contains("CREATE VIEW v"), "{}", error);
+    query(service, "CREATE VIEW other.v AS SELECT 1 AS x").await;
+    assert_eq!(query(service, "SELECT v.x FROM other.v").await, rows(&[1]));
+    let error = query_error(service, "DROP SCHEMA other").await;
+    assert!(error.contains("other"), "{}", error);
+    query(service, "DROP TABLE other.local").await;
+    let error = query_error(service, "DROP SCHEMA other").await;
+    assert!(error.contains("views"), "{}", error);
+    query(service, "DROP VIEW cubestore.other.v").await;
+    query(service, "DROP SCHEMA other").await;
+
+    let warehouse = tempfile::tempdir()?;
+    let source = format!(
+        "CREATE SOURCE OR UPDATE own AS 'iceberg' VALUES (type = 'cubestore', warehouse = 'file://{}')",
+        warehouse.path().display()
+    );
+    query(service, &source).await;
+    query(service, "CREATE SCHEMA own.sales").await;
+    Box::pin(views_work(service, "own.sales")).await;
+    query(service, "DROP SCHEMA own.sales").await;
+    Ok(())
+}
+
+pub async fn iceberg_views_in_rest_catalog(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    Box::pin(views_work(service, "lake.db")).await;
+
+    create_orders(&lake).await;
+    let create = "CREATE VIEW lake.db.v (id COMMENT 'Number') COMMENT 'Orders' WITH (owner = 'me') AS SELECT id FROM lake.db.orders";
+    query(service, create).await;
+    let sql_of = || {
+        let view = lake.server.view("db", "v").unwrap();
+        let representations = view.current_version().representations().iter();
+        let sql = representations
+            .map(|ViewRepresentation::Sql(sql)| (sql.dialect.clone(), sql.sql.clone()));
+        (view.properties().clone(), sql.collect::<Vec<_>>())
+    };
+    let (properties, sql) = sql_of();
+    assert_eq!(properties["comment"], "Orders");
+    assert_eq!(properties["owner"], "me");
+    // Another name of the source works too.
+    let expected = (
+        "cubestore".to_string(),
+        "SELECT id FROM db.orders".to_string(),
+    );
+    assert_eq!(sql, [expected]);
+    lake.create_source(service, "sea").await;
+    let sum = "SELECT sum(id) FROM sea.db.v";
+    assert_eq!(query(service, sum).await, rows(&[10]));
+
+    // Others can replace the view at the same time.
+    lake.server.fail_commits(2);
+    let replace = "CREATE OR REPLACE VIEW lake.db.v AS SELECT id + 1 AS id FROM lake.db.orders";
+    query(service, replace).await;
+    assert_eq!(query(service, sum).await, rows(&[14]));
+    assert!(!sql_of().0.contains_key("comment"));
+    assert_eq!(lake.server.view("db", "v").unwrap().versions().len(), 2);
+
+    let schema = "WHERE table_schema = 'db' ORDER BY table_name";
+    let sql = format!("SELECT table_name FROM lake.information_schema.tables {schema}");
+    assert_eq!(query(service, &sql).await, rows(&["orders", "v"]));
+    let sql =
+        format!("SELECT table_name, view_definition FROM lake.information_schema.views {schema}");
+    assert_eq!(
+        query(service, &sql).await,
+        rows(&[("v", "SELECT id + 1 AS id FROM db.orders")])
+    );
+    let sql =
+        "SELECT column_name, data_type FROM lake.information_schema.columns WHERE table_name = 'v'";
+    assert_eq!(query(service, sql).await, rows(&[("id", "bigint")]));
+
+    // Catalogs don't have to support views.
+    for status in [400, 403, 404, 405, 501] {
+        lake.server.refuse("/v1/namespaces/db/views", status);
+        let sql = "SELECT table_name FROM lake.information_schema.tables";
+        assert_eq!(query(service, sql).await, rows(&["orders"]), "{}", status);
+    }
+    lake.server.refuse("/v1/namespaces/db/views", 501);
+    let error = query_error(service, "CREATE VIEW lake.db.w AS SELECT 1 AS x").await;
+    assert!(error.contains("may not support views"), "{}", error);
+    Ok(())
+}
+
+pub async fn iceberg_views_in_hive(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    for version in [3, 4] {
+        let warehouse = tempfile::tempdir()?;
+        let (server, uri) = HiveServer::start(version).await;
+        let source = format!(
+            "CREATE SOURCE OR UPDATE hive AS 'iceberg' VALUES (type = 'hive', uri = '{}', warehouse = 'file://{}')",
+            uri,
+            warehouse.path().display()
+        );
+        query(service, &source).await;
+        query(service, "CREATE SCHEMA hive.sales").await;
+        Box::pin(views_work(service, "hive.sales")).await;
+        assert_eq!(server.held_locks(), 0);
+
+        let create = "CREATE VIEW hive.sales.v AS SELECT 1 AS id, 'a' AS name";
+        query(service, create).await;
+        let parameter = |name: &str| server.table_parameter("sales", "v", name);
+        assert_eq!(parameter("table_type").unwrap(), "ICEBERG-VIEW");
+        let first = parameter("metadata_location").unwrap();
+        let columns = [("id", "bigint"), ("name", "string")];
+        let columns = columns.map(|(name, kind)| (name.to_string(), kind.to_string()));
+        assert_eq!(server.columns("sales", "v"), columns);
+        let replace = "CREATE OR REPLACE VIEW hive.sales.v AS SELECT 2 AS id";
+        query(service, replace).await;
+        assert_ne!(parameter("metadata_location").unwrap(), first);
+        assert_eq!(
+            query(service, "SELECT * FROM hive.sales.v").await,
+            rows(&[2])
+        );
+        let sql = "SELECT table_name FROM hive.information_schema.views";
+        assert_eq!(query(service, sql).await, rows(&["v"]));
+
+        // Views of Hive itself aren't Iceberg views.
+        server.add_other_table("sales", "other");
+        query_error(service, "SELECT * FROM hive.sales.other").await;
+        query_error(service, "DROP VIEW hive.sales.other").await;
+    }
+    Ok(())
+}
+
+pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    create_orders(&lake).await;
+    query(service, "CREATE TABLE lake.db.sales AS SELECT * FROM (VALUES (1, CAST(1.5 AS decimal(10, 2)), DATE '2024-01-31', CAST(1.5 AS double)), (2, CAST(2.5 AS decimal(10, 2)), DATE '2024-02-01', CAST(2.5 AS double))) v (id, price, day, weight)").await;
+    let add = |name: &str, dialect: &str, sql: &str, columns: &[(&str, &str)]| {
+        let server = &lake.server;
+        server.add_view("db", name, &[(dialect, sql)], columns, &["db"]);
+    };
+
+    add(
+        "trino",
+        "trino",
+        "SELECT City, COUNT(*) N, sum(\"amount\") FROM Orders WHERE id > 1 GROUP BY 1 HAVING count(*) > 0 ORDER BY 2",
+        &[("city", "string"), ("n", "long"), ("_col2", "long")],
+    );
+    assert_eq!(
+        query(
+            service,
+            "SELECT city, n, _col2 FROM lake.db.trino ORDER BY city"
+        )
+        .await,
+        rows(&[("Oslo", 1, 30), ("Paris", 1, 20), ("Rome", 1, 40)])
+    );
+    add(
+        "months",
+        "trino",
+        "SELECT date_trunc('month', day) AS month, sum(price * 2) total FROM db.sales WHERE price >= 1.5 AND day < DATE '2024-03-01' GROUP BY date_trunc('month', day)",
+        &[("month", "date"), ("total", "decimal(38, 2)")],
+    );
+    let sql = "SELECT CAST(month AS text), CAST(total AS text) FROM lake.db.months ORDER BY 1";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[("2024-01-01", "3.00"), ("2024-02-01", "5.00")])
+    );
+    add(
+        "spark",
+        "spark",
+        "WITH big AS (SELECT * FROM `db`.`orders` WHERE amount > 10) SELECT o.id, b.city FROM orders o LEFT JOIN big b ON o.id = b.id",
+        &[("id", "long"), ("city", "string")],
+    );
+    let sql = "SELECT count(*), count(city) FROM lake.db.spark";
+    assert_eq!(query(service, sql).await, rows(&[(4, 3)]));
+    // The best of several dialects is read, and views read each other.
+    let both = [
+        ("hive", "SELECT nonsense"),
+        ("Trino", "SELECT id FROM spark WHERE city = 'Rome'"),
+    ];
+    lake.server
+        .add_view("db", "both", &both, &[("id", "int")], &["db"]);
+    let sql = "SELECT id FROM lake.db.both";
+    assert_eq!(query(service, sql).await, rows(&[4]));
+
+    for (sql, columns, reason) in [
+        (
+            "SELECT id / 2 AS x FROM orders",
+            ("x", "long"),
+            "operator /",
+        ),
+        ("SELECT id FROM orders LIMIT 1", ("id", "long"), "LIMIT"),
+        (
+            "SELECT id FROM orders WHERE city = 1",
+            ("id", "long"),
+            "types",
+        ),
+        (
+            "SELECT id FROM sales WHERE weight > 1",
+            ("id", "long"),
+            "weight",
+        ),
+        (
+            "SELECT max(weight) m FROM sales",
+            ("m", "double"),
+            "floating",
+        ),
+        (
+            "SELECT weight FROM sales GROUP BY 1",
+            ("weight", "double"),
+            "floating",
+        ),
+        (
+            "SELECT id FROM sales WHERE day > TIMESTAMP '2024-01-01 00:00:00'",
+            ("id", "long"),
+            "types",
+        ),
+        (
+            "SELECT avg(price) a FROM sales",
+            ("a", "decimal(10, 2)"),
+            "Decimal",
+        ),
+        (
+            "SELECT CAST(price AS bigint) a FROM sales",
+            ("a", "long"),
+            "CAST",
+        ),
+        ("SELECT city FROM orders", ("city", "long"), "have changed"),
+        ("SELECT id FROM gone", ("id", "long"), "gone"),
+        (
+            "SELECT id FROM elsewhere.db.orders",
+            ("id", "long"),
+            "'elsewhere' is not found",
+        ),
+    ] {
+        add("w", "trino", sql, &[columns]);
+        let message = query_error(service, "SELECT * FROM lake.db.w").await;
+        assert!(message.contains(reason), "{}: {}", sql, message);
+        assert!(message.contains("lake.db.w"), "{}: {}", sql, message);
+    }
+    add("w", "flink", "SELECT 1", &[("x", "int")]);
+    let message = query_error(service, "SELECT * FROM lake.db.w").await;
+    assert!(message.contains("'flink'"), "{}", message);
+
+    let replace = "CREATE OR REPLACE VIEW lake.db.trino AS SELECT 1 AS x";
+    let message = query_error(service, replace).await;
+    assert!(message.contains("'trino'"), "{}", message);
+    query(service, "DROP VIEW lake.db.trino").await;
+    query(service, replace).await;
+    Ok(())
+}
+
+pub async fn iceberg_nested_views(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    create_orders(&lake).await;
+    query(service, "CREATE SCHEMA local").await;
+    // Over two catalogs, of which the query names one.
+    query(service, "CREATE VIEW local.v0 AS SELECT city, sum(amount) AS total FROM lake.db.orders GROUP BY ROLLUP (city)").await;
+    let sql = "SELECT city, total FROM local.v0 ORDER BY total";
+    let totals = rows(&[("Paris", 30), ("Oslo", 30), ("Rome", 40)]);
+    let found = query(
+        service,
+        &sql.replace("ORDER", "WHERE city IS NOT NULL ORDER"),
+    )
+    .await;
+    assert_eq!(found.len(), totals.len());
+    assert_eq!(query(service, sql).await.len(), 4);
+    if is_cluster(service) {
+        let plan = super::tests::plan(service, sql).await;
+        assert!(plan.contains("Distributed"), "{}", plan);
+    }
+    // All references in a query see the same rows.
+    let sql = "SELECT count(*) FROM local.v0 a JOIN local.v0 b ON a.city = b.city";
+    assert_eq!(query(service, sql).await, rows(&[3]));
+    let loads = lake.server.loads("db", "orders");
+    query(service, sql).await;
+    assert!(lake.server.loads("db", "orders") <= loads + 1);
+
+    for i in 1..16 {
+        let sql = format!("CREATE VIEW local.v{} AS SELECT * FROM local.v{}", i, i - 1);
+        query(service, &sql).await;
+    }
+    let sql = "SELECT max(total) FROM local.v15";
+    assert_eq!(query(service, sql).await, rows(&[100]));
+    let error = query_error(service, "CREATE VIEW local.v16 AS SELECT * FROM local.v15").await;
+    assert!(error.contains("16 levels"), "{}", error);
+
+    // An error names the view that it's in, and not the ones above.
+    query(
+        service,
+        "CREATE OR REPLACE VIEW local.v1 AS SELECT 1 AS other",
+    )
+    .await;
+    let error = query_error(service, "SELECT * FROM local.v3").await;
+    assert!(error.contains("View 'cubestore.local.v2'"), "{}", error);
+
+    let sql = "INSERT INTO lake.db.orders SELECT 9, city, total FROM local.v0 WHERE city = 'Rome'";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+    query(
+        service,
+        "CREATE TABLE lake.db.copied AS SELECT * FROM local.v0",
+    )
+    .await;
+    let sql = "DELETE FROM lake.db.copied WHERE total IN (SELECT total FROM local.v0)";
+    assert_eq!(query(service, sql).await, rows(&[4]));
+    Ok(())
+}

@@ -5,6 +5,7 @@ use crate::iceberg::external_table_tests::*;
 use crate::iceberg::format_tests::*;
 use crate::iceberg::grouping_tests::*;
 use crate::iceberg::tests::*;
+use crate::iceberg::view_tests::*;
 use crate::rows::{rows, NULL};
 use crate::SqlClient;
 use async_compression::tokio::write::GzipEncoder;
@@ -499,6 +500,17 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             iceberg_optimize_changed_table,
         ),
         t("iceberg_file_cache", iceberg_file_cache),
+        t("iceberg_views", iceberg_views),
+        t(
+            "iceberg_views_in_rest_catalog",
+            iceberg_views_in_rest_catalog,
+        ),
+        t("iceberg_views_in_hive", iceberg_views_in_hive),
+        t(
+            "iceberg_views_of_other_engines",
+            iceberg_views_of_other_engines,
+        ),
+        t("iceberg_nested_views", iceberg_nested_views),
     ];
 
     let test_list = if prefix == "migration" {
@@ -598,6 +610,11 @@ lazy_static::lazy_static! {
         "iceberg_time_travel",
         "iceberg_types",
         "iceberg_update",
+        "iceberg_views",
+        "iceberg_views_in_rest_catalog",
+        "iceberg_views_in_hive",
+        "iceberg_views_of_other_engines",
+        "iceberg_nested_views",
         "iceberg_widened_columns",
 
         // These are confirmed to fail if you backport migration tests to old cube (thus making

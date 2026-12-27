@@ -45,13 +45,14 @@ mod storage;
 mod table;
 mod vended;
 mod versions;
+mod views;
 mod write;
 
 use crate::config::injection::DIService;
 use crate::config::{jittered, ConfigObj};
 use crate::iceberg::admission::{Admission, Admitted};
 use crate::iceberg::analyze::Analysis;
-use crate::iceberg::catalog::IcebergCatalogs;
+use crate::iceberg::catalog::{IcebergCatalogs, OpenedCatalog};
 use crate::iceberg::changes::{
     changed_table, delete_files, is_volatile, read_data_files, Change, WrittenChanges, TARGET,
 };
@@ -188,9 +189,9 @@ pub trait IcebergService: DIService + Send + Sync {
     /// Shows the plan of a query. `analyze` runs it and adds what each step did.
     async fn explain(&self, query: Box<Query>, analyze: bool) -> Result<DataFrame, CubeError>;
 
-    /// Runs `INSERT`, `DELETE`, `UPDATE`, `MERGE`, `CREATE TABLE`, `DROP TABLE` or `ANALYZE` on
-    /// Iceberg tables. The first four return the number of rows they added or changed, and
-    /// `ANALYZE` the number of distinct values of each column.
+    /// Runs `INSERT`, `DELETE`, `UPDATE`, `MERGE`, `CREATE TABLE`, `CREATE VIEW`, `DROP TABLE`,
+    /// `DROP VIEW` or `ANALYZE` on Iceberg tables and views. The first four return the number of
+    /// rows they added or changed, and `ANALYZE` the number of distinct values of each column.
     async fn write(
         &self,
         statement: Statement,
@@ -269,9 +270,10 @@ pub fn writes_iceberg(statement: &Statement) -> bool {
             ..
         }) => is_iceberg(name),
         Statement::CreateTable(create) => is_iceberg(&create.name),
+        Statement::CreateView(create) => is_iceberg(&create.name),
         Statement::Analyze(analyze) => analyze.table_name.as_ref().is_some_and(is_iceberg),
         Statement::Drop {
-            object_type: ObjectType::Table,
+            object_type: ObjectType::Table | ObjectType::View,
             names,
             ..
         } => names.iter().any(is_iceberg),
@@ -591,7 +593,7 @@ impl IcebergServiceImpl {
             .await
     }
 
-    async fn open_catalog(&self, name: &str) -> Result<Arc<dyn Catalog>, CubeError> {
+    async fn open_catalog(&self, name: &str) -> Result<OpenedCatalog, CubeError> {
         let settings = self.source_settings(name).await?;
         self.engine().await?.catalogs.get(name, &settings).await
     }
@@ -624,6 +626,12 @@ impl IcebergServiceImpl {
         &self,
         name: &ObjectName,
     ) -> Result<(Arc<dyn Catalog>, TableIdent), CubeError> {
+        let (opened, ident) = self.open_name(name).await?;
+        Ok((opened.catalog, ident))
+    }
+
+    /// Resolves a table or view that a statement creates or drops.
+    async fn open_name(&self, name: &ObjectName) -> Result<(OpenedCatalog, TableIdent), CubeError> {
         let source = source_name(name)?.ok_or_else(|| {
             CubeError::user(format!("'{}' is not the name of an iceberg table", name))
         })?;
@@ -665,7 +673,7 @@ impl IcebergServiceImpl {
             )));
         };
         let namespace = parse_namespace(&identifier(namespace)?)?;
-        Ok(Some((self.open_catalog(&source).await?, namespace)))
+        Ok(Some((self.open_catalog(&source).await?.catalog, namespace)))
     }
 
     async fn plan(
@@ -684,14 +692,24 @@ impl IcebergServiceImpl {
     ) -> Result<MemoryCatalogProviderList, CubeError> {
         let catalogs = MemoryCatalogProviderList::new();
         for name in names {
-            let settings = self.source_settings(&name).await?;
-            let catalog = self.engine().await?.catalogs.get(&name, &settings).await?;
-            // Only the hash goes on, because the settings have secrets.
-            let key = hash(&[name.as_bytes(), &serde_json::to_vec(&settings)?]).into_bytes();
-            let catalog = QueryCatalog::new(name.clone(), key.into(), catalog);
+            let catalog = self.open_query_catalog(&name).await?;
             catalogs.register_catalog(name, Arc::new(catalog));
         }
         Ok(catalogs)
+    }
+
+    async fn open_query_catalog(&self, name: &str) -> Result<QueryCatalog, CubeError> {
+        let settings = self.source_settings(name).await?;
+        let opened = self.engine().await?.catalogs.get(name, &settings).await?;
+        // Only the hash goes on, because the settings have secrets.
+        let key = hash(&[name.as_bytes(), &serde_json::to_vec(&settings)?]).into_bytes();
+        let (catalog, views) = (opened.catalog, opened.views);
+        Ok(QueryCatalog::new(
+            name.to_string(),
+            key.into(),
+            catalog,
+            views,
+        ))
     }
 
     async fn plan_with(
@@ -703,7 +721,9 @@ impl IcebergServiceImpl {
         let engine = self.engine().await?;
         let text: Arc<str> = statement.to_string().into();
         let is_write = matches!(statement, Statement::Insert(_));
-        let workers = if reads_metadata_tables(&statement) {
+        // Boxed, because most statements have no views, but all would need the stack for them.
+        let views_read_metadata = Box::pin(self.plan_views(&statement, &catalogs)).await?;
+        let workers = if views_read_metadata || reads_metadata_tables(&statement) {
             None
         } else {
             self.query_workers(&text, None).await?
@@ -913,7 +933,7 @@ impl IcebergServiceImpl {
         deadline: Instant,
     ) -> Result<DataFrame, CubeError> {
         let purge = is_in_own_source(&statement.name);
-        let created = self.create_empty_table(statement, inline_tables);
+        let created = Box::pin(self.create_empty_table(statement, inline_tables));
         let Some((catalog, table, query)) = self.write_until(deadline, created).await? else {
             return Ok(DataFrame::empty());
         };
@@ -922,7 +942,7 @@ impl IcebergServiceImpl {
         let inserted = self
             .write_until(deadline, async {
                 let planned = insert_into_new_table(query, catalog.clone(), table)?;
-                self.insert(planned).await
+                Box::pin(self.insert(planned)).await
             })
             .await;
         let Err(mut error) = inserted else {
@@ -990,7 +1010,7 @@ impl IcebergServiceImpl {
             };
         }
         let query = match statement.query.take() {
-            Some(query) => Some(self.plan(Statement::Query(query), inline_tables).await?),
+            Some(query) => Some(Box::pin(self.plan(Statement::Query(query), inline_tables)).await?),
             None => None,
         };
         let creation = ddl::table_creation(
@@ -1025,7 +1045,7 @@ impl IcebergServiceImpl {
         let engine = self.engine().await?;
         let storage = engine.storage.clone();
         let source = source_name(name)?.unwrap_or_default();
-        let settings = engine.catalogs.storage_settings(&source);
+        let settings = self.open_catalog(&source).await?.storage;
         if let (Some(config), Some(location)) = (&settings, &creation.location) {
             let checked = check_new_location(&storage, config, location, None).await;
             let ident = TableIdent::new(namespace.clone(), creation.name.clone());
@@ -1111,7 +1131,7 @@ impl IcebergServiceImpl {
                     return Ok(false);
                 }
                 Err(CubeError::user(format!(
-                    "Schema '{}' contains external tables and cannot be deleted",
+                    "Schema '{}' contains external tables or views and cannot be deleted",
                     schema
                 )))
             }
@@ -1147,8 +1167,15 @@ impl IcebergServiceImpl {
                 }
                 return Err(CubeError::user(format!("Table '{}' does not exist", name)));
             }
-            let (catalog, ident) = self.open_table_name(name).await?;
+            let (opened, ident) = self.open_name(name).await?;
+            let catalog = opened.catalog.clone();
             if !if_exists && !catalog.table_exists(&ident).await.map_err(catalog_error)? {
+                if views::is_view(&opened, &ident).await {
+                    return Err(CubeError::user(format!(
+                        "'{}' is a view. Drop it with DROP VIEW.",
+                        name
+                    )));
+                }
                 return Err(CubeError::user(format!(
                     "Iceberg table '{}' does not exist",
                     ident
@@ -1424,13 +1451,22 @@ async fn find_table(
     let namespace = identifier(namespace)?;
     parse_namespace(&namespace)?;
     let catalog = catalogs.catalog(&identifier(source)?);
-    let schema = catalog.and_then(|catalog| catalog.schema(&namespace));
+    let schema = catalog
+        .as_ref()
+        .and_then(|catalog| catalog.schema(&namespace));
     let found = match schema {
         Some(schema) => schema.table(&table).await.map_err(query_error)?,
         None => None,
     };
-    let found =
-        found.ok_or_else(|| CubeError::user(format!("Iceberg table '{}' is not found", name)))?;
+    let Some(found) = found else {
+        let ident = TableIdent::new(parse_namespace(&namespace)?, table);
+        let catalog = catalog.as_deref().and_then(|c| c.downcast_ref());
+        views::check_not_view(catalog, name, &ident).await?;
+        return Err(CubeError::user(format!(
+            "Iceberg table '{}' is not found",
+            name
+        )));
+    };
     let table = found.downcast_ref::<IcebergTable>();
     table
         .cloned()
@@ -1837,6 +1873,19 @@ impl IcebergService for IcebergServiceImpl {
             Statement::CreateTable(create) => {
                 Box::pin(self.create_table(create, inline_tables, deadline)).await
             }
+            Statement::CreateView(create) => {
+                let create = Box::pin(self.create_view(create));
+                self.write_until(deadline, create).await
+            }
+            Statement::Drop {
+                object_type: ObjectType::View,
+                names,
+                if_exists,
+                ..
+            } => {
+                let drop = Box::pin(self.drop_views(names, if_exists));
+                self.write_until(deadline, drop).await
+            }
             Statement::Drop {
                 names,
                 if_exists,
@@ -1877,7 +1926,8 @@ impl IcebergService for IcebergServiceImpl {
         let procedure = Procedure::parse(procedure, arguments, min_retention)?;
         let deadline = Instant::now() + self.write_timeout();
         self.write_until(deadline, async {
-            let (catalog, ident) = self.open_table_name(table).await?;
+            let (opened, ident) = self.open_name(table).await?;
+            let catalog = opened.catalog.clone();
             let engine = self.engine().await?;
             let maintenance = Maintenance {
                 catalog: catalog.clone(),
@@ -1886,11 +1936,19 @@ impl IcebergService for IcebergServiceImpl {
                 runtime: iceberg::Runtime::new(engine.runtime.get()?),
             };
             let metrics = match procedure {
-                Procedure::Optimize(options) => self.optimize(catalog, ident, options).await?,
+                Procedure::Optimize(options) => {
+                    self.optimize(catalog, ident.clone(), options).await
+                }
                 _ => {
                     let run = async move { maintenance.run(procedure).await };
-                    engine.runtime.spawn(run)?.await??
+                    engine.runtime.spawn(run)?.await?
                 }
+            };
+            let metrics = match metrics {
+                Err(_) if views::is_view(&opened, &ident).await => {
+                    return Err(views::is_not_a_table(table))
+                }
+                metrics => metrics?,
             };
             Ok(named_counts(["metric_name", "metric_value"], metrics))
         })
