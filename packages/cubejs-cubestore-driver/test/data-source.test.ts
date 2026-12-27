@@ -1,5 +1,6 @@
 import { Readable } from 'stream';
 import { CubeStoreDriver } from '../src/CubeStoreDriver';
+import { WebSocketConnection } from '../src/WebSocketConnection';
 
 jest.mock('@cubejs-backend/native', () => ({
   parseCubestoreResultMessage: jest.fn(),
@@ -7,6 +8,8 @@ jest.mock('@cubejs-backend/native', () => ({
 
 class TestDriver extends CubeStoreDriver {
   public declare readonly baseUrl: string;
+
+  public declare readonly connection: WebSocketConnection;
 
   public queries: string[] = [];
 
@@ -103,9 +106,9 @@ describe('CubeStoreDriver as a data source', () => {
     const driver = new TestDriver();
     const answer = () => {
       driver.answers = [[{ id: null, sketch: null }], [{ c0: 'Utf8', c1: 'Binary' }]];
-      jest.spyOn((driver as any).connection, 'connect').mockResolvedValue(undefined);
-      jest.spyOn((driver as any).connection, 'queryStream').mockImplementation(
-        (_query, _values, _options, _highWaterMark, prepareRow: any) => {
+      jest.spyOn(driver.connection, 'connect').mockResolvedValue(undefined);
+      jest.spyOn(driver.connection, 'queryStream').mockImplementation(
+        (_query, _values, _options, _highWaterMark, prepareRow) => {
           const row = { id: '0x01', sketch: '0x0102FF' };
           prepareRow?.(row);
           return Readable.from([row]);

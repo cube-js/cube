@@ -292,8 +292,10 @@ smaller, split the pre-aggregation into partitions with
   [streaming][ref-sql-api-streaming], Cube then reads each subquery only up to the
   [row limit][ref-row-limit], 50,000 rows by default, so the result can be wrong, with no error.
 
-  To make Cube read every row of the subqueries, turn on streaming. This is the only way to get
-  a correct result from a `FULL` join if a subquery returns more rows than the row limit.
+  To make Cube read every row of the subqueries, turn on streaming, or raise the
+  [row limit][ref-row-limit] above the number of rows that each subquery returns. A `FULL` join
+  can't run in Cube Store, so it needs one of the two if a subquery returns more rows than the
+  row limit.
 
   To run a `RIGHT` join in Cube Store, swap the subqueries and use a `LEFT` join. If
   pre-aggregations keep a `LEFT` or `INNER` join out of Cube Store, set
