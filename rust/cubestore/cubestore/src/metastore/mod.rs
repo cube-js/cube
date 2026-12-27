@@ -1170,6 +1170,7 @@ pub trait MetaStore: DIService + Send + Sync {
     async fn get_source(&self, id: u64) -> Result<IdRow<Source>, CubeError>;
     async fn get_source_by_name(&self, name: String) -> Result<IdRow<Source>, CubeError>;
     async fn find_source_by_name(&self, name: String) -> Result<Option<IdRow<Source>>, CubeError>;
+    async fn all_sources(&self) -> Result<Vec<IdRow<Source>>, CubeError>;
     async fn delete_source(&self, id: u64) -> Result<IdRow<Source>, CubeError>;
 
     // The built-in Iceberg catalog. `catalog` is the name of its source.
@@ -4864,6 +4865,14 @@ impl MetaStore for RocksMetaStore {
                 &SourceIndexKey::Name(name),
                 &SourceRocksIndex::Name,
             )?)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn all_sources(&self) -> Result<Vec<IdRow<Source>>, CubeError> {
+        self.read_operation("all_sources", move |db_ref| {
+            Ok(SourceRocksTable::new(db_ref).all_rows()?)
         })
         .await
     }

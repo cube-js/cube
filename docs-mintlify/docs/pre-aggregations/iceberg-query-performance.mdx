@@ -233,8 +233,8 @@ sure that each worker can connect to every other worker at its address in
 ## Limitations
 
 - A query that reads a [metadata table](/docs/pre-aggregations/iceberg-tables#inspect-a-table),
-  such as `$snapshots` or `$files`, runs on the router alone,
-  even if it also reads a large table. To let workers share the read of the large
+  such as `$snapshots` or `$files`, or the `information_schema` of a source runs on the router
+  alone, even if it also reads a large table. To let workers share the read of the large
   table, query the metadata in a separate statement.
 - A filter doesn't let Cube Store skip parts of an Avro file, and a query reads all columns
   of the file, even those it doesn't need. If queries on large Avro tables are slow, copy
