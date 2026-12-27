@@ -94,7 +94,7 @@ use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
 use iceberg_datafusion::write::IcebergCommitExec;
 use sqlparser::ast::{
     visit_relations, CreateTable, Insert, ObjectName, ObjectNamePart, ObjectType, Query, Statement,
-    TableObject,
+    TableObject, Visit,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
@@ -169,10 +169,10 @@ pub trait IcebergService: DIService + Send + Sync {
     async fn clean_up(&self, is_router: bool, stop_token: CancellationToken);
 }
 
-/// Whether the query reads any Iceberg table. Those are named with three parts; longer names are
+/// Whether the statement names any Iceberg table. Those have names of three parts; longer names are
 /// a mistake that this module explains.
-pub fn reads_iceberg(query: &Query) -> bool {
-    visit_relations(query, |relation| {
+pub fn names_iceberg(statement: &impl Visit) -> bool {
+    visit_relations(statement, |relation| {
         if relation.0.len() >= 3 {
             ControlFlow::Break(())
         } else {
