@@ -120,6 +120,17 @@ GROUP BY 1
 ORDER BY 2 DESC;
 ```
 
+To aggregate only some of the rows, add `FILTER (WHERE ...)` to an aggregate:
+
+```sql
+SELECT
+  count(*) AS orders,
+  count(*) FILTER (WHERE amount > 1000) AS large_orders
+FROM lake.sales.orders;
+```
+
+Queries of pre-aggregations and other Cube Store tables can't use `FILTER`.
+
 If a namespace has several levels, put it in quotes:
 `lake."sales.europe".orders`. Names are case-sensitive.
 
