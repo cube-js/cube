@@ -71,7 +71,8 @@ the **Workbook actions** menu, the down arrow after the workbook's name.
 
 On a workbook, **Can edit** lets a user rename it, edit its dashboard in the
 dashboard builder, and publish it. **Full access** is needed to delete or move
-the workbook, to change who it's shared with, to
+the workbook, to change who it's shared with, to [copy it to another
+deployment][ref-promoting] from the **Workspace** page, to
 [transfer its ownership](#transferring-ownership), to
 [deprecate it][ref-deprecation], and to [unpublish its
 dashboard][ref-workbook-menu], whoever published it.
@@ -334,14 +335,15 @@ Trash, including those that aren't shared with them or have no owner.
 ### Duplicating shared content {#duplicates}
 
 A duplicate of a workbook or a dashboard doesn't get the original's sharing.
-Only you and the people with access to its folder can see it at first.
+Only you, admins and the people with access to its folder can see it at first.
 
 To give the copy the same sharing, select **Copy sharing and embedding
 settings** in the duplicate dialog. The copy then gets the original's users,
 groups, and organization access. If the original allows
 [signed embedding][ref-signed-embedding], so does the copy. Access that the
 original inherits from a folder isn't copied: the copy inherits from the
-folder you create it in.
+folder it goes into, if any. See [Duplicating workbooks][ref-duplicating] for
+where that is.
 
 <Frame>
   <img
@@ -670,6 +672,8 @@ Requests aren't available to embedded users.
 [ref-folders-several]: /docs/organize-content/folders#working-with-several-items
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-duplicating]: /docs/explore-analyze/workbooks#duplicating-workbooks
+[ref-promoting]: /docs/explore-analyze/workbooks#promoting-workbooks-to-another-deployment
 [ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
 [ref-google-sheets]: /docs/integrations/google-sheets
 [ref-excel]: /docs/integrations/microsoft-excel

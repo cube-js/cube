@@ -41,7 +41,8 @@ switch between its tabs and its dashboard.
   [read-only](#read-only-workbooks) to lands on its published dashboard
   instead, when it has one. Both buttons are shown only with **Full access**.
   They're disabled until a tab has a query or the dashboard has a widget or an
-  app, but **Share** stays enabled while someone's request for access waits.
+  app, except that **Share** is enabled whenever someone's request for access
+  waits.
 - **Security context.** The padlock lets developers and admins
   [run queries under a security context][ref-security-context].
 - **Download.** In the builder, downloads the dashboard; see
@@ -120,7 +121,7 @@ The tab menu has these items:
 
 A new tab is named **Tab 1**, **Tab 2** and so on. When you run its first query,
 Cube names the tab after the query, for example **Weekly signups by plan, last 90
-days**. The name follows the query as you change its members, time grain or
+days**. The name follows the query as you change its members, time granularity or
 filters, at most once a minute. When Cube can't use AI, for example when your
 account is out of [AI tokens][ref-ai-tokens], the name lists the query's measures
 and dimensions, for example **Orders by Status**.
@@ -158,8 +159,7 @@ a pasted query or the agent.
 ### Searching and browsing
 
 Type in the search box at the top of the launchpad to filter every category at
-once. Categories with no matches are disabled, so you can see which ones hold
-results.
+once.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/19eefd13-f9c0-43b0-a756-e9982aa631d8/-/format/auto/-/quality/smart/launchpad-search-light.png" alt="New tab page with order in the search box, the View groups, Views, Workbooks and Source tables categories with Workbooks disabled, and the Paste semantic SQL query and Ask Cube agent shortcuts" />
@@ -179,10 +179,7 @@ The category selector switches between kinds of starting points:
 - **Source tables:** raw tables from your connected
   [data sources](/admin/connect-to-data/data-sources), by data source and schema.
 
-Click through the list to a view, tab or table. Once you pick a starting point,
-you continue building the query in the data pane.
-
-### Starting from a pasted query or an agent
+### Starting from a pasted query or the agent {#starting-from-a-pasted-query-or-an-agent}
 
 The shortcuts at the bottom of the launchpad start a tab another way:
 
@@ -252,11 +249,13 @@ and paste it as a new tab in the same way.
 
 A workbook is read-only to you when it's shared with you with **Can view**
 access (see [Sharing][ref-sharing]), or when your [role][ref-roles] is Viewer,
-whatever access it's shared with. If the
-workbook has a published dashboard, opening the workbook takes you to the
-published dashboard. Otherwise, a Viewer can't open the workbook. With a role
-that can edit workbooks, such as Explorer, and **Can view**, the workbook opens
-with a **Read only** lock in its header, after the **Workbook actions** menu.
+whatever access it's shared with. If the workbook has a published dashboard,
+opening the workbook takes you to the published dashboard.
+
+Without a published dashboard, what you see depends on your role. A Viewer can't
+open the workbook. With a role that can edit workbooks, such as Explorer, you see
+the workbook itself, with a **Read only** lock in its header, after the
+**Workbook actions** menu.
 
 <Frame>
   <img
@@ -282,11 +281,14 @@ and edit the copy, if your role allows it.
 
 To edit the workbook itself, you need a role that can edit workbooks, such as
 Explorer, and **Can edit** access. As a Viewer, first ask an admin for such a
-role. Then, if the workbook has a published dashboard, click **Request access**
-in the dashboard's header, optionally add a message, and click **Send**. The
-request asks for **Can edit** on the workbook, and the button reads **Access
-requested** until someone answers it. Otherwise, ask someone with **Full
-access** on the workbook to give you **Can edit**.
+role. Then ask someone with **Full access** on the workbook to give you
+**Can edit**.
+
+If the workbook has a published dashboard and your account has [access
+requests][ref-access-requests] turned on, you can ask for **Can edit** in Cube
+instead. Click **Request access** in the dashboard's header, optionally add a
+message, and click **Send**. The button shows only when your role can edit
+workbooks. It reads **Access requested** until someone answers your request.
 
 <Frame>
   <img
@@ -312,31 +314,95 @@ To copy a workbook, choose **Duplicate** from its row's actions menu on the
 **Workspace** page, or from the [workbook menu][ref-workbook-menu]: the down arrow
 after the workbook's name while the workbook is open, or after its published
 dashboard's title. The copy holds all the workbook's tabs, and its published
-dashboard, published too. Where you end up depends on where you duplicated:
+dashboard, published too. It's named **Copy of** and the original's name. It goes
+into the original's folder if you can edit that folder, and into the workspace
+root otherwise. Where you end up depends on where you duplicated:
 
 - From the **Workspace** page, you stay on the list.
-- From the workbook menu, the copy's workbook opens.
+- From the open workbook, the copy's workbook opens.
 - From a published dashboard, the copy's published dashboard opens.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/9fe26cb3-be94-4c01-9241-9a005e05bd66/-/format/auto/-/quality/smart/certify-row-menu-v4-light.png"
+    alt="Workspace page with a workbook row's action menu open, listing Add to favorites, Rename, Label, Move, Pin to top, Duplicate, Copy to another deployment, Share, Transfer ownership and Certify, with Deprecate… below"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/d3f84fa8-9c81-4ae9-939e-b8c653e5192b/-/format/auto/-/quality/smart/certify-row-menu-v4-dark.png"
+    alt="Workspace page with a workbook row's action menu open, listing Add to favorites, Rename, Label, Move, Pin to top, Duplicate, Copy to another deployment, Share, Transfer ownership and Certify, with Deprecate… below"
+  />
+</Frame>
 
 **Duplicate** is offered to anyone who can edit the workbook, and to anyone with
 **Can view** access whose [role][ref-roles] is Explorer or higher. A Viewer doesn't
 see it. The copy is yours, whoever owns the original.
 
 The copy doesn't carry the original's sharing over by default: it's visible only
-to you and to anyone with access to the folder it's created in. If the original is
-shared with people, with groups, with your whole organization or through signed
-embedding, the duplicate dialog offers **Copy sharing and embedding settings**,
-which gives the copy the same audience. The option appears only if you have **Full
-access** to the original, since copying its sharing means granting that access
-again. See [Duplicates][ref-sharing-duplicates] for what carries over.
+to you, to admins and to anyone with access to the folder it's created in. If the
+original is shared with people, with groups, with your whole organization or
+through signed embedding, the duplicate dialog offers **Copy sharing and embedding
+settings**. It gives the copy the sharing set on the original itself, but not the
+access that comes from the original's folder. The option appears only if you have
+**Full access** to the original, since copying its sharing means granting that
+access again. See [Duplicates][ref-sharing-duplicates] for what carries over.
+
+### Duplicating from a script
+
+You can also duplicate a workbook with the Cube CLI or the API. To find the
+deployment and workbook IDs and sign in to the CLI, see [Publish from a
+pipeline][ref-pipeline].
+
+<Tabs>
+<Tab title="CLI">
+
+Run [`cube workbooks duplicate`][ref-cli-duplicate]:
+
+```bash
+cube workbooks duplicate DEPLOYMENT_ID WORKBOOK_ID
+```
+
+This command can't keep [controls you added](#duplicating-with-added-controls) on
+the published dashboard. To keep them, use the API.
+
+</Tab>
+<Tab title="API">
+
+Call [Clone a workbook][ref-api-duplicate] with an [API key][ref-api-keys]:
+
+```bash
+curl --request POST \
+  --url 'https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID/duplicate' \
+  --header 'Authorization: Bearer sk-YOUR_API_KEY'
+```
+
+To keep [controls you added](#duplicating-with-added-controls) on the published
+dashboard, send them in `addedControls` in a JSON body, with the
+`Content-Type: application/json` header. Each one is a
+[`dc_` parameter][ref-added-controls-in-links] in the dashboard's link. The part of
+its name after `dc_` is the `key`. Its value, once percent-decoded, is JSON that
+holds the `type` and `config`.
+
+</Tab>
+</Tabs>
+
+Both return the copy as JSON, with its `id`. The copy never gets the original's
+sharing, and signed embedding is off on its dashboard. To share the copy from the
+same script, pass that `id` to [Share workspace items in bulk][ref-api-bulk-share]
+as an item of type `WORKBOOK`.
+
+To allow signed embedding, follow the CLI or API step in [Embed with signed
+embedding][ref-allow-signed-embedding]. It takes the dashboard's public ID, which
+[`cube workbooks get`][ref-cli-get] and [Get workbook][ref-api-get] return as
+`publishedDashboard.publicId`.
 
 ### Keeping the controls you added {#duplicating-with-added-controls}
 
 On a published dashboard where you [added controls][ref-added-controls] to its
 Dynamic controls widget, **Duplicate** opens the duplicate dialog with **Place the
-controls you added on the copy** checked. When the original is shared and you
-have **Full access**, this option sits above **Copy sharing and embedding
-settings**. Without added controls, the dialog doesn't offer it.
+controls you added on the copy** checked. Without added controls, the dialog
+doesn't offer it.
 
 {/* TODO: video — keeping the controls you added on a dashboard copy */}
 
@@ -355,18 +421,13 @@ settings**. Without added controls, the dialog doesn't offer it.
 
 With the option checked, each control you added becomes a control of the copy's
 own, in its draft and its published dashboard, with the title, operator and
-multiple selection you gave it. A time granularity switcher keeps the
-granularities it offered, and a field switcher the options it offered. A
-switcher added from a link or by the Dashboard Agent may have no list of its
-own. Then, on the copy as on the original, a time granularity switcher offers
-Day, Week, Month, Quarter and Year, and a field switcher offers only its own
-field. The controls go in
-the row below the Dynamic controls widget, after the controls already there, each
-a quarter of the dashboard's width. A new row starts when one is full, and the
-widgets below move down. On a phone, they stack one
-per line below the widget. The copy keeps its Dynamic controls widget, which no
-longer offers a control of a placed type on the same fields. The original
-dashboard doesn't change.
+multiple selection you gave it. A field switcher keeps the options it offered, and
+a time granularity switcher the granularities it offered. For a time granularity
+switcher that the Dashboard Agent added, see [Limitations](#limitations). The
+controls go right below the Dynamic controls widget, after the controls already
+there, and the widgets below move down. The copy keeps its Dynamic controls
+widget. On a field that got a control this way, the widget no longer offers
+another control of the same type.
 
 The copy opens with the values you had picked on its controls, carried in its
 link.
@@ -395,8 +456,12 @@ its link.
 
 You can copy a workbook to another deployment in the same account, for example to
 ship a dashboard built and checked in development to production without rebuilding
-it. The workbook must have a published dashboard; otherwise Cube asks you to
-publish it first.
+it.
+
+[Publish][ref-publishing] the workbook's dashboard first: you can't promote a
+workbook without a published dashboard, in the UI or through the API. To promote
+from the **Workspace** page, you also need **Full access** to the workbook and
+access to the target deployment.
 
 From the workbook's row actions menu on the **Workspace** page (not available in
 [Creator Mode](/embedding/iframe/creator-mode)), choose **Copy to another
@@ -411,17 +476,23 @@ copy and republishes the dashboard. A later promotion into a copy whose dashboar
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/copy-to-another-deployment-dark.png" alt="Copy workbook to another deployment dialog with the Production destination deployment, the preview of 6 report tabs, the Overwrite destination changes checkbox and the Copy and publish button" />
 </Frame>
 
-You need **Can view** on the source workbook and access to the target
-deployment; once a linked copy exists there, you also need **Can edit** on it. If someone
-edited the destination copy since the last promotion, the promotion is blocked
-until you check **Overwrite destination changes** to replace those edits with the
-source's. A promotion never
-changes the destination copy's sharing, embedding and ownership: set them there. A
-promoted workbook can still fail at query time if the destination's data model
-differs from the source's.
+Once a linked copy exists in the target deployment, you also need **Can edit** on
+it. If someone edited the destination copy since the last promotion, the promotion
+is blocked until you check **Overwrite destination changes** to replace those
+edits with the source's. A promotion never changes the destination copy's sharing,
+embedding and ownership: set them there. A promoted workbook can still fail at
+query time if the destination's data model differs from the source's.
 
-You can also promote workbooks with the
-[Workbook Promotions API][ref-promotions-api].
+You can also promote workbooks with the API. Call [Preview a workbook
+promotion][ref-promotion-preview-api] with the target deployment's ID in
+`targetDeploymentId`. Then call [Promote and publish a
+workbook][ref-promotions-api] with the same `targetDeploymentId`, the `sourceHash`
+from the preview as `expectedSourceHash`, and a UUID as `idempotencyKey`. To
+replace edits made in the destination copy, also set `override` to `true`.
+
+Through the API, **Can view** on the source workbook is enough, with the Explorer
+[role][ref-roles] or higher and access to both deployments. Updating a linked copy
+still takes **Can edit** on that copy.
 
 ## Workbook versions
 
@@ -449,6 +520,15 @@ In the workbook header, click the version button next to **Publish** (it reads
 Work in the workbook that you haven't published is lost.
 </Warning>
 
+## Limitations
+
+- A time granularity switcher that the Dashboard Agent added offers only Day,
+  Week, Month, Quarter and Year. To offer others, choose **Edit control** in its
+  gear menu (`⚙`) on the published dashboard and change
+  [**Allowed granularities**][ref-allowed-granularities]. A copy that
+  [keeps the switcher](#duplicating-with-added-controls) then offers them too. On a
+  copy you already made, change them in its dashboard builder and publish.
+
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-favorites]: /docs/organize-content/finding-content#favorites
 [ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
@@ -467,6 +547,18 @@ Work in the workbook that you haven't published is lost.
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/querying-data#inspecting-queries
 [ref-security-context]: /docs/explore-analyze/workbooks/querying-data#applying-a-security-context
+[ref-pipeline]: /docs/explore-analyze/dashboards#publish-from-a-pipeline
+[ref-cli-duplicate]: /reference/cli/workspace#workbooks-duplicate
+[ref-cli-get]: /reference/cli/workspace#workbooks-get
+[ref-api-get]: /api-reference/workbooks/get-workbook
+[ref-api-duplicate]: /api-reference/workbooks/clone-a-workbook
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/switchers#allowed-granularities
+[ref-added-controls-in-links]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#added-controls
+[ref-access-requests]: /docs/organize-content/sharing#requesting-access
+[ref-allow-signed-embedding]: /embedding/iframe/dashboards#embed-with-signed-embedding
+[ref-api-bulk-share]: /api-reference/workspace/share-workspace-items-in-bulk
+[ref-promotion-preview-api]: /api-reference/workbook-promotions/preview-a-workbook-promotion
 [ref-promotions-api]: /api-reference/workbook-promotions/promote-and-publish-a-workbook
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-trash]: /docs/organize-content/trash
