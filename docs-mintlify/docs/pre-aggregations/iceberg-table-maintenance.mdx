@@ -92,8 +92,9 @@ statement can't run on, see [Limitations](#limitations).
 
 If two catalogs have the same table and one of them only reads it, `expire_snapshots` and
 `remove_orphan_files` in the other can delete files that the reading catalog still needs. Its
-queries to the table then fail. Before you run either statement, drop the table from one of
-the catalogs without `PURGE`.
+queries to the table then fail. Before you run either statement, drop the table without `PURGE`
+from the catalog that only reads it. That catalog doesn't have the rows that were added in the
+other one.
 
 If both catalogs have to keep the table, make Cube Store refuse the statements. It refuses both
 for every table that has the table property `"gc.enabled"` set to `false`, whoever set it. Set
@@ -102,11 +103,24 @@ the `WITH` of the `CREATE TABLE` that first creates the table, or with the engin
 the table. You can't set it together with `metadata_location`, and Cube Store can't change the
 properties of an existing table.
 
-If both catalogs have the table already, drop it from one of them without `PURGE`. Keep it in a
-REST or Glue catalog, because nothing can set the property on a table in the built-in catalog.
-Set the property there with another engine, then
+If both catalogs have the table already, drop it without `PURGE` from the one that only reads
+it. Then set the property with another engine in the catalog that still has the table, and
 [add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to the
-other catalog again. If both are built-in catalogs, don't run either statement on the table.
+other catalog again.
+
+Nothing can set the property on a table in the built-in catalog. If the table is left there,
+move it to the REST or Glue catalog before you set the property:
+
+1. Stop the inserts into the table, and find its current metadata file:
+
+   ```sql
+   SELECT file FROM lake.sales."orders$metadata_log_entries" ORDER BY "timestamp" DESC LIMIT 1;
+   ```
+
+2. Drop the table from the built-in catalog without `PURGE`.
+3. Add the table to the REST or Glue catalog with that file.
+
+If both are built-in catalogs, don't run either statement on the table.
 
 ## Find the files of a table
 

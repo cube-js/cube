@@ -163,7 +163,7 @@ pub async fn iceberg_expire_snapshots(service: Box<dyn SqlClient>) -> TestResult
         ),
         (
             "ALTER TABLE lake.db.missing EXECUTE expire_snapshots",
-            "not",
+            "does not exist",
         ),
         (
             "ALTER TABLE db.numbers EXECUTE expire_snapshots",
