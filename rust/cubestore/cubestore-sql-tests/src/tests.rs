@@ -1,7 +1,7 @@
 use crate::files::{serve_file, write_tmp_file};
 use crate::iceberg::change_tests::*;
+use crate::iceberg::cleanup_tests::*;
 use crate::iceberg::format_tests::*;
-use crate::iceberg::maintenance_tests::*;
 use crate::iceberg::tests::*;
 use crate::rows::{rows, NULL};
 use crate::SqlClient;
