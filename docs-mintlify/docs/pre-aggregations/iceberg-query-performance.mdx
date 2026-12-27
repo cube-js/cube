@@ -69,7 +69,7 @@ more than 16 MiB of its result. Repeat it in that case. Before you repeat a
 When [workers share a query](#run-queries-on-workers), Cube Store can keep intermediate
 results and reuse them in later queries, so a dashboard that repeats its queries gets
 faster. Added or deleted rows never lead to stale results, because Cube Store reuses a
-result only for the same data files and delete files.
+result only for the same data files, delete files and deletion vectors.
 
 Workers run a query in stages: for example, one that reads and aggregates files, and one
 that joins the results. If a worker's part of a stage took long enough, Cube Store

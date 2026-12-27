@@ -544,7 +544,8 @@ async fn deletion_vectors_of_one_file() {
         puffin.extend(blob);
     }
     for format in [DataFileFormat::Avro, DataFileFormat::Orc] {
-        let files = Files::new(format, encode(&numbered(3), format)).await;
+        let mut files = Files::new(format, encode(&numbered(3), format)).await;
+        files.memory = Arc::new(GreedyMemoryPool::new(300));
         let output = files.io.new_output("memory:/puffin").unwrap();
         output.write(puffin.clone().into()).await.unwrap();
         let delete = |i: usize, record_count: u64| {
@@ -567,13 +568,14 @@ async fn deletion_vectors_of_one_file() {
             .read(0..files.size, &columns, vec![delete(0, 4)])
             .await;
         assert!(wrong.is_err());
-        // The same reader, which keeps what it has loaded.
+        // The same reader, which has no memory for the vectors of all files.
         for (i, deleted) in [(0, vec![0, 13, 29]), (1, vec![]), (2, vec![7, 8])] {
             let ids = files
                 .ids(0..files.size, vec![delete(i, vectors[i].2)])
                 .await;
             let expected = (0..30).filter(|id| !deleted.contains(id));
             assert_eq!(ids, expected.collect::<Vec<_>>(), "{} {}", format, i);
+            assert_eq!(files.memory.reserved(), 0);
         }
     }
 }

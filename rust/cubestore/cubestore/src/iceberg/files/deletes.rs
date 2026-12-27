@@ -26,7 +26,7 @@ use iceberg_datafusion::to_datafusion_error;
 use itertools::Itertools;
 use std::collections::HashMap;
 use std::ops::Deref;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use tokio::sync::OnceCell;
 
 const CONCURRENT_LOADS: usize = 8;
@@ -36,11 +36,20 @@ const ALLOCATION_UNIT: usize = 16;
 /// The path, and the offset that tells apart the deletion vectors of one file.
 type DeleteKey = (String, Option<u64>);
 
-/// The delete files of a scan. Each is loaded once, though many data files can need it.
+type LoadedDeletes = OnceCell<Deletes>;
+
+/// The delete files of a scan. One that many data files can need is loaded once.
 pub struct DeleteFiles {
     file_io: FileIO,
     batch_size: usize,
-    loaded: Mutex<HashMap<DeleteKey, Arc<OnceCell<Deletes>>>>,
+    loaded: Mutex<HashMap<DeleteKey, Entry>>,
+}
+
+enum Entry {
+    Kept(Arc<LoadedDeletes>),
+    /// Deletes from a single data file. Only the readers of its parts keep them, or a scan of many
+    /// files would hold those of all files at its end.
+    InUse(Weak<LoadedDeletes>),
 }
 
 #[derive(Clone)]
@@ -97,8 +106,10 @@ impl DeleteFiles {
             position: field_ids.iter().position(|i| *i == RESERVED_FIELD_ID_POS),
             positions: Vec::new(),
             equal: Vec::new(),
+            _in_use: Vec::new(),
         };
-        for (delete, loaded) in deletes.iter().zip(loaded) {
+        for (delete, (cell, loaded)) in deletes.iter().zip(loaded) {
+            filter._in_use.push(cell);
             match loaded {
                 Deletes::Positions(p) if p.contains_key(&filter.path) => filter.positions.push(p),
                 Deletes::Equal(rows) if !rows.is_empty() => {
@@ -128,12 +139,8 @@ impl DeleteFiles {
         split: &FileScanTask,
         delete: &FileScanTaskDeleteFile,
         memory: &Arc<dyn MemoryPool>,
-    ) -> Result<Deletes> {
-        let key = (delete.file_path().to_string(), delete.content_offset());
-        let cell = {
-            let mut loaded = self.loaded.lock().expect("No code panics with the lock");
-            loaded.entry(key).or_default().clone()
-        };
+    ) -> Result<(Arc<LoadedDeletes>, Deletes)> {
+        let cell = self.cell(delete);
         let load = || async {
             if delete.key_metadata().is_some() {
                 return not_impl_err!("Encrypted delete files are only supported if all are Parquet and the data file is too");
@@ -151,7 +158,28 @@ impl DeleteFiles {
             }
         };
         let loaded = cell.get_or_try_init(load).await.cloned();
-        loaded.map_err(|e| e.context(format!("Can't read the delete file {}", delete.file_path())))
+        let loaded = loaded
+            .map_err(|e| e.context(format!("Can't read the delete file {}", delete.file_path())))?;
+        Ok((cell, loaded))
+    }
+
+    fn cell(&self, delete: &FileScanTaskDeleteFile) -> Arc<LoadedDeletes> {
+        let key = (delete.file_path().to_string(), delete.content_offset());
+        let mut loaded = self.loaded.lock().expect("No code panics with the lock");
+        let known = match loaded.get(&key) {
+            Some(Entry::Kept(cell)) => Some(cell.clone()),
+            Some(Entry::InUse(cell)) => cell.upgrade(),
+            None => None,
+        };
+        known.unwrap_or_else(|| {
+            let cell = Arc::new(LoadedDeletes::new());
+            let entry = match delete.referenced_data_file() {
+                Some(_) => Entry::InUse(Arc::downgrade(&cell)),
+                None => Entry::Kept(cell.clone()),
+            };
+            loaded.insert(key, entry);
+            cell
+        })
     }
 
     async fn load_vector(
@@ -404,6 +432,8 @@ pub struct RowFilter {
     position: Option<usize>,
     positions: Vec<Arc<Held<Positions>>>,
     equal: Vec<EqualRows>,
+    /// Lets readers of other parts of the file find the deletes.
+    _in_use: Vec<Arc<LoadedDeletes>>,
 }
 
 struct EqualRows {
@@ -456,6 +486,32 @@ fn mark_positions(vector: &DeleteVector, positions: &[i64], deleted: &mut [bool]
         match next {
             Some(next) => *deleted = *deleted || next == position,
             None => return,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deletes_of_one_file_are_shared_while_in_use() {
+        let deletes = DeleteFiles::new(FileIO::new_with_memory(), 1);
+        for of in [None, Some("memory:/data".to_string())] {
+            let delete = FileScanTaskDeleteFile::builder()
+                .with_file_path(format!("memory:/deletes-{}", of.is_some()))
+                .with_file_size_in_bytes(1)
+                .with_file_type(DataContentType::PositionDeletes)
+                .with_file_format(DataFileFormat::Parquet)
+                .with_partition_spec_id(0)
+                .with_referenced_data_file(of.clone())
+                .build()
+                .unwrap();
+            let cell = deletes.cell(&delete);
+            assert!(Arc::ptr_eq(&cell, &deletes.cell(&delete)));
+            let weak = Arc::downgrade(&cell);
+            drop(cell);
+            assert_eq!(weak.upgrade().is_none(), of.is_some());
         }
     }
 }

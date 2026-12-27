@@ -238,13 +238,14 @@ SELECT committed_at, snapshot_id, operation FROM lake.sales."orders$snapshots";
 | `$metadata_log_entries` | The current metadata file of the table and those before it that it still lists |
 | `$properties` | Table properties |
 | `$partitions` | Partitions, with the number of rows and files, their size, and ranges of column values |
-| `$files` | Data files and delete files of the current snapshot, with their partition, size and column statistics |
+| `$files` | Data files, delete files and deletion vectors of the current snapshot, with their partition, size and column statistics |
 | `$manifests` | Manifest files of the current snapshot |
 | `$entries` | Files that the manifests of the current snapshot list, including files that were removed |
 | `$all_entries` | The same for the manifests of all snapshots |
 
 To see the columns of a metadata table, select `*` from it. In `$files`, `content` is `0`
-for data files, `1` for position delete files and `2` for equality delete files. In
+for data files, `1` for position delete files and deletion vectors, and `2` for equality
+delete files. In
 `$entries` and `$all_entries`, `status` is `1` if a snapshot added the file, `2` if it
 removed the file, and `0` if it only listed the file again.
 
@@ -252,7 +253,7 @@ In `$partitions`, the `data` column has the range of values of each column, exce
 columns and columns that the table is partitioned by without a function such as `month`.
 For example, `data['amount']['max']` is the highest `amount` of the partition.
 
-`record_count` and the ranges don't take delete files into account. The ranges come from
+`record_count` and the ranges don't take delete files or deletion vectors into account. The ranges come from
 the statistics of the data files. They can be wider than the actual values, because some
 engines shorten long strings there. `min` and `max` are `null` if the data files have
 only `NULL` values in the column, or if one of them has no range for it in its
