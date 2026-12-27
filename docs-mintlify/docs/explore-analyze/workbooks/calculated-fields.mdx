@@ -200,12 +200,15 @@ group holds moves it to this group. A rule in an earlier group still catches
 the value, because moving it doesn't change the rule.
 
 A value joins the first group that matches it, so the order of the groups is
-their precedence. New groups go last: add the narrower rule first. Everything
-that matches no group, including `NULL`, falls under **Everything else**,
-labeled `Other` unless you type over it. Choose **Create** to add the field
-to the report.
+their precedence. Each new group goes below the ones you already added, so add
+the narrower rule first. Values that match none of your groups, including
+`NULL`, go into a separate group for the rest, named `Other` unless you type
+over it. Choose **Create** to add the field to the report.
 
-{/* TODO: screenshot — Group values panel with the operator, picked values, Add group and the list of groups with Other */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/488b1a8a-0487-4246-a977-cee2e5e463ad/-/format/auto/-/quality/smart/value-groups-panel-light.png" alt="Group values panel for Status, with an In progress group that holds processing, shipped picked for a new On the way group next to Add group, and Other for the remaining values" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/328e9bb4-9122-4533-a6fa-b8dee08df36f/-/format/auto/-/quality/smart/value-groups-panel-dark.png" alt="Group values panel for Status, with an In progress group that holds processing, shipped picked for a new On the way group next to Add group, and Other for the remaining values" />
+</Frame>
 
 #### Using a bin or group field
 
@@ -283,17 +286,21 @@ The **Top N** panel has these settings:
   their groups.
 - **Group remaining values as:** the label of the rest, `Other` by default.
 
-{/* TODO: screenshot — Top N panel on a string dimension with Show set to Top 10, Ranked by, Ranked within on Whole report, and Group remaining values as Other */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/968a83cd-bab7-4202-bf83-990a008359b3/-/format/auto/-/quality/smart/top-n-panel-light.png" alt="Top N panel for Users State, with Show set to the top 10 values, Ranked by Count, Ranked within Whole report, and Group remaining values as Other turned on" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fb24e52e-abb6-4bdb-81d2-09b63e7c8a0b/-/format/auto/-/quality/smart/top-n-panel-dark.png" alt="Top N panel for Users State, with Show set to the top 10 values, Ranked by Count, Ranked within Whole report, and Group remaining values as Other turned on" />
+</Frame>
 
 The field replaces the dimension in the report and is named like
-*Status, top 10*. To change it, choose **Edit Top N…** in its menu. Members are
+*Status, top 10*. To change it, choose **Edit Top N…** in its menu, edit the
+settings and choose **Save**. Members are
 ranked the same way as by the [Top N filter][ref-top-n-filter]: after the report's other
 filters, with ties broken by the member's value. To chart the top members and
 `Other`, put the field on a [bar chart][ref-bar-top-n].
 
 To hide the rest instead of grouping it, switch **Group remaining values as**
-off. The panel then adds a [Top N filter][ref-top-n-filter] to the report
-instead of a field.
+off when you create the field, and choose **Apply**. The panel then adds a [Top N
+filter][ref-top-n-filter] to the report instead of a field.
 
 A report has at most one Top N field. Next to it, a Top N filter can rank only
 the field's dimension, within the same **Ranked within** dimensions, such as a
@@ -321,7 +328,10 @@ In the **Create duration** panel, select the **End date** and a **Unit**:
 picks, such as `Created At to Shipped At (days)`, until you type your own.
 Choose **Create** to add the field.
 
-{/* TODO: screenshot — Create duration panel with the Start date, End date, Unit set to Days, the Field name and the Semantic SQL preview */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7a485402-4181-40cb-85ad-7a590f2e8e5e/-/format/auto/-/quality/smart/create-duration-panel-light.png" alt="Create duration panel with Created at as the Start date, Completed at as the End date, Unit set to Days, the Field name and the Semantic SQL preview" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7cf2177c-96e2-4ada-80ef-942f93d44a83/-/format/auto/-/quality/smart/create-duration-panel-dark.png" alt="Create duration panel with Created at as the Start date, Completed at as the End date, Unit set to Days, the Field name and the Semantic SQL preview" />
+</Frame>
 
 The panel shows the Semantic SQL it generates:
 
@@ -399,7 +409,10 @@ To change a query field, choose **Edit** in its menu in the data pane. The
 **Edit Top N…** in its menu instead. To take a query field out of the report,
 choose **Remove** in its menu.
 
-{/* TODO: screenshot — Calculated field panel beside the data pane, with a query field's expression in the editor and the Update button */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/84fdf1de-e058-415c-9064-c4a4b7e984f9/-/format/auto/-/quality/smart/edit-calculated-field-panel-light.png" alt="Calculated field panel next to the data pane, with the expression of the customer_location query field in the editor and the Update button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d31900c9-8b2a-4b3a-a28d-c0b9f4ddab86/-/format/auto/-/quality/smart/edit-calculated-field-panel-dark.png" alt="Calculated field panel next to the data pane, with the expression of the customer_location query field in the editor and the Update button" />
+</Frame>
 
 To change a workbook field, choose **Edit** in its menu to open the **Update
 calculated field** dialog. You can change everything there but the **Name**,
@@ -440,7 +453,10 @@ calculated field** dialog and choose **Save**:
 - **Format** changes how values are shown. The formats depend on the value
   type.
 
-{/* TODO: screenshot — Save calculated field dialog with the Expression, Name, Title, Description, Value type and Format fields */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/225d9a31-0566-45da-af04-45ef2f11e45f/-/format/auto/-/quality/smart/save-calculated-field-dialog-light.png" alt="Save calculated field dialog for customer_location, with the Expression, Name, Title, Description, Value type and Format fields" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/cdd9f020-a9c4-4d2f-aa91-f350804d090a/-/format/auto/-/quality/smart/save-calculated-field-dialog-dark.png" alt="Save calculated field dialog for customer_location, with the Expression, Name, Title, Description, Value type and Format fields" />
+</Frame>
 
 | Value type | Formats |
 | --- | --- |
@@ -465,7 +481,10 @@ model** in its menu in the data pane. Cube opens the deployment's IDE, with a
 prompt for the [Semantic Model Agent][ref-model-agent] in the chat input. Cube
 doesn't send the prompt for you: edit it if you need to, then send it.
 
-{/* TODO: screenshot — IDE with the Promote to data model prompt in the Semantic Model Agent chat input */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/53bdec8c-0554-41a1-80c7-2ec6f5913c11/-/format/auto/-/quality/smart/promote-to-data-model-prompt-light.png" alt="IDE with the prompt to add the customer_location field to the data model in the chat input, not sent yet" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ee8b4d5d-ce47-4757-b645-8d0a42d72f4f/-/format/auto/-/quality/smart/promote-to-data-model-prompt-dark.png" alt="IDE with the prompt to add the customer_location field to the data model in the chat input, not sent yet" />
+</Frame>
 
 The prompt describes the field: its name, title, description, semantic view,
 kind, type, format and Semantic SQL expression, and the expressions of any workbook
