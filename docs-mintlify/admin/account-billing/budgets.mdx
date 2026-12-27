@@ -73,7 +73,9 @@ of it is spent.
 
 Admins can create, edit and delete budgets. On the Enterprise plan, you can let
 another user manage them with a [custom role][ref-custom-roles] that has **View
-billing** (`BillingRead`) and the [alert actions][ref-alert-actions].
+billing** (`BillingRead`) and the [alert actions][ref-alert-actions]. The
+built-in Developer role has the alert actions but not **View billing**, so
+developers can't open budgets.
 
 On the [**Budgets** tab](#list-all-budgets), click **Create budget**. Enter a
 **Name** and choose a **Time range**: **Daily** or **Monthly**. Days and calendar

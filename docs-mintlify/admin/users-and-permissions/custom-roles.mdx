@@ -143,8 +143,8 @@ built-in roles of the same names grant, for comparison:
   **Download data** and **Create automations** on every deployment.
 - **Developer:** every deployment action except **Access chat history** and the
   **View all** and **Manage all** actions for scheduled tasks and automations.
-  Its global permissions include **Manage deployments (account-wide)** and
-  **Issue OAuth tokens**.
+  Its global permissions include **Manage deployments (account-wide)**, **Issue
+  OAuth tokens** and the [alert actions][ref-alert-actions].
 - **All three roles:** the global permissions **Sign in to Cube Platform**,
   **Use AI chat in the UI** and **Send email to yourself**.
 
@@ -201,7 +201,7 @@ role grants:
 | Cube Platform access                 | Sign in to Cube Platform            | Sign in to Cube in a browser. See [Cube Platform access](#console-access). |
 | Cube Platform access                 | Provision users with SCIM           | Without being an admin, own the API key that your identity provider uses for SCIM. See [SCIM without an admin's API key](#scim-provisioning). |
 | Audit & billing                      | Manage audit log                    | Access and configure the audit log.                       |
-| Audit & billing                      | View billing                        | View invoices and usage.                                  |
+| Audit & billing                      | View billing                        | View invoices and usage. With the [alert actions][ref-alert-actions], also manage [budgets][ref-manage-budgets]. |
 | Audit & billing                      | View Usage Analytics                | Open [Usage Analytics](/admin/monitoring/usage-analytics), build and publish dashboards there, and export its data. Billing data also needs **View billing**. |
 | Customization                        | Manage chart palettes               | Create and edit account-wide chart palettes.              |
 | Customization                        | Manage dashboard themes             | Create and edit account-wide dashboard themes.            |
@@ -212,6 +212,11 @@ role grants:
 | AI                                   | Use AI chat in the UI               | See the AI chat in Cube. Checked on a new role. Using the chat also needs **Access AI agents** on the deployment. See [AI without the chat in Cube](#ai-without-the-chat-in-cube). |
 | AI                                   | Send email to yourself              | Have the agent send email only to the address on your Cube account. See [Email permissions](#email-permissions). |
 | AI                                   | Send email to workspace members     | Have the agent send email to you, to other active workspace members, and to user groups. See [Email permissions](#email-permissions). |
+
+The role builder doesn't offer the [alert actions][ref-alert-actions], which
+grant access to alerts and, together with **View billing**, to budgets. Add them
+[from the CLI or API][ref-cli-and-api]. Saving the role in the builder keeps
+them.
 
 #### AI without the chat in Cube
 
@@ -663,3 +668,5 @@ The API name of each permission, which the CLI and the API take and the audit
 log shows, is in the [action catalog][ref-action-catalog].
 
 [ref-action-catalog]: /admin/users-and-permissions/custom-roles/cli-and-api#action-catalog
+[ref-alert-actions]: /admin/users-and-permissions/custom-roles/cli-and-api#alert-actions-global
+[ref-manage-budgets]: /admin/account-billing/budgets#create-a-budget
