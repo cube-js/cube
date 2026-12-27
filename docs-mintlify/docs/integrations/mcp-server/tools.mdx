@@ -651,7 +651,8 @@ to a read:
   errors of other tools.
 
 When Cube can't redact a text, for example because the redaction model isn't approved or
-doesn't answer in time, it returns `[REDACTED]` instead or leaves the text out.
+doesn't answer in time, it returns `[REDACTED]` in place of the task, the final answer
+and the summary. The SQL and errors of queries are `[REDACTED]` or left out.
 
 Cube doesn't mask or redact the `details` view, which includes the run's instructions. The
 run's page in Cube shows the original answer and summary.
@@ -902,4 +903,4 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 [ref-automation-access]: /docs/explore-analyze/automations#access-to-automations
 [ref-monitor-runs]: /docs/explore-analyze/automations/monitor-runs
 [ref-inspect-a-run]: /docs/explore-analyze/automations/monitor-runs#inspect-a-run
-[ref-redact-chats]: /admin/monitoring/monitoring-integrations#redact-personal-information
+[ref-redact-chats]: /admin/monitoring/monitoring-integrations/chat-history-export#redact-personal-information
