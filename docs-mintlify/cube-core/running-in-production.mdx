@@ -457,7 +457,7 @@ Then make the pre-aggregation lighter:
 - Use [partitions][ref-pre-agg-partitions]. Cube then builds each partition with
   a separate query.
 - Build pre-aggregations [incrementally][ref-pre-agg-incremental]. Cube then
-  rebuilds only the partitions that changed.
+  rebuilds only the latest partitions.
 - Set a [build range][ref-pre-agg-build-range] if you don't query the whole date
   range. Cube then includes only that range.
 - Include only the dimensions your queries need. A primary key, for example,

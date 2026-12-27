@@ -1132,13 +1132,17 @@ cube(`orders`, {
 #### `incremental`
 
 Whether a scheduled refresh keeps rebuilding only the latest partitions of a
-partitioned pre-aggregation: the last one, or those within
-[`update_window`](#update_window). Use it so that partitions of older data,
-which no longer changes, are built once. Defaults to `false`.
+partitioned pre-aggregation: those whose period hasn't ended yet and, with
+[`update_window`](#update_window), those whose period ended within that window.
+If the [build range][self-buildrange] ends in the future, that includes every
+future partition, so don't end it further ahead than you need. Use `incremental`
+so that Cube stops rebuilding partitions of older data, which no longer changes.
+Defaults to `false`.
 
 Cube rebuilds each partition as a whole and swaps the new table in for the old
-one: it never appends rows. `incremental` generates its own refresh key query,
-so it can't be combined with [`sql`](#sql).
+one, without appending rows. Streaming pre-aggregations are the exception (see
+[`update_window`](#update_window)). `incremental` generates its own refresh key
+query, so it can't be combined with [`sql`](#sql).
 
 <CodeGroup>
 
@@ -1186,15 +1190,19 @@ cube(`orders`, {
 
 #### `update_window`
 
-How far back from now an [`incremental`][self-incremental] refresh rebuilds
-partitions: it rebuilds each partition that ends within `update_window`. Set
-it to the period in which your data can still change. Without it, an
-incremental refresh rebuilds only the last partition.
+How long after a partition's period ends an [`incremental`][self-incremental]
+refresh keeps rebuilding the partition. Set it to the period in which your data
+can still change. The value is a number of seconds, minutes, hours, days or
+weeks, such as `7 day`. Without it, Cube keeps rebuilding the partition only
+until its period ends. Soon after the window ends, or the period if there is no
+window, Cube rebuilds the partition one last time, to pick up the latest data.
 
 In this example, Cube rebuilds the partitions of the last 7 days and today once
-a day. It doesn't rebuild an older partition after building it unless the
-pre-aggregation's SQL changes. The exception is a pre-aggregation that reads
-[`WATERMARKS`][ref-watermarks]: a new `watermark` value rebuilds all of its
+a day. Once a partition leaves the window and gets its last rebuild, the
+scheduled refresh leaves it as built. Changing the pre-aggregation's SQL or
+indexes rebuilds it, and so does turning off `incremental` or widening
+`update_window` to cover the partition again. If the pre-aggregation's SQL reads
+[`WATERMARKS`][ref-watermarks], a new `watermark` value rebuilds all of its
 partitions (see [`refresh_group`](#refresh_group)).
 
 <CodeGroup>
@@ -1242,6 +1250,18 @@ cube(`orders`, {
 ```
 
 </CodeGroup>
+
+If your [`build_range_end`][self-buildrange] moves forward with time but always
+stays in the past, make `update_window` longer than the greatest distance
+between that end and the current time, plus one `every` interval. For example,
+`CURRENT_DATE - INTERVAL '14 days'` is up to 15 days ago. With `every: 1 day`,
+the window must be longer than 16 days, so set it to `17 day`. With a shorter
+window, the last partition can stay incomplete: Cube doesn't rebuild it when the
+build range moves on.
+
+A scheduled refresh doesn't periodically rebuild the partitions of a [streaming
+pre-aggregation][ref-ksqldb-streaming]. There, `update_window` sets how long
+after a partition's period ends Cube Store keeps adding events to it.
 
 ### `scheduled_refresh`
 
@@ -1498,10 +1518,13 @@ partitions allow:
   as `CURRENT_DATE + INTERVAL '1 day'`. An end at the current timestamp, such
   as `NOW()`, also works, unless the `refresh_key` uses a small
   `update_window` or `FILTER_PARAMS`. Then the last partition can stop
-  refreshing (see [Limitations](#limitations)). With
-  [`fallback_to_source_outside_build_range`][self-fallback], end the range
-  after the latest end of any relative date range your queries use (see
-  [where to end the build range][ref-fallback-guide]).
+  refreshing (see [Limitations](#limitations)). If the range of an
+  [`incremental`][self-incremental] pre-aggregation always has to end before now,
+  such as at `CURRENT_DATE` or 14 days ago, see [`update_window`](#update_window)
+  for how long to make the window. With
+  [`fallback_to_source_outside_build_range`][self-fallback], end the range after
+  the latest end of any relative date range your queries use (see [where to end
+  the build range][ref-fallback-guide]).
 - For `build_range_start`, use an expression such as `CURRENT_DATE` rather than
   `NOW()` for daily or coarser partitions.
 
