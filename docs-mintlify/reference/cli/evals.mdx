@@ -50,9 +50,12 @@ cube evals results DEPLOYMENT_ID EVAL_RUN_ID
 Starts an eval run of the agent's questions on a branch. With `--wait`, it waits for the verdict
 and sets the exit code; see [Run evals on a branch](#run-evals-on-a-branch).
 
-A run asks at most 500 questions: with more, it fails without asking any, so pass `--file` with a
-file of 500 or fewer. When AI tokens are used up, the command fails with
-`500 Internal Server Error: Unexpected error`; see [Limitations](/admin/ai/evals#limitations).
+A run asks at most 500 questions: with more, it fails without asking any.
+[Split a larger set across files](/admin/ai/evals#authoring-benchmark-questions) and pass `--file`
+with a file of 500 or fewer. If AI tokens are used up or an AI token budget is reached
+before the run starts, the command fails with `500 Internal Server Error: Unexpected error`; see
+[Limitations](/admin/ai/evals#limitations). If AI tokens run out or a budget is reached
+partway, the run fails.
 
 ```bash
 cube evals run DEPLOYMENT_ID --branch my-branch --agent sales \

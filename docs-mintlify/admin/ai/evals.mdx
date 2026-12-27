@@ -233,17 +233,18 @@ Click **Run**. The run continues in the background, and the list on the
 | **Eval run** | When the run started, and its description. A lock icon means it ran under a custom security context. |
 | **Environment** | The branch: "*Name* Dev Mode" for a dev mode branch, or the branch name. Icons tell a dev mode branch, a shared branch and the deploy branch apart. |
 | **Agent** | The agent that answered. |
-| **Execution status** | **Pending**, **Running**, **Completed** or **Failed**. |
+| **Execution status** | **Pending**, **Running**, **Completed** or **Failed** (see [When a run fails](#when-a-run-fails)). |
 | **Questions** | The question file the run used, or **All questions**. |
-| **Accuracy** | The share of questions that passed, as `NN% (passed/total)`. |
+| **Accuracy** | The share of questions that passed, as `NN% (passed/total)`. For a failed run, the total [includes ungraded questions](#when-a-run-fails). |
 | **Created by** | Who started the run. |
 | **Last updated** | When the run finished, or when it started if it's still in progress. |
 
 Cube checks your [AI tokens](/admin/account-billing/ai-tokens) before it starts
-a run and before it grades each question. When they're used up or an
-[AI token budget](/admin/account-billing/ai-tokens#cap-ai-spend) is reached,
-**Run** doesn't start the run and shows why. A run that runs out partway ends
-**Failed** and keeps the results of the questions graded so far.
+a run and before it asks each question. When they're used up or an
+[AI token budget](/admin/account-billing/ai-tokens#cap-ai-spend) is reached, the
+run doesn't start, and an error message after **Run** says why. A run that hits
+either limit partway stops grading and ends **Failed** (see [When a run
+fails](#when-a-run-fails)).
 
 Click a run to see its results. To remove a run and its results, select
 **Delete run** in its row's menu, then select **Delete run** again in the
@@ -261,6 +262,28 @@ confirmation dialog. A deleted run can't be restored.
     alt="Evals tab with two eval runs, one with a lock icon and the description EMEA sales team and one with the description baseline, a row's menu open on Delete run, and the Run eval button"
   />
 </Frame>
+
+### When a run fails {#when-a-run-fails}
+
+To see why a run failed, hover over **Failed** in its row, or open the run.
+Fix the cause, then run the eval again:
+
+| Reason | `failureReason` | What to do |
+| --- | --- | --- |
+| The run has more than the 500 questions a run can ask | `question_cap` | [Split the questions across files](#authoring-benchmark-questions) and run one file of 500 or fewer. |
+| The run has no questions | `no_questions` | Add questions to the branch, or pick a question file that has some. In the CLI or API, check the file's path: it's relative to `agents/`. |
+| The run couldn't load its questions | `questions_unresolved` | Open the branch in the IDE. If its data model doesn't compile, fix the errors, such as one in a question file. If it compiles, run the eval again: the deployment may not have responded in time. |
+| The run ran out of AI tokens or reached an AI token budget | `ai_token_limit` | Get more AI tokens, raise the budget, or wait for the reset. Which of these you can do depends on your plan and role: see [Troubleshooting](/admin/account-billing/ai-tokens#troubleshooting). |
+| Some questions couldn't be graded, for example because of a temporary error | `grading_failed` | Run the eval again. |
+
+If no reason shows, Cube didn't record one. Run the eval again.
+
+A failed run keeps the results of the questions it graded, and its accuracy
+counts all its questions, graded or not. A run that stopped after grading 12 of
+40 questions shows at most `30% (12/40)`, even if all 12 passed. So don't
+compare it with a completed run. If Cube didn't record how many questions a
+failed run had, the run's accuracy counts only the graded ones. A failed run
+that graded no question shows no accuracy.
 
 ### Running an eval under a security context {#running-an-eval-under-a-security-context}
 
@@ -312,7 +335,7 @@ the pull request's branch, wait for it, and save the run and its results to
 
 Cube reads the questions, data model and agent configuration from the pull
 request's branch, so add the workflow to the deployment's data model
-repository. If Cube can't load the questions from the branch, the run fails.
+repository.
 
 To set up the workflow:
 
@@ -345,9 +368,9 @@ question that doesn't return `pass` fails the job, `review` included. To keep
 questions that often get `review` out of the gate, put the questions you gate
 on in one file and the others in other files. In CI, run only the gated file,
 of at most 500 questions, with the CLI's `--file` or the API's `questionFile`.
-A run that runs out of AI tokens fails the job. So does a run that can't start
-for lack of them, and the CLI or API doesn't say why (see
-[Limitations](#limitations)).
+A run that runs out of AI tokens or reaches an AI token budget fails the job. So
+does a run that can't start for either reason, and the CLI or API doesn't say
+why (see [Limitations](#limitations)).
 
 <Tabs>
 <Tab title="CLI">
@@ -403,9 +426,10 @@ jobs:
 With `--wait`, the command exits non-zero when the run fails, when no question
 is graded, or when any question doesn't pass. It also fails when the API
 doesn't confirm that it returned every result. With `--json`, it prints the run
-and its results whenever it has all of them, even when they fail the gate.
-When it can't verify the results, the step log says why, and the job removes
-the empty `eval.json`.
+and its results whenever it has all of them, even when they fail the gate. For
+a failed run, `evalRun.failureMessage` in `eval.json` says why it failed, if
+Cube recorded a reason. When the command can't verify the results, the step log
+says why, and the job removes the empty `eval.json`.
 
 Add `--agent NAME` to test an agent from the `agents` list of
 `agents/config.yml`; `--file` with a
@@ -437,8 +461,17 @@ Without the CLI, call the evals endpoints of the
 | `GET /api/v1/deployments/{deploymentId}/evaluations/{evaluationId}/results` | Returns the per-question results. Without `first`, it returns all of them. `resultRows` sets how many rows of each query's result to return (see [Results in the CLI and API](#results-in-the-cli-and-api)). |
 | `GET /api/v1/deployments/{deploymentId}/evaluations` | Lists runs, newest first: 100 per page, or up to 200 with `first`. Pass `pageInfo.endCursor` as `after` to get the next page. |
 
-This workflow applies the same checks as the CLI. It doesn't retry the `POST`,
-because a repeated start can create a second run:
+Each run object, alone or in the list, also has these fields:
+
+| Field | Value |
+| --- | --- |
+| `failureReason` | Why the run failed: one of the codes in [When a run fails](#when-a-run-fails), or `null` for a run that didn't fail or failed without a recorded reason. More codes may be added: handle one not listed there like `null`. |
+| `failureMessage` | The reason as an English sentence to print as is, or `null` when `failureReason` is. |
+| `questionCount` | How many questions the run had, or `null` when that isn't known. A failed run's accuracy counts against this number, or only the graded questions when it's `null`. |
+
+This workflow applies the same checks as the CLI, and when the run fails, it
+prints `failureMessage` to the job log. It doesn't retry the `POST`, because a
+repeated start can create a second run:
 
 ```yaml
 name: Cube agent evals
@@ -475,7 +508,7 @@ jobs:
                 --connect-timeout 10 --max-time 30 \
                 "${auth[@]}" -H 'Content-Type: application/json' \
                 --data-binary @- "$api"
-          )
+          ) || { printf '%s\n' "$started" >&2; exit 1; }
           evaluation_id=$(jq -er '.id | select(type == "number")' <<<"$started")
 
           deadline=$((SECONDS + 1800))
@@ -498,6 +531,10 @@ jobs:
               *) sleep 5 ;;
             esac
           done
+
+          if [[ "$status" == failed ]]; then
+            echo "Eval run $evaluation_id failed: $(jq -r '.failureMessage // "no reason recorded"' run.json)" >&2
+          fi
 
           "${reads[@]}" --output results.json "$api/$evaluation_id/results"
           jq -n --slurpfile evalRun run.json --slurpfile results results.json \
@@ -532,8 +569,9 @@ jobs:
 Open a run to see how the agent did on each question. While the run is in
 progress, its header shows how many questions have been assessed. When it
 finishes, the header shows the accuracy, the median response time, and the
-total tokens. The list on the left marks each question's verdict. Select a
-question to see why it got that verdict:
+total tokens. A failed run's header also shows a **Failed** badge and why the
+run failed (see [When a run fails](#when-a-run-fails)). The list on the left
+marks each question's verdict. Select a question to see why it got that verdict:
 
 <Frame>
   <img
@@ -719,13 +757,26 @@ text answer or grade SQL style.
 
 ## Limitations
 
-- A **Failed** run doesn't say why it failed. With no results, it may ask more
-  than 500 questions, or the branch's question files may not load: check the
-  counts in the **Questions** selector. With some results, it may have run out
-  of [AI tokens](/admin/account-billing/ai-tokens) partway. Its accuracy then
-  covers only the graded questions, so don't compare it with a full run.
 - When AI tokens are used up or a budget is reached, the CLI and the API refuse
   to start a run without saying why: they answer `500` with `Unexpected error`.
   To see the reason, have the API key's owner start the run from the **Run eval**
-  dialog: a per-user budget or a seat's allowance can run out for the owner
-  alone. To fix it, see [Troubleshooting](/admin/account-billing/ai-tokens#troubleshooting).
+  dialog: an error message after **Run** says why. It has to be the owner,
+  because a limit such as the per-user AI token budget can stop one user alone.
+
+  If the owner has a custom role that can't open Evals, an admin checks which
+  limit was reached:
+
+  - **AI tokens:** look for a notification from this month in an admin's
+    [inbox](/docs/inbox). Cube sends it when nothing is left to pay for AI
+    usage: the AI token allowance in your order form is used up, and each [token
+    package](/admin/account-billing/ai-tokens#token-packages) is used up or has
+    ended. If you added a package after the notification, check the budgets.
+  - **A budget:** there's no notification. Check the [AI token
+    budgets](/admin/account-billing/ai-tokens#cap-ai-spend) under **Credits and
+    limits**. **AI token spend budget** shows how much of it the account has
+    spent today or this month. **Per-user AI token budget** shows only its
+    amount: compare it with the owner's spend for the same day or month on the
+    [**AI usage**](/admin/account-billing/ai-tokens#tracking-usage) tab, which is
+    in preview.
+
+  To fix it, see [Troubleshooting](/admin/account-billing/ai-tokens#troubleshooting).
