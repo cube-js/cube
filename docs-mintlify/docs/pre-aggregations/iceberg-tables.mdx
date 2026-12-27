@@ -435,6 +435,13 @@ To partition by more than plain columns, use
 `year`, `month`, `day` or `hour` of a column, `bucket(16, id)` or
 `truncate(2, country)`.
 
+New tables have format version 2. To let other engines follow a row through its changes, create
+the table with version 3: add `"format-version" = '3'` to `WITH`. A row that you update then
+keeps its row ID, so these engines can tell it from a new row. Cube Store also marks deleted
+rows with [deletion vectors](#how-changes-are-stored) instead of delete files. Use version 3
+only if every engine that reads or writes the table supports it. You can't create tables of
+version 1.
+
 Insert values or the result of a query. The statement returns the number of
 rows it added:
 
@@ -547,8 +554,8 @@ property in its `CREATE TABLE`.
 Cube Store never rewrites a data file to change some of its rows. It adds a delete file that
 lists the old rows, or a deletion vector in tables of format version 3, and writes the new
 versions of the rows to new data files. This makes changes fast, also in large files, but
-queries have to read the delete files too. If queries get slower after many changes to a table,
-compact it with another engine, such as Spark. S3 Tables compacts its tables itself. Other
+queries have to read the delete files and deletion vectors too. If queries get slower after many
+changes to a table, compact it with another engine, such as Spark. S3 Tables compacts its tables itself. Other
 engines can't compact tables of the built-in catalog. Instead, [copy the table](#copy-a-table).
 
 Cube Store ignores the table properties `write.delete.mode`, `write.update.mode` and
@@ -556,15 +563,15 @@ Cube Store ignores the table properties `write.delete.mode`, `write.update.mode`
 
 ### Copy a table
 
-Copy a table of the built-in catalog to get rid of its delete files, to partition it in another
-way, to change its properties, or, if it has format version 1, to get a table whose rows you can
-change:
+Copy a table of the built-in catalog to get rid of its delete files and deletion vectors, to
+partition it in another way, or to change its properties or format version. For example, you
+can't change the rows of a table of format version 1, but you can change those of a copy:
 
 1. Stop all writes to the table, inserts included. The copy lacks rows that are written after
    it starts.
 2. Look up how the old table is defined. To see its table properties, query its
-   [`$properties`](#inspect-a-table). To see its columns and partitioning, open its current
-   metadata file. This query returns the path of the file:
+   [`$properties`](#inspect-a-table). To see its columns, partitioning and format version, open
+   its current metadata file. This query returns the path of the file:
 
    ```sql
    SELECT file FROM lake.sales."orders$metadata_log_entries"
@@ -575,11 +582,15 @@ change:
    `default-spec-id` tell which ones the table uses.
 3. [Create a new table](#create-tables-and-insert-rows) with the same columns, except those that
    [can't be read](#limitations), and with the partitioning and table properties that you want.
+   For a copy of format version 3, add `"format-version" = '3'` to `WITH`. Timestamps with
+   nanoseconds [lose precision](#limitations) in the copy.
 4. Copy the rows with `INSERT INTO ... SELECT`.
 5. Use the name of the new table in your queries and writes. Cube Store can't rename a table.
 
 A column list doesn't accept the types UUID, fixed, list, struct and map. If the old table has
-such columns, replace steps 3 and 4 with one statement, which takes the types from the query:
+such columns, replace steps 3 and 4 with one statement, which takes the types from the query,
+[except for timestamps with nanoseconds](#limitations). Set the partitioning, table properties
+and format version in it as in step 3:
 
 ```sql
 CREATE TABLE lake.sales.orders_copy
@@ -738,6 +749,10 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   the built-in catalog, do this [before you add the table](#add-a-table-that-already-exists).
   If the table is already in that catalog, [copy its other columns to a new
   table](#copy-a-table) instead. `CREATE TABLE` refuses these names.
+- Cube Store creates timestamp columns with a precision of microseconds. If you
+  [copy a table](#copy-a-table) that has columns of the Iceberg type `timestamp_ns` or
+  `timestamptz_ns`, or read such columns in a `CREATE TABLE ... AS`, the new table lacks the
+  nanoseconds.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
 - `FILTER (WHERE ...)` works for Iceberg tables only. In queries of pre-aggregations and
