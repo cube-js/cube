@@ -449,7 +449,8 @@ Each bound is one of:
     such as `1 year 30 days ago`, to shift a range.
   - `start of N days|weeks|months|quarters|years ago|from now` — the start of
     that period, for whole-period ranges, such as `start of 1 month ago`.
-- **A fixed ISO date**: `"2026-01-15"`, meaning that whole day.
+- **A fixed ISO date**: `"2026-01-15"`. A range that ends on it includes that
+  whole day.
 - **A number**, for numeric members.
 
 Relative values also work with `is` and the open-ended comparison operators —
@@ -457,13 +458,22 @@ for example, `after` with `value: 7 days ago`. An equality with `now` or
 `N ... ago|from now` matches that whole day: `is now` means today, and
 `is 7 days ago` matches the day a week ago.
 
+Outside a range or a period comparison, a fixed date is midnight at the start of
+that day. If the member has a time of day, `is` with `"2026-01-15"` matches only
+the rows at exactly midnight. To match the whole day, use `between` with
+`["2026-01-15", "2026-01-15"]`. For what this means for `is not`, `after` and
+`before or on`, see the [limitations of dashboard filters][ref-filter-limitations].
+
 Relative bounds resolve when a query runs, not when the filter is seeded:
 `["7 days ago", "today"]` produces SQL based on the current date, such as
 `BETWEEN CURRENT_DATE - INTERVAL '7 days' AND CURRENT_DATE`, so the window
 rolls forward day over day.
 
-Both bounds are inclusive, so `["7 days ago", "today"]` covers 8 calendar days.
-A range that ends `now` includes today so far.
+Both bounds are inclusive, but a relative bound that names a day is midnight at
+the start of that day. If the member has a time of day, `["7 days ago", "today"]`
+covers the 7 days before today and stops as today starts. To include today so
+far, end the range with `now`. If the member holds only dates, the range includes
+today and covers 8 calendar days.
 
 A whole-period range is the exception: it starts with `now`, `this …` or
 `start of …` and ends with another `this …` or `start of …` value. Its end is
@@ -479,7 +489,7 @@ Common ranges:
 | Last 3 whole quarters | `["start of 3 quarters ago", "this quarter"]` |
 | Since the start of last month | `["start of 1 month ago", "now"]` |
 | Rest of this month | `["now", "start of 1 month from now"]` |
-| Past 30 days, 1 year earlier | `["1 year 29 days ago", "1 year ago"]` |
+| Past 30 days, 1 year earlier | `["1 year 30 days ago", "1 year ago"]` |
 
 ##### Invalid entries
 
@@ -1475,6 +1485,7 @@ roles and groups can see which members and rows of the view.
 [ref-sdk-embedding]: /embedding/react-embed-sdk
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-explore]: /docs/explore-analyze/explore
+[ref-filter-limitations]: /docs/explore-analyze/dashboards/widgets/filters#limitations
 [ref-playground]: /docs/explore-analyze/playground#viewing-the-data-model
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
 [ref-viz-tools]: /admin/connect-to-data/visualization-tools

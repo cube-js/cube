@@ -58,10 +58,14 @@ the last month. On a time dimension with [custom granularities][ref-granularitie
 the popover offers only the **Fixed** tab, because relative values follow the
 Gregorian calendar.
 
-`between` picks a range, from a **From** date to a **to** date. A range ends at
-midnight by default. To include today so far, check **Up to now**. To start a
-future range now, check **From now**. Your browser remembers this choice for new
-filters.
+`between` picks a range, from a **From** date to a **to** date. A range from
+**Fixed** includes all of its last day, except [on some workbook calculated
+dimensions](#calculated-dimensions). By default, a range from **Presets** or
+**Relative** that runs up to today, such as **Past 7 days** or **Month to
+date**, ends at midnight at the start of today. If the dimension has a time of
+day, that leaves today out. To include today so far, check **Up to now**.
+**Today** always runs to now. To start a future range now, check **From now**.
+Your browser remembers this choice for new filters.
 
 The other operators pick one value, such as **Start of last month** for
 `after`. On **Presets** and **Relative**, `is` and `is not` pick a day, so they
@@ -106,7 +110,7 @@ no text is sent to a model.
 
 When Cube can't read your text, click one of the suggested phrases instead.
 
-### Pick a whole week, month, quarter or year {#whole-periods}
+### Pick a whole day, week, month, quarter or year {#whole-periods}
 
 {/* TODO: video — whole-period dashboard date filters, allowed operators, periods with data and the latest-period default (GTM-400) */}
 
@@ -115,9 +119,18 @@ open the **Fixed** tab and choose **Months**. Then pick the month. You can
 choose **Dates**, **Weeks**, **Months**, **Quarters** or **Years** on `is`,
 `is not` and `between`:
 
-- `is` matches the whole period, and `is not` everything outside it.
+- On `is` and `is not`, a week, month, quarter or year is the whole period: `is`
+  matches everything in it, and `is not` everything outside it.
 - On `between`, **From** and **to** each pick a period. September 2025 to
   November 2025 runs from Sep 1 to Nov 30, 2025.
+
+To filter on one whole day, set the filter to `between` and pick the date in both
+**From** and **to**. Some [workbook calculated
+dimensions](#calculated-dimensions) need a different date in **to**.
+
+On `is` and `is not`, a date under **Dates** stands for [midnight
+only](#limitations). A day from **Presets** or **Relative**, such as
+**Yesterday**, is always the whole day.
 
 A week runs from Monday to Sunday. To pick a week, click any day in it.
 
@@ -164,8 +177,9 @@ published dashboard and in embedded dashboards.
 </Frame>
 
 On a [faceted filter](#faceted-filters), a period counts as having data only
-within what the filter's sources leave. A default value you saved stays on the
-filter, even when its period has no rows.
+within what the filter's sources leave. A source on a [workbook calculated
+dimension](#calculated-dimensions) doesn't count. A default value you saved stays
+on the filter, even when its period has no rows.
 
 ### Limit the operators viewers can pick {#allowed-operators}
 
@@ -272,7 +286,7 @@ How many values each filter takes:
 | **String** on `is` or `is not` | Several, unless you turn off **Enable multiple values**. The switch shows while the filter is on `is`, and the setting applies to `is not` too |
 | **Number** on `is` or `is not` | Several |
 | **Number** comparisons | One |
-| **Time** | One for each field: one date, or the two ends of a range. Only a hand-written [link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) can give `is` or `is not` several dates. |
+| **Time** | One for each field: one date, or the two ends of a range. A hand-written [link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) or the [Dashboard Agent][ref-dashboard-agent] can give `is` or `is not` several dates. |
 | **Boolean** | One |
 | `contains`, `starts with`, `ends with` and their negations | One |
 | `top`, `bottom` | One: the number of values to keep |
@@ -282,9 +296,12 @@ How many values each filter takes:
 
 To offer viewers only some values of a string filter on `is`, check them in
 **Allowed values** in the filter's settings. With none checked, the filter
-offers every value, including values the data gains later. The filter's own
-value must be one of the checked values. A default from the data or from a user
-attribute can fall outside them: see [Limitations](#limitations).
+offers every value, including values the data gains later. A viewer who switches
+the filter to `is not` also picks only from the checked values.
+
+The filter's own value must be one of the checked values. A default from the
+data or from a user attribute can fall outside them: see
+[Limitations](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/656027dc-a605-415d-9e2a-5f15221a6b10/-/format/auto/-/quality/smart/filter-allowed-values-preset-note-light.png" alt="Settings of the Status filter with processing and returned in Allowed values, a note that the preset “Second” of Presets sets “completed”, which is not an allowed value, and Save unavailable" />
@@ -428,7 +445,9 @@ carry the value from the data, which stays the same when the data changes: see
 tabs](/docs/explore-analyze/dashboards/widgets/control-values-in-links#filters-on-one-field-in-different-tabs).
 
 A [faceted filter](#faceted-filters) looks its default up within what its
-sources leave, and looks it up again when a source changes.
+sources leave, and looks it up again when a source changes. A source on a
+[workbook calculated dimension](#calculated-dimensions) doesn't count, so the
+default can be a value that the filter's list leaves out.
 
 A filter with a default from the data opens empty when [the data gives no
 value](#no-value-applied), or when **Allowed values** leaves the value out (see
@@ -440,16 +459,16 @@ On a time dimension, set the period next to the dimension to **Week**,
 **Month**, **Quarter** or **Year**. The default is then a whole period:
 **Last value** by **Month** is the last month with rows, and **Max by**
 **Count** by **Month** is the month with the highest count. **Date**, the
-default, gives one date.
+default, gives one exact moment from the data: a date with its time of day.
 
-What the filter applies depends on its operator:
+What the filter opens on depends on its operator:
 
-| Operator | Opens on |
-|---|---|
-| `is` | The period, such as **November 2025** |
-| `is not` | Everything outside the period |
-| `between` | The period's first day to its last day |
-| `after`, `after or on`, `before`, `before or on` | A date: these operators take only **Date** |
+| Operator | With a period | With **Date** |
+|---|---|---|
+| `is` | The period, such as **November 2025** | Only that moment |
+| `is not` | Everything outside the period | Everything except that moment |
+| `between` | The period's first day to its last day | Only that moment |
+| `after`, `after or on`, `before`, `before or on` | Not available | Everything after or before that moment. `after or on` and `before or on` include it. |
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f6382d37-e9c4-41d0-842f-b57d24a86198/-/format/auto/-/quality/smart/filter-default-value-by-period-light.png" alt="Default value field with the phrase Last value of Created at: Month in Natural order, and the period dropdown open on Date, Week, Month, Quarter and Year" />
@@ -557,10 +576,9 @@ it](#sources-on-another-semantic-view) to a dimension of this filter's view.
 
 A source narrows the list once it has a value. `is null`, `is not null`, `is
 empty` and `is not empty` narrow it as soon as they are set. A source doesn't
-need to be faceted itself. The source picker greys out a filter whose condition
-can't narrow the list. A filter that fills a [SQL
-parameter](#filling-a-sql-parameter) can't be a source, and a `top` or `bottom`
-filter can't be faceted.
+need to be faceted itself. A `top` or `bottom` filter can't narrow the list, so
+the source picker greys it out. It can't be faceted either. A filter that fills
+a [SQL parameter](#filling-a-sql-parameter) can't be a source.
 
 A date source narrows the list to the same period the charts show. For
 example, `is` **Last month** leaves the values that have rows in the last
@@ -602,9 +620,8 @@ published dashboard, in embeds and to values from links.
 
 Cube picks the match for you when there is one clear answer, such as a
 dimension of this filter's view that is the same cube member as the source's.
-You can pick only a dimension of the same data type that can express the
-source's condition. A source you haven't
-matched doesn't narrow the list: match it, or uncheck it.
+You can pick only a dimension of the same data type as the source's. A source
+you haven't matched doesn't narrow the list: match it, or uncheck it.
 
 ## Search the value list {#the-value-list}
 
@@ -621,9 +638,9 @@ values that contain your text, ignoring case.
 The list shows only the values that are allowed: those checked in [**Allowed
 values**](#allowed-values), and for a [faceted filter](#faceted-filters), those
 its sources leave. A filter on a [`switch` dimension][ref-switch-dimensions]
-lists every value the data model declares, in the declared order, and faceting
-doesn't narrow it. On Cube versions before v1.8.19, it lists them in ascending
-order instead.
+lists the values the data model declares, in the declared order. On Cube
+versions before v1.8.19, the order is ascending instead. **Allowed values**
+limits that list, but [faceting doesn't](#faceted-filter-not-narrowed).
 
 ### Serve the value list from a pre-aggregation
 
@@ -655,6 +672,16 @@ It works like any other filter, except:
 - Its default can't come [from the data](#defaults-resolved-from-the-data).
 - Cube computes the field at query time, so the filter doesn't use
   [pre-aggregations][ref-pre-aggregations] and can be slower.
+- It lets [more operators narrow a faceted filter's
+  list](#faceted-filter-not-narrowed), such as `is not` on a fixed date.
+- As a source of a faceted filter, it narrows only the value list, not the
+  [default from the data](#defaults-resolved-from-the-data) or the [periods with
+  data](#only-periods-with-data).
+- If the field has a time of day, a range from **Fixed** can end at midnight at
+  the start of its last day. If the charts leave that day out, choose **Dates**
+  and pick the next day in **to**. The range then also includes rows at exactly
+  midnight at the start of the next day, or all of that day if the range now runs
+  from a Monday to a Sunday.
 
 ### Fix filters after a field's type changes {#calculated-dimension-type-change}
 
@@ -845,26 +872,51 @@ search for it: the filter offers back any text you type.
 
 A source doesn't narrow the list when:
 
-- you picked other sources, and not this one;
-- it has no value yet;
-- it is on another semantic view and you haven't
-  [matched](#sources-on-another-semantic-view) it;
-- it is `is not` on a fixed date, or on several dates;
-- it is `not contains`, `not starts with` or `not ends with` with
-  `"caseSensitive": true`, which only a link can set.
+- You picked other sources, and not this one.
+- It has no value yet.
+- It is on another semantic view and you haven't
+  [matched](#sources-on-another-semantic-view) it.
+- It is `top` or `bottom`. Change its operator, or uncheck it in the source
+  picker.
+- Its data type differs from its matched dimension's. This happens when the
+  source's dimension changes after you match it. Pick another matching
+  dimension, or uncheck the source.
 
-A filter on a `switch` dimension is never narrowed: it always lists every
-declared value.
+A source with one of these operators usually narrows only the charts:
 
-The facet icon's tooltip doesn't list a source you haven't matched. It does
-list a source with `is not` on a fixed date or on several dates, though that
-source narrows only the charts. The same goes for a source with `not contains`,
-`not starts with` or `not ends with` and `"caseSensitive": true`. A source
-you picked that can no longer narrow the list shows a warning icon in the
-source picker.
+- `is not` on a fixed date, or on several dates. If the dimension has a time of
+  day, the charts leave out [only midnight](#limitations) and can still show
+  that day's values. `is not` does narrow the list on a whole week, month,
+  quarter or year, and on a day from **Presets** or **Relative**.
+- `not contains`, `not starts with` or `not ends with` that [matches
+  case][ref-matching-case]. The same operators narrow the list when they ignore
+  case.
+
+These operators do narrow the list when the faceted filter, or one of its
+sources, is on a [workbook calculated dimension](#calculated-dimensions). That
+source can be the one with the operator. A source doesn't have this effect if it
+has no value yet, you haven't matched it, or its data type differs from its
+matched dimension's.
+
+Faceting never narrows a filter on a `switch` dimension.
+
+In the source picker, a warning icon marks a picked source that is `top` or
+`bottom`, or whose data type differs from its matched dimension's. The facet
+icon's tooltip leaves out these sources, and any source you haven't matched. It
+does list a source that has no value yet, and a source whose operator narrows
+only the charts.
 
 ## Limitations
 
+- On `is` and `is not`, a fixed date, such as one from the **Fixed** tab, stands
+  for midnight at the start of that day. If the dimension has a time of day, `is`
+  matches only the rows at exactly midnight, and `is not` leaves out only those.
+  To match the whole day, [use `between`](#whole-periods) instead of `is`. On
+  such a dimension, no operator leaves out just that one day.
+- `after` and `before or on` also compare with midnight at the start of the day
+  you pick. If the dimension has a time of day, `after` keeps the rest of that
+  day, and `before or on` leaves it out. To leave the day out, use `after or on`
+  with the next day. To include it, use `before` with the next day.
 - With the **Database** sort order, a default from the data reads only the
   first 100 values, so **Last value** may not be the last one. Use the
   **Natural** sort order instead.
@@ -901,7 +953,8 @@ source picker.
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
 [ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-downloads]: /docs/explore-analyze/dashboards/downloads#control-values-in-a-download
-[ref-granularities]: /docs/data-modeling/dimensions
+[ref-granularities]: /docs/data-modeling/dimensions#custom-granularities
+[ref-matching-case]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#matching-case
 [ref-matching-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations
 [ref-pre-aggregations]: /docs/pre-aggregations
 [ref-relative-date-values]: /reference/data-modeling/view#default_ui_filters
