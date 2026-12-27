@@ -254,7 +254,8 @@ fn cutoff(retention: Duration) -> i64 {
     Utc::now().timestamp_millis().saturating_sub(retention)
 }
 
-/// Deletes files that nothing refers to anymore. If some can't be deleted, the others still are.
+/// Deletes files that nothing refers to anymore. If some can't be deleted, those of other
+/// batches and those with other credentials still are.
 async fn delete_files(file_io: &FileIO, paths: Vec<String>) -> Result<()> {
     let mut failed = None;
     for batch in paths.chunks(DELETE_BATCH) {

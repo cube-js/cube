@@ -1887,6 +1887,19 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
         );
         let message = query_error(service, &create).await;
         assert!(message.contains("has files already"), "{}", message);
+
+        // The metastore can name a file that has the location of others.
+        let create = "CREATE TABLE hive.sales.moved (id bigint)";
+        service.exec_query(create).await?;
+        let file = server.table_parameter("sales", "moved", "metadata_location");
+        let file = file.unwrap().trim_start_matches("file://").to_string();
+        let mut metadata: serde_json::Value = serde_json::from_slice(&std::fs::read(&file)?)?;
+        let others = warehouse.path().join("others");
+        metadata["location"] = format!("file://{}", others.display()).into();
+        std::fs::write(&file, metadata.to_string())?;
+        let message = query_error(service, "INSERT INTO hive.sales.moved VALUES (1)").await;
+        assert!(message.contains("where its table has its"), "{}", message);
+        assert_eq!(metadata_files(&others), 0);
         assert_eq!(server.held_locks(), 0);
 
         // Tables in other formats are left alone.

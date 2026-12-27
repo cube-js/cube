@@ -334,8 +334,6 @@ impl Catalog for MetastoreCatalog {
     async fn update_table(&self, commit: TableCommit) -> Result<Table> {
         let ident = commit.identifier().clone();
         let current = self.load_table(&ident).await?;
-        // A registered file can have changed since then.
-        check_metadata_directory(current.metadata(), current.metadata_location_result()?)?;
         let staged = StagedCommit::write(commit, current, self.runtime.clone()).await?;
         let base_location = staged.base_location().to_string();
         let location = staged.location()?.to_string();

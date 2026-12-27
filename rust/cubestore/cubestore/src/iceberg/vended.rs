@@ -722,6 +722,9 @@ mod tests {
                     false => vec![file],
                 };
                 let latest = self.issued.load(Ordering::SeqCst).to_string();
+                if files.contains(&"t/metadata/kept") {
+                    return reply(StatusCode::FORBIDDEN, Vec::new());
+                }
                 for file in &files {
                     let token = match file.starts_with("t/metadata/") {
                         true => format!("{}-metadata", latest),
@@ -887,6 +890,21 @@ mod tests {
         deleted.sort();
         assert_eq!(deleted, ["t/data/a", "t/data/c", "t/metadata/b"]);
         assert!(changes.iter().all(|(method, _)| *method != Method::PUT));
+    }
+
+    #[tokio::test]
+    async fn files_are_deleted_if_others_can_not_be() {
+        let (server, url) = Server::start(true, Duration::from_secs(3600));
+        let catalog = open(&url, HashMap::new()).await;
+        let loaded = catalog.load_table(&table()).await.unwrap();
+        let files = ["metadata/kept", "data/a"].map(|f| format!("{}/{}", LOCATION, f));
+        let denied = "abfss://fs@account.example.com/a".to_string();
+        let paths = futures::stream::iter([denied].into_iter().chain(files));
+        let deleted = loaded.file_io().delete_stream(paths.boxed()).await;
+        assert!(deleted.is_err());
+        let changes = server.changes.lock();
+        let deleted = changes.iter().map(|(_, f)| f.as_str()).collect::<Vec<_>>();
+        assert_eq!(deleted, ["t/data/a"]);
     }
 
     #[tokio::test]

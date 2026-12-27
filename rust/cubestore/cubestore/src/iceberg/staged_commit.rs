@@ -1,3 +1,4 @@
+use crate::iceberg::maintenance::check_metadata_directory;
 use iceberg::io::FileIO;
 use iceberg::spec::{TableMetadata, TableMetadataBuilder, TableMetadataRef};
 use iceberg::table::Table;
@@ -21,6 +22,8 @@ impl StagedCommit {
     /// `current` is the table as the catalog has it now.
     pub async fn write(commit: TableCommit, mut current: Table, runtime: Runtime) -> Result<Self> {
         let base_location = current.metadata_location_result()?.to_string();
+        // The catalog could name any file, and one that was checked before can have changed.
+        check_metadata_directory(current.metadata(), &base_location)?;
         let mut renamed = None;
         if MetadataLocation::from_str(&base_location).is_err() {
             let (metadata, location) = rename_metadata(&current, &base_location).await?;

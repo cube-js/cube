@@ -181,10 +181,18 @@ impl Storage for CheckedStorage {
     }
 
     async fn delete_stream(&self, mut paths: BoxStream<'static, String>) -> Result<()> {
-        // Files of a table can need different credentials.
+        // Files of a table can need different credentials. If some of these can't delete files, the
+        // files of the others still go.
+        let mut failed = None;
         let mut groups: Vec<(Arc<dyn Storage>, Vec<String>)> = Vec::new();
         while let Some(path) = paths.next().await {
-            let storage = self.for_path(&path).await?;
+            let storage = match self.for_path(&path).await {
+                Ok(storage) => storage,
+                Err(e) => {
+                    failed.get_or_insert(e);
+                    continue;
+                }
+            };
             match groups.iter_mut().find(|(s, _)| Arc::ptr_eq(s, &storage)) {
                 Some((_, paths)) => paths.push(path),
                 None => groups.push((storage, vec![path])),
@@ -192,9 +200,11 @@ impl Storage for CheckedStorage {
         }
         for (storage, paths) in groups {
             let paths = futures::stream::iter(paths).boxed();
-            storage.delete_stream(paths).await?;
+            if let Err(e) = storage.delete_stream(paths).await {
+                failed.get_or_insert(e);
+            }
         }
-        Ok(())
+        failed.map_or(Ok(()), Err)
     }
 
     // The files returned here keep `inner` if it never changes: their path was checked and doesn't
