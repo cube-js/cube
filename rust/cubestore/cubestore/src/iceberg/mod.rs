@@ -3,6 +3,7 @@
 //! is a source created with `CREATE SOURCE OR UPDATE ... AS 'iceberg'`.
 
 mod admission;
+mod analyze;
 pub mod catalog;
 mod changes;
 mod commit;
@@ -10,10 +11,12 @@ pub mod config;
 mod cooperative_joins;
 mod count_with_distinct;
 mod ddl;
+mod distinct_sketch;
 mod distributed;
 mod estimates;
 mod files;
 mod hive_catalog;
+mod information_schema;
 mod join_order;
 mod maintenance;
 mod memory_pool;
@@ -39,16 +42,19 @@ mod write;
 use crate::config::injection::DIService;
 use crate::config::{jittered, ConfigObj};
 use crate::iceberg::admission::{Admission, Admitted};
+use crate::iceberg::analyze::Analysis;
 use crate::iceberg::catalog::IcebergCatalogs;
 use crate::iceberg::changes::{changed_table, is_volatile, Change, WrittenChanges, TARGET};
 use crate::iceberg::commit::CommitError;
 use crate::iceberg::cooperative_joins::CooperativeJoins;
 use crate::iceberg::count_with_distinct::CountWithDistinct;
+use crate::iceberg::distinct_sketch::distinct_sketch;
 use crate::iceberg::distributed::{
     is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
 };
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
 use crate::iceberg::estimates::statistics_registry;
+use crate::iceberg::information_schema::INFORMATION_SCHEMA;
 use crate::iceberg::join_order::JoinOrder;
 use crate::iceberg::maintenance::{
     check_metadata_directory, check_new_location, delete_new_metadata, metrics_to_dataframe,
@@ -56,7 +62,9 @@ use crate::iceberg::maintenance::{
 };
 use crate::iceberg::memory_pool::SharedPool;
 use crate::iceberg::output::OutputTypes;
-use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
+use crate::iceberg::schema::{
+    check_not_reserved, is_metadata_table, is_missing, parse_namespace, QueryCatalog,
+};
 use crate::iceberg::spill_dir::SpillDir;
 use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpace, StageStore};
 use crate::iceberg::statistics::StatisticsCache;
@@ -89,7 +97,9 @@ use datafusion::datasource::{provider_as_source, TableProvider};
 use datafusion::error::DataFusionError;
 use datafusion::execution::memory_pool::{MemoryConsumer, MemoryReservation, TrackConsumersPool};
 use datafusion::execution::runtime_env::{RuntimeEnv, RuntimeEnvBuilder};
-use datafusion::execution::{SendableRecordBatchStream, SessionState, TaskContext};
+use datafusion::execution::{
+    SendableRecordBatchStream, SessionState, SessionStateBuilder, TaskContext,
+};
 use datafusion::logical_expr::dml::InsertOp;
 use datafusion::logical_expr::{Expr, ExprSchemable, LogicalPlan, LogicalPlanBuilder};
 use datafusion::optimizer::Optimizer;
@@ -107,8 +117,8 @@ use iceberg::table::Table;
 use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableCreation, TableIdent};
 use iceberg_datafusion::write::IcebergCommitExec;
 use sqlparser::ast::{
-    visit_relations, CreateTable, Ident, Insert, ObjectName, ObjectNamePart, ObjectType, Query,
-    Statement, TableObject, Value, Visit,
+    visit_relations, Analyze, CreateTable, Ident, Insert, ObjectName, ObjectNamePart, ObjectType,
+    Query, Statement, TableObject, Value, Visit,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
@@ -157,8 +167,9 @@ pub trait IcebergService: DIService + Send + Sync {
     /// Shows the plan of a query. `analyze` runs it and adds what each step did.
     async fn explain(&self, query: Box<Query>, analyze: bool) -> Result<DataFrame, CubeError>;
 
-    /// Runs `INSERT`, `DELETE`, `UPDATE`, `MERGE`, `CREATE TABLE` or `DROP TABLE` on Iceberg
-    /// tables. The first four return the number of rows they added or changed.
+    /// Runs `INSERT`, `DELETE`, `UPDATE`, `MERGE`, `CREATE TABLE`, `DROP TABLE` or `ANALYZE` on
+    /// Iceberg tables. The first four return the number of rows they added or changed, and
+    /// `ANALYZE` the number of distinct values of each column.
     async fn write(
         &self,
         statement: Statement,
@@ -215,6 +226,7 @@ pub fn writes_iceberg(statement: &Statement) -> bool {
             ..
         }) => is_iceberg(name),
         Statement::CreateTable(create) => is_iceberg(&create.name),
+        Statement::Analyze(analyze) => analyze.table_name.as_ref().is_some_and(is_iceberg),
         Statement::Drop {
             object_type: ObjectType::Table,
             names,
@@ -408,6 +420,7 @@ impl Engine {
         .with_physical_optimizer_rules(rules)
         .with_physical_optimizer_rule(Arc::new(CooperativeJoins))
         .with_physical_optimizer_rule(Arc::new(SortPartitionedWrites));
+        register_functions(&mut builder);
         if let Some(workers) = workers {
             let runtime = iceberg::Runtime::new(self.runtime.get()?);
             let codec = IcebergCodec::new(self.storage.clone(), runtime, self.stages.clone());
@@ -422,6 +435,12 @@ impl Engine {
         state.register_relation_planner(Arc::new(TableVersions { started_at }))?;
         Ok(state)
     }
+}
+
+/// Adds the functions that only this module uses. Workers need them too.
+fn register_functions(builder: &mut SessionStateBuilder) {
+    let functions = builder.aggregate_functions().get_or_insert_default();
+    functions.push(Arc::new(distinct_sketch()));
 }
 
 fn host_filter(config: &dyn ConfigObj) -> Result<LocationHostFilter, CubeError> {
@@ -862,6 +881,7 @@ impl IcebergServiceImpl {
                 ident.name()
             )));
         }
+        check_not_reserved(ident.namespace())?;
         if statement.if_not_exists && catalog.table_exists(&ident).await.map_err(catalog_error)? {
             return Ok(None);
         }
@@ -975,6 +995,42 @@ impl IcebergServiceImpl {
             }
         }
         Ok(DataFrame::empty())
+    }
+
+    /// Counts the distinct values of columns and adds the numbers to the table.
+    async fn analyze(&self, statement: Analyze) -> Result<DataFrame, CubeError> {
+        use metastore::ColumnType;
+
+        let (name, columns) = analyze::target(statement)?;
+        let (catalog, _) = self.open_table_name(&name).await?;
+        let scan = self
+            .plan(analyze::scan(&name)?, &InlineTables::new())
+            .await?;
+        let counts = match Analysis::plan(scan.logical.clone(), &columns)? {
+            Some((analysis, logical)) => {
+                let query = PlannedQuery { logical, ..scan };
+                let (counted, _admitted) = self.run(query, collect).await?;
+                analysis.save(catalog.as_ref(), &counted).await?
+            }
+            None => Vec::new(),
+        };
+        let columns = [
+            ("column_name", ColumnType::String),
+            ("distinct_values", ColumnType::Int),
+        ];
+        let columns = columns.into_iter().enumerate();
+        let rows = counts.into_iter().map(|(name, count)| {
+            Row::new(vec![
+                TableValue::String(name),
+                TableValue::Int(count as i64),
+            ])
+        });
+        Ok(DataFrame::new(
+            columns
+                .map(|(i, (name, kind))| metastore::Column::new(name.to_string(), kind, i))
+                .collect(),
+            rows.collect(),
+        ))
     }
 
     /// Writes get as long as an import, which they are the counterpart of.
@@ -1257,8 +1313,18 @@ fn source_names(statement: &Statement) -> Result<BTreeSet<String>, CubeError> {
 /// Metadata tables are read by this node only.
 fn reads_metadata_tables(statement: &Statement) -> bool {
     visit_relations(statement, |relation| {
-        let name = relation.0.last().and_then(|part| part.as_ident());
-        if name.is_some_and(|name| is_metadata_table(&name.value)) {
+        let is_metadata = match relation.0.as_slice() {
+            [.., namespace, table] => {
+                namespace
+                    .as_ident()
+                    .is_some_and(|n| n.value == INFORMATION_SCHEMA)
+                    || table
+                        .as_ident()
+                        .is_some_and(|t| is_metadata_table(&t.value))
+            }
+            _ => false,
+        };
+        if is_metadata {
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())
@@ -1566,6 +1632,10 @@ impl IcebergService for IcebergServiceImpl {
                 let change = Box::pin(self.change_rows(change, inline_tables));
                 self.write_until(deadline, change).await
             }
+            Statement::Analyze(analyze) => {
+                let analyze = Box::pin(self.analyze(analyze));
+                self.write_until(deadline, analyze).await
+            }
             x => Err(CubeError::internal(format!(
                 "Unexpected iceberg statement: {}",
                 x
@@ -1616,6 +1686,7 @@ impl IcebergService for IcebergServiceImpl {
             let Some((catalog, namespace)) = self.open_namespace(name).await? else {
                 return Ok(false);
             };
+            check_not_reserved(&namespace)?;
             match catalog.create_namespace(&namespace, HashMap::new()).await {
                 Err(e) if if_not_exists && e.kind() == ErrorKind::NamespaceAlreadyExists => {}
                 created => {

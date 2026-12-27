@@ -163,8 +163,10 @@ SELECT file FROM lake.sales."orders$metadata_log_entries" ORDER BY "timestamp" D
 ```
 
 Before you delete a directory, make sure that no table uses it. Sources with the same
-`warehouse` put their tables next to each other, so run the query for the tables of
-each source. Cube Store has no statement that lists these tables, so keep every
+`warehouse` put their tables next to each other, so check the tables of every such
+source. To [list the tables](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns) of a
+source, run `SELECT table_schema, table_name FROM lake.information_schema.tables` with the name of
+that source instead of `lake`. Then run the query above for each table. Keep every
 directory whose table you can't identify.
 
 ## Troubleshooting

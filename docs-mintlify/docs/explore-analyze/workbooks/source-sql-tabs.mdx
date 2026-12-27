@@ -115,7 +115,8 @@ Click **Run** to run it.
 
 To copy a name into your query, hover over a schema, table or column and click
 **Copy name**. A schema copies as `schema`, a table as `schema.table`, and a
-column as its bare name, all without quotes.
+column as its bare name, all without quotes. Add the quotes yourself where a name needs
+them, such as an [Iceberg namespace with several levels](/docs/pre-aggregations/iceberg-tables#query-tables).
 
 <Frame>
   <img
@@ -137,8 +138,11 @@ storage**. Pick it to query the [pre-aggregations][ref-pre-aggregations] Cube
 has built, for example to check that one holds the rows you expect, or to see
 how Cube Store plans a query with [`EXPLAIN`][ref-cubestore-explain].
 
-Its schemas and tables list only the pre-aggregations that are built. With
-none built, you can still run queries such as `EXPLAIN`.
+Its schemas and tables list the pre-aggregations that are built, and the tables
+of [Iceberg sources][ref-iceberg-tables] if there are any. If the list fails with
+an error about an Iceberg source, see
+[Tables can't be listed](/docs/pre-aggregations/iceberg-tables#tables-cant-be-listed).
+With an empty list, you can still run queries such as `EXPLAIN`.
 
 ## Writing and running queries
 
@@ -254,6 +258,7 @@ Viewer roles, see **No access to source SQL** in its place. To share a chart wit
 [ref-new-tab-page]: /docs/explore-analyze/workbooks#configuring-the-launchpad
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-pre-aggregations]: /docs/pre-aggregations
+[ref-iceberg-tables]: /docs/pre-aggregations/iceberg-tables
 [ref-cubestore-explain]: /reference/cubestore/sql-commands#explain
 [ref-cubestore-cache-queue]: /reference/cubestore/sql-commands#cache-and-queue
 [ref-cubestore-maintenance]: /reference/cubestore/sql-commands#store-maintenance-and-recovery

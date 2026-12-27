@@ -691,6 +691,10 @@ impl MetaStore for MetaStoreMock {
         panic!("MetaStore mock!")
     }
 
+    async fn all_sources(&self) -> Result<Vec<IdRow<Source>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
     async fn get_source_by_name(&self, _name: String) -> Result<IdRow<Source>, CubeError> {
         panic!("MetaStore mock!")
     }

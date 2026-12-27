@@ -3,13 +3,17 @@
 use super::catalog_server::CatalogServer;
 use crate::SqlClient;
 use arrow_avro::writer::AvroWriter;
-use datafusion::arrow::array::{ArrayRef, Int64Array, RecordBatch, StringArray};
+use datafusion::arrow::array::{ArrayRef, AsArray, Int64Array, RecordBatch, StringArray};
 use datafusion::arrow::compute::cast;
-use datafusion::arrow::datatypes::SchemaRef as ArrowSchemaRef;
+use datafusion::arrow::datatypes::{DataType, Int64Type, SchemaRef as ArrowSchemaRef};
 use datafusion::parquet::arrow::ArrowWriter;
 use datafusion::parquet::file::properties::WriterProperties;
+use futures::TryStreamExt;
 use iceberg::arrow::{schema_to_arrow_schema, RecordBatchPartitionSplitter};
 use iceberg::io::LocalFsStorageFactory;
+use iceberg::metadata_columns::{
+    RESERVED_COL_NAME_LAST_UPDATED_SEQUENCE_NUMBER, RESERVED_COL_NAME_ROW_ID,
+};
 use iceberg::spec::{
     BlobMetadata, DataContentType, DataFile, DataFileBuilder, DataFileFormat, FormatVersion,
     Literal, ManifestListWriter, ManifestWriterBuilder, NestedField, Operation, PartitionKey,
@@ -642,6 +646,35 @@ impl Lake {
             files.extend(entries.map(|e| e.data_file().clone()));
         }
         files
+    }
+
+    /// The value of the first column, the id of the row and the last commit that changed it, for all
+    /// rows.
+    pub async fn row_lineage(&self, name: &str) -> Vec<(i64, Option<i64>, Option<i64>)> {
+        let table = self.table(name).await;
+        let first = table.metadata().current_schema().as_struct().fields()[0].clone();
+        let columns = [
+            first.name.as_str(),
+            RESERVED_COL_NAME_ROW_ID,
+            RESERVED_COL_NAME_LAST_UPDATED_SEQUENCE_NUMBER,
+        ];
+        let scan = table.scan().select(columns).build().unwrap();
+        let batches = scan.to_arrow().await.unwrap();
+        let batches: Vec<RecordBatch> = batches.try_collect().await.unwrap();
+        let mut rows = Vec::new();
+        for batch in batches {
+            let columns = batch.columns().iter().map(|column| {
+                let column = cast(column, &DataType::Int64).unwrap();
+                column.as_primitive::<Int64Type>().iter().collect()
+            });
+            let columns = columns.collect::<Vec<Vec<_>>>();
+            rows.extend(
+                (0..batch.num_rows())
+                    .map(|i| (columns[0][i].unwrap(), columns[1][i], columns[2][i])),
+            );
+        }
+        rows.sort();
+        rows
     }
 
     /// All files with rows or deletes that are in the storage, also those of no snapshot.

@@ -14,6 +14,7 @@ use datafusion::arrow::array::{
 };
 use datafusion::arrow::datatypes::Int32Type;
 use datafusion::parquet::file::properties::WriterProperties;
+use iceberg::puffin::{PuffinReader, APACHE_DATASKETCHES_THETA_V1};
 use iceberg::spec::{
     ListType, NestedField, PrimitiveType, SnapshotReference, SnapshotRetention, Transform, Type,
 };
@@ -407,6 +408,134 @@ pub async fn iceberg_statistics(service: Box<dyn SqlClient>) -> TestResult {
     let plan = plan(service, sql).await;
     assert!(plan.contains("mode=Partitioned"), "{}", plan);
     assert_eq!(query(service, sql).await, rows(&[2 * ROWS + 1]));
+    Ok(())
+}
+
+pub async fn iceberg_analyze(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let warehouse = tempfile::tempdir()?;
+    let source = format!(
+        "CREATE SOURCE OR UPDATE own AS 'iceberg' VALUES (type = 'cubestore', warehouse = 'file://{}')",
+        warehouse.path().display()
+    );
+    service.exec_query(&source).await?;
+    service.exec_query("CREATE SCHEMA own.shop").await?;
+    service
+        .exec_query("CREATE TABLE own.shop.sales (id bigint, \"my city\" text, price decimal(10, 2), nothing text)")
+        .await?;
+    // There is no snapshot to add the numbers to.
+    let analyze = "ANALYZE own.shop.sales";
+    assert!(query(service, analyze).await.is_empty());
+
+    // The rows are in several files.
+    for from in [0, 40] {
+        let values = (from..from + 60).map(|n| {
+            let city = (n % 3 != 0).then(|| format!("'city {}'", n % 7));
+            let city = city.unwrap_or("NULL".to_string());
+            format!("({}, {}, {}.50, NULL)", n, city, n % 10)
+        });
+        let values = values.collect::<Vec<_>>().join(", ");
+        let insert = format!("INSERT INTO own.shop.sales VALUES {}", values);
+        query(service, &insert).await;
+    }
+    let expected = rows(&[("id", 100), ("my city", 7), ("price", 10), ("nothing", 0)]);
+    assert_eq!(query(service, analyze).await, expected);
+    assert_eq!(
+        query(service, "ANALYZE TABLE own.shop.sales").await,
+        expected
+    );
+
+    // The planner takes the numbers, also after the table has got more rows.
+    query(
+        service,
+        "INSERT INTO own.shop.sales VALUES (100, 'Oslo', 1, NULL)",
+    )
+    .await;
+    let join = |column: &str| {
+        format!(
+            "SELECT a.{0} FROM own.shop.sales a JOIN own.shop.sales b ON a.{0} = b.{0}",
+            column
+        )
+    };
+    let distinct = async |column: &str, count: &str| {
+        let plan = plan(service, &join(column)).await;
+        // Plans with workers show no statistics.
+        let count = format!("Distinct=Inexact({})", count);
+        assert!(
+            plan.contains("DistributedExec") || plan.contains(&count),
+            "{}",
+            plan
+        );
+    };
+    distinct("price", "10").await;
+    distinct("\"my city\"", "7").await;
+    let sql =
+        "SELECT count(*) FROM own.shop.sales a JOIN own.shop.sales b ON a.nothing = b.nothing";
+    assert_eq!(query(service, sql).await, rows(&[0]));
+
+    // The numbers of other columns stay when some are counted again.
+    let sql = "ANALYZE own.shop.sales (id, \"my city\")";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[("id", 101), ("my city", 8)])
+    );
+    let sql = "ANALYZE own.shop.sales FOR COLUMNS price";
+    assert_eq!(query(service, sql).await, rows(&[("price", 11)]));
+    distinct("\"my city\"", "8").await;
+    distinct("price", "11").await;
+    assert_eq!(
+        query(service, "SELECT count(*) FROM own.shop.sales").await,
+        rows(&[121])
+    );
+
+    for (sql, expected) in [
+        ("ANALYZE own.shop.sales (missing)", "no column 'missing'"),
+        ("ANALYZE own.shop.sales NOSCAN", "NOSCAN"),
+        ("ANALYZE own.shop.\"sales$snapshots\"", "metadata"),
+        ("ANALYZE own.shop.missing", "missing"),
+        (
+            "ANALYZE other.shop.sales",
+            "Iceberg source 'other' is not found",
+        ),
+    ] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains(expected), "{}: {}", sql, message);
+    }
+
+    // Columns with nested values are left out, and catalogs of others take the numbers too.
+    let lake = Lake::connect(service).await;
+    let list = Type::List(ListType::new(
+        NestedField::list_element(3, long(), false).into(),
+    ));
+    lake.create_table("visits", vec![("id", long()), ("pages", list)], None)
+        .await;
+    query(
+        service,
+        "INSERT INTO lake.db.visits (id) VALUES (1), (2), (2)",
+    )
+    .await;
+    assert_eq!(
+        query(service, "ANALYZE lake.db.visits").await,
+        rows(&[("id", 2)])
+    );
+    let message = query_error(service, "ANALYZE lake.db.visits (pages)").await;
+    assert!(message.contains("nested"), "{}", message);
+    let table = lake.table("visits").await;
+    let snapshot = table.metadata().current_snapshot().unwrap().snapshot_id();
+    let saved = table.metadata().statistics_for_snapshot(snapshot).unwrap();
+    let file = table.file_io().new_input(&saved.statistics_path).unwrap();
+    let size = file.metadata().await.unwrap().size;
+    assert_eq!(saved.file_size_in_bytes, size as i64);
+    let reader = PuffinReader::new(file).await.unwrap();
+    let blobs = reader.file_metadata().await.unwrap().blobs();
+    assert_eq!(blobs.len(), 1);
+    assert_eq!(blobs[0].blob_type(), APACHE_DATASKETCHES_THETA_V1);
+    assert_eq!(blobs[0].fields(), [1]);
+    assert_eq!(blobs[0].snapshot_id(), snapshot);
+    assert_eq!(blobs[0].properties()["ndv"], "2");
+    // The footer starts where the last sketch ends.
+    let footer = blobs[0].offset() + blobs[0].length();
+    assert_eq!(saved.file_footer_size_in_bytes, (size - footer) as i64);
     Ok(())
 }
 
@@ -1147,6 +1276,214 @@ pub async fn iceberg_names(service: Box<dyn SqlClient>) -> TestResult {
     Ok(())
 }
 
+pub async fn iceberg_information_schema(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    let nested = NamespaceIdent::from_strs(["sales", "eu"]).unwrap();
+    lake.create_namespace(&["sales"]).await;
+    lake.create_namespace(&["sales", "eu"]).await;
+    lake.create_table_in(&nested, "Orders", vec![("Id", long())], None)
+        .await;
+    lake.create_table_in(&nested, "refunds", vec![("id", long())], None)
+        .await;
+
+    assert_eq!(
+        query(
+            service,
+            "SELECT schema_name FROM lake.information_schema.schemata ORDER BY 1"
+        )
+        .await,
+        rows(&["db", "sales", "sales.eu"])
+    );
+    assert_eq!(
+        query(
+            service,
+            "SELECT table_schema, table_name FROM lake.information_schema.tables ORDER BY 1, 2"
+        )
+        .await,
+        rows(&[("sales.eu", "Orders"), ("sales.eu", "refunds")])
+    );
+    assert_eq!(
+        query(
+            service,
+            "SELECT * FROM lake.information_schema.columns ORDER BY 2"
+        )
+        .await,
+        rows(&[
+            ("sales.eu", "Orders", "Id", "bigint"),
+            ("sales.eu", "refunds", "id", "bigint"),
+        ])
+    );
+
+    // Only the tables that a query asks for are loaded.
+    create_orders(&lake).await;
+    let loads = lake.server.loads("db", "orders");
+    assert_eq!(
+        query(
+            service,
+            "SELECT column_name FROM lake.information_schema.columns \
+             WHERE (table_schema = 'sales.eu' AND table_name = 'refunds') \
+             OR (table_schema = 'missing' AND table_name = 'orders')"
+        )
+        .await,
+        rows(&["id"])
+    );
+    assert_eq!(lake.server.loads("db", "orders"), loads);
+
+    // New tables are listed at once, and only next to the tables of their source.
+    let count = "SELECT count(*) FROM lake.information_schema.tables";
+    assert_eq!(query(service, count).await, rows(&[3]));
+    lake.create_table_in(&nested, "returns", vec![("id", long())], None)
+        .await;
+    assert_eq!(query(service, count).await, rows(&[4]));
+    assert_eq!(
+        query(
+            service,
+            "SELECT count(*) FROM information_schema.tables WHERE table_name = 'refunds'"
+        )
+        .await,
+        rows(&[0])
+    );
+
+    assert_eq!(
+        query(service, "SELECT name, type FROM system.sources").await,
+        rows(&[("lake", "iceberg")])
+    );
+    let message = query_error(service, "SELECT * FROM lake.information_schema.views").await;
+    assert!(message.contains("not found"), "{}", message);
+    Ok(())
+}
+
+pub async fn iceberg_information_schema_failures(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    create_orders(&lake).await;
+    lake.create_table("broken", vec![("id", long())], None)
+        .await;
+    lake.create_namespace(&["db", "nested"]).await;
+    let schemata = "SELECT schema_name FROM lake.information_schema.schemata ORDER BY 1";
+    let tables = "SELECT table_name FROM lake.information_schema.tables ORDER BY 1";
+    let failure = "Unable to list iceberg source 'lake'";
+
+    // A table that can't be read doesn't hide the others.
+    lake.server.refuse("/v1/namespaces/db/tables/broken", 500);
+    assert_eq!(
+        query(
+            service,
+            "SELECT DISTINCT table_name FROM lake.information_schema.columns"
+        )
+        .await,
+        rows(&["orders"])
+    );
+    assert_eq!(query(service, tables).await, rows(&["broken", "orders"]));
+    lake.server.refuse("/v1/namespaces/db/tables/broken", 429);
+    let message = query_error(service, "SELECT * FROM lake.information_schema.columns").await;
+    assert!(message.contains(failure), "{}", message);
+    lake.server.accept_all();
+
+    // Catalogs with a single level of namespaces refuse to list the next one.
+    let nested = "/v1/namespaces?parent=db";
+    assert_eq!(query(service, schemata).await, rows(&["db", "db.nested"]));
+    lake.server.refuse(nested, 400);
+    assert_eq!(query(service, schemata).await, rows(&["db"]));
+
+    // Other failures must not pass for an empty list.
+    for url in [nested, "/v1/namespaces", "/v1/namespaces/db/tables"] {
+        lake.server.accept_all();
+        lake.server.refuse(url, 503);
+        let message = query_error(service, tables).await;
+        assert!(message.contains(failure), "{}: {}", url, message);
+    }
+    lake.server.accept_all();
+
+    // A namespace without access is left out, unless there is nothing else.
+    let (first, second) = (
+        "/v1/namespaces/db/tables",
+        "/v1/namespaces/db%1Fnested/tables",
+    );
+    lake.server.refuse(second, 403);
+    assert_eq!(query(service, tables).await, rows(&["broken", "orders"]));
+    lake.server.refuse(first, 403);
+    let message = query_error(service, tables).await;
+    assert!(message.contains(failure), "{}", message);
+    lake.server.accept_all();
+
+    // Some catalogs can't tell whether a namespace exists.
+    let filtered = "SELECT table_name FROM lake.information_schema.tables \
+                    WHERE table_schema IN ('db', 'missing', 'information_schema') ORDER BY 1";
+    lake.server.refuse("/v1/namespaces/db", 405);
+    assert_eq!(query(service, filtered).await, rows(&["broken", "orders"]));
+    lake.server.refuse("/v1/namespaces/db", 503);
+    let message = query_error(service, filtered).await;
+    assert!(message.contains(failure), "{}", message);
+    lake.server.accept_all();
+
+    // Other engines can create what queries here can't read.
+    lake.create_namespace(&["information_schema"]).await;
+    lake.create_namespace(&["with.dot"]).await;
+    lake.create_namespace(&["with/slash"]).await;
+    lake.create_table_in(
+        &NamespaceIdent::new("information_schema".to_string()),
+        "events",
+        vec![("id", long())],
+        None,
+    )
+    .await;
+    // Its tables can't be asked for, which must not hide those of others.
+    assert_eq!(
+        query(service, schemata).await,
+        rows(&["db", "db.nested", "with/slash"])
+    );
+    for tables in [tables, filtered] {
+        assert_eq!(query(service, tables).await, rows(&["broken", "orders"]));
+    }
+
+    // The built-in catalog lists tables without the storage, but their columns are only there.
+    let warehouse = tempfile::tempdir()?;
+    let url = format!("file://{}", warehouse.path().display());
+    for statement in [
+        &format!("CREATE SOURCE OR UPDATE own AS 'iceberg' VALUES (type = 'cubestore', warehouse = '{url}')"),
+        "CREATE SCHEMA own.sales",
+        "CREATE TABLE own.sales.orders (id bigint)",
+    ] {
+        service.exec_query(statement).await?;
+    }
+    let columns = "SELECT column_name FROM own.information_schema.columns";
+    assert_eq!(query(service, columns).await, rows(&["id"]));
+    warehouse.close()?;
+    assert_eq!(
+        query(
+            service,
+            "SELECT table_name FROM own.information_schema.tables"
+        )
+        .await,
+        rows(&["orders"])
+    );
+    let message = query_error(service, columns).await;
+    assert!(
+        message.contains("Unable to list iceberg source 'own'"),
+        "{}",
+        message
+    );
+
+    // A source whose catalog is gone can be replaced.
+    lake.server.refuse("/v1/namespaces", 503);
+    service
+        .exec_query(
+            "CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (type = 'cubestore', warehouse = 'file:///tmp/unused')",
+        )
+        .await?;
+    assert_eq!(
+        query(
+            service,
+            "SELECT count(*) FROM lake.information_schema.tables"
+        )
+        .await,
+        rows(&[0])
+    );
+    Ok(())
+}
+
 pub async fn iceberg_sources(service: Box<dyn SqlClient>) -> TestResult {
     let service = service.as_ref();
     let first = Lake::connect(service).await;
@@ -1173,6 +1510,12 @@ pub async fn iceberg_sources(service: Box<dyn SqlClient>) -> TestResult {
         )
         .await?;
     assert!(!format!("{:?}", created).contains("hidden"));
+    let message = query_error(
+        service,
+        "CREATE SOURCE OR UPDATE \"my.lake\" AS 'iceberg' VALUES (type = 'rest', uri = 'http://127.0.0.1:1')",
+    )
+    .await;
+    assert!(message.contains("can't have a dot"), "{}", message);
     let message = query_error(service, "SELECT * FROM secret.db.orders").await;
     assert!(message.contains("from source 'secret'"), "{}", message);
     assert!(!message.contains("hidden"), "{}", message);
@@ -1639,6 +1982,26 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
     let sql = "DELETE FROM own.sales.orders WHERE city IS NULL";
     assert_eq!(query(service, sql).await, rows(&[1]));
 
+    // A namespace that exists only as the parent of others is listed, also if a query asks for it.
+    service
+        .exec_query("CREATE SCHEMA own.\"finance.eu\"")
+        .await?;
+    assert_eq!(
+        query(
+            service,
+            "SELECT schema_name FROM own.information_schema.schemata WHERE schema_name = 'finance'"
+        )
+        .await,
+        rows(&["finance"])
+    );
+    for statement in [
+        "CREATE SCHEMA own.information_schema",
+        "CREATE TABLE own.information_schema.tables (id int)",
+    ] {
+        let message = query_error(service, statement).await;
+        assert!(message.contains("reserved"), "{}", message);
+    }
+
     // Commits that race for the same table all get in.
     tokio::try_join!(
         service.exec_query("INSERT INTO own.sales.orders VALUES (10, 'Bern')"),
@@ -2076,6 +2439,13 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
             let message = query_error(service, sql).await;
             assert!(message.contains("not an Iceberg table"), "{}", message);
         }
+        let tables = "SELECT table_name FROM hive.information_schema.tables WHERE table_name IN ('kept', 'logs')";
+        assert_eq!(query(service, tables).await, rows(&["kept"]));
+        let columns = "SELECT column_name, data_type FROM hive.information_schema.columns WHERE table_schema = 'sales' AND table_name = 'typed'";
+        assert_eq!(
+            query(service, columns).await,
+            rows(&[("at", "timestamp"), ("price", "decimal(10, 2)")])
+        );
     }
 
     // Runs with real ones too: `thrift://localhost:9083 /warehouse` for each, with commas between

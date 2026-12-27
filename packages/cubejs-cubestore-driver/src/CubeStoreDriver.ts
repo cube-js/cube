@@ -7,13 +7,18 @@ import csvWriter from 'csv-write-stream';
 import {
   BaseDriver,
   CreateTableIndex,
+  DatabaseStructure,
   DownloadTableCSVData,
   DownloadTableMemoryData,
   DriverInterface,
   ExternalCreateTableOptions,
   ExternalDriverCompatibilities,
   IndexesSQL,
+  InformationSchemaColumn,
+  QueryColumnsResult,
   QueryOptions,
+  QuerySchemasResult,
+  QueryTablesResult,
   StreamingSourceTableData,
   StreamTableData,
   TableColumnQueryResult,
@@ -48,6 +53,11 @@ const GenericTypeToCubeStore: Record<string, string> = {
   bigdecimal: 'decimal'
 };
 
+/**
+ * Unlike `flat()`, also takes the result of a query, which is iterable but isn't an array.
+ */
+const concatRows = <T>(results: Iterable<T>[]): T[] => results.flatMap(rows => [...rows]);
+
 type Column = {
   type: string;
   name: string;
@@ -79,6 +89,9 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   protected readonly connection: WebSocketConnection;
 
   protected readonly baseUrl: string;
+
+  /** Names of the Iceberg sources, once they were listed. */
+  protected listedSources?: Set<string>;
 
   public constructor(config?: Partial<ConnectionConfig>) {
     super();
@@ -137,6 +150,135 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
              columns.data_type as ${this.quoteIdentifier('data_type')}
       FROM information_schema.columns as columns
       WHERE columns.table_schema NOT IN ('information_schema', 'system')`;
+  }
+
+  /**
+   * Schemas of Iceberg tables are listed as `source.namespace`, where the namespace may have dots too.
+   * So may a schema of Cube Store itself. The two can be told apart once the sources were listed.
+   */
+  public schemaNameParts(schema: string): string[] {
+    const dot = schema.indexOf('.');
+    const isOwn = dot === -1 || this.listedSources?.has(schema.slice(0, dot)) === false;
+    return isOwn ? [schema] : [schema.slice(0, dot), schema.slice(dot + 1)];
+  }
+
+  protected async icebergSources(): Promise<string[]> {
+    try {
+      const sources = await this.query<{ name: string }>('SELECT name FROM system.sources WHERE type = \'iceberg\'', []);
+      const names = sources.map(({ name }) => name);
+      this.listedSources = new Set(names);
+      return names;
+    } catch (e: any) {
+      // Cube Store of an older version
+      if (e.message?.includes('system.sources was not found')) {
+        this.listedSources = new Set();
+        return [];
+      }
+      throw e;
+    }
+  }
+
+  protected icebergInformationSchema(source: string) {
+    return `${this.quoteIdentifier(source)}.information_schema`;
+  }
+
+  public override async tablesSchema(): Promise<DatabaseStructure> {
+    const sources = await this.icebergSources();
+    const [tables, ...icebergColumns] = await Promise.all([
+      super.tablesSchema(),
+      ...sources.map(source => this.query<InformationSchemaColumn>(
+        `SELECT table_schema, table_name, column_name, data_type FROM ${this.icebergInformationSchema(source)}.columns`,
+        []
+      ).then(columns => columns.map(column => ({ ...column, table_schema: `${source}.${column.table_schema}` })))),
+    ]);
+
+    return this.informationColumnsSchemaSorter(concatRows(icebergColumns))
+      .reduce<DatabaseStructure>(this.informationColumnsSchemaReducer, tables);
+  }
+
+  public override async getSchemas(): Promise<QuerySchemasResult[]> {
+    const sources = await this.icebergSources();
+    const schemas = await Promise.all([
+      super.getSchemas(),
+      ...sources.map(source => this.query<QuerySchemasResult>(
+        `SELECT schema_name FROM ${this.icebergInformationSchema(source)}.schemata`,
+        []
+      ).then(namespaces => namespaces.map(namespace => ({ schema_name: `${source}.${namespace.schema_name}` })))),
+    ]);
+
+    return concatRows(schemas);
+  }
+
+  public override async getTablesForSpecificSchemas(schemas: QuerySchemasResult[]): Promise<QueryTablesResult[]> {
+    const { own, bySource } = await this.splitBySource(schemas);
+    const tables = await Promise.all([
+      own.length ? super.getTablesForSpecificSchemas(own) : [],
+      ...bySource.map(([source, namespaces]) => this.query<QueryTablesResult>(
+        `SELECT table_schema AS schema_name, table_name FROM ${this.icebergInformationSchema(source)}.tables
+        WHERE table_schema IN (${namespaces.map(() => '?').join(', ')})`,
+        namespaces.map(namespace => namespace.schema_name)
+      ).then(rows => rows.map(row => ({ ...row, schema_name: `${source}.${row.schema_name}` })))),
+    ]);
+
+    return concatRows(tables);
+  }
+
+  public override async getColumnsForSpecificTables(tables: QueryTablesResult[]): Promise<QueryColumnsResult[]> {
+    const { own, bySource } = await this.splitBySource(tables);
+    const columns = await Promise.all([
+      own.length ? super.getColumnsForSpecificTables(own) : [],
+      ...bySource.map(([source, sourceTables]) => {
+        const byNamespace = new Map<string, string[]>();
+
+        for (const { schema_name: namespace, table_name: table } of sourceTables) {
+          const names = byNamespace.get(namespace);
+
+          if (names) {
+            names.push(table);
+          } else {
+            byNamespace.set(namespace, [table]);
+          }
+        }
+        const conditions = [...byNamespace.values()]
+          .map(names => `(table_schema = ? AND table_name IN (${names.map(() => '?').join(', ')}))`);
+
+        return this.query<QueryColumnsResult>(
+          `SELECT table_schema AS schema_name, table_name, column_name, data_type
+          FROM ${this.icebergInformationSchema(source)}.columns
+          WHERE ${conditions.join(' OR ')}`,
+          [...byNamespace].flat(2)
+        ).then(rows => rows.map(row => ({ ...row, schema_name: `${source}.${row.schema_name}` })));
+      }),
+    ]);
+
+    return concatRows(columns);
+  }
+
+  /**
+   * Splits tables or schemas into those of Cube Store itself and those of each Iceberg source.
+   */
+  protected async splitBySource<T extends QuerySchemasResult>(items: T[]) {
+    const sources = new Set(items.some(item => item.schema_name.includes('.')) ? await this.icebergSources() : []);
+    const own: T[] = [];
+    const bySource = new Map<string, T[]>();
+
+    for (const item of items) {
+      const [source, namespace] = this.schemaNameParts(item.schema_name);
+      if (namespace !== undefined && sources.has(source)) {
+        const sourceItems = bySource.get(source);
+        const sourceItem = { ...item, schema_name: namespace };
+
+        if (sourceItems) {
+          sourceItems.push(sourceItem);
+        } else {
+          bySource.set(source, [sourceItem]);
+        }
+      } else {
+        own.push(item);
+      }
+    }
+
+    return { own, bySource: [...bySource] };
   }
 
   public createTableSqlWithOptions(tableName, columns, options: CreateTableOptions) {

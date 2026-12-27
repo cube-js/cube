@@ -40,6 +40,8 @@ struct State {
     delayed_commits: usize,
     /// Tables dropped with a request to delete their files, which stay here.
     purged: Vec<TableKey>,
+    /// Statuses to refuse requests with, by path and query.
+    refused: HashMap<String, StatusCode>,
 }
 
 struct Failure(StatusCode, &'static str, String);
@@ -135,6 +137,17 @@ impl CatalogServer {
         self.state.lock().unwrap().keep_tables = keep;
     }
 
+    /// Makes requests to `url`, a path with the query if there is one, fail with `status`.
+    pub fn refuse(&self, url: &str, status: u16) {
+        let status = StatusCode::from_u16(status).unwrap();
+        let mut state = self.state.lock().unwrap();
+        state.refused.insert(url.to_string(), status);
+    }
+
+    pub fn accept_all(&self) {
+        self.state.lock().unwrap().refused.clear();
+    }
+
     pub fn delay_commits(&self, delay: Duration) {
         self.state.lock().unwrap().commit_delay = delay;
     }
@@ -184,12 +197,26 @@ impl CatalogServer {
     }
 
     fn handle(&self, method: &Method, path: &str, query: &str, body: &[u8]) -> Reply {
+        let url = [path, query].join(if query.is_empty() { "" } else { "?" });
+        if let Some(status) = self.state.lock().unwrap().refused.get(&url) {
+            return Err(Failure(*status, "RefusedByTest", url));
+        }
         let path = path.trim_matches('/').split('/').collect::<Vec<_>>();
         let levels =
             |s: &str| -> Vec<String> { s.split(LEVEL_SEPARATOR).map(|l| l.to_string()).collect() };
         let mut state = self.state.lock().unwrap();
         match (method.as_str(), path.as_slice()) {
             ("GET", ["v1", "config"]) => Ok(json!({"defaults": {}, "overrides": {}})),
+            ("GET", ["v1", "namespaces"]) => {
+                let parent = query.split('&').find_map(|p| p.strip_prefix("parent="));
+                let parent = parent.map(levels).unwrap_or_default();
+                let children = state
+                    .namespaces
+                    .keys()
+                    .filter(|n| n.len() == parent.len() + 1 && n.starts_with(&parent))
+                    .collect::<Vec<_>>();
+                Ok(json!({ "namespaces": children }))
+            }
             ("POST", ["v1", "namespaces"]) => {
                 let request: Value = serde_json::from_slice(body)?;
                 let namespace = serde_json::from_value(request["namespace"].clone())?;
@@ -218,6 +245,14 @@ impl CatalogServer {
             ("DELETE", ["v1", "namespaces", namespace]) => {
                 state.namespaces.remove(&levels(namespace));
                 Ok(json!({}))
+            }
+            ("GET", ["v1", "namespaces", namespace, "tables"]) => {
+                let namespace = levels(namespace);
+                let tables = state.tables.keys().filter(|key| key.0 == namespace);
+                let identifiers = tables
+                    .map(|key| json!({"namespace": key.0, "name": key.1}))
+                    .collect::<Vec<_>>();
+                Ok(json!({ "identifiers": identifiers }))
             }
             ("POST", ["v1", "namespaces", namespace, "tables"]) => {
                 self.create_table(&mut state, levels(namespace), body)

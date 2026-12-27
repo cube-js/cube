@@ -22,10 +22,11 @@ use iceberg::arrow::{datum_to_arrow_type_with_ree, schema_to_arrow_schema};
 use iceberg::expr::Predicate;
 use iceberg::metadata_columns::{
     get_metadata_field_id, is_metadata_column_name, RESERVED_COL_NAME_FILE, RESERVED_COL_NAME_POS,
+    RESERVED_COL_NAME_ROW_ID,
 };
 use iceberg::scan::FileScanTask;
 use iceberg::spec::{
-    DataFileFormat, Datum, NestedFieldRef, PartitionSpecRef, PrimitiveType,
+    DataFileFormat, Datum, FormatVersion, NestedFieldRef, PartitionSpecRef, PrimitiveType,
     Schema as IcebergSchema, SchemaRef as IcebergSchemaRef, SnapshotRef, Type,
 };
 use iceberg::table::Table;
@@ -44,6 +45,8 @@ pub struct IcebergTable {
     catalog: Arc<dyn Catalog>,
     table: Table,
     schema: SchemaRef,
+    /// Columns at the end of `schema` that are not in the table.
+    added_columns: usize,
     /// The snapshot that the query asked for, if not for the current state.
     version: Option<SnapshotRef>,
     /// The condition of all rows that scans read, for tables that tell where the rows are.
@@ -74,6 +77,7 @@ impl IcebergTable {
             catalog,
             table,
             schema,
+            added_columns: 0,
             version: None,
             scanned: None,
             source: None,
@@ -87,18 +91,24 @@ impl IcebergTable {
             catalog: self.catalog.clone(),
             table: self.table.clone(),
             schema: arrow_schema(schema.map_err(to_datafusion_error)?.as_ref())?,
+            added_columns: 0,
             version: Some(snapshot),
             scanned: None,
             source: self.source.clone(),
         })
     }
 
-    /// Adds the columns `_file` and `_pos`, by which the rows can be deleted.
-    pub fn with_positions(mut self) -> Result<Self> {
-        let reserved = [
+    /// Adds the columns `_file` and `_pos`, by which the rows can be deleted, and, if
+    /// `keeps_row_ids`, `_row_id`, which an updated row keeps.
+    pub fn with_positions(mut self, keeps_row_ids: bool) -> Result<Self> {
+        let mut reserved = vec![
             Field::new(RESERVED_COL_NAME_FILE, DataType::Utf8View, false),
             Field::new(RESERVED_COL_NAME_POS, DataType::Int64, false),
         ];
+        if keeps_row_ids {
+            // Null in files from before the table got format version 3.
+            reserved.push(Field::new(RESERVED_COL_NAME_ROW_ID, DataType::Int64, true));
+        }
         for field in &reserved {
             if self.schema.index_of(field.name()).is_ok() {
                 return plan_err!(
@@ -108,12 +118,17 @@ impl IcebergTable {
                 );
             }
         }
+        self.added_columns = reserved.len();
         let fields = self.schema.fields().iter().map(|f| f.as_ref().clone());
         let fields = fields.chain(reserved).collect::<Vec<_>>();
         let metadata = self.schema.metadata().clone();
         self.schema = Arc::new(Schema::new_with_metadata(fields, metadata));
         self.scanned = Some(Default::default());
         Ok(self)
+    }
+
+    pub fn has_row_ids(&self) -> bool {
+        self.table.metadata().format_version() >= FormatVersion::V3
     }
 
     pub fn table(&self) -> &Table {
@@ -126,11 +141,14 @@ impl IcebergTable {
 
     /// The columns of the table itself.
     pub fn table_schema(&self) -> SchemaRef {
-        if self.scanned.is_none() {
+        if self.added_columns == 0 {
             return self.schema.clone();
         }
         let fields = self.schema.fields();
-        let fields = fields.iter().take(fields.len() - 2).cloned();
+        let fields = fields
+            .iter()
+            .take(fields.len() - self.added_columns)
+            .cloned();
         Arc::new(Schema::new(fields.collect::<Vec<_>>()))
     }
 
@@ -155,9 +173,19 @@ impl IcebergTable {
 
     fn field_ids(&self, projected: &Schema) -> Result<Vec<i32>> {
         let schema = self.version_schema()?;
+        let fields = self.schema.fields();
+        let added = &fields[fields.len() - self.added_columns..];
         let ids = projected.fields().iter().map(|field| {
-            if self.scanned.is_some() && is_metadata_column_name(field.name()) {
+            if added.iter().any(|f| f.name() == field.name()) {
                 return get_metadata_field_id(field.name()).map_err(to_datafusion_error);
+            }
+            // A scan would return the metadata instead of the column.
+            if is_metadata_column_name(field.name()) {
+                return plan_err!(
+                    "Column '{}' of iceberg table {} can't be read, because its name is reserved",
+                    field.name(),
+                    self.table.identifier()
+                );
             }
             schema.field_id_by_name(field.name()).ok_or_else(|| {
                 DataFusionError::Internal(format!("Iceberg table lacks column {}", field.name()))

@@ -1373,6 +1373,14 @@ impl SqlServiceImpl {
                             })
                         }
                         "iceberg" => {
+                            // Cube lists the tables of the source in schemas named
+                            // `source.namespace`
+                            if name.value.contains('.') {
+                                return Err(CubeError::user(format!(
+                                    "The name of an iceberg source can't have a dot: '{}'",
+                                    name.value
+                                )));
+                            }
                             let settings = iceberg::catalog::settings_from_options(&credentials)?;
                             self.iceberg.check_source(&settings)?;
                             Ok(SourceCredentials::Iceberg(settings))
