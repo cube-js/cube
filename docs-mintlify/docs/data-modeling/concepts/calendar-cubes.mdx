@@ -352,7 +352,7 @@ models a 4-5-4 retail calendar in full.
 `fiscal_calendar.date`, a measure with a `to_date` window over `month` accumulates
 from the first day of the fiscal month. See `count_month_to_date` in the [custom
 calendar recipe][ref-recipe-to-date]. See [Limitations](#limitations) for the cases
-where a `to_date` window returns no row for a period without facts.
+where a `to_date` window leaves periods out of the result.
 
 ### Pre-aggregations for overridden granularities
 
@@ -527,12 +527,11 @@ references a name the calendar doesn't define fails with `Time shift with name
   with no orders, when its `granularity` is defined with `sql` on the fact cube's own
   time dimension, e.g., `orders.created_at`. Define the granularity on a calendar cube
   and group by its date instead.
-- A `to_date` rolling window can return no row for a period without facts when the
-  calendar date is [masked][ref-data-masking] for the user. This happens when the query
-  reaches the date through a [join alias](#joining-on-several-date-columns) or a view,
-  and the window's `granularity` is defined with `sql`. A mask that applies to only some
-  rows has the same effect. So does a mask on a dimension that the date's `sql`, the
-  window's granularity or the granularity the query groups by references.
+- A `to_date` rolling window whose `granularity` is defined with `sql` can leave
+  periods out of the result when the calendar date is [masked][ref-data-masking] for
+  the user, even on only some rows. A mask on a dimension that the date's `sql` or its
+  granularities reference can do the same. Give these users full access to the
+  calendar dimensions, so that they aren't masked.
 
 
 [ref-time-shift]: /docs/data-modeling/measures#time-shift
