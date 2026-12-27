@@ -100,8 +100,8 @@ stays the same for a day. You don't need to round the time in
 [`FOR TIMESTAMP AS OF`](/docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table),
 because it only selects the version of the table to read.
 
-Cube Store keeps and reuses results without any setup. To control what it keeps, set
-these variables to the same values on the router and every worker:
+Cube Store keeps and reuses results on its own. To control what it keeps, set these variables to the
+same values on the router and every worker:
 
 - [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] sets the size of all kept
   results together, 10 GiB by default. Set it to `0` to turn this off, for example if
@@ -158,13 +158,13 @@ Cube Store doesn't move inner joins or these filters into or out of a `LEFT`, `R
 does, put it in a subquery that the outer join reads. Do this only if the query still returns
 the same rows.
 
-### Count distinct values
+### Improve the estimates with `ANALYZE`
 
 Cube Store uses estimates to pick the order of joins and to decide whether every node reads
-the smaller side whole. They are better if the tables have the number of distinct values of
-the columns you join by and filter on. Text columns and ids with large gaps between them gain
-the most, because the other statistics of a table don't tell how many distinct values they
-have. To count the values, run `ANALYZE`. In a
+the smaller side whole. To make these estimates better, run `ANALYZE`, which counts the
+distinct values of columns. The columns that matter are those you join by and filter on.
+Text columns and ids with large gaps between them gain the most, because the other
+statistics of a table don't tell how many distinct values they have. In a
 [Source SQL tab][ref-source-sql], turn on **Enable DDL operations in SQL** first:
 
 ```sql

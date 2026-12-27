@@ -4364,7 +4364,10 @@ the tables. Some joins and filters can stay after the joins written before them:
 - A join or filter whose condition does more than compare columns, for example if it uses
   `lower`, `date_trunc`, `LIKE` or a cast from text to a number.
 - A join with a subquery that joins tables itself and computes a column, such as
-  `l.price * o.rate` or `lower(p.name)`. The joins in the subquery can run first.
+  `l.price * o.rate` or `lower(p.name)`, or a filter on the rows of such a subquery. The
+  joins in the subquery can run first.
+- A filter that `OR` combines with another condition, as in
+  `a.id IN (SELECT ...) OR a.price > 100`.
 - In a query that joins more than 64 tables, the joins and filters after the first 64
   tables. The subquery of a filter counts as a table.
 
