@@ -4,7 +4,7 @@ use crate::iceberg::files::FileReader;
 use crate::iceberg::join_filters::{RunningFilters, ScanFilters};
 use crate::iceberg::splits::IcebergSplits;
 use crate::iceberg::stages::DividedSplits;
-use datafusion::arrow::datatypes::SchemaRef;
+use datafusion::arrow::datatypes::{Schema, SchemaRef};
 use datafusion::common::stats::Precision;
 use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::common::{exec_err, Statistics};
@@ -12,7 +12,7 @@ use datafusion::config::ConfigOptions;
 use datafusion::datasource::source::{DataSource, OpenArgs};
 use datafusion::error::Result;
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
-use datafusion::physical_expr::expressions::DynamicFilterPhysicalExpr;
+use datafusion::physical_expr::expressions::{CastExpr, Column, DynamicFilterPhysicalExpr};
 use datafusion::physical_expr::projection::ProjectionExprs;
 use datafusion::physical_expr::EquivalenceProperties;
 use datafusion::physical_plan::filter_pushdown::{FilterPushdownPropagation, PushedDown};
@@ -249,9 +249,12 @@ impl DataSource for IcebergScan {
             PushedDown::No;
             filters.len()
         ]);
-        let new = filters.into_iter();
-        let new = new.filter(|filter| filter.is::<DynamicFilterPhysicalExpr>());
-        let new = new.collect::<Vec<_>>();
+        let is_usable = |filter: &Arc<dyn PhysicalExpr>| {
+            let mut keys = filter.children().into_iter();
+            filter.is::<DynamicFilterPhysicalExpr>()
+                && keys.all(|key| never_fails(key, &self.schema))
+        };
+        let new = filters.into_iter().filter(is_usable).collect::<Vec<_>>();
         // A limit is for the rows before the filter.
         if new.is_empty() || self.fetch.is_some() {
             return Ok(result);
@@ -269,10 +272,19 @@ impl DataSource for IcebergScan {
     }
 }
 
+/// Whether a key of a join has a value for all rows. The scan computes it before the conditions of
+/// the query drop the rows for which it may fail.
+fn never_fails(key: &Arc<dyn PhysicalExpr>, schema: &Schema) -> bool {
+    let Some(cast) = key.downcast_ref::<CastExpr>() else {
+        return key.is::<Column>();
+    };
+    let from = cast.expr().data_type(schema);
+    from.is_ok_and(|from| cast.is_bigger_cast(&from)) && never_fails(cast.expr(), schema)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use datafusion::arrow::datatypes::Schema;
     use iceberg::scan::FileScanTask;
     use iceberg::spec::{DataFileFormat, Schema as TableSchema};
 

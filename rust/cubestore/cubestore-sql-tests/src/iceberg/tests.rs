@@ -3052,6 +3052,37 @@ pub async fn iceberg_join_filters(service: Box<dyn SqlClient>) -> TestResult {
     let mut scans = plan.lines().filter(|l| l.contains("join_filters=[id]"));
     assert!(scans.any(|l| l.contains("predicate=name")), "{}", plan);
     assert_eq!(query(service, sql).await, rows(&[(2, few[2])]));
+    // The key of a join can fail for rows that the condition drops.
+    lake.create_table("notes", vec![("id", long()), ("name", string())], None)
+        .await;
+    let ids = (0..ROWS).map(Some).collect::<Vec<_>>();
+    let notes = (0..ROWS).map(|id| match id % 2 {
+        0 => format!("{}", 70_000 + id),
+        _ => format!("name {}", id),
+    });
+    let notes = Arc::new(StringArray::from_iter_values(notes)) as ArrayRef;
+    lake.append("notes", vec![Arc::new(Int64Array::from(ids)) as _, notes])
+        .await;
+    for (key, matches) in [
+        ("CAST(v.name AS bigint)", 0),
+        ("70005 + v.id * 10 / (v.id % 2 - 1)", 1),
+        ("CAST(v.name AS bigint) + 1", 3),
+    ] {
+        let sql = format!("SELECT count(*) FROM lake.db.notes v JOIN lake.db.few t ON {} = t.id WHERE v.id % 2 = 0", key);
+        let plan = self::plan(service, &sql).await;
+        assert!(!plan.contains("join_filters"), "{}", plan);
+        assert_eq!(query(service, &sql).await, rows(&[matches]), "{}", sql);
+    }
+    // It can't for a wider integer.
+    query(
+        service,
+        "CREATE TABLE lake.db.numbers AS SELECT CAST(id AS int) id FROM lake.db.visits",
+    )
+    .await;
+    let sql = "SELECT count(*) FROM lake.db.numbers v JOIN lake.db.few t ON v.id = t.id";
+    let plan = self::plan(service, sql).await;
+    assert!(plan.contains("join_filters=[id]"), "{}", plan);
+    assert_eq!(query(service, sql).await, rows(&[3]));
     // Files of other formats, which lack bounds here.
     lake.create_table("mixed", vec![("id", long()), ("name", string())], None)
         .await;

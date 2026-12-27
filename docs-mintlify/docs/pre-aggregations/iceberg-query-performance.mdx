@@ -271,6 +271,8 @@ This also removes the results that Cube Store kept before.
   - The join needs all rows of this table, as a `LEFT JOIN` does for its left table.
   - Cube Store doesn't estimate the other side to be smaller.
   - The other side has no condition and probably matches every row.
+  - The join compares the result of an expression, such as `lower(email)`, not a
+    column. Store the result as a column of the table to skip rows by it.
   - [Workers share the query](#run-queries-on-workers), but the router runs the join itself, as
     it does for some joins of `NOT IN`.
 - `skipped_splits` is the number of files, or ranges of large files, that the scan didn't
