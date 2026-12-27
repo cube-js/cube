@@ -2787,6 +2787,8 @@ mod tests {
 
     #[tokio::test]
     async fn partition_rows_deactivates_table_on_column_count_mismatch() {
+        // Reports `cs.tables.deactivated`, which a metastore test asserts on.
+        let _exclusive = crate::util::metrics::test_capture::exclusive().await;
         let config = Config::test("partition_rows_column_count_mismatch");
         let path = "/tmp/test_partition_rows_mismatch";
         let chunk_store_path = path.to_string() + &"_store_chunk".to_string();

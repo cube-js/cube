@@ -6154,6 +6154,7 @@ mod tests {
     async fn table_deactivation_is_counted_by_source() -> Result<(), CubeError> {
         use crate::util::metrics::test_capture;
         init_test_logger().await;
+        let _exclusive = test_capture::exclusive().await;
         test_capture::watch("cs.tables.deactivated");
 
         let (_remote_fs, meta_store) =

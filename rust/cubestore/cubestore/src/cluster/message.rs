@@ -234,6 +234,7 @@ const MAX_NETWORK_MSG_LEN: u64 = 20 * 1024 * 1024 * 1024; // 20GiB
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::util::metrics::test_capture;
     use tokio::net::TcpListener;
 
     async fn receive_bytes(write: impl FnOnce(&mut Vec<u8>)) -> Result<NetworkMessage, CubeError> {
@@ -258,7 +259,8 @@ mod tests {
 
     #[tokio::test]
     async fn message_cut_short_is_a_closed_connection_not_a_decode_error() {
-        crate::util::metrics::test_capture::watch("cs.rpc.decode_errors");
+        let _exclusive = test_capture::exclusive().await;
+        test_capture::watch("cs.rpc.decode_errors");
         let before = decode_errors("undecodable");
         let err = receive_bytes(|bytes| {
             header(bytes, NETWORK_MESSAGE_VERSION, 100);
@@ -277,7 +279,7 @@ mod tests {
 
     fn decode_errors(reason: &str) -> usize {
         let tags = vec![format!("reason:{}", reason)];
-        crate::util::metrics::test_capture::samples("cs.rpc.decode_errors")
+        test_capture::samples("cs.rpc.decode_errors")
             .iter()
             .filter(|(_, t)| *t == tags)
             .count()
@@ -285,7 +287,8 @@ mod tests {
 
     #[tokio::test]
     async fn decode_errors_are_counted_by_reason() {
-        crate::util::metrics::test_capture::watch("cs.rpc.decode_errors");
+        let _exclusive = test_capture::exclusive().await;
+        test_capture::watch("cs.rpc.decode_errors");
 
         let before = decode_errors("undecodable");
         let err = receive_bytes(|bytes| {
