@@ -31,7 +31,8 @@ Chat](/docs/explore-analyze/analytics-chat#reading-a-query-result).
 
 To see the rows that make up a measure value, open its menu and choose **Drill down**. It's
 offered when the measure has [`drill_members`](/reference/data-modeling/measures#drill_members)
-defined in the data model, and the dialog shows the members it lists for each row.
+defined in the data model, and the dialog shows the members it lists for each row. Some
+heatmaps [don't offer it](#limitations).
 
 ## Drilling into a finer period
 
@@ -107,7 +108,8 @@ Some values can't be broken out, so their menu has no **Break out by**:
 - a measure that the break-out would drop, such as a calculated field that needs a
   dimension the break-out no longer groups by;
 - the **Other** slice of a pie chart, a Sankey ribbon that touches a grouped **Other** node,
-  and a region of a region map.
+  and a region of a region map;
+- a heatmap cell, while the chart has [data labels or reference lines](#limitations).
 
 ## Working with the result
 
@@ -193,6 +195,9 @@ In an [embed](/embedding/iframe/dashboards):
 
 ## Limitations
 
+- A heatmap with data labels or reference lines offers no **Drill down** or **Break out by**
+  on its cells. To use them,
+  [turn off the data labels and remove the reference lines](/docs/explore-analyze/charts/chart-types/heatmap#limitations).
 - After you drill again in the dialog, you can't go back to the previous result. Close the
   dialog and drill down from the report again.
 - On a row at a custom granularity, if the data source can't say which rows the row's
