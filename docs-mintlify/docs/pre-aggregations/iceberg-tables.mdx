@@ -129,8 +129,6 @@ SELECT
 FROM lake.sales.orders;
 ```
 
-Queries of pre-aggregations and other Cube Store tables can't use `FILTER`.
-
 If a namespace has several levels, put it in quotes:
 `lake."sales.europe".orders`. Names are case-sensitive.
 
@@ -403,6 +401,9 @@ behind, and a later insert can write another file with the same number.
 ## Limitations
 
 - You can add rows, but not update, delete or merge them.
+- `FILTER (WHERE ...)` works for Iceberg tables only. In queries of pre-aggregations and
+  other Cube Store tables, put the condition in the aggregate instead:
+  `sum(CASE WHEN amount > 1000 THEN 1 ELSE 0 END)`.
 - Files that an insert wrote stay in storage if it fails, or if it loses a worker and the
   router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
   again and succeeds can leave files of its earlier attempts too. If the table is in a REST or
