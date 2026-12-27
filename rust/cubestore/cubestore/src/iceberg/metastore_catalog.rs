@@ -1,4 +1,4 @@
-use crate::iceberg::maintenance::check_metadata_directory;
+use crate::iceberg::maintenance::{check_metadata_directory, purge};
 use crate::iceberg::staged_commit::{
     discard_metadata, new_table_location, path_part, write_new_metadata, StagedCommit,
 };
@@ -10,8 +10,8 @@ use iceberg::io::FileIO;
 use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{
-    drop_table_data, Catalog, Error, ErrorKind, Namespace, NamespaceIdent, Result, Runtime,
-    TableCommit, TableCreation, TableIdent,
+    Catalog, Error, ErrorKind, Namespace, NamespaceIdent, Result, Runtime, TableCommit,
+    TableCreation, TableIdent,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
@@ -267,9 +267,7 @@ impl Catalog for MetastoreCatalog {
     }
 
     async fn purge_table(&self, table: &TableIdent) -> Result<()> {
-        let loaded = self.load_table(table).await?;
-        self.drop_table(table).await?;
-        drop_table_data(&loaded).await
+        purge(self, table).await
     }
 
     async fn table_exists(&self, table: &TableIdent) -> Result<bool> {
