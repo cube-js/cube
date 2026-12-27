@@ -40,6 +40,7 @@ use std::sync::{Arc, Mutex};
 pub struct PartitionValuesExec {
     partition: PartitionExpr,
     projection: ProjectionExec,
+    is_clustered: bool,
 }
 
 impl PartitionValuesExec {
@@ -56,7 +57,15 @@ impl PartitionValuesExec {
         Ok(Self {
             partition,
             projection: ProjectionExec::try_new(columns, input)?,
+            is_clustered: false,
         })
+    }
+
+    /// Tells that rows of a partition come one after the other already, so writes needn't divide or
+    /// sort them.
+    pub fn with_clustered_rows(mut self, is_clustered: bool) -> Self {
+        self.is_clustered = is_clustered;
+        self
     }
 
     /// Puts this step in the place of the projections that compute partitions in a write.
@@ -101,6 +110,11 @@ impl ExecutionPlan for PartitionValuesExec {
         vec![true]
     }
 
+    /// The files that a write makes depend on the partitions of its input.
+    fn benefits_from_input_partitioning(&self) -> Vec<bool> {
+        vec![false]
+    }
+
     fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {
         vec![self.projection.input()]
     }
@@ -117,7 +131,10 @@ impl ExecutionPlan for PartitionValuesExec {
         mut children: Vec<Arc<dyn ExecutionPlan>>,
     ) -> Result<Arc<dyn ExecutionPlan>> {
         match (children.pop(), children.is_empty()) {
-            (Some(input), true) => Ok(Arc::new(Self::try_new(self.partition.clone(), input)?)),
+            (Some(input), true) => {
+                let values = Self::try_new(self.partition.clone(), input)?;
+                Ok(Arc::new(values.with_clustered_rows(self.is_clustered)))
+            }
             _ => Err(DataFusionError::Internal(
                 "PartitionValuesExec needs exactly one child".to_string(),
             )),
@@ -352,6 +369,12 @@ impl PhysicalOptimizerRule for DividePartitionedWrites {
             let Some(rows) = rows_with_partitions(plan.children()[0]) else {
                 return Ok(Transformed::no(plan));
             };
+            let is_clustered = rows
+                .downcast_ref::<PartitionValuesExec>()
+                .is_some_and(|values| values.is_clustered);
+            if is_clustered {
+                return Ok(Transformed::no(plan));
+            }
             let properties = table.metadata().table_properties();
             let keeps_files_open = properties
                 .write_datafusion_fanout_enabled()
@@ -363,7 +386,13 @@ impl PhysicalOptimizerRule for DividePartitionedWrites {
                 let order = LexOrdering::from([PhysicalSortExpr::new_default(Arc::new(partition))]);
                 input = Arc::new(SortExec::new(order, input).with_preserve_partitioning(true));
             }
-            Ok(Transformed::yes(plan.with_new_children(vec![input])?))
+            let is_single = plan.output_partitioning().partition_count() == 1;
+            let mut write = plan.with_new_children(vec![input])?;
+            if is_single {
+                // The optimizer has removed the step that did this before.
+                write = Arc::new(CoalescePartitionsExec::new(write));
+            }
+            Ok(Transformed::yes(write))
         })
         .data()
     }

@@ -12,8 +12,9 @@ to activate them for your account.
 </Warning>
 
 Use this page to make queries over Iceberg tables faster: let workers share them, keep
-table files on local disks, reuse results and speed up joins. You can also set how much
-memory, disk and time queries and writes can use.
+table files on local disks, reuse results and speed up joins. If a table has many small files,
+[merge them](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) first. You can
+also set how much memory, disk and time queries and writes can use.
 
 To connect a catalog, or to query, create, fill and change tables, start with
 [Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
@@ -315,9 +316,11 @@ How Cube Store compares files with the smaller side depends on the join:
   smaller side. So a join with 5,000 orders from the whole range of IDs may skip no files, even
   if the large table is sorted.
 
-Cube Store can't sort or partition rows that are already in a table. Use another engine for
-that, for example the `rewrite_data_files` procedure of Spark with its `sort` strategy. Other
-engines can't connect to the built-in catalog, so sort an existing table before you add it there.
+Cube Store can't sort rows that are already in a table, or change how the table is partitioned.
+Use another engine for that. In Spark, the `rewrite_data_files` procedure sorts the rows with its
+`sort` strategy. To change the partitioning, change the partition fields of the table first, and
+then write its existing files again, because the change alone applies only to new files. Other
+engines can't connect to the built-in catalog, so do this before you add an existing table there.
 If the table is already in that catalog, [copy it](/docs/pre-aggregations/iceberg-tables#copy-a-table)
 to a table that is partitioned by ranges.
 
@@ -404,7 +407,7 @@ same limit applies to queries over pre-aggregations.
 
 Raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the router if an insert, a change of
 rows, a `CREATE TABLE ... AS`, an `ANALYZE`, or a statement that
-[deletes old files](/docs/pre-aggregations/iceberg-table-maintenance) needs more than 10 minutes,
+[merges or deletes files](/docs/pre-aggregations/iceberg-table-maintenance) needs more than 10 minutes,
 the default. The same limit applies to jobs such as imports and compactions. Before you repeat an
 [insert](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows) or a
 [change of rows](/docs/pre-aggregations/iceberg-tables#when-others-write-to-the-table) that timed

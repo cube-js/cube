@@ -1,5 +1,6 @@
 //! `CREATE EXTERNAL TABLE`: Iceberg tables in the storage that Cube Store uses for its own files.
 
+use super::cleanup_tests::{execute, optimized};
 use super::tests::{is_cluster, plan, query, query_error, TestResult};
 use crate::rows::rows;
 use crate::tests::to_rows;
@@ -229,6 +230,18 @@ pub async fn iceberg_external_tables(service: Box<dyn SqlClient>) -> TestResult 
     );
     query(service, "DROP TABLE rescue.sales.orders").await;
     query(service, "DROP TABLE sales.recovered").await;
+
+    query(service, "CREATE EXTERNAL TABLE sales.small (id int)").await;
+    for id in [1, 2] {
+        query(service, &format!("INSERT INTO sales.small VALUES ({})", id)).await;
+    }
+    assert_eq!(
+        execute(service, "sales.small", "optimize").await,
+        optimized(2, 1, 0)
+    );
+    let sql = "SELECT id FROM sales.small ORDER BY id";
+    assert_eq!(query(service, sql).await, rows(&[1, 2]));
+    query(service, "DROP TABLE sales.small").await;
 
     // Old snapshots and files that no snapshot has.
     let numbers = directory("numbers").await;

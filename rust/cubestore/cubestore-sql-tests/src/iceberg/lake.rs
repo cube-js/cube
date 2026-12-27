@@ -159,6 +159,26 @@ impl Lake {
             .unwrap();
     }
 
+    pub async fn create_table_of_version_1(&self, name: &str, columns: Vec<(&str, Type)>) {
+        let fields = columns.into_iter().enumerate();
+        let fields = fields.map(|(i, (name, t))| NestedField::optional(i as i32 + 1, name, t));
+        let creation = TableCreation::builder()
+            .name(name.to_string())
+            .schema(
+                Schema::builder()
+                    .with_fields(fields.map(Into::into))
+                    .build()
+                    .unwrap(),
+            )
+            .properties([("format-version".to_string(), "1".to_string())])
+            .build();
+        let namespace = NamespaceIdent::new(NAMESPACE.to_string());
+        self.catalog
+            .create_table(&namespace, creation)
+            .await
+            .unwrap();
+    }
+
     pub async fn create_table_of(&self, name: &str, schema: Schema) {
         let creation = TableCreation::builder()
             .name(name.to_string())
@@ -301,6 +321,25 @@ impl Lake {
             vec![Arc::new(paths), Arc::new(Int64Array::from(positions))],
         );
         let (content, bytes) = (DataContentType::PositionDeletes, encode(&batch, format));
+        self.add_file(name, content, format, &bytes, rows, None)
+            .await;
+    }
+
+    /// Deletes one row of each data file. The delete file doesn't tell which files it is about.
+    pub async fn delete_position_of_all(&self, name: &str, position: i64) {
+        let files = self.files(name).await;
+        let mut paths = files.iter().map(|f| f.file_path()).collect::<Vec<_>>();
+        paths.sort();
+        let batch = to_batch(
+            &arrow_schema(&position_delete_schema()),
+            vec![
+                Arc::new(StringArray::from(paths.clone())),
+                Arc::new(Int64Array::from(vec![position; paths.len()])),
+            ],
+        );
+        let format = DataFileFormat::Parquet;
+        let (content, bytes) = (DataContentType::PositionDeletes, encode(&batch, format));
+        let rows = paths.len() as u64;
         self.add_file(name, content, format, &bytes, rows, None)
             .await;
     }

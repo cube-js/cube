@@ -1,16 +1,21 @@
 //! Tests of procedures that delete files of tables.
 
 use super::lake::Lake;
-use super::tests::{long, longs, query, query_error, TestResult};
+use super::tests::{create_orders, long, longs, query, query_error, string, strings, TestResult};
 use crate::rows::rows;
 use crate::SqlClient;
 use cubestore::table::TableValue;
+use iceberg::spec::{
+    DataContentType, DataFile, DataFileFormat, FormatVersion, ManifestContentType, PrimitiveType,
+    Transform, Type,
+};
 use pretty_assertions::assert_eq;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 /// What a procedure returns.
-async fn execute(service: &dyn SqlClient, table: &str, call: &str) -> Vec<(String, i64)> {
+pub async fn execute(service: &dyn SqlClient, table: &str, call: &str) -> Vec<(String, i64)> {
     // Files and snapshots of the same millisecond are not older than a retention of 0.
     tokio::time::sleep(Duration::from_millis(5)).await;
     let metrics = query(service, &format!("ALTER TABLE {} EXECUTE {}", table, call)).await;
@@ -684,5 +689,534 @@ pub async fn iceberg_purge(service: Box<dyn SqlClient>) -> TestResult {
     let count = "SELECT count(*) FROM lake.db.kept";
     assert_eq!(query(service, count).await, rows(&[1]));
     query(service, "DROP TABLE lake.db.kept").await;
+    Ok(())
+}
+
+pub fn optimized(rewritten: i64, added: i64, deletes: i64) -> Vec<(String, i64)> {
+    metrics(&[
+        ("rewritten_data_files_count", rewritten),
+        ("added_data_files_count", added),
+        ("removed_delete_files_count", deletes),
+    ])
+}
+
+/// How many data files and delete files the table has.
+pub async fn count_files(lake: &Lake, table: &str) -> (usize, usize) {
+    let files = lake.files(table).await;
+    let is_data = |f: &&DataFile| f.content_type() == DataContentType::Data;
+    let data = files.iter().filter(is_data).count();
+    (data, files.len() - data)
+}
+
+fn merged_manifests(rewritten: i64, added: i64) -> Vec<(String, i64)> {
+    vec![
+        ("rewritten_manifests_count".to_string(), rewritten),
+        ("added_manifests_count".to_string(), added),
+    ]
+}
+
+/// Entries of each current manifest, by kind. All of them are of files that the table has.
+async fn manifest_sizes(lake: &Lake, table: &str) -> (Vec<usize>, Vec<usize>) {
+    let table = lake.table(table).await;
+    let snapshot = table.metadata().current_snapshot().unwrap();
+    let list = table.manifest_list_reader(snapshot).load().await.unwrap();
+    let (mut data, mut deletes) = (Vec::new(), Vec::new());
+    for file in list.entries() {
+        let manifest = table.manifest_reader().read(file).await.unwrap();
+        assert!(manifest.entries().iter().all(|e| e.is_alive()));
+        match file.content {
+            ManifestContentType::Data => data.push(manifest.entries().len()),
+            ManifestContentType::Deletes => deletes.push(manifest.entries().len()),
+        }
+    }
+    data.sort();
+    deletes.sort();
+    (data, deletes)
+}
+
+pub async fn iceberg_optimize_manifests(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    let table = "lake.db.numbers";
+    let call = "optimize_manifests";
+    let columns = || vec![("n", long())];
+
+    lake.create_table("empty", columns(), None).await;
+    let nothing = merged_manifests(0, 0);
+    assert_eq!(execute(service, "lake.db.empty", call).await, nothing);
+
+    lake.create_table("numbers", columns(), None).await;
+    for n in [2, 1, 2, 1] {
+        lake.append("numbers", vec![longs([n])]).await;
+    }
+    // Deletes apply to older files only, so files have to keep their places in time.
+    lake.delete_equal("numbers", 1, longs([1])).await;
+    lake.delete_equal("numbers", 1, longs([1])).await;
+    lake.append("numbers", vec![longs([1])]).await;
+    let sql = "SELECT n, count(*) FROM lake.db.numbers GROUP BY 1 ORDER BY 1";
+    let expected = rows(&[(1, 1), (2, 2)]);
+    assert_eq!(query(service, sql).await, expected);
+
+    lake.server.fail_commits(1);
+    assert_eq!(execute(service, table, call).await, merged_manifests(7, 2));
+    assert_eq!(manifest_sizes(&lake, "numbers").await, (vec![5], vec![2]));
+    assert_eq!(query(service, sql).await, expected);
+    assert_eq!(execute(service, table, call).await, nothing);
+
+    // Merged manifests can be changed and merged like others.
+    lake.append("numbers", vec![longs([3])]).await;
+    assert_eq!(
+        execute(service, table, "optimize").await,
+        optimized(6, 1, 2)
+    );
+    lake.append("numbers", vec![longs([3])]).await;
+    let expected = rows(&[(1, 1), (2, 2), (3, 2)]);
+    assert_eq!(query(service, sql).await, expected);
+    assert_eq!(execute(service, table, call).await, merged_manifests(2, 1));
+    assert_eq!(manifest_sizes(&lake, "numbers").await, (vec![2], vec![]));
+    assert_eq!(query(service, sql).await, expected);
+
+    // Each new manifest has files of other partitions.
+    lake.create_table("small", columns(), Some(("n", Transform::Identity)))
+        .await;
+    for n in [1, 2, 1, 2, 1, 2] {
+        lake.append("small", vec![longs([n])]).await;
+    }
+    let small = lake.table("small").await;
+    let snapshot = small.metadata().current_snapshot().unwrap();
+    let list = small.manifest_list_reader(snapshot).load().await.unwrap();
+    let size: i64 = list.entries().iter().map(|m| m.manifest_length).sum();
+    let key = "commit.manifest.target-size-bytes";
+    lake.set_property("small", key, &(size / 2 + 1).to_string())
+        .await;
+    assert_eq!(
+        execute(service, "lake.db.small", call).await,
+        merged_manifests(6, 2)
+    );
+    let small = lake.table("small").await;
+    let snapshot = small.metadata().current_snapshot().unwrap();
+    let list = small.manifest_list_reader(snapshot).load().await.unwrap();
+    for file in list.entries() {
+        let partition = &file.partitions.as_ref().unwrap()[0];
+        assert!(partition.lower_bound.is_some());
+        assert_eq!(partition.lower_bound, partition.upper_bound);
+    }
+
+    // Others add a file, then remove one whose manifest was merged already.
+    lake.create_table("busy", columns(), None).await;
+    let busy = "lake.db.busy";
+    for n in [1, 2, 3] {
+        lake.append("busy", vec![longs([n])]).await;
+    }
+    let sql = "SELECT n FROM lake.db.busy ORDER BY n";
+    let merged = execute_while(service, &lake, busy, call, async {
+        lake.append("busy", vec![longs([4])]).await;
+    })
+    .await;
+    assert_eq!(merged, merged_manifests(3, 1));
+    assert_eq!(manifest_sizes(&lake, "busy").await, (vec![1, 3], vec![]));
+    assert_eq!(query(service, sql).await, rows(&[1, 2, 3, 4]));
+    let merged = execute_while(service, &lake, busy, call, async {
+        assert_eq!(
+            query(service, "DELETE FROM lake.db.busy WHERE n = 2").await,
+            rows(&[1])
+        );
+    })
+    .await;
+    assert_eq!(merged, merged_manifests(2, 1));
+    assert_eq!(manifest_sizes(&lake, "busy").await, (vec![3], vec![]));
+    assert_eq!(query(service, sql).await, rows(&[1, 3, 4]));
+
+    // Manifests keep their schema, so these two can't be merged.
+    lake.create_table("grown", columns(), None).await;
+    lake.append("grown", vec![longs([1])]).await;
+    lake.change_columns("grown", vec![(1, "n", long()), (2, "m", long())])
+        .await;
+    lake.append("grown", vec![longs([2]), longs([3])]).await;
+    let before = lake.snapshot("grown").await;
+    assert_eq!(execute(service, "lake.db.grown", call).await, nothing);
+    assert_eq!(lake.snapshot("grown").await, before);
+
+    let sql = format!("ALTER TABLE {} EXECUTE optimize_manifests(a => 1)", table);
+    let message = query_error(service, &sql).await;
+    assert!(message.contains("no argument 'a'"), "{}", message);
+    Ok(())
+}
+
+pub async fn iceberg_optimize(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    let table = "lake.db.orders";
+
+    lake.create_table("empty", vec![("n", long())], None).await;
+    assert_eq!(
+        execute(service, "lake.db.empty", "optimize").await,
+        optimized(0, 0, 0)
+    );
+
+    // One new file for each partition that has several.
+    create_orders(&lake).await;
+    for id in [5, 6] {
+        lake.append(
+            "orders",
+            vec![
+                longs([id, id * 10]),
+                strings(&["Oslo", "Paris"]),
+                longs([1, 2]),
+            ],
+        )
+        .await;
+    }
+    let sql = "SELECT * FROM lake.db.orders ORDER BY id";
+    let before = query(service, sql).await;
+    assert_eq!(before.len(), 8);
+    let call = "optimize(file_size_threshold => '10B')";
+    assert_eq!(execute(service, table, call).await, optimized(0, 0, 0));
+    lake.server.fail_commits(1);
+    assert_eq!(
+        execute(service, table, "optimize").await,
+        optimized(6, 2, 0)
+    );
+    assert_eq!(query(service, sql).await, before);
+    assert_eq!(count_files(&lake, "orders").await, (3, 0));
+    assert_eq!(
+        execute(service, table, "optimize").await,
+        optimized(0, 0, 0)
+    );
+    let sql = "SELECT id FROM lake.db.orders WHERE city = 'Oslo' ORDER BY id";
+    assert_eq!(query(service, sql).await, rows(&[3, 5, 6]));
+
+    // The old files are deleted with the snapshots.
+    let call = "expire_snapshots(retention_threshold => '0s')";
+    let expired = execute(service, table, call).await;
+    assert_eq!(expired[1], ("deleted_data_files_count".to_string(), 6));
+    assert_eq!(query(service, sql).await, rows(&[3, 5, 6]));
+
+    for (call, error) in [
+        ("optimize(retain_last => 1)", "no argument 'retain_last'"),
+        ("optimize(file_size_threshold => 'big')", "has to be a size"),
+    ] {
+        let sql = format!("ALTER TABLE {} EXECUTE {}", table, call);
+        let message = query_error(service, &sql).await;
+        assert!(message.contains(error), "{}", message);
+    }
+
+    // Files of all formats become one Parquet file.
+    lake.create_table("formats", vec![("n", long()), ("name", string())], None)
+        .await;
+    let formats = [
+        DataFileFormat::Orc,
+        DataFileFormat::Avro,
+        DataFileFormat::Parquet,
+    ];
+    for (n, format) in formats.into_iter().enumerate() {
+        let columns = vec![longs([n as i64]), strings(&[&format.to_string()])];
+        lake.append_as("formats", format, columns).await;
+    }
+    lake.delete_equal("formats", 1, longs([1])).await;
+    let sql = "SELECT * FROM lake.db.formats ORDER BY n";
+    let expected = rows(&[(0, "orc"), (2, "parquet")]);
+    assert_eq!(query(service, sql).await, expected);
+    let table = "lake.db.formats";
+    // Cube Store can't write what this asks for.
+    lake.set_property("formats", "write.format.default", "orc")
+        .await;
+    let sql_call = format!("ALTER TABLE {} EXECUTE optimize", table);
+    let message = query_error(service, &sql_call).await;
+    assert!(message.contains("orc"), "{}", message);
+    lake.set_property("formats", "write.format.default", "parquet")
+        .await;
+    assert_eq!(
+        execute(service, table, "optimize").await,
+        optimized(3, 1, 1)
+    );
+    assert_eq!(query(service, sql).await, expected);
+    let files = lake.files("formats").await;
+    let formats = files.iter().map(|f| f.file_format()).collect::<Vec<_>>();
+    assert_eq!(formats, [DataFileFormat::Parquet]);
+    Ok(())
+}
+
+/// Lets others change the table while the first commit of the statement is on its way.
+async fn execute_while(
+    service: &dyn SqlClient,
+    lake: &Lake,
+    table: &str,
+    call: &str,
+    others: impl Future<Output = ()>,
+) -> Vec<(String, i64)> {
+    let commits = lake.server.delayed_commits();
+    lake.server.delay_commits(Duration::from_secs(3));
+    let others = async {
+        while lake.server.delayed_commits() == commits {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        lake.server.delay_commits(Duration::ZERO);
+        others.await;
+    };
+    tokio::join!(execute(service, table, call), others).0
+}
+
+pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    let table = "lake.db.numbers";
+    lake.create_table("numbers", vec![("n", long())], None)
+        .await;
+    let first = lake.append("numbers", vec![longs(1..=100)]).await;
+    lake.delete_positions("numbers", &first[0], vec![0, 1])
+        .await;
+    lake.delete_equal("numbers", 1, longs([3, 200])).await;
+    // Came after the delete, so it stays.
+    lake.append("numbers", vec![longs([3, 200])]).await;
+    let sql = "SELECT count(*), min(n), max(n), sum(n) FROM lake.db.numbers";
+    let sum = 5050 - 6 + 203;
+    let expected = rows(&[(99, 3, 200, sum)]);
+    assert_eq!(query(service, sql).await, expected);
+    assert_eq!(
+        execute(service, table, "optimize").await,
+        optimized(2, 1, 2)
+    );
+    assert_eq!(query(service, sql).await, expected);
+    assert_eq!(count_files(&lake, "numbers").await, (1, 0));
+    let read = format!("EXPLAIN {}", sql);
+    let plan = format!("{:?}", query(service, &read).await);
+    assert!(!plan.contains("splits_with_deletes"), "{}", plan);
+
+    // A single file is written again only for its deleted rows. If all are gone, nothing is.
+    let count = "SELECT count(*) FROM lake.db.numbers";
+    lake.delete_equal("numbers", 1, longs(3..=200)).await;
+    assert_eq!(query(service, count).await, rows(&[0]));
+    assert_eq!(
+        execute(service, table, "optimize").await,
+        optimized(1, 0, 1)
+    );
+    assert_eq!(query(service, count).await, rows(&[0]));
+    assert_eq!(count_files(&lake, "numbers").await, (0, 0));
+    // This one has nothing to delete.
+    lake.delete_equal("numbers", 1, longs([1])).await;
+    assert_eq!(
+        execute(service, table, "optimize").await,
+        optimized(0, 0, 1)
+    );
+
+    // More work than fits into one step, with a delete that all steps need.
+    for by_position in [false, true] {
+        let steps = if by_position {
+            "steps_by_position"
+        } else {
+            "steps"
+        };
+        let table = format!("lake.db.{}", steps);
+        lake.create_table(steps, vec![("n", long())], None).await;
+        for n in 0..60 {
+            lake.append(steps, vec![longs([n % 30, 100])]).await;
+        }
+        let sizes = lake.files(steps).await;
+        let size = sizes.iter().map(|f| f.file_size_in_bytes()).max().unwrap();
+        // Two files fit into a new one.
+        let target = (size * 5 / 2).to_string();
+        lake.set_property(steps, "write.target-file-size-bytes", &target)
+            .await;
+        if by_position {
+            lake.delete_position_of_all(steps, 1).await;
+        } else {
+            lake.delete_equal(steps, 1, longs([100])).await;
+        }
+        let sql = &format!("SELECT count(*), sum(n) FROM {}", table);
+        let expected = rows(&[(60, 870)]);
+        assert_eq!(query(service, sql).await, expected);
+        let snapshots = &format!(r#"SELECT count(*) FROM lake.db."{}$snapshots""#, steps);
+        assert_eq!(query(service, snapshots).await, rows(&[61]));
+        assert_eq!(
+            execute(service, &table, "optimize").await,
+            optimized(60, 30, 1)
+        );
+        assert_eq!(query(service, sql).await, expected);
+        assert_eq!(count_files(&lake, steps).await, (30, 0));
+        let count = lake.table(steps).await.metadata().snapshots().count() - 61;
+        assert!(count > 1, "{}", count);
+    }
+
+    // The column that tells which rows are deleted can be dropped later.
+    for format in [
+        DataFileFormat::Orc,
+        DataFileFormat::Avro,
+        DataFileFormat::Parquet,
+    ] {
+        let name = format!("dropped_{}", format);
+        let columns = vec![("id", long()), ("city", string())];
+        lake.create_table(&name, columns, None).await;
+        let columns = vec![longs([1, 2, 3]), strings(&["Oslo", "Rome", "Oslo"])];
+        lake.append_as(&name, format, columns).await;
+        lake.delete_equal(&name, 2, strings(&["Oslo"])).await;
+        lake.change_columns(&name, vec![(1, "id", long())]).await;
+        let table = format!("lake.db.{}", name);
+        let sql = format!("SELECT * FROM {}", table);
+        assert_eq!(query(service, &sql).await, rows(&[2]));
+        assert_eq!(
+            execute(service, &table, "optimize").await,
+            optimized(1, 1, 1)
+        );
+        assert_eq!(query(service, &sql).await, rows(&[2]));
+        assert_eq!(count_files(&lake, &name).await, (1, 0));
+    }
+
+    // A scan would return positions instead of the values.
+    lake.create_table("reserved", vec![("_pos", long())], None)
+        .await;
+    for n in [10, 20] {
+        lake.append("reserved", vec![longs([n])]).await;
+    }
+    let sql = "ALTER TABLE lake.db.reserved EXECUTE optimize";
+    let message = query_error(service, sql).await;
+    assert!(message.contains("its name is reserved"), "{}", message);
+
+    // Tables of version 1 have no sequence numbers that tell which files came later.
+    lake.create_table_of_version_1("old", vec![("n", long())])
+        .await;
+    for n in [1, 2] {
+        lake.append("old", vec![longs([n])]).await;
+    }
+    let merged = execute_while(service, &lake, "lake.db.old", "optimize", async {
+        for n in [3, 4] {
+            lake.append("old", vec![longs([n])]).await;
+        }
+    })
+    .await;
+    assert_eq!(merged, optimized(2, 1, 0));
+    let sql = "SELECT n FROM lake.db.old ORDER BY n";
+    assert_eq!(query(service, sql).await, rows(&[1, 2, 3, 4]));
+    assert_eq!(count_files(&lake, "old").await, (3, 0));
+
+    // Rows of version 3 would lose their ids.
+    lake.upgrade("old", FormatVersion::V3).await;
+    let snapshot = lake.snapshot("old").await;
+    for statement in ["optimize", "optimize_manifests"] {
+        let sql = format!("ALTER TABLE lake.db.old EXECUTE {}", statement);
+        let message = query_error(service, &sql).await;
+        assert!(message.contains("can't be merged"), "{}", message);
+    }
+    assert_eq!(lake.snapshot("old").await, snapshot);
+
+    // Someone deletes a row while the files are merged.
+    let table = "lake.db.numbers";
+    let file = lake.append("numbers", vec![longs([1, 2])]).await;
+    lake.append("numbers", vec![longs([3])]).await;
+    let merged = execute_while(service, &lake, table, "optimize", async {
+        lake.delete_positions("numbers", &file[0], vec![0]).await;
+        lake.append("numbers", vec![longs([4])]).await;
+    })
+    .await;
+    // The next one takes the rows that were added after it started.
+    assert_eq!(merged, optimized(2, 1, 1));
+    let sql = "SELECT n FROM lake.db.numbers ORDER BY n";
+    assert_eq!(query(service, sql).await, rows(&[2, 3, 4]));
+    assert_eq!(
+        execute(service, table, "optimize").await,
+        optimized(2, 1, 0)
+    );
+    assert_eq!(query(service, sql).await, rows(&[2, 3, 4]));
+    Ok(())
+}
+
+pub async fn iceberg_optimize_changed_table(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    // More rows than one batch, with deleted ones. The writers keep only one file open each.
+    let partition = Some(("part", Transform::Identity));
+    let columns = vec![("part", long()), ("n", long())];
+    lake.create_table("large", columns, partition).await;
+    lake.set_property("large", "write.datafusion.fanout.enabled", "false")
+        .await;
+    for start in [0, 10_000] {
+        let parts = longs((0..10_000).map(|n| n % 2));
+        let files = lake.append("large", vec![parts, longs(start..start + 10_000)]);
+        for file in files.await {
+            lake.delete_positions("large", &file, vec![0]).await;
+        }
+    }
+    let sql = "SELECT part, count(*), sum(n) FROM lake.db.large GROUP BY part ORDER BY part";
+    let expected = rows(&[(0, 9_998, 99_980_000), (1, 9_998, 99_989_998)]);
+    assert_eq!(query(service, sql).await, expected);
+    assert_eq!(
+        execute(service, "lake.db.large", "optimize").await,
+        optimized(4, 2, 4)
+    );
+    assert_eq!(query(service, sql).await, expected);
+    assert_eq!(count_files(&lake, "large").await, (2, 0));
+
+    // Files of a partition from before and after its column got a wider type.
+    let int = Type::Primitive(PrimitiveType::Int);
+    let partition = Some(("n", Transform::Identity));
+    lake.create_table("wider", vec![("n", int)], partition)
+        .await;
+    lake.set_property("wider", "write.datafusion.fanout.enabled", "false")
+        .await;
+    for wider in [false, true] {
+        if wider {
+            lake.change_columns("wider", vec![(1, "n", long())]).await;
+        }
+        for n in [1, 2, 1, 2] {
+            let sql = format!("INSERT INTO lake.db.wider VALUES ({})", n);
+            query(service, &sql).await;
+        }
+    }
+    assert_eq!(
+        execute(service, "lake.db.wider", "optimize").await,
+        optimized(8, 2, 0)
+    );
+    let sql = "SELECT n, count(*) FROM lake.db.wider GROUP BY 1 ORDER BY 1";
+    assert_eq!(query(service, sql).await, rows(&[(1, 4), (2, 4)]));
+
+    for fanout in ["true", "false"] {
+        let name = format!("visits_{}", fanout);
+        let table = format!("lake.db.{}", name);
+        lake.create_table(&name, vec![("id", long()), ("city", string())], None)
+            .await;
+        lake.set_property(&name, "write.datafusion.fanout.enabled", fanout)
+            .await;
+        for id in 0..3 {
+            let cities = strings(&["Paris", "Oslo", "Paris", "Oslo"]);
+            let ids = longs([id * 4, id * 4 + 1, id * 4 + 2, id * 4 + 3]);
+            lake.append(&name, vec![ids, cities]).await;
+        }
+        lake.change_partitions(&name, 2, "town", Transform::Identity)
+            .await;
+        lake.change_columns(
+            &name,
+            vec![
+                (1, "id", long()),
+                (3, "note", string()),
+                (2, "town", string()),
+            ],
+        )
+        .await;
+        lake.append(
+            &name,
+            vec![
+                longs([12, 13]),
+                strings(&["a", "b"]),
+                strings(&["Oslo", "Paris"]),
+            ],
+        )
+        .await;
+        let sql = format!("SELECT * FROM {} ORDER BY id", table);
+        let before = query(service, &sql).await;
+        assert_eq!(before.len(), 14);
+
+        // Files get the partitions that the table has now, and are merged with the others then.
+        assert_eq!(
+            execute(service, &table, "optimize").await,
+            optimized(3, 2, 0)
+        );
+        assert_eq!(query(service, &sql).await, before);
+        assert_eq!(
+            execute(service, &table, "optimize").await,
+            optimized(4, 2, 0)
+        );
+        assert_eq!(query(service, &sql).await, before);
+        assert_eq!(count_files(&lake, &name).await, (2, 0));
+    }
     Ok(())
 }

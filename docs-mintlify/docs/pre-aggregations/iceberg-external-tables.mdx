@@ -60,8 +60,15 @@ SELECT country, sum(amount) AS revenue FROM sales.orders GROUP BY 1;
 You can also [build a cube on the table][ref-model], [change and delete rows][ref-change], [query an earlier version][ref-versions] and
 [inspect the table][ref-inspect].
 
-Every insert and every change of rows adds a snapshot, and storage keeps the files of all snapshots
-until you [delete old ones][ref-maintenance]:
+Many small inserts and changes of rows make a table slower to read. After them,
+[merge its files][ref-merge]:
+
+```sql
+ALTER TABLE sales.orders EXECUTE optimize;
+```
+
+Every insert and every change of rows also adds a snapshot, and storage keeps the files of all
+snapshots until you [delete old ones][ref-maintenance]:
 
 ```sql
 ALTER TABLE sales.orders EXECUTE expire_snapshots(retention_threshold => '7d');
@@ -213,6 +220,7 @@ External tables also have these:
 [ref-sse]: /reference/configuration/environment-variables#cubestore_s3_sse
 [ref-find-file]: /docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone
 [ref-maintenance]: /docs/pre-aggregations/iceberg-table-maintenance
+[ref-merge]: /docs/pre-aggregations/iceberg-table-maintenance#merge-small-files
 [ref-limitations]: /docs/pre-aggregations/iceberg-tables#limitations
 [ref-keys]: /admin/deployment/encryption-keys
 [ref-support]: /admin/account-billing/support

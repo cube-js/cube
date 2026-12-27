@@ -1620,6 +1620,7 @@ impl StartedQuery {
 
 /// Data files of an insert that no snapshot has yet.
 struct WrittenFiles {
+    files: Vec<RecordBatch>,
     context: Arc<TaskContext>,
     commit: Arc<dyn ExecutionPlan>,
 }
@@ -1651,10 +1652,11 @@ impl WrittenFiles {
             write
         };
         let files = collect(write, context.clone()).await?;
-        let files = MemorySourceConfig::try_new_exec(&[files], schema, None)?;
+        let input = MemorySourceConfig::try_new_exec(&[files.clone()], schema, None)?;
         Ok(Self {
+            files,
             context,
-            commit: with_new_children_if_necessary(commit, vec![files])?,
+            commit: with_new_children_if_necessary(commit, vec![input])?,
         })
     }
 
@@ -1851,15 +1853,18 @@ impl IcebergService for IcebergServiceImpl {
             let (catalog, ident) = self.open_table_name(table).await?;
             let engine = self.engine().await?;
             let maintenance = Maintenance {
-                catalog,
-                ident,
+                catalog: catalog.clone(),
+                ident: ident.clone(),
                 storage: engine.storage.clone(),
                 runtime: iceberg::Runtime::new(engine.runtime.get()?),
             };
-            let task = engine
-                .runtime
-                .spawn(async move { maintenance.run(procedure).await })?;
-            let metrics = task.await?.map_err(maintenance_error)?;
+            let metrics = match procedure {
+                Procedure::Optimize(options) => self.optimize(catalog, ident, options).await?,
+                _ => {
+                    let run = async move { maintenance.run(procedure).await };
+                    engine.runtime.spawn(run)?.await??
+                }
+            };
             Ok(named_counts(["metric_name", "metric_value"], metrics))
         })
         .await

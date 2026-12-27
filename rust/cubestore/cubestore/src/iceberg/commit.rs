@@ -2,6 +2,7 @@
 //! only new files.
 
 use crate::config::jittered;
+use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt};
 use iceberg::expr::Predicate;
 use iceberg::metadata_columns::RESERVED_FIELD_ID_DELETE_FILE_PATH;
@@ -82,7 +83,7 @@ impl From<Error> for CommitError {
     }
 }
 
-type Result<T> = std::result::Result<T, CommitError>;
+pub type Result<T> = std::result::Result<T, CommitError>;
 
 fn conflict<T>(reason: impl Into<String>) -> Result<T> {
     Err(CommitError::Conflict(reason.into()))
@@ -152,7 +153,6 @@ impl TableChange {
 
     /// Gives added data files the sequence number of the snapshot whose rows they have. Equality
     /// deletes that others commit in the meantime apply to them then.
-    #[allow(dead_code)] // For compaction, which keeps the age of the rows.
     pub fn with_data_sequence_number(mut self, sequence_number: i64) -> Self {
         self.data_sequence_number = Some(sequence_number);
         self
@@ -195,100 +195,31 @@ impl TableChange {
                 "Rows of encrypted tables can't be changed",
             )));
         }
-        let retries = Retries::new(self.base.metadata())?;
-        let mut writer = SnapshotWriter::new(&self.base);
-        let mut rewritten = RewrittenManifests::default();
-        let mut attempt = 0;
-        loop {
-            // The answer to an earlier attempt may be lost, or be wrong after a retry on the way.
-            let table = catalog.load_table(self.base.identifier()).await;
-            let committed = match table {
-                Ok(table) if writer.is_committed(&table) => return Ok(table),
-                Ok(table) => {
-                    let commit = self.try_commit(catalog, &table, &mut writer, &mut rewritten);
-                    commit.await
-                }
-                Err(e) => Err(e.into()),
-            };
-            let error = match committed {
-                Ok((table, kept)) => {
-                    writer.discard_except(&table, &kept).await;
-                    return Ok(table);
-                }
-                Err(CommitError::Unknown(e)) => {
-                    return match catalog.load_table(self.base.identifier()).await {
-                        Ok(table) if writer.is_committed(&table) => Ok(table),
-                        _ => Err(CommitError::Unknown(e)),
-                    }
-                }
-                Err(e) => e,
-            };
-            let is_retryable = matches!(&error, CommitError::Failed(e) if e.retryable());
-            if is_retryable {
-                if let Some(delay) = retries.delay(attempt) {
-                    attempt += 1;
-                    tokio::time::sleep(delay).await;
-                    continue;
-                }
-            }
-            if writer.is_sent {
-                // A conflict can come from a repeated request after the first one was committed.
-                match catalog.load_table(self.base.identifier()).await {
-                    Ok(table) if writer.is_committed(&table) => return Ok(table),
-                    Ok(_) => {}
-                    Err(e) => return Err(CommitError::Unknown(e)),
-                }
-            }
-            writer.discard_except(&self.base, &HashSet::new()).await;
-            return match error {
-                CommitError::Failed(e) if e.kind() == ErrorKind::CatalogCommitConflicts => {
-                    conflict("too many other commits")
-                }
-                e => Err(e),
-            };
-        }
+        let base = self.base.clone();
+        let change = RowChange {
+            change: self,
+            rewritten: RewrittenManifests::default(),
+        };
+        commit(catalog, &base, change).await
     }
 
-    async fn try_commit(
+    async fn apply(
         &self,
-        catalog: &dyn Catalog,
         table: &Table,
         writer: &mut SnapshotWriter,
         rewritten: &mut RewrittenManifests,
-    ) -> Result<(Table, HashSet<String>)> {
+    ) -> Result<NewSnapshot> {
         let manifests = current_manifests(table).await?;
         self.check(table, &manifests).await?;
         let (mut manifests, removed) = self
             .remove_files(table, manifests, writer, rewritten)
             .await?;
         manifests.extend(self.added_manifests(table, writer, rewritten).await?);
-
-        let kept = manifests
-            .iter()
-            .map(|m| m.manifest_path.clone())
-            .collect::<HashSet<_>>();
-        let summary = self.summary(table.metadata(), &removed)?;
-        let update = writer
-            .write_snapshot(table, self.operation.clone(), summary, manifests)
-            .await?;
-        let commit = TableCommit::builder()
-            .ident(table.identifier().clone())
-            .updates(update.updates)
-            .requirements(update.requirements)
-            .build();
-        writer.is_sent = true;
-        let committed = catalog.update_table(commit).await.map_err(|e| {
-            match e.kind() {
-                // Catalogs refuse a commit with `PreconditionFailed` before they send it.
-                ErrorKind::CatalogCommitConflicts | ErrorKind::PreconditionFailed => {
-                    CommitError::Failed(e)
-                }
-                _ if e.retryable() => CommitError::Failed(e),
-                _ => CommitError::Unknown(e),
-            }
-        })?;
-        let kept = kept.into_iter().chain([update.manifest_list]).collect();
-        Ok((committed, kept))
+        Ok(NewSnapshot {
+            operation: self.operation.clone(),
+            changes: self.summary(table.metadata(), &removed)?,
+            manifests,
+        })
     }
 
     /// Finds changes of others since the base that this one would undo or miss.
@@ -297,9 +228,14 @@ impl TableChange {
         if base.uuid() != now.uuid() {
             return conflict("the table was replaced by another one with the same name");
         }
-        // Version 3 doesn't allow new position delete files.
+        // Version 3 doesn't allow new position delete files, and its rows have ids that new files lose
+        // if they were written without them.
         let has_vectors = |t: &TableMetadata| t.format_version() >= FormatVersion::V3;
-        if !self.added_delete_files.is_empty() && has_vectors(base) != has_vectors(now) {
+        let replaces_files =
+            !self.removed_data_files.is_empty() && !self.added_data_files.is_empty();
+        if (replaces_files || !self.added_delete_files.is_empty())
+            && has_vectors(base) != has_vectors(now)
+        {
             return conflict("the format version of the table changed");
         }
         if base.current_snapshot_id() == now.current_snapshot_id() {
@@ -335,6 +271,11 @@ impl TableChange {
         if guarded.is_empty() {
             return Ok(());
         }
+        // Rows that move to another partition spec leave the reach of deletes for their old partition,
+        // and come into that of others.
+        let replaced = || self.removed_data_files.iter().chain(&self.added_data_files);
+        let spec = replaced().next().map(|f| f.partition_spec_id());
+        let changes_spec = replaced().any(|f| Some(f.partition_spec_id()) != spec);
         let new = manifests.iter().filter(|m| {
             m.content == ManifestContentType::Deletes && m.sequence_number > base_sequence_number
         });
@@ -347,11 +288,18 @@ impl TableChange {
                     continue;
                 }
                 let deletes = entry.data_file();
+                let keeps_age = self.data_sequence_number.is_some()
+                    && deletes.content_type() == DataContentType::EqualityDeletes;
+                if keeps_age
+                    && changes_spec
+                    && !is_global(table.metadata(), deletes)
+                    && replaced().any(|f| may_delete_from(table.metadata(), deletes, f))
+                {
+                    return conflict("it deleted rows of a partition that this one changes");
+                }
                 let changed = guarded.iter().find(|(file, is_removed)| {
                     // They apply to the added files too, by the sequence number of those.
-                    let still_applies = *is_removed
-                        && self.data_sequence_number.is_some()
-                        && deletes.content_type() == DataContentType::EqualityDeletes;
+                    let still_applies = *is_removed && keeps_age;
                     !still_applies && may_delete_from(table.metadata(), deletes, file)
                 });
                 if let Some((file, _)) = changed {
@@ -555,6 +503,136 @@ impl TableChange {
         }
         Ok(summary.build())
     }
+}
+
+/// The manifests that a new snapshot has, and what its summary tells about the change.
+pub struct NewSnapshot {
+    pub operation: Operation,
+    pub changes: HashMap<String, String>,
+    pub manifests: Vec<ManifestFile>,
+}
+
+/// Makes a new snapshot from the table as it is at each attempt to commit.
+#[async_trait]
+pub trait SnapshotChange: Send {
+    /// Returns nothing if there is nothing to change.
+    async fn apply(
+        &mut self,
+        table: &Table,
+        writer: &mut SnapshotWriter,
+    ) -> Result<Option<NewSnapshot>>;
+}
+
+struct RowChange {
+    change: TableChange,
+    rewritten: RewrittenManifests,
+}
+
+#[async_trait]
+impl SnapshotChange for RowChange {
+    async fn apply(
+        &mut self,
+        table: &Table,
+        writer: &mut SnapshotWriter,
+    ) -> Result<Option<NewSnapshot>> {
+        let snapshot = self.change.apply(table, writer, &mut self.rewritten).await;
+        snapshot.map(Some)
+    }
+}
+
+/// Commits a change to the main branch, again if others commit at the same time. Files that were
+/// written for it and aren't needed are deleted.
+pub async fn commit(
+    catalog: &dyn Catalog,
+    base: &Table,
+    mut change: impl SnapshotChange,
+) -> Result<Table> {
+    let retries = Retries::new(base.metadata())?;
+    let mut writer = SnapshotWriter::new(base);
+    let mut attempt = 0;
+    loop {
+        // The answer to an earlier attempt may be lost, or be wrong after a retry on the way.
+        let committed = match catalog.load_table(base.identifier()).await {
+            Ok(table) if writer.is_committed(&table) => return Ok(table),
+            Ok(table) => try_commit(catalog, &table, &mut change, &mut writer).await,
+            Err(e) => Err(e.into()),
+        };
+        let error = match committed {
+            Ok((table, kept)) => {
+                writer.discard_except(&table, &kept).await;
+                return Ok(table);
+            }
+            Err(CommitError::Unknown(e)) => {
+                return match catalog.load_table(base.identifier()).await {
+                    Ok(table) if writer.is_committed(&table) => Ok(table),
+                    _ => Err(CommitError::Unknown(e)),
+                }
+            }
+            Err(e) => e,
+        };
+        let is_retryable = matches!(&error, CommitError::Failed(e) if e.retryable());
+        if is_retryable {
+            if let Some(delay) = retries.delay(attempt) {
+                attempt += 1;
+                tokio::time::sleep(delay).await;
+                continue;
+            }
+        }
+        if writer.is_sent {
+            // A conflict can come from a repeated request after the first one was committed.
+            match catalog.load_table(base.identifier()).await {
+                Ok(table) if writer.is_committed(&table) => return Ok(table),
+                Ok(_) => {}
+                Err(e) => return Err(CommitError::Unknown(e)),
+            }
+        }
+        writer.discard_except(base, &HashSet::new()).await;
+        return match error {
+            CommitError::Failed(e) if e.kind() == ErrorKind::CatalogCommitConflicts => {
+                conflict("too many other commits")
+            }
+            e => Err(e),
+        };
+    }
+}
+
+async fn try_commit(
+    catalog: &dyn Catalog,
+    table: &Table,
+    change: &mut impl SnapshotChange,
+    writer: &mut SnapshotWriter,
+) -> Result<(Table, HashSet<String>)> {
+    let Some(snapshot) = change.apply(table, writer).await? else {
+        return Ok((table.clone(), HashSet::new()));
+    };
+    let NewSnapshot {
+        operation,
+        changes,
+        manifests,
+    } = snapshot;
+    let paths = manifests.iter().map(|m| m.manifest_path.clone());
+    let mut kept = paths.collect::<HashSet<_>>();
+    let update = writer
+        .write_snapshot(table, operation, changes, manifests)
+        .await?;
+    kept.insert(update.manifest_list);
+    let commit = TableCommit::builder()
+        .ident(table.identifier().clone())
+        .updates(update.updates)
+        .requirements(update.requirements)
+        .build();
+    writer.is_sent = true;
+    let committed = catalog.update_table(commit).await.map_err(|e| {
+        match e.kind() {
+            // Catalogs refuse a commit with `PreconditionFailed` before they send it.
+            ErrorKind::CatalogCommitConflicts | ErrorKind::PreconditionFailed => {
+                CommitError::Failed(e)
+            }
+            _ if e.retryable() => CommitError::Failed(e),
+            _ => CommitError::Unknown(e),
+        }
+    })?;
+    Ok((committed, kept))
 }
 
 /// What one commit wrote for the manifests of the table, by their paths. The files that others
@@ -917,13 +995,17 @@ fn is_ancestor(snapshot_id: Option<i64>, metadata: &TableMetadata) -> bool {
     false
 }
 
+/// Whether an equality delete file is for all partitions, also of other partition specs.
+fn is_global(metadata: &TableMetadata, deletes: &DataFile) -> bool {
+    metadata
+        .partition_spec_by_id(deletes.partition_spec_id())
+        .map_or(true, |spec| spec.is_unpartitioned())
+}
+
 /// Whether a delete file can have deletes for rows of a data file that was there before.
 pub fn may_delete_from(metadata: &TableMetadata, deletes: &DataFile, file: &DataFile) -> bool {
     if deletes.content_type() == DataContentType::EqualityDeletes {
-        let is_global = metadata
-            .partition_spec_by_id(deletes.partition_spec_id())
-            .map_or(true, |spec| spec.is_unpartitioned());
-        return is_global
+        return is_global(metadata, deletes)
             || deletes.partition_spec_id() == file.partition_spec_id()
                 && deletes.partition() == file.partition();
     }
