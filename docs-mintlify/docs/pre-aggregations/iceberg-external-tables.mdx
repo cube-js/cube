@@ -168,9 +168,12 @@ source, and copy the rows:
 
 ## Limitations
 
-The [limitations of Iceberg tables][ref-limitations] apply, except the one about files that a failed
-`CREATE TABLE ... AS` leaves. External tables also have these:
+The [limitations of Iceberg tables][ref-limitations] apply, except those about files that a failed
+`CREATE TABLE ... AS` leaves and about tables that Cube Store refuses to drop with `PURGE`.
+External tables also have these:
 
+- `DROP TABLE` deletes the files of an external table even if its table property `gc.enabled` is
+  `false`.
 - You can create external tables only if Cube Store keeps its files in a local directory, S3,
   MinIO or Google Cloud Storage. In S3, they don't work with [`CUBESTORE_S3_SSE`][ref-sse] set to
   `aws:kms:dsse`. If your storage isn't supported, [connect a catalog][ref-catalog] instead.
