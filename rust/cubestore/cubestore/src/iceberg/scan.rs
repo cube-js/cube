@@ -3,6 +3,7 @@
 use crate::iceberg::file_cache::ReadMetrics;
 use crate::iceberg::files::FileReader;
 use crate::iceberg::join_filters::{RunningFilters, ScanFilters};
+use crate::iceberg::read_ahead::read_ahead;
 use crate::iceberg::splits::IcebergSplits;
 use crate::iceberg::stages::DividedSplits;
 use datafusion::arrow::datatypes::{Schema, SchemaRef};
@@ -138,9 +139,8 @@ impl DataSource for IcebergScan {
         let splits = self.splits.clone().open(args.partition, context)?;
         let (files, schema) = (self.files.clone(), self.schema.clone());
         let of_splits = filters.clone();
-        // Takes the next split only after the one before it is read, so a filter that comes late
-        // can still skip it.
-        let batches = splits
+        // Takes a split only shortly before its turn, so a filter that comes late can still skip it.
+        let splits = splits
             .map_err(to_datafusion_error)
             .try_filter_map(move |split| {
                 let filters = of_splits.clone();
@@ -151,22 +151,29 @@ impl DataSource for IcebergScan {
                     }
                 }
             })
-            .and_then(move |split| {
-                let (files, schema, memory) = (files.clone(), schema.clone(), memory.clone());
-                async move { files.open(split, &schema, &memory).await }
-            })
-            .try_flatten()
-            .boxed();
-        let mut batches = match filters {
+            .map_ok(|split| {
+                let size = split.length();
+                (split, size)
+            });
+        let reads = ReadMetrics::new(&self.metrics, args.partition);
+        let batches = read_ahead(splits, self.fetch.is_some(), move |split| {
+            let (files, schema, memory) = (files.clone(), schema.clone(), memory.clone());
+            let reads = reads.clone();
+            async move {
+                let open = files.open(split, &schema, &memory);
+                let mut batches = reads.count_in(open).await?;
+                let batches =
+                    futures::stream::poll_fn(move |cx| reads.count(|| batches.poll_next_unpin(cx)));
+                Ok(batches.boxed())
+            }
+        });
+        let batches = match filters {
             Some(filters) => {
                 let batch_size = args.context.session_config().batch_size();
                 filters.filter(args.partition, batches, batch_size)
             }
             None => batches,
         };
-        let reads = ReadMetrics::new(&self.metrics, args.partition);
-        let batches =
-            futures::stream::poll_fn(move |cx| reads.count(|| batches.poll_next_unpin(cx)));
         Ok(Box::pin(LimitStream::new(
             Box::pin(RecordBatchStreamAdapter::new(self.schema.clone(), batches)),
             0,

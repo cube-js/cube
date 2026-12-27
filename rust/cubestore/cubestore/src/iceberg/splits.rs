@@ -555,7 +555,7 @@ impl FileScanTaskProvider for IcebergSplits {
 }
 
 #[cfg(test)]
-pub mod tests {
+pub(super) mod tests {
     use super::*;
     use iceberg::expr::Reference;
     use iceberg::spec::{Datum, NestedField, PartitionSpec, Schema as IcebergSchema};
