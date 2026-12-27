@@ -17,9 +17,6 @@ use crate::iceberg::maintenance::listing::{list_files, modified_at};
 use crate::iceberg::maintenance::orphans::{check_location, check_not_replaced};
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::vended::in_one_storage;
-use crate::metastore::{Column, ColumnType};
-use crate::store::DataFrame;
-use crate::table::{Row, TableValue};
 use chrono::Utc;
 use futures::TryStreamExt;
 use iceberg::io::{FileIO, FileIOBuilder, StorageConfig};
@@ -117,26 +114,6 @@ impl Maintenance {
         }
         Ok(table)
     }
-}
-
-pub fn metrics_to_dataframe(metrics: Metrics) -> DataFrame {
-    let columns = [
-        ("metric_name", ColumnType::String),
-        ("metric_value", ColumnType::Int),
-    ];
-    let columns = columns.into_iter().enumerate();
-    let rows = metrics.into_iter().map(|(name, value)| {
-        Row::new(vec![
-            TableValue::String(name.to_string()),
-            TableValue::Int(value as i64),
-        ])
-    });
-    DataFrame::new(
-        columns
-            .map(|(i, (name, t))| Column::new(name.to_string(), t, i))
-            .collect(),
-        rows.collect(),
-    )
 }
 
 /// Refuses a new table on top of files of others, as its maintenance would take them for its own.

@@ -57,8 +57,7 @@ use crate::iceberg::estimates::statistics_registry;
 use crate::iceberg::information_schema::INFORMATION_SCHEMA;
 use crate::iceberg::join_order::JoinOrder;
 use crate::iceberg::maintenance::{
-    check_metadata_directory, check_new_location, delete_new_metadata, metrics_to_dataframe,
-    Maintenance, Procedure,
+    check_metadata_directory, check_new_location, delete_new_metadata, Maintenance, Procedure,
 };
 use crate::iceberg::memory_pool::SharedPool;
 use crate::iceberg::output::OutputTypes;
@@ -999,8 +998,6 @@ impl IcebergServiceImpl {
 
     /// Counts the distinct values of columns and adds the numbers to the table.
     async fn analyze(&self, statement: Analyze) -> Result<DataFrame, CubeError> {
-        use metastore::ColumnType;
-
         let (name, columns) = analyze::target(statement)?;
         let (catalog, _) = self.open_table_name(&name).await?;
         let scan = self
@@ -1014,23 +1011,7 @@ impl IcebergServiceImpl {
             }
             None => Vec::new(),
         };
-        let columns = [
-            ("column_name", ColumnType::String),
-            ("distinct_values", ColumnType::Int),
-        ];
-        let columns = columns.into_iter().enumerate();
-        let rows = counts.into_iter().map(|(name, count)| {
-            Row::new(vec![
-                TableValue::String(name),
-                TableValue::Int(count as i64),
-            ])
-        });
-        Ok(DataFrame::new(
-            columns
-                .map(|(i, (name, kind))| metastore::Column::new(name.to_string(), kind, i))
-                .collect(),
-            rows.collect(),
-        ))
+        Ok(named_counts(["column_name", "distinct_values"], counts))
     }
 
     /// Writes get as long as an import, which they are the counterpart of.
@@ -1277,6 +1258,22 @@ fn count_of(rows: u64) -> DataFrame {
     let column = metastore::Column::new("count".to_string(), metastore::ColumnType::Int, 0);
     let rows = i64::try_from(rows).unwrap_or(i64::MAX);
     DataFrame::new(vec![column], vec![Row::new(vec![TableValue::Int(rows)])])
+}
+
+fn named_counts<N: ToString, C: TryInto<i64>>(
+    columns: [&str; 2],
+    counts: impl IntoIterator<Item = (N, C)>,
+) -> DataFrame {
+    let types = [metastore::ColumnType::String, metastore::ColumnType::Int];
+    let columns = columns.into_iter().zip(types).enumerate();
+    let columns = columns.map(|(i, (name, t))| metastore::Column::new(name.to_string(), t, i));
+    let rows = counts.into_iter().map(|(name, count)| {
+        Row::new(vec![
+            TableValue::String(name.to_string()),
+            TableValue::Int(count.try_into().unwrap_or(i64::MAX)),
+        ])
+    });
+    DataFrame::new(columns.collect(), rows.collect())
 }
 
 fn identifier(part: &ObjectNamePart) -> Result<String, CubeError> {
@@ -1671,7 +1668,7 @@ impl IcebergService for IcebergServiceImpl {
                 .runtime
                 .spawn(async move { maintenance.run(procedure).await })?;
             let metrics = task.await?.map_err(maintenance_error)?;
-            Ok(metrics_to_dataframe(metrics))
+            Ok(named_counts(["metric_name", "metric_value"], metrics))
         })
         .await
     }
