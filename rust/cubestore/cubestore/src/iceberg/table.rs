@@ -6,7 +6,9 @@ use crate::iceberg::splits::{
     is_partition_value, retyped_columns, with_predicate, with_schema, IcebergSplits,
 };
 use crate::iceberg::statistics::StatisticsCache;
-use crate::iceberg::write::{nullable_columns, PartitionValuesExec, WriteInputExec};
+use crate::iceberg::write::{
+    insert_without_partitions, nullable_columns, PartitionValuesExec, WriteInputExec,
+};
 use async_trait::async_trait;
 use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
 use datafusion::catalog::Session;
@@ -463,15 +465,24 @@ impl TableProvider for IcebergTable {
             input,
             &nullable_columns(&self.schema()),
         )?);
-        let table = self.table.identifier();
-        let plan = IcebergCatalogTableProvider::try_new(
-            self.catalog.clone(),
-            table.namespace().clone(),
-            table.name(),
-        )
-        .await?
-        .insert_into(state, input, insert_op)
-        .await?;
+        let ident = self.table.identifier();
+        // Wrong if the table was changed, which `check_unchanged` finds.
+        let is_unpartitioned = (self.table.metadata().default_partition_spec()).is_unpartitioned();
+        let plan = if is_unpartitioned && insert_op == InsertOp::Append {
+            // The library fails to sort by partitions that a table doesn't have anymore, if it still
+            // has the property that asks for it.
+            let table = self.catalog.load_table(ident).await;
+            let table = table.map_err(to_datafusion_error)?;
+            let partitions = state.config().target_partitions();
+            insert_without_partitions(self.catalog.clone(), table, input, partitions)?
+        } else {
+            let provider = IcebergCatalogTableProvider::try_new(
+                self.catalog.clone(),
+                ident.namespace().clone(),
+                ident.name(),
+            );
+            provider.await?.insert_into(state, input, insert_op).await?
+        };
         self.check_unchanged().await?;
         PartitionValuesExec::replace_projections(plan)
     }

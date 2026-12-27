@@ -26,11 +26,28 @@ use datafusion::physical_plan::{
 use datafusion_distributed::DistributedTaskContext;
 use futures::StreamExt;
 use iceberg::arrow::PROJECTED_PARTITION_VALUE_COLUMN;
+use iceberg::table::Table;
+use iceberg::Catalog;
 use iceberg_datafusion::to_datafusion_error;
-use iceberg_datafusion::write::{IcebergWriteExec, PartitionExpr};
+use iceberg_datafusion::write::{IcebergCommitExec, IcebergWriteExec, PartitionExpr};
 use std::collections::HashMap;
 use std::fmt::Formatter;
 use std::sync::{Arc, Mutex};
+
+/// Writes rows to a table without partitions and commits their files, in the same steps as the
+/// library.
+pub fn insert_without_partitions(
+    catalog: Arc<dyn Catalog>,
+    table: Table,
+    input: Arc<dyn ExecutionPlan>,
+    partitions: usize,
+) -> Result<Arc<dyn ExecutionPlan>> {
+    let rows = RepartitionExec::try_new(input, Partitioning::RoundRobinBatch(partitions))?;
+    let write = IcebergWriteExec::new(table.clone(), Arc::new(rows));
+    let files = CoalescePartitionsExec::new(Arc::new(write));
+    let commit = IcebergCommitExec::new(table, catalog, Arc::new(files));
+    Ok(Arc::new(commit))
+}
 
 /// Adds a column with the partition of each row that a write gets.
 ///

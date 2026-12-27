@@ -316,13 +316,13 @@ How Cube Store compares files with the smaller side depends on the join:
   smaller side. So a join with 5,000 orders from the whole range of IDs may skip no files, even
   if the large table is sorted.
 
-Cube Store can't sort rows that are already in a table, or change how the table is partitioned.
-Use another engine for that. In Spark, the `rewrite_data_files` procedure sorts the rows with its
-`sort` strategy. To change the partitioning, change the partition fields of the table first, and
-then write its existing files again, because the change alone applies only to new files. Other
-engines can't connect to the built-in catalog, so do this before you add an existing table there.
-If the table is already in that catalog, [copy it](/docs/pre-aggregations/iceberg-tables#copy-a-table)
-to a table that is partitioned by ranges.
+If the table exists already,
+[change its partitioning](/docs/pre-aggregations/iceberg-tables#change-the-partitioning). This applies
+only to rows that you write from then on. For the others too,
+[copy the table](/docs/pre-aggregations/iceberg-tables#copy-a-table) to one that is partitioned by
+ranges. Cube Store can't sort the rows of a table, but Spark can, with the `sort` strategy of its
+`rewrite_data_files` procedure. Other engines can't connect to the built-in catalog, so do this
+before you add an existing table there.
 
 A join can skip files by a column only if all of these are true:
 
