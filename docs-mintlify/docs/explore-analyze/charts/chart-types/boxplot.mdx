@@ -80,22 +80,24 @@ looks. The switch next to the section's name hides or shows the whole axis.
 - **Grid** draws grid lines from the axis ticks. It's on by default.
 - **Labels** hides or shows the tick labels. Under it:
   - **Label angle** rotates the labels, in degrees. Category labels start at
-    `-45`, and turn vertical when you pick another **X-axis** field.
+    [`-45`](#limitations).
   - **Format** sets how numbers or dates read on the axis. Text
     dimensions, and number dimensions set to **Ordinal**, have no **Format**.
     See [Number formatting][ref-number-formatting].
   - **Label overlap** decides what happens when labels would collide. **Auto**
     and **Parity** hide every other label until the rest fit, **Greedy** shows as
-    many as fit, and **None** shows them all. If labels overlap with **Auto**, see
-    [Limitations](#limitations).
+    many as fit, and **None** shows them all. **None** is the default for text.
+    When **Type** is **Ordinal**, **None** is also the default for numbers, and
+    for dates with a [custom granularity][ref-custom-granularity]. Otherwise, the
+    default is **Auto**.
 - **Reference lines** marks fixed values. For a target price, expand it in the
   **Y-axis** section and click **Add reference line**. In the line's row, set its
   color, label and value. Click the **Line style** button to make the line solid,
   dashed or dotted, and to set its width and the position of its label.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1591466a-78d5-4f4c-93cf-a837c14f95b5/-/format/auto/-/quality/smart/boxplot-style-light.png" alt="Boxplot of average line item price by order status, beside the Style tab with the Boxplot color and the X-axis and Y-axis sections" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/02c1dc44-c6bf-4b4a-8222-ffad2ead15c8/-/format/auto/-/quality/smart/boxplot-style-dark.png" alt="Boxplot of average line item price by order status, beside the Style tab with the Boxplot color and the X-axis and Y-axis sections" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/25c54540-38b0-4808-84bc-8a2ca87ec22e/-/format/auto/-/quality/smart/boxplot-style-light.png" alt="Boxplot of average line item price by order status, beside the Style tab with the Boxplot color and the X-axis and Y-axis sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b5a12712-381b-4551-80c1-c601b551c37b/-/format/auto/-/quality/smart/boxplot-style-dark.png" alt="Boxplot of average line item price by order status, beside the Style tab with the Boxplot color and the X-axis and Y-axis sections" />
 </Frame>
 
 {/* TODO: screenshot — a boxplot with a labeled, dashed reference line, beside the Y-axis section of the Style tab with Reference lines expanded and the Line style popover open. */}
@@ -135,10 +137,10 @@ Click a box or a point to open the [value menu][ref-value-menu], where you can
   the minimum instead.
 - Hovering an outlier doesn't show its value, even with the measure checked in
   **Tooltips**. Click the point to see it.
-- When the **X-axis** has many values, its labels can overlap even though **Label
-  overlap** reads **Auto**. Open the **Label overlap** menu and pick **Auto** to
-  hide some of the labels.
+- When you pick another **X-axis** field, category labels turn vertical. To
+  slant them again, set **Label angle** to `-45`.
 
+[ref-custom-granularity]: /docs/data-modeling/dimensions#custom-granularities
 [ref-number-formatting]: /docs/explore-analyze/charts/configuration/number-formatting
 [ref-tooltips]: /docs/explore-analyze/charts/configuration/tooltips
 [ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value
