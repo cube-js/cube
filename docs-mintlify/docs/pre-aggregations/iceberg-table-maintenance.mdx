@@ -37,6 +37,10 @@ so on a table that only gets inserts, these are metadata files. If data files or
 delete files were replaced or removed, for example because another engine compacted the table,
 expiring the old snapshots frees their storage too.
 
+If you ran `ANALYZE` on the table, expiring snapshots can remove
+[the numbers that it added](/docs/pre-aggregations/iceberg-query-performance#limitations). Run
+`ANALYZE` again after that.
+
 You can't undo the statement, and queries that read an older version than it keeps can fail
 while it runs. If two catalogs have the table, read
 [Tables in two catalogs](#tables-in-two-catalogs) before you run it:
@@ -125,10 +129,10 @@ Other engines can't connect to the built-in catalog. To change a table there wit
 engine, for example its properties or the settings of a branch, move it to a REST catalog, AWS
 Glue or a Hive Metastore first:
 
-1. Stop the inserts into the table, and find its current metadata file:
+1. Stop all writes to the table, inserts included, and find its current metadata file:
 
    ```sql
-   SELECT file FROM lake.sales."orders$metadata_log_entries" ORDER BY "timestamp" DESC LIMIT 1;
+   SELECT file FROM lake.sales."orders$metadata_log_entries" ORDER BY "timestamp" DESC, file DESC LIMIT 1;
    ```
 
 2. Drop the table from the built-in catalog without `PURGE`.
@@ -159,7 +163,7 @@ dropped without `PURGE` and a failed `CREATE TABLE ... AS` leave theirs behind. 
 find the one that a table uses now, look at the path of its current metadata file:
 
 ```sql
-SELECT file FROM lake.sales."orders$metadata_log_entries" ORDER BY "timestamp" DESC LIMIT 1;
+SELECT file FROM lake.sales."orders$metadata_log_entries" ORDER BY "timestamp" DESC, file DESC LIMIT 1;
 ```
 
 Before you delete a directory, make sure that no table uses it. Sources with the same

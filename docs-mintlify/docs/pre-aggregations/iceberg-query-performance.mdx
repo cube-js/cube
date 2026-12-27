@@ -288,8 +288,9 @@ sure that each worker can connect to every other worker at its address in
   takes more than 1 MiB, or if the results take more than 64 MiB together. After you add
   or delete rows, the worker can read all of these files again.
 - Cube Store stops using the numbers that `ANALYZE` added once the snapshot that it read is
-  removed from the table, for example by `expire_snapshots` of Spark or Trino. Run `ANALYZE`
-  again after that.
+  removed from the table, for example by
+  [`expire_snapshots`](/docs/pre-aggregations/iceberg-table-maintenance#delete-old-snapshots). Run
+  `ANALYZE` again after that.
 - Cube Store on Windows returns an error for `ANALYZE`. If another engine can write to the
   table, run the `ANALYZE` of Trino or the `compute_table_stats` of Spark there instead. For
   the built-in catalog, do this
