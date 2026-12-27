@@ -126,7 +126,7 @@ type DataSourceOptions = {
 type CubeStoreQueryOptions = QueryOptions & {
   sendParameters?: boolean,
   responseFormat?: QueryResultFormat,
-  /** Dialect `query` is written in, `Legacy` by default. `Postgres` needs a Cube Store that supports it. */
+  /** Dialect `query` is written in, the one of the driver by default. `Postgres` needs a Cube Store that supports it. */
   dialect?: SqlDialect,
 };
 
@@ -136,6 +136,9 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   protected readonly connection: WebSocketConnection;
 
   protected readonly baseUrl: string;
+
+  /** Dialect of queries that don't name one: `Postgres` for a data source, `Legacy` for pre-aggregations. */
+  protected readonly dialect: SqlDialect;
 
   /**
    * Whether the env variables of a data source point it to a Cube Store of its own, other than
@@ -177,6 +180,15 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     };
     this.baseUrl = (this.config.url || `ws://${this.config.host}:${this.config.port}/`).replace(/\/ws$/, '/').replace(/\/$/, '');
     this.connection = new WebSocketConnection(`${this.baseUrl}/ws`);
+    this.dialect = dataSource ? SqlDialect.Postgres : SqlDialect.Legacy;
+  }
+
+  /**
+   * This driver as the one of a data source, over the same connection. A view of it rather than a
+   * new driver, so that it keeps what a subclass overrides.
+   */
+  public asDataSource(): CubeStoreDriver {
+    return this.dialect === SqlDialect.Postgres ? this : Object.create(this, { dialect: { value: SqlDialect.Postgres } });
   }
 
   public async hasCapability(capability: CubeStoreCapability): Promise<boolean> {
@@ -190,7 +202,14 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   }
 
   public async query<R = any>(query: string, values?: any[], options?: CubeStoreQueryOptions): Promise<R[]> {
-    const { inlineTables, sendParameters, responseFormat, dialect, ...queryTracingObj } = options ?? {};
+    const {
+      inlineTables,
+      dialect = this.dialect,
+      // Cube numbers the parameters of a data source, and only Cube Store can bind those
+      sendParameters = this.dialect === SqlDialect.Postgres,
+      responseFormat,
+      ...queryTracingObj
+    } = options ?? {};
 
     if (!sendParameters) {
       const format = dialect === SqlDialect.Postgres ? formatPostgres : formatCubeStore;
@@ -373,7 +392,11 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   }
 
   public quoteIdentifier(identifier: string): string {
-    return `\`${identifier}\``;
+    return this.dialect === SqlDialect.Postgres ? super.quoteIdentifier(identifier) : `\`${identifier}\``;
+  }
+
+  public param(paramIndex: number): string {
+    return this.dialect === SqlDialect.Postgres ? `$${paramIndex + 1}` : super.param(paramIndex);
   }
 
   public fromGenericType(columnType: string): string {

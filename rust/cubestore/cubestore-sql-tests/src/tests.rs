@@ -222,6 +222,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             "rolling_window_one_quarter_interval",
             rolling_window_one_quarter_interval,
         ),
+        t("rolling_window_one_period", rolling_window_one_period),
         t("rolling_window_offsets", rolling_window_offsets),
         t("rolling_window_filtered", rolling_window_filtered),
         t("rolling_window_no_aggregates", rolling_window_no_aggregates),
@@ -7278,6 +7279,40 @@ LIMIT
             // 2021-07-01T00:00:00.000Z
             (TimestampValue::new(1625097600000000000), Some(50), None),
         ])
+    );
+    Ok(())
+}
+
+async fn rolling_window_one_period(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.data(day timestamp, n int)")
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO s.data(day, n) VALUES \
+             ('2021-01-01T00:00:00Z', 10), \
+             ('2021-02-03T00:00:00Z', 7), \
+             ('2021-04-01T00:00:00Z', 5)",
+        )
+        .await?;
+
+    let r = service
+        .exec_query(
+            "SELECT series.date_from, sum(base.n) \
+             FROM ( \
+               SELECT d AS date_from, d + INTERVAL '3 month' AS date_to \
+               FROM (SELECT unnest(generate_series(to_timestamp('2021-01-01T00:00:00Z'), to_timestamp('2021-01-01T00:00:00Z'), INTERVAL '3 month')) AS d) AS dates \
+             ) AS series \
+             LEFT JOIN (SELECT day, sum(n) AS n FROM s.data GROUP BY 1) AS base \
+               ON base.day > series.date_to - INTERVAL '2 month' AND base.day <= series.date_to \
+             GROUP BY 1 \
+             ORDER BY 1",
+        )
+        .await?;
+    assert_eq!(
+        to_rows(&r),
+        rows(&[(TimestampValue::new(1609459200000000000), Some(12))])
     );
     Ok(())
 }

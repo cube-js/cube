@@ -1091,7 +1091,7 @@ export class CubejsServerCore {
   ): Promise<BaseDriver> {
     const val = await this.options.driverFactory(context);
     if (isDriver(val)) {
-      return <BaseDriver>val;
+      return val instanceof CubeStoreDriver ? val.asDataSource() : <BaseDriver>val;
     } else {
       const { type, ...rest } = <DriverConfig>val;
       const { url, host, port, user, password } = rest as Record<string, unknown>;
@@ -1101,7 +1101,8 @@ export class CubejsServerCore {
         type === 'cubestore' && cubeStoreDriver && !(url || host || port || user || password) &&
         !CubeStoreDriver.hasDataSourceConnection(assertDataSource(context.dataSource), preAggregations)
       ) {
-        return cubeStoreDriver();
+        const driver = await cubeStoreDriver();
+        return driver instanceof CubeStoreDriver ? driver.asDataSource() : driver;
       }
 
       const opts = Object.keys(rest).length

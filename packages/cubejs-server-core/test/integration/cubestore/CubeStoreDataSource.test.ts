@@ -16,6 +16,7 @@ cubes:
     dimensions:
       - { name: id, sql: id, type: number, primary_key: true }
       - { name: city, sql: city, type: string }
+      - { name: zip_code, sql: "COALESCE(\\"zipCode\\", 'none')::text", type: string }
 
   - name: orders
     sql_table: ${SCHEMA}.orders
@@ -72,11 +73,11 @@ describe('Cube Store data source', () => {
 
     for (const statement of [
       `CREATE SCHEMA ${SCHEMA}`,
-      `CREATE TABLE ${SCHEMA}.customers (id int, city varchar) INDEX by_id (id)`,
+      `CREATE TABLE ${SCHEMA}.customers (id int, city varchar, \`zipCode\` varchar) INDEX by_id (id)`,
       `CREATE TABLE ${SCHEMA}.orders (
         id int, customer_id int, status varchar, code varchar, amount decimal(18, 4), rate double, paid boolean, created_at timestamp
       ) INDEX by_customer (customer_id)`,
-      `INSERT INTO ${SCHEMA}.customers (id, city) VALUES (1, 'Berlin'), (2, 'Paris'), (3, 'Berlin')`,
+      `INSERT INTO ${SCHEMA}.customers (id, city, \`zipCode\`) VALUES (1, 'Berlin', '10115'), (2, 'Paris', '75001'), (3, 'Berlin', NULL)`,
       `INSERT INTO ${SCHEMA}.orders (id, customer_id, status, code, amount, rate, paid, created_at) VALUES
         (1, 1, 'new', '0012', 10.5, 0.5, true, '2024-01-01T03:00:00.000Z'),
         (2, 1, 'done', '0012', 20.25, 1.5, false, '2024-01-15T12:00:00.000Z'),
@@ -167,6 +168,18 @@ describe('Cube Store data source', () => {
     ]);
   });
 
+  test('SQL of the data model and filters are in the Postgres dialect', async () => {
+    const zipCodes = async (operator: string, value: string) => (await load({
+      dimensions: ['customers.zip_code'],
+      filters: [{ member: 'customers.zip_code', operator, values: [value] }],
+      order: { 'customers.zip_code': 'asc' },
+    })).rows.map((r: any) => r['customers.zip_code']);
+
+    expect(await zipCodes('contains', 'O')).toEqual(['none']);
+    expect(await zipCodes('notEquals', 'none')).toEqual(['10115', '75001']);
+    expect(await zipCodes('notEquals', 'it\'s \\ $1 ?')).toEqual(['10115', '75001', 'none']);
+  });
+
   test('time zones follow daylight saving time', async () => {
     const { rows } = await load({
       ...byMonth('orders.count', 'hour'),
@@ -199,6 +212,14 @@ describe('Cube Store data source', () => {
       ['2024-02-01T00:00:00.000', '35.85'],
       ['2024-03-01T00:00:00.000', '142.85'],
       ['2024-04-01T00:00:00.000', '112.1'],
+    ]);
+  });
+
+  test('rolling window over a single period', async () => {
+    const { rows } = await load(byMonth('orders.rolling_amount', 'year'));
+
+    expect(rows.map((r: any) => [r['orders.created_at.year'], r['orders.rolling_amount']])).toEqual([
+      ['2024-01-01T00:00:00.000', null],
     ]);
   });
 
