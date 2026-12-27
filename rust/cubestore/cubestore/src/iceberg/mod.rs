@@ -175,7 +175,8 @@ const DEFAULT_SCHEMA: &str = "(inline)";
 /// Batches that wait for the consumer before a query stops producing more.
 const RESULT_BUFFER: usize = 2;
 const BATCH_SIZE: usize = 8192;
-/// Rows of workers to gather before anyone sees them, because until then a query can run again.
+/// Rows to gather before anyone sees them, because until then a query can run again. Only for those
+/// that can lose a worker, or rows of a Cube Store table.
 const GATHERED_SIZE: usize = 16 << 20;
 /// Planning and expression evaluation recurse over deep queries.
 const THREAD_STACK_SIZE: usize = 8 << 20;
@@ -1768,7 +1769,7 @@ impl StartedQuery {
         plan: Arc<dyn ExecutionPlan>,
         context: Arc<TaskContext>,
     ) -> datafusion::error::Result<Self> {
-        let limit = if plan.is::<DistributedExec>() {
+        let limit = if plan.is::<DistributedExec>() || reads_tables(plan.as_ref()) {
             GATHERED_SIZE
         } else {
             0

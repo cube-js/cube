@@ -4490,7 +4490,8 @@ the tables. Some joins and filters can stay after the joins written before them:
   columns. Without these numbers, Cube Store often can't tell that the filter drops rows. To
   let it move,
   [run `ANALYZE`](/docs/pre-aggregations/iceberg-query-performance#improve-the-estimates-with-analyze)
-  on both the table that you filter and the table in the subquery.
+  on both the table that you filter and the table in the subquery. `ANALYZE` works only on
+  [Iceberg tables][ref-iceberg-reuse-limits].
 - In a query that joins more than 64 tables, the joins and filters after the first 64
   tables. The subquery of a filter counts as a table.
 
@@ -4498,7 +4499,7 @@ Write joins that drop many rows before such a join. If it joins a subquery, writ
 inside the subquery. If such a filter drops many rows, put it in a subquery that the joins
 read. For a filter on columns whose number of distinct values Cube Store doesn't know, run
 `ANALYZE` instead, because Cube Store can move that filter out of the subquery and after the
-joins.
+joins. `ANALYZE` works only on [Iceberg tables][ref-iceberg-reuse-limits].
 
 If `false`, joins run in the order of the query, and these filters run after the joins of
 their `SELECT`. See
