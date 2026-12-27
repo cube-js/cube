@@ -615,7 +615,11 @@ impl Reader<'_> {
 
     /// The conversions themselves depend on the types, which are checked later.
     fn cast(&self, from: &Expr, to: &mut DataType) -> Checked {
-        let is_literal = matches!(from, Expr::Value(_) | Expr::Cast { .. });
+        let mut inner = from;
+        while let Expr::Nested(nested) = inner {
+            inner = nested;
+        }
+        let is_literal = matches!(inner, Expr::Value(_) | Expr::Cast { .. });
         *to = match to {
             DataType::Varchar(None) | DataType::String(None) => DataType::Varchar(None),
             // A string here can have a form that another engine refuses, or the reverse.
@@ -845,6 +849,7 @@ mod tests {
                 "LIKE with such a pattern",
             ),
             ("SELECT CAST('2024-1-1' AS date)", "CAST of a literal"),
+            ("SELECT CAST((('abc')) AS integer)", "CAST of a literal"),
             ("SELECT CAST(x AS real) FROM t", "CAST to REAL"),
             ("SELECT TRY_CAST(x AS bigint) FROM t", "TRY_CAST"),
             ("SELECT DATE '2024-1-1'", "the literal DATE"),

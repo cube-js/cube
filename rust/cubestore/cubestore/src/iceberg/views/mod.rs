@@ -11,9 +11,11 @@ pub use expand::{check_not_view, is_not_a_table};
 pub use stored::definition_of;
 
 use crate::iceberg::catalog::OpenedCatalog;
+use crate::iceberg::maintenance::check_directory;
 
 use async_compression::tokio::bufread::GzipDecoder;
 use async_trait::async_trait;
+use futures::future::BoxFuture;
 use iceberg::io::FileIO;
 use iceberg::spec::{Schema, ViewMetadata, ViewMetadataBuilder, ViewRepresentations, ViewVersion};
 use iceberg::{Error, ErrorKind, NamespaceIdent, Result, TableIdent, ViewCreation, ViewUpdate};
@@ -33,6 +35,14 @@ const GZIP_MAGIC: &[u8] = &[0x1f, 0x8b];
 #[async_trait]
 pub trait ViewCatalog: Send + Sync {
     async fn list_views(&self, namespace: &NamespaceIdent) -> Result<Vec<TableIdent>>;
+
+    /// Tables and views, with whether each is a view. `None` if the catalog lists them apart.
+    fn list_with_tables<'a>(
+        &'a self,
+        _namespace: &'a NamespaceIdent,
+    ) -> Option<BoxFuture<'a, Result<Vec<(TableIdent, bool)>>>> {
+        None
+    }
 
     /// `None` if there is no view with the name.
     async fn load_view(&self, view: &TableIdent) -> Result<Option<ViewMetadata>>;
@@ -173,10 +183,15 @@ pub async fn write_metadata(
     metadata: &ViewMetadata,
     base: Option<&str>,
 ) -> Result<String> {
+    let directory = format!("{}/metadata", metadata.location().trim_end_matches('/'));
+    if let Some(base) = base {
+        // Dropping the view deletes the directory, which must not be one of others.
+        check_directory(base, &directory, "view")?;
+    }
     let version = base.map_or(0, |base| version_of(base) + 1);
     let location = format!(
-        "{}/metadata/{:0>5}-{}.metadata.json",
-        metadata.location().trim_end_matches('/'),
+        "{}/{:0>5}-{}.metadata.json",
+        directory,
         version,
         Uuid::new_v4()
     );
@@ -233,6 +248,14 @@ mod tests {
         assert!(second.properties().is_empty());
         let next = write_metadata(&file_io, &second, Some(&base)).await;
         assert!(next.unwrap().contains("/v/metadata/00001-"));
+
+        // Somebody else can have changed the file.
+        let elsewhere = format!("file://{}/other", directory.path().display());
+        let moved = second.into_builder().set_location(elsewhere).build();
+        let error = write_metadata(&file_io, &moved.unwrap().metadata, Some(&base)).await;
+        let error = error.unwrap_err().to_string();
+        assert!(error.contains("is not in"), "{}", error);
+        assert!(!directory.path().join("other").exists());
 
         // Other engines can compress it.
         let path = directory.path().join("v/metadata/packed.gz.metadata.json");

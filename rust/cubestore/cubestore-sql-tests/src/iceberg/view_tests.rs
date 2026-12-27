@@ -3,7 +3,9 @@
 use super::cleanup_tests::files;
 use super::hive_server::HiveServer;
 use super::lake::Lake;
-use super::tests::{create_orders, is_cluster, longs, query, query_error, strings, TestResult};
+use super::tests::{
+    create_orders, is_cluster, longs, metadata_files, query, query_error, strings, TestResult,
+};
 use crate::rows::rows;
 use crate::SqlClient;
 use iceberg::spec::ViewRepresentation;
@@ -282,6 +284,15 @@ pub async fn iceberg_views_in_rest_catalog(service: Box<dyn SqlClient>) -> TestR
         "SELECT column_name, data_type FROM lake.information_schema.columns WHERE table_name = 'v'";
     assert_eq!(query(service, sql).await, rows(&[("id", "bigint")]));
 
+    // One that can't be read doesn't hide the tables.
+    lake.server.refuse("/v1/namespaces/db/views/v", 403);
+    let sql = "SELECT DISTINCT table_name FROM lake.information_schema.columns";
+    assert_eq!(query(service, sql).await, rows(&["orders"]));
+    let sql = "SELECT table_name FROM lake.information_schema.views";
+    let error = query_error(service, sql).await;
+    assert!(error.contains("Unable to list"), "{}", error);
+    lake.server.accept_all();
+
     // Catalogs don't have to support views.
     for status in [400, 403, 404, 405, 501] {
         lake.server.refuse("/v1/namespaces/db/views", status);
@@ -326,6 +337,38 @@ pub async fn iceberg_views_in_hive(service: Box<dyn SqlClient>) -> TestResult {
         );
         let sql = "SELECT table_name FROM hive.information_schema.views";
         assert_eq!(query(service, sql).await, rows(&["v"]));
+
+        // Changes are looked up if the answer to them got lost, and their files stay if they can
+        // still come.
+        let alter = match version >= 4 {
+            true => "alter_table_req",
+            false => "alter_table",
+        };
+        let select = "SELECT * FROM hive.sales.v";
+        server.lose_next(alter, true);
+        query(service, &replace.replace('2', "3")).await;
+        assert_eq!(query(service, select).await, rows(&[3]));
+        let count = metadata_files(warehouse.path());
+        server.lose_next(alter, false);
+        query_error(service, &replace.replace('2', "4")).await;
+        assert_eq!(query(service, select).await, rows(&[3]));
+        assert_eq!(metadata_files(warehouse.path()), count + 1);
+        server.expire_locks();
+        server.follow_next(|current| {
+            let path = current.trim_start_matches("file://");
+            let (directory, _) = path.rsplit_once('/').unwrap();
+            let next = format!("{directory}/00099-followed.metadata.json");
+            std::fs::copy(path, &next).unwrap();
+            format!("file://{next}")
+        });
+        server.lose_next(alter, true);
+        query(service, &replace.replace('2', "5")).await;
+        assert_eq!(query(service, select).await, rows(&[5]));
+        assert!(parameter("metadata_location").unwrap().contains("00099"));
+        server.lose_next("create_table", true);
+        query(service, "CREATE VIEW hive.sales.found AS SELECT 1 AS id").await;
+        assert_eq!(server.held_locks(), 0);
+        query(service, "DROP VIEW hive.sales.found").await;
 
         // Nothing is left of a table that can't be created.
         let count = files(warehouse.path()).len();

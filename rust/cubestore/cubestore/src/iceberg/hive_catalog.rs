@@ -5,6 +5,7 @@ use crate::iceberg::staged_commit::{
 use crate::iceberg::views::{dialect_of, read_metadata, write_metadata, NewView, ViewCatalog};
 use crate::CubeError;
 use async_trait::async_trait;
+use futures::future::{BoxFuture, FutureExt};
 use hive_metastore::lock::{
     CheckLockRequest, LockComponent, LockLevel, LockRequest, LockState, LockType, UnlockRequest,
 };
@@ -191,8 +192,8 @@ impl HiveCatalog {
         Ok(new_table_location(&base, name))
     }
 
-    /// The names of the Iceberg tables in a namespace, or of the views if `are_views`.
-    async fn list(&self, namespace: &NamespaceIdent, are_views: bool) -> Result<Vec<TableIdent>> {
+    /// The names of the Iceberg tables and views in a namespace, with whether each is a view.
+    async fn list(&self, namespace: &NamespaceIdent) -> Result<Vec<(TableIdent, bool)>> {
         // The metastore has no tables for a database that doesn't exist.
         self.get_namespace(namespace).await?;
         let name = database(namespace)?;
@@ -202,10 +203,24 @@ impl HiveCatalog {
         for names in names.chunks(TABLES_PER_REQUEST) {
             let tables = client.get_table_objects_by_name(name, names).await;
             let tables = tables.map_err(hive_error)?.into_iter();
-            let tables = tables.filter(|table| check_kind(table, are_views).is_ok());
-            idents.extend(tables.map(|t| TableIdent::new(namespace.clone(), t.table_name)));
+            idents.extend(tables.filter_map(|table| {
+                let is_view = is_iceberg_view(&table);
+                check_kind(&table, is_view).ok()?;
+                let ident = TableIdent::new(namespace.clone(), table.table_name);
+                Some((ident, is_view))
+            }));
         }
         Ok(idents)
+    }
+
+    async fn list_only(
+        &self,
+        namespace: &NamespaceIdent,
+        are_views: bool,
+    ) -> Result<Vec<TableIdent>> {
+        let listed = self.list(namespace).await?.into_iter();
+        let listed = listed.filter(|(_, is_view)| *is_view == are_views);
+        Ok(listed.map(|(ident, _)| ident).collect())
     }
 
     /// Runs a change to its end, even if the query that made it is cancelled: it can hold a lock.
@@ -883,7 +898,7 @@ impl Catalog for HiveCatalog {
     }
 
     async fn list_tables(&self, namespace: &NamespaceIdent) -> Result<Vec<TableIdent>> {
-        self.list(namespace, false).await
+        self.list_only(namespace, false).await
     }
 
     async fn create_table(
@@ -999,7 +1014,14 @@ impl Catalog for HiveCatalog {
 #[async_trait]
 impl ViewCatalog for HiveCatalog {
     async fn list_views(&self, namespace: &NamespaceIdent) -> Result<Vec<TableIdent>> {
-        self.list(namespace, true).await
+        self.list_only(namespace, true).await
+    }
+
+    fn list_with_tables<'a>(
+        &'a self,
+        namespace: &'a NamespaceIdent,
+    ) -> Option<BoxFuture<'a, Result<Vec<(TableIdent, bool)>>>> {
+        Some(self.list(namespace).boxed())
     }
 
     async fn load_view(&self, view: &TableIdent) -> Result<Option<ViewMetadata>> {

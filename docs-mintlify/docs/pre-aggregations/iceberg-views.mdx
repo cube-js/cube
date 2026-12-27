@@ -45,6 +45,8 @@ SELECT country FROM lake.sales.revenue_by_country WHERE revenue > 1000;
 The list of columns and the comments are optional. Without the list, the view takes the names of
 its columns from the query. If the query selects `*`, leave the list out, and name the results of
 expressions with `AS`. The queries of a `UNION`, `INTERSECT` or `EXCEPT` can't select `*`: name their columns.
+A list of names after a table, or after a subquery or `WITH` query that selects `*`, as in `t (a, b)`,
+isn't possible either. Name the columns in the query with `AS`.
 
 A view that selects `*` keeps the
 columns that the table had when you created the view. To get columns that were added later,
@@ -101,34 +103,41 @@ In the built-in catalog, `DROP VIEW` also deletes the files of the view. The
 takes `s3:ListBucket` on the bucket and `s3:DeleteObject` on the files. Otherwise, the statement
 fails and the view stays.
 
-In a Hive Metastore, `DROP VIEW` leaves the files of the view in storage.
+A REST catalog decides itself what happens to the files of the view. In a Hive Metastore,
+`DROP VIEW` leaves them in storage. To delete them,
+[find the directory of the view](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table).
 
 ## Query views of other engines
 
 The catalog keeps a view as the SQL of the engine that created it, and the same SQL can give
-another result in another engine. Cube Store reads views that Trino and Spark created if they use
+another result in another engine. To see if Cube Store can read a view, query it. If it can't, the
+error names what isn't supported, for example `LIMIT` or `/`. To use such a view, create one with the
+same purpose from Cube Store, under another name.
+
+Cube Store reads views that Trino and Spark created if they use
 only SQL that gives the same result in Cube Store:
 
 - `SELECT` with `DISTINCT`, `WHERE`, `GROUP BY` and `HAVING`, `WITH`, subqueries in `FROM`, inner and outer joins with `ON`, `CROSS JOIN` and `UNION`. `ORDER BY` is accepted too, but doesn't order the rows of the view
 - `+`, `-` and `*`, comparisons, `AND`, `OR`, `NOT`, `IN` with a list of values, `BETWEEN`, `IS NULL`, `||`, and `LIKE` without `ESCAPE` if the pattern is a string without a backslash
 - `CASE`, `coalesce`, `nullif`, and `CAST` of integer columns to `INTEGER`, `BIGINT`, `DOUBLE` or `VARCHAR` (`STRING` in Spark), of `DECIMAL` columns with a precision of up to 15 to `DOUBLE`, and of `TIMESTAMP` columns without a time zone to `DATE`
 - Dates such as `DATE '2026-01-01'`, and in views of Trino also times without a time zone, such as `TIMESTAMP '2026-01-01 00:00:00'`
-- `count`, `sum`, `min` and `max`, `avg` of integers and `DOUBLE` values, and `date_trunc` in views of Trino
+- `count`, `sum`, `min` and `max`, and `avg` of integers and `DOUBLE` values
+- In views of Trino, `date_trunc` of dates and of times without a time zone, to `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter` or `year`
+
+`HAVING` can't use a name that `SELECT` gives to a result, as in
+`SELECT sum(amount) AS revenue ... HAVING revenue > 1000`.
 
 The SQL of a Spark view can't have a double quote or a backslash anywhere, so strings in it have to
 be in single quotes. The strings themselves can't have a single quote, because Spark leaves out the
 quotes of `'it''s'`.
 
-Values that the SQL compares or combines, for example with `+`, `CASE`, `coalesce` or `UNION`, have
-to be of the same type. The size of integers and the precision of `DECIMAL` values can differ, but
-`REAL` and `DOUBLE` are different types. Integers can also go with `DECIMAL` values, and with
-`DOUBLE` values except in comparisons. `+`, `-`, `*`, `sum` and `avg` don't take `REAL` values. `+`,
-`-` and `*` also fail on `DECIMAL` values if the result can have 38 or more digits. Cube Store doesn't compare floating point
-values in such views, which rules out `GROUP BY`, `DISTINCT`, `min` and `max` on them.
+The types of the values matter too:
 
-Queries on other views fail with an error that names what isn't supported, for example `LIMIT`, `/`
-or a comparison of floating point values. To use such a view, create one with the same purpose from
-Cube Store, under another name.
+- Values that the SQL compares or combines, for example with `+`, `CASE`, `coalesce` or `UNION`, have to be of the same type. The size of integers and the precision of `DECIMAL` values can differ. `REAL` and `DOUBLE` are different types
+- Integers can go with `DECIMAL` values. They can also go with `DOUBLE` values, except in comparisons
+- `+`, `-`, `*`, `sum` and `avg` don't take `REAL` values
+- The result of `+`, `-` and `*` on `DECIMAL` values has to have fewer than 38 digits
+- Floating point values can't be compared. That rules out `GROUP BY`, `DISTINCT`, `min` and `max` on them
 
 Cube Store looks for the tables of a view that Trino or Spark created in the source that has the
 same name as the catalog of these tables.
@@ -141,8 +150,8 @@ has in that engine. If the SQL names the catalog, write the name of the source i
 - Other engines can't read the views that Cube Store creates, because their SQL is that of Cube Store.
 - `CREATE OR REPLACE VIEW` fails for a view that another engine created, because that engine could no
   longer read it. Replace the view with the engine that created it, or drop it first.
-- A chain of views that read each other can have up to 16 views. If you need more, combine the
-  queries of some of them into one view.
+- Views can read other views up to 16 deep, counting the first one. If you need more, combine the
+  queries of some of them into one view. A view can't read itself, directly or through other views.
 - You can't rename a view or change its comment on its own. Create the view again instead.
 - You can't use `FOR TIMESTAMP AS OF` or `FOR VERSION AS OF` on a view. To read an earlier version,
   put it after the name of a table in the query of the view.

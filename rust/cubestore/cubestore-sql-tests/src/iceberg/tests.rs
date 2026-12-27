@@ -2533,7 +2533,7 @@ async fn rows_can_be_changed(service: &dyn SqlClient, table: &str) -> TestResult
     Ok(())
 }
 
-fn metadata_files(directory: &Path) -> usize {
+pub fn metadata_files(directory: &Path) -> usize {
     count_files(directory, ".metadata.json")
 }
 

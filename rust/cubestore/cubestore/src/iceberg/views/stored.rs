@@ -13,7 +13,7 @@ use datafusion::optimizer::AnalyzerRule;
 use iceberg::spec::{Schema, SchemaRef, ViewMetadata};
 use iceberg::NamespaceIdent;
 use itertools::Itertools;
-use sqlparser::ast::{Query, SelectItem, SetExpr, Visit, Visitor};
+use sqlparser::ast::{Query, SelectItem, SetExpr, TableFactor, Visit, Visitor};
 use std::ops::ControlFlow;
 
 const SPARK_QUERY_COLUMN_NAMES: &str = "spark.query-column-names";
@@ -196,6 +196,42 @@ pub fn combines_wildcard(query: &Query) -> bool {
 
         fn pre_visit_query(&mut self, query: &Query) -> ControlFlow<()> {
             match is_set_operation(&query.body) && returns_wildcard(&query.body) {
+                true => ControlFlow::Break(()),
+                false => ControlFlow::Continue(()),
+            }
+        }
+    }
+
+    query.visit(&mut Find).is_break()
+}
+
+/// Whether a list of names, as in `t (a, b)`, is for columns that a table can have in other places
+/// later.
+pub fn renames_by_place(query: &Query) -> bool {
+    struct Find;
+
+    impl Visitor for Find {
+        type Break = ();
+
+        fn pre_visit_query(&mut self, query: &Query) -> ControlFlow<()> {
+            let ctes = query.with.iter().flat_map(|with| &with.cte_tables);
+            let mut renamed = ctes.filter(|cte| !cte.alias.columns.is_empty());
+            match renamed.any(|cte| has_wildcard(&cte.query)) {
+                true => ControlFlow::Break(()),
+                false => ControlFlow::Continue(()),
+            }
+        }
+
+        fn pre_visit_table_factor(&mut self, factor: &TableFactor) -> ControlFlow<()> {
+            let (alias, can_change) = match factor {
+                TableFactor::Table { alias, .. } => (alias, true),
+                TableFactor::Derived {
+                    alias, subquery, ..
+                } => (alias, has_wildcard(subquery)),
+                _ => return ControlFlow::Continue(()),
+            };
+            let renames = alias.as_ref().is_some_and(|a| !a.columns.is_empty());
+            match renames && can_change {
                 true => ControlFlow::Break(()),
                 false => ControlFlow::Continue(()),
             }

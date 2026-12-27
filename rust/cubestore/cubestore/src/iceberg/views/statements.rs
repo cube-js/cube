@@ -3,7 +3,9 @@
 use crate::iceberg::ddl::{property, schema_of_query, unique_options};
 use crate::iceberg::schema::{check_not_reserved, is_metadata_table};
 use crate::iceberg::views::expand::plain;
-use crate::iceberg::views::stored::{combines_wildcard, has_wildcard, StoredView};
+use crate::iceberg::views::stored::{
+    combines_wildcard, has_wildcard, renames_by_place, StoredView,
+};
 use crate::iceberg::views::{NewView, ViewCatalog, COMMENT};
 use crate::iceberg::{
     catalog_error, identifier, is_in_own_source, jittered, IcebergServiceImpl, RETRY_INTERVAL,
@@ -217,6 +219,10 @@ fn properties(statement: &CreateView) -> Result<HashMap<String, String>, CubeErr
         (
             combines_wildcard(query),
             "* in a query of UNION, INTERSECT or EXCEPT. Name the columns there",
+        ),
+        (
+            renames_by_place(query),
+            "a list of names for the columns of a table or of *, as in t (a, b). Name the columns in the query with AS",
         ),
     ];
     if let Some((_, what)) = unsupported.iter().find(|(is_there, _)| *is_there) {
@@ -532,6 +538,16 @@ mod tests {
             let union = error(&format!("CREATE VIEW db.v AS {}", query));
             assert!(union.contains("UNION"), "{}", union);
         }
+        for query in [
+            "WITH t (a, b) AS (SELECT * FROM lake.db.u) SELECT a, b FROM t",
+            "SELECT a FROM (SELECT * FROM lake.db.u) AS t (a, b)",
+            "SELECT a FROM (SELECT x.a FROM lake.db.u AS x (a, b)) t",
+        ] {
+            let renamed = error(&format!("CREATE VIEW db.v AS {}", query));
+            assert!(renamed.contains("t (a, b)"), "{}", renamed);
+        }
+        let named = "CREATE VIEW db.v AS WITH t (a) AS (SELECT id FROM lake.db.u) SELECT a, b FROM t, (VALUES (1)) AS w (b)";
+        assert!(properties(&parse(named, SqlDialect::Legacy)).is_ok());
         let of_subquery =
             "CREATE VIEW db.v AS SELECT id FROM (SELECT * FROM lake.db.u) t UNION SELECT 1";
         assert!(properties(&parse(of_subquery, SqlDialect::Legacy)).is_ok());

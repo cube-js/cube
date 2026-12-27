@@ -15,7 +15,7 @@ use datafusion::error::{DataFusionError, Result};
 use datafusion::logical_expr::expr::InList;
 use datafusion::logical_expr::{BinaryExpr, Expr, Operator, TableProviderFilterPushDown};
 use datafusion::physical_plan::ExecutionPlan;
-use futures::{stream, StreamExt, TryStreamExt};
+use futures::{stream, FutureExt, StreamExt, TryStreamExt};
 use iceberg::spec::{NestedFieldRef, PrimitiveType, Schema as IcebergSchema, Type};
 use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
 use std::collections::BTreeSet;
@@ -182,16 +182,11 @@ impl ListingTable {
         let table_names = asked_for(filters, "table_name");
         let is_asked_for =
             |t: &TableIdent| table_names.as_ref().is_none_or(|n| n.contains(t.name()));
-        let mut tables = Vec::new();
-        if !matches!(self.listing, Listing::Views) {
-            let requests = namespaces
-                .iter()
-                .map(|n| (name_of(n), self.catalog.list_tables(n)))
-                .collect();
-            tables = self.gather(requests, is_inaccessible).await?;
-            tables.retain(is_asked_for);
-        }
-        let mut views = self.views(&namespaces).await?;
+        let (mut tables, mut views) = match self.listing {
+            Listing::Views => (Vec::new(), self.views(&namespaces).await?),
+            _ => self.tables_and_views(&namespaces).await?,
+        };
+        tables.retain(is_asked_for);
         views.retain(is_asked_for);
         if let Listing::Tables = self.listing {
             // Some catalogs list views as tables too.
@@ -200,17 +195,39 @@ impl ListingTable {
         }
 
         // Catalogs also list what isn't readable, such as tables of other formats in Glue.
-        let requests = tables
+        let tables = tables
             .iter()
-            .map(|t| (t.to_string(), self.columns(t)))
-            .collect();
-        let mut rows = self.gather(requests, |e| !is_outage(e)).await?;
-        let requests = views
+            .map(|t| (t.to_string(), self.columns(t).boxed()));
+        let views = views
             .iter()
-            .map(|v| (v.to_string(), self.view_rows(v)))
+            .map(|v| (v.to_string(), self.view_rows(v).boxed()));
+        let requests = tables.chain(views).collect();
+        self.gather(requests, |e| !is_outage(e)).await
+    }
+
+    async fn tables_and_views(
+        &self,
+        namespaces: &[NamespaceIdent],
+    ) -> Result<(Vec<TableIdent>, Vec<TableIdent>)> {
+        let together = self.views.as_ref().and_then(|views| {
+            let requests = namespaces.iter();
+            requests
+                .map(|n| Some((name_of(n), views.list_with_tables(n)?)))
+                .collect::<Option<Vec<_>>>()
+        });
+        if let Some(requests) = together {
+            let listed = self.gather(requests, is_inaccessible).await?;
+            let (views, tables): (Vec<_>, Vec<_>) =
+                listed.into_iter().partition(|(_, is_view)| *is_view);
+            let idents = |listed: Vec<(TableIdent, bool)>| listed.into_iter().map(|l| l.0);
+            return Ok((idents(tables).collect(), idents(views).collect()));
+        }
+        let requests = namespaces
+            .iter()
+            .map(|n| (name_of(n), self.catalog.list_tables(n)))
             .collect();
-        rows.extend(self.gather(requests, |e| !is_outage(e)).await?);
-        Ok(rows)
+        let tables = self.gather(requests, is_inaccessible).await?;
+        Ok((tables, self.views(namespaces).await?))
     }
 
     /// Views of the namespaces. Catalogs that have none can refuse the request.
