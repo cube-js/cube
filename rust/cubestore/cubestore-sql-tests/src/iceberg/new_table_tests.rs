@@ -7,6 +7,7 @@ use super::tests::{
 use crate::rows::{rows, NULL};
 use crate::SqlClient;
 use cubestore::table::TableValue;
+use futures::future::try_join_all;
 use pretty_assertions::assert_eq;
 
 async fn run(service: &dyn SqlClient, statements: &[&str]) {
@@ -61,6 +62,11 @@ pub async fn create_table_as_select(service: Box<dyn SqlClient>) -> TestResult {
     .await;
     let sql = "SELECT table_name, table_schema, active FROM pre.state";
     assert_eq!(query(service, sql).await, rows(&[("types", "pre", true)]));
+
+    // Two cleanups can drop an old table at the same time.
+    let sql = "DROP TABLE IF EXISTS pre.state";
+    try_join_all((0..4).map(|_| service.exec_query(sql))).await?;
+    assert!(columns(service, "state").await.is_empty());
 
     // Of both kinds, with everything that a pre-aggregation has.
     run(

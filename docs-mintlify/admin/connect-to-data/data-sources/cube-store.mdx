@@ -299,7 +299,9 @@ The build of one partition, or of a pre-aggregation without partitions, fails if
 than 10 minutes. Split the pre-aggregation into smaller partitions with
 [`partition_granularity`][ref-partition-granularity]. If you run Cube Store yourself, you can also raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the
 router, together with [`CUBEJS_DB_QUERY_TIMEOUT`][ref-query-timeout] in Cube, which has the same
-default.
+default. The time that a build waits for memory counts too. If you run Cube Store yourself and builds
+time out while they wait, see
+[Set memory, disk and time limits](/docs/pre-aggregations/iceberg-query-performance#set-memory-disk-and-time-limits).
 
 In Cube Store, these builds share the memory and disk limits of Iceberg queries, even if they
 read no Iceberg table. If you run Cube Store yourself and a build reaches the memory limit, raise
@@ -309,7 +311,8 @@ If it reaches the disk limit, raise
 
 ### Builds that load rows into Cube
 
-Cube builds pre-aggregations with the [simple][ref-build-strategies] strategy if:
+Unless a pre-aggregation has [`external: false`][ref-external], the default for `original_sql`, Cube
+builds it with the [simple][ref-build-strategies] strategy if:
 
 - the tables are in [a separate Cube Store](#a-separate-cube-store), or
 - Cube Store is older than Cube and can't build pre-aggregations by itself.
@@ -322,10 +325,15 @@ Otherwise, the build fails with
 [`partition_granularity`][ref-partition-granularity]. You can also raise the limit (see
 [Message size limits][ref-message-size]).
 
+A pre-aggregation with `external: false` stays in the Cube Store that has the tables, which always
+builds it by itself. If that Cube Store is older than Cube and can't do this, the build fails with
+`does not support CREATE TABLE ... AS SELECT`.
+
 ## Limitations
 
-- Pre-aggregations with [`external: false`][ref-external] can't have indexes. Their builds fail
-  with `table already has data`.
+- If a pre-aggregation with [`external: false`][ref-external] has indexes, its build fails with
+  `table already has data`. Remove the indexes. A rollup can keep them if you remove
+  `external: false` instead.
 - A pre-aggregation build, or a `CREATE TABLE ... AS`, fails with
   `Can't store a value of the column` if a decimal has more digits than its column can keep. By
   default, a column keeps up to 27 digits, 10 of them after the decimal point if the type has more

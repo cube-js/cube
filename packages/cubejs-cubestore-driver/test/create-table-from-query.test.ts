@@ -114,4 +114,11 @@ describe('CubeStoreDriver.createTableFromQuery', () => {
       .rejects.toThrow('Cube Store 1.8.48 does not support CREATE TABLE ... AS SELECT');
     expect(server.received.map(message => message.connectionIndex)).toEqual([0]);
   });
+
+  it('drops a table that another cleanup may have dropped', async () => {
+    await start(FEATURES);
+
+    await driver.dropTable('pre.orders');
+    expect(sentQueries()).toEqual(['DROP TABLE IF EXISTS pre.orders']);
+  });
 });

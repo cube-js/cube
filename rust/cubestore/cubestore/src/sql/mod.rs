@@ -1562,7 +1562,15 @@ impl SqlServiceImpl {
                             }
                         }
                         for id in ids.into_iter().unique() {
-                            self.db.drop_table(id).await?;
+                            let dropped = self.db.drop_table(id).await;
+                            // Another statement may have dropped it since it was found.
+                            if dropped.is_err()
+                                && if_exists
+                                && self.db.get_table_by_id(id).await.is_err()
+                            {
+                                continue;
+                            }
+                            dropped?;
                         }
                         &"drop_table"
                     }

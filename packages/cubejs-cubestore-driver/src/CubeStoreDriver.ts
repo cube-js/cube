@@ -651,6 +651,14 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     return this.query(loadSql, params, { ...options, requirement: CREATE_TABLE_AS });
   }
 
+  /**
+   * Orphaned tables of the data source and of external pre-aggregations are cleaned up under
+   * different locks. Both can be in one schema here, so another cleanup may have dropped the table.
+   */
+  public dropTable(tableName: string, options?: QueryOptions) {
+    return this.query(`DROP TABLE IF EXISTS ${tableName}`, [], options);
+  }
+
   protected indexOptions(externalOptions?: ExternalCreateTableOptions) {
     const { createTableIndexes = [], aggregationsColumns = [] } = externalOptions ?? {};
     const hasAggregatingIndexes = createTableIndexes.some((index) => index.type === 'aggregate');

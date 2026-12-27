@@ -4537,7 +4537,7 @@ The memory that all Iceberg queries on a node can use together for sorts,
 aggregations, joins, delete files, deletion vectors and results.
 `CREATE TABLE ... AS` for Cube Store tables, which includes
 [pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
-counts as an Iceberg query here, whatever tables it reads. Sorts, aggregations and most joins that
+counts as a write on an Iceberg table here, whatever tables it reads. Sorts, aggregations and most joins that
 reach it continue on disk. A query fails if a step needs more memory than is left and
 can't use the disk. Such steps include:
 
