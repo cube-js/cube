@@ -178,6 +178,39 @@ than the number of files.
 Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
 structs and maps as JSON.
 
+### Add subtotals and a grand total
+
+To get subtotals together with the groups, use one of these in `GROUP BY`:
+
+- `ROLLUP (a, b)` returns the groups by `a` and `b`, the total of each `a`, and the
+  grand total.
+- `CUBE (a, b)` returns the same rows as `ROLLUP (a, b)`, and the total of each `b`.
+- `GROUPING SETS ((a, b), (b), ())` returns only the groupings that you list. `()` stands
+  for the grand total.
+
+For example, this query returns the revenue of each city, each country and all countries:
+
+```sql
+SELECT
+  c.country,
+  c.city,
+  grouping(c.country, c.city) AS level,
+  sum(o.amount) AS revenue
+FROM lake.sales.orders AS o
+JOIN lake.sales.customers AS c ON o.customer_id = c.id
+GROUP BY ROLLUP (c.country, c.city)
+ORDER BY level, revenue DESC;
+```
+
+A grouping column is `NULL` in rows that add up all of its values: `city` in the total
+of a country, and both columns in the grand total. To tell these rows from missing
+values in the data, use `grouping`. For one column, it returns `1` if the row adds up
+all values of the column, and `0` otherwise. For several columns, each
+column for which `grouping` alone would return `1` adds a number to the result: the last
+column adds 1, the one before it adds 2, the one before that adds 4, and so on. So here
+`level` is `0` for a city, `1` for a country and `3` for the grand total. With `CUBE`,
+it's also `2` for the total of a city name in all countries.
+
 ### List tables and columns
 
 To find out what a source has, query its `information_schema`. It has the tables
@@ -793,6 +826,9 @@ another file with the same number.
   sets the property for the partitioned tables it creates.
 - A statement can't use Cube Store tables and Iceberg tables together. For example,
   you can't insert rows from a pre-aggregation into an Iceberg table.
+- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in queries of Iceberg tables. For
+  pre-aggregations and other Cube Store tables, compute each level of grouping in a
+  separate query with a plain `GROUP BY`.
 - Cube Store writes only Parquet files. `INSERT`, `UPDATE` and `MERGE` fail on a table with the
   property `write.format.default` set to `orc` or `avro`. To use them, set the property to
   `parquet` with the engine that manages the table. The files that the table already has

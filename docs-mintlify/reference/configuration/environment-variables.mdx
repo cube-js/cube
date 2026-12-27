@@ -4409,6 +4409,8 @@ can't use the disk. Such steps include:
     `count(DISTINCT CASE WHEN amount > 1000 THEN customer_id END)`. If the query also has
     `DISTINCT` on another expression, such as `count(DISTINCT customer_id)`, compute each
     of the two in a separate query.
+  - It uses `ROLLUP`, `CUBE` or `GROUPING SETS`. Compute each level of grouping in a
+    separate query with a plain `GROUP BY`.
 - `NOT IN` with a subquery, when the query checks many rows. `NOT EXISTS` can use the
   disk, but it treats `NULL` differently. It returns rows whose value is `NULL`, so
   filter them out if you don't want them. It also ignores `NULL` values in the subquery,

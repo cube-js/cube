@@ -15,6 +15,7 @@ mod distinct_sketch;
 mod distributed;
 mod estimates;
 mod files;
+mod grouping_sets;
 mod hive_catalog;
 mod information_schema;
 mod join_order;
@@ -53,6 +54,7 @@ use crate::iceberg::distributed::{
 };
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
 use crate::iceberg::estimates::statistics_registry;
+use crate::iceberg::grouping_sets::{order_grouping_sets, rewrite_grouping_sets};
 use crate::iceberg::information_schema::INFORMATION_SCHEMA;
 use crate::iceberg::join_order::JoinOrder;
 use crate::iceberg::memory_pool::SharedPool;
@@ -593,9 +595,10 @@ impl IcebergServiceImpl {
 
     async fn plan_with(
         &self,
-        statement: Statement,
+        mut statement: Statement,
         catalogs: Arc<dyn CatalogProviderList>,
     ) -> Result<PlannedQuery, CubeError> {
+        rewrite_grouping_sets(&mut statement)?;
         let engine = self.engine().await?;
         let text: Arc<str> = statement.to_string().into();
         let is_write = matches!(statement, Statement::Insert(_));
@@ -607,7 +610,7 @@ impl IcebergServiceImpl {
         let state = engine.session(catalogs, workers)?;
         let task = engine.runtime.spawn(async move {
             let statement = DFStatement::Statement(Box::new(statement));
-            let logical = state.statement_to_plan(statement).await?;
+            let logical = order_grouping_sets(state.statement_to_plan(statement).await?)?;
             Ok::<_, DataFusionError>(PlannedQuery {
                 text,
                 state,

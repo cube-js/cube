@@ -25,30 +25,37 @@ use std::sync::OnceLock;
 pub struct MySqlDialectWithBackTicks {
     /// Whether aggregates take `FILTER (WHERE ...)`. Not for the alias `filter`.
     aggregate_filters: bool,
+    /// Whether `GROUP BY` takes `ROLLUP`, `CUBE` and `GROUPING SETS`. Not for columns with the names
+    /// `cube` and `rollup`.
+    grouping_sets: bool,
     /// Whether tables take versions. Not for aliases such as `at` and `before`.
     table_versions: bool,
 }
 
 impl MySqlDialectWithBackTicks {
-    const fn new(aggregate_filters: bool, table_versions: bool) -> Self {
+    const fn new(options: usize) -> Self {
         Self {
-            aggregate_filters,
-            table_versions,
+            aggregate_filters: options & 1 != 0,
+            grouping_sets: options & 2 != 0,
+            table_versions: options & 4 != 0,
         }
     }
 
-    fn with(aggregate_filters: bool, table_versions: bool) -> &'static Self {
-        static DIALECTS: [[MySqlDialectWithBackTicks; 2]; 2] = [
-            [
-                MySqlDialectWithBackTicks::new(false, false),
-                MySqlDialectWithBackTicks::new(false, true),
-            ],
-            [
-                MySqlDialectWithBackTicks::new(true, false),
-                MySqlDialectWithBackTicks::new(true, true),
-            ],
+    fn with(aggregate_filters: bool, grouping_sets: bool, table_versions: bool) -> &'static Self {
+        static DIALECTS: [MySqlDialectWithBackTicks; 8] = [
+            MySqlDialectWithBackTicks::new(0),
+            MySqlDialectWithBackTicks::new(1),
+            MySqlDialectWithBackTicks::new(2),
+            MySqlDialectWithBackTicks::new(3),
+            MySqlDialectWithBackTicks::new(4),
+            MySqlDialectWithBackTicks::new(5),
+            MySqlDialectWithBackTicks::new(6),
+            MySqlDialectWithBackTicks::new(7),
         ];
-        &DIALECTS[usize::from(aggregate_filters)][usize::from(table_versions)]
+        let options = usize::from(aggregate_filters)
+            | usize::from(grouping_sets) << 1
+            | usize::from(table_versions) << 2;
+        &DIALECTS[options]
     }
 }
 
@@ -78,6 +85,10 @@ impl Dialect for MySqlDialectWithBackTicks {
         self.aggregate_filters
     }
 
+    fn supports_group_by_expr(&self) -> bool {
+        self.grouping_sets
+    }
+
     fn supports_table_versioning(&self) -> bool {
         self.table_versions
     }
@@ -99,18 +110,74 @@ fn may_have_aggregate_filters(tokens: &[Token]) -> bool {
 
 /// Not all optimizations of queries of Cube Store tables keep the filters of aggregates.
 fn check_aggregate_filters(statement: &impl sqlparser::ast::Visit) -> Result<(), ParserError> {
-    let has_filters = visit_expressions(statement, |expr| match expr {
-        Expr::Function(function) if function.filter.is_some() => ControlFlow::Break(()),
-        _ => ControlFlow::Continue(()),
+    check_iceberg_only(
+        statement,
+        "FILTER (WHERE ...) after an aggregate",
+        |expr| matches!(expr, Expr::Function(function) if function.filter.is_some()),
+    )
+}
+
+/// The planner of Cube Store tables doesn't know grouping sets, only that of Iceberg tables does.
+fn check_grouping_sets(statement: &impl sqlparser::ast::Visit) -> Result<(), ParserError> {
+    check_iceberg_only(
+        statement,
+        "GROUP BY with ROLLUP, CUBE or GROUPING SETS",
+        |expr| {
+            matches!(
+                expr,
+                Expr::Rollup(_) | Expr::Cube(_) | Expr::GroupingSets(_)
+            )
+        },
+    )
+}
+
+/// Refuses expressions of the feature in statements without Iceberg tables.
+fn check_iceberg_only(
+    statement: &impl sqlparser::ast::Visit,
+    feature: &str,
+    is_feature: impl Fn(&Expr) -> bool,
+) -> Result<(), ParserError> {
+    let is_used = visit_expressions(statement, |expr| match is_feature(expr) {
+        true => ControlFlow::Break(()),
+        false => ControlFlow::Continue(()),
     })
     .is_break();
-    if has_filters && !names_iceberg(statement) {
-        return Err(ParserError::ParserError(
-            "FILTER (WHERE ...) after an aggregate is supported for Iceberg tables only"
-                .to_string(),
-        ));
+    if is_used && !names_iceberg(statement) {
+        return Err(ParserError::ParserError(format!(
+            "{} is supported for Iceberg tables only",
+            feature
+        )));
     }
     Ok(())
+}
+
+/// Whether the statement may use `ROLLUP (`, `CUBE (` or `GROUPING SETS`. Where no `(` follows, the
+/// first two become plain names, because the parser takes them for keywords in any `GROUP BY` if
+/// the statement has grouping sets.
+fn find_grouping_sets(tokens: &mut [Token]) -> bool {
+    let mut found = false;
+    let mut before_paren = false;
+    let mut before_sets = false;
+    // From the end, to know what follows.
+    for token in tokens.iter_mut().rev() {
+        let mut keyword = Keyword::NoKeyword;
+        match token {
+            Token::Whitespace(_) => continue,
+            Token::Word(word) => {
+                keyword = word.keyword;
+                match keyword {
+                    Keyword::ROLLUP | Keyword::CUBE if before_paren => found = true,
+                    Keyword::ROLLUP | Keyword::CUBE => word.keyword = Keyword::NoKeyword,
+                    Keyword::GROUPING if before_sets => found = true,
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+        before_paren = matches!(token, Token::LParen);
+        before_sets = keyword == Keyword::SETS;
+    }
+    found
 }
 
 /// Without `FOR`, the parser would take the first word for an alias and skip the rest, so the query
@@ -372,6 +439,8 @@ pub struct CubeStoreParser<'a> {
     placeholder_index: usize,
     /// Whether to check that filters of aggregates are used for Iceberg tables only.
     aggregate_filters: bool,
+    /// Whether to check that grouping sets are used for Iceberg tables only.
+    grouping_sets: bool,
 }
 
 macro_rules! parse_sql_options {
@@ -564,10 +633,12 @@ fn union_all_of(mut branches: Vec<SetExpr>) -> SetExpr {
 impl<'a> CubeStoreParser<'a> {
     pub fn new(sql: &str, parameters: Option<QueryParameters>) -> Result<Self, ParserError> {
         let mut tokens =
-            Tokenizer::new(MySqlDialectWithBackTicks::with(false, false), sql).tokenize()?;
+            Tokenizer::new(MySqlDialectWithBackTicks::with(false, false, false), sql).tokenize()?;
         let aggregate_filters = may_have_aggregate_filters(&tokens);
+        let grouping_sets = find_grouping_sets(&mut tokens);
         let table_versions = rewrite_table_versions(&mut tokens);
-        let dialect = MySqlDialectWithBackTicks::with(aggregate_filters, table_versions);
+        let dialect =
+            MySqlDialectWithBackTicks::with(aggregate_filters, grouping_sets, table_versions);
 
         Ok(CubeStoreParser {
             parser: Parser::new(dialect)
@@ -577,6 +648,7 @@ impl<'a> CubeStoreParser<'a> {
                 .map(|parameters| parameters.into_iter().map(|p| Some(p)).collect()),
             placeholder_index: 0,
             aggregate_filters,
+            grouping_sets,
         })
     }
 
@@ -616,6 +688,9 @@ impl<'a> CubeStoreParser<'a> {
     ) -> Result<(), ParserError> {
         if self.aggregate_filters {
             check_aggregate_filters(statement)?;
+        }
+        if self.grouping_sets {
+            check_grouping_sets(statement)?;
         }
         let is_ended = rest.token == Token::SemiColon;
         if is_ended {
@@ -1491,6 +1566,43 @@ mod tests {
     fn parse_stmt(query: &str) -> Result<Statement, CubeError> {
         let mut parser = CubeStoreParser::new(query, None)?;
         Ok(parser.parse_statement()?)
+    }
+
+    #[test]
+    fn grouping_sets_are_for_iceberg_tables() {
+        for grouping in ["ROLLUP(a, b)", "cube (a)", "GROUPING SETS ((a), ())"] {
+            let sql = |table: &str| format!("SELECT a FROM {table} GROUP BY {grouping}");
+            for statement in [
+                "",
+                "INSERT INTO lake.db.u ",
+                "CREATE TABLE lake.db.u AS ",
+                "EXPLAIN ",
+                "EXPLAIN ANALYZE DETAILED ",
+            ] {
+                parse_stmt(&(statement.to_string() + &sql("lake.db.t"))).unwrap();
+            }
+            for statement in [
+                "",
+                "CREATE TABLE s.u AS ",
+                "DUMP ",
+                "EXPLAIN ANALYZE DETAILED ",
+            ] {
+                let statement = statement.to_string() + &sql("s.t");
+                let error = parse_stmt(&statement).unwrap_err();
+                assert!(error.message.contains("Iceberg tables only"), "{}", error);
+            }
+        }
+        // Names of columns, tables and functions.
+        for sql in [
+            "SELECT cube, rollup FROM s.t GROUP BY cube, rollup",
+            "SELECT `cube` FROM s.cube AS cube (cube) GROUP BY `cube`",
+            "SELECT rollup(a) FROM s.t GROUP BY 1",
+            "SELECT cube FROM s.t AS cube (cube) GROUP BY cube",
+            "WITH rollup (rollup) AS (SELECT a FROM s.t) SELECT rollup FROM rollup GROUP BY rollup",
+            "SELECT cube, rollup, a FROM lake.db.t GROUP BY cube, ROLLUP (rollup, a)",
+        ] {
+            parse_stmt(sql).unwrap();
+        }
     }
 
     #[test]
