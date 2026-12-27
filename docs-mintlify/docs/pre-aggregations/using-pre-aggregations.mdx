@@ -32,8 +32,11 @@ Some queries still run on the data source:
 
 If you suspend the warehouse, leave both options off and use Cube Store for
 every pre-aggregation that serves queries. A [refresh key](#refresh-strategy)
-with `sql` queries the warehouse at each check, too. See [how to reduce data
-warehouse costs](/recipes/configuration/data-store-cost-saving-guide).
+with `sql` queries the warehouse at each check, too. For a partitioned
+pre-aggregation, Cube also runs the [build
+range][ref-schema-ref-preaggs-build-range] queries there at least once a day.
+See [how to reduce data warehouse
+costs](/recipes/configuration/data-store-cost-saving-guide).
 
 In Cube, turn on **Rollup Only mode** in **Settings → Configuration**, under
 **Configuration flags**, and click **Apply**:
@@ -236,17 +239,20 @@ the `update_window` is over:
 ```mermaid actions={false}
 flowchart LR
   accTitle: Partitions and the update window
-  accDescr: Older partitions are built once. The current partition and partitions that ended less than update_window ago are rebuilt on each refresh.
+  accDescr: Older partitions are built once. The current partition, partitions that ended less than update_window ago, and future partitions in the build range are rebuilt on each refresh.
   O["<b>Older partitions</b><br/>built once"]:::tile
   U["<b>Current partition and those that<br/>ended less than <code>update_window</code> ago</b><br/>rebuilt on each refresh"]:::out
   N(["<b>Now</b>"]):::start
-  O --> U --> N
+  F["<b>Future partitions<br/>in the build range</b><br/>rebuilt on each refresh"]:::out
+  O --> U --> N --> F
 ```
 
 The number of partitions is the [build range][ref-schema-ref-preaggs-build-range]
 divided by `partition_granularity`. By default, the build range runs from the
-earliest to the latest value of the time dimension in the data source. For an example that limits the build range,
-see [this recipe][ref-incremental-refresh-recipe].
+earliest to the latest value of the time dimension in the data source. If the
+range ends in the future, Cube rebuilds every future partition on each refresh,
+so don't end it further ahead than you need. For an example that limits the
+build range, see [this recipe][ref-incremental-refresh-recipe].
 
 ### Choose the partition size {#best-practices}
 
