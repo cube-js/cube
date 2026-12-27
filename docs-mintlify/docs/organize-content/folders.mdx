@@ -139,6 +139,8 @@ Moving someone else's workbook or dashboard also takes a role that can edit
 workbooks (see [Folder permissions](#folder-permissions)). To move an item into
 a folder, you also need **Can edit** on that folder.
 
+{/* TODO: video — dragging rows onto a folder in the path and the … menu (GTM-378) */}
+
 Open the item's action menu, select **Move**, and pick the folder, or
 **Workspace** for the root. When the move changes who can open the item, you
 see how before you click **Move** (see [Moving content between team
@@ -150,12 +152,14 @@ spaces][ref-team-spaces-moving]).
 </Frame>
 
 To move items into a folder listed on the same page, drag their rows onto the
-folder's row, or onto a team space's card. To move them up a level, drop them
-onto **Workspace** or a folder in the path above the list. To drag several
-items at once, [select](#working-with-several-items) them first. The drop
-works only when you have **Full access** to every dragged item and **Can
-edit** on the folder. Dragging doesn't say how access changes, so use **Move**
-when you aren't sure who can open the items.
+folder's row, or onto a team space's card. To move them up, drop them onto
+**Workspace** or a folder above the open one in the [path](#nesting-folders) in
+the title row. To reach a folder folded into **…**, hold the rows over **…**
+until its menu opens, then drop them on the folder there. To drag several items
+at once, [select](#working-with-several-items) them first. The drop works only
+when you have **Full access** to every dragged item. To drop them on a folder,
+you also need **Can edit** on that folder. Dragging doesn't say how access
+changes, so use **Move** when you aren't sure who can open the items.
 
 When you save a new exploration in Explore, you can pick its folder in the
 **Save exploration** dialog.
@@ -284,7 +288,8 @@ A team space can go only to the workspace root or into another team space,
 with its own rules for who can move it there (see [Nesting team
 spaces][ref-team-spaces-nesting]).
 
-To move a folder faster, drag its row onto another folder's row, as for
+To move a folder faster, drag its row onto another folder's row, or onto
+**Workspace** or a folder above the open one in the path, as for
 [other items](#moving-content-into-folders).
 
 You can also move a folder from the Cube CLI or the Platform API. Leave out
