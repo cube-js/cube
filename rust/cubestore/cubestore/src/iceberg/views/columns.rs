@@ -14,6 +14,8 @@ pub struct QueryNames {
     pub names: Vec<String>,
     /// Other engines find names in any case, and the reader of their SQL changes it.
     pub ignores_case: bool,
+    /// The query combines `*` with other queries by the places of the columns.
+    pub in_order: bool,
 }
 
 impl QueryNames {
@@ -46,6 +48,10 @@ pub fn with_stored_columns(
             found.len()
         )));
     }
+    let is_in_place = |names: &QueryNames| {
+        let mut names_and_found = names.names.iter().zip(&found);
+        names_and_found.all(|(name, (_, from))| names.is_same(name, from.name()))
+    };
     let mut columns = Vec::with_capacity(stored.len());
     for (i, field) in stored.iter().enumerate() {
         let (qualifier, from) = if let Some(names) = names {
@@ -86,6 +92,11 @@ pub fn with_stored_columns(
             )));
         };
         columns.push(column.alias(&field.name));
+    }
+    if names.is_some_and(|names| names.in_order && !is_in_place(names)) {
+        return Err(changed(
+            "its query returns them in another order".to_string(),
+        ));
     }
     Ok(LogicalPlanBuilder::from(plan).project(columns)?.build()?)
 }
@@ -161,6 +172,7 @@ mod tests {
         let names = by_name.then_some(QueryNames {
             names,
             ignores_case: false,
+            in_order: false,
         });
         let plan = with_stored_columns(found(columns), &stored(to), names.as_ref());
         let plan = plan.map_err(|e| e.message)?;
@@ -184,6 +196,14 @@ mod tests {
             fit(&columns, &[("y", Text)], true).unwrap(),
             [("y".into(), DataType::Utf8)]
         );
+        let names = QueryNames {
+            names: vec!["y".to_string()],
+            ignores_case: false,
+            in_order: true,
+        };
+        let to = stored(&[("y", Text)]);
+        let error = with_stored_columns(found(&columns), &to, Some(&names)).unwrap_err();
+        assert!(error.message.contains("another order"), "{}", error);
         let error = |to: &[(&str, PrimitiveType)], by_name| fit(&columns, to, by_name).unwrap_err();
         assert!(error(&[("y", Text)], false).contains("returns 2"));
         assert!(error(&[("z", Text)], true).contains("doesn't return the column 'z'"));

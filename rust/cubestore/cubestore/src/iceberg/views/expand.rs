@@ -55,6 +55,14 @@ struct Reading {
     /// Names that are still to be looked up.
     relations: Vec<ObjectName>,
     reads_metadata: bool,
+    /// The largest height of the views that it reads.
+    height: usize,
+}
+
+enum Found {
+    Other,
+    Planned(PlannedView),
+    View(QueryCatalog, TableIdent, ViewMetadata),
 }
 
 struct ReadView {
@@ -72,6 +80,7 @@ impl Reading {
             target: target(statement).map(plain),
             relations: relations(statement),
             reads_metadata: reads_metadata_tables(statement),
+            height: 0,
         }
     }
 
@@ -80,6 +89,7 @@ impl Reading {
             target: None,
             relations: relations(&view.statement),
             reads_metadata: reads_metadata_tables(&view.statement),
+            height: 0,
             view: Some(view),
         }
     }
@@ -130,13 +140,25 @@ impl IcebergServiceImpl {
                 Some(name) => {
                     let found = self.find_view(reading, &name, catalogs).await;
                     let found = found.map_err(|e| in_view(reading.view.as_ref(), e))?;
-                    found.map(|(catalog, ident, metadata)| (name, catalog, ident, metadata))
+                    match found {
+                        Found::Other => None,
+                        Found::Planned(planned) => {
+                            reading.reads_metadata |= planned.reads_metadata;
+                            reading.height = reading.height.max(planned.height);
+                            check_height(path.len() + depth - 1 + planned.height, &name)?;
+                            None
+                        }
+                        Found::View(catalog, ident, metadata) => {
+                            Some((name, catalog, ident, metadata))
+                        }
+                    }
                 }
                 None if depth == 1 => return Ok(reading.reads_metadata),
                 None => {
                     let Some(Reading {
                         view: Some(view),
                         reads_metadata,
+                        height,
                         ..
                     }) = readings.pop()
                     else {
@@ -150,10 +172,12 @@ impl IcebergServiceImpl {
                     let planned = PlannedView {
                         table: Arc::new(ViewTable::new(plan, Some(sql))),
                         reads_metadata,
+                        height: height + 1,
                     };
                     view.catalog.add_planned_view(view.ident, planned);
                     if let Some(parent) = readings.last_mut() {
                         parent.reads_metadata |= reads_metadata;
+                        parent.height = parent.height.max(height + 1);
                     }
                     None
                 }
@@ -171,15 +195,15 @@ impl IcebergServiceImpl {
         }
     }
 
-    /// Looks for a view that has no plan yet.
+    /// Looks for a view with the name.
     async fn find_view(
         &self,
-        reading: &mut Reading,
+        reading: &Reading,
         name: &ObjectName,
         catalogs: &Arc<dyn CatalogProviderList>,
-    ) -> Result<Option<(QueryCatalog, TableIdent, ViewMetadata)>, CubeError> {
+    ) -> Result<Found, CubeError> {
         let Some((catalog, ident)) = locate(catalogs, name)? else {
-            return Ok(None);
+            return Ok(Found::Other);
         };
         let catalog = catalog
             .downcast_ref::<QueryCatalog>()
@@ -188,14 +212,16 @@ impl IcebergServiceImpl {
             if reading.target == Some(plain(name)) {
                 return Err(is_not_a_table(name));
             }
-            reading.reads_metadata |= planned.reads_metadata;
-            return Ok(None);
+            return Ok(Found::Planned(planned));
         }
         let found = catalog.find_view(&ident).await.map_err(query_error)?;
         if found.is_some() && reading.target == Some(plain(name)) {
             return Err(is_not_a_table(name));
         }
-        Ok(found.map(|metadata| (catalog.clone(), ident, metadata)))
+        Ok(match found {
+            Some(metadata) => Found::View(catalog.clone(), ident, metadata),
+            None => Found::Other,
+        })
     }
 
     async fn read_view(
@@ -275,10 +301,15 @@ fn check_path(above: &[ObjectName], name: &ObjectName) -> Result<(), CubeError> 
             path
         )));
     }
-    if above.len() >= MAX_DEPTH {
+    check_height(above.len() + 1, &name)
+}
+
+fn check_height(height: usize, name: &ObjectName) -> Result<(), CubeError> {
+    if height > MAX_DEPTH {
         return Err(CubeError::user(format!(
             "Views can read each other over {} levels, '{}' is on a further one",
-            MAX_DEPTH, name
+            MAX_DEPTH,
+            plain(name)
         )));
     }
     Ok(())

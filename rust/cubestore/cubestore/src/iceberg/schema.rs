@@ -38,6 +38,8 @@ pub struct PlannedView {
     pub table: Arc<dyn TableProvider>,
     /// Whether the query of the view, or of a view it reads, needs metadata tables.
     pub reads_metadata: bool,
+    /// How many views are on the longest way from this one to a table, with this one.
+    pub height: usize,
 }
 
 impl QueryCatalog {

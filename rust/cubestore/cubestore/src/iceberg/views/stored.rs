@@ -13,7 +13,8 @@ use datafusion::optimizer::AnalyzerRule;
 use iceberg::spec::{Schema, SchemaRef, ViewMetadata};
 use iceberg::NamespaceIdent;
 use itertools::Itertools;
-use sqlparser::ast::{Query, SelectItem, SetExpr};
+use sqlparser::ast::{Query, SelectItem, SetExpr, Visit, Visitor};
+use std::ops::ControlFlow;
 
 const SPARK_QUERY_COLUMN_NAMES: &str = "spark.query-column-names";
 
@@ -79,7 +80,8 @@ impl StoredView {
         let columns = metadata.current_schema().clone();
         Ok(Self {
             sql: sql.to_string(),
-            names: has_wildcard(&query).then(|| names_in_query(metadata, dialect, &columns)),
+            names: has_wildcard(&query)
+                .then(|| names_in_query(metadata, dialect, &columns, &query)),
             query,
             dialect,
             columns: Some(columns),
@@ -116,7 +118,12 @@ impl StoredView {
 }
 
 /// Spark takes a list of columns for `*` too, and keeps the names from before it in a property.
-fn names_in_query(metadata: &ViewMetadata, dialect: ViewDialect, columns: &Schema) -> QueryNames {
+fn names_in_query(
+    metadata: &ViewMetadata,
+    dialect: ViewDialect,
+    columns: &Schema,
+    query: &Query,
+) -> QueryNames {
     let names = metadata.properties().get(SPARK_QUERY_COLUMN_NAMES);
     let names = match names.filter(|_| dialect == ViewDialect::Spark) {
         Some(names) => names.split(',').map(str::to_string).collect(),
@@ -128,6 +135,7 @@ fn names_in_query(metadata: &ViewMetadata, dialect: ViewDialect, columns: &Schem
     QueryNames {
         names,
         ignores_case: dialect != ViewDialect::CubeStore,
+        in_order: is_set_operation(&query.body),
     }
 }
 
@@ -152,18 +160,47 @@ pub fn definition_of(metadata: &ViewMetadata) -> &str {
 
 /// Whether the columns of the results come from `*`.
 pub fn has_wildcard(query: &Query) -> bool {
-    fn is_in(body: &SetExpr) -> bool {
-        match body {
-            SetExpr::Select(select) => select.projection.iter().any(|item| {
-                matches!(
-                    item,
-                    SelectItem::Wildcard(_) | SelectItem::QualifiedWildcard(_, _)
-                )
-            }),
-            SetExpr::Query(query) => is_in(&query.body),
-            SetExpr::SetOperation { left, right, .. } => is_in(left) || is_in(right),
-            _ => false,
+    returns_wildcard(&query.body)
+}
+
+fn returns_wildcard(body: &SetExpr) -> bool {
+    match body {
+        SetExpr::Select(select) => select.projection.iter().any(|item| {
+            matches!(
+                item,
+                SelectItem::Wildcard(_) | SelectItem::QualifiedWildcard(_, _)
+            )
+        }),
+        SetExpr::Query(query) => returns_wildcard(&query.body),
+        SetExpr::SetOperation { left, right, .. } => {
+            returns_wildcard(left) || returns_wildcard(right)
+        }
+        _ => false,
+    }
+}
+
+fn is_set_operation(body: &SetExpr) -> bool {
+    match body {
+        SetExpr::Query(query) => is_set_operation(&query.body),
+        body => matches!(body, SetExpr::SetOperation { .. }),
+    }
+}
+
+/// Whether a `UNION` or the like takes the columns of `*` anywhere in the query. It pairs columns by
+/// their places, and those can change.
+pub fn combines_wildcard(query: &Query) -> bool {
+    struct Find;
+
+    impl Visitor for Find {
+        type Break = ();
+
+        fn pre_visit_query(&mut self, query: &Query) -> ControlFlow<()> {
+            match is_set_operation(&query.body) && returns_wildcard(&query.body) {
+                true => ControlFlow::Break(()),
+                false => ControlFlow::Continue(()),
+            }
         }
     }
-    is_in(&query.body)
+
+    query.visit(&mut Find).is_break()
 }

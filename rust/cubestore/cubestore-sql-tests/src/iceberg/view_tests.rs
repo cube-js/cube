@@ -371,6 +371,15 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
     );
     let sql = "SELECT count(*), count(city) FROM lake.db.spark";
     assert_eq!(query(service, sql).await, rows(&[(4, 3)]));
+    // `UNION` goes by the places of the columns.
+    let (id, city, amount) = (("id", "long"), ("city", "string"), ("amount", "long"));
+    let union = "SELECT * FROM orders UNION ALL SELECT * FROM orders";
+    add("twice", "spark", union, &[id, city, amount]);
+    let sql = "SELECT count(*), sum(id) FROM lake.db.twice";
+    assert_eq!(query(service, sql).await, rows(&[(8, 20)]));
+    add("moved", "spark", union, &[amount, city, id]);
+    let error = query_error(service, "SELECT * FROM lake.db.moved").await;
+    assert!(error.contains("another order"), "{}", error);
     // Spark can give the columns of `*` other names, also those of each other.
     let swapped = [("amount", "long"), ("place", "string"), ("id", "long")];
     add("swapped", "spark", "SELECT * FROM orders", &swapped);
@@ -504,6 +513,13 @@ pub async fn iceberg_nested_views(service: Box<dyn SqlClient>) -> TestResult {
     assert_eq!(query(service, sql).await, rows(&[100]));
     let error = query_error(service, "CREATE VIEW local.v16 AS SELECT * FROM local.v15").await;
     assert!(error.contains("16 levels"), "{}", error);
+    // Also if a part of the way is planned already.
+    for tables in ["local.v0 b JOIN local.v15 a", "local.v15 a JOIN local.v0 b"] {
+        let sql =
+            format!("CREATE VIEW local.v16 AS SELECT a.city FROM {tables} ON a.city = b.city");
+        let error = query_error(service, &sql).await;
+        assert!(error.contains("16 levels"), "{}", error);
+    }
 
     // An error names the view that it's in, and not the ones above.
     query(

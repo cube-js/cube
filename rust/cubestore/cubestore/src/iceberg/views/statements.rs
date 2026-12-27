@@ -3,7 +3,7 @@
 use crate::iceberg::ddl::{property, schema_of_query, unique_options};
 use crate::iceberg::schema::{check_not_reserved, is_metadata_table};
 use crate::iceberg::views::expand::plain;
-use crate::iceberg::views::stored::{has_wildcard, StoredView};
+use crate::iceberg::views::stored::{combines_wildcard, has_wildcard, StoredView};
 use crate::iceberg::views::{NewView, ViewCatalog, COMMENT};
 use crate::iceberg::{catalog_error, identifier, is_in_own_source, IcebergServiceImpl};
 use crate::sql::parser::add_source_to_columns;
@@ -210,6 +210,10 @@ fn properties(statement: &CreateView) -> Result<HashMap<String, String>, CubeErr
         (
             !columns.is_empty() && has_wildcard(query),
             "a list of columns for a query with *. Name the columns in the query",
+        ),
+        (
+            combines_wildcard(query),
+            "* in a query of UNION, INTERSECT or EXCEPT. Name the columns there",
         ),
     ];
     if let Some((_, what)) = unsupported.iter().find(|(is_there, _)| *is_there) {
@@ -506,6 +510,17 @@ mod tests {
         };
         let columns = error("CREATE VIEW db.v (a) AS SELECT * FROM lake.db.u");
         assert!(columns.contains("query with *"), "{}", columns);
+        for query in [
+            "SELECT id FROM lake.db.u UNION ALL SELECT * FROM lake.db.w",
+            "SELECT id FROM (SELECT u.* FROM lake.db.u UNION SELECT 1) t",
+            "WITH t AS (SELECT * FROM lake.db.u EXCEPT SELECT 1) SELECT id FROM t",
+        ] {
+            let union = error(&format!("CREATE VIEW db.v AS {}", query));
+            assert!(union.contains("UNION"), "{}", union);
+        }
+        let of_subquery =
+            "CREATE VIEW db.v AS SELECT id FROM (SELECT * FROM lake.db.u) t UNION SELECT 1";
+        assert!(properties(&parse(of_subquery, SqlDialect::Legacy)).is_ok());
         let both = error("CREATE OR REPLACE VIEW IF NOT EXISTS db.v AS SELECT 1");
         assert!(both.contains("IF NOT EXISTS"), "{}", both);
         let location = error("CREATE VIEW db.v WITH (location = 's3://b/v') AS SELECT 1");

@@ -44,7 +44,9 @@ SELECT country FROM lake.sales.revenue_by_country WHERE revenue > 1000;
 
 The list of columns and the comments are optional. Without the list, the view takes the names of
 its columns from the query. If the query selects `*`, leave the list out, and name the results of
-expressions with `AS`. Such a view keeps the
+expressions with `AS`. The queries of a `UNION`, `INTERSECT` or `EXCEPT` can't select `*`: name their columns.
+
+A view that selects `*` keeps the
 columns that the table had when you created the view. To get columns that were added later,
 [replace the view](#replace-or-drop-a-view).
 
@@ -105,7 +107,7 @@ The catalog keeps a view as the SQL of the engine that created it, and the same 
 another result in another engine. Cube Store reads views that Trino and Spark created if they use
 only SQL that gives the same result in Cube Store:
 
-- `SELECT` with `DISTINCT`, `WHERE`, `GROUP BY` and `HAVING`, `WITH`, subqueries in `FROM`, joins with `ON`, `CROSS JOIN` and `UNION`
+- `SELECT` with `DISTINCT`, `WHERE`, `GROUP BY` and `HAVING`, `WITH`, subqueries in `FROM`, joins with `ON`, `CROSS JOIN` and `UNION`. `ORDER BY` is accepted too, but doesn't order the rows of the view
 - `+`, `-` and `*`, comparisons, `AND`, `OR`, `NOT`, `IN` with a list of values, `BETWEEN`, `LIKE`, `IS NULL` and `||`
 - `CASE`, `coalesce`, `nullif`, and `CAST` of integer columns to `INTEGER`, `BIGINT`, `DOUBLE` or `VARCHAR`, of `DECIMAL` columns with a precision of up to 15 to `DOUBLE`, and of `TIMESTAMP` columns without a time zone to `DATE`
 - `count`, `sum`, `min` and `max`, `avg` of integers and `DOUBLE` values, and `date_trunc` in views of Trino
