@@ -323,10 +323,6 @@ without one applies to every time dimension of the rollup.
   sets a granularity, the query needs a date range, even if your data source
   [doesn't require one][ref-measure-limitations]. Without it, the query fails
   with *Date range is required for time series*.
-- Cube Store can't read an interval in quarters. When a rollup in Cube Store
-  serves a rolling window such as `trailing: 1 quarter`, or Cube shifts its time
-  dimension by `interval: 1 quarter`, the query fails with *Invalid input syntax
-  for type interval*. Write the interval in months, e.g., `3 months`.
 - Cube doesn't check that a time shift is a whole number of the rollup's periods.
   A rollup that [doesn't fit the shift](#time-shift-measures) still serves the
   query and returns wrong values without an error. Use a rollup at a finer

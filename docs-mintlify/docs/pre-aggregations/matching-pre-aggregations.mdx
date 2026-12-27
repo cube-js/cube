@@ -165,8 +165,7 @@ These granularities have their own rules:
 - **A [custom granularity][ref-custom-granularity] with an `interval`** is
   served by a rollup at the same granularity, or at a standard one that divides
   the units of its `interval` and `offset`. A fiscal year with a `3 months`
-  offset needs a `month` or finer rollup, not a `quarter` one. Write offsets in
-  months, not quarters (see [Limitations](#limitations)). A `day` rollup
+  offset needs a `month` or finer rollup, not a `quarter` one. A `day` rollup
   serves a week that starts on Sunday, but a `week` rollup doesn't. An `origin`
   works like an offset: a fiscal year with `origin: "2024-04-01"` also needs a
   `month` rollup, and one with `origin: "2024-04-15"` needs a `day` rollup. For
@@ -479,11 +478,6 @@ shows this in its toolbar.
 - With `allow_non_strict_date_range_match` set to `false`, a `week` rollup
   doesn't serve a query by week whose date range starts on the first day of a
   month or ends on the last one. Use a `day` rollup instead.
-- Cube Store can't read an interval in quarters. A query by a [custom
-  granularity][ref-custom-granularity] with an `offset` in quarters, or an
-  `interval` of several quarters, fails with *Invalid input syntax for type
-  interval* when a rollup in Cube Store at another granularity serves it. Write
-  the interval in months, e.g., `offset: 3 months`.
 - A rollup can return wrong values for a time dimension computed from the one it
   stores. For example, with `{created_at} + INTERVAL '12 hours'` queried by day, a
   `day` rollup of `created_at` counts a row from 20:00 on January 1 on January 1,

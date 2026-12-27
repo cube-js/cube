@@ -136,12 +136,15 @@ Whether the dimension is listed in [`/v1/meta`][ref-meta-api], so that tools
 show it. Defaults to `true`, except on a [primary key](#primary_key), where it
 defaults to `false`. Set it to `false` for a dimension that only feeds other
 members, such as a URL that a [link](#links) reads. The REST (JSON) API then
-rejects a query that selects the dimension, and the SQL API doesn't show it. A
-view that includes the dimension still lists it and lets people query it, so
-leave the dimension out of the view's [`includes`][ref-view-includes], or list
-it in `excludes`. When [`CUBEJS_DEV_MODE`][ref-core-dev-mode] is `true`, and in
-Playground, the dimension stays listed and queryable, so you can test it. To
+rejects a query that selects the dimension, and the SQL API doesn't show it. To
 show a dimension only to some people, see [Access control][ref-access-control].
+
+A view that includes the dimension still lists it and lets people query it. To
+hide it there too, leave it out of the view's [`includes`][ref-view-includes],
+or list it in `excludes`.
+
+When [`CUBEJS_DEV_MODE`][ref-core-dev-mode] is `true`, and in Playground, the
+dimension stays listed and queryable, so you can test it.
 
 <CodeGroup>
 
@@ -261,8 +264,17 @@ The type of the dimension's values. Required.
 | `string` | Text. |
 | `number` | A number. |
 | `boolean` | A boolean, or a value that can be cast to one. |
-| `switch` | One of the values listed under `values`, with no column behind it. People pick a value with a filter, and [`case`](#case) dimensions and [`case` measures][ref-case-measures] switch on it. It takes only `name`, `type` and `values`: no `sql`, and no other parameters, such as `title` or `public`. [`/v1/meta`][ref-meta-api] returns it with `type: string` and its values, in order, under `values`, also through a view. [Pre-aggregations][ref-matching-switch-dimensions] don't need to include it. |
+| `switch` | One of the values listed under `values`, with no column behind it. |
 | `geo` | Geographic coordinates, set with `latitude` and `longitude`, each an object with `sql`, instead of `sql`. |
+
+Use a `switch` dimension to let people change what a query returns: they pick a
+value with a filter, and [`case`](#case) dimensions and [`case`
+measures][ref-case-measures] return a different expression for each value. It
+takes only `name`, `type` and `values`: no `sql`, and no other parameters, such
+as `title` or `public`.
+[Pre-aggregations][ref-matching-switch-dimensions] don't need to include it.
+[`/v1/meta`][ref-meta-api] returns it with `type: string` and its values, in
+order, under `values`, also through a view.
 
 <CodeGroup>
 
@@ -1433,26 +1445,33 @@ through them or a BI tool, use a [proxy dimension][ref-proxy-granularity] that
 references it.
 
 Custom granularities work with these [data sources][ref-data-sources]: Amazon
-Athena, Amazon Redshift, Apache Pinot, ClickHouse, Cube Store, Databricks, DuckDB,
-Google BigQuery, Microsoft SQL Server, MySQL, Oracle, Postgres, Presto, QuestDB,
-Snowflake and Trino. [File an issue](https://github.com/cube-js/cube/issues) if you
-need another data source.
+Athena, Amazon Redshift, Apache Pinot, ClickHouse, CrateDB, Cube Store, Databricks,
+DuckDB, Google BigQuery, Materialize, Microsoft SQL Server, MongoDB, MySQL, Oracle,
+Postgres, Presto, QuestDB, RisingWave, Snowflake and Trino. [File an
+issue](https://github.com/cube-js/cube/issues) if you need another data source.
 
 An `interval` with a quantity of 1 and a single unit, such as `1 week`, works with all
-of them. The exception is `1 quarter` on QuestDB: use `3 months` instead. These data
-sources limit other intervals:
+of them, with these exceptions:
+
+- On QuestDB, use `3 months` instead of `1 quarter`. On Databricks, do the same if
+  `origin` is on day 29, 30 or 31 of a month.
+- On MongoDB, `1 year` and `1 quarter` return wrong periods when `offset` or `origin`
+  moves their start to another month, as in a fiscal year. Use `12 months` and
+  `3 months` instead.
+
+These data sources limit other intervals:
 
 | Data source | Limits of `interval` |
 |---|---|
 | Amazon Athena, Presto, QuestDB, Trino | Only a single unit, with any quantity, such as `15 minutes` or `6 months`: `1 year 6 months` fails. |
-| Amazon Redshift, Oracle | Can't mix years, quarters or months with weeks, days or smaller units. |
-| Cube Store | See its [Limitations](/admin/connect-to-data/data-sources/cube-store#limitations). |
+| Amazon Redshift, Cube Store, Oracle | Can't mix years, quarters or months with weeks, days or smaller units. |
 | Databricks | A number of years, months or days, years with months, or units next to each other from days to seconds, such as `1 day 12 hours`. Others, such as `15 minutes`, fail. Instead of `2 weeks`, use `14 days`, and instead of `2 quarters`, `6 months`. |
 | Google BigQuery | A single unit with any quantity, or units next to each other from years to seconds, without quarters and weeks: `1 week 2 days` and `1 month 6 hours` fail. |
-| MySQL | A single unit with any quantity, years with months, or units next to each other from days to seconds: `1 month 2 days` and `1 day 30 minutes` fail. |
+| Materialize, RisingWave | No weeks, except `1 week`. Instead of `2 weeks`, use `14 days`. |
+| MongoDB, MySQL | A single unit with any quantity, years with months, or units next to each other from days to seconds: `1 month 2 days` and `1 day 30 minutes` fail. |
 
 This example works with all of them except Databricks, which doesn't accept the
-interval of `quarter_hour`:
+interval of `quarter_hour`, and MongoDB, where the fiscal year needs `12 months`:
 
 <CodeGroup>
 

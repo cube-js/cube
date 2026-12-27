@@ -13,9 +13,8 @@ build a data model on its tables and query them through Cube's APIs.
 - The user name and password of a MySQL user that can read the tables you want
   to model.
 - The name of the database to connect to.
-- If the server runs MySQL 5.7 or earlier, plan to set
-  `CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES` to `false` (see [Environment
-  variables](#environment-variables)).
+- MySQL 8.0 or later, if your data model has [rolling windows][ref-rolling-window] or
+  other multi-stage measures (see [Limitations](#limitations)).
 
 ## Setup
 
@@ -81,7 +80,7 @@ Set these variables in the `.env` file of Cube Core or on a Cube deployment's
 | [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections in the pool. Default: `8`, but see [Limitations](#limitations). | A valid number | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 | [`CUBEJS_DB_MYSQL_USE_NAMED_TIMEZONES`](/reference/configuration/environment-variables#cubejs_db_mysql_use_named_timezones) | If `true`, the generated SQL converts time zones by name, such as `America/Los_Angeles`, so conversions follow daylight saving time. The MySQL server needs its [time zone tables loaded][mysql-tz-support]. If `false`, Cube uses the numeric offset that the time zone has at query time. Default: `false`. | `true`, `false` | ❌ |
-| `CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES` | If `true`, the generated SQL builds time series with a recursive common table expression, so [rolling window][ref-rolling-window] queries work without a date range. Recursive common table expressions need MySQL 8.0 or later, so set it to `false` for an older server (see [Limitations](#limitations)). Default: `true`. | `true`, `false` | ❌ |
+| `CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES` | If `true`, the generated SQL builds time series with a recursive common table expression, so [rolling window][ref-rolling-window] queries work without a date range. They need MySQL 8.0 or later (see [Limitations](#limitations)). Default: `true`. | `true`, `false` | ❌ |
 
 ## Connecting via a Unix socket
 
@@ -136,8 +135,11 @@ source][ref-recipe-enable-ssl].
   that returns only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at twice the sum
   of the query and pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize`
   from `driver_factory`.
-- With `CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES` set to `false`, which MySQL
-  5.7 or earlier needs, Cube can't build a time series without a date range:
+- Queries of [rolling window][ref-rolling-window] and other multi-stage measures fail on
+  MySQL 5.7 or earlier, because these versions have no common table expressions. Use
+  MySQL 8.0 or later.
+- With `CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES` set to `false`, Cube can't build a
+  time series without a date range:
   - A query that groups a rolling window measure by a granularity fails with
     `Date range is required for time series`. Add a date range to the query.
   - A partitioned pre-aggregation with a rolling window measure fails to build.
