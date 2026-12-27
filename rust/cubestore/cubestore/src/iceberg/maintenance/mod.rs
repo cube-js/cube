@@ -10,7 +10,7 @@ mod orphans;
 mod purge;
 
 pub use options::Procedure;
-pub use purge::{delete_removed_metadata, purge};
+pub use purge::{delete_removed_metadata, is_earlier_metadata, purge};
 
 use crate::iceberg::maintenance::files::{
     is_metadata_file, read_metadata, unsafe_to_delete, FileSet,

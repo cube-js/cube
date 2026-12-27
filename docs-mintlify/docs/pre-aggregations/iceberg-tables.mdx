@@ -460,12 +460,9 @@ so check the table before you repeat it.
 `DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
 its files in storage. Add `PURGE` to delete them too. A REST catalog deletes
 them itself. In the built-in catalog, AWS Glue and Hive Metastores, Cube Store deletes
-them, with its own access to storage, but only in the location of the table. Files that the
-table has elsewhere stay. S3 Tables always deletes the files, so `PURGE` is required there.
-
-Cube Store refuses `PURGE` and keeps the table if its property `"gc.enabled"` is `false`, if
-its current metadata file isn't in the `metadata` directory of its location, or if it can't read
-the lists of files. Drop such a table without `PURGE`.
+them, with its own access to storage, but only in the location of the table. For some
+tables, it [refuses `PURGE`](#limitations). S3 Tables always deletes the files, so `PURGE`
+is required there.
 
 After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 
@@ -769,6 +766,20 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   attempt, and choose another location otherwise. Without `location`, the built-in catalog,
   Glue and Hive Metastore use a new directory for each attempt. To delete an old one, look for the
   [directory of the table](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table).
+- In the built-in catalog, AWS Glue and Hive Metastores, Cube Store refuses `PURGE` and keeps
+  the table in the cases below. Drop such a table without `PURGE`, which leaves its files in
+  storage. For a REST catalog and S3 Tables, Cube Store doesn't check any of this.
+  - The table property `gc.enabled` is `false`.
+  - The current metadata file isn't in the `metadata` directory of the table's location, for
+    example because the table property `write.metadata.path` names another directory.
+  - Cube Store can't read the manifest files, which list the files of the table.
+- Every change of a table in AWS Glue fails, inserts included, in these cases:
+  - The current metadata file isn't in the directory where the table has its metadata:
+    `write.metadata.path` or, without this property, the `metadata` directory of its location.
+    Correct the property with the engine that manages the table.
+  - The property `write.metadata.delete-after-commit.enabled` is `true`, and the change would
+    delete an old metadata file that isn't in the same directory as the current one. Set
+    the property to `false` with that engine.
 - An insert, a `CREATE TABLE ... AS` or a change of rows can fail if Cube Store takes more
   than about 5 minutes to write a single file with credentials that a REST catalog sent. They can expire in that time, and Cube Store
   doesn't renew them for a file that it's writing. To avoid this, set your own
