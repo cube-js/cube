@@ -12,6 +12,7 @@ pub use options::Procedure;
 
 use crate::iceberg::maintenance::files::{read_metadata, unsafe_to_delete, FileSet};
 use crate::iceberg::maintenance::listing::{list_files, modified_at};
+use crate::iceberg::maintenance::orphans::{check_location, check_not_replaced};
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::metastore::{Column, ColumnType};
 use crate::store::DataFrame;
@@ -51,7 +52,30 @@ impl Maintenance {
     /// Loads the table, unless its owner says that others need its files.
     async fn load_table(&self) -> Result<Table> {
         let table = self.catalog.load_table(&self.ident).await?;
-        let table = self.stored(&table).await?;
+        self.stored(&table, &table).await
+    }
+
+    /// Loads the table again. Fails if it's another one now.
+    async fn reload(&self, before: &Table) -> Result<Table> {
+        let table = self.catalog.load_table(&self.ident).await?;
+        let table = self.stored(&table, before).await?;
+        check_not_replaced(before.metadata(), table.metadata(), &self.ident)?;
+        check_location(&table)?;
+        Ok(table)
+    }
+
+    /// The table as its metadata file has it, with the storage of `first`. REST catalogs send the
+    /// content and the settings of the storage each time, and could send any, to have files deleted
+    /// in one storage that are unused in another.
+    async fn stored(&self, table: &Table, first: &Table) -> Result<Table> {
+        let path = table.metadata_location_result()?;
+        let Some(metadata) = read_metadata(first, path).await? else {
+            return Err(unsafe_to_delete(format!(
+                "The metadata file {} of table {} doesn't exist",
+                path, self.ident
+            )));
+        };
+        let table = self.with_metadata(first, path, metadata)?;
         if !table.metadata().table_properties().gc_enabled()? {
             return Err(Error::new(
                 ErrorKind::PreconditionFailed,
@@ -62,19 +86,6 @@ impl Maintenance {
             ));
         }
         Ok(table)
-    }
-
-    /// The table as its metadata file has it. REST catalogs send the content too, and could send
-    /// any, to have files of others deleted.
-    async fn stored(&self, table: &Table) -> Result<Table> {
-        let path = table.metadata_location_result()?;
-        match read_metadata(table, path).await? {
-            Some(metadata) => self.with_metadata(table, path, metadata),
-            None => Err(unsafe_to_delete(format!(
-                "The metadata file {} of table {} doesn't exist",
-                path, self.ident
-            ))),
-        }
     }
 }
 

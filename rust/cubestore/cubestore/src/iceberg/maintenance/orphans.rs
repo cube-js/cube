@@ -44,9 +44,7 @@ impl Maintenance {
 
         // Has what was committed until the files were listed. What is committed later has newer
         // files only.
-        let after = self.load_table().await?;
-        check_not_replaced(before.metadata(), after.metadata(), &self.ident)?;
-        check_location(&after)?;
+        let after = self.reload(&before).await?;
         check_listing(&before, &after, &found, unknown.is_empty())?;
         add_files(&after, &mut needed).await?;
         let earlier = earlier_versions(&after).await;
@@ -149,8 +147,12 @@ fn path_inside<'a>(location: &str, path: &'a str) -> Option<&'a str> {
     inside.starts_with('/').then_some(inside)
 }
 
+/// Whether the file is in the location and has a name that Iceberg writers give.
 fn is_iceberg_file(location: &str, path: &str) -> bool {
-    let inside = path_inside(location, path).unwrap_or(path);
+    // The storage could list any.
+    let Some(inside) = path_inside(location, path) else {
+        return false;
+    };
     // Storage clients take two slashes for one, and would delete another file.
     let is_ambiguous = inside.trim_start_matches('/').contains("//");
     // By convention, other names than those of partitions start like this if they are hidden.
@@ -332,6 +334,8 @@ mod tests {
             ("s3://b/_t/data/.1.parquet", false),
             ("s3://b/_t/metadata/version-hint.text", false),
             ("s3://b/_t/report.csv", false),
+            ("s3://b/_t2/data/1.parquet", false),
+            ("s3://b/other/data/1.parquet", false),
         ] {
             for location in ["s3://b/_t", "s3://b/_t/"] {
                 assert_eq!(is_iceberg_file(location, path), expected, "{}", path);

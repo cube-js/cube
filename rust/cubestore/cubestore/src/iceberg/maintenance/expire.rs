@@ -30,8 +30,7 @@ impl Maintenance {
         // Before the commit, because the table shouldn't change if this fails.
         let candidates = self.list_metadata_files(&before).await?;
         // Listing takes a while. What was committed meanwhile isn't that of others.
-        let before = self.load_table().await?;
-        check_location(&before)?;
+        let before = self.reload(&before).await?;
         let mut others = FileSet::default();
         let earlier = earlier_versions(&before).await;
         self.add_files_of_others(&before, &earlier, candidates, &mut others)
@@ -54,7 +53,7 @@ impl Maintenance {
             .commit(self.catalog.as_ref())
             .await?;
         let expired = async {
-            let after = self.stored(&after).await?;
+            let after = self.stored(&after, &before).await?;
             check_not_replaced(before.metadata(), after.metadata(), &self.ident)?;
             check_location(&after)?;
             check_later(before.metadata(), after.metadata())?;
@@ -306,8 +305,12 @@ mod tests {
     use crate::iceberg::maintenance::tests::{
         append, maintenance, new_table, table, with_metadata,
     };
+    use crate::iceberg::storage::IcebergStorageFactory;
     use async_trait::async_trait;
-    use iceberg::{Catalog, Namespace, NamespaceIdent, TableCommit, TableCreation, TableIdent};
+    use iceberg::io::FileIOBuilder;
+    use iceberg::{
+        Catalog, Namespace, NamespaceIdent, Runtime, TableCommit, TableCreation, TableIdent,
+    };
     use serde_json::json;
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -321,18 +324,32 @@ mod tests {
         is_loaded: AtomicBool,
         /// Sends metadata without snapshots, unlike that in the file.
         hides_snapshots: bool,
+        /// Sends another storage from the second time on.
+        changes_storage: bool,
     }
 
     #[async_trait]
     impl Catalog for BusyCatalog {
         async fn load_table(&self, table: &TableIdent) -> Result<Table> {
             let loaded = self.inner.load_table(table).await;
-            if !self.is_loaded.swap(true, Ordering::Relaxed) {
+            let is_first = !self.is_loaded.swap(true, Ordering::Relaxed);
+            if is_first {
                 append(self.inner.as_ref(), table, "meanwhile").await;
                 // The new files are older than a retention of 0 then.
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
-            let loaded = loaded?;
+            let mut loaded = loaded?;
+            if self.changes_storage && !is_first {
+                // Can't read the files of the table.
+                let storage = IcebergStorageFactory::new(false, Vec::new(), false);
+                loaded = Table::builder()
+                    .file_io(FileIOBuilder::new(Arc::new(storage)).build())
+                    .metadata(loaded.metadata_ref())
+                    .metadata_location(loaded.metadata_location_result()?)
+                    .identifier(loaded.identifier().clone())
+                    .runtime(Runtime::current())
+                    .build()?;
+            }
             if !self.hides_snapshots {
                 return Ok(loaded);
             }
@@ -420,6 +437,7 @@ mod tests {
             inner,
             is_loaded: AtomicBool::new(false),
             hides_snapshots: false,
+            changes_storage: true,
         };
         let maintenance = maintenance(Arc::new(catalog), &table);
         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -442,6 +460,7 @@ mod tests {
             inner,
             is_loaded: AtomicBool::new(false),
             hides_snapshots: false,
+            changes_storage: true,
         };
         let maintenance = maintenance(Arc::new(catalog), &table);
         let options = OrphanOptions {
@@ -450,7 +469,8 @@ mod tests {
         };
         let metrics = maintenance.remove_orphan_files(options).await.unwrap();
         assert_eq!(metrics[1], ("orphan_files_count", 0));
-        let table = maintenance.load_table().await.unwrap();
+        let table = maintenance.catalog.load_table(&maintenance.ident).await;
+        let table = table.unwrap();
         assert_eq!(table.metadata().snapshots().len(), 2);
     }
 
@@ -465,6 +485,7 @@ mod tests {
             inner,
             is_loaded: AtomicBool::new(true),
             hides_snapshots: true,
+            changes_storage: false,
         };
         let maintenance = maintenance(Arc::new(catalog), &table);
         let sent = maintenance.catalog.load_table(&maintenance.ident).await;

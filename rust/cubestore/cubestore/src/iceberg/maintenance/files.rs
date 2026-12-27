@@ -267,9 +267,8 @@ impl Maintenance {
     }
 
     /// Adds the files of snapshots that were the latest of a branch or tag at `cutoff`, also if they
-    /// were expired since then. Queries that started later may still read them. Doesn't find those
-    /// that got a branch or tag after `cutoff` and lost it again, or whose branch or tag was removed
-    /// before the oldest version that the catalog hasn't deleted.
+    /// were expired since then: queries that started later may still read them. Those that got a
+    /// branch or tag after `cutoff` and lost it again are not found.
     pub async fn add_files_at(
         &self,
         table: &Table,
