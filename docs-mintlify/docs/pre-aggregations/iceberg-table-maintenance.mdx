@@ -58,7 +58,9 @@ Queries and inserts can go on meanwhile. `UPDATE`, `DELETE` and `MERGE` can
 [conflict with the statement](/docs/pre-aggregations/iceberg-tables#when-others-write-to-the-table),
 so run it when few rows change. The statement commits its work in steps, and
 stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. If it
-fails or runs out of time, the table keeps the files merged so far. Run it again to go on.
+fails or runs out of time, the table keeps the files merged so far. Run it again to go on. If it
+ran out of time and [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table) has no new
+snapshot with the operation `replace`, raise `CUBESTORE_IMPORT_JOB_TIMEOUT` on the router first.
 
 Tables also have manifests, files that list their data files. Every write adds at least one,
 and planning a query takes longer with many of them. Merge small manifests after many writes, or
