@@ -51,9 +51,9 @@ earlier number is the same, the normal range of **is unusual** is that number
 alone.
 
 A task's condition reads its measure for the last complete period at the
-granularity it sets on its time dimension, for example the last month. Without
-a time dimension, only **is above or below** applies, and it reads the
-measure's total over all time.
+granularity it sets on its time dimension, for example the last month. A period
+with no data counts as 0. Without a time dimension, only **is above or below**
+applies, and it reads the measure's total over all time.
 
 ## What an alert checks {#what-an-alert-checks}
 
@@ -75,6 +75,10 @@ monthly chart checked on September 15 reads August. Periods follow the
 granularity the chart is drawn with, so a
 [time granularity switcher][ref-time-granularity] that changes it changes the
 period the alert reads.
+
+The alert also skips a period with no data, instead of reading it as 0. For
+example, if a daily chart has no orders for yesterday, an **is below** alert reads
+the day before.
 
 **The owner's access.** The check runs with the data access of the alert's
 owner: the person who created it, unless a
@@ -128,10 +132,10 @@ values read before the change.
 The alert starts over when the new version changes which of the schedule's
 [added controls][ref-added-controls] and [cross-filters][ref-schedule-cross-filters]
 apply, for example when it removes the chart a saved cross-filter comes from.
-It then forgets its remembered values and whether its condition held. The next
-check notifies if the condition holds. On a chart or KPI without a time
-dimension, though, a **changes by** alert can notify only from its second check,
-and an **is unusual** alert only from its ninth.
+It then forgets its remembered values, its last check, and whether its condition
+held. The next check notifies if the condition holds. On a chart or KPI without a
+time dimension, though, a **changes by** alert can notify only from its second
+check, and an **is unusual** alert only from its ninth.
 
 ## When an alert notifies
 
@@ -147,8 +151,7 @@ condition met tries again.
 
 An alert [starts over](#after-you-republish-the-dashboard) when it moves to a
 new owner, for example when someone
-[transfers its workbook][ref-transfer-ownership]. It also forgets its last
-check.
+[transfers its workbook][ref-transfer-ownership].
 
 When a check doesn't find that the condition started to hold, the run only
 refreshes the dashboard: it makes no screenshot or
@@ -274,7 +277,8 @@ counts as holding. Hovering the last-check line shows why, for example:
 - The chart is now split by another dimension, or a time dimension was added to
   a chart or KPI that had none.
 - The chart is built from a Python analysis or SQL.
-- The chart returned no rows, or there is no complete period yet.
+- The chart returned no rows or an empty value, or there is no complete period
+  yet.
 - An **is unusual** rule has fewer earlier periods or checks than it
   [needs](#rule-types).
 - A **changes by** rule has no previous period or check yet, or the previous
@@ -346,8 +350,9 @@ To stop only your own emails,
 [unsubscribe](/docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications).
 
 While a dashboard or its workbook is in the [Trash][ref-trash], its alerts
-don't run. They run again when you restore it, and an alert's next check notifies
-if its condition holds.
+don't run. They run again when you restore it. An alert has then forgotten its
+last check and whether its condition held, so its next check notifies if the
+condition holds.
 
 ## Watch a metric from chat {#managing-alerts-from-chat}
 
@@ -365,21 +370,40 @@ The agent can't see existing dashboard alerts. To find them,
 
 Read what came of its [last check](#following-an-alert-in-the-sidebar):
 
+- **notified:** the notification
+  [reached at least one person or Slack channel](#when-an-alert-notifies), but
+  maybe not you. You may not be a recipient, or you may have
+  [unsubscribed or been excluded](/docs/explore-analyze/dashboard-deliveries#delivery-channel).
+  If an email or a Slack post failed, the alert's [owner](#what-an-alert-checks)
+  has an [Inbox][ref-inbox] notification that says why.
 - **still met, not notified again:** the condition already held at the previous
   check, so the alert [didn't notify again](#when-an-alert-notifies).
-- **not met:** check which value the rule compares with. Without a time
-  dimension, **changes by** compares with the
+- **not met:** the alert may read a different number than the one you see on the
+  chart. It [uses](#what-an-alert-checks) the schedule's filters, the dashboard's
+  defaults, and its owner's data access. On a chart with a time dimension, it also
+  skips the period still in progress and periods with no data. On a chart or KPI
+  without one, **changes by** compares with the
   [previous check](#comparing-with-previous-checks), which may be a **Check
   condition** someone ran.
 - **met, nothing sent:** the notification reached no one:
-  - **Emails or Slack posts failed:** the alert's [owner](#what-an-alert-checks)
-    has an [Inbox][ref-inbox] notification that says why. If emails failed on a
-    scheduled run, you can also hover the card's status icon to see why.
-  - **Nobody is left to notify:** an admin can
-    [list the recipients](/reference/cli/workspace#notifications-recipients-list)
-    with the [alert's `id`](#editing-duplicating-and-deleting). The list leaves
-    out user groups, so if the alert notifies a group, check that the group has
-    members. If nobody is left,
+  - **The refresh, emails, or Slack posts failed:** the alert's
+    [owner](#what-an-alert-checks) has an [Inbox][ref-inbox] notification that
+    says why. If emails failed on a scheduled run, you can also hover the card's
+    status icon to see why.
+  - **Nobody is left to notify:** an admin can list the recipients with the
+    [alert's `id`](#editing-duplicating-and-deleting), from the
+    [Cube CLI](/reference/cli/workspace#notifications-recipients-list) or with
+    [List notification recipients](/api-reference/notifications/list-notification-recipients)
+    in the API:
+
+    ```bash
+    cube notifications recipients list <deployment-id> <schedule-id>
+    ```
+
+    The list leaves out user groups, so if the alert notifies a group, check that
+    the group has members. A member who
+    [was excluded or unsubscribed](/docs/explore-analyze/dashboard-deliveries#delivery-channel)
+    gets no email through the group. If nobody is left,
     [replace the alert](#editing-duplicating-and-deleting).
 - **could not check:** hover the line to see [why](#when-a-check-cant-run). If the
   chart changed so that the alert can't read it anymore,
@@ -392,7 +416,9 @@ allows, for example two days old on a daily alert, or says "not run yet" after
 the alert has checked before. Look at its card:
 
 - **The next run is "Disabled":** the alert is paused for good, so
-  [replace it](#editing-duplicating-and-deleting).
+  [replace it](#editing-duplicating-and-deleting). Someone paused it, or an admin
+  [handed over its owner's content][ref-transfer] and the alert is on another
+  person's dashboard.
 - **The status icon shows "Last run failed" when you hover it:** read the error
   beside it. Unless it names another cause, check whether the alert's owner
   [lost access](#owner-lost-access). If they didn't, the alert tries
@@ -402,9 +428,9 @@ the alert has checked before. Look at its card:
   [was deleted](#owner-lost-access). If they weren't, reach out to the
   support team.
 - **The last run succeeded, and Last check says "not run yet":** if the alert
-  [has a new owner](#when-an-alert-notifies), or its dashboard was just
-  [republished](#after-you-republish-the-dashboard) or restored from the
-  [Trash][ref-trash], wait for its next run.
+  [started over](#after-you-republish-the-dashboard), for example because it has a
+  new owner, or its dashboard was just restored from the [Trash][ref-trash], wait
+  for its next run.
 - **The last run succeeded, and none of these happened:** alerts may be turned
   off for your account. Runs then refresh the dashboard, but don't check the
   condition and send nothing. Reach out to the support team to turn alerts back
