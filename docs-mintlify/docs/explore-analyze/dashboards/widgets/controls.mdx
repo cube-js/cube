@@ -90,7 +90,7 @@ The dashboard builder has the bar too, with **Hidden** controls included. You ca
 
 ## Clearing and resetting
 
-On a published dashboard, viewers can stop applying a control or take it back to its published value. Either action changes only what that viewer sees.
+On a published dashboard, viewers can stop applying a control or take it back to its published value. Either action changes only what that viewer sees. When a field has [several filters][ref-links-several-filters], clearing or resetting one can change the others too.
 
 | Action | What it does |
 |---|---|
@@ -116,7 +116,9 @@ Two kinds of filter reset to another value:
 - A filter with a [default from the data][ref-filters-data-default] goes back to the value from the data.
 - A filter that [fills a SQL parameter][ref-filters-sql-parameter] goes back to the parameter's default.
 
-A control that defaults to a [user attribute][ref-filters-user-attribute] goes back to the value saved in it, not to the viewer's own attribute value. With no saved value, it can't be reset.
+On a control that defaults to a [user attribute][ref-filters-user-attribute], **Reset to default** (↩) brings back the value saved in the control, not the viewer's own attribute value. With no saved value, the control doesn't show ↩.
+
+To bring back the attribute value, viewers can reset the control and reload the dashboard. Or they can choose **Reset to published defaults** in the [**Control values changed**][ref-control-values-changed] menu in the dashboard header, which also resets other controls. Embedded dashboards don't have this menu.
 
 A filter or time granularity switcher that a viewer clears stays cleared after a reload, because the [link][ref-control-values-in-links] records it. See [Limitations][ref-links-limitations] for one exception.
 
@@ -138,6 +140,7 @@ A chart on an advanced semantic query takes filters on members only when its que
 
 [ref-advanced-queries-charts]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries
 [ref-charts]: /docs/explore-analyze/dashboards/widgets/charts
+[ref-control-values-changed]: /docs/explore-analyze/dashboards/widgets/parent-controls#saving-viewer-presets
 [ref-control-values-in-links]: /docs/explore-analyze/dashboards/widgets/control-values-in-links
 [ref-controls-and-charts]: /docs/explore-analyze/dashboards/widgets/controls-and-charts
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
@@ -151,6 +154,7 @@ A chart on an advanced semantic query takes filters on members only when its que
 [ref-filters-sql-parameter]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
 [ref-filters-user-attribute]: /docs/explore-analyze/dashboards/widgets/filters#user-attribute-default
 [ref-links-limitations]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations
+[ref-links-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
 [ref-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls
 [ref-print-version]: /docs/explore-analyze/dashboards/downloads#print-version
 [ref-row-level-security]: /docs/data-modeling/access-control/row-level-security
