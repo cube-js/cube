@@ -1469,15 +1469,6 @@ pub async fn iceberg_names(service: Box<dyn SqlClient>) -> TestResult {
         let message = query_error(service, &format!("SELECT * FROM {}", table)).await;
         assert!(message.contains(error), "{}: {}", table, message);
     }
-
-    service.exec_query("CREATE SCHEMA local").await?;
-    service.exec_query("CREATE TABLE local.t (id int)").await?;
-    let message = query_error(
-        service,
-        "SELECT * FROM lake.\"sales.eu\".Orders o JOIN local.t ON o.Id = t.id",
-    )
-    .await;
-    assert!(message.contains("local.t"), "{}", message);
     Ok(())
 }
 
@@ -3500,7 +3491,7 @@ pub async fn iceberg_join_filters(service: Box<dyn SqlClient>) -> TestResult {
 }
 
 /// Runs a query until all that others can use is kept, also if that's nothing.
-async fn keep_reusable_stages(service: &dyn SqlClient, sql: &str) {
+pub(super) async fn keep_reusable_stages(service: &dyn SqlClient, sql: &str) {
     for _ in 0..20 {
         query(service, sql).await;
         tokio::time::sleep(Duration::from_millis(100)).await;

@@ -2582,6 +2582,7 @@ mod tests {
                     remote_fs.clone(),
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
+                    Arc::new(MockCluster::new()),
                 ),
             );
             let i = service
@@ -2674,6 +2675,7 @@ mod tests {
                     remote_fs.clone(),
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
+                    Arc::new(MockCluster::new()),
                 ),
             );
             let i = service
@@ -2801,6 +2803,7 @@ mod tests {
                     remote_fs.clone(),
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
+                    Arc::new(MockCluster::new()),
                 ),
             );
             let i = service

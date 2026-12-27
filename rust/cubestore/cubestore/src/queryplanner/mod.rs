@@ -2,7 +2,7 @@ pub mod hll;
 pub mod optimizations;
 pub mod panic;
 mod partition_filter;
-mod planning;
+pub mod planning;
 mod planning_throttle;
 use datafusion::execution::runtime_env::RuntimeEnv;
 use datafusion::logical_expr::planner::ExprPlanner;

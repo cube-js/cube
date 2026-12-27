@@ -747,6 +747,38 @@ async fn small_scans_stay_on_the_router() {
 }
 
 #[tokio::test]
+async fn the_router_reads_cube_store_tables_from_workers() {
+    let addresses = vec!["localhost:52462".to_string(); 2];
+    let test = |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        create_orders(&lake).await;
+        for sql in [
+            "CREATE SCHEMA pre",
+            "CREATE TABLE pre.cities (city text, people int)",
+            "INSERT INTO pre.cities (city, people) VALUES ('Oslo', 700), ('Rome', 2800)",
+            // The rows of tables with a unique key are only in the memory of the worker.
+            "CREATE TABLE pre.prices (city text, price int) UNIQUE KEY (city)",
+            "INSERT INTO pre.prices (city, price, __seq) VALUES ('Rome', 6, 1), ('Oslo', 8, 2)",
+            "INSERT INTO pre.prices (city, price, __seq) VALUES ('Rome', 7, 3)",
+        ] {
+            query(&service, sql).await;
+        }
+        let sql = "SELECT o.id, c.people, p.price FROM lake.db.orders o JOIN pre.cities c ON o.city = c.city JOIN pre.prices p ON o.city = p.city ORDER BY 1";
+        let expected = rows(&[(3, 700, 8), (4, 2800, 7)]);
+        assert_eq!(query(&service, sql).await, expected);
+        let plan = plan(&service, sql).await;
+        assert!(!plan.contains("DistributedExec"), "{}", plan);
+        let sql = "SELECT count(*) FROM lake.db.orders CROSS JOIN pre.prices";
+        assert_eq!(query(&service, sql).await, rows(&[8]));
+        Ok(())
+    };
+    let config = |c: &mut ConfigObjImpl| c.iceberg.task_size = 1 << 30;
+    let name = "iceberg_with_tables_of_workers";
+    with_worker(name, 52461, addresses, config, |_| {}, test).await;
+}
+
+#[tokio::test]
 async fn workers_check_locations_by_their_own_settings() {
     let addresses = vec!["localhost:52452".to_string(); 2];
     let test = |service| async move {

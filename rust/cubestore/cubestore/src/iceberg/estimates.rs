@@ -2,6 +2,7 @@
 //! picked by them. DataFusion's own ones take a condition on text for a fifth of the rows, and the
 //! columns of a composite key for independent of each other.
 
+use crate::iceberg::cube_store::CubeStoreScanExec;
 use crate::iceberg::distributed::iceberg_scan;
 use datafusion::arrow::datatypes::DataType;
 use datafusion::common::stats::Precision;
@@ -119,7 +120,14 @@ impl StatisticsProvider for Estimates {
         plan: &dyn ExecutionPlan,
         inputs: &[ExtendedStatistics],
     ) -> Result<StatisticsResult> {
-        let estimated = if let Some((_, splits)) = iceberg_scan(plan) {
+        let estimated = if let Some(scan) = plan.downcast_ref::<CubeStoreScanExec>() {
+            let table = TableRows {
+                rows: scan.scan().rows() as f64,
+                is_scan: true,
+            };
+            let scan = DefaultStatisticsProvider.compute_statistics(plan, inputs)?;
+            return Ok(with_extension(scan, Some(table)));
+        } else if let Some((_, splits)) = iceberg_scan(plan) {
             let scan = DefaultStatisticsProvider.compute_statistics(plan, inputs)?;
             let table = splits.table_rows().map(|n| TableRows {
                 rows: n as f64,

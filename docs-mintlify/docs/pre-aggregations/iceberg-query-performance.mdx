@@ -168,6 +168,10 @@ same values on the router and every worker:
   part has to run for its result to be kept, one second by default. Lower it if short
   queries repeat often.
 
+A stage that reads a [Cube Store table](/docs/pre-aggregations/iceberg-tables#join-with-cube-store-tables),
+such as a pre-aggregation, or the rows of such a stage, runs in every query. Other stages of the
+same query can still reuse results.
+
 To see whether a query used kept results, run it with `EXPLAIN ANALYZE`. The steps called
 `MaterializeExec` show how many of their tasks reused a result, as `reused_tasks`. If a
 stage aggregates a single table, its other tasks can also show `reused_splits`, the number
@@ -216,8 +220,8 @@ the same rows.
 
 ### Improve the estimates with `ANALYZE`
 
-Cube Store uses estimates to pick the order of joins and to decide whether every node reads
-the smaller side whole. To make these estimates better, run `ANALYZE`, which counts the
+Cube Store uses estimates to pick the order of joins, including filters such as `IN` and
+`NOT EXISTS` with a subquery, and to decide whether every node reads the smaller side whole. To make these estimates better, run `ANALYZE`, which counts the
 distinct values of columns. The columns that matter are those you join by and filter on.
 Text columns and ids with large gaps between them gain the most, because the other
 statistics of a table don't tell how many distinct values they have. In a

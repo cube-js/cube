@@ -102,6 +102,8 @@ pub async fn iceberg_external_tables(service: Box<dyn SqlClient>) -> TestResult 
     query(service, "INSERT INTO sales.local (id) VALUES (7)").await;
     let sql = "SELECT id FROM sales.local";
     assert_eq!(query(service, sql).await, rows(&[7]));
+    let sql = "SELECT count(o.id), max(l.id) FROM sales.orders o JOIN sales.local l ON o.id < l.id";
+    assert_eq!(query(service, sql).await, rows(&[(3, 7)]));
     for (sql, expected) in [
         (
             "CREATE EXTERNAL TABLE sales.local (id int)",
@@ -143,10 +145,6 @@ pub async fn iceberg_external_tables(service: Box<dyn SqlClient>) -> TestResult 
         (
             "CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (type = 'cubestore', warehouse = 's3://bucket/t', \"cubestore.own-storage\" = 'true')",
             "Invalid iceberg source option",
-        ),
-        (
-            "SELECT * FROM sales.orders JOIN sales.local ON true",
-            "can't be used in one query with iceberg tables",
         ),
         ("DROP SCHEMA sales", "contains external tables"),
         ("CREATE SCHEMA cubestore.other", "Use 'other' instead"),
