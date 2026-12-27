@@ -271,6 +271,11 @@ the data source. See [List regions][ref-api-regions], [Create a
 deployment][ref-api-create] and [Set environment variables][ref-api-set-env] in
 the API reference.
 
+To replace the starter project with your own, set `deployMode` to `cli` with
+[Update a deployment][ref-api-update], then [start an upload][ref-api-upload-start],
+[upload each file][ref-api-upload-file] and [finish the
+upload][ref-api-upload-finish].
+
 </Tab>
 </Tabs>
 
@@ -496,8 +501,9 @@ missing](#the-suspend-deployment-row-is-missing).
 
 {/* TODO: screenshot — Settings → General, Danger zone section with Suspend deployment, Trigger build & deploy and Delete deployment */}
 
-A suspended deployment resumes on its next API request, or when someone opens
-it, like an auto-suspended one; see [effects on experience][ref-auto-sus-effects].
+A suspended deployment resumes on its next API request that [counts as
+activity][ref-activity], or when someone opens it, like an auto-suspended one;
+see [effects on experience][ref-auto-sus-effects].
 To resume it yourself, click **Resume** in the same row, or **Resume** at the
 top of the deployment.
 
@@ -674,4 +680,8 @@ flags][ref-settings-flags].
 [ref-api-delete]: /api-reference/deployments/delete-deployment
 [ref-api-regions]: /api-reference/regions/list-regions
 [ref-api-set-env]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
+[ref-api-update]: /api-reference/deployments/update-a-deployment
+[ref-api-upload-start]: /api-reference/data-model-uploads/start-a-data-model-upload-transaction
+[ref-api-upload-file]: /api-reference/data-model-uploads/upload-a-single-file-into-an-open-transaction
+[ref-api-upload-finish]: /api-reference/data-model-uploads/finish-the-upload-transaction-prune-removed-files-and-trigger-a-build
 [ref-api-create]: /api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build

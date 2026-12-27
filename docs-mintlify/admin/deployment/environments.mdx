@@ -56,8 +56,9 @@ and embedded content query it unless you point them at a branch.
 
 A Single-instance deployment [auto-suspends][ref-suspend] when it's idle, and a
 Cluster one does if you turn on auto-suspension. Either resumes on the next
-request. You can also [suspend a deployment yourself][ref-suspend-deployment]
-or [pin its Cube version][ref-pin-version].
+request that [counts as activity][ref-activity]. You can also [suspend a
+deployment yourself][ref-suspend-deployment] or [pin its Cube
+version][ref-pin-version].
 
 ## Staging environments
 
@@ -404,6 +405,7 @@ tab shows no user name or password][ref-mdx-no-credentials].
 [ref-status]: /admin/deployment#deployment-status
 [ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-suspend]: /admin/deployment/auto-suspension
+[ref-activity]: /admin/deployment/auto-suspension#what-counts-as-activity
 [ref-suspend-deployment]: /admin/deployment#suspend-or-resume-a-deployment
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-continuous-deployment]: /admin/deployment/continuous-deployment
