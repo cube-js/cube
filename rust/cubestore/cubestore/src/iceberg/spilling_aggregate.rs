@@ -37,15 +37,25 @@ use std::fmt::Formatter;
 use std::ops::Range;
 use std::sync::Arc;
 
-/// A table of this size is always kept, so that a full pool can't make a query divide its groups
-/// until nothing is left of them.
-const MIN_TABLE_SIZE: usize = 8 << 20;
-/// Groups leave a table in chunks of about this size, because some functions copy them.
-const CHUNK_SIZE: usize = 64 << 20;
 /// More chunks take less memory, but functions may move all groups that are left after each.
 const MAX_CHUNKS: usize = 8;
-/// Results with long values have fewer rows than others.
-const RESULT_BATCH_SIZE: usize = 16 << 20;
+
+#[derive(Debug, Clone, Copy)]
+struct Sizes {
+    /// A table of this size is always kept, so that a full pool can't make a query divide its
+    /// groups until nothing is left of them.
+    min_table: usize,
+    /// Groups leave a table in chunks of about this size, because some functions copy them.
+    chunk: usize,
+    /// Results with long values have fewer rows than others.
+    result_batch: usize,
+}
+
+const SIZES: Sizes = Sizes {
+    min_table: 8 << 20,
+    chunk: 64 << 20,
+    result_batch: 16 << 20,
+};
 
 /// Lets the last step of each GROUP BY use the disk in a way that works with long values.
 #[derive(Debug)]
@@ -76,15 +86,13 @@ impl PhysicalOptimizerRule for SpillingAggregates {
     }
 }
 
-/// Runs a GROUP BY. When the groups don't fit in memory, they go to disk, divided by their keys,
-/// and the parts are aggregated one after another. DataFusion sorts and merges the groups instead,
-/// which needs memory for some thousands of rows of every file at once, and it fails if the
-/// results take more memory than the groups did.
+/// Runs a GROUP BY. Groups that don't fit in memory go to disk, divided by their keys. DataFusion
+/// sorts and merges them instead, which needs memory for thousands of rows of every file at once.
 #[derive(Debug)]
 pub struct SpillingAggregateExec {
     /// Describes the aggregation. This step reads its input and does its work.
     aggregate: Arc<dyn ExecutionPlan>,
-    min_table_size: usize,
+    sizes: Sizes,
     metrics: ExecutionPlanMetricsSet,
 }
 
@@ -98,7 +106,7 @@ impl SpillingAggregateExec {
         }
         Ok(Self {
             aggregate,
-            min_table_size: MIN_TABLE_SIZE,
+            sizes: SIZES,
             metrics: ExecutionPlanMetricsSet::new(),
         })
     }
@@ -171,7 +179,7 @@ impl ExecutionPlan for SpillingAggregateExec {
             steps: Steps::of_input(aggregate)?,
             later_steps: Steps::of_states(aggregate)?,
             result: self.schema(),
-            min_table_size: self.min_table_size,
+            sizes: self.sizes,
             metrics: BaselineMetrics::new(&self.metrics, partition),
             spills: SpillMetrics::new(&self.metrics, partition),
             context,
@@ -320,9 +328,9 @@ impl<'a> Table<'a> {
         self.keys.size() + groups + self.indices.capacity() * size_of::<usize>()
     }
 
-    fn into_chunks(mut self) -> Result<Chunks> {
+    fn into_chunks(mut self, chunk_size: usize) -> Result<Chunks> {
         let rows = self.keys.len();
-        let chunks = (self.size() / CHUNK_SIZE).clamp(1, MAX_CHUNKS);
+        let chunks = (self.size() / chunk_size).clamp(1, MAX_CHUNKS);
         Ok(Chunks {
             keys: self.keys.emit(EmitTo::All)?,
             groups: self.groups,
@@ -378,9 +386,12 @@ impl Chunks {
     }
 
     fn size(&self) -> usize {
-        let keys = self.keys.iter().map(|k| k.get_array_memory_size());
-        keys.sum::<usize>() + self.groups.iter().map(|g| g.size()).sum::<usize>()
+        array_size(&self.keys) + self.groups.iter().map(|g| g.size()).sum::<usize>()
     }
+}
+
+fn array_size(arrays: &[ArrayRef]) -> usize {
+    arrays.iter().map(|a| a.get_array_memory_size()).sum()
 }
 
 /// Aggregates one partition.
@@ -388,7 +399,7 @@ struct Grouping {
     steps: Steps,
     later_steps: Steps,
     result: SchemaRef,
-    min_table_size: usize,
+    sizes: Sizes,
     metrics: BaselineMetrics,
     spills: SpillMetrics,
     context: Arc<TaskContext>,
@@ -442,7 +453,9 @@ impl Grouping {
             }
 
             let timer = compute.timer();
-            let mut chunks = table.into_chunks()?;
+            let mut chunks = table.into_chunks(self.sizes.chunk)?;
+            let all_rows = chunks.rows.len();
+            let key_size = array_size(&chunks.keys) / all_rows.max(1);
             drop(timer);
             loop {
                 let timer = compute.timer();
@@ -451,13 +464,20 @@ impl Grouping {
                 let Some(chunk) = chunk else {
                     break;
                 };
-                let size = chunk.get_array_memory_size();
-                reservation.resize(chunks.size() + size);
-                let rows = (chunk.num_rows() * RESULT_BATCH_SIZE / size.max(1))
+                // The keys are slices of those that `chunks` keeps.
+                let values = array_size(&chunk.columns()[chunks.keys.len()..]);
+                reservation.resize(chunks.size() + values);
+                let row_size = key_size + values / chunk.num_rows();
+                let rows = (self.sizes.result_batch / row_size.max(1))
                     .clamp(1, self.context.session_config().batch_size());
                 for start in (0..chunk.num_rows()).step_by(rows) {
                     let timer = compute.timer();
-                    let batch = copy_rows(&chunk, start..(start + rows).min(chunk.num_rows()))?;
+                    let rows = start..(start + rows).min(chunk.num_rows());
+                    let batch = if rows.len() == all_rows {
+                        chunk.clone()
+                    } else {
+                        copy_rows(&chunk, rows)?
+                    };
                     drop(timer);
                     self.metrics.record_output(batch.num_rows());
                     yield batch;
@@ -471,7 +491,7 @@ impl Grouping {
     fn fits(&self, reservation: &MemoryReservation, size: usize, level: u64) -> Result<bool> {
         match reservation.try_resize(size) {
             Ok(()) => Ok(true),
-            Err(DataFusionError::ResourcesExhausted(_)) if size <= self.min_table_size => {
+            Err(DataFusionError::ResourcesExhausted(_)) if size <= self.sizes.min_table => {
                 reservation.resize(size);
                 Ok(true)
             }
@@ -505,16 +525,13 @@ impl Grouping {
             // Not the hash that divided the rows before.
             random_state: RandomState::with_seed(level + 1),
             spills,
+            chunk_size: self.sizes.chunk,
         })
     }
 }
 
-/// Rows that don't share memory with the rest of the chunk, which steps after this one would count
-/// for each batch.
+/// Rows that don't share memory with others, which steps after this one would count for each batch.
 fn copy_rows(chunk: &RecordBatch, rows: Range<usize>) -> Result<RecordBatch> {
-    if rows.len() == chunk.num_rows() {
-        return Ok(chunk.clone());
-    }
     let rows = UInt32Array::from_iter_values(rows.start as u32..rows.end as u32);
     Ok(take_record_batch(chunk, &rows)?)
 }
@@ -529,11 +546,12 @@ struct Parts {
     key_columns: usize,
     random_state: RandomState,
     spills: SpillManager,
+    chunk_size: usize,
 }
 
 impl Parts {
     fn write(&mut self, table: Table) -> Result<()> {
-        let mut chunks = table.into_chunks()?;
+        let mut chunks = table.into_chunks(self.chunk_size)?;
         let mut hashes = Vec::new();
         while let Some(states) = chunks.next_states(self.spills.schema())? {
             let keys = &states.columns()[..self.key_columns];
@@ -684,7 +702,7 @@ mod tests {
 
     fn spilling(plan: Arc<dyn ExecutionPlan>) -> SpillingAggregateExec {
         let mut plan = SpillingAggregateExec::try_new(plan).unwrap();
-        plan.min_table_size = 0;
+        plan.sizes.min_table = 0;
         plan
     }
 
@@ -764,6 +782,30 @@ mod tests {
         assert!(batches.len() > 1);
         for batch in batches {
             assert!(batch.get_array_memory_size() < 1000 * 300);
+        }
+    }
+
+    #[tokio::test]
+    async fn keys_of_results_are_counted_once() {
+        // 5000 keys of 200 bytes.
+        const KEYS: usize = 1_000_000;
+        let functions = [(count_udaf(), "row")];
+        let single = AggregateMode::Single;
+        for chunk in [KEYS / 5, UNLIMITED] {
+            let mut plan = spilling(aggregate(single, &["text"], &functions, false));
+            plan.sizes.chunk = chunk;
+            plan.sizes.result_batch = KEYS / 10;
+            let pool = Arc::new(SharedPool::new(UNLIMITED)) as Arc<dyn MemoryPool>;
+            let runtime = RuntimeEnvBuilder::new().with_memory_pool(pool.clone());
+            let context = TaskContext::default().with_runtime(runtime.build_arc().unwrap());
+            let mut results = plan.execute(0, Arc::new(context)).unwrap();
+            let mut batches = 0;
+            while let Some(batch) = results.try_next().await.unwrap() {
+                batches += 1;
+                assert!(pool.reserved() < KEYS * 3 / 2, "{}", pool.reserved());
+                assert!(batch.get_array_memory_size() < KEYS / 5);
+            }
+            assert!((10..=20).contains(&batches), "{}", batches);
         }
     }
 
