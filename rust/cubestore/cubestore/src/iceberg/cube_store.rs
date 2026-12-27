@@ -38,7 +38,7 @@ use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::{
     execute_stream, DisplayAs, DisplayFormatType, ExecutionPlan, Partitioning, PlanProperties,
 };
-use datafusion_distributed::NetworkBoundaryExt;
+use datafusion_distributed::{DistributedLeafExec, NetworkBoundaryExt};
 use futures::{StreamExt, TryStreamExt};
 use serde_derive::{Deserialize, Serialize};
 use std::cmp::Reverse;
@@ -506,6 +506,9 @@ pub fn open_tables(plan: &dyn ExecutionPlan) {
 }
 
 pub fn reads_tables(plan: &dyn ExecutionPlan) -> bool {
+    if let Some(leaf) = plan.downcast_ref::<DistributedLeafExec>() {
+        return reads_tables(leaf.original().as_ref());
+    }
     let is_scan = plan.is::<CubeStoreScanExec>();
     is_scan || plan.children().iter().any(|p| reads_tables(p.as_ref()))
 }
@@ -967,6 +970,9 @@ mod tests {
             };
 
             let (opened, late) = (scan(&tables, "memory").await, scan(&tables, "memory").await);
+            let task: Arc<dyn ExecutionPlan> = opened.clone();
+            let divided = DistributedLeafExec::try_new(task.clone(), [task])?;
+            assert!(reads_tables(&divided));
             is_opened(&opened).await;
             let chunk = chunk_of("memory").await;
             assert!(chunk.get_row().in_memory());
