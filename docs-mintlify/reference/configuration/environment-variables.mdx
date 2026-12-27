@@ -4355,9 +4355,9 @@ router.
 
 ### `CUBESTORE_ICEBERG_JOIN_REORDERING`
 
-If `true`, Cube Store picks the order of inner joins in queries on Iceberg tables, by
-estimates from the statistics of the tables. Some joins can stay after the joins written
-before them:
+If `true`, Cube Store picks the order of inner joins and of `IN`, `EXISTS` and `NOT EXISTS`
+filters with a subquery in queries on Iceberg tables, by estimates from the statistics of
+the tables. Some joins can stay after the joins written before them:
 
 - A join without `=` in its condition, as in `s.price > b.low` or
   `a.id IS NOT DISTINCT FROM b.id`.
@@ -4370,7 +4370,8 @@ before them:
 Write joins that drop many rows before such a join. If it joins a subquery, write them
 inside the subquery.
 
-If `false`, all joins run in the order of the query. See [Speed up joins](/docs/pre-aggregations/iceberg-query-performance#speed-up-joins).
+If `false`, all joins and these filters run in the order of the query. See
+[Speed up joins](/docs/pre-aggregations/iceberg-query-performance#speed-up-joins).
 Set the variable on the router.
 
 | Possible values | Default |

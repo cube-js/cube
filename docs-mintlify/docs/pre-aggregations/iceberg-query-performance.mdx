@@ -100,8 +100,8 @@ stays the same for a day. You don't need to round the time in
 [`FOR TIMESTAMP AS OF`](/docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table),
 because it only selects the version of the table to read.
 
-Cube Store does this on its own. To control what it keeps, set these variables to the
-same values on the router and every worker:
+Cube Store keeps and reuses results without any setup. To control what it keeps, set
+these variables to the same values on the router and every worker:
 
 - [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] sets the size of all kept
   results together, 10 GiB by default. Set it to `0` to turn this off, for example if
@@ -144,13 +144,23 @@ at the `HashJoinExec` step of the join. The plan lacks joins whose results the q
 When a query joins three or more tables with inner joins on equal columns, Cube Store
 also picks the order of these joins. It starts with those that it estimates to leave the
 fewest rows, such as a join with the products of a single brand. So you can list the
-tables of these joins in any order, with [some exceptions][ref-join-reordering]. Cube Store
-doesn't move inner joins into or out of a `LEFT`, `RIGHT` or `FULL` join. If an inner join
+tables of these joins in any order, with [some exceptions][ref-join-reordering].
+
+The same goes for filters by other tables on equal columns: `IN` with a subquery, `EXISTS`
+and `NOT EXISTS`. If Cube Store estimates that such a filter drops many rows, it applies it
+before the joins, even if the query joins only two tables. A `NOT IN` filter stays after the
+joins if its column or the subquery can return `NULL`. If you know that neither has any,
+write it as `NOT EXISTS`.
+
+Cube Store doesn't move inner joins into or out of a `LEFT`, `RIGHT` or `FULL` join. If an inner join
 drops many rows, write it before the outer join, as long as the query still returns the same
 rows.
 
-The estimates are better if the tables have the number of distinct values of the columns
-you join by and filter on. Text columns and ids with large gaps between them gain
+### Count distinct values
+
+Cube Store uses estimates to pick the order of joins and to decide whether every node reads
+the smaller side whole. They are better if the tables have the number of distinct values of
+the columns you join by and filter on. Text columns and ids with large gaps between them gain
 the most, because the other statistics of a table don't tell how many distinct values they
 have. To count the values, run `ANALYZE`. In a
 [Source SQL tab][ref-source-sql], turn on **Enable DDL operations in SQL** first:
@@ -183,6 +193,8 @@ connect to the catalog of the table, the engines can use each other's numbers.
 To run `ANALYZE`, Cube Store needs write access to the storage of the table and to its
 catalog. Columns with lists, structs or maps are left out, and naming one is an error. Cube Store on Windows
 [can't run `ANALYZE`](#limitations).
+
+### Check the join order
 
 To check the order that Cube Store picked for a slow query, run it with `EXPLAIN ANALYZE`
 and find the `HashJoinExec` steps. This is a part of the plan of a query on two workers that

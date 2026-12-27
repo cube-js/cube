@@ -12,12 +12,14 @@ use datafusion::physical_expr::expressions::{
     BinaryExpr, CastExpr, Column, InListExpr, IsNotNullExpr, IsNullExpr, Literal, NotExpr,
 };
 use datafusion::physical_expr::{split_conjunction, PhysicalExpr};
+use datafusion::physical_plan::aggregates::{AggregateExec, AggregateMode};
 use datafusion::physical_plan::filter::FilterExec;
 use datafusion::physical_plan::joins::utils::JoinFilter;
 use datafusion::physical_plan::joins::HashJoinExec;
 use datafusion::physical_plan::operator_statistics::{
-    ndv_after_selectivity, DefaultStatisticsProvider, ExtendedStatistics,
-    ProjectionStatisticsProvider, StatisticsProvider, StatisticsRegistry, StatisticsResult,
+    ndv_after_selectivity, AggregateStatisticsProvider, DefaultStatisticsProvider,
+    ExtendedStatistics, ProjectionStatisticsProvider, StatisticsProvider, StatisticsRegistry,
+    StatisticsResult,
 };
 use datafusion::physical_plan::projection::ProjectionExec;
 use datafusion::physical_plan::ExecutionPlan;
@@ -47,6 +49,35 @@ struct TableRows {
     is_scan: bool,
 }
 
+/// The result of a `GROUP BY`, or a part of its groups that a condition on them kept.
+#[derive(Debug, Clone)]
+struct Groups {
+    /// The columns that it is grouped by.
+    columns: Vec<usize>,
+    kept: f64,
+}
+
+impl Groups {
+    /// The same groups in a step that returns other columns. `position` tells where it returns one.
+    fn moved(&self, position: impl Fn(usize) -> Option<usize>) -> Option<Self> {
+        let columns = self.columns.iter().map(|column| position(*column));
+        Some(Self {
+            columns: columns.collect::<Option<_>>()?,
+            kept: self.kept,
+        })
+    }
+}
+
+/// The most of the rows of another table that can match by the columns `keys`. If each key is
+/// there once, a condition that keeps a part of the rows keeps this part of the keys, no matter
+/// how many keys there are.
+pub fn kept_keys(statistics: &ExtendedStatistics, keys: &[Option<usize>]) -> f64 {
+    let groups = statistics.get_extension::<Groups>();
+    let is_key = |column: &usize| keys.contains(&Some(*column));
+    let groups = groups.filter(|groups| groups.columns.iter().all(is_key));
+    groups.map_or(1.0, |groups| groups.kept)
+}
+
 pub fn table_rows(statistics: &ExtendedStatistics) -> Option<f64> {
     let rows = rows(statistics.base())?;
     let table = statistics.get_extension::<TableRows>();
@@ -71,7 +102,7 @@ pub fn width(column: &ColumnStatistics, data_type: &DataType, rows: f64) -> f64 
 }
 
 /// The part of rows for which something isn't true.
-fn rest(part: f64) -> f64 {
+pub fn rest(part: f64) -> f64 {
     (1.0 - part).max(LEAST_REST)
 }
 
@@ -95,10 +126,35 @@ impl StatisticsProvider for Estimates {
                 is_scan: true,
             });
             return Ok(with_table_rows(scan, table));
-        } else if plan.is::<ProjectionExec>() {
+        } else if let Some(projection) = plan.downcast_ref::<ProjectionExec>() {
             let projected = ProjectionStatisticsProvider.compute_statistics(plan, inputs)?;
             let table = inputs.first().and_then(|i| i.get_extension::<TableRows>());
-            return Ok(with_table_rows(projected, table.copied()));
+            let groups = inputs.first().and_then(|i| i.get_extension::<Groups>());
+            let groups = groups.and_then(|groups| {
+                groups.moved(|column| {
+                    let mut returned = projection.expr().iter();
+                    returned.position(|e| column_index(&e.expr) == Some(column))
+                })
+            });
+            let projected = with_table_rows(projected, table.copied());
+            return Ok(with_groups(projected, groups));
+        } else if let Some(aggregate) = plan.downcast_ref::<AggregateExec>() {
+            let grouping = aggregate.group_expr();
+            if *aggregate.mode() == AggregateMode::Partial || !grouping.is_single() {
+                return Ok(StatisticsResult::Delegate);
+            }
+            let grouped = AggregateStatisticsProvider.compute_statistics(plan, inputs)?;
+            let grouped = match grouped {
+                StatisticsResult::Delegate => {
+                    DefaultStatisticsProvider.compute_statistics(plan, inputs)?
+                }
+                computed => computed,
+            };
+            let groups = Groups {
+                columns: (0..grouping.expr().len()).collect(),
+                kept: 1.0,
+            };
+            return Ok(with_groups(grouped, Some(groups)));
         } else if let (Some(filter), [input]) = (plan.downcast_ref::<FilterExec>(), inputs) {
             filtered(filter, input)
         } else if let (Some(join), [left, right]) = (plan.downcast_ref::<HashJoinExec>(), inputs) {
@@ -114,6 +170,16 @@ fn with_table_rows(result: StatisticsResult, table: Option<TableRows>) -> Statis
     match (result, table) {
         (StatisticsResult::Computed(mut statistics), Some(table)) => {
             statistics.set_extension(table);
+            StatisticsResult::Computed(statistics)
+        }
+        (result, _) => result,
+    }
+}
+
+fn with_groups(result: StatisticsResult, groups: Option<Groups>) -> StatisticsResult {
+    match (result, groups) {
+        (StatisticsResult::Computed(mut statistics), Some(groups)) => {
+            statistics.set_extension(groups);
             StatisticsResult::Computed(statistics)
         }
         (result, _) => result,
@@ -142,6 +208,18 @@ fn filtered(filter: &FilterExec, input: &ExtendedStatistics) -> Option<ExtendedS
         rows: table_rows(input)?,
         is_scan: false,
     });
+    let groups = input.get_extension::<Groups>().and_then(|groups| {
+        groups.moved(|column| match filter.projection().as_ref() {
+            Some(returned) => returned.iter().position(|c| *c == column),
+            None => Some(column),
+        })
+    });
+    if let Some(groups) = groups {
+        statistics.set_extension(Groups {
+            kept: groups.kept * kept.rows,
+            ..groups
+        });
+    }
     Some(statistics)
 }
 
@@ -204,16 +282,15 @@ fn joined(
         join_filter_part(filter, &columns.collect::<Vec<_>>())
     });
     let inner = left_rows * right_rows / different * filter;
-    // The part of a side's rows that have a match, if the other side's keys are among its own.
-    let matched = |to_own: fn(&(Option<f64>, Option<f64>)) -> (Option<f64>, Option<f64>)| {
-        let parts = counts.iter().filter_map(|counts| {
-            let (own, other) = to_own(counts);
-            Some((other? / own?).min(1.0))
-        });
-        parts.fold(1.0, f64::min) * filter
+    let (left_keys, right_keys) = keys.iter().copied().unzip::<_, _, Vec<_>, Vec<_>>();
+    let left_matched = || {
+        let part = matched_part(counts.iter().copied());
+        part.min(kept_keys(right, &right_keys)) * filter
     };
-    let left_matched = || matched(|(l, r)| (*l, *r));
-    let right_matched = || matched(|(l, r)| (*r, *l));
+    let right_matched = || {
+        let part = matched_part(counts.iter().map(|(l, r)| (*r, *l)));
+        part.min(kept_keys(left, &left_keys)) * filter
+    };
     let num_rows = match join.join_type() {
         JoinType::Inner => inner,
         JoinType::Left => inner.max(left_rows),
@@ -310,6 +387,13 @@ pub fn distinct_keys(
     // has rows, and the keys of the side with less rows are most likely unique.
     let largest = largest.fold(1.0, f64::max);
     all_pairs.min(rows.0.min(rows.1).max(largest))
+}
+
+/// The part of a side's rows that have a match, if the other side's keys are among its own.
+/// `counts` has the distinct values of each column of the key, first those of the side itself.
+pub fn matched_part(counts: impl Iterator<Item = (Option<f64>, Option<f64>)>) -> f64 {
+    let parts = counts.filter_map(|(own, other)| Some((other? / own?).min(1.0)));
+    parts.fold(1.0, f64::min)
 }
 
 /// The part of matching rows that the other conditions of a join keep. `columns` are those that the
@@ -527,10 +611,13 @@ pub fn number(value: &ScalarValue) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use datafusion::arrow::array::{Int64Array, RecordBatch};
     use datafusion::arrow::datatypes::{Field, Schema};
+    use datafusion::datasource::memory::MemorySourceConfig;
     use datafusion::physical_expr::expressions::{
         binary, col, in_list, is_not_null, is_null, lit, not,
     };
+    use datafusion::physical_plan::aggregates::PhysicalGroupBy;
     use datafusion::physical_plan::empty::EmptyExec;
     use datafusion::physical_plan::joins::HashJoinExecBuilder;
 
@@ -548,6 +635,50 @@ mod tests {
             .with_distinct_count(Precision::Inexact(100));
         let c = ColumnStatistics::new_unknown().with_distinct_count(Precision::Inexact(10));
         (schema, vec![a, ColumnStatistics::new_unknown(), c])
+    }
+
+    #[test]
+    fn conditions_on_groups_keep_the_same_part_of_the_keys() {
+        let column = |name: &str| {
+            (
+                name.to_string(),
+                Arc::new(Int64Array::from_iter(0..60)) as _,
+            )
+        };
+        let batch = RecordBatch::try_from_iter(["a", "b", "c"].map(column)).unwrap();
+        let rows = MemorySourceConfig::try_new_exec(&[vec![batch.clone()]], batch.schema(), None);
+        let rows = rows.unwrap() as Arc<dyn ExecutionPlan>;
+        let schema = rows.schema();
+        let kept = |mode, keys: &[Option<usize>]| {
+            let grouping = ["a", "b"].map(|name| (col(name, &schema).unwrap(), name.to_string()));
+            let grouping = PhysicalGroupBy::new_single(grouping.to_vec());
+            let groups = AggregateExec::try_new(
+                mode,
+                grouping,
+                Vec::new(),
+                Vec::new(),
+                rows.clone(),
+                schema.clone(),
+            );
+            let groups = Arc::new(groups.unwrap()) as Arc<dyn ExecutionPlan>;
+            let schema = groups.schema();
+            let unknown = binary(
+                col("a", &schema).unwrap(),
+                Operator::NotEq,
+                col("b", &schema).unwrap(),
+                &schema,
+            );
+            let groups = Arc::new(FilterExec::try_new(unknown.unwrap(), groups).unwrap());
+            let swapped = ["b", "a"].map(|name| (col(name, &schema).unwrap(), name.to_string()));
+            let swapped = ProjectionExec::try_new(swapped, groups).unwrap();
+            kept_keys(&statistics_registry().compute(&swapped).unwrap(), keys)
+        };
+        let single = AggregateMode::Single;
+        assert_eq!(kept(single, &[Some(1), Some(0)]), UNKNOWN_CONDITION);
+        // Several groups can have the same `a`.
+        assert_eq!(kept(single, &[Some(1)]), 1.0);
+        assert_eq!(kept(single, &[Some(1), None]), 1.0);
+        assert_eq!(kept(AggregateMode::Partial, &[Some(1), Some(0)]), 1.0);
     }
 
     #[test]

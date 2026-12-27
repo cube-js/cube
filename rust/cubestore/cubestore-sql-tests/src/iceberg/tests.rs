@@ -288,8 +288,8 @@ pub async fn iceberg_join_order(service: Box<dyn SqlClient>) -> TestResult {
     let lake = Lake::connect(service).await;
     create_sales(&lake).await;
     let sql = SALES_OF_A_KIND;
-    let plan = plan(service, sql).await;
-    assert!(first_join(&plan).contains("(product@"), "{}", plan);
+    let steps = plan(service, sql).await;
+    assert!(first_join(&steps).contains("(product@"), "{}", steps);
 
     let mut expected = std::collections::BTreeMap::<i64, (i64, i64, i64)>::new();
     for price in 0..20_000 {
@@ -310,6 +310,49 @@ pub async fn iceberg_join_order(service: Box<dyn SqlClient>) -> TestResult {
             ]
         });
     assert_eq!(query(service, sql).await, expected.collect::<Vec<_>>());
+
+    // Filters by other tables drop rows before the joins that don't need them.
+    let cases: [(&str, &str, fn(i64) -> bool); 4] = [
+        (
+            "s.product IN (SELECT product FROM lake.db.products WHERE kind = 'kind 7')",
+            "Semi",
+            |product| product % 200 == 7,
+        ),
+        (
+            "EXISTS (SELECT 1 FROM lake.db.products p \
+                WHERE p.product = s.product AND p.kind = 'kind 7' AND p.product <= s.price)",
+            "Semi",
+            |product| product % 200 == 7,
+        ),
+        (
+            "NOT EXISTS (SELECT 1 FROM lake.db.products p \
+                WHERE p.product = s.product AND p.product > 10)",
+            "Anti",
+            |product| product <= 10,
+        ),
+        (
+            "s.product IN (SELECT product FROM lake.db.sales \
+                GROUP BY product HAVING min(price) = 7)",
+            "Semi",
+            |product| product == 7,
+        ),
+    ];
+    for (filter, kind, is_sold) in cases {
+        let prices = (0..20_000)
+            .filter(|price| is_sold(price % 1000))
+            .collect::<Vec<i64>>();
+        let expected = rows(&[(prices.len() as i64, prices.iter().sum::<i64>())]);
+        let sql = format!(
+            "SELECT count(*), sum(s.price) FROM lake.db.sales s \
+            JOIN lake.db.customers c ON s.customer = c.customer \
+            JOIN lake.db.countries n ON c.country = n.country \
+            WHERE {}",
+            filter
+        );
+        let steps = plan(service, &sql).await;
+        assert!(first_join(&steps).contains(kind), "{}", steps);
+        assert_eq!(query(service, &sql).await, expected, "{}", filter);
+    }
 
     // Text that isn't a number is only in rows that the first join drops.
     lake.create_table("notes", vec![("country", long()), ("note", string())], None)
