@@ -1,5 +1,6 @@
 //! Tables whose data and delete files are not Parquet.
 
+use super::cleanup_tests::{count_files, execute, optimized};
 use super::lake::Lake;
 use super::tests::{long, longs, plan, query, string, strings, TestResult};
 use crate::rows::rows;
@@ -158,6 +159,90 @@ pub async fn iceberg_file_formats(service: Box<dyn SqlClient>) -> TestResult {
             .await;
         assert_eq!(query(service, &count).await, rows(&[(765, 765, 388707)]));
     }
+    Ok(())
+}
+
+/// Rows have the same values in the files that `optimize` writes, whatever the types of columns.
+pub async fn iceberg_optimize_formats(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    let formats = [
+        (
+            DataFileFormat::Orc,
+            testdata!("types.orc"),
+            testdata!("evolved.orc"),
+            testdata!("generic.orc"),
+        ),
+        (
+            DataFileFormat::Avro,
+            testdata!("types.avro"),
+            testdata!("evolved.avro"),
+            testdata!("generic.avro"),
+        ),
+    ];
+    for (format, types, evolved, generic) in formats {
+        for (name, file, count, columns) in [
+            (
+                "types",
+                types,
+                4,
+                "id, CAST(b AS VARCHAR), i, CAST(r AS VARCHAR), CAST(d AS VARCHAR), CAST(dec AS VARCHAR), CAST(big AS VARCHAR), CAST(dt AS VARCHAR), CAST(ts AS VARCHAR), CAST(tn AS VARCHAR), s, CAST(encode(bin, 'hex') AS VARCHAR), l, ls, m, mi[arrow_cast(1, 'Int32')], mi[arrow_cast(-7, 'Int32')], st",
+            ),
+            (
+                "evolved",
+                evolved,
+                1,
+                "id, first, b, CAST(f AS VARCHAR), CAST(dec AS VARCHAR), st, gone",
+            ),
+            (
+                "generic",
+                generic,
+                1000,
+                "id, u, CAST(encode(fx, 'hex') AS VARCHAR), CAST(tm AS VARCHAR), name, CAST(at AS VARCHAR)",
+            ),
+        ] {
+            let name = format!("{}_{}", name, format);
+            let table = format!("lake.db.{}", name);
+            let mut columns_of_file = schema(name.split('_').next().unwrap());
+            if name.starts_with("generic") {
+                // Decimals of 19 to 27 digits can't be written yet.
+                let fields = columns_of_file.as_struct().fields().iter();
+                let fields = fields.filter(|field| field.name != "dec").cloned();
+                columns_of_file = Schema::builder().with_fields(fields).build().unwrap();
+            }
+            lake.create_table_of(&name, columns_of_file).await;
+            for _ in 0..2 {
+                let data = DataContentType::Data;
+                lake.add_file(&name, data, format, file, count, None).await;
+            }
+            let sql = format!("SELECT {} FROM {} ORDER BY id", columns, table);
+            let before = text(service, &sql).await;
+            assert_eq!(before.len() as u64, 2 * count);
+            assert_eq!(
+                execute(service, &table, "optimize").await,
+                optimized(2, 1, 0)
+            );
+            assert_eq!(count_files(&lake, &name).await, (1, 0));
+            assert_eq!(text(service, &sql).await, before);
+        }
+    }
+
+    let table = "lake.db.required";
+    service
+        .exec_query("CREATE TABLE lake.db.required (id bigint NOT NULL, price decimal(10, 2) NOT NULL, day date) PARTITION BY (month(day), bucket(2, id))")
+        .await?;
+    for price in ["1.25", "2.50"] {
+        let sql = format!("INSERT INTO {} VALUES (1, {}, '2026-01-02')", table, price);
+        service.exec_query(&sql).await?;
+    }
+    let sql = "SELECT id, CAST(price AS VARCHAR), CAST(day AS VARCHAR) FROM lake.db.required ORDER BY 2";
+    let expected = ["1|1.25|2026-01-02", "1|2.50|2026-01-02"];
+    assert_eq!(text(service, sql).await, expected);
+    assert_eq!(
+        execute(service, table, "optimize").await,
+        optimized(2, 1, 0)
+    );
+    assert_eq!(text(service, sql).await, expected);
     Ok(())
 }
 

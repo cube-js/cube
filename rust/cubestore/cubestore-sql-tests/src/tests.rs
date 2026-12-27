@@ -480,6 +480,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             iceberg_changes_after_repartitioning,
         ),
         t("iceberg_optimize", iceberg_optimize),
+        t("iceberg_optimize_formats", iceberg_optimize_formats),
         t("iceberg_optimize_manifests", iceberg_optimize_manifests),
         t(
             "iceberg_optimize_deleted_rows",
@@ -572,6 +573,7 @@ lazy_static::lazy_static! {
         "iceberg_shared_files",
         "iceberg_shared_files_without_new_rows",
         "iceberg_optimize",
+        "iceberg_optimize_formats",
         "iceberg_optimize_manifests",
         "iceberg_optimize_deleted_rows",
         "iceberg_optimize_changed_table",

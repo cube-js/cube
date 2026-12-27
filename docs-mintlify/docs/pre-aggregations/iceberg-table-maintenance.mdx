@@ -287,8 +287,9 @@ catalog, see [Limitations](#limitations).
 - `optimize` fails on a table with a column that has the name of an Iceberg metadata column, such
   as `_pos` or `_file`. For what to do with such a table, see the
   [limitation on these names](/docs/pre-aggregations/iceberg-tables#limitations).
-- Files that were written before the partitioning of the table changed get the partitioning
-  that it has now, if `optimize` merges them.
+- When `optimize` rewrites files from before the partitioning of the table changed, the files
+  that it writes get the current partitioning. The same run doesn't merge them with the other files
+  of their partitions. To merge those too, run `optimize` again.
 - `expire_snapshots` and `remove_orphan_files` can't run on these tables:
   - Tables with the table property `gc.enabled` set to `false`. See
     [Tables in two catalogs](#tables-in-two-catalogs).

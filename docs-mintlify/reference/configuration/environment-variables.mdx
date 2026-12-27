@@ -3729,7 +3729,7 @@ in parallel. To make each batch of a CSV import smaller instead, set
 How long, in seconds, a job, such as an import, a compaction or a
 repartitioning, runs before Cube Store stops it and fails it. The same limit
 applies to statements that change [Iceberg tables][ref-cubestore-iceberg], including
-`expire_snapshots` and `remove_orphan_files`. For them, only the router's value counts. Streaming imports have no timeout.
+`optimize`, `optimize_manifests`, `expire_snapshots` and `remove_orphan_files`. For them, only the router's value counts. Streaming imports have no timeout.
 
 | Possible values           | Default            |
 | ------------------------- | ------------------ |

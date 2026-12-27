@@ -197,7 +197,8 @@ impl Change {
         written: &mut Vec<String>,
     ) -> std::result::Result<(), CommitError> {
         let table = self.target.table();
-        let data_files = read_data_files(table, &changes.data_files)?;
+        let results = changes.data_files.iter().map(|result| result.as_slice());
+        let data_files = read_data_files(table, results)?;
         written.extend(data_files.iter().map(|f| f.file_path().to_string()));
         if changes.has_repeated {
             return Err(Error::new(ErrorKind::DataInvalid, MATCHED_TWICE).into());
@@ -282,12 +283,16 @@ pub fn is_volatile(state: &dyn Session, name: &str) -> bool {
     function.is_some_and(|f| f.signature().volatility == Volatility::Volatile)
 }
 
-fn read_data_files(table: &Table, results: &[Vec<u8>]) -> iceberg::Result<Vec<DataFile>> {
+/// Reads what the writers of a statement returned.
+pub fn read_data_files<'a>(
+    table: &Table,
+    results: impl Iterator<Item = &'a [u8]>,
+) -> iceberg::Result<Vec<DataFile>> {
     let metadata = table.metadata();
     let mut files = Vec::new();
-    for result in results {
+    for mut result in results {
         files.extend(read_data_files_from_avro(
-            &mut result.as_slice(),
+            &mut result,
             metadata.current_schema(),
             metadata.default_partition_spec_id(),
             metadata.default_partition_type(),

@@ -2,6 +2,7 @@
 //! commit of its own, so a statement that stops early keeps what it has merged.
 
 use crate::config::jittered;
+use crate::iceberg::changes::read_data_files;
 use crate::iceberg::commit::{current_manifests, read_manifests, CommitError, TableChange};
 use crate::iceberg::maintenance::files::FileSet;
 use crate::iceberg::maintenance::options::OptimizeOptions;
@@ -27,9 +28,7 @@ use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
 use datafusion::physical_plan::ExecutionPlan;
 use futures::TryStreamExt;
 use iceberg::scan::FileScanTask;
-use iceberg::spec::{
-    read_data_files_from_avro, DataFile, FormatVersion, ManifestContentType, Operation, Struct,
-};
+use iceberg::spec::{DataFile, FormatVersion, ManifestContentType, Operation, Struct};
 use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, TableIdent};
 use iceberg_datafusion::to_datafusion_error;
@@ -76,6 +75,19 @@ impl IcebergServiceImpl {
         catalog: Arc<dyn Catalog>,
         ident: TableIdent,
         options: OptimizeOptions,
+    ) -> std::result::Result<Metrics, CubeError> {
+        let mut rewritten_files = 0;
+        let steps = self.optimize_in_steps(catalog, ident, options, &mut rewritten_files);
+        let result = steps.await;
+        result.map_err(|e| step_error(e, rewritten_files))
+    }
+
+    async fn optimize_in_steps(
+        &self,
+        catalog: Arc<dyn Catalog>,
+        ident: TableIdent,
+        options: OptimizeOptions,
+        rewritten_files: &mut usize,
     ) -> std::result::Result<Metrics, CubeError> {
         let engine = self.engine().await?;
         let mut progress = None;
@@ -125,7 +137,10 @@ impl IcebergServiceImpl {
             })?;
             let (result, now) = commit.await?;
             match result {
-                Ok(()) => conflicts = 0,
+                Ok(()) => {
+                    conflicts = 0;
+                    *rewritten_files = now.rewritten_files;
+                }
                 Err(CommitError::Conflict(reason)) if conflicts < MAX_CONFLICTS => {
                     conflicts += 1;
                     log::info!(
@@ -135,26 +150,30 @@ impl IcebergServiceImpl {
                     );
                     tokio::time::sleep(jittered(RETRY_INTERVAL * conflicts as u32)).await;
                 }
-                Err(e) => return Err(step_error(e, now.rewritten_files)),
+                Err(e) => return Err(commit_error(e)),
             }
             progress = Some(now);
         }
     }
 }
 
-/// Earlier steps are in the table already.
-fn step_error(error: CommitError, rewritten_files: usize) -> CubeError {
-    let error = match error {
+fn commit_error(error: CommitError) -> CubeError {
+    CubeError::user(match error {
         CommitError::Conflict(reason) => format!(
-            "Files of the iceberg table can't be merged, because others change it at the same time: {}.",
+            "Files of the iceberg table can't be merged, because others change it at the same time: {}",
             reason
         ),
-        e => format!("{}.", e),
-    };
-    CubeError::user(match rewritten_files {
-        0 => error,
-        _ => format!("{} The files merged so far are kept.", error),
+        e => e.to_string(),
     })
+}
+
+/// Earlier steps are in the table already.
+fn step_error(mut error: CubeError, rewritten_files: usize) -> CubeError {
+    if rewritten_files > 0 {
+        let message = error.message.trim_end_matches('.');
+        error.message = format!("{}. The files merged so far are kept.", message);
+    }
+    error
 }
 
 /// Refuses tables whose files can't be written again without losing something.
@@ -267,25 +286,14 @@ impl Rewrite {
     }
 
     fn read_written(&self, batches: &[RecordBatch]) -> Result<Vec<DataFile>> {
-        let metadata = self.table.metadata();
         let mut files = Vec::new();
         for column in batches.iter().flat_map(|batch| batch.columns()) {
             let lists = column.as_any().downcast_ref::<LargeBinaryArray>();
             let lists = lists.ok_or_else(|| {
                 DataFusionError::Internal("A write returned no data files".to_string())
             })?;
-            for mut list in lists.iter().flatten() {
-                files.extend(
-                    read_data_files_from_avro(
-                        &mut list,
-                        metadata.current_schema(),
-                        metadata.default_partition_spec_id(),
-                        metadata.default_partition_type(),
-                        metadata.format_version(),
-                    )
-                    .map_err(to_datafusion_error)?,
-                );
-            }
+            let read = read_data_files(&self.table, lists.iter().flatten());
+            files.extend(read.map_err(to_datafusion_error)?);
         }
         Ok(files)
     }
@@ -543,7 +551,7 @@ mod tests {
 
     #[test]
     fn errors_tell_what_is_kept() {
-        let conflict = || CommitError::Conflict("it removed a.parquet".to_string());
+        let conflict = || commit_error(CommitError::Conflict("it removed a.parquet".to_string()));
         let first = step_error(conflict(), 0).message;
         assert!(first.contains("it removed a.parquet"), "{}", first);
         assert!(!first.contains("are kept"), "{}", first);

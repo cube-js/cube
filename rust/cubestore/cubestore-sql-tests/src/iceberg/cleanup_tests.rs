@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 /// What a procedure returns.
-async fn execute(service: &dyn SqlClient, table: &str, call: &str) -> Vec<(String, i64)> {
+pub async fn execute(service: &dyn SqlClient, table: &str, call: &str) -> Vec<(String, i64)> {
     // Files and snapshots of the same millisecond are not older than a retention of 0.
     tokio::time::sleep(Duration::from_millis(5)).await;
     let metrics = query(service, &format!("ALTER TABLE {} EXECUTE {}", table, call)).await;
@@ -691,7 +691,7 @@ pub async fn iceberg_purge(service: Box<dyn SqlClient>) -> TestResult {
     Ok(())
 }
 
-fn optimized(rewritten: i64, added: i64, deletes: i64) -> Vec<(String, i64)> {
+pub fn optimized(rewritten: i64, added: i64, deletes: i64) -> Vec<(String, i64)> {
     metrics(&[
         ("rewritten_data_files_count", rewritten),
         ("added_data_files_count", added),
@@ -700,7 +700,7 @@ fn optimized(rewritten: i64, added: i64, deletes: i64) -> Vec<(String, i64)> {
 }
 
 /// How many data files and delete files the table has.
-async fn count_files(lake: &Lake, table: &str) -> (usize, usize) {
+pub async fn count_files(lake: &Lake, table: &str) -> (usize, usize) {
     let files = lake.files(table).await;
     let is_data = |f: &&DataFile| f.content_type() == DataContentType::Data;
     let data = files.iter().filter(is_data).count();

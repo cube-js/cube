@@ -18,8 +18,7 @@ Cube Store first. You can also build cubes on that data, and store results in a
 catalog where those engines can read them.
 
 If queries or writes on Iceberg tables are slow, fail at the memory limit or time out, see
-[Speed up Iceberg queries in Cube Store][ref-performance]. To merge small files or delete old ones, see
-[Maintain Iceberg tables in Cube Store][ref-maintenance].
+[Speed up Iceberg queries in Cube Store][ref-performance].
 
 ## Connect a catalog
 
@@ -550,17 +549,17 @@ versions of the rows to new data files. This makes changes fast, also in large f
 queries have to read the delete files too. If queries get slower after many changes to a table,
 [merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files). S3 Tables
 does this itself. Cube Store can't merge the files of tables with format version 3. Compact such a
-table with another engine, such as Spark. Other engines can't compact tables of the built-in
-catalog, so [copy the table](#copy-a-table) there.
+table with another engine, such as Spark. If it's in the built-in catalog,
+[copy it](#copy-a-table) instead, because other engines can't compact tables there.
 
 Cube Store ignores the table properties `write.delete.mode`, `write.update.mode` and
 `write.merge.mode`.
 
 ### Copy a table
 
-Copy a table of the built-in catalog to partition it in another way, to change its properties,
-to get a table whose rows you can change if it has format version 1, or to get rid of its delete
-files if it has format version 3:
+Copy a table of the built-in catalog to partition it in another way or to change its
+properties. Also copy it if it has format version 1 and you want to change its rows, or if it has
+format version 3 and you want to merge its small files and remove its delete files:
 
 1. Stop all writes to the table, inserts included. The copy lacks rows that are written after
    it starts.
@@ -753,8 +752,8 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   its namespace, has a `/`, `\`, `?`, `#`, `%` or control character. The
   `information_schema` of the source leaves out all tables of such a namespace. If only
   the name of the table has such a character, `tables` lists it, but `columns` doesn't.
-- Files that an insert or a change of rows wrote can stay in storage if it fails, or if it
-  loses a worker and the router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
+- Files that an insert, a change of rows or `optimize` wrote can stay in storage if the
+  statement fails, or if it loses a worker and the router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
   again and succeeds can leave files of its earlier attempts too. S3 Tables removes
   such files itself. In other catalogs, use
   [`remove_orphan_files`](/docs/pre-aggregations/iceberg-table-maintenance#delete-files-that-no-snapshot-has).
@@ -799,7 +798,7 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   `write.metadata.delete-after-commit.enabled` is `true` and the change would delete an old
   metadata file that isn't in the same directory as the current one. Set the property to
   `false` with the engine that manages the table.
-- An insert, a `CREATE TABLE ... AS` or a change of rows can fail if Cube Store takes more
+- An insert, a `CREATE TABLE ... AS`, a change of rows or `optimize` can fail if Cube Store takes more
   than about 5 minutes to write a single file with credentials that a REST catalog sent. They can expire in that time, and Cube Store
   doesn't renew them for a file that it's writing. To avoid this, set your own
   [keys for the storage](#storage) in the source.
