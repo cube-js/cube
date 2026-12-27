@@ -589,6 +589,16 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['AutomationRunDetailResponse', 'emailDeliveries', /^Emails\s+to\s+large\s+audiences\s+that\s+the\s+agent\s+sent\s+during\s+the\s+run,\s+and\s+who\s+they\s+reached\.$/,
       'One entry for each email the agent sent to more than 20 people during the run, with who it reached.'],
     ['AutomationRunEmailDeliveryResponse', 'id', /^The\s+`deliveryId`\s+the\s+send\s+returned\.$/, 'Identifies the email within the run.'],
+    ...['DeploymentTemplateVariables', 'DeploymentTemplateVariablesInput'].flatMap((name) => [
+      // Upstream's "clusters" covers both types; in the docs, Cluster is `simpleCluster` alone.
+      ...['apmTier', 'cubeStoreWorkerTier', 'cubeStoreWorkers', 'eagerModelCompilation', 'replicasRange'].map((prop) => [
+        name, prop, /Clusters\s+only\.$/, '`simpleCluster` and `multiCluster` only.',
+      ]),
+      [name, 'redactChatHistory', /in\s+exported\s+chats\s+and\s+the\s+Chat\s+History\s+API\.$/,
+        'in exported chats, the Chat History API, and the results and transcripts of automation runs.'],
+      [name, 'logExportTier', /^Monitoring\s+integrations\s+tier,\s+by\s+data\s+exported\s+a\s+month:\s+XS\s+up\s+to\s+10\s+GB,\s+S\s+25\s+GB,\s+M\s+50\s+GB\.$/,
+        'Monitoring Integrations tier, by data exported a month: `logExportTierHoursXS` (X-Small) up to 10 GB, `logExportTierHoursS` (Small) up to 25 GB, `logExportTierHoursM` (Medium) up to 50 GB.'],
+    ]),
     // Evals is in preview, so what a run measures of it stays out. Remove both, and the OP_PROSE
     // entry for the measurements operation, once it ships.
     ['AutomationRunMeasurementsResponse', 'kind', /^`query_result`,\s+`eval_run`\s+or\s+`pre_aggregation`\.$/,
@@ -679,6 +689,17 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read the run;"],
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements', 'get', /how\s+many\s+rows\s+they\s+returned,\s+how\s+its\s+evaluations\s+scored,\s+and\s+how\s+many/,
       'how many rows they returned, and how many'],
+    ...[['/files', 'can list them'], ['/files/{fileUuid}', 'can download it'], ['/measurements', 'can read them']].map(([suffix, verb]) => [
+      `/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}${suffix}`, 'get',
+      /granting\s+`AutomationsManage`\s+on\s+the\s+deployment;\s+others\s+get\s+`404`\./,
+      `granting \`AutomationsManage\` on the deployment ${verb}; others get \`404\`.`,
+    ]),
+    // `branchName` and `devMode` are both optional in the schema, but exactly one is required.
+    ['/build/api/v1/deployments/{deploymentId}/data-model/test-measures', 'post', /runs\s+one\s+of\s+each\s+on\s+the\s+data\s+source,\s+through\s+the\s+branch's\s+API\s+and\s+with\s+the\s+caller's\s+access\s+policies\./,
+      "runs a test query for each on the data source, through the branch's API and with the caller's access policies. Pass either `branchName`, or `devMode: true` for the caller's active dev-mode branch."],
+    // Names the account-wide default as the billing page does.
+    ['/api/v1/embed-tenants/{embedTenantName}', 'patch', /The\s+budget\s+replaces\s+the\s+account-wide\s+budget\s+per\s+embed\s+tenant\s+for\s+this\s+embed\s+tenant\s+only,\s+and\s+may\s+be\s+higher\s+or\s+lower\s+than\s+it\.\s+The\s+budget\s+of\s+the\s+whole\s+account\s+still\s+applies\s+on\s+top\./,
+      'The account-wide budget per embed tenant is the **AI token budget per embed tenant** that an admin sets on the billing page, under **Credits and limits**: the same amount for each embed tenant. This budget replaces it for one embed tenant, and may be higher or lower. The [AI token spend budget](/admin/account-billing/ai-tokens#cap-ai-spend) of the whole account still applies on top.'],
     // A run started by hand or through the API acts as the person who starts it, not as the owner.
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over', 'post', /Makes\s+the\s+caller\s+its\s+owner,\s+so\s+its\s+runs\s+act\s+with\s+the\s+caller's\s+access\./,
       "Makes the caller its owner, so the runs that its schedule, events or webhook start act with the caller's access."],
@@ -722,7 +743,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ...['/chat-history/threads', '/chat-history/threads/{chatId}'].map((suffix) => [
       `/api/v1/deployments/{deploymentId}${suffix}`, 'get',
       /With\s+deployment\s+redaction\s+enabled,\s+personal\s+information\s+is\s+masked\s+on\s+a\s+best-effort\s+basis\.\s+User\s+details,\s+titles,\s+files,\s+steps\s+and\s+query\s+rows\s+are\s+withheld\./,
-      'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, personal information is masked on a best-effort basis, and these are withheld: user details, including who rated a query; the thread\'s `title`, `initialContext` and `dashboard`; files; steps; and each query\'s `dataSource`, `columns` and `rows`. Redaction adds up to 45 seconds to a request. See [Read chats with redaction on](/admin/monitoring/chats-history#read-chats-with-redaction-on).',
+      'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, personal information is masked on a best-effort basis, and these are withheld: user details, including who rated a query; the thread\'s `title`, `initialContext` and `dashboard`; files; steps; and each query\'s `dataSource`, `columns` and `rows`. Redaction adds up to 45 seconds to a request. If redaction is turned on or its model changes during the request, it returns `503`: send it again. See [Read chats with redaction on](/admin/monitoring/chats-history#read-chats-with-redaction-on).',
     ]),
     // These two replace the whole upstream text, so new upstream wording is dropped
     // without an error while the regexes still match.

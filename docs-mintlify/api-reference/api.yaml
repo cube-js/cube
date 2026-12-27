@@ -681,7 +681,8 @@ paths:
       x-mint:
         content: >-
           The files the run's agent made, such as a dashboard PDF it sent. Only the automation's
-          owner, admins and roles granting `AutomationsManage` on the deployment; others get `404`.
+          owner, admins and roles granting `AutomationsManage` on the deployment can list them;
+          others get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files/{fileUuid}:
     get:
       operationId: downloadAutomationRunFile
@@ -716,7 +717,7 @@ paths:
         content: >-
           The file's bytes, as an attachment. Needs `DownloadData` on the deployment, and data
           downloads turned on for the account. Only the automation's owner, admins and roles
-          granting `AutomationsManage` on the deployment; others get `404`.
+          granting `AutomationsManage` on the deployment can download it; others get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/follow-up:
     post:
       operationId: createAutomationRunFollowUp
@@ -803,7 +804,7 @@ paths:
           thing the run measured, in the order it was first measured, next to the automation's
           latest earlier run that measured the same thing. A run still in progress lists what it has
           measured so far. Only the automation's owner, admins and roles granting
-          `AutomationsManage` on the deployment; others get `404`.
+          `AutomationsManage` on the deployment can read them; others get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result:
     get:
       operationId: getAutomationRunResult
@@ -2159,7 +2160,8 @@ paths:
           personal information is masked on a best-effort basis, and these are withheld: user
           details, including who rated a query; the thread's `title`, `initialContext` and
           `dashboard`; files; steps; and each query's `dataSource`, `columns` and `rows`. Redaction
-          adds up to 45 seconds to a request. See [Read chats with redaction
+          adds up to 45 seconds to a request. If redaction is turned on or its model changes during
+          the request, it returns `503`: send it again. See [Read chats with redaction
           on](/admin/monitoring/chats-history#read-chats-with-redaction-on).
   /api/v1/deployments/{deploymentId}/chat-history/threads/{chatId}:
     get:
@@ -2206,7 +2208,8 @@ paths:
           personal information is masked on a best-effort basis, and these are withheld: user
           details, including who rated a query; the thread's `title`, `initialContext` and
           `dashboard`; files; steps; and each query's `dataSource`, `columns` and `rows`. Redaction
-          adds up to 45 seconds to a request. See [Read chats with redaction
+          adds up to 45 seconds to a request. If redaction is turned on or its model changes during
+          the request, it returns `503`: send it again. See [Read chats with redaction
           on](/admin/monitoring/chats-history#read-chats-with-redaction-on).
   /api/v1/deployments/{deploymentId}/creation-step/advance:
     post:
@@ -7848,15 +7851,17 @@ paths:
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
-          Sets or removes the AI token budget of one embed tenant. The budget replaces the
-          account-wide budget per embed tenant for this embed tenant only, and may be higher or
-          lower than it. The budget of the whole account still applies on top. A change takes effect
-          within about a minute and counts what the embed tenant already spent in the current
-          period, so a budget below that pauses AI for its users until the next period. For a first
-          budget, or one that moves between day and month, spend from about the last hour can be
-          counted later. Returns `403` when the account’s plan has no AI token budgets. Returns
-          `404` if no embed tenant has this name, and creates nothing: only the provisioning
-          endpoints create an embed tenant on demand.
+          Sets or removes the AI token budget of one embed tenant. The account-wide budget per embed
+          tenant is the **AI token budget per embed tenant** that an admin sets on the billing page,
+          under **Credits and limits**: the same amount for each embed tenant. This budget replaces
+          it for one embed tenant, and may be higher or lower. The [AI token spend
+          budget](/admin/account-billing/ai-tokens#cap-ai-spend) of the whole account still applies
+          on top. A change takes effect within about a minute and counts what the embed tenant
+          already spent in the current period, so a budget below that pauses AI for its users until
+          the next period. For a first budget, or one that moves between day and month, spend from
+          about the last hour can be counted later. Returns `403` when the account’s plan has no AI
+          token budgets. Returns `404` if no embed tenant has this name, and creates nothing: only
+          the provisioning endpoints create an embed tenant on demand.
   /api/v1/embed-tenants/{embedTenantName}/groups:
     get:
       operationId: getGroups
@@ -10885,10 +10890,11 @@ paths:
         - Data Model
       x-mint:
         content: >-
-          Takes the added and modified measures from the semantic diff with production and runs one
-          of each on the data source, through the branch's API and with the caller's access
-          policies. Answers 200 whatever the results: fail a CI job when `failedCount` is not 0, and
-          look at `skippedCount` too, because a skipped measure was not tested.
+          Takes the added and modified measures from the semantic diff with production and runs a
+          test query for each on the data source, through the branch's API and with the caller's
+          access policies. Pass either `branchName`, or `devMode: true` for the caller's active
+          dev-mode branch. Answers 200 whatever the results: fail a CI job when `failedCount` is not
+          0, and look at `skippedCount` too, because a skipped measure was not tested.
 
 
           The queries skip the results cache and pre-aggregations, and run on your data warehouse.
@@ -18412,7 +18418,7 @@ components:
         apmTier:
           description: >-
             Query History tier. `apmTierHoursL` and `apmTierHoursXL` are enabled by support.
-            Clusters only.
+            `simpleCluster` and `multiCluster` only.
           oneOf:
             - $ref: '#/components/schemas/DeploymentQueryHistoryTier'
             - type: 'null'
@@ -18446,14 +18452,15 @@ components:
         cubeStoreWorkerTier:
           description: >-
             Cube Store worker size, from Standard (`cubeStoreWorkerHours`) to 4X-Large
-            (`cubeStoreWorkerHoursXXXL`). The largest ones depend on the account. Clusters only.
+            (`cubeStoreWorkerHoursXXXL`). The largest ones depend on the account. `simpleCluster`
+            and `multiCluster` only.
           oneOf:
             - $ref: '#/components/schemas/DeploymentCubeStoreWorkerTier'
             - type: 'null'
         cubeStoreWorkers:
           description: >-
             Number of Cube Store workers, as a string: `2`, `4`, `8`, `16` or `32`. The highest one
-            depends on the account. Clusters only.
+            depends on the account. `simpleCluster` and `multiCluster` only.
           oneOf:
             - pattern: ^\d+$
               type: string
@@ -18471,7 +18478,9 @@ components:
             - $ref: '#/components/schemas/DeploymentSizeTier'
             - type: 'null'
         eagerModelCompilation:
-          description: Whether the data model is compiled before a new version serves. Clusters only.
+          description: >-
+            Whether the data model is compiled before a new version serves. `simpleCluster` and
+            `multiCluster` only.
           oneOf:
             - type: boolean
             - type: 'null'
@@ -18538,8 +18547,9 @@ components:
             - type: 'null'
         logExportTier:
           description: >-
-            Monitoring integrations tier, by data exported a month: XS up to 10 GB, S 25 GB, M 50
-            GB.
+            Monitoring Integrations tier, by data exported a month: `logExportTierHoursXS` (X-Small)
+            up to 10 GB, `logExportTierHoursS` (Small) up to 25 GB, `logExportTierHoursM` (Medium)
+            up to 50 GB.
           oneOf:
             - $ref: '#/components/schemas/DeploymentLogExportTier'
             - type: 'null'
@@ -18577,14 +18587,16 @@ components:
             - type: string
             - type: 'null'
         redactChatHistory:
-          description: Whether personal information is redacted in exported chats and the Chat History API.
+          description: >-
+            Whether personal information is redacted in exported chats, the Chat History API, and
+            the results and transcripts of automation runs.
           oneOf:
             - type: boolean
             - type: 'null'
         replicasRange:
           description: >-
             Cube API autoscaling limits, `[minimum, maximum]` instances, up to the account’s limit,
-            10 by default. Clusters only.
+            10 by default. `simpleCluster` and `multiCluster` only.
           oneOf:
             - items:
                 minimum: 2
@@ -18631,7 +18643,7 @@ components:
         apmTier:
           description: >-
             Query History tier. `apmTierHoursL` and `apmTierHoursXL` are enabled by support.
-            Clusters only.
+            `simpleCluster` and `multiCluster` only.
           oneOf:
             - $ref: '#/components/schemas/DeploymentQueryHistoryTier'
             - type: 'null'
@@ -18660,14 +18672,15 @@ components:
         cubeStoreWorkerTier:
           description: >-
             Cube Store worker size, from Standard (`cubeStoreWorkerHours`) to 4X-Large
-            (`cubeStoreWorkerHoursXXXL`). The largest ones depend on the account. Clusters only.
+            (`cubeStoreWorkerHoursXXXL`). The largest ones depend on the account. `simpleCluster`
+            and `multiCluster` only.
           oneOf:
             - $ref: '#/components/schemas/DeploymentCubeStoreWorkerTier'
             - type: 'null'
         cubeStoreWorkers:
           description: >-
             Number of Cube Store workers, as a string: `2`, `4`, `8`, `16` or `32`. The highest one
-            depends on the account. Clusters only.
+            depends on the account. `simpleCluster` and `multiCluster` only.
           oneOf:
             - pattern: ^\d+$
               type: string
@@ -18680,7 +18693,9 @@ components:
             - $ref: '#/components/schemas/DeploymentSizeTier'
             - type: 'null'
         eagerModelCompilation:
-          description: Whether the data model is compiled before a new version serves. Clusters only.
+          description: >-
+            Whether the data model is compiled before a new version serves. `simpleCluster` and
+            `multiCluster` only.
           oneOf:
             - type: boolean
             - type: 'null'
@@ -18726,8 +18741,9 @@ components:
             - type: 'null'
         logExportTier:
           description: >-
-            Monitoring integrations tier, by data exported a month: XS up to 10 GB, S 25 GB, M 50
-            GB.
+            Monitoring Integrations tier, by data exported a month: `logExportTierHoursXS` (X-Small)
+            up to 10 GB, `logExportTierHoursS` (Small) up to 25 GB, `logExportTierHoursM` (Medium)
+            up to 50 GB.
           oneOf:
             - $ref: '#/components/schemas/DeploymentLogExportTier'
             - type: 'null'
@@ -18748,14 +18764,16 @@ components:
               type: integer
             - type: 'null'
         redactChatHistory:
-          description: Whether personal information is redacted in exported chats and the Chat History API.
+          description: >-
+            Whether personal information is redacted in exported chats, the Chat History API, and
+            the results and transcripts of automation runs.
           oneOf:
             - type: boolean
             - type: 'null'
         replicasRange:
           description: >-
             Cube API autoscaling limits, `[minimum, maximum]` instances, up to the account’s limit,
-            10 by default. Clusters only.
+            10 by default. `simpleCluster` and `multiCluster` only.
           oneOf:
             - items:
                 minimum: 2
