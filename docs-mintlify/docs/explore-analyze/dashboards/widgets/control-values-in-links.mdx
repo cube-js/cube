@@ -297,11 +297,13 @@ everyone:
 - **Defaults stay out.** A static default, a [default
   granularity][ref-default-granularity] or a default [resolved from the
   data][ref-defaults-from-data] isn't in the link. Everyone gets these from the
-  dashboard, and the link stays right after the defaults change. There are two
+  dashboard, and the link stays right after the defaults change. There are three
   exceptions. Switching tabs can put a tab filter's default in the link, as
   [Filters on one field in different tabs](#filters-on-one-field-in-different-tabs)
   describes. Resetting a filter that fills a SQL parameter and has a published
   value writes an empty `p_`, as [SQL parameters](#sql-parameters) describes.
+  Picking a preset in a [parent control][ref-parent-controls] can put a child's
+  default in the link, as described below.
 - **User attribute values stay out.** A value from a [user
   attribute][ref-user-attribute-default] isn't in the link, whether it set a
   filter or a switcher directly or through a [parent
@@ -311,23 +313,27 @@ everyone:
 - **Every pick goes in.** Picks in several controls all go into the link,
   including what a preset a viewer picks does to its children, as described
   below.
-- **Clearing goes in, resetting doesn't.** [Clearing][ref-clearing] a control
-  writes the [empty form](#clearing-a-control) to the link. Resetting it
-  removes its parameter, so the control opens as if nobody had changed it,
-  except for a filter that fills a SQL parameter, as the first item says.
+- **Clearing goes in, resetting usually doesn't.** [Clearing][ref-clearing] a
+  control writes the [empty form](#clearing-a-control) to the link. Resetting it
+  removes its parameter, so the control opens as if nobody had changed it. There
+  are two exceptions: a filter that fills a SQL parameter, as the first item
+  says, and a parent control, as described below.
 
 A parent control has no parameter of its own. When a viewer picks a preset, the
 link carries what the preset does to its [children][ref-parent-children]:
 
 - A **Set to** child's value goes into the link, and a **Clear** child's empty
   form.
-- A **Reset to default** child goes back to what it opens on for that viewer,
-  and the link leaves it out, like any default or user attribute value.
+- A **Reset to default** child's saved default goes into the link. Without a saved
+  default, a field switcher puts in the member it replaces, and any other child
+  its empty form. If the child opens on a user attribute value or a default
+  resolved from the data, the link leaves it out.
 - A **Keep as-is** child goes into the link only if the viewer picked its
   value.
 
-A preset that nobody picked, such as the parent's default, puts nothing in the
-link.
+Resetting a parent control picks its published default preset, so the link then
+carries what that preset does. A preset that nobody picked, such as the parent's
+default when the dashboard opens, puts nothing in the link.
 
 ## How a dashboard applies a link
 
@@ -450,7 +456,7 @@ resetting][ref-clearing] describes. Each of the others goes back to the value it
 opens on for that viewer: their [user attribute][ref-user-attribute-default]
 value, the value its default resolves from the data, or its published value.
 
-In the [dashboard builder][ref-workbooks], each filter on a field changes on
+In the [dashboard builder][ref-dashboards], each filter on a field changes on
 its own. An `f_` you open the builder with
 lands on the filters on its field by the rules above. The builder doesn't place
 an `f_` for a field that has no filter.
@@ -535,6 +541,6 @@ With filters in tabs:
 [ref-user-attribute-default]: /docs/explore-analyze/dashboards/widgets/filters#user-attribute-default
 [ref-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
 [ref-whole-periods]: /docs/explore-analyze/dashboards/widgets/filters#whole-periods
-[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-apps]: /docs/explore-analyze/apps
 [ref-app-filters]: /docs/explore-analyze/apps/components#filters-from-the-embedding-page

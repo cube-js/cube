@@ -88,6 +88,19 @@ The bar leaves out **Hidden** controls and those in a [tab][ref-controls-in-a-ta
 
 The dashboard builder has the bar too, with **Hidden** controls included. You can pick values in it, but to edit a control, use the one on the canvas.
 
+## Unsaved changes in a control's settings {#unsaved-changes}
+
+In the dashboard builder, **Save** stores the changes you made in a control's settings, and **Cancel** drops them. If you leave the settings any other way while you have unsaved changes, you're asked to confirm first. This applies when you:
+
+- Press Escape, click the ✕, or click outside the settings.
+- Open something in their place: a toolbar button such as **Dashboard options** (the gear icon), another control's settings, or a chart's [Controls mapping][ref-controls-mapping].
+
+**Discard** drops the changes, then closes the settings or opens what you clicked. **Keep editing** returns you to the settings, so you can save the changes first.
+
+Any unsaved change counts, including a new title or default value, a chart unmapped in [**Applies to charts**][ref-applies-to-charts] and a parent unmapped in [**Driven by parent**][ref-driven-by-parent]. This works the same for every control type and for a [Dynamic controls][ref-dynamic-controls] widget. Leaving a chart's [Controls mapping][ref-controls-mapping] with unsaved changes works the same way, except that you save them with **Save mappings**.
+
+On a published dashboard, viewers are asked in the same way when they leave the settings of their [own parent control][ref-viewer-parent-controls] or of a control they [added themselves][ref-adding-dynamic-control]. A control they just added with **Add control** is removed if they close its settings without saving.
+
 ## Clearing and resetting
 
 On a published dashboard, viewers can stop applying a control or take it back to its published value. Either action changes only what that viewer sees. When a field has [several filters][ref-links-several-filters], clearing or resetting one can change the others too.
@@ -138,13 +151,17 @@ You can turn a control off for one chart, or map it to another member. See [Cont
 
 A chart on an advanced semantic query takes filters on members only when its query names exactly one semantic view. See [Charts on advanced queries][ref-advanced-queries-charts].
 
+[ref-adding-dynamic-control]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control
 [ref-advanced-queries-charts]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries
+[ref-applies-to-charts]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#applies-to-charts
 [ref-charts]: /docs/explore-analyze/dashboards/widgets/charts
 [ref-control-values-changed]: /docs/explore-analyze/dashboards/widgets/parent-controls#saving-viewer-presets
 [ref-control-values-in-links]: /docs/explore-analyze/dashboards/widgets/control-values-in-links
 [ref-controls-and-charts]: /docs/explore-analyze/dashboards/widgets/controls-and-charts
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
+[ref-controls-mapping]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-mapping
 [ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-driven-by-parent]: /docs/explore-analyze/dashboards/widgets/parent-controls#driven-by-parent
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-embedding]: /embedding/iframe/dashboards
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
@@ -160,3 +177,4 @@ A chart on an advanced semantic query takes filters on members only when its que
 [ref-print-version]: /docs/explore-analyze/dashboards/downloads#print-version
 [ref-row-level-security]: /docs/data-modeling/access-control/row-level-security
 [ref-tg-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher
+[ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls#using-viewer-parent-controls
