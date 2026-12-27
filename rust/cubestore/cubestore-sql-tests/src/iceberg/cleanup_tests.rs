@@ -773,6 +773,16 @@ pub async fn iceberg_optimize_manifests(service: Box<dyn SqlClient>) -> TestResu
         assert_eq!(partition.lower_bound, partition.upper_bound);
     }
 
+    // Manifests keep their schema, so these two can't be merged.
+    lake.create_table("grown", columns(), None).await;
+    lake.append("grown", vec![longs([1])]).await;
+    lake.change_columns("grown", vec![(1, "n", long()), (2, "m", long())])
+        .await;
+    lake.append("grown", vec![longs([2]), longs([3])]).await;
+    let before = lake.snapshot("grown").await;
+    assert_eq!(execute(service, "lake.db.grown", call).await, nothing);
+    assert_eq!(lake.snapshot("grown").await, before);
+
     let sql = format!("ALTER TABLE {} EXECUTE optimize_manifests(a => 1)", table);
     let message = query_error(service, &sql).await;
     assert!(message.contains("no argument 'a'"), "{}", message);
@@ -915,6 +925,40 @@ pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestR
         execute(service, table, "optimize").await,
         optimized(0, 0, 1)
     );
+
+    // The column that tells which rows are deleted can be dropped later.
+    for format in [
+        DataFileFormat::Orc,
+        DataFileFormat::Avro,
+        DataFileFormat::Parquet,
+    ] {
+        let name = format!("dropped_{}", format);
+        let columns = vec![("id", long()), ("city", string())];
+        lake.create_table(&name, columns, None).await;
+        let columns = vec![longs([1, 2, 3]), strings(&["Oslo", "Rome", "Oslo"])];
+        lake.append_as(&name, format, columns).await;
+        lake.delete_equal(&name, 2, strings(&["Oslo"])).await;
+        lake.change_columns(&name, vec![(1, "id", long())]).await;
+        let table = format!("lake.db.{}", name);
+        let sql = format!("SELECT * FROM {}", table);
+        assert_eq!(query(service, &sql).await, rows(&[2]));
+        assert_eq!(
+            execute(service, &table, "optimize").await,
+            optimized(1, 1, 1)
+        );
+        assert_eq!(query(service, &sql).await, rows(&[2]));
+        assert_eq!(count_files(&lake, &name).await, (1, 0));
+    }
+
+    // A scan would return positions instead of the values.
+    lake.create_table("reserved", vec![("_pos", long())], None)
+        .await;
+    for n in [10, 20] {
+        lake.append("reserved", vec![longs([n])]).await;
+    }
+    let sql = "ALTER TABLE lake.db.reserved EXECUTE optimize";
+    let message = query_error(service, sql).await;
+    assert!(message.contains("its name is reserved"), "{}", message);
 
     // Someone deletes a row while the files are merged.
     let file = lake.append("numbers", vec![longs([1, 2])]).await;

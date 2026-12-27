@@ -348,6 +348,9 @@ ORDER BY file_count DESC
 LIMIT 10;
 ```
 
+If partitions have many small files,
+[merge them](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files).
+
 `$files`, `$entries` and `$partitions` can also describe
 [an earlier version](#query-an-earlier-version-of-a-table) of the table.
 
@@ -629,9 +632,10 @@ read [Tables in two catalogs](/docs/pre-aggregations/iceberg-table-maintenance#t
 
 ## Maintain tables
 
-Every insert and every change of rows adds a snapshot, and storage keeps the files of all snapshots until you
-delete them. To delete old files, find the files of a table, or get back tables that the
-built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenance].
+Many small inserts and changes of rows make a table slower to read. Each of them also adds a
+snapshot, and storage keeps the files of all snapshots until you delete them. To merge small
+files, delete old ones, find the files of a table, or get back tables that the built-in
+catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenance].
 
 ## Options of a source
 

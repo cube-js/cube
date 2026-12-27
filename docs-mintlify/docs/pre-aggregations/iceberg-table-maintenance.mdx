@@ -39,24 +39,34 @@ ALTER TABLE lake.reports.orders EXECUTE optimize;
 ```
 
 The statement merges data files that are smaller than 100 MB with others of their partition.
-New files get the size in the table property `write.target-file-size-bytes`, 512 MB by
-default. It also rewrites data files that have deleted rows without these rows, whatever
-their size, and removes the delete files. To merge only smaller files, set a limit:
+New files can be as large as the table property `write.target-file-size-bytes` says, 512 MB
+by default. The statement also rewrites data files that have deleted rows without these rows,
+whatever their size, and removes the delete files. Some tables [can't be merged](#limitations).
+To merge only smaller files, set a limit:
 
 ```sql
 ALTER TABLE lake.reports.orders EXECUTE optimize(file_size_threshold => '10MB');
 ```
 
-Queries and writes can go on meanwhile. The statement commits its work in steps, so if it
+`file_size_threshold` is a number with the unit `B`, `KB`, `MB`, `GB` or `TB`.
+
+The statement returns what it did as rows with a `metric_name` and a `metric_value`:
+`rewritten_data_files_count`, `added_data_files_count` and `removed_delete_files_count`. If
+all of them are `0`, there was nothing to merge.
+
+Queries and writes can go on meanwhile. The statement commits its work in steps, and
+stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. If it
 fails or runs out of time, the table keeps the files merged so far. Run it again to go on.
 
-Tables also have manifests, files that list their data files. Every write adds one, and
-planning a query takes longer with many of them. Merge small manifests after many writes, or
+Tables also have manifests, files that list their data files. Every write adds at least one,
+and planning a query takes longer with many of them. Merge small manifests after many writes, or
 after `optimize`:
 
 ```sql
 ALTER TABLE lake.reports.orders EXECUTE optimize_manifests;
 ```
+
+It returns `rewritten_manifests_count` and `added_manifests_count` in the same way.
 
 The old files stay in storage until you [delete the snapshots](#delete-old-snapshots) that
 have them, so both statements need more storage at first.
@@ -262,11 +272,15 @@ catalog, see [Limitations](#limitations).
 
 ## Limitations
 
-- `optimize` and `optimize_manifests` don't work on tables with format version 3 and on
-  encrypted tables.
+- `optimize` and `optimize_manifests` don't work on encrypted tables and on tables with format
+  version 3. For what to do with a table of format version 3, see
+  [How changes are stored](/docs/pre-aggregations/iceberg-tables#how-changes-are-stored).
 - `optimize` fails on a table with the property `write.format.default` set to `orc` or `avro`,
-  because Cube Store writes only Parquet files. Otherwise, it merges small ORC and Avro files into
-  Parquet files.
+  because Cube Store writes only Parquet files. To use it,
+  [change the property](/docs/pre-aggregations/iceberg-tables#limitations) to `parquet`. Small
+  ORC and Avro files that the table already has are then merged into Parquet files.
+- `optimize` fails on a table with a column whose name Iceberg reserves, such as `_pos` or
+  `_file`. Rename the column with the engine that manages the table.
 - Files that were written before the partitioning of the table changed get the partitioning
   that it has now, if `optimize` merges them.
 - `expire_snapshots` and `remove_orphan_files` can't run on these tables:

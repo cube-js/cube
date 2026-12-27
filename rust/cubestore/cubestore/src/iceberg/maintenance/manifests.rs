@@ -59,7 +59,11 @@ struct MergeManifests {
 
 #[async_trait]
 impl SnapshotChange for MergeManifests {
-    async fn apply(&mut self, table: &Table, writer: &mut SnapshotWriter) -> Result<NewSnapshot> {
+    async fn apply(
+        &mut self,
+        table: &Table,
+        writer: &mut SnapshotWriter,
+    ) -> Result<Option<NewSnapshot>> {
         check_table(table)?;
         let mut manifests = current_manifests(table).await?;
         manifests.retain(has_live_files);
@@ -73,6 +77,10 @@ impl SnapshotChange for MergeManifests {
             for group in groups(manifests.clone(), target_size(table)) {
                 self.merged.extend(merge(table, group, writer).await?);
             }
+        }
+        if self.merged.is_empty() {
+            *self.done.lock().unwrap() = (0, 0);
+            return Ok(None);
         }
 
         let old = self.merged.iter().flat_map(|m| &m.old);
@@ -88,11 +96,11 @@ impl SnapshotChange for MergeManifests {
             ("manifests-kept", kept),
             ("manifests-replaced", old.len()),
         ];
-        Ok(NewSnapshot {
+        Ok(Some(NewSnapshot {
             operation: Operation::Replace,
             changes: HashMap::from(changes.map(|(k, v)| (k.to_string(), v.to_string()))),
             manifests,
-        })
+        }))
     }
 }
 

@@ -1,9 +1,7 @@
-//! Merges small data files of a table into larger Parquet files, and applies deleted rows to the files that
-//! have them.
-//!
-//! It works in steps. Each one takes as many files as the nodes can rewrite at once and commits
-//! the result, so that a statement which stops early hasn't worked for nothing.
+//! Merges small data files of a table into larger Parquet files, without deleted rows. Each step is a
+//! commit of its own, so a statement that stops early keeps what it has merged.
 
+use crate::config::jittered;
 use crate::iceberg::commit::{current_manifests, read_manifests, CommitError, TableChange};
 use crate::iceberg::maintenance::files::FileSet;
 use crate::iceberg::maintenance::options::OptimizeOptions;
@@ -13,7 +11,7 @@ use crate::iceberg::table::IcebergTable;
 use crate::iceberg::write::PartitionValuesExec;
 use crate::iceberg::{
     inline_catalog, maintenance_error, IcebergServiceImpl, PlannedQuery, WrittenFiles,
-    DEFAULT_CATALOG,
+    DEFAULT_CATALOG, RETRY_INTERVAL,
 };
 use crate::CubeError;
 use async_trait::async_trait;
@@ -90,13 +88,16 @@ impl IcebergServiceImpl {
 
             let (from, name, options) = (catalog.clone(), ident.clone(), options.clone());
             let planning = engine.runtime.spawn(async move {
-                let table = from.load_table(&name).await?;
-                check_table(&table)?;
+                let table = from.load_table(&name).await.map_err(maintenance_error)?;
+                check_table(&table).map_err(maintenance_error)?;
                 let progress = progress.unwrap_or_else(|| Progress::new(&table));
-                let rewrite = Rewrite::plan(table, &options, &progress, lanes).await?;
-                Ok::<_, Error>((rewrite, progress))
+                let files = IcebergTable::try_new(from, table.clone())?
+                    .all_files()
+                    .await?;
+                let rewrite = Rewrite::plan(table, files, &options, &progress, lanes).await;
+                Ok::<_, CubeError>((rewrite.map_err(maintenance_error)?, progress))
             })?;
-            let (rewrite, mut now) = planning.await?.map_err(maintenance_error)?;
+            let (rewrite, mut now) = planning.await??;
             let Some(rewrite) = rewrite else {
                 return Ok(now.metrics());
             };
@@ -132,6 +133,7 @@ impl IcebergServiceImpl {
                         ident,
                         reason
                     );
+                    tokio::time::sleep(jittered(RETRY_INTERVAL * conflicts as u32)).await;
                 }
                 Err(e) => return Err(CubeError::user(e.to_string())),
             }
@@ -188,12 +190,11 @@ impl Rewrite {
     /// Returns nothing if there is nothing to do.
     async fn plan(
         table: Table,
+        files: Vec<FileScanTask>,
         options: &OptimizeOptions,
         progress: &Progress,
         max_lanes: usize,
     ) -> iceberg::Result<Option<Self>> {
-        let files = table.scan().select_all().build()?.plan_files().await?;
-        let files = files.try_collect::<Vec<_>>().await?;
         let properties = table.metadata().table_properties();
         let target_size = properties.write_target_file_size_bytes()? as u64;
 
@@ -323,7 +324,8 @@ fn bins(mut files: Vec<FileScanTask>, target_size: u64) -> Vec<Bin> {
     let order = |f: &FileScanTask| (f.data_sequence_number(), f.data_file_path().to_string());
     files.sort_by_cached_key(order);
     let mut partitions = HashMap::<(i32, Option<Struct>), usize>::new();
-    let mut by_partition = Vec::<Vec<Bin>>::new();
+    // Bins with their sizes.
+    let mut by_partition = Vec::<Vec<(u64, Bin)>>::new();
     let size = target_size / 100 * FILL_PERCENT;
     for file in files {
         let partition = (spec_of(&file), file.partition().cloned());
@@ -333,16 +335,21 @@ fn bins(mut files: Vec<FileScanTask>, target_size: u64) -> Vec<Bin> {
         });
         let bins = &mut by_partition[partition];
         let first_open = bins.len().saturating_sub(OPEN_BINS);
-        let fits = |bin: &&mut Bin| total_size(bin) + file.length() <= size;
-        match bins[first_open..].iter_mut().find(fits) {
-            Some(bin) => bin.push(file),
-            None => bins.push(vec![file]),
+        let length = file.length();
+        let mut open = bins[first_open..].iter_mut();
+        match open.find(|(used, _)| *used + length <= size) {
+            Some((used, bin)) => {
+                *used += length;
+                bin.push(file);
+            }
+            None => bins.push((length, vec![file])),
         }
     }
     let is_useful = |bin: &Bin| bin.len() > 1 || bin.iter().any(|f| !f.deletes().is_empty());
     by_partition
         .into_iter()
         .flatten()
+        .map(|(_, bin)| bin)
         .filter(is_useful)
         .collect()
 }
@@ -355,19 +362,21 @@ fn total_size(files: &[FileScanTask]) -> u64 {
 /// bins of a partition stay next to each other, because a writer can't go back to a partition.
 fn lanes(bins: Vec<Bin>, target_size: u64) -> Vec<Vec<FileScanTask>> {
     let mut lanes = Vec::<Vec<FileScanTask>>::new();
-    let mut bins_in_lane = 0;
+    let (mut bins_in_lane, mut lane_size) = (0, 0);
     for bin in bins {
+        let bin_size = total_size(&bin);
         match lanes.last_mut() {
             Some(lane)
-                if bins_in_lane < MAX_BINS_IN_LANE
-                    && total_size(lane) + total_size(&bin) <= target_size =>
+                if bins_in_lane < MAX_BINS_IN_LANE && lane_size + bin_size <= target_size =>
             {
                 lane.extend(bin);
                 bins_in_lane += 1;
+                lane_size += bin_size;
             }
             _ => {
                 lanes.push(bin);
                 bins_in_lane = 1;
+                lane_size = bin_size;
             }
         }
     }

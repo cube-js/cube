@@ -215,6 +215,12 @@ impl IcebergTable {
         ids.collect()
     }
 
+    /// All files with all columns, to write them again.
+    pub async fn all_files(&self) -> Result<Vec<FileScanTask>> {
+        self.field_ids(&self.schema)?;
+        self.plan_files(&self.schema, &[]).await
+    }
+
     async fn plan_files(&self, projected: &Schema, filters: &[Expr]) -> Result<Vec<FileScanTask>> {
         let columns = projected.fields().iter().map(|f| f.name());
         let mut scan = self.table.scan().select(columns);

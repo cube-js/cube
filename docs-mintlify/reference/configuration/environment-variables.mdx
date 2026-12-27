@@ -4433,8 +4433,11 @@ can't use the disk. Such steps include:
   count towards the limit if they or the data files are ORC or Avro. Equality deletes in Parquet files
   also count if they compare a column that the table is partitioned by without a function
   such as `month`, or a column with a default value. If the scan fails, compact the table with
-  the engine that writes it. Other engines can't change a table in the built-in catalog,
-  so raise the limit for such a table.
+  the engine that writes it. Other engines can't change a table in the built-in catalog. For
+  such a table, raise the limit, then
+  [merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) to
+  remove the delete files. If the table has format version 3,
+  [copy it](/docs/pre-aggregations/iceberg-tables#copy-a-table) instead.
 
 A query also fails if its result doesn't fit in the memory that running Iceberg queries
 leave free, or if a sort, an aggregation or a join needs more disk space than

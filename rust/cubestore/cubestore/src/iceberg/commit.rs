@@ -498,7 +498,12 @@ pub struct NewSnapshot {
 /// Makes a new snapshot from the table as it is at each attempt to commit.
 #[async_trait]
 pub trait SnapshotChange: Send {
-    async fn apply(&mut self, table: &Table, writer: &mut SnapshotWriter) -> Result<NewSnapshot>;
+    /// Returns nothing if there is nothing to change.
+    async fn apply(
+        &mut self,
+        table: &Table,
+        writer: &mut SnapshotWriter,
+    ) -> Result<Option<NewSnapshot>>;
 }
 
 struct RowChange {
@@ -508,8 +513,13 @@ struct RowChange {
 
 #[async_trait]
 impl SnapshotChange for RowChange {
-    async fn apply(&mut self, table: &Table, writer: &mut SnapshotWriter) -> Result<NewSnapshot> {
-        self.change.apply(table, writer, &mut self.rewritten).await
+    async fn apply(
+        &mut self,
+        table: &Table,
+        writer: &mut SnapshotWriter,
+    ) -> Result<Option<NewSnapshot>> {
+        let snapshot = self.change.apply(table, writer, &mut self.rewritten).await;
+        snapshot.map(Some)
     }
 }
 
@@ -575,11 +585,14 @@ async fn try_commit(
     change: &mut impl SnapshotChange,
     writer: &mut SnapshotWriter,
 ) -> Result<(Table, HashSet<String>)> {
+    let Some(snapshot) = change.apply(table, writer).await? else {
+        return Ok((table.clone(), HashSet::new()));
+    };
     let NewSnapshot {
         operation,
         changes,
         manifests,
-    } = change.apply(table, writer).await?;
+    } = snapshot;
     let paths = manifests.iter().map(|m| m.manifest_path.clone());
     let mut kept = paths.collect::<HashSet<_>>();
     let update = writer
