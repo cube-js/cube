@@ -117,19 +117,17 @@ You can also ask the agent to:
   workbook also opens in the [chat sidebar](#chat-sidebar). To open
   an exploration in a dialog, click its card. The agent needs the
   [`chassis` runtime](/admin/ai#runtime).
-- **Find or delete a dashboard's schedules:** with the Explorer role or higher,
-  list a published dashboard's [refreshes, dashboard deliveries, and alerts](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat).
-  With **Can edit** or **Full access** on its workbook, you can also delete
-  one. To schedule something new, create an
-  [automation](/docs/explore-analyze/automations/create).
+- **Set up and manage [automations](/docs/explore-analyze/automations#manage-automations-from-chat):**
+  "Email me the Sales dashboard every Monday at 9:00 UTC." You can also ask the
+  agent to list, run, pause, resume or delete automations. It can't see a
+  dashboard's own [refreshes, deliveries and alerts](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat).
 - **Refresh a dashboard now**, on
   [Premium and above plans](https://cube.dev/pricing): "Refresh the Sales
   dashboard" re-runs the queries of a published dashboard you can open. The
   agent needs the `chassis` runtime, which you set in the
   [agent's configuration](/admin/ai#runtime).
 
-The chat on a published dashboard and embedded chat can't manage schedules or
-refresh dashboards.
+The chat on a published dashboard and embedded chat can't refresh dashboards.
 
 ## Reading a query result
 
