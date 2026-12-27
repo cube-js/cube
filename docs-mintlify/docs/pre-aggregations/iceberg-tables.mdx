@@ -512,8 +512,9 @@ Cube Store ignores the table properties `write.delete.mode`, `write.update.mode`
 
 ### Copy a table
 
-Copy a table of the built-in catalog to get rid of its delete files, to change its properties,
-or, if it has format version 1, to get a table whose rows you can change:
+Copy a table of the built-in catalog to get rid of its delete files, to partition it in another
+way, to change its properties, or, if it has format version 1, to get a table whose rows you can
+change:
 
 1. Stop all writes to the table, inserts included. The copy lacks rows that are written after
    it starts.
@@ -528,8 +529,8 @@ or, if it has format version 1, to get a table whose rows you can change:
 
    If the file lists several schemas or partition specs, `current-schema-id` and
    `default-spec-id` tell which ones the table uses.
-3. [Create a new table](#create-tables-and-insert-rows) with the same partitioning and columns,
-   except columns that [can't be read](#limitations), and with the table properties that you want.
+3. [Create a new table](#create-tables-and-insert-rows) with the same columns, except those that
+   [can't be read](#limitations), and with the partitioning and table properties that you want.
 4. Copy the rows with `INSERT INTO ... SELECT`.
 5. Use the name of the new table in your queries and writes. Cube Store can't rename a table.
 

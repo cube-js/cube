@@ -243,6 +243,8 @@ How Cube Store compares files with the smaller side depends on the join:
 Cube Store can't sort or partition rows that are already in a table. Use another engine for
 that, for example the `rewrite_data_files` procedure of Spark with its `sort` strategy. Other
 engines can't connect to the built-in catalog, so sort an existing table before you add it there.
+If the table is already in that catalog, [copy it](/docs/pre-aggregations/iceberg-tables#copy-a-table)
+to a table that is partitioned by ranges.
 
 A join can skip files by a column only if all of these are true:
 
@@ -253,8 +255,8 @@ A join can skip files by a column only if all of these are true:
 - The metadata of the table has the lowest and highest value of the column in each file. Without
   them, Cube Store opens the file, even if the table is partitioned by that column.
 
-With other columns, such as UUIDs or `DOUBLE`, sorting and partitioning don't help it. A join
-with `mode=Partitioned` skips no rows at all if one of its columns is `REAL`, `DOUBLE` or
+Sorting or partitioning by other columns, such as UUIDs or `DOUBLE`, doesn't help a join skip
+files. A join with `mode=Partitioned` skips no rows at all if one of its columns is `REAL`, `DOUBLE` or
 `TIME`, although `join_filters` still lists its columns.
 
 To see what a query skipped, run it with `EXPLAIN ANALYZE` and look at the
@@ -281,10 +283,15 @@ If [workers share the query](#run-queries-on-workers), add up the numbers of all
 
 By default, the scan of the large table waits up to one second for the values. If the smaller
 side takes longer, the scan starts without them. Once the values arrive, it skips the remaining files
-that can't have a match. If `skipped_splits` is lower than you expect, turn off the reuse of
-results as above, note the number, raise
-[`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] on the router and run the
-query again. If the number doesn't grow, the wait wasn't the reason, so set the variable back.
+that can't have a match.
+
+If `skipped_splits` is lower than you expect, find out whether the wait is the reason:
+
+1. Set [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on every node, run the
+   query and note the number.
+2. Raise [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] on the router and run the
+   query again. If the number doesn't grow, the wait wasn't the reason, so set this variable back.
+3. Set `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` back on every node.
 
 ## Set memory, disk and time limits
 
