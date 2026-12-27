@@ -30,12 +30,12 @@ The credentials that Cube Store uses for these files have to allow both. On S3, 
 
 ## Delete old snapshots
 
-Every insert adds a snapshot, and storage keeps the files of all snapshots until you
+Every insert and every change of rows adds a snapshot, and storage keeps the files of all snapshots until you
 delete them. Expire old snapshots regularly to keep the metadata of the table small. The
 statement also deletes the files that only these snapshots used. Inserts only add data files,
-so on a table that only gets inserts, these are metadata files. If data files were replaced
-or removed, for example because another engine compacted the table, expiring the old
-snapshots frees their storage too.
+so on a table that only gets inserts, these are metadata files. If data files or
+delete files were replaced or removed, for example because another engine compacted the table,
+expiring the old snapshots frees their storage too.
 
 You can't undo the statement, and queries that read an older version than it keeps can fail
 while it runs. If two catalogs have the table, read
@@ -177,15 +177,15 @@ directory and can't restore the metastore from
 [persistent storage](/cube-core/running-in-production#persistent-storage), for example
 because none is set up, or because Cube Store now uses another bucket.
 [`SYS METASTORE SET_CURRENT`][ref-metastore] removes the sources, namespaces and tables that
-were created after the state it restores. Older tables stay, but lack the rows inserted
-after that state. Neither statement deletes the files of the tables.
+were created after the state it restores. Older tables stay, but go back to the rows they
+had in that state: later inserts, updates and deletes are undone. Neither statement deletes the files of the tables.
 
 `SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
 state. If their files were deleted, for example by `PURGE`, queries to these
 tables fail. Drop them again without `PURGE`. Queries also fail if `expire_snapshots` or
 `remove_orphan_files` deleted files that the restored version of a table needs.
 
-If a table is still there but lacks rows, or needs files that `expire_snapshots` or
+If a table is still there but lacks rows, has old ones, or needs files that `expire_snapshots` or
 `remove_orphan_files` deleted, start at step 3, and drop the table without `PURGE` before
 step 4. To get a table back:
 
@@ -207,9 +207,10 @@ step 4. To get a table back:
    it without `PURGE` and add it from another file. Try the other files with the same
    number first, then those with the next lower number.
 
-The file with the highest number isn't always the right one. An insert that failed, or
-that was undone by [`SYS METASTORE SET_CURRENT`][ref-metastore], leaves its file
-behind, and a later insert can write another file with the same number.
+The file with the highest number isn't always the right one. A statement that failed can
+leave its file behind, and one that was undone by
+[`SYS METASTORE SET_CURRENT`][ref-metastore] does too. A later statement can then write
+another file with the same number.
 
 ### `expire_snapshots` fails because of a branch
 

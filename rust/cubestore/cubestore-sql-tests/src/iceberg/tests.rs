@@ -38,7 +38,7 @@ pub(super) fn longs(values: impl IntoIterator<Item = i64>) -> ArrayRef {
     Arc::new(Int64Array::from_iter_values(values))
 }
 
-fn strings(values: &[&str]) -> ArrayRef {
+pub(super) fn strings(values: &[&str]) -> ArrayRef {
     Arc::new(StringArray::from(values.to_vec()))
 }
 
@@ -65,7 +65,7 @@ pub(super) async fn plan(service: &dyn SqlClient, sql: &str) -> String {
 }
 
 /// Files or splits that all scans of a plan read together, on any node.
-fn scanned(plan: &str, what: &str) -> usize {
+pub(super) fn scanned(plan: &str, what: &str) -> usize {
     let name = format!(" {}=", what);
     plan.split(&name)
         .skip(1)
@@ -464,6 +464,30 @@ pub async fn iceberg_large_files(service: Box<dyn SqlClient>) -> TestResult {
         query(service, sql).await,
         rows(&[(ROWS - 3, ROWS * last / 2 - 3_000_000 - last, 1, last - 1)])
     );
+
+    // So do those of changed rows, also if row groups are skipped.
+    let mut gone = vec![0, 3_000_000, last];
+    let delete = "DELETE FROM lake.db.numbers WHERE n IN (2400001, 5900000)";
+    assert_eq!(query(service, delete).await, rows(&[2]));
+    gone.extend([2_400_001, 5_900_000]);
+    let delete = "DELETE FROM lake.db.numbers WHERE n % 1000000 = 7";
+    assert_eq!(query(service, delete).await, rows(&[6]));
+    gone.extend((0..6).map(|i| i * 1_000_000 + 7));
+    let update = "UPDATE lake.db.numbers SET n = -n WHERE n BETWEEN 3499999 AND 3500000";
+    assert_eq!(query(service, update).await, rows(&[2]));
+    gone.extend([3_499_999, 3_500_000]);
+    let count = ROWS - gone.len() as i64;
+    let sum = ROWS * last / 2 - gone.iter().sum::<i64>();
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[(count, sum, 1, last - 1)])
+    );
+    let list = gone.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    let sql = format!(
+        "SELECT n FROM lake.db.numbers WHERE n < 0 OR n IN ({}) ORDER BY n",
+        list.join(", ")
+    );
+    assert_eq!(query(service, &sql).await, rows(&[-3_500_000, -3_499_999]));
     Ok(())
 }
 
@@ -586,6 +610,13 @@ pub async fn iceberg_types(service: Box<dyn SqlClient>) -> TestResult {
             TableValue::String(uuid.to_string()),
             TableValue::Bytes(vec![1; 16]),
         ]]
+    );
+    // Types that a column list doesn't accept.
+    let copy = "CREATE TABLE lake.db.nested AS SELECT tags, named_struct('a', 1, 'b', 'x') s, map(make_array('k'), make_array(1)) m FROM lake.db.types WHERE ratio > 0";
+    service.exec_query(copy).await?;
+    assert_eq!(
+        query(service, "SELECT * FROM lake.db.nested").await,
+        rows(&[("[1,2]", r#"{"a":1,"b":"x"}"#, r#"{"k":1}"#)])
     );
     Ok(())
 }
@@ -1200,6 +1231,35 @@ pub async fn iceberg_insert_into_partitions(service: Box<dyn SqlClient>) -> Test
         rows(&[200])
     );
     assert_eq!(query(service, &read("by_id")).await, expected);
+
+    // New versions of rows are written in the same way.
+    for table in ["by_city", "by_id"] {
+        let sql = format!("UPDATE lake.db.{} SET city = city WHERE id >= 0", table);
+        assert_eq!(query(service, &sql).await, rows(&[200]));
+        assert_eq!(query(service, &read(table)).await, expected);
+    }
+
+    // Partitions that begin and end in the middle of a batch.
+    lake.create_table("many", vec![("id", long())], None).await;
+    for file in 0..8 {
+        let ids = (0..20_000).map(|n| n * 8 + file);
+        lake.append("many", vec![longs(ids)]).await;
+    }
+    let sum = 160_000i64 * 159_999 / 2;
+    for (name, partitions) in [("wide", "truncate(10000, id)"), ("hashed", "bucket(4, id)")] {
+        let sql = format!(
+            "CREATE TABLE lake.db.{} PARTITION BY ({}) AS SELECT id FROM lake.db.many",
+            name, partitions
+        );
+        service.exec_query(&sql).await?;
+        let sql = format!("UPDATE lake.db.{} SET id = id + 1", name);
+        assert_eq!(query(service, &sql).await, rows(&[160_000]));
+        let sql = format!("SELECT count(*), sum(id) FROM lake.db.{}", name);
+        assert_eq!(
+            query(service, &sql).await,
+            rows(&[(160_000, sum + 160_000)])
+        );
+    }
     Ok(())
 }
 
@@ -1526,6 +1586,13 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
         rows(&[("Oslo", 1), ("Rome", 1)])
     );
 
+    let sql = "UPDATE own.sales.orders SET city = 'Bergen' WHERE id = 1";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+    let sql = "MERGE INTO own.sales.orders o USING (VALUES (1), (3)) s (id) ON o.id = s.id WHEN MATCHED THEN UPDATE SET city = 'Oslo' WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id)";
+    assert_eq!(query(service, sql).await, rows(&[2]));
+    let sql = "DELETE FROM own.sales.orders WHERE city IS NULL";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+
     // Commits that race for the same table all get in.
     tokio::try_join!(
         service.exec_query("INSERT INTO own.sales.orders VALUES (10, 'Bern')"),
@@ -1543,10 +1610,10 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
             "SELECT count(*) FROM own.sales.\"orders$snapshots\""
         )
         .await,
-        rows(&[5])
+        rows(&[8])
     );
     let sql = "SELECT count(*) FROM own.sales.\"orders$snapshots\" WHERE manifest_list LIKE '%/sales/orders-%'";
-    assert_eq!(query(service, sql).await, rows(&[5]));
+    assert_eq!(query(service, sql).await, rows(&[8]));
 
     // A table that is written by others can be added by its metadata file.
     let lake = Lake::start().await;
@@ -1628,8 +1695,8 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
     service
         .exec_query("DROP TABLE own.sales.orders PURGE")
         .await?;
-    // Two files of the first insert and one of each other.
-    assert_eq!(parquet_files(warehouse.path()), before - 6);
+    // Two files of the first insert, three of the changes and one of each other insert.
+    assert_eq!(parquet_files(warehouse.path()), before - 9);
     service.exec_query("DROP SCHEMA own.sales").await?;
 
     let message = query_error(
@@ -1667,6 +1734,7 @@ pub async fn iceberg_s3_tables(service: Box<dyn SqlClient>) -> TestResult {
     assert!(lake.server.unchanged_loads() > before);
     query(service, "INSERT INTO buckets.db.copy VALUES (9)").await;
     assert_eq!(query(service, count).await, rows(&[5]));
+    rows_can_be_changed(service, "buckets.db.changed").await?;
 
     // Names don't lead to other tables.
     for name in ["copy?x", "copy#x", "x/../copy", "%63opy", ".."] {
@@ -1695,12 +1763,37 @@ pub async fn iceberg_s3_tables(service: Box<dyn SqlClient>) -> TestResult {
     Ok(())
 }
 
+/// Leaves the rows 2 and 5 in a new table.
+async fn rows_can_be_changed(service: &dyn SqlClient, table: &str) -> TestResult {
+    let create = format!("CREATE TABLE {table} AS SELECT * FROM (VALUES (1), (2), (3)) AS v (id)");
+    service.exec_query(&create).await?;
+    let delete = format!("DELETE FROM {table} WHERE id = 1");
+    assert_eq!(query(service, &delete).await, rows(&[1]));
+    let update = format!("UPDATE {table} SET id = 4 WHERE id = 3");
+    assert_eq!(query(service, &update).await, rows(&[1]));
+    let merge = format!(
+        "MERGE INTO {table} AS t USING (VALUES (4), (5)) AS s (id) ON t.id = s.id WHEN MATCHED THEN DELETE WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id)"
+    );
+    assert_eq!(query(service, &merge).await, rows(&[2]));
+    let select = format!("SELECT id FROM {table} ORDER BY id");
+    assert_eq!(query(service, &select).await, rows(&[2, 5]));
+    Ok(())
+}
+
 fn metadata_files(directory: &Path) -> usize {
+    count_files(directory, ".metadata.json")
+}
+
+fn files_of_rows(directory: &Path) -> usize {
+    count_files(directory, ".parquet")
+}
+
+fn count_files(directory: &Path, ending: &str) -> usize {
     let entries = std::fs::read_dir(directory).unwrap();
     let paths = entries.map(|entry| entry.unwrap().path());
     let count = |path: PathBuf| match path.is_dir() {
-        true => metadata_files(&path),
-        false => path.to_string_lossy().ends_with(".metadata.json") as usize,
+        true => count_files(&path, ending),
+        false => path.to_string_lossy().ends_with(ending) as usize,
     };
     paths.map(count).sum()
 }
@@ -1824,6 +1917,21 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
         let own = location("previous_metadata_location");
         assert!(Path::new(own.trim_start_matches("file://")).exists());
         assert_eq!(server.held_locks(), 0);
+
+        rows_can_be_changed(service, "hive.sales.changed").await?;
+        assert_eq!(server.held_locks(), 0);
+        let update = "UPDATE hive.sales.changed SET id = id + 10";
+        let sum = "SELECT sum(id) FROM hive.sales.changed";
+        server.lose_next(alter, true);
+        assert_eq!(query(service, update).await, rows(&[2]));
+        assert_eq!(query(service, sum).await, rows(&[27]));
+        // The files of a change that can still come have to stay.
+        let files = files_of_rows(warehouse.path());
+        server.lose_next(alter, false);
+        query_error(service, update).await;
+        assert_eq!(query(service, sum).await, rows(&[27]));
+        assert!(files_of_rows(warehouse.path()) > files);
+        server.expire_locks();
 
         // Hive 4 can tell on its own if another commit was faster.
         let without_locks = "WITH (\"engine.hive.lock-enabled\" = 'false')";
@@ -2036,7 +2144,7 @@ pub(super) async fn keep_stages(service: &dyn SqlClient, sql: &str) {
 }
 
 /// Whether queries run on several nodes.
-fn is_cluster(service: &dyn SqlClient) -> bool {
+pub(super) fn is_cluster(service: &dyn SqlClient) -> bool {
     matches!(service.prefix(), "cluster" | "cloud")
 }
 

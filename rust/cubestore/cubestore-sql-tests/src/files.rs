@@ -11,6 +11,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 
+const DOWNLOAD_ATTEMPTS: u64 = 5;
+
 pub fn write_tmp_file(text: &str) -> Result<NamedTempFile, CubeError> {
     let mut file = NamedTempFile::new()?;
     file.write_all(text.as_bytes())?;
@@ -22,14 +24,33 @@ pub async fn download_and_unzip(url: &str, dataset: &str) -> Result<Box<Path>, C
     let dataset_path = root.join(dataset);
     if !dataset_path.exists() {
         println!("Downloading {}", dataset);
-        let response = reqwest::get(url).await?;
-        let content = Cursor::new(response.bytes().await?);
+        let content = Cursor::new(download(url).await?);
         let tarfile = GzDecoder::new(content);
         let mut archive = Archive::new(tarfile);
         archive.unpack(root)?;
     }
     assert!(dataset_path.exists());
     Ok(dataset_path.into_boxed_path())
+}
+
+/// Servers refuse some downloads when many CI jobs run at once, so this tries a few times.
+async fn download(url: &str) -> Result<Vec<u8>, CubeError> {
+    let mut attempt = 1;
+    loop {
+        let response = reqwest::get(url).await.and_then(|r| r.error_for_status());
+        let content = match response {
+            Ok(response) => response.bytes().await,
+            Err(e) => Err(e),
+        };
+        match content {
+            Err(e) if attempt < DOWNLOAD_ATTEMPTS => {
+                println!("Downloading again: {}", e);
+                tokio::time::sleep(Duration::from_secs(5 * attempt)).await;
+                attempt += 1;
+            }
+            content => return Ok(content?.to_vec()),
+        }
+    }
 }
 
 /// Recursively copies files and directories from `from` to `to`, which must not exist yet.  Errors

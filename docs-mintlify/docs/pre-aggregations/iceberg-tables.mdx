@@ -17,7 +17,7 @@ Trino, already write to your data lake, without loading a copy of it into
 Cube Store first, and to store results in a catalog where those engines can read
 them.
 
-If queries or inserts on Iceberg tables are slow, fail at the memory limit or time out, see
+If queries or writes on Iceberg tables are slow, fail at the memory limit or time out, see
 [Speed up Iceberg queries in Cube Store][ref-performance].
 
 ## Connect a catalog
@@ -345,7 +345,125 @@ them, with its own access to storage. S3 Tables always
 deletes the files, so `PURGE` is required there.
 After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 
-### Add a table that already exists
+## Change and delete rows
+
+Correct or remove single rows without writing the table again. Each statement returns
+the number of rows it changed:
+
+```sql
+UPDATE lake.reports.orders
+SET amount = amount * 1.2, country = 'DE'
+WHERE country = 'Germany';
+```
+
+```sql
+DELETE FROM lake.reports.orders
+WHERE id IN (SELECT order_id FROM lake.sales.cancellations);
+```
+
+To apply a batch of changes, such as the latest rows of a source system, use `MERGE`. It
+finds the rows of the table that match the batch, and changes, deletes or adds rows in one
+step:
+
+```sql
+MERGE INTO lake.reports.orders AS o
+USING lake.sales.order_changes AS c
+ON o.id = c.id
+WHEN MATCHED AND c.is_deleted THEN DELETE
+WHEN MATCHED THEN UPDATE SET amount = c.amount, country = c.country
+WHEN NOT MATCHED AND NOT c.is_deleted THEN
+  INSERT (id, country, amount, created_at)
+  VALUES (c.id, c.country, c.amount, c.created_at);
+```
+
+The first `WHEN` whose condition is true applies. To change or delete rows that the batch
+lacks, use `WHEN NOT MATCHED BY SOURCE`.
+
+If a statement would change a row of the table twice, because several rows of the batch
+match it, it fails and changes nothing. `MERGE` doesn't check new rows this way: if the batch
+has several rows for a key that the table lacks, it adds them all. To avoid both, leave one
+row per key in the batch, for example with `row_number()` in a subquery after `USING`.
+
+### When others write to the table
+
+You can change a table while other statements or engines write to it. Cube Store checks for
+conflicts by data file, not by row. If another writer replaced a data file that the statement
+changes, changed any row in it, or added rows that the statement might have to change,
+Cube Store can run the statement again on the latest rows, up to four times. By default, if the
+statement also reads the table in a subquery, it runs again after others add, change or delete
+any rows of the table. After the last attempt, it returns an error and changes nothing, so you
+can repeat the statement.
+
+Like inserts, changes stop after
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout]. A change that ran out of time or got
+no answer from the catalog can still have been made, so check the table before you repeat
+it. Otherwise, a statement such as `SET amount = amount * 1.2` can apply twice.
+
+Each time a statement runs again because of a conflict, the router logs a line that starts
+with `Running a change of an Iceberg table again` and ends with the reason. If that happens
+too often because others keep adding rows, let the statement ignore them: set the
+[table property][link-properties] `write.delete.isolation-level`,
+`write.update.isolation-level` or `write.merge.isolation-level` to `snapshot`. The statement
+then ignores every row that others add while it runs, including rows that match its
+condition. If the statement also reads the table in a subquery, its result can depend on rows
+that others have changed or deleted by the time it commits. With
+`write.merge.isolation-level` set to `snapshot`, two `MERGE` statements that run at the same
+time can both add a row for the same key.
+
+For a new table, set the property in the `WITH` of `CREATE TABLE`. For an existing table in any
+other catalog than the built-in one, set it with another engine. You can't set it for a table that is already
+in the built-in catalog. Set it [before you add the table](#add-a-table-that-already-exists)
+to that catalog, or [copy the rows to a new table](#copy-a-table) and set the
+property in its `CREATE TABLE`.
+
+### How changes are stored
+
+Cube Store never rewrites a data file to change some of its rows. It adds a delete file that
+lists the old rows, or a deletion vector in tables of format version 3, and writes the new
+versions of the rows to new data files. This makes changes fast, also in large files, but
+queries have to read the delete files too. If queries get slower after many changes to a table,
+compact it with another engine, such as Spark. S3 Tables compacts its tables itself. Other
+engines can't compact tables of the built-in catalog. Instead, [copy the table](#copy-a-table).
+
+Cube Store ignores the table properties `write.delete.mode`, `write.update.mode` and
+`write.merge.mode`.
+
+### Copy a table
+
+Copy a table of the built-in catalog to get rid of its delete files, to change its properties,
+or, if it has format version 1, to get a table whose rows you can change:
+
+1. Stop all writes to the table, inserts included. The copy lacks rows that are written after
+   it starts.
+2. Look up how the old table is defined. To see its table properties, query its
+   [`$properties`](#inspect-a-table). To see its columns and partitioning, open its current
+   metadata file. This query returns the path of the file:
+
+   ```sql
+   SELECT file FROM lake.sales."orders$metadata_log_entries"
+   ORDER BY "timestamp" DESC, file DESC LIMIT 1;
+   ```
+
+   If the file lists several schemas or partition specs, `current-schema-id` and
+   `default-spec-id` tell which ones the table uses.
+3. [Create a new table](#create-tables-and-insert-rows) with the same columns and partitioning,
+   and with the table properties that you want.
+4. Copy the rows with `INSERT INTO ... SELECT`.
+5. Use the name of the new table in your queries and writes. Cube Store can't rename a table.
+
+A column list doesn't accept the types UUID, fixed, list, struct and map. If the old table has
+such columns, replace steps 3 and 4 with one statement, which takes the types from the query:
+
+```sql
+CREATE TABLE lake.sales.orders_copy
+WITH ("write.merge.isolation-level" = 'snapshot')
+PARTITION BY (day(created_at))
+AS SELECT * FROM lake.sales.orders;
+```
+
+All columns of a table created this way accept `NULL`, also those that were `NOT NULL`.
+
+## Add a table that already exists
 
 To add a table that already exists in storage to a catalog, give its current
 metadata file instead of the columns:
@@ -359,19 +477,29 @@ S3 Tables doesn't take tables this way.
 
 Take the address of the file from the catalog that has the table. In AWS Glue and Hive
 Metastore, it's the `metadata_location` parameter of the table. With an older metadata file, the
-table lacks the rows added after it. The file has to be where its table has its metadata:
+table lacks the rows added after it, and has the rows deleted or updated after it as they
+were before. The file has to be where its table has its metadata:
 in the `metadata` directory of its location, or in the one that the table property
 `write.metadata.path` names. If the metastore was erased, see
 [Tables of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone).
 
-Don't write to such a table through two catalogs: neither of them sees the
-commits of the other. While another catalog still has the table, drop it without
+Other engines can't change a table that is in the built-in catalog. Before you add a table
+there, use the engine that manages it to make these changes, if you need them:
+
+- Upgrade a table of format version 1 to version 2, so that you can
+  [change its rows](#change-and-delete-rows).
+- Set `write.datafusion.fanout.enabled` to `false` on a partitioned table, so that writes to it
+  [take less memory](#limitations).
+- Set the [isolation level](#when-others-write-to-the-table) of its changes.
+
+Don't write through two catalogs to a table that you added by its metadata file: neither
+of them sees the commits of the other. While another catalog still has the table, drop it without
 `PURGE`, because `PURGE` deletes the files that both catalogs use. If both will keep it,
 read [Tables in two catalogs](/docs/pre-aggregations/iceberg-table-maintenance#tables-in-two-catalogs) before you add it.
 
 ## Maintain tables
 
-Every insert adds a snapshot, and storage keeps the files of all snapshots until you
+Every insert and every change of rows adds a snapshot, and storage keeps the files of all snapshots until you
 delete them. To delete old files, find the files of a table, or get back tables that the
 built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenance].
 
@@ -412,13 +540,20 @@ built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenan
 
 ## Limitations
 
-- You can add rows, but not update, delete or merge them.
+- You can't change rows of tables with format version 1. Upgrade such a table to version
+  2 with the engine that manages it. For the built-in catalog, do this
+  [before you add the table](#add-a-table-that-already-exists). If the table is already in
+  that catalog, [copy its rows to a new table](#copy-a-table) instead.
+- `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
+  two, use `MERGE` or a subquery.
+- In tables of format version 3, updated rows get a new `_row_id`. An engine that tracks
+  changes by row ID sees a deleted and an added row instead of an update.
 - `FILTER (WHERE ...)` works for Iceberg tables only. In queries of pre-aggregations and
   other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
   `count(CASE WHEN amount > 1000 THEN 1 END)` instead of
   `count(*) FILTER (WHERE amount > 1000)`.
-- Files that an insert wrote stay in storage if it fails, or if it loses a worker and the
-  router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
+- Files that an insert or a change of rows wrote can stay in storage if it fails, or if it
+  loses a worker and the router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
   again and succeeds can leave files of its earlier attempts too. S3 Tables removes
   such files itself. In other catalogs, use
   [`remove_orphan_files`](/docs/pre-aggregations/iceberg-table-maintenance#delete-files-that-no-snapshot-has).
@@ -438,16 +573,17 @@ built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenan
   attempt, and choose another location otherwise. Without `location`, the built-in catalog,
   Glue and Hive Metastore use a new directory for each attempt. To delete an old one, look for the
   [directory of the table](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table).
-- An insert can fail if Cube Store takes more than about 5 minutes to write a single file
+- An insert or a change of rows can fail if Cube Store takes more than about 5 minutes to write a single file
   with credentials that a REST catalog sent. They can expire in that time, and Cube Store
   doesn't renew them for a file that it's writing. To avoid this, set your own
   [keys for the storage](#storage) in the source.
-- An insert into a partitioned table that Cube Store didn't create takes more
+- An `INSERT`, `UPDATE` or `MERGE` on a partitioned table that Cube Store didn't create takes more
   memory for every partition it writes to, and doesn't move it to disk. To avoid
   this, set the table property `write.datafusion.fanout.enabled` to `false` with
-  the engine that manages the table. If you add the table to the built-in catalog, set
-  the property first, because other engines can't change the table there. Cube Store
-  sets it for the partitioned tables it creates.
+  the engine that manages the table. For the built-in catalog, do this
+  [before you add the table](#add-a-table-that-already-exists). If the table is already in
+  that catalog, [copy its rows to a new table](#copy-a-table) instead. Cube Store
+  sets the property for the partitioned tables it creates.
 - A statement can't use Cube Store tables and Iceberg tables together. For example,
   you can't insert rows from a pre-aggregation into an Iceberg table.
 - Data files have to be in the Parquet format.
