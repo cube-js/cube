@@ -174,11 +174,8 @@ export class WebSocketConnection {
             // interval, which is what makes it reachable -- for the life of the
             // process. Pinging continues meanwhile, so a connection that is
             // draining legitimately is not dropped for inactivity.
-            if (this.closedAt && new Date().getTime() - this.closedAt.getTime() > this.noHeartBeatTimeout * 1000) {
-              this.abandonClose(webSocket);
-            } else {
-              this.closeIfDrained(webSocket);
-            }
+            this.abandonUnanswered(webSocket);
+            this.closeIfDrained(webSocket);
 
             return;
           }
@@ -803,6 +800,13 @@ export class WebSocketConnection {
     return { messageId, buffer: builder.asUint8Array() };
   }
 
+  /**
+   * Opens the connection, so that the version of Cube Store is known.
+   */
+  public async connect(): Promise<void> {
+    await this.initWebSocket();
+  }
+
   public async getCubeStoreVersion(): Promise<string> {
     if (this.webSocket) {
       await this.webSocket.readyPromise;
@@ -836,15 +840,26 @@ export class WebSocketConnection {
   /**
    * Gives up on the messages a closed connection was waiting for, so that one
    * Cube Store never answers costs a query rather than a permanently open
-   * socket.
+   * socket. A streamed result takes as long as its reader does, so its wait
+   * counts from the last time it was up to Cube Store to go on.
    */
-  private abandonClose(socket: CubeStoreWebSocket) {
-    const unanswered = Object.keys(socket.sentMessages);
+  private abandonUnanswered(socket: CubeStoreWebSocket) {
+    const { closedAt } = this;
 
-    socket.teardown();
+    if (!closedAt) {
+      return;
+    }
 
-    if (socket === this.webSocket) {
-      this.webSocket = null;
+    const deadline = new Date().getTime() - this.noHeartBeatTimeout * 1000;
+    const isLost = socket.lastHeartBeat.getTime() < deadline;
+    const unanswered = Object.keys(socket.sentMessages).filter(key => {
+      const { messages } = socket.sentMessages[Number(key)];
+      const waitsSince = messages && !isLost ? messages.waitsSince() : 0;
+      return waitsSince !== null && Math.max(closedAt.getTime(), waitsSince) < deadline;
+    });
+
+    if (!unanswered.length) {
+      return;
     }
 
     const error = new ConnectionError(
@@ -853,12 +868,20 @@ export class WebSocketConnection {
 
     // eslint-disable-next-line no-restricted-syntax
     for (const key of unanswered) {
-      const message = socket.sentMessages[key];
-      delete socket.sentMessages[key];
+      const message = socket.sentMessages[Number(key)];
+      delete socket.sentMessages[Number(key)];
       message.reject(error);
     }
 
-    socket.terminate();
+    if (!Object.keys(socket.sentMessages).length) {
+      socket.teardown();
+
+      if (socket === this.webSocket) {
+        this.webSocket = null;
+      }
+
+      socket.terminate();
+    }
   }
 
   /**

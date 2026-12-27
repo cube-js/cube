@@ -230,6 +230,8 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     values: unknown[],
     { highWaterMark, requestId, forImport }: StreamOptions
   ): Promise<StreamTableData> {
+    // Only Arrow results are sent in parts, and that format depends on the version of Cube Store.
+    await this.connection.connect();
     const types = forImport ? await this.queryColumnTypes(query, values, { requestId }) : undefined;
     const bytesColumns = bytesColumnNames(types ?? []);
     const connectionQuery = await this.connectionQuery(query, values, { requestId });

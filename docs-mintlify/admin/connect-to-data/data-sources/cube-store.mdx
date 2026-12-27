@@ -248,8 +248,12 @@ the result.
 
 If the client reads nothing for longer than
 [`CUBESTORE_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubestore_query_timeout),
-Cube Store stops the query. If the connection to Cube Store breaks after the first rows, the query
-fails, and you have to run it again.
+Cube Store stops the query. If your clients pause for longer, see
+[`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_stream_idle_timeout)
+for the two timeouts to raise.
+
+If the connection to Cube Store breaks after the first rows, the query fails, and you have
+to run it again.
 
 ## Pre-aggregation feature support
 

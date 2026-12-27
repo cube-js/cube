@@ -146,6 +146,37 @@ describe('Streamed results', () => {
     expect(server.received.length).toBe(1);
   });
 
+  it('are read to the end over a connection closed meanwhile', async () => {
+    process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT = '6';
+
+    try {
+      connection = new WebSocketConnection(server.url);
+    } finally {
+      delete process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT;
+    }
+
+    server.handler = ({ messageId }, client) => {
+      const parts = [1, 2, 3, 4];
+      const sendNext = () => {
+        const part = parts.shift()!;
+        send(client, messageId, [part], !parts.length);
+
+        if (parts.length) {
+          setTimeout(sendNext, 4000);
+        }
+      };
+      sendNext();
+    };
+    const rows = read(stream());
+    await server.waitForMessages(1);
+    connection.close();
+
+    // Heartbeats every 5 seconds, so the one at 10 seconds is past the timeout
+    expect(await rows).toEqual([1, 2, 3, 4]);
+    await sleep(100);
+    expect((connection as any).webSocket).toBeNull();
+  }, 30000);
+
   it('start over when the connection is lost before any row', async () => {
     server.handler = ({ messageId }, client) => {
       if (client.index === 0) {

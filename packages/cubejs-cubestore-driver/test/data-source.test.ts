@@ -103,6 +103,7 @@ describe('CubeStoreDriver as a data source', () => {
     const driver = new TestDriver();
     const answer = () => {
       driver.answers = [[{ id: null, sketch: null }], [{ c0: 'Utf8', c1: 'Binary' }]];
+      jest.spyOn((driver as any).connection, 'connect').mockResolvedValue(undefined);
       jest.spyOn((driver as any).connection, 'queryStream').mockImplementation(
         (_query, _values, _options, _highWaterMark, prepareRow: any) => {
           const row = { id: '0x01', sketch: '0x0102FF' };

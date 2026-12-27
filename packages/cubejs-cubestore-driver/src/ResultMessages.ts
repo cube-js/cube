@@ -35,13 +35,22 @@ export class ResultMessages {
 
   protected wakeReader: (() => void) | null = null;
 
+  protected lastProgressAt = Date.now();
+
   /** The reader has a part of the result, so it can't start over. */
   public isRead = false;
 
   public isCancelled = false;
 
+  /** Since when Cube Store has to send something, or `null` while it's the reader's turn. */
+  public waitsSince(): number | null {
+    return this.queue.length ? null : this.lastProgressAt;
+  }
+
   /** A message that others follow. */
   public push(message: Buffer, sendControl: SendControl) {
+    this.lastProgressAt = Date.now();
+
     if (this.isCancelled) {
       // Cancelled before Cube Store showed that it can stream. It still has to end the result.
       if (!this.sendControl) {
@@ -95,6 +104,7 @@ export class ResultMessages {
 
       if (next) {
         this.isRead = true;
+        this.lastProgressAt = Date.now();
         next.sendControl?.(1, false);
         return next.message;
       }

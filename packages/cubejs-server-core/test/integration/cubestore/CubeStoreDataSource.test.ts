@@ -361,12 +361,10 @@ describe.each([
 
     // The whole result is twice as large, so it can only arrive in parts
     process.env.CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE = `${3 * 1024 * 1024}`;
+    // Streams with its first call, before it knows the version of Cube Store
     const smallMessages = new CubeStoreDriver({});
 
     try {
-      await expect(smallMessages.query(`SELECT id, payload FROM ${SCHEMA}.events`, []))
-        .rejects.toThrow(/exceeds the maximum message size/);
-
       const { rowStream } = await smallMessages.stream(
         `SELECT id, payload FROM ${SCHEMA}.events ORDER BY id`, [], { highWaterMark: 100 }
       );
@@ -382,6 +380,9 @@ describe.each([
       }
 
       expect(ids).toEqual(Array.from({ length: rowCount }, (_, i) => i));
+
+      await expect(smallMessages.query(`SELECT id, payload FROM ${SCHEMA}.events`, []))
+        .rejects.toThrow(/exceeds the maximum message size/);
     } finally {
       if (maxMessageSize === undefined) {
         delete process.env.CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE;
