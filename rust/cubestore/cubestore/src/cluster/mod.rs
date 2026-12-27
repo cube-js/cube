@@ -276,7 +276,15 @@ pub struct WorkerPlanningParams {
     /// binaries still agree on the defaults.
     #[serde(default)]
     pub flags: Option<PlanningFlags>,
+    /// Whether to fail with [ROWS_MOVED] if rows of the plan are gone. Cube Store's own queries start
+    /// right after they are planned, and read a chunk that was lost from memory as empty. Those that
+    /// can start much later would miss rows that compaction has moved in the meantime.
+    #[serde(default)]
+    pub requires_all_rows: bool,
 }
+
+/// Starts the message of an error after which a query can succeed if it's planned again.
+pub const ROWS_MOVED: &str = "Rows of a Cube Store table were moved before the query read them";
 
 impl WorkerPlanningParams {
     // TODO: We might simply avoid the need to call this function.
@@ -284,6 +292,7 @@ impl WorkerPlanningParams {
         WorkerPlanningParams {
             worker_partition_count: 1,
             flags: None,
+            requires_all_rows: false,
         }
     }
 }
@@ -733,8 +742,8 @@ impl Cluster for ClusterImpl {
             return Ok(None);
         }
         plan.check_version()?;
-        let remote_to_local_names = self.warmup_select_worker_files(&plan).await?;
-        let chunks = self.load_in_memory_chunks(&plan).await?;
+        let (remote_to_local_names, chunks) =
+            self.load_for_select(&plan, worker_planning_params).await?;
         let (plan, _) = self
             .query_executor
             .worker_plan(
@@ -1744,7 +1753,10 @@ impl ClusterImpl {
         let start = SystemTime::now();
         debug!("Running select");
         let warmup_guard = crate::trace::OpGuard::start(OpKind::WarmupIo, "worker.warmup");
-        let remote_to_local_names = self.warmup_select_worker_files(&plan_node).await?;
+        let remote_to_local_names = self
+            .warmup_select_worker_files(&plan_node)
+            .await
+            .map_err(|e| missing_file(e, worker_planning_params))?;
         drop(warmup_guard);
         let warmup = start.elapsed()?;
         if warmup.as_millis() > 200 {
@@ -1752,7 +1764,9 @@ impl ClusterImpl {
         }
 
         let chunk_load_guard = crate::trace::OpGuard::start(OpKind::ChunkLoad, "chunks.load");
-        let mut chunk_id_to_record_batches = self.load_in_memory_chunks(&plan_node).await?;
+        let mut chunk_id_to_record_batches = self
+            .load_in_memory_chunks(&plan_node, worker_planning_params)
+            .await?;
         drop(chunk_load_guard);
 
         // Trim in-memory chunks by the dedup-safe pushable predicate before they cross
@@ -1929,9 +1943,21 @@ impl ClusterImpl {
             .await
     }
 
+    async fn load_for_select(
+        &self,
+        plan: &SerializedPlan,
+        params: WorkerPlanningParams,
+    ) -> Result<(HashMap<String, String>, HashMap<u64, Vec<RecordBatch>>), CubeError> {
+        // First, because rows in memory are gone sooner.
+        let chunks = self.load_in_memory_chunks(plan, params).await?;
+        let files = self.warmup_select_worker_files(plan).await;
+        Ok((files.map_err(|e| missing_file(e, params))?, chunks))
+    }
+
     async fn load_in_memory_chunks(
         &self,
         plan_node: &SerializedPlan,
+        params: WorkerPlanningParams,
     ) -> Result<HashMap<u64, Vec<RecordBatch>>, CubeError> {
         let chunk_store = self
             .injector
@@ -1954,16 +1980,27 @@ impl ClusterImpl {
             })
             .collect::<Vec<_>>();
 
+        let loaded = join_all(in_memory_chunks_futures)
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()?;
+        if params.requires_all_rows {
+            for ((chunk, _, _), batches) in in_memory_chunks_to_load.iter().zip(&loaded) {
+                let is_empty = batches.iter().all(|b| b.num_rows() == 0);
+                if is_empty && chunk.get_row().get_row_count() > 0 {
+                    return Err(CubeError::internal(format!(
+                        "{}: chunk {} is not in memory anymore",
+                        ROWS_MOVED,
+                        chunk.get_id()
+                    )));
+                }
+            }
+        }
+
         Ok(in_memory_chunks_to_load
             .iter()
             .map(|(c, _, _)| c.get_id())
-            .zip(
-                join_all(in_memory_chunks_futures)
-                    .await
-                    .into_iter()
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into_iter(),
-            )
+            .zip(loaded)
             .collect::<HashMap<_, _>>())
     }
 
@@ -2362,6 +2399,14 @@ impl MessageStream for QueryStream {
     }
 }
 
+/// The file of a partition or chunk is deleted some time after compaction replaced it.
+fn missing_file(error: CubeError, params: WorkerPlanningParams) -> CubeError {
+    if params.requires_all_rows && error.is_file_not_found() {
+        return CubeError::internal(format!("{}: {}", ROWS_MOVED, error.message));
+    }
+    error
+}
+
 fn is_self_reference(name: &str) -> bool {
     name.starts_with("@loop:")
 }
@@ -2488,6 +2533,7 @@ mod tests {
                 group_by_limit_factor: 2,
                 topk_strategy: TopKAggregateStrategy::FullMerge,
             }),
+            requires_all_rows: true,
         });
         let params: WorkerPlanningParamsWithoutFlags = from_flexbuffers(&buffer);
         assert_eq!(params.worker_partition_count, 3);
@@ -2503,6 +2549,7 @@ mod tests {
             from_flexbuffers(&to_flexbuffers(&WorkerPlanningParams {
                 worker_partition_count: 7,
                 flags: Some(flags),
+                requires_all_rows: true,
             }));
         assert_eq!(params.worker_partition_count, 7);
         assert_eq!(params.flags, Some(flags));

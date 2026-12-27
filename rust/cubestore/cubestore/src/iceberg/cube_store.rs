@@ -5,7 +5,7 @@
 //! node that the partitions belong to: files are on its disk, and no other node has the rows of a
 //! streaming table that are only in memory.
 
-use crate::cluster::{Cluster, WorkerPlanningParams};
+use crate::cluster::{Cluster, WorkerPlanningParams, ROWS_MOVED};
 use crate::metastore::table::TablePath;
 use crate::metastore::MetaStore;
 use crate::queryplanner::metadata_cache::NoopParquetMetadataCache;
@@ -26,7 +26,7 @@ use datafusion::common::stats::Precision;
 use datafusion::common::tree_node::{Transformed, TreeNode, TreeNodeRecursion};
 use datafusion::common::{exec_err, internal_err, plan_err, project_schema, Statistics};
 use datafusion::datasource::{provider_as_source, TableType};
-use datafusion::error::Result;
+use datafusion::error::{DataFusionError, Result};
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
 use datafusion::logical_expr::utils::conjunction;
 use datafusion::logical_expr::{Expr, LogicalPlanBuilder, Operator, TableProviderFilterPushDown};
@@ -40,18 +40,28 @@ use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::{
     execute_stream, DisplayAs, DisplayFormatType, ExecutionPlan, Partitioning, PlanProperties,
 };
+use datafusion_distributed::NetworkBoundaryExt;
 use futures::{StreamExt, TryStreamExt};
 use serde_derive::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::{Debug, Formatter};
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
+use tokio::sync::Semaphore;
+use tokio_util::task::AbortOnDropHandle;
 use url::Url;
 
 /// Schemas of Cube Store that show its state. They have no partitions to read.
 const STATE_SCHEMAS: [&str; 2] = ["information_schema", "system"];
+/// Pieces that a scan opens together. Their files may have to be downloaded.
+const OPENED_AT_ONCE: usize = 8;
+const PARAMS: WorkerPlanningParams = WorkerPlanningParams {
+    worker_partition_count: 1,
+    flags: None,
+    requires_all_rows: true,
+};
 /// Bytes of a value whose type doesn't tell its size.
 const ASSUMED_WIDTH: usize = 32;
 
@@ -473,10 +483,57 @@ pub fn worker_url(node: &str) -> std::result::Result<Url, url::ParseError> {
     Url::parse(&format!("http://{}", node))
 }
 
+/// Whether a query can succeed if it's planned again.
+pub fn is_moved(error: &DataFusionError) -> bool {
+    // Workers send the text only.
+    error.to_string().contains(ROWS_MOVED)
+}
+
+/// Opens the tables that this node reads for a plan. A join can read them long after the query was
+/// planned, and by then compaction may have replaced their files and chunks.
+pub fn open_tables(plan: &dyn ExecutionPlan) {
+    if let Some(scan) = plan.downcast_ref::<CubeStoreScanExec>() {
+        scan.opening();
+    }
+    // Other nodes run what is below.
+    if !plan.is_network_boundary() {
+        plan.children().iter().for_each(|p| open_tables(p.as_ref()));
+    }
+}
+
+pub fn reads_tables(plan: &dyn ExecutionPlan) -> bool {
+    let is_scan = plan.is::<CubeStoreScanExec>();
+    is_scan || plan.children().iter().any(|p| reads_tables(p.as_ref()))
+}
+
+type Opening = AbortOnDropHandle<Result<Opened>>;
+
+enum Opened {
+    /// Holds the rows that were in memory, and its files are on the disk of this node.
+    Here(Arc<dyn ExecutionPlan>),
+    There(SendableRecordBatchStream),
+    /// Another node would hold all rows until they are read, so it starts when they are.
+    Later(Piece),
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The pieces of each partition, until they are read.
+struct OpeningPieces(Vec<Mutex<Option<Vec<Opening>>>>);
+
+impl Debug for OpeningPieces {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "OpeningPieces")
+    }
+}
+
 #[derive(Debug)]
 pub struct CubeStoreScanExec {
     scan: CubeStoreScan,
     tables: CubeStoreTables,
+    opening: Arc<OnceLock<OpeningPieces>>,
     properties: Arc<PlanProperties>,
     metrics: ExecutionPlanMetricsSet,
 }
@@ -492,6 +549,7 @@ impl CubeStoreScanExec {
         Self {
             scan,
             tables,
+            opening: Default::default(),
             properties: Arc::new(properties),
             metrics: ExecutionPlanMetricsSet::new(),
         }
@@ -505,6 +563,24 @@ impl CubeStoreScanExec {
     pub fn for_workers(&self, workers: &[Url]) -> Vec<Arc<dyn ExecutionPlan>> {
         let scans = self.scan.for_workers(workers).into_iter();
         scans.map(|scan| self.with_scan(scan)).collect()
+    }
+
+    fn opening(&self) -> &OpeningPieces {
+        self.opening.get_or_init(|| {
+            let slots = Arc::new(Semaphore::new(OPENED_AT_ONCE));
+            let groups = self.scan.groups.iter().map(|pieces| {
+                let pieces = pieces.iter().cloned().map(|piece| {
+                    let (slots, tables) = (slots.clone(), self.tables.clone());
+                    let is_sorted = self.scan.is_sorted;
+                    AbortOnDropHandle::new(tokio::spawn(async move {
+                        let _slot = slots.acquire().await;
+                        open_piece(&tables, piece, is_sorted).await
+                    }))
+                });
+                Mutex::new(Some(pieces.collect()))
+            });
+            OpeningPieces(groups.collect())
+        })
     }
 
     fn with_scan(&self, scan: CubeStoreScan) -> Arc<dyn ExecutionPlan> {
@@ -566,16 +642,22 @@ impl ExecutionPlan for CubeStoreScanExec {
         partition: usize,
         context: Arc<TaskContext>,
     ) -> Result<SendableRecordBatchStream> {
-        let Some(pieces) = self.scan.groups.get(partition).cloned() else {
+        let Some(pieces) = self.opening().0.get(partition) else {
             return internal_err!("Invalid partition {} of a Cube Store table", partition);
         };
+        let Some(pieces) = lock(pieces).take() else {
+            return internal_err!(
+                "Partition {} of a Cube Store table was read twice",
+                partition
+            );
+        };
         let schema = self.schema();
-        let (tables, is_sorted) = (self.tables.clone(), self.scan.is_sorted);
+        let tables = self.tables.clone();
         let output = schema.clone();
         let batches = futures::stream::iter(pieces)
-            .then(move |piece| open_piece(tables.clone(), piece, is_sorted, context.clone()))
+            .then(move |piece| read_piece(tables.clone(), piece, context.clone()))
             .try_flatten()
-            .map(move |batch| with_schema(batch?, &output));
+            .map(move |batch| with_schema(batch.map_err(missing_file)?, &output));
         let batches = Box::pin(RecordBatchStreamAdapter::new(schema, batches));
         Ok(Box::pin(LimitStream::new(
             batches,
@@ -618,29 +700,52 @@ impl ExecutionPlan for CubeStoreScanExec {
     }
 
     fn with_fetch(&self, limit: Option<usize>) -> Option<Arc<dyn ExecutionPlan>> {
-        Some(self.with_scan(CubeStoreScan {
+        let scan = CubeStoreScan {
             limit,
             ..self.scan.clone()
+        };
+        let scan = Self::new(scan, self.schema(), self.tables.clone());
+        Some(Arc::new(Self {
+            opening: self.opening.clone(),
+            ..scan
         }))
     }
 }
 
-async fn open_piece(
+async fn open_piece(tables: &CubeStoreTables, piece: Piece, is_sorted: bool) -> Result<Opened> {
+    let plan = piece.plan.clone();
+    let local = tables.cluster.plan_local_select(&piece.node, plan, PARAMS);
+    if let Some(plan) = local.await? {
+        return Ok(Opened::Here(match is_sorted {
+            true => plan,
+            false => unsorted(plan)?,
+        }));
+    }
+    // Compaction frees the memory of the rows it wrote to files soon.
+    if piece.plan.in_memory_chunks_to_load().is_empty() {
+        return Ok(Opened::Later(piece));
+    }
+    Ok(Opened::There(read_there(tables, piece).await?))
+}
+
+async fn read_piece(
     tables: CubeStoreTables,
-    piece: Piece,
-    is_sorted: bool,
+    piece: Opening,
     context: Arc<TaskContext>,
 ) -> Result<SendableRecordBatchStream> {
-    let cluster = tables.cluster;
-    let Piece { node, plan, .. } = piece;
-    let params = WorkerPlanningParams::no_worker();
-    let local = cluster.plan_local_select(&node, plan.clone(), params.clone());
-    if let Some(plan) = local.await? {
-        let plan = if is_sorted { plan } else { unsorted(plan)? };
-        return execute_stream(plan, context);
+    let opened = piece.await;
+    match opened.map_err(|e| DataFusionError::External(Box::new(e)))?? {
+        Opened::Here(plan) => execute_stream(plan, context),
+        Opened::There(rows) => Ok(rows),
+        Opened::Later(piece) => read_there(&tables, piece).await,
     }
+}
+
+async fn read_there(tables: &CubeStoreTables, piece: Piece) -> Result<SendableRecordBatchStream> {
+    let cluster = &tables.cluster;
+    let Piece { node, plan, .. } = piece;
     let limit = Duration::from_secs(cluster.config().query_timeout());
-    let started = cluster.run_select_stream(&node, plan, params);
+    let started = cluster.run_select_stream(&node, plan, PARAMS);
     let batches = in_time(limit, &node, started).await??;
     let schema = batches.schema();
     let batches =
@@ -659,6 +764,23 @@ async fn in_time<T>(limit: Duration, node: &str, answer: impl Future<Output = T>
             "No answer in time from node {} with a Cube Store table",
             node
         ),
+    }
+}
+
+/// A file that was there when the piece was opened can be deleted before it's read.
+fn missing_file(error: DataFusionError) -> DataFusionError {
+    let is_missing = match error.find_root() {
+        DataFusionError::ObjectStore(e) => {
+            matches!(e.as_ref(), object_store::Error::NotFound { .. })
+        }
+        // Has the error of the store as text.
+        DataFusionError::ParquetError(e) => e.to_string().contains(" not found: "),
+        DataFusionError::IoError(e) => e.kind() == std::io::ErrorKind::NotFound,
+        _ => false,
+    };
+    match is_missing {
+        true => error.context(ROWS_MOVED),
+        false => error,
     }
 }
 
@@ -691,7 +813,13 @@ fn with_schema(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordBatch> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::{Config, CubeServices};
+    use crate::metastore::chunks::chunk_file_name;
+    use crate::remotefs::RemoteFs;
+    use crate::store::ChunkDataStore;
+    use datafusion::execution::SessionStateBuilder;
     use datafusion::logical_expr::{cast, col, lit};
+    use datafusion::physical_plan::collect;
     use datafusion::prelude::random;
 
     fn piece(node: &str, size: u64) -> Piece {
@@ -761,5 +889,93 @@ mod tests {
         ] {
             assert_eq!(is_simple(&filter), expected, "{}", filter);
         }
+    }
+
+    async fn scan(tables: &CubeStoreTables, name: &str) -> Arc<CubeStoreScanExec> {
+        let path = tables.find("s", name).await.unwrap().unwrap();
+        let table = CubeStoreTable::new(path, tables.clone());
+        let state = SessionStateBuilder::new().with_default_features().build();
+        let plan = table.scan(&state, None, &[], None).await.unwrap();
+        let scan = plan.downcast_ref::<CubeStoreScanExec>().unwrap();
+        Arc::new(CubeStoreScanExec::new(
+            scan.scan().clone(),
+            scan.schema(),
+            tables.clone(),
+        ))
+    }
+
+    async fn is_opened(scan: &CubeStoreScanExec) {
+        open_tables(scan);
+        for pieces in &scan.opening().0 {
+            while !lock(pieces).iter().flatten().all(|p| p.is_finished()) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
+    }
+
+    async fn read(scan: Arc<CubeStoreScanExec>) -> Result<usize> {
+        let batches = collect(scan, Default::default()).await?;
+        Ok(batches.iter().map(|b| b.num_rows()).sum())
+    }
+
+    #[tokio::test]
+    async fn rows_that_compaction_moves_are_not_missed() {
+        // The test does what the jobs would.
+        let config = Config::test("iceberg_moved_cube_store_rows").update_config(|mut c| {
+            c.job_runners_count = 0;
+            c.long_term_job_runners_count = 0;
+            c
+        });
+        let test = |services: CubeServices| async move {
+            for sql in [
+                "CREATE SCHEMA s",
+                "CREATE TABLE s.memory (id int) UNIQUE KEY (id)",
+                "INSERT INTO s.memory (id, __seq) VALUES (1, 1), (2, 2)",
+                "CREATE TABLE s.files (id int)",
+                "INSERT INTO s.files (id) VALUES (1), (2), (3)",
+            ] {
+                services.sql_service.exec_query(sql).await?;
+            }
+            let store = services.meta_store.clone();
+            let tables = CubeStoreTables::new(store.clone(), services.cluster.clone());
+            let chunk_of = async |name: &str| {
+                let table = store.get_table("s".to_string(), name.to_string()).await;
+                let index = store.get_default_index(table.unwrap().get_id()).await;
+                let index = index.unwrap().get_id();
+                let partitions = store.get_active_partitions_by_index_id(index).await;
+                let partition = partitions.unwrap()[0].get_id();
+                let chunks = store.get_chunks_by_partition(partition, false).await;
+                chunks.unwrap().remove(0)
+            };
+
+            let (opened, late) = (scan(&tables, "memory").await, scan(&tables, "memory").await);
+            is_opened(&opened).await;
+            let chunk = chunk_of("memory").await;
+            assert!(chunk.get_row().in_memory());
+            let chunks = services.injector.get_service_typed::<dyn ChunkDataStore>();
+            let chunk_name = chunk_file_name(chunk.get_id(), chunk.get_row().suffix());
+            chunks.await.free_memory_chunk(chunk_name).await?;
+            assert_eq!(read(opened).await?, 2);
+            let error = read(late).await.unwrap_err();
+            assert!(is_moved(&error), "{}", error);
+
+            let (opened, late) = (scan(&tables, "files").await, scan(&tables, "files").await);
+            is_opened(&opened).await;
+            let chunk = chunk_of("files").await;
+            assert!(!chunk.get_row().in_memory());
+            store.deactivate_chunk(chunk.get_id()).await?;
+            let file = chunk_file_name(chunk.get_id(), chunk.get_row().suffix());
+            let files = services.injector.get_service_typed::<dyn RemoteFs>().await;
+            files.delete_file(file).await?;
+            for scan in [opened, late] {
+                let error = read(scan).await.unwrap_err();
+                assert!(is_moved(&error), "{}", error);
+            }
+            // It would be wrong to take a table for corrupt because of a file that was replaced.
+            let table = store.get_table("s".to_string(), "files".to_string());
+            assert!(table.await?.get_row().has_data());
+            Ok(())
+        };
+        config.start_test(test).await;
     }
 }

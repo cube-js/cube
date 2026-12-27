@@ -219,8 +219,10 @@ it's also `2` for the total of a city name in all countries.
 
 To add detail from your data lake to results that Cube already keeps in Cube Store, or to
 export a pre-aggregation to a catalog where Spark or Trino can read it, name both kinds of
-tables in one statement. Tables of a catalog have names of three parts,
-`source.namespace.table`. Cube Store tables have names of two, `schema.table`:
+tables in one statement. Iceberg tables have names of three parts, `source.namespace.table`,
+and Cube Store tables of two, `schema.table`.
+[External tables](/docs/pre-aggregations/iceberg-external-tables) are Iceberg tables too, but
+their names have two parts:
 
 ```sql
 SELECT r.orders__country, r.orders__revenue, count(o.id) AS open_orders

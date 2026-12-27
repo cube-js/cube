@@ -2764,6 +2764,7 @@ mod tests {
             let params = WorkerPlanningParams {
                 worker_partition_count: 1,
                 flags: None,
+                requires_all_rows: false,
             };
             let errors = async |plan: &SerializedPlan| {
                 let mut errors = Vec::new();
