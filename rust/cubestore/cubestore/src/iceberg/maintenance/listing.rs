@@ -172,7 +172,13 @@ fn storage_error(error: opendal::Error) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::own_storage::{OwnStorage, OWN_STORAGE};
+    use crate::remotefs::IcebergLocation;
     use futures::TryStreamExt;
+    use object_store::memory::InMemory;
+    use object_store::ObjectStore;
+    use parking_lot::Mutex;
+    use std::sync::Arc;
 
     fn config(properties: &[(&str, &str)]) -> StorageConfig {
         let properties = properties
@@ -215,6 +221,57 @@ mod tests {
             let config = config(&[("s3.region", "us-east-1")]);
             assert!(list_files(&remote, &config, location).await.is_err());
         }
+    }
+
+    #[tokio::test]
+    async fn own_storage_with_a_client() {
+        let new_client = || -> Arc<dyn ObjectStore> { Arc::new(InMemory::new()) };
+        let client = Arc::new(Mutex::new(new_client()));
+        let current = client.clone();
+        let own = OwnStorage::with_location(Box::new(move || {
+            Ok(IcebergLocation::with_client(
+                "abfss",
+                "fs@account.dfs.core.windows.net",
+                "tenant//iceberg-tables",
+                current.lock().clone(),
+            ))
+        }));
+        let factory =
+            IcebergStorageFactory::new(false, vec![], false).with_own_storage(own.clone());
+        let config = config(&[(OWN_STORAGE, "true")]);
+        let storage = factory.build(&config).unwrap();
+
+        let root = "abfss://fs@account.dfs.core.windows.net/tenant";
+        let table = format!("{}/iceberg-tables/t", root);
+        let files = ["1.avro", "city=a b%2F/2.parquet"].map(|name| format!("{}/{}", table, name));
+        let other = format!("{}-other/3", table);
+        for path in files.iter().chain([&other]) {
+            storage.write(path, "data".into()).await.unwrap();
+        }
+        for location in [table.clone(), format!("{}/", table)] {
+            let listed = list_files(&factory, &config, &location).await.unwrap();
+            let mut listed: Vec<_> = listed.map_ok(|file| file.path).try_collect().await.unwrap();
+            listed.sort();
+            assert_eq!(listed, files);
+        }
+        let modified = modified_at(&factory, &config, &files[1]).await;
+        assert!(modified.unwrap().unwrap() > 0);
+
+        let outside = format!("{}/metastore/1", root);
+        assert!(storage.read(&outside).await.is_err());
+        assert!(list_files(&factory, &config, &outside).await.is_err());
+        assert!(modified_at(&factory, &config, &outside).await.is_err());
+
+        let paths = futures::stream::iter(files.clone()).boxed();
+        storage.delete_stream(paths).await.unwrap();
+        assert!(!storage.exists(&files[0]).await.unwrap());
+        assert!(storage.exists(&other).await.unwrap());
+
+        let opened = own.for_path(&other).unwrap();
+        assert!(Arc::ptr_eq(&opened, &own.for_path(&other).unwrap()));
+        *client.lock() = new_client();
+        assert!(!Arc::ptr_eq(&opened, &own.for_path(&other).unwrap()));
+        assert!(!storage.exists(&other).await.unwrap());
     }
 
     #[test]
