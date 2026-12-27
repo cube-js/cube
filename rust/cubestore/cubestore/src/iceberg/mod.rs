@@ -12,6 +12,7 @@ mod count_with_distinct;
 mod ddl;
 mod distributed;
 mod estimates;
+mod files;
 mod hive_catalog;
 mod join_order;
 mod memory_pool;

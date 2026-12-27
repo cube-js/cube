@@ -4393,9 +4393,9 @@ doesn't keep those results for later queries.
 ### `CUBESTORE_ICEBERG_MEMORY_LIMIT`
 
 The memory that all Iceberg queries on a node can use together for sorts,
-aggregations, joins and results. Sorts, aggregations and most joins that reach it
-continue on disk. A query fails if a step needs more memory than is left and can't use
-the disk. Such steps include:
+aggregations, joins, delete files, deletion vectors and results. Sorts, aggregations and most joins that
+reach it continue on disk. A query fails if a step needs more memory than is left and
+can't use the disk. Such steps include:
 
 - A join on something other than equal values.
 - A join that reads its smaller side whole on every node. If it fails, lower
@@ -4414,6 +4414,12 @@ the disk. Such steps include:
   filter them out if you don't want them. It also ignores `NULL` values in the subquery,
   while `NOT IN` returns no rows if the subquery has one.
 - A join in which the smaller side has more rows for a single key than fit in memory.
+- A scan whose delete files or deletion vectors list more rows than fit in memory. They
+  count towards the limit if they or the data files are ORC or Avro. Equality deletes in Parquet files
+  also count if they compare a column that the table is partitioned by without a function
+  such as `month`, or a column with a default value. If the scan fails, compact the table with
+  the engine that writes it. Other engines can't change a table in the built-in catalog,
+  so raise the limit for such a table.
 
 A query also fails if its result doesn't fit in the memory that running Iceberg queries
 leave free, or if a sort, an aggregation or a join needs more disk space than
@@ -4506,7 +4512,9 @@ another one for the same Iceberg query. A query that reads less than this from e
 tables runs on the router alone.
 Lower the value to spread smaller queries over more workers.
 Cube Store never divides a data file of 24 MiB or less, so a query that reads only one
-such file runs on the router with any value. Set the variable on the router.
+such file runs on the router with any value. The same goes for
+[some Avro files](/docs/pre-aggregations/iceberg-query-performance#limitations).
+Set the variable on the router.
 
 | Possible values                   | Default |
 | --------------------------------- | ------- |
