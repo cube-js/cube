@@ -851,6 +851,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['/api/v1/embed/dashboard/{publicId}/comments', 'get', 'includeResolved', '`true` returns resolved threads as well as open ones.'],
     ['/api/v1/embed/dashboard/{publicId}/comments', 'get', 'resolvedOnly', '`true` returns only resolved threads. Takes precedence over `includeResolved`.'],
     ['/api/v1/embed/dashboard/{publicId}/comments/mentionable-users', 'get', 'search', 'Case-insensitive match on the username or email.'],
+    ['/api/v1/audit-logs/export', 'get', 'search', 'Matches events whose attributes, error, or user email contain this text. Case-sensitive. To filter by event name, use `eventName`.'],
   ];
   const norm = (s) => s.replace(/\s+/g, ' ');
   const addText = (node, text, where, sep = ' ') => {
