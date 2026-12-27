@@ -36,7 +36,9 @@ fi
 # GH_TOKEN, for the release step's --create-release=github. Sourced after the
 # argument checks so that --help works on a checkout that has no .gh-token yet
 # - the file is gitignored, so a fresh clone never has one.
-. .gh-token
+if [ -f .gh-token ] || [ -z "${GH_TOKEN:-}" ]; then
+  . .gh-token
+fi
 
 # Cleanup below discards staged as well as unstaged changes to tracked files.
 # Refuse to start if the tree already carries any, so that cleanup can only ever
@@ -125,7 +127,24 @@ restore_bump
 # covered. From here the version commit, tag and release are meant to survive.
 trap - EXIT INT TERM
 
+# When the branch is rejected, lerna retries the push without --atomic. That would push the
+# tag alone and publish a commit that isn't on the branch, so this git refuses to do it.
+GIT_WRAPPER_DIR=$(mktemp -d)
+trap 'rm -rf "$GIT_WRAPPER_DIR"' EXIT
+REAL_GIT=$(command -v git)
+export REAL_GIT
+cat > "$GIT_WRAPPER_DIR/git" <<'EOS'
+#!/bin/bash
+if [ "$1" = push ] && [[ " $* " != *" --atomic "* ]]; then
+  echo "Error: the version commit was rejected, not pushing its tag alone" >&2
+  exit 1
+fi
+exec "$REAL_GIT" "$@"
+EOS
+chmod +x "$GIT_WRAPPER_DIR/git"
+
 echo "Step 5: commit, tag and push version..."
+PATH="$GIT_WRAPPER_DIR:$PATH" \
 yarn lerna version "$BUMP" \
   --conventional-commits \
   --force-publish \
