@@ -360,9 +360,9 @@ existing schedules, see [Refreshes, deliveries and alerts][ref-dashboard-deliver
 Download a published app as a PNG or PDF file from **Download**, the same way
 you [download a dashboard][ref-download]. The file shows the whole app, not only
 the part on the screen, and can show more, such as every tab's content (see
-[Downloads and deliveries][ref-capture]). It leaves out the filters you picked in
-the app. It can also leave out filters from a drill-through or the embedding
-page; see [Limitations](#preview-limitations).
+[Downloads and deliveries][ref-capture]). It keeps the filters that the app took
+from a drill-through, a link or the embedding page, and leaves out the ones you
+picked in the app.
 
 You need the **Download data** permission, and the button is hidden when an admin
 turns off **Allow data downloads** (see
@@ -372,24 +372,20 @@ downloads the app's draft the same way, once you run or discard your code edits.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/apps/download-settings-light.png"
-    alt="Download settings dialog of a published app with the PNG and PDF formats and the Control values options, and no Layout row"
+    src="https://lgo0ecceic.ucarecd.net/ec472884-7aef-427f-8124-32b7e0fb1cc3/-/format/auto/-/quality/smart/app-download-settings-light.png"
+    alt="Download settings dialog of a published app with Format, set to PDF, as its only setting"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/apps/download-settings-dark.png"
-    alt="Download settings dialog of a published app with the PNG and PDF formats and the Control values options, and no Layout row"
+    src="https://lgo0ecceic.ucarecd.net/3526e382-cadf-4a13-a38e-22cd28f8982f/-/format/auto/-/quality/smart/app-download-settings-dark.png"
+    alt="Download settings dialog of a published app with Format, set to PDF, as its only setting"
   />
 </Frame>
 
-Apps have no print version, so **Download settings** has no **Layout** row. You
-see the **Control values** row only for an app converted from a dashboard with
-[controls][ref-controls]. For such an app, pick **Default**, so that the file
-doesn't apply that dashboard's filters (see [Limitations](#preview-limitations)).
-
-In a PDF, **Classic**, **Side filters** and **Story** apps are one tall page, and
-a slide deck has one page per slide, without the buttons under it. A PNG shows
-the slides one under another. Both formats have a
+**Format** is the only setting: an app has no print version and no dashboard
+[controls][ref-controls]. In a PDF, **Classic**, **Side filters** and **Story**
+apps are one tall page, and a slide deck has one page per slide, without the
+buttons under it. A PNG shows the slides one under another. Both formats have a
 [height limit](#preview-limitations).
 
 ## Apps in embedded analytics
@@ -508,18 +504,6 @@ app, ask its author to do this.
   the same field, or its [Dynamic controls][ref-dynamic-controls] widget allows
   one. Otherwise, you see "Unable to filter by" and the app shows unfiltered
   data.
-- A downloaded file leaves out filters from a drill-through or the embedding
-  page, so it can hold more data than the screen shows. The exception is an app
-  converted from a dashboard: with **Control values** on **Current**, its file
-  keeps the filters that the app took.
-- An app converted from a dashboard ignores that dashboard's filters on the
-  screen, but a download can apply them to every report. A report that can't
-  take one fails to load in the file. Under **Control values**:
-  - **Current**, the default, applies them in a published app's file, but not in
-    a draft's.
-  - **Default** leaves them out, along with the filters that the app took from a
-    drill-through or the embedding page.
-  - **Custom** applies only the values you set.
 - An app can't read reports from [Source SQL tabs][ref-source-sql-tabs].
 - An app takes today's date from the viewer's device, not from the query's time
   zone. When the two time zones differ, the [current period][ref-current-period]
