@@ -20,18 +20,16 @@ without an expiry, or **Expired** with the date once that has passed. Requests
 made with an expired key fail, but the key stays in the list until you [delete
 it](#delete-api-keys).
 
-{/* TODO: screenshot — API keys table with the Expires column, one key with a date and one with Never */}
-
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/5c635d15-2d8d-4ed7-ba44-1a160b72a8ed/-/format/auto/-/quality/smart/api-keys-page-light.png"
-    alt="API keys page with the Create API key button and a table with the Name, User, Key, Deployments, Endpoints and Last active columns"
+    src="https://lgo0ecceic.ucarecd.net/bf600b19-8bb4-4903-9fac-65df3963ab4f/-/format/auto/-/quality/smart/api-keys-page-light.png"
+    alt="API keys page with the Create API key button and a table with the Name, User, Key, Created at and Expires columns"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/f894f1bc-49c0-4b7f-9e9c-137c6201fe5a/-/format/auto/-/quality/smart/api-keys-page-dark.png"
-    alt="API keys page with the Create API key button and a table with the Name, User, Key, Deployments, Endpoints and Last active columns"
+    src="https://lgo0ecceic.ucarecd.net/97d09a4a-8856-4c79-a51e-d7d9183a1558/-/format/auto/-/quality/smart/api-keys-page-dark.png"
+    alt="API keys page with the Create API key button and a table with the Name, User, Key, Created at and Expires columns"
   />
 </Frame>
 
@@ -355,8 +353,8 @@ every key in the account, with its owner in the **User** column. Creating, listi
 keys from the CLI or the API stays admin-only.
 
 While the switch is off, every request made with a personal key is rejected.
-That includes a key whose owner has stopped being an admin. Turning the switch
-off doesn't delete personal keys, so they work again once you turn it on.
+Turning the switch off doesn't delete personal keys, so they work again once you
+turn it on.
 
 Endpoints that act on behalf of someone else still require an admin's key:
 [generating an embed session](/reference/embed-apis/generate-session), calling
