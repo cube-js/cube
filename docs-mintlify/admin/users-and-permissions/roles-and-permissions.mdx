@@ -93,8 +93,9 @@ without the **Download data** permission, and take away their built-in role,
 which grants it. For many users at once, see [Replacing a
 built-in role](#replacing-a-built-in-role). The **Download data** permission
 doesn't apply to admins: they can download unless **Allow data downloads** is
-off. In an embedded dashboard, the [`allowExport`][ref-embed-export] parameter
-decides instead of the user's role.
+off. It doesn't apply in [Usage Analytics][ref-usage-analytics-download] either:
+everyone who can open it can download. In an embedded dashboard, the
+[`allowExport`][ref-embed-export] parameter decides instead of the user's role.
 
 **Allow data downloads** and the **Download data** permission only hide download
 actions: users still see query results on screen.
@@ -229,6 +230,7 @@ deployments**: a key limited to specific deployments gets `403`.
 [ref-custom-roles-email]: /admin/users-and-permissions/custom-roles#email-permissions
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-sharing-comments]: /docs/organize-content/sharing#dashboard-comments
+[ref-usage-analytics-download]: /admin/monitoring/usage-analytics#download-data
 [ref-embed-export]: /embedding/iframe/dashboards#allow-csv-export
 [ref-access-policies]: /docs/data-modeling/data-access-policies
 [ref-agent-views]: /admin/ai#properties

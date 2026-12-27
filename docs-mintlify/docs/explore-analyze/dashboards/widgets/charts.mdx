@@ -60,7 +60,7 @@ Some tables sort only the rows they have already fetched, and a table with group
 Hover over a chart on a published dashboard to see its buttons. Click **Explore** to [change the chart's query][ref-explore-chart] without changing the dashboard, or **Download** to [save the chart][ref-download-chart] as a CSV, PNG or PDF file.
 
 - **Explore** needs the Explorer, Developer or Admin [role][ref-roles], or a custom role with Explorer or Developer as its [Base role][ref-base-role].
-- **Download** needs the **Download data** permission, and [data downloads][ref-restrict-downloads] turned on for your account.
+- **Download** needs the **Download data** permission, except in [Usage Analytics][ref-usage-analytics-download], and [data downloads][ref-restrict-downloads] turned on for your account.
 - On a chart from a [Source SQL tab][ref-source-sql], both also need the [**Query data sources with SQL**][ref-custom-roles-actions] permission.
 
 Open the chart's menu (`⋮`), next to these buttons, to look into the chart, discuss it, or change it:
@@ -245,6 +245,7 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
 [ref-explore]: /docs/explore-analyze/explore
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-usage-analytics-download]: /admin/monitoring/usage-analytics#download-data
 [ref-restrict-downloads]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-dashboard-time-zone]: /admin/time-zones#dashboard-time-zone
 [ref-explore-chart]: /docs/explore-analyze/explore#from-a-published-dashboard
