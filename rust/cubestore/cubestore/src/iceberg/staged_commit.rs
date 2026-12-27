@@ -1,10 +1,8 @@
-use crate::iceberg::maintenance::check_metadata_directory;
+use crate::iceberg::maintenance::{check_metadata_directory, delete_removed_metadata};
 use iceberg::io::FileIO;
 use iceberg::spec::{TableMetadata, TableMetadataBuilder, TableMetadataRef};
 use iceberg::table::Table;
-use iceberg::{
-    delete_removed_metadata_files, MetadataLocation, Result, Runtime, TableCommit, TableCreation,
-};
+use iceberg::{MetadataLocation, Result, Runtime, TableCommit, TableCreation};
 use std::str::FromStr;
 use uuid::Uuid;
 
@@ -74,7 +72,7 @@ impl StagedCommit {
     /// For a change that the catalog took.
     pub async fn finish(self) -> Table {
         let table = self.table;
-        delete_removed_metadata_files(table.file_io(), &self.base_metadata, table.metadata()).await;
+        delete_removed_metadata(table.file_io(), &self.base_metadata, table.metadata()).await;
         table
     }
 }
