@@ -349,7 +349,7 @@ cube data-model create-branch DEPLOYMENT_ID add-line-items
 DEV=$(cube data-model dev-mode DEPLOYMENT_ID add-line-items --json | jq -er .branchName)
 cube data-model put DEPLOYMENT_ID model/cubes/line_items.yml --file line_items.yml --branch "$DEV"
 cube validate DEPLOYMENT_ID --dev-mode
-cube data-model commit DEPLOYMENT_ID -m "Add line_items cube"
+cube data-model commit DEPLOYMENT_ID --branch "$DEV" -m "Add line_items cube"
 cube data-model exit-dev-mode DEPLOYMENT_ID
 cube data-model delete-branch DEPLOYMENT_ID "$DEV"
 cube data-model merge-to-default DEPLOYMENT_ID --branch add-line-items -m "Add line_items cube"
@@ -361,9 +361,9 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch add-line-items -m "Add l
 3. `put` writes the file, and `validate --dev-mode` compiles your uncommitted changes.
 4. `commit` commits your changes to `add-line-items`.
 5. `exit-dev-mode` and `delete-branch` leave development mode and remove the fork. Your
-   dev-mode session belongs to your user, not to this script. While it's open,
-   `commit` acts on your `dev-…` branch, and so do `put`, `delete`, `rename` and `merge`
-   when you omit `--branch`.
+   dev-mode session belongs to your user, not to this script. While it's open, `put`,
+   `delete`, `rename`, `commit` and `merge` act on your `dev-…` branch when you omit
+   `--branch`.
 6. `merge-to-default` merges `add-line-items` into the deploy branch, rebuilds
    production and deletes `add-line-items`. On a deployment that deploys with the CLI, it
    doesn't rebuild production: see [`data-model merge`](#data-model-merge) for how to ship
@@ -560,19 +560,25 @@ With `--json`, `dev-mode` prints `branchName` (the `dev-…` branch), `parentBra
 
 ### `data-model commit`
 
-Commits the changes on your active dev-mode branch to the branch it was forked from. If
+Commits the changes on one of your `dev-…` branches to the branch it was forked from. If
 that's the deploy branch, the commit rebuilds production, except on a deployment that
 [deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli). The
 command doesn't report a conflict: see [Limitations](#limitations).
 
+With `--branch`, you can commit any of your `dev-…` branches, even if you aren't in
+development mode on it. If you're in development mode on another branch, you stay there,
+and its changes aren't committed. `commit` rejects a shared branch: merge it with
+[`data-model merge`](#data-model-merge) or
+[`data-model merge-to-default`](#data-model-merge-to-default) instead.
+
 ```bash
-cube data-model commit DEPLOYMENT_ID -m "Add orders cube"
+cube data-model commit DEPLOYMENT_ID --branch "$DEV" -m "Add orders cube"
 ```
 
 | Option | Description |
 | --- | --- |
 | `-m`, `--message TEXT` | Commit message. Optional. |
-| `--branch BRANCH` | Has no effect: see [Limitations](#limitations). |
+| `--branch BRANCH` | Your `dev-…` branch to commit, as printed by `dev-mode`. Defaults to your active dev-mode branch. |
 
 ### `data-model file-hashes`
 
@@ -617,10 +623,8 @@ doesn't. To ship the merge, [copy the changes into your
 project](/admin/deployment/continuous-deployment#deploy-changes-made-in-cube)
 and run `cube deploy`.
 
-In a script, always pass `--branch`. Without it, the command merges the branch your session
-is on. In development mode, that's your `dev-…` branch. After `create-branch` or
-`exit-dev-mode`, it can be a shared branch, so the merge can go straight into the deploy
-branch.
+In a script, always pass `--branch`. Without it, the command merges your active dev-mode
+branch, and fails if you aren't in development mode.
 
 ```bash
 cube data-model merge DEPLOYMENT_ID --branch my-branch --squash --delete-branch
@@ -635,7 +639,7 @@ If the deploy branch takes changes only through a pull request, a merge into it 
 
 | Option | Description |
 | --- | --- |
-| `--branch BRANCH` | Branch to merge. Defaults to the branch your session is on. |
+| `--branch BRANCH` | Branch to merge. Defaults to your active dev-mode branch. |
 | `--squash` | Squash the branch's commits into one. A `dev-…` branch always lands as one commit, so it has no effect there. |
 | `--switch-to-parent` | Switch your dev-mode session to the parent branch after merging. |
 | `--delete-branch` | Delete the merged branch, also on the connected Git provider. For a `dev-…` branch, Cube moves your session onto the parent branch, then deletes only the `dev-…` branch. If a change is saved to the `dev-…` branch during the merge, the command fails and keeps the branch. Merge again to land that change. |
@@ -656,7 +660,7 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders
 
 | Option | Description |
 | --- | --- |
-| `--branch BRANCH` | Branch to merge. Defaults to the branch your session is on, as in [`data-model merge`](#data-model-merge). A `dev-…` branch works only if you forked it from the deploy branch. |
+| `--branch BRANCH` | Branch to merge. Defaults to your active dev-mode branch, as in [`data-model merge`](#data-model-merge). A `dev-…` branch works only if you forked it from the deploy branch. |
 | `-m`, `--message TEXT` | Commit message. Optional. |
 | `--keep-branch` | Has no effect: see [Limitations](#limitations). |
 
@@ -664,10 +668,6 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders
 
 - `data-model create-branch --dev-mode` creates the branch, but doesn't enter development
   mode on it. Run [`data-model dev-mode`](#data-model-dev-mode) on the new branch instead.
-- `data-model commit --branch` ignores the branch you name. It commits your active dev-mode
-  branch, even if that's another one, or fails if you aren't in development mode. To commit
-  the right branch, first run [`data-model dev-mode`](#data-model-dev-mode) on the
-  branch it was forked from.
 - `data-model commit` reports success even if your changes conflict with the branch they go
   to, and doesn't commit them there. In a script that commits to a branch others change,
   run [`data-model merge`](#data-model-merge) with `--branch` set to your `dev-…` branch
