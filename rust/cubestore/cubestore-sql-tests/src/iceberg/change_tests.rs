@@ -507,6 +507,12 @@ pub async fn iceberg_row_ids(service: Box<dyn SqlClient>) -> TestResult {
             .collect::<Vec<_>>()
     };
     assert_eq!(ids(&now), ids(&before));
+    // The catalog of the test would choose version 3.
+    service
+        .exec_query("CREATE TABLE lake.db.plain (id bigint)")
+        .await?;
+    let version = lake.table("plain").await.metadata().format_version();
+    assert_eq!(version, FormatVersion::V2);
     Ok(())
 }
 

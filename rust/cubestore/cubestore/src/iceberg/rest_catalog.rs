@@ -6,7 +6,7 @@ use crate::iceberg::vended::{table_storage, StorageCredentials, WithoutAccess, V
 use crate::import::host_filter::LocationHostFilter;
 use async_trait::async_trait;
 use iceberg::io::{FileIO, FileIOBuilder, StorageFactory};
-use iceberg::spec::{FormatVersion, TableProperties};
+use iceberg::spec::TableProperties;
 use iceberg::table::Table;
 use iceberg::{
     Catalog, CatalogBuilder, Error, ErrorKind, Namespace, NamespaceIdent, Result, Runtime,
@@ -503,13 +503,12 @@ impl Catalog for CubeRestCatalog {
                 "S3 Tables chooses the location of a table itself. Remove the option 'location'.",
             ));
         }
-        // The library doesn't send the version, and the REST API only takes it as a property.
-        if creation.format_version != FormatVersion::V2 {
-            creation.properties.insert(
-                TableProperties::PROPERTY_FORMAT_VERSION.to_string(),
-                (creation.format_version as u8).to_string(),
-            );
-        }
+        // The library doesn't send the version, and the REST API only takes it as a property. Without
+        // it, the catalog chooses one.
+        creation.properties.insert(
+            TableProperties::PROPERTY_FORMAT_VERSION.to_string(),
+            (creation.format_version as u8).to_string(),
+        );
         let created = catalog.create_table(namespace, creation).await?;
         Ok(self.reloaded(created).await)
     }

@@ -1,3 +1,4 @@
+use crate::iceberg::batch_size;
 use crate::iceberg::changes::ChangeWriteExec;
 use datafusion::arrow::array::{Array, ArrayRef, RecordBatch, RecordBatchOptions, UInt64Array};
 use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
@@ -233,7 +234,7 @@ impl ExecutionPlan for PartitionSharesExec {
             let values = batch
                 .column_by_name(PROJECTED_PARTITION_VALUE_COLUMN)
                 .ok_or_else(|| DataFusionError::Internal("Rows without a partition".to_string()))?;
-            let share = shares.of_rows(values, size_of(&batch))?;
+            let share = shares.of_rows(values, batch_size(&batch))?;
             let columns = batch.columns().iter().cloned().chain([share]);
             Ok(RecordBatch::try_new(schema.clone(), columns.collect())?)
         });
@@ -251,15 +252,6 @@ impl ExecutionPlan for PartitionSharesExec {
             .push(ColumnStatistics::new_unknown());
         Ok(Arc::new(statistics))
     }
-}
-
-/// Memory of the rows of a batch, which can be a small part of the buffers behind it.
-fn size_of(batch: &RecordBatch) -> usize {
-    let sizes = batch.columns().iter().map(|column| {
-        let size = column.to_data().get_slice_memory_size();
-        size.unwrap_or_else(|_| column.get_array_memory_size())
-    });
-    sizes.sum()
 }
 
 struct PartitionShares {

@@ -324,8 +324,9 @@ impl CatalogServer {
             None => format!("{}/{}/{}", self.warehouse, key.0.join("/"), name),
         };
         let version = match properties.remove("format-version").as_deref() {
-            Some("3") => FormatVersion::V3,
-            _ => FormatVersion::V2,
+            Some("2") => FormatVersion::V2,
+            // Catalogs are free to choose another default.
+            _ => FormatVersion::V3,
         };
         let creation = TableCreation::builder()
             .name(name)
