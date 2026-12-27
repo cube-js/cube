@@ -381,6 +381,18 @@ impl<T: Clone> Renewed<T> {
     }
 }
 
+/// Signatures are for the host of this header if there is one, and the clouds pass requests on by it.
+/// So with another host than the one of the catalog, another service could take this node's sign-in.
+fn check_host_header(request: &HttpRequest) -> Result<()> {
+    if !request.headers().contains_key(http_iceberg::header::HOST) {
+        return Ok(());
+    }
+    Err(Error::new(
+        ErrorKind::DataInvalid,
+        "Can't sign in to the catalog if requests have a header 'host' of their own",
+    ))
+}
+
 /// Signs requests for services of AWS.
 #[derive(Debug)]
 struct SigV4Session {
@@ -393,14 +405,7 @@ struct SigV4Session {
 impl AuthSession for SigV4Session {
     async fn authenticate(&self, request: &mut HttpRequest) -> Result<()> {
         self.inner.authenticate(request).await?;
-        // The signature is for the host of this header if there is one. With another host than the
-        // one that gets the request, that one could send it on in the name of this node.
-        if request.headers().contains_key(http_iceberg::header::HOST) {
-            return Err(Error::new(
-                ErrorKind::DataInvalid,
-                "Requests to the catalog can't be signed with a header 'host' of their own",
-            ));
-        }
+        check_host_header(request)?;
         let credentials = self.credentials.get().await?;
         self.signer.sign(request, &credentials)
     }
@@ -499,6 +504,7 @@ struct GoogleSession {
 #[async_trait]
 impl AuthSession for GoogleSession {
     async fn authenticate(&self, request: &mut HttpRequest) -> Result<()> {
+        check_host_header(request)?;
         let token = self.tokens.get().await?;
         let mut value = http_iceberg::HeaderValue::from_str(&format!("Bearer {}", token))
             .map_err(|_| credentials_error("Google", "the token is not a valid header"))?;
@@ -680,6 +686,13 @@ mod tests {
         let mut signed = request();
         session.authenticate(&mut signed).await.unwrap();
         assert_eq!(signed.headers()["authorization"], "Bearer secret");
+
+        let mut other = request();
+        let host = "storage.googleapis.com".parse().unwrap();
+        other.headers_mut().insert("host", host);
+        let err = session.authenticate(&mut other).await.unwrap_err();
+        assert!(err.to_string().contains("'host'"), "{}", err);
+        assert!(!other.headers().contains_key("authorization"));
     }
 
     #[tokio::test]

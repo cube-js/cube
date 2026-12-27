@@ -894,3 +894,55 @@ impl Catalog for HiveCatalog {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iceberg::spec::{ListType, MapType, NestedField, StructType};
+
+    #[test]
+    fn types_of_hive() {
+        let decimal = Type::Primitive(PrimitiveType::Decimal {
+            precision: 10,
+            scale: 2,
+        });
+        let int = || Type::Primitive(PrimitiveType::Int);
+        let list = Type::List(ListType::new(
+            NestedField::list_element(4, int(), true).into(),
+        ));
+        let map = Type::Map(MapType::new(
+            NestedField::map_key_element(5, Type::Primitive(PrimitiveType::String)).into(),
+            NestedField::map_value_element(6, decimal.clone(), false).into(),
+        ));
+        let nested = Type::Struct(StructType::new(vec![
+            NestedField::optional(1, "a", int()).into(),
+            NestedField::optional(2, "b", list).into(),
+            NestedField::optional(3, "c", map).into(),
+        ]));
+        assert_eq!(
+            hive_type(&nested),
+            "struct<a:int,b:array<int>,c:map<string,decimal(10,2)>>"
+        );
+        assert_eq!(hive_type(&decimal), "decimal(10,2)");
+        for (primitive, expected) in [
+            (PrimitiveType::Boolean, "boolean"),
+            (PrimitiveType::Long, "bigint"),
+            (PrimitiveType::Float, "float"),
+            (PrimitiveType::Double, "double"),
+            (PrimitiveType::Date, "date"),
+            (PrimitiveType::Time, "string"),
+            (PrimitiveType::Timestamp, "timestamp"),
+            (PrimitiveType::TimestampNs, "timestamp"),
+            (PrimitiveType::Timestamptz, "timestamp with local time zone"),
+            (
+                PrimitiveType::TimestamptzNs,
+                "timestamp with local time zone",
+            ),
+            (PrimitiveType::Uuid, "string"),
+            (PrimitiveType::Fixed(4), "binary"),
+            (PrimitiveType::Binary, "binary"),
+        ] {
+            assert_eq!(hive_type(&Type::Primitive(primitive)), expected);
+        }
+    }
+}

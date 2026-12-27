@@ -288,6 +288,28 @@ impl HiveServer {
         parameter(state.tables.get(&key)?, name)
     }
 
+    /// Names and types of the columns that other engines see.
+    pub fn columns(&self, database: &str, table: &str) -> Vec<(String, String)> {
+        let state = self.state.lock().unwrap();
+        let storage = inner(&state.tables[&(database.to_string(), table.to_string())], 7);
+        let Some(Value::List(_, columns)) = storage.get(&1) else {
+            return Vec::new();
+        };
+        let columns = columns.iter().map(|column| match column {
+            Value::Struct(column) => (text(column, 1), text(column, 2)),
+            x => panic!("Expected a column, got {:?}", x),
+        });
+        columns.collect()
+    }
+
+    pub fn remove_columns(&self, database: &str, table: &str) {
+        let mut state = self.state.lock().unwrap();
+        let key = (database.to_string(), table.to_string());
+        if let Some(Value::Struct(storage)) = state.tables.get_mut(&key).unwrap().get_mut(&7) {
+            storage.remove(&1);
+        }
+    }
+
     pub fn owner(&self, database: &str, table: &str) -> String {
         let state = self.state.lock().unwrap();
         text(&state.tables[&(database.to_string(), table.to_string())], 3)

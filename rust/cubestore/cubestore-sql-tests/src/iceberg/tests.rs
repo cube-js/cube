@@ -1350,6 +1350,20 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
             parameter("previous_metadata_location")
         );
 
+        // Other engines find the columns in the metastore, which every change brings up to date.
+        let create =
+            "CREATE TABLE hive.sales.typed (at timestamp with time zone, price decimal(10, 2))";
+        service.exec_query(create).await?;
+        let expected = [
+            ("at", "timestamp with local time zone"),
+            ("price", "decimal(10,2)"),
+        ];
+        let expected = expected.map(|(name, kind)| (name.to_string(), kind.to_string()));
+        assert_eq!(server.columns("sales", "typed"), expected);
+        server.remove_columns("sales", "typed");
+        query(service, "INSERT INTO hive.sales.typed (price) VALUES (1)").await;
+        assert_eq!(server.columns("sales", "typed"), expected);
+
         // Another engine that changes the table is waited for.
         let before = server.waits();
         let lock = server.lock("sales", "kept");

@@ -296,7 +296,7 @@ paths. While there is one, keep all directories that start with its name.
 | `rest.access-key-id`, `rest.secret-access-key`, `rest.session-token` | Keys to sign requests with. Without them, Cube Store uses the AWS credentials of its environment |
 | `gcp.auth.credentials-json` | Key of the service account to sign in with for `google`, encoded as base64. Without it, Cube Store uses `gcs.credentials-json`, then the Google credentials of its environment |
 | `gcp.auth.scopes` | Scopes to request for `google`, separated by commas. The default is `https://www.googleapis.com/auth/cloud-platform` |
-| `header.<name>` | Header to send to a REST catalog with every request, such as `header.x-goog-user-project`. With `sigv4`, it can't be `host` |
+| `header.<name>` | Header to send to a REST catalog with every request, such as `header.x-goog-user-project`. With `sigv4` or `google`, it can't be `host` |
 | `catalog_id` | AWS account of the Glue catalog, if it isn't the one of the credentials |
 | `region_name` | AWS region of the Glue catalog |
 | `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue or S3 Tables, and to table files if there are no `s3` keys. Without keys, Cube Store uses the AWS credentials of its environment |
