@@ -51,7 +51,8 @@ case. If workers took part, the plan in that row contains `DistributedExec`.
 
 If a slow query runs on the router because it reads less than
 [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] from each of its tables, lower that value
-on the router.
+on the router. This doesn't spread the read of a Cube Store table whose partitions all belong
+to one worker.
 
 If a worker stops while it runs its part, the router runs the query again, up to two
 times, with [an exception](#limitations). The workers that are still available take over that part. If none is available, or
@@ -147,8 +148,11 @@ worker reads all of them again. A query that joins tables before it aggregates t
 read all of their files again.
 
 A stage that uses the exact value of `now()` can't reuse results of earlier queries, because
-that value is different in each query. The same goes for a stage that reads the rows of
-such a stage, or that [skips rows of a join](#limitations) based on them. To reuse results, round the value. For example,
+that value is different in each query. A stage that reads a
+[Cube Store table](/docs/pre-aggregations/iceberg-tables#join-with-cube-store-tables), such as
+a pre-aggregation, can't reuse them either. The same goes for a stage that reads the rows of
+such stages, or that [skips rows of a join](#limitations) based on them. To reuse results of a
+query with `now()`, round the value. For example,
 `created_at >= date_trunc('day', now())` stays the same for a day. You don't need to round
 the time in
 [`FOR TIMESTAMP AS OF`](/docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table),
@@ -167,11 +171,6 @@ same values on the router and every worker:
 - [`CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS`][ref-stage-cache-min-time] sets how long a
   part has to run for its result to be kept, one second by default. Lower it if short
   queries repeat often.
-
-A stage that reads a [Cube Store table](/docs/pre-aggregations/iceberg-tables#join-with-cube-store-tables),
-such as a pre-aggregation, can't reuse results of earlier queries. The same goes for a stage that
-reads the rows of such a stage, or that [skips rows of a join](#limitations) based on them. Other
-stages of the same query can still reuse results.
 
 To see whether a query used kept results, run it with `EXPLAIN ANALYZE`. The steps called
 `MaterializeExec` show how many of their tasks reused a result, as `reused_tasks`. If a
