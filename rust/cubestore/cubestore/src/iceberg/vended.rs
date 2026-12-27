@@ -3,7 +3,7 @@
 
 use crate::iceberg::own_storage::OWN_STORAGE;
 use crate::iceberg::rest_catalog::RestConnection;
-use crate::iceberg::storage::{open_storage, IcebergStorageFactory};
+use crate::iceberg::storage::{is_storage_property, open_storage, IcebergStorageFactory};
 use async_trait::async_trait;
 use bytes::Bytes;
 use iceberg::io::{FileRead, Storage, StorageConfig, StorageFactory};
@@ -539,6 +539,22 @@ impl VendedStorage {
         Ok(new)
     }
 
+    /// Tells who may read the files. Not by the credentials, because each query can have new ones:
+    /// the catalog gives them to those who sign in like this source, and for this table.
+    pub fn identity(&self) -> Result<Vec<u8>> {
+        let properties = self
+            .properties
+            .iter()
+            .filter(|(name, _)| is_storage_property(name) && !is_credential(name));
+        let access = &self.access;
+        Ok(serde_json::to_vec(&(
+            properties.collect::<BTreeMap<_, _>>(),
+            &access.source,
+            &access.namespace,
+            &access.table,
+        ))?)
+    }
+
     pub async fn for_path(&self, path: &str) -> Result<Arc<dyn Storage>> {
         Ok(self.current().await?.for_path(path))
     }
@@ -601,6 +617,7 @@ impl FileRead for VendedReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::file_cache::FileCache;
     use crate::iceberg::rest_catalog::CubeRestCatalog;
     use crate::import::host_filter::LocationHostFilter;
     use futures::StreamExt;
@@ -635,6 +652,8 @@ mod tests {
     struct Server {
         /// Files that were written or deleted.
         changes: Mutex<Vec<(Method, String)>>,
+        /// Requests for the content of files.
+        reads: AtomicUsize,
         issued: AtomicUsize,
         loads: AtomicUsize,
         refreshes: AtomicUsize,
@@ -649,6 +668,7 @@ mod tests {
         fn start(has_endpoint: bool, lifetime: Duration) -> (Arc<Self>, String) {
             let server = Arc::new(Self {
                 changes: Mutex::default(),
+                reads: AtomicUsize::new(0),
                 issued: AtomicUsize::new(0),
                 loads: AtomicUsize::new(0),
                 refreshes: AtomicUsize::new(0),
@@ -751,6 +771,9 @@ mod tests {
                     let body = format!("<DeleteResult>{}</DeleteResult>", deleted);
                     return reply(StatusCode::OK, body.into_bytes());
                 }
+                if method == Method::GET {
+                    self.reads.fetch_add(1, Ordering::SeqCst);
+                }
                 let Some(range) = header("range") else {
                     return reply(StatusCode::OK, CONTENT.into());
                 };
@@ -811,6 +834,14 @@ mod tests {
     }
 
     async fn open(url: &str, extra: HashMap<String, String>) -> CubeRestCatalog {
+        open_with(url, extra, factory()).await
+    }
+
+    async fn open_with(
+        url: &str,
+        extra: HashMap<String, String>,
+        factory: Arc<IcebergStorageFactory>,
+    ) -> CubeRestCatalog {
         let mut source: BTreeMap<_, _> = extra.into_iter().collect();
         source.insert("uri".to_string(), url.to_string());
         source.insert("s3.path-style-access".to_string(), "true".to_string());
@@ -818,7 +849,7 @@ mod tests {
         crate::iceberg::rest_catalog::ask_for_credentials(&mut source);
         let filter = LocationHostFilter::new(&["127.0.0.1".to_string()], false).unwrap();
         let runtime = Runtime::try_current().unwrap();
-        CubeRestCatalog::open("lake", source, &filter, factory(), runtime, false)
+        CubeRestCatalog::open("lake", source, &filter, factory, runtime, false)
             .await
             .unwrap()
     }
@@ -868,6 +899,40 @@ mod tests {
             let err = file.read().await.unwrap_err().to_string();
             assert!(err.contains("have expired"), "{}", err);
         }
+    }
+
+    #[tokio::test]
+    async fn kept_files_outlive_their_credentials() {
+        let dir = tempfile::tempdir().unwrap();
+        let (files, partitions) = (dir.path().join("files"), dir.path().to_path_buf());
+        let cache = Arc::new(FileCache::new(files, partitions, None, 0));
+        let factory = factory().as_ref().clone().with_cache(Some(cache.clone()));
+        let (server, url) = Server::start(true, Duration::from_secs(2));
+        let catalog = open_with(&url, HashMap::new(), Arc::new(factory)).await;
+        let path = format!("{}/data/f", LOCATION);
+        let load = || async {
+            let loaded = catalog.load_table(&table()).await.unwrap();
+            let file = loaded.file_io().new_input(&path).unwrap();
+            file.reader().await.unwrap()
+        };
+        let reader = load().await;
+        assert_eq!(reader.read(0..3).await.unwrap(), "012");
+        cache.flush().await;
+        assert_eq!(server.reads.load(Ordering::SeqCst), 1);
+
+        // What is not kept yet needs new credentials.
+        tokio::time::sleep(Duration::from_millis(2100)).await;
+        assert_eq!(reader.read(3..10).await.unwrap(), "3456789");
+        cache.flush().await;
+        assert_eq!(server.refreshes.load(Ordering::SeqCst), 1);
+        assert_eq!(server.reads.load(Ordering::SeqCst), 2);
+
+        // The table comes with other ones now.
+        let loads = server.loads.load(Ordering::SeqCst);
+        let reader = load().await;
+        assert_eq!(server.loads.load(Ordering::SeqCst), loads + 1);
+        assert_eq!(reader.read(0..10).await.unwrap(), CONTENT);
+        assert_eq!(server.reads.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]
@@ -1081,6 +1146,42 @@ mod tests {
         let access: VendedAccess =
             serde_json::from_str(&storage.properties[VENDED_ACCESS]).unwrap();
         assert_eq!(access.credentials.0[0].config.len(), 2);
+    }
+
+    #[test]
+    fn identity_is_of_the_sign_in_and_the_table() {
+        let identity = |sign_in: &str, namespace: &str, name: &str, token: &str| {
+            let creation = TableCreation::builder()
+                .name(name.to_string())
+                .location(LOCATION.to_string())
+                .schema(Schema::builder().build().unwrap())
+                .build();
+            let metadata = TableMetadataBuilder::from_table_creation(creation);
+            let loaded = LoadTableResult {
+                metadata_location: None,
+                metadata: metadata.unwrap().build().unwrap().metadata,
+                config: map([
+                    ("s3.access-key-id", token),
+                    ("s3.secret-access-key", token),
+                    ("s3.session-token", token),
+                    ("s3.session-token-expires-at-ms", token),
+                    ("s3.region", "us-east-1"),
+                ]),
+                storage_credentials: None,
+            };
+            let source = BTreeMap::from([("credential".to_string(), sign_in.to_string())]);
+            let table = TableIdent::from_strs([namespace, name]).unwrap();
+            let opened = table_storage(&source, &HashMap::new(), &table, &loaded).unwrap();
+            let factory = IcebergStorageFactory::new(false, Default::default(), false);
+            let access = opened.properties[VENDED_ACCESS].clone();
+            let storage = VendedStorage::new(factory, opened.properties, &access).unwrap();
+            storage.identity().unwrap()
+        };
+        let own = identity("me", "db", "t", "1");
+        assert_eq!(own, identity("me", "db", "t", "2"));
+        assert_ne!(own, identity("other", "db", "t", "1"));
+        assert_ne!(own, identity("me", "other", "t", "1"));
+        assert_ne!(own, identity("me", "db", "other", "1"));
     }
 
     #[test]

@@ -29,6 +29,7 @@ use iceberg::io::{FileIO, FileIOBuilder, StorageConfig};
 use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, Result, Runtime, TableIdent};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -262,6 +263,14 @@ fn leaves_through_link(path: &str, directory: &str) -> bool {
     ) {
         (Ok(parent), Ok(directory)) => !parent.starts_with(directory),
         (Err(e), _) | (_, Err(e)) => e.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
+/// Where a location on local disk is without symbolic links.
+fn real_directory(location: &str) -> Option<PathBuf> {
+    match place(location) {
+        ("file", path) => std::fs::canonicalize(path).ok(),
+        _ => None,
     }
 }
 

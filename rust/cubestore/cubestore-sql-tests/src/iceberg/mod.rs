@@ -6,6 +6,7 @@ pub mod format_tests;
 pub mod grouping_tests;
 mod hive_server;
 mod lake;
+mod s3_server;
 #[cfg(test)]
 mod service_tests;
 pub mod tests;

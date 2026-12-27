@@ -148,6 +148,7 @@ impl Lake {
             .name(name.to_string())
             .schema(schema)
             .partition_spec_opt(spec)
+            .properties([("format-version".to_string(), "2".to_string())])
             .build();
         self.catalog
             .create_table(namespace, creation)
@@ -166,7 +167,7 @@ impl Lake {
                     .build()
                     .unwrap(),
             )
-            .format_version(FormatVersion::V1)
+            .properties([("format-version".to_string(), "1".to_string())])
             .build();
         let namespace = NamespaceIdent::new(NAMESPACE.to_string());
         self.catalog
@@ -179,6 +180,7 @@ impl Lake {
         let creation = TableCreation::builder()
             .name(name.to_string())
             .schema(schema.clone())
+            .properties([("format-version".to_string(), "2".to_string())])
             .build();
         let namespace = NamespaceIdent::new(NAMESPACE.to_string());
         self.catalog

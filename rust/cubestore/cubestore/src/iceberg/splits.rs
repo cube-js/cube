@@ -8,8 +8,8 @@ use iceberg::expr::{Bind, BoundPredicate, Predicate};
 use iceberg::metadata_columns::{RESERVED_FIELD_ID_POS, RESERVED_FIELD_ID_ROW_ID};
 use iceberg::scan::{FileScanTask, FileScanTaskDeleteFile, FileScanTaskStream};
 use iceberg::spec::{
-    DataContentType, DataFileFormat, PartitionSpecRef, PrimitiveType, SchemaRef, Struct,
-    TableMetadata, Transform, Type,
+    DataContentType, DataFileFormat, NestedFieldRef, PartitionSpecRef, PrimitiveType, SchemaRef,
+    Struct, TableMetadata, Transform, Type,
 };
 use iceberg_datafusion::read::{FileScanTaskProvider, FileScanTaskProviderContext};
 use iceberg_datafusion::to_datafusion_error;
@@ -300,6 +300,24 @@ pub fn share_schema(task: FileScanTask, schema: &SchemaRef) -> Result<FileScanTa
         return Ok(task);
     }
     with_schema(&task, schema.clone())
+}
+
+/// Forgets the values of partition columns that the table doesn't have anymore. Nothing needs them,
+/// and without a type they can't be sent.
+pub fn without_dropped_partitions(task: &FileScanTask) -> Result<FileScanTask> {
+    let (Some(partition), Some(spec)) = (task.partition(), task.partition_spec()) else {
+        return Ok(task.clone());
+    };
+    let types = spec.partition_type(task.schema());
+    let types = types.map_err(to_datafusion_error)?;
+    let is_dropped =
+        |field: &NestedFieldRef| *field.field_type == Type::Primitive(PrimitiveType::Unknown);
+    if !types.fields().iter().any(is_dropped) {
+        return Ok(task.clone());
+    }
+    let values = partition.iter().zip(types.fields());
+    let values = values.map(|(value, field)| value.filter(|_| !is_dropped(field)).cloned());
+    with_partition(task, values.collect())
 }
 
 pub fn with_schema(task: &FileScanTask, schema: SchemaRef) -> Result<FileScanTask> {

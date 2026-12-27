@@ -237,8 +237,7 @@ allow. Other conditions, such as `LIKE`, don't reduce the number of tables it as
 source have no access to. A query that asks only for such namespaces
 [fails](#tables-cant-be-listed). `columns` also leaves out tables whose metadata Cube
 Store can't read, such as tables in AWS Glue that aren't Iceberg tables, but `tables`
-still lists them. Both list Iceberg tables with data files in a format that Cube Store
-[can't query](#limitations).
+still lists them.
 If Cube Store can't read any of the tables that a query on `columns` asks for, the query
 can [fail](#tables-cant-be-listed) instead.
 The tables of some namespaces are never listed because of the name of the namespace: see
@@ -361,22 +360,30 @@ If partitions have many small files,
 ## Build a data model on Iceberg tables
 
 A cube can read an Iceberg table if Cube Store is its data source. By default, that is the
-Cube Store that Cube also uses for pre-aggregations, set with
+Cube Store that Cube also uses for pre-aggregations. In Cube, the deployment is already
+connected to it. In Cube Core, set its address with
 [`CUBEJS_CUBESTORE_HOST`](/reference/configuration/environment-variables#cubejs_cubestore_host)
 and [`CUBEJS_CUBESTORE_PORT`](/reference/configuration/environment-variables#cubejs_cubestore_port).
-These variables don't take a `CUBEJS_DS_<NAME>_` prefix.
+These variables don't take a `CUBEJS_DS_<NAME>_` prefix. To use another Cube Store with Cube Core, see
+[A separate Cube Store](/admin/connect-to-data/data-sources/cube-store#a-separate-cube-store).
 
 To make Cube Store the default data source, set `CUBEJS_DB_TYPE=cubestore`. To use it
-next to other data sources, add it as a [named data source][ref-multiple-data-sources] with environment
-variables. List the names of all your data sources in `CUBEJS_DATASOURCES`:
+next to other data sources, add it as a [named data source][ref-multiple-data-sources]. In Cube, these
+variables go in the deployment's **Settings → Environment variables**. List the names of all your data sources in `CUBEJS_DATASOURCES`:
 
 ```dotenv
 CUBEJS_DATASOURCES=default,cube_store
 CUBEJS_DS_CUBE_STORE_DB_TYPE=cubestore
 ```
 
-Then set the [`data_source`][ref-data-source] of the cube to that name, here
-`cube_store`. In both cases, name the table in `sql_table`:
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
+In the cube, name the table in `sql_table`, and set [`data_source`][ref-data-source] to
+the name of the data source, here `cube_store`. If Cube Store is the default data source,
+leave `data_source` out:
 
 <CodeGroup>
 
@@ -384,11 +391,13 @@ Then set the [`data_source`][ref-data-source] of the cube to that name, here
 cubes:
   - name: orders
     sql_table: lake.sales.orders
+    data_source: cube_store
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
-  sql_table: `lake.sales.orders`
+  sql_table: `lake.sales.orders`,
+  data_source: `cube_store`
 })
 ```
 
@@ -437,6 +446,13 @@ the files have to allow it. On S3, that takes `s3:ListBucket` on the bucket. S3 
 To partition by more than plain columns, use
 `year`, `month`, `day` or `hour` of a column, `bucket(16, id)` or
 `truncate(2, country)`.
+
+New tables have format version 2. To let other engines follow a row through its changes, create
+the table with version 3: add `"format-version" = '3'` to `WITH`. A row that you update then
+keeps its row ID, so these engines can tell it from a new row. Cube Store also marks deleted
+rows with [deletion vectors](#how-changes-are-stored) instead of delete files. Use version 3
+only if every engine that reads or writes the table supports it. You can't create tables of
+version 1.
 
 Insert values or the result of a query. The statement returns the number of
 rows it added:
@@ -553,10 +569,10 @@ property in its `CREATE TABLE`.
 Cube Store never rewrites a data file to change some of its rows. It adds a delete file that
 lists the old rows, or a deletion vector in tables of format version 3, and writes the new
 versions of the rows to new data files. This makes changes fast, also in large files, but
-queries have to read the delete files too. If queries get slower after many changes to a table,
-[merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files). S3 Tables
-does this itself. Cube Store can't merge the files of tables with format version 3. Compact such a
-table with another engine, such as Spark. If it's in the built-in catalog,
+queries have to read the delete files and deletion vectors too. If queries get slower after many
+changes to a table, [merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files).
+S3 Tables does this itself. Cube Store can't merge the files of tables with format version 3.
+Compact such a table with another engine, such as Spark. If it's in the built-in catalog,
 [copy it](#copy-a-table) instead, because other engines can't compact tables there.
 
 Cube Store ignores the table properties `write.delete.mode`, `write.update.mode` and
@@ -564,15 +580,16 @@ Cube Store ignores the table properties `write.delete.mode`, `write.update.mode`
 
 ### Copy a table
 
-Copy a table of the built-in catalog to partition it in another way or to change its
-properties. Also copy it if it has format version 1 and you want to change its rows, or if it has
-format version 3 and you want to merge its small files and remove its delete files:
+Copy a table of the built-in catalog to partition it in another way, or to change its properties
+or format version. For example, you can't change the rows of a table of format version 1, but you
+can change those of a copy. Also copy a table of format version 3 to merge its small files and
+get rid of its delete files and deletion vectors:
 
 1. Stop all writes to the table, inserts included. The copy lacks rows that are written after
    it starts.
 2. Look up how the old table is defined. To see its table properties, query its
-   [`$properties`](#inspect-a-table). To see its columns and partitioning, open its current
-   metadata file. This query returns the path of the file:
+   [`$properties`](#inspect-a-table). To see its columns, partitioning and format version, open
+   its current metadata file. This query returns the path of the file:
 
    ```sql
    SELECT file FROM lake.sales."orders$metadata_log_entries"
@@ -583,11 +600,15 @@ format version 3 and you want to merge its small files and remove its delete fil
    `default-spec-id` tell which ones the table uses.
 3. [Create a new table](#create-tables-and-insert-rows) with the same columns, except those that
    [can't be read](#limitations), and with the partitioning and table properties that you want.
+   For a copy of format version 3, add `"format-version" = '3'` to `WITH`. Timestamps with
+   nanoseconds [lose precision](#limitations) in the copy.
 4. Copy the rows with `INSERT INTO ... SELECT`.
 5. Use the name of the new table in your queries and writes. Cube Store can't rename a table.
 
 A column list doesn't accept the types UUID, fixed, list, struct and map. If the old table has
-such columns, replace steps 3 and 4 with one statement, which takes the types from the query:
+such columns, replace steps 3 and 4 with one statement, which takes the types from the query,
+[except for timestamps with nanoseconds](#limitations). Set the partitioning, table properties
+and format version in it as in step 3:
 
 ```sql
 CREATE TABLE lake.sales.orders_copy
@@ -710,7 +731,7 @@ for example with `WHERE table_schema = 'sales'`.
 With AWS Glue, a Hive Metastore or the built-in catalog, Cube Store reads the columns of a table from its
 metadata file in storage. The error also appears if the credentials for storage can't
 read any of these files. Give them read access to the files, or set other credentials for
-table files in the [options of the source](#connect-a-catalog).
+table files in the [options of the source](#storage).
 
 The error also appears if the metadata files of all tables that Cube Store looks up in
 the source are gone, for example because [`SYS METASTORE SET_CURRENT`][ref-metastore]
@@ -747,6 +768,10 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   the built-in catalog, do this [before you add the table](#add-a-table-that-already-exists).
   If the table is already in that catalog, [copy its other columns to a new
   table](#copy-a-table) instead. `CREATE TABLE` refuses these names.
+- Cube Store creates timestamp columns with a precision of microseconds. If you
+  [copy a table](#copy-a-table) that has columns of the Iceberg type `timestamp_ns` or
+  `timestamptz_ns`, or read such columns in a `CREATE TABLE ... AS`, the new table lacks the
+  nanoseconds.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
 - `FILTER (WHERE ...)` works for Iceberg tables only. In queries of pre-aggregations and

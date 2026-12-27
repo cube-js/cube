@@ -773,7 +773,7 @@ Common time formats:
 | `%I:%M %p` | 02:30 PM |
 | `%A, %B %d` | Thursday, December 04 |
 | `Q%q %Y` | Q4 2025 |
-| `Week %V, %Y` | Week 49, 2025 |
+| `Week %V, %G` | Week 49, 2025 |
 
 ### `currency`
 
@@ -824,6 +824,11 @@ Every link is available from a table's [cell menu][ref-cell-menu]. See
 [Links][ref-links-concept] for how links work. Links require Cube v1.6.53 or
 newer.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f1a1b0ac-79bd-41ad-a1db-f68553d32101/-/format/auto/-/quality/smart/dimension-links-cell-menu-light.png" alt="Table chart with Status values rendered as links and the cell menu open on a Status value, listing the Search the web and Open order details links above Copy value" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d38b0b46-e0a1-437e-9fe4-f52d31ba8cbe/-/format/auto/-/quality/smart/dimension-links-cell-menu-dark.png" alt="Table chart with Status values rendered as links and the cell menu open on a Status value, listing the Search the web and Open order details links above Copy value" />
+</Frame>
+
 Each link has a `name` and a `label`. The `name` is unique within the dimension,
 follows the [naming conventions][ref-naming], and is used in the [link
 dimension](#synthetic-dimensions) name. The `label` is the text viewers see.
@@ -844,9 +849,10 @@ value of the dimension with the link. Otherwise, a table splits each value of
 the dimension into several rows, one per address, and divides its measures among
 them.
 
-`icon` is the name of a [Tabler icon][link-tabler] to show next to the label, in
-kebab-case without a prefix, such as `brand-google`, `external-link`,
-`layout-dashboard` or `send`. Without it, a default link icon is shown.
+`icon` is the name of the [Tabler icon][link-tabler] to show next to the label:
+`brand-google`, `external-link`, `file-text`, `layout-dashboard`, `link`, `mail`,
+`report`, `search`, `send`, `user` or `world`. Without it, or with any other
+name, a default link icon is shown.
 
 `primary: true` marks the link that renders inline on the cell value. Only one
 link of a dimension can set it. In a row where that link has no address, the cell
@@ -1433,10 +1439,26 @@ through them or a BI tool, use a [proxy dimension][ref-proxy-granularity] that
 references it.
 
 Custom granularities work with these [data sources][ref-data-sources]: Amazon
-Athena, Amazon Redshift, ClickHouse, Databricks, DuckDB, Google BigQuery,
-Microsoft SQL Server, MySQL, Postgres and Snowflake.
-[File an issue](https://github.com/cube-js/cube/issues) if you need another data
-source.
+Athena, Amazon Redshift, Apache Pinot, ClickHouse, Cube Store, Databricks, DuckDB,
+Google BigQuery, Microsoft SQL Server, MySQL, Oracle, Postgres, Presto, QuestDB,
+Snowflake and Trino. [File an issue](https://github.com/cube-js/cube/issues) if you
+need another data source.
+
+An `interval` with a quantity of 1 and a single unit, such as `1 week`, works with all
+of them. The exception is `1 quarter` on QuestDB: use `3 months` instead. These data
+sources limit other intervals:
+
+| Data source | Limits of `interval` |
+|---|---|
+| Amazon Athena, Presto, QuestDB, Trino | Only a single unit, with any quantity, such as `15 minutes` or `6 months`: `1 year 6 months` fails. |
+| Amazon Redshift, Oracle | Can't mix years, quarters or months with weeks, days or smaller units. |
+| Cube Store | See its [Limitations](/admin/connect-to-data/data-sources/cube-store#limitations). |
+| Databricks | A number of years, months or days, years with months, or units next to each other from days to seconds, such as `1 day 12 hours`. Others, such as `15 minutes`, fail. Instead of `2 weeks`, use `14 days`, and instead of `2 quarters`, `6 months`. |
+| Google BigQuery | A single unit with any quantity, or units next to each other from years to seconds, without quarters and weeks: `1 week 2 days` and `1 month 6 hours` fail. |
+| MySQL | A single unit with any quantity, years with months, or units next to each other from days to seconds: `1 month 2 days` and `1 day 30 minutes` fail. |
+
+This example works with all of them except Databricks, which doesn't accept the
+interval of `quarter_hour`:
 
 <CodeGroup>
 
@@ -1583,8 +1605,9 @@ cube(`fiscal_calendar`, {
 
 </CodeGroup>
 
-A pre-aggregation serves an overridden granularity only if it declares that
-granularity.
+A pre-aggregation serves an overridden granularity only if that is the only
+granularity it stores the time dimension at. See [pre-aggregations for overridden
+granularities][ref-calendar-cubes-pre-aggregations].
 
 ### `time_shift`
 
@@ -1773,6 +1796,7 @@ cube(`fiscal_calendar`, {
 [ref-drill-through-apply]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
 [ref-member-level-security]: /docs/data-modeling/access-control/member-level-security
 [ref-calendar-cubes-granularities]: /docs/data-modeling/concepts/calendar-cubes#overriding-granularities
+[ref-calendar-cubes-pre-aggregations]: /docs/data-modeling/concepts/calendar-cubes#pre-aggregations-for-overridden-granularities
 [ref-calendar-cubes-time-shifts]: /docs/data-modeling/concepts/calendar-cubes#overriding-time-shifts
 [ref-dimensions-guide]: /docs/data-modeling/dimensions
 [ref-view-includes]: /reference/data-modeling/view#includes-and-excludes

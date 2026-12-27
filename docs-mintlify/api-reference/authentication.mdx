@@ -52,10 +52,14 @@ Authenticate user and group provisioning requests with a SCIM token:
 Authorization: Bearer <YOUR_SCIM_TOKEN>
 ```
 
-Create an [API key](/admin/account-billing/api-keys) as an admin, and leave
+Create an [API key](/admin/account-billing/api-keys) as an admin, or as a user
+whose custom role grants [**Provision users with
+SCIM**](/admin/users-and-permissions/custom-roles#scim-provisioning). A key of a
+user who isn't an admin works only while [**Allow all users to create API
+keys**](/admin/account-billing/api-keys#personal-api-keys) is on. Leave
 **Deployments** and **Endpoints** on **All**: SCIM rejects a key limited to
 specific deployments, or to specific endpoints that leave out the SCIM ones.
-In your identity provider, enter it as the SCIM token and
+In your identity provider, enter the API key as the SCIM token and
 `https://<accountName>.cubecloud.dev/api/scim/v2` as the SCIM base URL. See
 [Okta](/admin/sso/okta/scim) or [Microsoft Entra ID](/admin/sso/microsoft-entra-id/scim).
 
@@ -98,7 +102,7 @@ These statuses are common:
 | Status | Meaning |
 | --- | --- |
 | `400` | The request is invalid, such as a missing field or a value out of range. |
-| `401` | The credential is missing, malformed, or expired. |
+| `401` | The credential is missing, malformed, or expired, or it's an API key that was deleted or whose owner was deactivated. |
 | `403` | The credential is valid but not authorized for the target, such as an API key scoped to other deployments. |
 | `404` | The resource doesn't exist, or it isn't in the deployment the path names. |
 | `409` | The request conflicts with the resource's current state, such as downloading an export that is still rendering. |

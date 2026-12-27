@@ -26,19 +26,17 @@ use datafusion::logical_expr::dml::InsertOp;
 use datafusion::logical_expr::{
     lit, Case, Expr, ExprSchemable, LogicalPlan, LogicalPlanBuilder, Volatility,
 };
-use datafusion::physical_expr::expressions::Column as PhysicalColumn;
 use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
 use datafusion::physical_plan::repartition::RepartitionExec;
 use datafusion::physical_plan::{ExecutionPlan, Partitioning};
 use datafusion::prelude::SessionConfig;
 use datafusion::scalar::ScalarValue;
 use futures::StreamExt;
-use iceberg::arrow::PROJECTED_PARTITION_VALUE_COLUMN;
 use iceberg::expr::Predicate;
 use iceberg::metadata_columns::{
     RESERVED_COL_NAME_FILE, RESERVED_COL_NAME_POS, RESERVED_COL_NAME_ROW_ID,
 };
-use iceberg::spec::{read_data_files_from_avro, DataFile, FormatVersion, Operation, Transform};
+use iceberg::spec::{read_data_files_from_avro, DataFile, FormatVersion, Operation};
 use iceberg::table::Table;
 use iceberg::{Error, ErrorKind};
 use iceberg_datafusion::write::PartitionExpr;
@@ -338,18 +336,9 @@ impl ChangeWriter {
             return Ok(Arc::new(RepartitionExec::try_new(input, partitioning)?));
         }
         let values = PartitionExpr::try_new(spec.clone(), metadata.current_schema().clone())?;
-        let input = Arc::new(PartitionValuesExec::try_new(values, input)?);
-        let index = input.schema().index_of(PROJECTED_PARTITION_VALUE_COLUMN)?;
-        let value = Arc::new(PhysicalColumn::new(PROJECTED_PARTITION_VALUE_COLUMN, index));
-        // Other transforms have few values, which would leave most partitions without rows.
-        let has_many_values =
-            |t: &Transform| matches!(t, Transform::Identity | Transform::Bucket(_));
-        let partitioning = if spec.fields().iter().any(|f| has_many_values(&f.transform)) {
-            Partitioning::Hash(vec![value.clone()], partitions)
-        } else {
-            Partitioning::RoundRobinBatch(partitions)
-        };
-        Ok(Arc::new(RepartitionExec::try_new(input, partitioning)?))
+        let input = PartitionValuesExec::try_new(values, input)?;
+        // `DividePartitionedWrites` does the rest.
+        Ok(Arc::new(input))
     }
 }
 

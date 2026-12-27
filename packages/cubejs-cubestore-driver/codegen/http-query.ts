@@ -7,6 +7,7 @@ import * as flatbuffers from 'flatbuffers';
 import { HttpParameter } from './http-parameter.js';
 import { HttpTable } from './http-table.js';
 import { QueryResultFormat } from './query-result-format.js';
+import { SqlDialect } from './sql-dialect.js';
 
 
 export class HttpQuery {
@@ -66,8 +67,13 @@ responseFormat():QueryResultFormat {
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : QueryResultFormat.Legacy;
 }
 
+dialect():SqlDialect {
+  const offset = this.bb!.__offset(this.bb_pos, 14);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : SqlDialect.Legacy;
+}
+
 static startHttpQuery(builder:flatbuffers.Builder) {
-  builder.startObject(5);
+  builder.startObject(6);
 }
 
 static addQuery(builder:flatbuffers.Builder, queryOffset:flatbuffers.Offset) {
@@ -114,18 +120,23 @@ static addResponseFormat(builder:flatbuffers.Builder, responseFormat:QueryResult
   builder.addFieldInt8(4, responseFormat, QueryResultFormat.Legacy);
 }
 
+static addDialect(builder:flatbuffers.Builder, dialect:SqlDialect) {
+  builder.addFieldInt8(5, dialect, SqlDialect.Legacy);
+}
+
 static endHttpQuery(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createHttpQuery(builder:flatbuffers.Builder, queryOffset:flatbuffers.Offset, traceObjOffset:flatbuffers.Offset, inlineTablesOffset:flatbuffers.Offset, parametersOffset:flatbuffers.Offset, responseFormat:QueryResultFormat):flatbuffers.Offset {
+static createHttpQuery(builder:flatbuffers.Builder, queryOffset:flatbuffers.Offset, traceObjOffset:flatbuffers.Offset, inlineTablesOffset:flatbuffers.Offset, parametersOffset:flatbuffers.Offset, responseFormat:QueryResultFormat, dialect:SqlDialect):flatbuffers.Offset {
   HttpQuery.startHttpQuery(builder);
   HttpQuery.addQuery(builder, queryOffset);
   HttpQuery.addTraceObj(builder, traceObjOffset);
   HttpQuery.addInlineTables(builder, inlineTablesOffset);
   HttpQuery.addParameters(builder, parametersOffset);
   HttpQuery.addResponseFormat(builder, responseFormat);
+  HttpQuery.addDialect(builder, dialect);
   return HttpQuery.endHttpQuery(builder);
 }
 }

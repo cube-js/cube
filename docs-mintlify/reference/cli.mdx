@@ -167,7 +167,7 @@ import`](/reference/cli/ossie#ossie-import) always wait, so they take `--timeout
 and `--poll` without `--wait`:
 
 ```bash
-cube deployments build-status DEPLOYMENT_ID --wait --timeout 20m --poll 10s
+cube deployments build-status DEPLOYMENT_ID --branch main --wait --timeout 20m --poll 10s
 ```
 
 `--timeout` sets how long to wait before giving up with an error, and `--poll`
@@ -293,7 +293,7 @@ in its area, with an example and their options:
 | [Users and access](/reference/cli/users-and-access) | `users`, `attributes`, `roles`, `api-keys`, `scim` |
 | [Administration](/reference/cli/administration) | `tenant`, `oidc`, `embed`, `app` |
 
-This page covers the rest: `login`, `logout`, `whoami`, `context`, `onboarding`,
+This page covers `login`, `logout`, `whoami`, `context`, `onboarding`,
 `spec`, `api`, `update` and `completion`.
 
 ## Environment variables

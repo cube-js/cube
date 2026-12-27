@@ -1,6 +1,6 @@
 [package]
 name = "cubestore"
-version = "1.8.47"
+version = "1.8.48"
 authors = ["Cube Dev, Inc."]
 edition = "2021"
 license = "Apache-2.0"
@@ -21,7 +21,7 @@ confluent-kafka = { git = "https://github.com/cube-js/kafka-clients.git", tag = 
 base64 = "0.13.0"
 tokio = { version = "1", features = ["full", "rt"] }
 warp = { version = "0.3.6" }
-sqlparser = { git = "https://github.com/cube-js/sqlparser-rs.git", branch = "df-55.2.0", features = ["visitor"] }
+sqlparser = { git = "https://github.com/cube-js/sqlparser-rs.git", branch = "df-55.2.0", features = ["visitor", "derive-dialect"] }
 serde_derive = "1.0.115"
 serde = "1.0.115"
 serde_repr = "0.1"
@@ -115,6 +115,7 @@ lru = "0.18.2"
 hashbrown = "0.17"
 moka = { version = "0.10.1", features = ["future"] }
 sha2 = "0.10.8"
+fs4 = "1.1"
 # Already in the tree transitively at this version; used for a timed lock.
 parking_lot = "0.12"
 ctor = "0.1.20"

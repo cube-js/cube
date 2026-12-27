@@ -19,3 +19,4 @@ export * from './CubeStoreDriver';
 export * from './CubeStoreDevDriver';
 export * from './CubeStoreQueueDriver';
 export * from './rexport';
+export { SqlDialect } from '../codegen';
