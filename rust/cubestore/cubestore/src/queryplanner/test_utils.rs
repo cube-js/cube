@@ -761,6 +761,14 @@ impl MetaStore for MetaStoreMock {
         panic!("MetaStore mock!")
     }
 
+    async fn find_iceberg_tables(
+        &self,
+        _catalog: String,
+        _names: Vec<(Vec<String>, String)>,
+    ) -> Result<Vec<(Vec<String>, String)>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
     async fn create_iceberg_table(
         &self,
         _catalog: String,

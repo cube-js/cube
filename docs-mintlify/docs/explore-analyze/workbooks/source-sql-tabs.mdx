@@ -139,7 +139,8 @@ has built, for example to check that one holds the rows you expect, or to see
 how Cube Store plans a query with [`EXPLAIN`][ref-cubestore-explain].
 
 Its schemas and tables list the pre-aggregations that are built, and the tables
-of [Iceberg sources][ref-iceberg-tables] if there are any. If the list fails with
+of [Iceberg sources][ref-iceberg-tables] if there are any, except
+[external tables](/docs/pre-aggregations/iceberg-external-tables#limitations). If the list fails with
 an error about an Iceberg source, see
 [Tables can't be listed](/docs/pre-aggregations/iceberg-tables#tables-cant-be-listed).
 With an empty list, you can still run queries such as `EXPLAIN`.
@@ -163,9 +164,9 @@ the deployment's **Settings → Configuration**.
 With **Enable DDL operations in SQL** on, everyone with the **Query data
 sources with SQL** permission, and the agent working for them, can change and
 drop tables in your data sources, as far as the data source credentials allow. In Cube Store, they can
-drop the tables of built pre-aggregations. In your data lake, they can add, change and delete
-rows of [Iceberg tables](/docs/pre-aggregations/iceberg-tables), delete old snapshots and files of
-these tables, and drop them. They can also run the
+drop the tables of built pre-aggregations. In [Iceberg tables](/docs/pre-aggregations/iceberg-tables),
+they can add, change and delete rows, and they can delete old snapshots and files of these tables, and
+drop them. They can also run the
 [cache and queue][ref-cubestore-cache-queue] and
 [store maintenance and recovery][ref-cubestore-maintenance] commands, such as
 `SYS METASTORE TRUNCATE`, which can't be undone.

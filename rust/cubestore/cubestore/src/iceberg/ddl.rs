@@ -30,6 +30,26 @@ const UUID_EXTENSION: &str = "arrow.uuid";
 /// Decimals without a precision, as Cube Store defines them.
 const DEFAULT_DECIMAL: (u32, u32) = (18, 5);
 
+/// Tables of `OWN_SOURCE` can't share files, because dropping one deletes them.
+pub fn check_has_no_location(statement: &CreateTable) -> Result<(), CubeError> {
+    let properties = table_properties(&statement.table_options)?;
+    let options = [
+        LOCATION_OPTION,
+        METADATA_LOCATION_OPTION,
+        TableProperties::PROPERTY_WRITE_METADATA_PATH,
+        TableProperties::PROPERTY_WRITE_DATA_LOCATION,
+        TableProperties::PROPERTY_WRITE_FOLDER_STORAGE_LOCATION,
+        TableProperties::PROPERTY_WRITE_OBJECT_STORAGE_LOCATION,
+    ];
+    match options.iter().find(|name| properties.contains_key(**name)) {
+        Some(name) => Err(CubeError::user(format!(
+            "Cube Store chooses where to keep this table, so {} is not supported. To choose it yourself, create the table in a source created with CREATE SOURCE OR UPDATE ... AS 'iceberg'.",
+            name
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// The metadata file of the existing table that a `CREATE TABLE` adds to the catalog. Everything
 /// else about the table is in that file.
 pub fn metadata_location(statement: &CreateTable) -> Result<Option<String>, CubeError> {
