@@ -73,7 +73,8 @@ page of your deployment, which gives you the commands to run:
 2. [Create the service accounts](#creating-the-service-accounts).
 3. On the **Settings → Power BI** page, set the [XMLA service
    account](#setting-the-xmla-service-account), which the page requires. Save your **Windows
-   domain** and **Keytab account** too, so that the commands include them.
+   domain**, e.g., `cube.dev`, and **Keytab account**, e.g., `mdax-api-svc-account`, too, so
+   that the commands include them.
 4. [Register the SPNs](#registering-the-spn).
 5. [Generate and upload the keytab](#generating-and-uploading-the-keytab).
 6. If the name in your users' Kerberos tickets, e.g., `alice@INTERNAL.REALM`, differs from
@@ -377,8 +378,9 @@ $KeytabB64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($Keytab))
 cube variables set $DeploymentId "CUBE_XMLA_KRB5_KEYTAB_B64=$KeytabB64"
 ```
 
-Then delete the file with `Remove-Item $Keytab`. On AWS, first store it somewhere safe if you
-plan to set up another deployment in the same region.
+If you plan to set up another deployment on AWS in the same region, keep the keytab file
+somewhere safe, because that deployment needs the same file. Otherwise, delete it with
+`Remove-Item $Keytab`.
 
 Revoke the API key when you no longer need it.
 
