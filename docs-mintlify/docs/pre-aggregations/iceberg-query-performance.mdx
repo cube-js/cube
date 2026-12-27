@@ -221,7 +221,7 @@ If a join needs only a few rows of a large table, such as the items of the ten l
 orders, Cube Store doesn't have to read all of that table. It first reads the side of the
 join that it estimates to be smaller. The values of its join columns tell which files, and
 which parts of them, can't have a match. Cube Store skips those. It can also drop other rows
-without a match before it sends them to another worker, if that saves more time than it takes.
+without a match right after it reads them, if that saves more time than it takes.
 It does this for equality conditions of inner joins, and of outer joins and subqueries such
 as `IN` that drop rows of the large table.
 
@@ -234,7 +234,8 @@ creation date. Don't use `bucket` for this, because each bucket has values from 
 How Cube Store compares files with the smaller side depends on the join:
 
 - If the join has one column and each node that runs it gets at most 1,000 different values of
-  the smaller side, Cube Store compares each file with every value. Long texts lower this limit.
+  the smaller side, Cube Store compares each file with every value. Long texts, or many rows with
+  the same values, lower this limit.
 - Otherwise, it compares each file only with the range of the values. It skips a file if, for one
   of the join columns, all values in the file are lower or all are higher than those of the
   smaller side. So a join with 5,000 orders from the whole range of IDs may skip no files, even
@@ -256,8 +257,7 @@ A join can skip files by a column only if all of these are true:
   them, Cube Store opens the file, even if the table is partitioned by that column.
 
 Sorting or partitioning by other columns, such as UUIDs or `DOUBLE`, doesn't help a join skip
-files. A join with `mode=Partitioned` skips no rows at all if one of its columns is `REAL`, `DOUBLE` or
-`TIME`, although `join_filters` still lists its columns.
+files.
 
 To see what a query skipped, run it with `EXPLAIN ANALYZE` and look at the
 `DataSourceExec` step of the large table. If the query [reuses results](#reuse-results-between-queries),
@@ -265,12 +265,14 @@ the plan can lack this step or count only a part of the table. To see all of it,
 [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on every node while you compare.
 This also removes the results that Cube Store kept before.
 
-- `join_filters` lists the join columns by which the scan can skip rows, even if their values
-  came too late to skip any. If it's missing, the usual reasons are that the join needs all
-  rows of this table, as a `LEFT JOIN` does for its left table, that the other side has no
-  condition and probably matches every row, or that the other side isn't smaller. If
-  [workers share the query](#run-queries-on-workers), it's also missing for joins that the
-  router runs itself, such as those of `NOT IN`.
+- `join_filters` lists the join columns by which the scan can skip rows, with
+  [an exception](#limitations). They are listed even if their values came too late to skip any.
+  If it's missing, the usual reasons are:
+  - The join needs all rows of this table, as a `LEFT JOIN` does for its left table.
+  - Cube Store doesn't estimate the other side to be smaller.
+  - The other side has no condition and probably matches every row.
+  - [Workers share the query](#run-queries-on-workers), but the router runs the join itself, as
+    it does for some joins of `NOT IN`.
 - `skipped_splits` is the number of files, or ranges of large files, that the scan didn't
   read. The `files` of the step still include them.
 - `filtered_rows` is the number of rows that the scan dropped after it read them. Neither this
@@ -361,6 +363,9 @@ sure that each worker can connect to every other worker at its address in
 - A repeated query reads a data file again if a new delete file applies to it, even if the
   data file lost no rows. For example, an equality delete file applies to all older data
   files of its partition, or of the whole table if the delete file isn't partitioned.
+- A join with `mode=Partitioned` [skips no rows](#skip-rows-that-a-join-drops) if one of its
+  columns is `REAL`, `DOUBLE` or `TIME`, even if it also joins by other columns. The plan still
+  lists the columns of such a join in `join_filters`.
 - If a join [skips rows](#skip-rows-that-a-join-drops) of a table, the results that Cube Store
   keeps for that table also depend on the other side of the join. A later query can read the
   table again if rows were added to or deleted from the other side, or if the query has a

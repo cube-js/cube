@@ -575,6 +575,8 @@ there, use the engine that manages it to make these changes, if you need them:
   [insert and update rows](#limitations).
 - Set the [isolation level](#when-others-write-to-the-table) of its changes.
 - Rename columns that have the [name of a metadata column](#limitations), such as `_row_id`.
+- Sort the rows by a column that you join by, so that joins can
+  [skip more files][ref-join-skips].
 
 Don't write through two catalogs to a table that you added by its metadata file: neither
 of them sees the commits of the other. While another catalog still has the table, drop it without
