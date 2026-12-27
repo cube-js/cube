@@ -1,5 +1,6 @@
 use crate::iceberg::maintenance::{check_metadata_directory, is_earlier_metadata, purge};
-use crate::iceberg::staged_commit::new_table_location;
+use crate::iceberg::staged_commit::{discard_metadata, new_table_location};
+use crate::iceberg::storage::with_outputs;
 use async_trait::async_trait;
 use iceberg::spec::{TableMetadata, TableProperties};
 use iceberg::table::Table;
@@ -8,7 +9,7 @@ use iceberg::{
     TableIdent,
 };
 use iceberg_catalog_glue::GlueCatalog;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// The library's client of AWS Glue, except that it writes and deletes files only where those of
@@ -61,6 +62,48 @@ fn check_commit(metadata: &TableMetadata, current: &str) -> Result<()> {
             ),
         )),
         None => Ok(()),
+    }
+}
+
+impl CubeGlueCatalog {
+    /// The library doesn't tell a missing table from other failures.
+    async fn explain_missing<T>(&self, result: Result<T>, table: &TableIdent) -> Result<T> {
+        match result {
+            Err(e)
+                if e.kind() == ErrorKind::Unexpected
+                    && matches!(self.catalog.table_exists(table).await, Ok(false)) =>
+            {
+                Err(Error::new(
+                    ErrorKind::TableNotFound,
+                    format!("Table {} does not exist", table),
+                ))
+            }
+            result => result,
+        }
+    }
+
+    /// Deletes the metadata files of a refused commit, which the library leaves. A commit can also
+    /// be refused because its request was repeated after the first one had succeeded.
+    async fn discard_unused(&self, table: &TableIdent, written: Vec<String>) {
+        let current = match self.load_table(table).await {
+            Ok(current) => current,
+            Err(e) => {
+                log::warn!(
+                    "Metadata files {:?} of {} can be unused: {}",
+                    written,
+                    table,
+                    e
+                );
+                return;
+            }
+        };
+        let log = current.metadata().metadata_log().iter();
+        let used = log.map(|version| version.metadata_file.as_str());
+        let used = used.chain(current.metadata_location());
+        let used = used.collect::<HashSet<_>>();
+        for path in written.iter().filter(|path| !used.contains(path.as_str())) {
+            discard_metadata(current.file_io(), path).await;
+        }
     }
 }
 
@@ -122,11 +165,13 @@ impl Catalog for CubeGlueCatalog {
     }
 
     async fn load_table(&self, table: &TableIdent) -> Result<Table> {
-        self.catalog.load_table(table).await
+        let loaded = self.catalog.load_table(table).await;
+        self.explain_missing(loaded, table).await
     }
 
     async fn drop_table(&self, table: &TableIdent) -> Result<()> {
-        self.catalog.drop_table(table).await
+        let dropped = self.catalog.drop_table(table).await;
+        self.explain_missing(dropped, table).await
     }
 
     async fn purge_table(&self, table: &TableIdent) -> Result<()> {
@@ -148,7 +193,12 @@ impl Catalog for CubeGlueCatalog {
     async fn update_table(&self, commit: TableCommit) -> Result<Table> {
         let current = self.load_table(commit.identifier()).await?;
         check_commit(current.metadata(), current.metadata_location_result()?)?;
-        self.catalog.update_table(commit).await
+        let table = commit.identifier().clone();
+        let (updated, written) = with_outputs(self.catalog.update_table(commit)).await;
+        if matches!(&updated, Err(e) if e.kind() == ErrorKind::CatalogCommitConflicts) {
+            self.discard_unused(&table, written).await;
+        }
+        updated
     }
 }
 
@@ -156,6 +206,179 @@ impl Catalog for CubeGlueCatalog {
 mod tests {
     use super::*;
     use crate::iceberg::maintenance::tests::table;
+    use crate::iceberg::storage::IcebergStorageFactory;
+    use bytes::Bytes;
+    use iceberg::spec::{NestedField, PrimitiveType, Schema, Type};
+    use iceberg::transaction::{ApplyTransactionAction, Transaction};
+    use iceberg::CatalogBuilder;
+    use iceberg_catalog_glue::GlueCatalogBuilder;
+    use parking_lot::Mutex;
+    use serde_json::{json, Value};
+    use std::path::Path;
+    use warp::http::{Response, StatusCode};
+    use warp::Filter;
+
+    /// What Glue answers to an update of a table.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Update {
+        Refused,
+        /// The client sent it again after the first answer was lost.
+        MadeAndRefused,
+        Failed,
+    }
+
+    /// Has one database in a local directory.
+    struct GlueServer {
+        directory: String,
+        tables: Mutex<HashMap<String, (Value, usize)>>,
+        updates: Mutex<Vec<Update>>,
+    }
+
+    impl GlueServer {
+        async fn start(directory: &Path) -> (Arc<Self>, CubeGlueCatalog) {
+            let server = Arc::new(Self {
+                directory: format!("file://{}", directory.display()),
+                tables: Mutex::default(),
+                updates: Mutex::default(),
+            });
+            let handler = server.clone();
+            let route = warp::header::<String>("x-amz-target")
+                .and(warp::body::bytes())
+                .map(move |target: String, request: Bytes| {
+                    let request = serde_json::from_slice(&request).unwrap();
+                    let (status, body) = match handler.reply(&target, &request) {
+                        Ok(body) => (StatusCode::OK, body),
+                        Err(kind) => (StatusCode::BAD_REQUEST, json!({ "__type": kind })),
+                    };
+                    let response = Response::builder().status(status);
+                    response.body(body.to_string()).unwrap()
+                });
+            let (address, serving) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+            tokio::spawn(serving);
+
+            let uri = format!("http://{}", address);
+            let properties = [
+                ("uri", uri.as_str()),
+                ("warehouse", &server.directory),
+                ("region_name", "us-east-1"),
+                ("aws_access_key_id", "key"),
+                ("aws_secret_access_key", "secret"),
+            ];
+            let properties = properties.map(|(k, v)| (k.to_string(), v.to_string()));
+            let storage = IcebergStorageFactory::new(true, vec!["*".to_string()], false);
+            let catalog = GlueCatalogBuilder::default()
+                .with_storage_factory(Arc::new(storage))
+                .load("glue", HashMap::from(properties));
+            let catalog = CubeGlueCatalog {
+                catalog: Arc::new(catalog.await.unwrap()),
+                warehouse: server.directory.clone(),
+            };
+            (server, catalog)
+        }
+
+        fn reply(&self, target: &str, request: &Value) -> std::result::Result<Value, &'static str> {
+            let input = &request["TableInput"];
+            let name = request["Name"].as_str().or(input["Name"].as_str());
+            let name = name.unwrap_or_default().to_string();
+            let mut tables = self.tables.lock();
+            let version = tables.get(&name).map(|(_, version)| *version);
+            match target.trim_start_matches("AWSGlue.") {
+                "GetDatabase" => {
+                    Ok(json!({ "Database": { "Name": "db", "LocationUri": self.directory } }))
+                }
+                "CreateTable" => {
+                    tables.insert(name, (input.clone(), 0));
+                    Ok(json!({}))
+                }
+                "GetTable" => {
+                    let (table, version) = tables.get(&name).ok_or("EntityNotFoundException")?;
+                    let mut table = table.clone();
+                    table["VersionId"] = json!(version.to_string());
+                    Ok(json!({ "Table": table }))
+                }
+                "DeleteTable" => {
+                    tables.remove(&name).ok_or("EntityNotFoundException")?;
+                    Ok(json!({}))
+                }
+                "UpdateTable" => {
+                    let version = version.ok_or("EntityNotFoundException")?;
+                    let update = self.updates.lock().pop();
+                    match update {
+                        Some(Update::Failed) => return Err("InternalServiceException"),
+                        Some(Update::Refused) => return Err("ConcurrentModificationException"),
+                        Some(Update::MadeAndRefused) | None => {}
+                    }
+                    tables.insert(name, (input.clone(), version + 1));
+                    match update {
+                        Some(_) => Err("ConcurrentModificationException"),
+                        None => Ok(json!({})),
+                    }
+                }
+                _ => Err("InvalidInputException"),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn missing_glue_tables_are_told_from_failures() {
+        let directory = tempfile::tempdir().unwrap();
+        let (_server, catalog) = GlueServer::start(directory.path()).await;
+        let table = TableIdent::from_strs(["db", "missing"]).unwrap();
+        for error in [
+            catalog.load_table(&table).await.unwrap_err(),
+            catalog.drop_table(&table).await.unwrap_err(),
+            catalog.purge_table(&table).await.unwrap_err(),
+        ] {
+            assert_eq!(error.kind(), ErrorKind::TableNotFound, "{}", error);
+            assert_eq!(error.message(), "Table db.missing does not exist");
+        }
+    }
+
+    #[tokio::test]
+    async fn refused_glue_commits_leave_no_metadata() {
+        let directory = tempfile::tempdir().unwrap();
+        let (server, catalog) = GlueServer::start(directory.path()).await;
+        let name = TableIdent::from_strs(["db", "t"]).unwrap();
+        let field = NestedField::optional(1, "n", Type::Primitive(PrimitiveType::Long));
+        let schema = Schema::builder().with_fields([Arc::new(field)]).build();
+        let creation = TableCreation::builder()
+            .name("t".to_string())
+            .schema(schema.unwrap())
+            .build();
+        let table = catalog.create_table(name.namespace(), creation).await;
+        let location = table.unwrap().metadata().location().to_string();
+        let metadata = format!("{}/metadata", location.trim_start_matches("file://"));
+        let stored = || std::fs::read_dir(&metadata).unwrap().count();
+        assert_eq!(stored(), 1);
+
+        // How many versions of the metadata a commit adds that succeeds in the end.
+        for (update, versions) in [(Update::Refused, 1), (Update::MadeAndRefused, 2)] {
+            let before = stored();
+            server.updates.lock().push(update);
+            let table = catalog.load_table(&name).await.unwrap();
+            let transaction = Transaction::new(&table);
+            let set = transaction.update_table_properties();
+            let set = set.set("commit.retry.min-wait-ms".to_string(), "1".to_string());
+            let transaction = set.apply(transaction).unwrap();
+            let table = transaction.commit(&catalog).await.unwrap();
+            assert_eq!(stored(), before + versions);
+            for version in table.metadata().metadata_log() {
+                let file = &version.metadata_file;
+                assert!(table.file_io().exists(file).await.unwrap(), "{}", file);
+            }
+        }
+
+        // It may have been made, so its file stays.
+        let before = stored();
+        server.updates.lock().push(Update::Failed);
+        let table = catalog.load_table(&name).await.unwrap();
+        let transaction = Transaction::new(&table);
+        let set = transaction.update_table_properties();
+        let set = set.set("a".to_string(), "b".to_string());
+        let transaction = set.apply(transaction).unwrap();
+        transaction.commit(&catalog).await.unwrap_err();
+        assert_eq!(stored(), before + 1);
+    }
 
     #[test]
     fn glue_tables_get_their_own_directory() {

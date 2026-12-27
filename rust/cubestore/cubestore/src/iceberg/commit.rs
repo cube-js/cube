@@ -184,6 +184,16 @@ impl TableChange {
             && self.added_delete_files.is_empty()
     }
 
+    /// Whether it fits on any state of the table.
+    fn only_adds_rows(&self) -> bool {
+        self.removed_data_files.is_empty()
+            && self.removed_delete_files.is_empty()
+            && self.added_delete_files.is_empty()
+            && self.data_sequence_number.is_none()
+            && self.read_rows.is_none()
+            && !self.reads_table
+    }
+
     /// Commits to the main branch. Returns the table with the change.
     pub async fn commit(self, catalog: &dyn Catalog) -> Result<Table> {
         if self.is_empty() {
@@ -227,6 +237,9 @@ impl TableChange {
         let (base, now) = (self.base.metadata(), table.metadata());
         if base.uuid() != now.uuid() {
             return conflict("the table was replaced by another one with the same name");
+        }
+        if self.only_adds_rows() {
+            return Ok(());
         }
         // Version 3 doesn't allow new position delete files, and its rows have ids that new files lose
         // if they were written without them.
