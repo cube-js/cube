@@ -235,10 +235,8 @@ The CrateDB and Dremio drivers are community-supported.
   **Hostname**, **Port**, **Database**, **Username** and **Password**, as in the
   [PostgreSQL form][ref-postgres-form]. Check **SSL** if your server requires
   it. In Cube Core, set `CUBEJS_DB_TYPE=crate`; the driver takes the same
-  variables as the [Postgres driver][ref-postgres-env]. The CrateDB driver
-  doesn't pass [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout] to CrateDB:
-  when the time runs out, Cube returns an error, but the query keeps running in
-  CrateDB.
+  variables as the [Postgres driver][ref-postgres-env], but the
+  [query timeout](#limitations) works differently.
 - **Dremio.** In Cube, select **Dremio** in the connection form. It has the same
   fields as the CrateDB form. Change **Port** to the port of Dremio's
   REST API, `9047` by default. In Cube Core, set `CUBEJS_DB_TYPE=dremio` and:
@@ -303,6 +301,12 @@ To ask for a data source that this page doesn't list, add it to the
 You can also write a new driver or improve an
 [existing one](https://github.com/cube-js/cube/tree/master/packages): see
 [Contributing database drivers](https://github.com/cube-js/cube/blob/master/CONTRIBUTING.md#contributing-database-drivers).
+
+## Limitations
+
+- When a CrateDB or Dremio query runs longer than
+  [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout], Cube returns an error, but
+  the query keeps running in the data source.
 
 [ref-config-multi-data-src]: /admin/connect-to-data/multiple-data-sources
 [ref-save-without-testing]: /admin/connect-to-data/multiple-data-sources#save-without-testing

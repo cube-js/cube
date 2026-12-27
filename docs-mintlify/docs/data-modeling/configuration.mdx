@@ -137,6 +137,10 @@ that build [pre-aggregations][ref-pre-aggregations], within the limits under
 legitimate query, so that runaway queries stop instead of holding your data
 source's resources.
 
+Some drivers, such as those for [CrateDB and Dremio][ref-data-sources-limitations],
+can't cancel a query. Cube returns an error, but the query keeps running in the
+data source.
+
 The value is a whole number of seconds, such as `600`, or a whole number followed
 by `s`, `m` or `h`, such as `30s`, `10m` or `2h`. The default is `10m`.
 
@@ -212,6 +216,7 @@ environment][ref-environments-dev] of the branch you have open.
 [ref-view-auto-run]: /reference/data-modeling/view#auto_run
 [ref-environments-prod]: /admin/deployment/environments#production-environment
 [ref-environments-dev]: /admin/deployment/environments#development-environments
+[ref-data-sources-limitations]: /admin/connect-to-data/data-sources#limitations
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-env-default-timezone]: /reference/configuration/environment-variables#cubejs_default_timezone
 [ref-env-default-limit]: /reference/configuration/environment-variables#cubejs_db_query_default_limit
