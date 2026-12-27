@@ -246,9 +246,11 @@ A streamed query on Iceberg tables runs while the client reads. For tables of Cu
 the Cube Store router first loads the whole result into its memory, so it needs enough memory for
 the result.
 
-If the client reads nothing for longer than
+Cube Store stops a streamed query that runs for longer than
 [`CUBESTORE_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubestore_query_timeout),
-Cube Store stops the query. If your clients pause for longer, see
+120 seconds by default. The time that Cube Store waits for the client to read doesn't count, but
+no single wait can be longer than the timeout either. To let a query run longer, raise
+`CUBESTORE_QUERY_TIMEOUT`. If your clients pause for longer than the timeout, see
 [`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_stream_idle_timeout)
 for the two timeouts to raise.
 
