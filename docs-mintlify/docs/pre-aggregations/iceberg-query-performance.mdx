@@ -94,7 +94,9 @@ read all of their files again.
 A stage that uses the exact value of `now()` can't reuse results of earlier queries, and
 neither can a stage that reads from it, because that value is different in each query. To
 reuse results, round the value. For example, `created_at >= date_trunc('day', now())`
-stays the same for a day.
+stays the same for a day. You don't need to round the time in
+[`FOR TIMESTAMP AS OF`](/docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table),
+because it only selects the version of the table to read.
 
 Cube Store does this on its own. To control what it keeps, set these variables to the
 same values on the router and every worker:
@@ -226,7 +228,8 @@ sure that each worker can connect to every other worker at its address in
 
 ## Limitations
 
-- A query that reads `$snapshots`, `$history` or `$manifests` runs on the router alone,
+- A query that reads a [metadata table](/docs/pre-aggregations/iceberg-tables#inspect-a-table),
+  such as `$snapshots` or `$files`, runs on the router alone,
   even if it also reads a large table. To let workers share the read of the large
   table, query the metadata in a separate statement.
 - A repeated query can read data files of more than 24 MiB again, even if they lost no

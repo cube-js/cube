@@ -40,9 +40,21 @@ struct Column {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-enum Bounds {
+pub enum Bounds {
     OnlyNulls,
     Between(Datum, Datum),
+}
+
+impl Bounds {
+    pub fn of_file(file: &DataFile, id: i32) -> Option<Self> {
+        match (file.lower_bounds().get(&id), file.upper_bounds().get(&id)) {
+            (Some(min), Some(max)) => Some(Self::Between(min.clone(), max.clone())),
+            _ if file.null_value_counts().get(&id) == Some(&file.record_count()) => {
+                Some(Self::OnlyNulls)
+            }
+            _ => None,
+        }
+    }
 }
 
 impl Column {
@@ -50,16 +62,11 @@ impl Column {
         let rows = file.record_count();
         let count = |counts: &HashMap<i32, u64>| counts.get(&id).copied();
         let nulls = count(file.null_value_counts());
-        let bounds = match (file.lower_bounds().get(&id), file.upper_bounds().get(&id)) {
-            (Some(min), Some(max)) => Some(Bounds::Between(min.clone(), max.clone())),
-            _ if nulls == Some(rows) => Some(Bounds::OnlyNulls),
-            _ => None,
-        };
         Self {
             rows,
             nulls: nulls.unwrap_or(0),
             bytes: count(file.column_sizes()).unwrap_or(0),
-            bounds,
+            bounds: Bounds::of_file(file, id),
         }
     }
 
@@ -120,10 +127,12 @@ fn columns_of_manifest(manifest: &Manifest) -> Columns {
 
 /// Numbers of distinct values that other engines computed, by column. Each is taken from the last
 /// snapshot that has it, as most changes add little to them.
-fn distinct_counts(metadata: &TableMetadata) -> HashMap<i32, u64> {
+fn distinct_counts(metadata: &TableMetadata, snapshot: &SnapshotRef) -> HashMap<i32, u64> {
     let mut all = HashMap::new();
-    let fields = metadata.current_schema().as_struct().fields();
-    let mut snapshot = metadata.current_snapshot();
+    let schema = snapshot.schema(metadata);
+    let schema = schema.unwrap_or_else(|_| metadata.current_schema().clone());
+    let fields = schema.as_struct().fields();
+    let mut snapshot = Some(snapshot);
     // Damaged metadata can have snapshots that are parents of each other.
     for _ in metadata.snapshots() {
         let Some(current) = snapshot else { break };
@@ -260,7 +269,11 @@ fn shortest_width(column: &Column) -> usize {
 }
 
 fn scalar(value: &Datum) -> Option<ScalarValue> {
-    Some(match (value.literal(), value.data_type()) {
+    to_scalar(value.literal(), value.data_type())
+}
+
+pub fn to_scalar(value: &PrimitiveLiteral, data_type: &PrimitiveType) -> Option<ScalarValue> {
+    Some(match (value, data_type) {
         (PrimitiveLiteral::Boolean(v), _) => ScalarValue::Boolean(Some(*v)),
         (PrimitiveLiteral::Int(v), PrimitiveType::Date) => ScalarValue::Date32(Some(*v)),
         (PrimitiveLiteral::Int(v), _) => ScalarValue::Int32(Some(*v)),
@@ -271,6 +284,15 @@ fn scalar(value: &Datum) -> Option<ScalarValue> {
         (PrimitiveLiteral::Long(v), PrimitiveType::Timestamptz) => {
             ScalarValue::TimestampMicrosecond(Some(*v), Some("+00:00".into()))
         }
+        (PrimitiveLiteral::Long(v), PrimitiveType::TimestampNs) => {
+            ScalarValue::TimestampNanosecond(Some(*v), None)
+        }
+        (PrimitiveLiteral::Long(v), PrimitiveType::TimestamptzNs) => {
+            ScalarValue::TimestampNanosecond(Some(*v), Some("+00:00".into()))
+        }
+        (PrimitiveLiteral::Long(v), PrimitiveType::Time) => {
+            ScalarValue::Time64Microsecond(Some(*v))
+        }
         (PrimitiveLiteral::Float(v), _) => ScalarValue::Float32(Some(v.0)),
         (PrimitiveLiteral::Double(v), _) => ScalarValue::Float64(Some(v.0)),
         (PrimitiveLiteral::String(v), PrimitiveType::String) => ScalarValue::Utf8(Some(v.clone())),
@@ -280,6 +302,15 @@ fn scalar(value: &Datum) -> Option<ScalarValue> {
                 u8::try_from(*precision).ok()?,
                 i8::try_from(*scale).ok()?,
             )
+        }
+        (PrimitiveLiteral::UInt128(v), PrimitiveType::Uuid) => {
+            ScalarValue::FixedSizeBinary(16, Some(v.to_be_bytes().to_vec()))
+        }
+        (PrimitiveLiteral::Binary(v), PrimitiveType::Fixed(_)) => {
+            ScalarValue::FixedSizeBinary(i32::try_from(v.len()).ok()?, Some(v.clone()))
+        }
+        (PrimitiveLiteral::Binary(v), PrimitiveType::Binary) => {
+            ScalarValue::LargeBinary(Some(v.clone()))
         }
         _ => return None,
     })
@@ -298,15 +329,11 @@ impl Default for StatisticsCache {
 }
 
 impl StatisticsCache {
-    /// Statistics of the current snapshot, or what is known if they can't be read.
-    pub async fn load(&self, table: &Table) -> TableStatistics {
-        let metadata = table.metadata();
-        let Some(snapshot) = metadata.current_snapshot() else {
-            return TableStatistics::default();
-        };
+    /// Statistics of a snapshot, or what is known if they can't be read.
+    pub async fn load(&self, table: &Table, snapshot: &SnapshotRef) -> TableStatistics {
         TableStatistics {
             columns: columns_or_none(table, self.columns(table, snapshot), LOAD_TIMEOUT).await,
-            distinct: distinct_counts(metadata),
+            distinct: distinct_counts(table.metadata(), snapshot),
         }
     }
 
@@ -465,7 +492,9 @@ mod tests {
     #[tokio::test]
     async fn unreadable_statistics_are_left_out() {
         let table = table_without_files();
-        let statistics = StatisticsCache::default().load(&table).await;
+        let statistics = StatisticsCache::default()
+            .load(&table, table.metadata().current_snapshot().unwrap())
+            .await;
         assert!(statistics.columns.is_empty());
         let schema = ArrowSchema::new(vec![Field::new("n", DataType::Int64, true)]);
         let columns = statistics.columns(&schema, &[1], Some(10));
@@ -576,7 +605,7 @@ mod tests {
     fn snapshots_can_be_parents_of_each_other() {
         let metadata = metadata(vec![snapshot(1, Some(2)), snapshot(2, Some(1))]);
         let metadata: TableMetadata = serde_json::from_value(metadata).unwrap();
-        assert!(distinct_counts(&metadata).is_empty());
+        assert!(distinct_counts(&metadata, metadata.current_snapshot().unwrap()).is_empty());
     }
 
     #[test]
@@ -611,6 +640,14 @@ mod tests {
         ]);
         let metadata: TableMetadata = serde_json::from_value(metadata).unwrap();
         let expected = HashMap::from([(1, 11), (2, 20)]);
-        assert_eq!(distinct_counts(&metadata), expected);
+        assert_eq!(
+            distinct_counts(&metadata, metadata.current_snapshot().unwrap()),
+            expected
+        );
+        // An earlier version knows nothing of later ones.
+        assert_eq!(
+            distinct_counts(&metadata, metadata.snapshot_by_id(1).unwrap()),
+            HashMap::from([(1, 10), (2, 20)])
+        );
     }
 }
