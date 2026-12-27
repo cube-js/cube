@@ -35,10 +35,9 @@ fn glue_location(database: Option<&str>, warehouse: &str, table: &TableIdent) ->
 /// the old ones that the table lists, wherever they are.
 fn check_commit(metadata: &TableMetadata, current: &str) -> Result<()> {
     check_metadata_directory(metadata, current)?;
-    if !metadata
-        .table_properties()
-        .metadata_delete_after_commit_enabled()?
-    {
+    let properties = metadata.table_properties();
+    // With an invalid value, the library deletes nothing.
+    if !matches!(properties.metadata_delete_after_commit_enabled(), Ok(true)) {
         return Ok(());
     }
     // The current file joins the log, and the oldest ones leave it.
@@ -187,6 +186,7 @@ mod tests {
             metadata.build().unwrap().metadata
         };
         let delete = ("write.metadata.delete-after-commit.enabled", "true");
+        let invalid = ("write.metadata.delete-after-commit.enabled", "maybe");
         let keep_one = ("write.metadata.previous-versions-max", "1");
         let elsewhere = ("write.metadata.path", "s3://other/t/metadata");
         for (old, properties, current, expected) in [
@@ -196,6 +196,7 @@ mod tests {
             (data, &[delete, keep_one], own, false),
             // The old file stays.
             (other, &[keep_one], own, true),
+            (other, &[invalid, keep_one], own, true),
             (other, &[delete], own, true),
             (other, &[delete, keep_one, elsewhere], other, true),
             (own, &[delete, keep_one, elsewhere], other, false),
