@@ -301,7 +301,8 @@ Columns can be `BOOLEAN`, `INT` (32-bit), `BIGINT`, `REAL`, `DOUBLE`,
 same as `DOUBLE`, and `DECIMAL` on its own means `DECIMAL(18, 5)`. The only constraint a column can have is `NOT NULL`.
 
 `WITH` sets [table properties][link-properties]. Use `location` there to choose
-where the files of the table go. To partition by more than plain columns, use
+where the files of the table go. S3 Tables doesn't take a `location`, because it chooses one
+itself. To partition by more than plain columns, use
 `year`, `month`, `day` or `hour` of a column, `bucket(16, id)` or
 `truncate(2, country)`.
 

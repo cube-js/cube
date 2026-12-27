@@ -123,6 +123,7 @@ impl Lake {
         let schema = Schema::builder().with_fields(fields).build().unwrap();
         let spec = partition_by.map(|(column, transform)| {
             UnboundPartitionSpec::builder()
+                .with_spec_id(0)
                 .add_partition_field(
                     UnboundPartitionField::builder()
                         .source_ids(vec![schema.field_id_by_name(column).unwrap()])
