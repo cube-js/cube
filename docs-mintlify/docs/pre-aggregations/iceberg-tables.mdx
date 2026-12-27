@@ -134,9 +134,9 @@ If a namespace has several levels, put it in quotes:
 
 A query reads the latest snapshot of each table, unless you
 [ask for an earlier one](#query-an-earlier-version-of-a-table), and leaves out rows that
-delete files remove. Filters on partition columns and on columns with
-statistics let Cube Store skip files. To see how many files a query reads, run
-it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table:
+delete files remove. Conditions in `WHERE` on partition columns and on columns with
+statistics let Cube Store skip files. Conditions in `FILTER (WHERE ...)` don't. To see
+how many files a query reads, run it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table:
 
 ```sql
 EXPLAIN ANALYZE
@@ -402,8 +402,9 @@ behind, and a later insert can write another file with the same number.
 
 - You can add rows, but not update, delete or merge them.
 - `FILTER (WHERE ...)` works for Iceberg tables only. In queries of pre-aggregations and
-  other Cube Store tables, put the condition in the aggregate instead:
-  `sum(CASE WHEN amount > 1000 THEN 1 ELSE 0 END)`.
+  other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
+  `count(CASE WHEN amount > 1000 THEN 1 END)` instead of
+  `count(*) FILTER (WHERE amount > 1000)`.
 - Files that an insert wrote stay in storage if it fails, or if it loses a worker and the
   router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
   again and succeeds can leave files of its earlier attempts too. If the table is in a REST or
