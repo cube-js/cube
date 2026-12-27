@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
-use tokio::sync::{OnceCell, Semaphore};
+use tokio::sync::{OnceCell, OwnedSemaphorePermit, Semaphore};
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
@@ -68,6 +68,8 @@ pub struct FileCache {
     /// Whether at least one part could be kept the last time that room was made.
     has_room: AtomicBool,
     pending: Arc<Semaphore>,
+    /// Parts on their way to the disk, so that they can be read before they get there.
+    writing: Mutex<HashMap<Key, Bytes>>,
 }
 
 struct DiskSpace {
@@ -102,6 +104,22 @@ struct Entry {
     touched_at: Instant,
 }
 
+/// Parts that one read hands over to the disk.
+struct Writing {
+    cache: Arc<FileCache>,
+    keys: Vec<Key>,
+    _permit: OwnedSemaphorePermit,
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        let mut writing = self.cache.writing.lock();
+        for key in &self.keys {
+            writing.remove(key);
+        }
+    }
+}
+
 impl std::fmt::Debug for FileCache {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FileCache").finish_non_exhaustive()
@@ -128,6 +146,7 @@ impl FileCache {
             disk_failed: AtomicBool::new(false),
             has_room: AtomicBool::new(true),
             pending: Arc::new(Semaphore::new(MAX_PENDING)),
+            writing: Mutex::new(HashMap::new()),
         }
     }
 
@@ -338,19 +357,32 @@ impl FileCache {
     /// Looks up parts by their keys, each with the size it has to have.
     async fn find(self: &Arc<Self>, parts: Vec<(Key, u64)>) -> Vec<Option<Bytes>> {
         let count = parts.len();
-        if self.opened().await.is_none() {
-            return vec![None; count];
+        // Before the disk: parts stay in this map until their write ends.
+        let found = self.find_writing(&parts);
+        if found.iter().all(|part| part.is_some()) || self.opened().await.is_none() {
+            return found;
         }
         let this = self.clone();
         let read = spawn_blocking(move || {
             let opened = this.opened.get();
-            let get = |(key, size)| this.get(opened?, &key, size);
-            parts.into_iter().map(get).collect()
+            let get = |((key, size), found): (_, Option<Bytes>)| {
+                found.or_else(|| this.get(opened?, &key, size))
+            };
+            parts.into_iter().zip(found).map(get).collect()
         });
         read.await.unwrap_or_else(|e| {
             log::error!("Reading kept Iceberg files failed: {}", e);
             vec![None; count]
         })
+    }
+
+    fn find_writing(&self, parts: &[(Key, u64)]) -> Vec<Option<Bytes>> {
+        let writing = self.writing.lock();
+        let get = |(key, size): &(Key, u64)| {
+            let content = writing.get(key)?;
+            (content.len() as u64 >= *size).then(|| content.clone())
+        };
+        parts.iter().map(get).collect()
     }
 
     /// Writes parts in the background.
@@ -366,9 +398,15 @@ impl FileCache {
         let Ok(permit) = self.pending.clone().try_acquire_many_owned(permits) else {
             return;
         };
+        let writing = Writing {
+            cache: self.clone(),
+            keys: parts.iter().map(|(key, _)| *key).collect(),
+            _permit: permit,
+        };
+        self.writing.lock().extend(parts.iter().cloned());
         let this = self.clone();
         spawn_blocking(move || {
-            let _permit = permit;
+            let _writing = writing;
             let Some(opened) = this.opened.get() else {
                 return;
             };
@@ -876,6 +914,27 @@ mod tests {
         assert_eq!(size_on_disk(&cache), 0);
         remote.check(&file, 0..MB).await;
         assert_eq!(size_on_disk(&cache), MB + CHECKSUM_SIZE as u64);
+    }
+
+    #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
+    async fn parts_are_found_while_they_are_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = cache(dir.path(), None);
+        let remote = Remote::new(MB);
+        let file = remote.open(&cache, SCOPE, "f");
+        let opened = cache.opened().await.unwrap();
+        // The write can't go on without the lock, and neither can lookups on the disk.
+        let entries = opened.entries.lock();
+        let part = (part_key(&SCOPE, "f", 0), remote.content.clone());
+        cache.keep(vec![part]).await;
+        assert_eq!(file.read(10..20).await.unwrap(), remote.content[10..20]);
+        assert_eq!(remote.take_reads(), []);
+        drop(entries);
+        cache.flush().await;
+        assert!(cache.writing.lock().is_empty());
+        remote.check(&file, 0..MB).await;
+        assert_eq!(remote.take_reads(), []);
     }
 
     #[tokio::test]
