@@ -198,18 +198,12 @@ pub async fn iceberg_optimize_formats(service: Box<dyn SqlClient>) -> TestResult
                 "generic",
                 generic,
                 1000,
-                "id, u, CAST(encode(fx, 'hex') AS VARCHAR), CAST(tm AS VARCHAR), name, CAST(at AS VARCHAR)",
+                "id, u, CAST(encode(fx, 'hex') AS VARCHAR), CAST(tm AS VARCHAR), name, CAST(dec AS VARCHAR), CAST(at AS VARCHAR)",
             ),
         ] {
             let name = format!("{}_{}", name, format);
             let table = format!("lake.db.{}", name);
-            let mut columns_of_file = schema(name.split('_').next().unwrap());
-            if name.starts_with("generic") {
-                // Decimals of 19 to 27 digits can't be written yet.
-                let fields = columns_of_file.as_struct().fields().iter();
-                let fields = fields.filter(|field| field.name != "dec").cloned();
-                columns_of_file = Schema::builder().with_fields(fields).build().unwrap();
-            }
+            let columns_of_file = schema(name.split('_').next().unwrap());
             lake.create_table_of(&name, columns_of_file).await;
             for _ in 0..2 {
                 let data = DataContentType::Data;
