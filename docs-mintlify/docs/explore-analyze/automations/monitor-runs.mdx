@@ -110,22 +110,33 @@ the values from an earlier run of the same automation.
 | What the agent did | What you can compare |
 | --- | --- |
 | Queried your data model | The query's **Duration**, and the number of **Rows** it returned |
-| Ran evals and read their results | **Accuracy**, and the number of **Failed questions** |
+| Started an [eval run](/admin/ai/evals#running-an-eval) and read its results after it finished | **Accuracy**, and the number of **Failed questions**: the ones with a `fail` or `error` [verdict](/admin/ai/evals#verdicts) |
 | Checked the status of a pre-aggregation | The number of **Partitions** it has, built or not |
 
 Each query is named after the columns of its result. A query isn't measured if it
-failed, ran under another security context, or ran inside a
-[Python analysis](/docs/explore-analyze/workbooks/python-analysis). If the agent
-did nothing from the table, the run has no **Measurements**.
+failed, if it ran inside a
+[Python analysis](/docs/explore-analyze/workbooks/python-analysis), or if the
+agent ran it under a [security context set for that
+query](/docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context).
+Testing a single eval question isn't measured either: to compare accuracy, tell
+the agent to start an eval run. If the agent did nothing from the table, the run
+has no **Measurements**.
 
 Each value is compared with the latest earlier run that measured the same
-thing, which isn't always the previous run. For evals, that's the latest run
-that tested the same agent on the same question file, under the same
+thing, which isn't always the previous run. To open the earlier run, select its
+date under the values. If a run measured the same thing several times, you see
+the last values.
+
+An eval is compared with the latest earlier one that tested the same agent on the
+same question file, under the same
 [security context](/admin/ai/evals#running-an-eval-under-a-security-context). A
 test of all questions is compared only with an earlier test of all questions. If
 you edited the questions in between, the accuracy can change for that reason
-alone. To open the earlier run, select its date under the values. If a run
-measured the same thing several times, you see the last values.
+alone.
+
+The two runs can use different people's data access, for example when a schedule
+started one and you started the other with **Run now**. If those people can see
+different data, the values can differ for that reason alone.
 
 The first time a run measures something, there's nothing to compare it with. If
 an earlier run already ran the query, the agent probably wrote it differently
@@ -140,20 +151,26 @@ run](#limitations).
 - Rows and partitions get no rating, because a higher number isn't better or
   worse.
 
-A **Better** or **Worse** duration doesn't prove that a data model change made
-the query faster or slower. To rule out other causes, select **Open in Query
-History** in this run and in the earlier one, and compare the two
-[requests](/admin/monitoring/query-history#inspecting-api-queries). You need
-[access to Query History](/admin/monitoring/query-history), and your
-[tier](/admin/account-billing/pricing#query-history-tiers) sets how long it keeps
-the earlier request.
+If you changed the data model between the two runs, a **Better** or **Worse**
+duration doesn't prove that your change caused it. To rule out other causes,
+select **Open in Query History** in this run and in the earlier one, and compare
+the two [requests](/admin/monitoring/query-history#inspecting-api-queries). You
+need [access to Query History](/admin/monitoring/query-history). For a run that
+used someone else's data access, a custom role also needs **View all query
+history**.
+Your [tier](/admin/account-billing/pricing#query-history-tiers) sets how long
+Query History keeps the earlier request.
 
 1. On the **Query** tab, compare the dates, the other filter values and the row
-   limit. A difference in any of them can change the duration on its own.
+   limit. On the **Security context** tab, see whether the runs used different
+   people's data access. Any of these differences can change the duration on its
+   own.
 2. On the **Pre-Aggregation** tab, see whether a pre-aggregation served the
-   query. If it served only one of the two, that's the likely cause. It's the
-   effect of your change if you added or edited that pre-aggregation. If it
-   served both, look for a notice that one request triggered or waited for a
+   query. If it served only one of the two, that's the likely cause. Your
+   change can be behind it even if you didn't edit the pre-aggregation: a change
+   to a measure, a dimension or an access policy can make a query start or stop
+   [matching it](/docs/pre-aggregations/matching-pre-aggregations). If it served
+   both, look for a notice that one request triggered or waited for a
    pre-aggregation build, which can make it slower.
 3. If no pre-aggregation served either query, compare the times of each request.
    A **Refresh time** before the **Request time** means that Cube reused an
