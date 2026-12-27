@@ -446,6 +446,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             "iceberg_table_without_catalog",
             iceberg_table_without_catalog,
         ),
+        t("iceberg_purge", iceberg_purge),
         t("iceberg_shared_files", iceberg_shared_files),
         t(
             "iceberg_shared_files_without_new_rows",
@@ -508,6 +509,7 @@ lazy_static::lazy_static! {
         "iceberg_metadata_tables",
         "iceberg_names",
         "iceberg_pruning",
+        "iceberg_purge",
         "iceberg_remove_orphan_files",
         "iceberg_select",
         "iceberg_remove_leftovers",

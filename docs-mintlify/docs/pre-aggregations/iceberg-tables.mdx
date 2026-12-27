@@ -341,8 +341,13 @@ so check the table before you repeat it.
 `DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
 its files in storage. Add `PURGE` to delete them too. A REST catalog deletes
 them itself. In the built-in catalog, AWS Glue and Hive Metastores, Cube Store deletes
-them, with its own access to storage. S3 Tables always
-deletes the files, so `PURGE` is required there.
+them, with its own access to storage, but only in the location of the table. Files that the
+table has elsewhere stay. S3 Tables always deletes the files, so `PURGE` is required there.
+
+Cube Store refuses `PURGE` and keeps the table if its property `"gc.enabled"` is `false`, if
+its current metadata file isn't in the `metadata` directory of its location, or if it can't read
+the lists of files. Drop such a table without `PURGE`.
+
 After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 
 ### Add a table that already exists

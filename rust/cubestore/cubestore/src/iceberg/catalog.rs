@@ -1,4 +1,5 @@
 use crate::iceberg::ddl::{property, unique_options};
+use crate::iceberg::glue_catalog::CubeGlueCatalog;
 use crate::iceberg::hive_catalog::{metastore_addresses, HiveCatalog};
 use crate::iceberg::metastore_catalog::MetastoreCatalog;
 use crate::iceberg::rest_auth::{
@@ -6,14 +7,13 @@ use crate::iceberg::rest_auth::{
     SIGNING_REGION,
 };
 use crate::iceberg::rest_catalog::{ask_for_credentials, CubeRestCatalog};
-use crate::iceberg::staged_commit::new_table_location;
 use crate::iceberg::vended::VENDED_ACCESS;
 use crate::import::host_filter::LocationHostFilter;
 use crate::metastore::source::IcebergCatalogSettings;
 use crate::metastore::MetaStore;
 use crate::CubeError;
 use iceberg::io::{FileIOBuilder, StorageConfig, StorageFactory};
-use iceberg::{Catalog, CatalogBuilder, Runtime, TableIdent};
+use iceberg::{Catalog, CatalogBuilder, Runtime};
 use iceberg_catalog_glue::GlueCatalogBuilder;
 use iceberg_catalog_rest::{REST_CATALOG_PROP_AUTH_TYPE, REST_CATALOG_PROP_URI};
 use parking_lot::Mutex;
@@ -338,18 +338,6 @@ fn endpoint_url(name: &str, value: &str) -> Option<String> {
         .then(|| format!("https://{}", value))
 }
 
-fn glue_location(database: Option<&str>, warehouse: &str, table: &TableIdent) -> String {
-    let database = match database {
-        Some(location) => location.to_string(),
-        None => format!(
-            "{}/{}.db",
-            warehouse.trim_end_matches('/'),
-            table.namespace().to_url_string()
-        ),
-    };
-    new_table_location(&database, table.name())
-}
-
 struct OpenCatalog {
     settings: IcebergCatalogSettings,
     opened_at: Instant,
@@ -412,30 +400,6 @@ impl IcebergCatalogs {
         self.open.lock().get(name)?.storage.clone()
     }
 
-    /// A directory of its own for a new table, if the catalog wouldn't choose one. The client of
-    /// Glue takes one that has just the name of the table, where others can have files already.
-    pub async fn new_location(
-        &self,
-        name: &str,
-        catalog: &dyn Catalog,
-        table: &TableIdent,
-    ) -> iceberg::Result<Option<String>> {
-        let warehouse = {
-            let open = self.open.lock();
-            let settings = open.get(name).map(|open| &open.settings);
-            let Some(settings) = settings.filter(|s| s.catalog_type == "glue") else {
-                return Ok(None);
-            };
-            settings.properties.get("warehouse").cloned()
-        };
-        let namespace = catalog.get_namespace(table.namespace()).await?;
-        Ok(Some(glue_location(
-            namespace.properties().get("location").map(String::as_str),
-            &warehouse.unwrap_or_default(),
-            table,
-        )))
-    }
-
     async fn open(
         &self,
         name: &str,
@@ -495,7 +459,12 @@ impl IcebergCatalogs {
                     .await
                     .map(|c| {
                         let storage = c.file_io().config().clone();
-                        (Arc::new(c) as Arc<dyn Catalog>, Some(storage))
+                        let warehouse = settings.properties.get("warehouse").cloned();
+                        let catalog = CubeGlueCatalog {
+                            catalog: c,
+                            warehouse: warehouse.unwrap_or_default(),
+                        };
+                        (Arc::new(catalog) as Arc<dyn Catalog>, Some(storage))
                     }),
                 x => {
                     return Err(CubeError::user(format!(
@@ -565,19 +534,6 @@ mod tests {
     use crate::queryplanner::test_utils::MetaStoreMock;
     use crate::sql::parser::{CubeStoreParser, Statement};
     use warp::Filter;
-
-    #[test]
-    fn glue_tables_get_their_own_directory() {
-        let table = TableIdent::from_strs(["sales", "orders"]).unwrap();
-        for (database, directory) in [
-            (None, "s3://b/warehouse/sales.db/orders-"),
-            (Some("s3://b/other/"), "s3://b/other/orders-"),
-        ] {
-            let location = || glue_location(database, "s3://b/warehouse/", &table);
-            assert!(location().starts_with(directory), "{}", location());
-            assert_ne!(location(), location());
-        }
-    }
 
     fn parse(options: &str) -> Result<IcebergCatalogSettings, CubeError> {
         let sql = format!("CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES ({options})");

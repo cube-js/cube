@@ -9,6 +9,7 @@ mod cooperative_joins;
 mod ddl;
 mod distributed;
 mod estimates;
+mod glue_catalog;
 mod hive_catalog;
 mod join_order;
 mod maintenance;
@@ -796,7 +797,7 @@ impl IcebergServiceImpl {
             Some(query) => Some(self.plan(Statement::Query(query), inline_tables).await?),
             None => None,
         };
-        let mut creation = ddl::table_creation(
+        let creation = ddl::table_creation(
             &statement,
             ident.name().to_string(),
             query.as_ref().map(|q| q.logical.schema().as_arrow()),
@@ -806,12 +807,6 @@ impl IcebergServiceImpl {
             self.create_table_in_location(&statement.name, catalog.clone(), namespace, creation)
                 .await?
         } else {
-            let source = source_name(&statement.name)?.unwrap_or_default();
-            let catalogs = &self.engine().await?.catalogs;
-            creation.location = catalogs
-                .new_location(&source, catalog.as_ref(), &ident)
-                .await
-                .map_err(catalog_error)?;
             catalog.create_table(ident.namespace(), creation).await
         };
         let table = match created {
