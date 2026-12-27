@@ -37,6 +37,8 @@ const MAX_WHOLE_SIZE: usize = 32 << 20;
 const WHOLE: u64 = u64::MAX;
 /// Bytes on their way to the disk. Readers wait when there are more.
 const MAX_PENDING: usize = 64 << 20;
+/// Longer ranges are left to object storage to refuse: a damaged file can ask for anything.
+const MAX_RANGE: u64 = 1 << 30;
 /// Requests for the parts that one read lacks.
 const CONCURRENT_REQUESTS: usize = 8;
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
@@ -614,7 +616,8 @@ impl FileRead for CachedFile {
         if range.start >= range.end {
             return Ok(Bytes::new());
         }
-        if !self.cache.has_room().await {
+        let is_sane = range.end - range.start <= MAX_RANGE && range.end <= u64::MAX / 2;
+        if !is_sane || !self.cache.has_room().await {
             return self.fetch(range).await;
         }
         let known_size = self.known_size.fetch_max(range.end, Ordering::Relaxed);
@@ -848,6 +851,33 @@ mod tests {
         assert!(remote.take_reads().is_empty());
         assert_eq!(cache.size(), size_on_disk(&cache));
         assert_eq!(cache.size(), size + 6 * CHECKSUM_SIZE as u64);
+    }
+
+    #[tokio::test]
+    async fn absurd_ranges_go_to_storage() {
+        struct Refusing;
+
+        #[async_trait::async_trait]
+        impl FileRead for Refusing {
+            async fn read(&self, range: Range<u64>) -> Result<Bytes> {
+                Err(Error::new(ErrorKind::Unexpected, format!("{:?}", range)))
+            }
+        }
+
+        #[async_trait::async_trait]
+        impl OpenFile for Refusing {
+            async fn open(&self, _path: &str) -> Result<Box<dyn FileRead>> {
+                Ok(Box::new(Refusing))
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let cache = cache(dir.path(), None);
+        let file = CachedFile::new(cache, SCOPE, "f".to_string(), Box::new(Refusing));
+        for range in [0..u64::MAX, 4..1 << 50, u64::MAX - 8..u64::MAX] {
+            let message = file.read(range.clone()).await.unwrap_err().to_string();
+            assert!(message.contains(&format!("{:?}", range)), "{}", message);
+        }
     }
 
     #[tokio::test]

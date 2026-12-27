@@ -284,7 +284,9 @@ sure that each worker can connect to every other worker at its address in
 - Cube Store keeps files separately for each set of
   [storage options](/docs/pre-aggregations/iceberg-tables#storage), so that a source can't
   use files that only another source has access to. After you change these options, such as
-  `s3.session-token`, queries read the files from object storage again. If the catalog sends
+  `s3.session-token`, queries read the files from object storage again. The same happens
+  after you change `aws_access_key_id`, `aws_secret_access_key` or `aws_session_token` of a
+  Glue or S3 Tables source that has no `s3` keys. If the catalog sends
   the storage credentials, a change of any option of the source has this effect. Two sources
   with different storage options each keep their own copy of a file.
 - If a table is itself on the local filesystem, Cube Store reads its files where they are and
