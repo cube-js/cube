@@ -3430,7 +3430,9 @@ of them.
 The local directory where a node keeps its copies of partition files and of
 [kept results of Iceberg queries][ref-cubestore-iceberg-stages], the
 [files of Iceberg tables that it read from object storage][ref-cubestore-iceberg-files],
-its metastore or cache and queue store, and files being uploaded. Each node needs
+its metastore or cache and queue store, and files being uploaded. Data that Iceberg
+queries move to disk goes there too, unless you set
+[`CUBESTORE_ICEBERG_SPILL_DIR`](#cubestore_iceberg_spill_dir). Each node needs
 its own directory, separate from
 [`CUBESTORE_REMOTE_DIR`](#cubestore_remote_dir). A relative path is relative to
 the working directory. In the Cube Store Docker image, the default is
@@ -4366,8 +4368,8 @@ storage][ref-cubestore-iceberg-files] on its local disk, in `iceberg-files` in
 [`CUBESTORE_DATA_DIR`](#cubestore_data_dir). To set how much space they can take, use
 [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb).
 
-If `false`, a node reads the files from object storage for every query. When it starts, it
-deletes the files that it kept before.
+If `false`, a node doesn't keep these files, so it reads them from object storage each time
+a query needs them. When it starts, it deletes the files that it kept before.
 
 | Possible values | Default |
 | --------------- | ------- |

@@ -40,6 +40,8 @@ const MAX_PENDING: usize = 64 << 20;
 /// Requests for the parts that one read lacks.
 const CONCURRENT_REQUESTS: usize = 8;
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
+/// Queries over kept files can fill the disk fast when they spill.
+const DISK_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 /// Files say when they were used with this precision, to not write with every read.
 const TOUCH_INTERVAL: Duration = Duration::from_secs(600);
 
@@ -53,6 +55,7 @@ pub struct FileCache {
     max_size: Option<u64>,
     /// Part of the disk that stays free for partitions and for queries that spill.
     free_percent: u64,
+    disk_space: fn(&Path) -> std::io::Result<DiskSpace>,
     partitions_size: AtomicU64,
     /// Empty while the directory can't be used.
     opened: OnceCell<Opened>,
@@ -61,6 +64,19 @@ pub struct FileCache {
     /// Whether at least one part could be kept the last time that room was made.
     has_room: AtomicBool,
     pending: Arc<Semaphore>,
+}
+
+struct DiskSpace {
+    total: u64,
+    available: u64,
+}
+
+fn disk_space(path: &Path) -> std::io::Result<DiskSpace> {
+    let stats = fs4::statvfs(path)?;
+    Ok(DiskSpace {
+        total: stats.total_space(),
+        available: stats.available_space(),
+    })
 }
 
 struct Opened {
@@ -101,6 +117,7 @@ impl FileCache {
             partitions_directory,
             max_size,
             free_percent,
+            disk_space,
             partitions_size: AtomicU64::new(0),
             opened: OnceCell::new(),
             failed: AtomicBool::new(false),
@@ -205,9 +222,10 @@ impl FileCache {
         let by_limit = self
             .max_size
             .map_or(u64::MAX, |max| max.saturating_sub(partitions));
-        let by_disk = match fs4::statvfs(&self.directory) {
-            Ok(disk) => (size + disk.available_space())
-                .saturating_sub(disk.total_space() / 100 * self.free_percent),
+        let by_disk = match (self.disk_space)(&self.directory) {
+            Ok(disk) => {
+                (size + disk.available).saturating_sub(disk.total / 100 * self.free_percent)
+            }
             Err(e) => {
                 log::warn!("Can't tell the free space for Iceberg files: {}", e);
                 size
@@ -379,16 +397,26 @@ impl FileCache {
         Ok(content)
     }
 
-    /// Makes room for partitions that came since the last time. Runs until `stop_token` is
-    /// cancelled.
+    /// Makes room for partitions, and for others that fill the disk, such as queries that spill.
+    /// Runs until `stop_token` is cancelled.
     pub async fn maintain(self: &Arc<Self>, stop_token: CancellationToken) {
+        let mut measured_at: Option<Instant> = None;
         loop {
-            // Nodes that never read an Iceberg table have no such directory.
-            let is_used = self.failed.load(Ordering::Relaxed) || self.directory.exists();
-            if is_used && self.open(true).await.is_some() {
+            let measure = measured_at.is_none_or(|at| at.elapsed() >= MAINTENANCE_INTERVAL);
+            if measure {
+                measured_at = Some(Instant::now());
+                // Nodes that never read an Iceberg table have no such directory.
+                if self.failed.load(Ordering::Relaxed) || self.directory.exists() {
+                    self.open(true).await;
+                }
+            }
+            if self.opened.get().is_some() {
                 let this = self.clone();
                 let maintained = spawn_blocking(move || {
-                    let measured = this.measure_partitions();
+                    let measured = match measure {
+                        true => this.measure_partitions(),
+                        false => Ok(()),
+                    };
                     if let Some(opened) = this.opened.get() {
                         this.make_room(opened, 0);
                     }
@@ -402,7 +430,7 @@ impl FileCache {
             }
             tokio::select! {
                 _ = stop_token.cancelled() => return,
-                _ = tokio::time::sleep(MAINTENANCE_INTERVAL) => {}
+                _ = tokio::time::sleep(DISK_CHECK_INTERVAL) => {}
             }
         }
     }
@@ -951,6 +979,44 @@ mod tests {
         remote.take_reads();
         remote.check(&remote.open(&second, SCOPE, "c"), 5..10).await;
         assert_eq!(remote.take_reads(), [5..10]);
+    }
+
+    #[tokio::test]
+    async fn files_make_room_when_the_disk_fills_up() {
+        static AVAILABLE: AtomicU64 = AtomicU64::new(100 * MB);
+        let dir = tempfile::tempdir().unwrap();
+        let files = dir.path().join(DIRECTORY);
+        let mut cache = FileCache::new(files, dir.path().to_path_buf(), None, 10);
+        cache.disk_space = |_| {
+            Ok(DiskSpace {
+                total: 100 * MB,
+                available: AVAILABLE.load(Ordering::Relaxed),
+            })
+        };
+        let cache = Arc::new(cache);
+        let remote = Remote::new(MB);
+        for path in ["a", "b", "c"] {
+            remote.check(&remote.open(&cache, SCOPE, path), 0..MB).await;
+        }
+        let stop = CancellationToken::new();
+        let maintaining = tokio::spawn({
+            let (cache, stop) = (cache.clone(), stop.clone());
+            async move { cache.maintain(stop).await }
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(cache.size(), 3 * (MB + CHECKSUM_SIZE as u64));
+
+        // Nothing reads or keeps files now, and partitions are not measured for a minute.
+        AVAILABLE.store(9 * MB, Ordering::Relaxed);
+        for _ in 0..100 {
+            if cache.size() < 3 * MB {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(cache.size() < 3 * MB);
+        stop.cancel();
+        maintaining.await.unwrap();
     }
 
     #[tokio::test]
