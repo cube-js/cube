@@ -321,7 +321,7 @@ pub struct CubeRestCatalog {
     properties: BTreeMap<String, String>,
     storage: Arc<dyn StorageFactory>,
     runtime: Runtime,
-    drop_needs_purge: bool,
+    is_s3_tables: bool,
     /// Tables that the catalog can confirm to be current.
     tables: Cache<TableIdent, CachedTable>,
     /// Access to the files of loaded tables.
@@ -343,7 +343,7 @@ impl CubeRestCatalog {
         filter: &LocationHostFilter,
         storage: Arc<dyn StorageFactory>,
         runtime: Runtime,
-        drop_needs_purge: bool,
+        is_s3_tables: bool,
     ) -> Result<Self> {
         let connection = RestConnection::open(
             name,
@@ -362,7 +362,7 @@ impl CubeRestCatalog {
             properties,
             storage,
             runtime,
-            drop_needs_purge,
+            is_s3_tables,
             tables: Cache::builder()
                 .max_capacity(max_tables.unwrap_or(CACHED_TABLES))
                 // More than any opened catalog is kept for, and less than the library accepts.
@@ -495,6 +495,12 @@ impl Catalog for CubeRestCatalog {
         let catalog = &self.connection.catalog;
         check_names(namespace.as_ref())?;
         check_names([&creation.name])?;
+        if self.is_s3_tables && creation.location.is_some() {
+            return Err(Error::new(
+                ErrorKind::FeatureUnsupported,
+                "S3 Tables chooses the location of a table itself. Remove location from the statement.",
+            ));
+        }
         let created = catalog.create_table(namespace, creation).await?;
         Ok(self.reloaded(created).await)
     }
@@ -533,7 +539,7 @@ impl Catalog for CubeRestCatalog {
     }
 
     async fn drop_table(&self, table: &TableIdent) -> Result<()> {
-        if self.drop_needs_purge {
+        if self.is_s3_tables {
             return Err(Error::new(
                 ErrorKind::FeatureUnsupported,
                 "S3 Tables deletes the files of a table with it. Add PURGE to drop both.",

@@ -143,12 +143,16 @@ Find the directory of a table to delete what a dropped table or a failed
 
 The built-in catalog puts the files of a new table in
 `<warehouse>/<namespace>/<table>-<random id>`, with a directory for every level of
-the namespace. Characters other than ASCII letters, digits, `-` and `_` become `_`
-in these names. For a new table in Glue or a Hive Metastore, Cube Store uses
+the namespace. For a new table in Glue or a Hive Metastore, Cube Store uses
 `<location of the database>/<table>-<random id>`. If the database has no location, it uses
 `<warehouse>/<namespace>.db/<table>-<random id>`. In a Hive Metastore, it also does so if the
-location of the database isn't in object storage. A REST catalog chooses the directory itself. A table created with `location` has its files in
-that location instead, and a table added by its metadata file keeps them where they were.
+location of the database isn't in object storage. In `<table>`, and in the `<namespace>` of
+the built-in catalog and of a Hive Metastore, characters other than ASCII letters, digits, `-`
+and `_` become `_`.
+
+A REST catalog and S3 Tables choose the directory themselves. A table created with `location`
+has its files in that location instead, and a table added by its metadata file keeps them where
+they were.
 
 Several directories can start with the name of the same table, because a table
 dropped without `PURGE` and a failed `CREATE TABLE ... AS` leave theirs behind. To

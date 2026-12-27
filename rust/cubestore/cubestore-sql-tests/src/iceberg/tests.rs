@@ -1655,6 +1655,12 @@ pub async fn iceberg_s3_tables(service: Box<dyn SqlClient>) -> TestResult {
     let count = "SELECT count(*) FROM buckets.db.copy";
     assert_eq!(query(service, count).await, rows(&[4]));
 
+    let create = "CREATE TABLE buckets.db.placed (id bigint) WITH (location = 's3://bucket/t')";
+    let message = query_error(service, create).await;
+    assert!(message.contains("chooses the location"), "{}", message);
+    let message = query_error(service, "SELECT * FROM buckets.db.placed").await;
+    assert!(message.contains("placed"), "{}", message);
+
     // The catalog confirms that a table is still the same, and sends a changed one.
     let before = lake.server.unchanged_loads();
     assert_eq!(query(service, count).await, rows(&[4]));
