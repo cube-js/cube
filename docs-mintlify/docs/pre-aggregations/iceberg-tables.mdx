@@ -200,7 +200,8 @@ source have no access to. A query that asks only for such namespaces
 Store can't read, such as tables in AWS Glue that aren't Iceberg tables, but `tables`
 still lists them. Both list Iceberg tables with data files in a format that Cube Store
 [can't query](#limitations).
-Some namespaces are never listed because of their names: see [Limitations](#limitations).
+The tables of some namespaces are never listed because of the name of the namespace: see
+[Limitations](#limitations).
 
 The `information_schema` of Cube Store, without the name of a source, doesn't have
 Iceberg tables.
@@ -736,6 +737,10 @@ another file with the same number.
   `count(*) FILTER (WHERE amount > 1000)`.
 - Cube Store can't list or query the tables of a top-level namespace named
   `information_schema`, or of a namespace that has a dot inside the name of a level.
+- In a REST catalog, Cube Store can't query a table if its name, or the name of a level of
+  its namespace, has a `/`, `\`, `?`, `#`, `%` or control character. The
+  `information_schema` of the source leaves out all tables of such a namespace. If only
+  the name of the table has such a character, `tables` lists it, but `columns` doesn't.
 - Files that an insert or a change of rows wrote can stay in storage if it fails, or if it
   loses a worker and the router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
   again and succeeds can leave files of its earlier attempts too. S3 Tables removes such
