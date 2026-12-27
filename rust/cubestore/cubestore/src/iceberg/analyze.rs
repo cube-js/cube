@@ -320,6 +320,10 @@ mod tests {
 
     /// A table with the columns `a` and `b`, and a snapshot without files.
     async fn table(catalog: &dyn Catalog, warehouse: &str) -> Table {
+        table_with_snapshot(catalog, warehouse, 1).await
+    }
+
+    async fn table_with_snapshot(catalog: &dyn Catalog, warehouse: &str, id: i64) -> Table {
         let location = format!("{}/db/t", warehouse);
         let namespace = NamespaceIdent::new("db".to_string());
         let created = catalog.create_namespace(&namespace, HashMap::new());
@@ -341,9 +345,9 @@ mod tests {
             "last-partition-id": 999,
             "default-sort-order-id": 0,
             "sort-orders": [{"order-id": 0, "fields": []}],
-            "current-snapshot-id": 1,
+            "current-snapshot-id": id,
             "snapshots": [{
-                "snapshot-id": 1,
+                "snapshot-id": id,
                 "timestamp-ms": 1,
                 "sequence-number": 1,
                 "summary": {"operation": "append"},
@@ -476,6 +480,21 @@ mod tests {
         assert!(error.contains("Unable to save"), "{}", error);
         let expected = [(1, "3".to_string()), (2, "5".to_string())];
         assert_eq!(saved(&catalog, &table).await, expected);
+    }
+
+    #[tokio::test]
+    async fn numbers_of_a_version_that_is_gone_are_not_saved() {
+        // The table was made again under its name after it was read.
+        let before = catalog(MemoryStorageFactory, IN_MEMORY).await;
+        let read = table_with_snapshot(&before, IN_MEMORY, 2).await;
+        let catalog = catalog(MemoryStorageFactory, IN_MEMORY).await;
+        let table = table(&catalog, IN_MEMORY).await;
+        let analysis = analysis(&read, &[(1, "a")], true);
+        let error = analysis.save(&catalog, &counted(&[3])).await.unwrap_err();
+        let error = error.to_string();
+        assert!(error.contains("run ANALYZE again"), "{}", error);
+        let table = catalog.load_table(table.identifier()).await.unwrap();
+        assert_eq!(table.metadata().statistics_iter().count(), 0);
     }
 
     #[tokio::test]
