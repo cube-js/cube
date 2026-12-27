@@ -527,11 +527,12 @@ references a name the calendar doesn't define fails with `Time shift with name
   with no orders, when its `granularity` is defined with `sql` on the fact cube's own
   time dimension, e.g., `orders.created_at`. Define the granularity on a calendar cube
   and group by its date instead.
-- Through a [join alias](#joining-on-several-date-columns) or a view, a `to_date`
-  rolling window whose `granularity` is defined with `sql` returns no row for a period
-  without facts when the calendar date is [masked][ref-data-masking] for the user, even
-  if only on some rows. The same applies when the date's `sql`, the window's
-  granularity or the granularity the query groups by references a masked dimension.
+- A `to_date` rolling window can return no row for a period without facts when the
+  calendar date is [masked][ref-data-masking] for the user. This happens when the query
+  reaches the date through a [join alias](#joining-on-several-date-columns) or a view,
+  and the window's `granularity` is defined with `sql`. A mask that applies to only some
+  rows has the same effect. So does a mask on a dimension that the date's `sql`, the
+  window's granularity or the granularity the query groups by references.
 
 
 [ref-time-shift]: /docs/data-modeling/measures#time-shift
