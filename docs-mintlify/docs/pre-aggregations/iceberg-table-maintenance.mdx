@@ -317,9 +317,10 @@ catalog, see [Limitations](#limitations).
   - Tables with the table property `gc.enabled` set to `false`. See
     [Tables in two catalogs](#tables-in-two-catalogs).
   - Tables that have their metadata outside of the `metadata` directory in their location, as
-    with the table property `write.metadata.path`. Delete the old files of such a table with
-    another engine, such as Spark. If the table is in the built-in catalog,
-    [move it to another catalog](#move-a-table-out-of-the-built-in-catalog) first.
+    with the table property `write.metadata.path`.
+    [Set this property to `DEFAULT`](/docs/pre-aggregations/iceberg-tables#change-table-properties)
+    first, which puts the next metadata file there. Files outside of the table's location stay in
+    storage.
   - Tables in Amazon S3 Tables, also if you connect to them as a REST or Glue catalog.
 - On a table in AWS Glue or a Hive Metastore, `optimize`, `optimize_manifests` and
   `expire_snapshots` can fail because of where the metadata files of the table are, like any

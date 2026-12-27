@@ -334,11 +334,12 @@ engines shorten long strings there. `min` and `max` are `null` if the data files
 only `NULL` values in the column. They are also `null` if the statistics of one data
 file have no range for the column and don't show that all its values are `NULL`.
 
-The `partition` column has the values that the table is partitioned by. For a function,
+The `partition` column has the values that the table is or was partitioned by. A value is
+`NULL` for files that aren't partitioned by it. For a function,
 that's its result: `year`, `month` and `hour` are counted from the start of 1970, so
 `672` is January 2026. Read one value by its name in brackets, as in
 `WHERE "partition"['created_at_month'] = 672`. To see the names, select the whole column.
-A table without partitions doesn't have this column.
+A table that never had partitions doesn't have this column.
 
 To find partitions with many small files, which make queries slower, compare the number of
 files with their average size:
@@ -590,40 +591,73 @@ files again, so it takes about as long for a large table as for a small one. Que
 run finish with the table as it was. [Earlier versions](#query-an-earlier-version-of-a-table) of the table keep
 the columns that they had.
 
-Each statement makes one kind of change to one table. If another statement or engine changes the
+An `INSERT` that is running while the partitioning changes, or that starts while the columns or
+the format version change, can fail without adding rows. Run it again.
+
+Each statement changes one column, the partitioning, or one or more properties of a table. If another statement or engine changes the
 table at the same time, Cube Store makes the change again on top of the other one. If the
 statement says that the change may have been made, check the table before you repeat it. With
 `ALTER TABLE IF EXISTS`, a table that doesn't exist is not an error.
 
 ### Change columns
 
+To add a column:
+
 ```sql
 ALTER TABLE lake.reports.orders ADD COLUMN channel VARCHAR COMMENT 'Where the order came from' AFTER country;
+```
+
+The new column can have [the same types](#create-tables-and-insert-rows) as in `CREATE TABLE`. It's
+`NULL` in the rows that the table has already, so it can't be `NOT NULL` or have a default. It goes to
+the end, or where `FIRST` or `AFTER <column>` says. `ADD COLUMN IF NOT EXISTS` leaves a
+column that exists as it is, also if it has another type.
+
+To rename a column:
+
+```sql
 ALTER TABLE lake.reports.orders RENAME COLUMN country TO region;
+```
+
+Queries and data models that use the old name fail, so change them too. The same goes for a column
+that you drop:
+
+```sql
 ALTER TABLE lake.reports.orders DROP COLUMN channel;
+```
+
+`DROP COLUMN` leaves the values in the files until those are written again. A new column
+with the same name doesn't show them. You can't drop the only column, or a column that the table is
+sorted or partitioned by, or was partitioned by before. Both statements also take
+`IF EXISTS` before the name of the column.
+
+To change the type of a column:
+
+```sql
 ALTER TABLE lake.reports.orders ALTER COLUMN amount SET DATA TYPE DECIMAL(30, 2);
+```
+
+A column can change from `INT` to `BIGINT`, from `REAL` to `DOUBLE`, or to a `DECIMAL` with a
+higher precision and the same scale. For any other type, add a column, fill it with an `UPDATE`,
+drop the old column, and rename the new one. If you can't drop the old column,
+[copy the table](#copy-a-table) instead, and cast the column to its new type in the `SELECT`.
+
+To allow `NULL` in a column that was created with `NOT NULL`:
+
+```sql
 ALTER TABLE lake.reports.orders ALTER COLUMN id DROP NOT NULL;
 ```
 
-- A new column can have [the same types](#create-tables-and-insert-rows) as in `CREATE TABLE`. It's
-  `NULL` in the rows that the table has already, so it can't be `NOT NULL` or have a default. It goes to
-  the end, or where `FIRST` or `AFTER <column>` says. `ADD COLUMN IF NOT EXISTS` leaves a
-  column that exists as it is, also if it has another type.
-- `RENAME COLUMN` and `DROP COLUMN` also take `IF EXISTS`. Queries and data models that use the
-  old name fail, so change them too.
-- `DROP COLUMN` leaves the values in the files until those are written again. A new column
-  with the same name doesn't show them. You can't drop a column that the table is sorted or
-  partitioned by, or was partitioned by before.
-- A column can change from `INT` to `BIGINT`, from `REAL` to `DOUBLE`, or to a `DECIMAL` with a
-  higher precision and the same scale. For any other type, add a column, fill it with an `UPDATE`,
-  drop the old column, and rename the new one. If you can't drop the old column,
-  [copy the table](#copy-a-table) instead, and cast the column to its new type in the `SELECT`.
+Other engines can set identifier fields, the columns that identify a row. You can't drop these
+columns or remove their `NOT NULL`.
 
 To change a field of a struct, write the path to it, such as `address.city`. In the path,
 `element` stands for the elements of a list, and `value` for the values of a map:
 `ALTER TABLE lake.sales.orders ADD COLUMN items.element.discount DOUBLE`.
 
 ### Change the partitioning
+
+Partition a table by the columns that your queries filter on, so that they can
+[skip files](#query-tables):
 
 ```sql
 ALTER TABLE lake.reports.orders SET PARTITION BY (day(created_at), bucket(16, id));
@@ -637,9 +671,10 @@ by their own partitions. To write small older files again, run
 [`optimize`](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files). To
 have all rows in the new partitions, [copy the table](#copy-a-table).
 
-An `INSERT` that starts while the partitioning changes can fail without adding rows. Run it again.
-
 ### Change table properties
+
+[Table properties][link-properties] control how the table is written, for example how its files are
+compressed or how changes of rows handle conflicts:
 
 ```sql
 ALTER TABLE lake.reports.orders SET PROPERTIES
@@ -654,7 +689,8 @@ To upgrade a table to a later format version, set `"format-version"` to `2` or `
 tables of version 1 need this before you can [change their rows](#change-and-delete-rows) or their
 partitioning. A table can't go back to an earlier version, so first make sure that every engine that
 uses the table supports the new one. Cube Store [can't merge the small files](#how-changes-are-stored)
-of a table with version 3.
+of a table with version 3. If the table has delete files in the ORC or Avro format, changes of rows
+[can fail](#limitations) after the upgrade to version 3.
 
 ## Copy a table
 
@@ -885,7 +921,9 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   storage. For a REST catalog and S3 Tables, Cube Store doesn't check any of this.
   - The table property `gc.enabled` is `false`.
   - The current metadata file isn't in the `metadata` directory of the table's location, for
-    example because the table property `write.metadata.path` names another directory.
+    example because the table property `write.metadata.path` names another directory. To use `PURGE`,
+    first [set this property to `DEFAULT`](#change-table-properties), which puts the next metadata
+    file there. Files outside of the table's location stay in storage.
   - Cube Store can't read a manifest list or a manifest, which together list the files of the
     table. If storage says that such a file doesn't exist, `PURGE` drops the table anyway, and
     files that only the missing file listed stay in storage.
