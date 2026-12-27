@@ -654,6 +654,31 @@ pub async fn iceberg_purge(service: Box<dyn SqlClient>) -> TestResult {
     query(service, "INSERT INTO lake.db.moved VALUES (2)").await;
     assert!(theirs.exists());
 
+    // The table stays if its files can't be found, but not because some are gone already.
+    query(service, &create("damaged", "")).await;
+    query(service, "INSERT INTO lake.db.damaged VALUES (2)").await;
+    let damaged = warehouse.path().join("damaged");
+    let before = files(&damaged);
+    let manifest = before.iter().find(|f| {
+        let name = f.file_name().unwrap().to_string_lossy();
+        name.ends_with(".avro") && !name.starts_with("snap-")
+    });
+    let manifest = manifest.unwrap();
+    let original = std::fs::read(manifest)?;
+    std::fs::write(manifest, "garbage")?;
+    let purge = "DROP TABLE lake.db.damaged PURGE";
+    let message = query_error(service, purge).await;
+    assert!(message.contains("Drop it without PURGE"), "{}", message);
+    std::fs::write(manifest, original)?;
+    assert_eq!(files(&damaged), before);
+    let sum = "SELECT sum(n) FROM lake.db.damaged";
+    assert_eq!(query(service, sum).await, rows(&[3]));
+    std::fs::remove_file(manifest)?;
+    query(service, purge).await;
+    let left = files(&damaged);
+    assert_eq!(left.len(), 1, "{:?}", left);
+    assert!(left[0].to_string_lossy().ends_with(".parquet"));
+
     query(service, &create("kept", r#", "gc.enabled" = 'false'"#)).await;
     let message = query_error(service, "DROP TABLE lake.db.kept PURGE").await;
     assert!(message.contains("gc.enabled"), "{}", message);

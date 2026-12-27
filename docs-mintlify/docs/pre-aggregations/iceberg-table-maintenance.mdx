@@ -323,8 +323,10 @@ catalog, see [Limitations](#limitations).
   raise `write.metadata.previous-versions-max` above the number of commits that the table gets
   within `retention_threshold`, with the engine that manages the table. If you add the table to
   the built-in catalog, raise it first, because nothing can change it there.
-  When Cube Store commits to the built-in catalog or a Hive Metastore, it leaves old metadata
-  files that aren't in the same directory as the current one.
+- Old metadata files can stay in storage even if the table property
+  `write.metadata.delete-after-commit.enabled` is `true`. When Cube Store commits to the
+  built-in catalog or a Hive Metastore, it deletes only those in the same directory as the
+  current metadata file. Others stay, for example after `write.metadata.path` was changed.
 - Nothing can change the settings of a branch while its table is in the built-in catalog. If a
   branch there has its own `max-snapshot-age-ms`, `expire_snapshots` can
   [fail every time](#expire_snapshots-fails-because-of-a-branch). Remove the setting before you
