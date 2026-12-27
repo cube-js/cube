@@ -147,6 +147,8 @@ A field switcher swaps either a dimension or a measure:
 
 A dimension switcher also offers the view's [workbook calculated dimensions][ref-calculated-fields], under **Workbook fields**, except time-typed ones. A switcher with one of them as an alternative applies only to charts on its own semantic view, even where a chart on another view is mapped to it. If an alternative's type [changes to Time](/docs/explore-analyze/dashboards/widgets/filters#calculated-dimension-type-change), saving the switcher removes it.
 
+If an alternative is greyed out in the list, the semantic view doesn't have it on your branch, or you don't have access to it. Before you remove it, find the cause in [A chart shows "Member not found"](#member-not-found).
+
 If **Save** stays unavailable after you remove an alternative, see [Troubleshooting](#settings-wont-save).
 
 ### Set the member it opens on {#field-switcher-default-option}
@@ -231,22 +233,25 @@ If the error names a branch, start with [The error names a branch](#member-not-f
 
 #### The member was renamed or removed {#member-renamed-or-removed}
 
-Replace the member in the dashboard:
+To fix the error, replace the missing member with the new one. If there's no new one, use another member of the same semantic view, such as one the switcher already offers. The switcher needs at least one alternative besides the member it replaces. If you have none to offer, do step 1, delete the switcher, and go to step 7.
+
+To replace the member:
 
 1. If charts are built on it, [replace it](/docs/data-modeling/content-validator#replacing-a-missing-field-or-view) in their reports with the Content Validator.
 2. In the switcher's settings, bring in the new member and save:
-   - If the missing member is the one the switcher replaces, pick the new one in **Dimension to replace** or **Measure to replace**. Saving clears the switcher's value in every parent control's preset.
-   - If it's an alternative, add the new member to **Alternatives**, unless it's already there. The switcher keeps the missing member: viewers don't see it in the dropdown, but presets, the default, user attributes and links can still select it.
+   - If the missing member is the one the switcher replaces, pick the new one in **Dimension to replace** or **Measure to replace**. Saving clears the switcher's value in every parent control's preset, so note those values first. If **Save** is unavailable because a preset sets the missing member, set the switcher's row in that preset to **Keep as-is**, save the parent control, and repeat this step.
+   - If it's an alternative, check the new member in **Alternatives**, unless the switcher already offers it. Leave the missing one checked: you uncheck it in step 6, once no preset sets it.
 3. If a chart's [Controls mapping](/docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-mapping) maps the switcher to the missing member, pick the new one there and save.
 4. If the dashboard opened on the missing member, pick the new one in the switcher in the dashboard builder, so that it becomes the [default](#field-switcher-default-option). If a [user attribute](#field-switcher-user-attribute-default) names the missing member, change its value to the new member's name.
-5. If parent controls drive the switcher, pick a member in each preset that set the missing one or lost its value in step 2, and save.
-6. [Publish the dashboard][ref-publishing] again. Viewers see the error until you do.
+5. If parent controls drive the switcher, open each preset that set the missing member or lost its value in step 2. Set the switcher's row to **Set to**, pick a member, and save.
+6. If the missing member is an alternative, uncheck it in **Alternatives** in the switcher's settings, where it's greyed out, and save. If you leave it checked, viewers don't see it in the dropdown, but presets, user attributes and links can still select it.
+7. [Publish the dashboard][ref-publishing] again. Viewers see the error until you do.
 
-Then update the values saved outside the dashboard. They still select a missing alternative, and they no longer set the switcher if you changed the member it replaces:
+Then update the values saved outside the dashboard. A value that selects the missing member no longer sets the switcher. If you changed the member the switcher replaces, no saved value sets the switcher, so update all of them, even those that select another member:
 
 - **[Dashboard links](/docs/explore-analyze/dashboards/widgets/control-values-in-links):** share new links.
-- **Schedules with a [control value][ref-schedule-control-values] for the switcher:** replace each one with an [automation](/docs/explore-analyze/dashboard-deliveries#replace-a-schedule-with-an-automation). An automation delivers the dashboard with its published defaults. To deliver another member, change the switcher's default or deliver a copy of the dashboard.
-- **[Viewers' own parent controls](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls):** ask viewers to pick the new member in them. You don't see these controls in the dashboard builder.
+- **Schedules with a [control value][ref-schedule-control-values] for the switcher:** replace each one that no longer sets it with an [automation](/docs/explore-analyze/dashboard-deliveries#replace-a-schedule-with-an-automation). An automation delivers the dashboard with its published defaults. To deliver another member, change the switcher's default or deliver a copy of the dashboard.
+- **[Viewers' own parent controls](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls):** ask viewers to pick the new member in each preset that sets the missing one. If you changed the member the switcher replaces, ask them to update every preset that sets the switcher: change its row to **Keep as-is**, then back to **Set to**, and pick the member. You don't see these controls in the dashboard builder.
 
 #### The error names a branch {#member-not-found-on-a-branch}
 
