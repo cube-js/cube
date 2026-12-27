@@ -210,7 +210,8 @@ External tables also have these:
   storage again first.
 - [Encryption keys][ref-keys] that you add to a deployment encrypt pre-aggregations, but not the files
   of external tables.
-- An external table can't have the same name as a Cube Store table in the same schema.
+- An external table, or a view in the same schema, can't have the name of a Cube Store table in that
+  schema.
 - `SHOW TABLES` and `information_schema` don't list external tables or the views in their schemas, and
   `system.sources` doesn't list the source `cubestore`, so data model generation and the
   **Source schemas** pane of a Source SQL tab don't show them. Write their cubes yourself, with a

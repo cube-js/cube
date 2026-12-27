@@ -233,6 +233,14 @@ pub async fn iceberg_views_in_rest_catalog(service: Box<dyn SqlClient>) -> TestR
     let doubled = "SELECT sum(twice) FROM sea.db.doubled";
     assert_eq!(query(service, doubled).await, rows(&[200]));
     query(service, "DROP VIEW lake.db.doubled").await;
+    let snapshot = lake.snapshot("orders").await.unwrap();
+    query(service, "INSERT INTO lake.db.orders VALUES (5, 'Bern', 50)").await;
+    let sql = format!("CREATE VIEW lake.db.added AS SELECT now.id FROM lake.db.orders AS now LEFT JOIN lake.db.orders FOR VERSION AS OF {snapshot} AS before ON now.id = before.id WHERE before.id IS NULL");
+    query(service, &sql).await;
+    let sql = "SELECT id FROM sea.db.added";
+    assert_eq!(query(service, sql).await, rows(&[5]));
+    query(service, "DROP VIEW lake.db.added").await;
+    query(service, "DELETE FROM lake.db.orders WHERE id = 5").await;
     // Tables with the same name in two sources
     let other = Lake::start().await;
     create_orders(&other).await;

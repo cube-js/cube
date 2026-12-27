@@ -329,14 +329,21 @@ impl VisitorMut for Rewrite<'_> {
     }
 
     fn post_visit_table_factor(&mut self, table: &mut TableFactor) -> ControlFlow<CubeError> {
-        if let TableFactor::Table {
-            version: Some(version),
-            ..
-        } = table
-        {
+        let TableFactor::Table { name, version, .. } = table else {
+            return ControlFlow::Continue(());
+        };
+        if !self.is_stored {
+            return ControlFlow::Continue(());
+        }
+        if let Some(mut version) = version.take() {
             // The parser reads versions as this, but not if they are written like it.
-            if let (TableVersion::ForSystemTimeAsOf(expr), true) = (&version, self.is_stored) {
-                *version = TableVersion::VersionAsOf(expr.clone());
+            if let TableVersion::ForSystemTimeAsOf(expr) = version {
+                version = TableVersion::VersionAsOf(expr);
+            }
+            // As a part of the name, because the library writes versions after the alias, where the
+            // parser refuses them.
+            if let Some(ObjectNamePart::Identifier(last)) = name.0.last_mut() {
+                *last = Ident::new(format!("{} {}", last, version));
             }
         }
         ControlFlow::Continue(())
@@ -468,6 +475,10 @@ mod tests {
         assert_eq!(
             legacy("SELECT * FROM lake.db.u FOR VERSION AS OF 5"),
             "SELECT * FROM db.u VERSION AS OF 5"
+        );
+        assert_eq!(
+            legacy("SELECT o.a FROM lake.db.u FOR VERSION AS OF 5 AS o JOIN lake.db.`u` TIMESTAMP AS OF now() - 1 n ON o.a = n.a"),
+            "SELECT o.a FROM db.u VERSION AS OF 5 AS o JOIN db.`u` TIMESTAMP AS OF now() - 1 n ON o.a = n.a"
         );
         assert_eq!(
             text("SELECT * FROM db.t", SqlDialect::Legacy, "cubestore").unwrap(),

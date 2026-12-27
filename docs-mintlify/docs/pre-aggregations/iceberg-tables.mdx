@@ -553,7 +553,7 @@ You can change a table while other statements or engines write to it. Cube Store
 conflicts by data file, not by row. If another writer replaced a data file that the statement
 changes, changed any row in it, or added rows that the statement might have to change,
 Cube Store can run the statement again on the latest rows, up to four times. By default, if the
-statement also reads the table in a subquery, it runs again after others add, change or delete
+statement also reads the table in another place, such as a subquery or a [view][ref-views], it runs again after others add, change or delete
 any rows of the table. After the last attempt, it returns an error and changes nothing, so you
 can repeat the statement.
 
@@ -568,7 +568,8 @@ too often because others keep adding rows, let the statement ignore them: set th
 [table property][link-properties] `write.delete.isolation-level`,
 `write.update.isolation-level` or `write.merge.isolation-level` to `snapshot`. The statement
 then ignores every row that others add while it runs, including rows that match its
-condition. If the statement also reads the table in a subquery, its result can depend on rows
+condition. If the statement also reads the table in another place, such as a subquery or a
+[view][ref-views], its result can depend on rows
 that others have changed or deleted by the time it commits. With
 `write.merge.isolation-level` set to `snapshot`, two `MERGE` statements that run at the same
 time can both add a row for the same key.

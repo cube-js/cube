@@ -86,7 +86,7 @@ AS
 SELECT country, sum(amount) FROM lake.sales.orders GROUP BY 1;
 ```
 
-Replace a view that another engine created [with that engine](#limitations).
+To replace a view that another engine created, [use that engine](#limitations).
 
 To remove a view, drop it:
 
@@ -113,8 +113,10 @@ only SQL that gives the same result in Cube Store:
 - `count`, `sum`, `min` and `max`, `avg` of integers and `DOUBLE` values, and `date_trunc` in views of Trino
 
 Values that the SQL compares or combines, for example with `+`, `CASE`, `coalesce` or `UNION`, have
-to be of the same type, whatever their size or precision. Integers can also go with `DECIMAL`
-values, and with `DOUBLE` values except in comparisons. Cube Store doesn't compare floating point
+to be of the same type. The size of integers and the precision of `DECIMAL` values can differ, but
+`REAL` and `DOUBLE` are different types. Integers can also go with `DECIMAL` values, and with
+`DOUBLE` values except in comparisons. `+`, `-`, `*`, `sum` and `avg` don't take `REAL` values. `+`,
+`-` and `*` also fail on `DECIMAL` values if the result can have 38 or more digits. Cube Store doesn't compare floating point
 values in such views, which rules out `GROUP BY`, `DISTINCT`, `min` and `max` on them.
 
 Queries on other views fail with an error that names what isn't supported, for example `LIMIT`, `/`
@@ -137,6 +139,8 @@ has in that engine. If the SQL names the catalog, write the name of the source i
 - Cube Store reads the names in the SQL of Trino and Spark in lower case. It can't read a view whose
   SQL names a table or namespace that has upper-case letters in the catalog. Create such a view from
   Cube Store, under another name.
+- If an integer in the result of `+`, `-`, `*` or `sum` is too large for its type, Trino stops with
+  an error. Cube Store can return a wrong number instead.
 - Cube Store doesn't read the views that Trino and Athena keep in AWS Glue or a Hive Metastore in a
   format of their own. In Trino, only views of a REST catalog are Iceberg views.
 

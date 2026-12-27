@@ -1,7 +1,6 @@
-//! Reads the SQL of views that Trino or Spark created. Most SQL looks the same in all engines, but
-//! not all of it means the same. So this accepts only what is known to give the same results, and
-//! fails with the name of the first thing that isn't. `types` does the same for operations that
-//! depend on the types of columns.
+//! Reads the SQL of views that Trino or Spark created. It accepts only what is known to give the same
+//! results, and fails with the name of the first thing that isn't. `types` does the same for
+//! operations that depend on the types of columns.
 
 use crate::iceberg::schema::NAMESPACE_SEPARATOR;
 use crate::iceberg::views::stored::ViewDialect;
