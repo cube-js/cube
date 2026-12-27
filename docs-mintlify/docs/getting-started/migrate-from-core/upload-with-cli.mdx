@@ -77,9 +77,11 @@ the CLI.
 
 <Step title="Create a deployment">
 
-Click **Create deployment** in the top-right corner of your list of
-deployments. Give the deployment a name, and select the cloud provider and
-region to run it in.
+While your account has no finished deployment, click **Create deployment** on
+the **Get started with Cube** page, which opens when you sign in. After that,
+click **Create new** in the [deployment switcher][ref-switch-deployments] at the
+top of the sidebar. Give the deployment a name, and select the cloud provider
+and region to run it in.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-light.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
@@ -229,8 +231,8 @@ cube deployments build-status DEPLOYMENT_ID --branch DEPLOY_BRANCH --wait
 
 `DEPLOY_BRANCH` is the deployment's production branch, which
 `cube deployments settings DEPLOYMENT_ID` prints as `deployBranchName`. Without
-`--branch`, the command reports the branch you're on in development mode, if
-you're on one.
+`--branch`, the command reports the branch you have open in Cube, if you have
+one open.
 
 The command prints the build's status once the build ends. If the build fails,
 the command exits with an error that includes the build's error message.
@@ -282,6 +284,7 @@ Then run `cube deploy` again.
 [ref-env-vars]: /admin/deployment/settings#environment-variables
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-switch-deployments]: /docs/introduction#switch-deployments
 [ref-deploy-with-cli]: /admin/deployment/continuous-deployment#deploy-with-cli
 [ref-deploy-github-actions]: /admin/deployment/continuous-deployment#deploy-from-github-actions
 [ref-playground]: /docs/explore-analyze/playground

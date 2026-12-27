@@ -171,7 +171,9 @@ deployment to CLI deploy mode once:
 cube deployments update "$DEPLOYMENT_ID" -d '{"deployMode":"cli"}'
 ```
 
-Then, on every run, regenerate the cubes in your project directory and deploy it:
+Then, on every run, regenerate the cubes in your project directory and deploy it. Set
+`DEPLOY_BRANCH` to the `deployBranchName` that `cube deployments settings` shows. The script needs
+[`jq`](https://jqlang.org):
 
 ```bash
 set -euo pipefail
@@ -183,13 +185,15 @@ for project in sales finance; do
 done
 
 cube deploy "$DEPLOYMENT_ID" --directory . -m "Regenerate dbt cubes"
-cube deployments build-status "$DEPLOYMENT_ID" --wait
+cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEPLOY_BRANCH" --wait
+timeout 10m sh -c 'until [ "$(cube deployments build-status "$1" --branch "$2" --json | jq -r .deploymentStatus)" = Deployed ]; do sleep 10; done' sh "$DEPLOYMENT_ID" "$DEPLOY_BRANCH"
 cube validate "$DEPLOYMENT_ID"
 ```
 
-`cube deploy` uploads the whole directory and removes remote files that aren't in
-it, so run it from a complete checkout of your data model, and keep the manifests
-outside that directory.
+The `timeout` line waits until the new build serves queries, so that `cube validate` doesn't check
+the previous one. `cube deploy` makes the deployment's files match the directory and removes remote
+files that aren't in it, so run it from a complete checkout of your data model, and keep the
+manifests outside that directory.
 
 ## Promote a sync once it compiles
 
