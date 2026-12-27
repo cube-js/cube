@@ -773,7 +773,7 @@ Common time formats:
 | `%I:%M %p` | 02:30 PM |
 | `%A, %B %d` | Thursday, December 04 |
 | `Q%q %Y` | Q4 2025 |
-| `Week %V, %Y` | Week 49, 2025 |
+| `Week %V, %G` | Week 49, 2025 |
 
 ### `currency`
 
@@ -824,6 +824,11 @@ Every link is available from a table's [cell menu][ref-cell-menu]. See
 [Links][ref-links-concept] for how links work. Links require Cube v1.6.53 or
 newer.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f1a1b0ac-79bd-41ad-a1db-f68553d32101/-/format/auto/-/quality/smart/dimension-links-cell-menu-light.png" alt="Table chart with Status values rendered as links and the cell menu open on a Status value, listing the Search the web and Open order details links above Copy value" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d38b0b46-e0a1-437e-9fe4-f52d31ba8cbe/-/format/auto/-/quality/smart/dimension-links-cell-menu-dark.png" alt="Table chart with Status values rendered as links and the cell menu open on a Status value, listing the Search the web and Open order details links above Copy value" />
+</Frame>
+
 Each link has a `name` and a `label`. The `name` is unique within the dimension,
 follows the [naming conventions][ref-naming], and is used in the [link
 dimension](#synthetic-dimensions) name. The `label` is the text viewers see.
@@ -844,9 +849,10 @@ value of the dimension with the link. Otherwise, a table splits each value of
 the dimension into several rows, one per address, and divides its measures among
 them.
 
-`icon` is the name of a [Tabler icon][link-tabler] to show next to the label, in
-kebab-case without a prefix, such as `brand-google`, `external-link`,
-`layout-dashboard` or `send`. Without it, a default link icon is shown.
+`icon` is the name of the [Tabler icon][link-tabler] to show next to the label:
+`brand-google`, `external-link`, `file-text`, `layout-dashboard`, `link`, `mail`,
+`report`, `search`, `send`, `user` or `world`. Without it, or with any other
+name, a default link icon is shown.
 
 `primary: true` marks the link that renders inline on the cell value. Only one
 link of a dimension can set it. In a row where that link has no address, the cell
