@@ -11,7 +11,11 @@ template settings decide what the run does.
 - [Create an automation](/docs/explore-analyze/automations/create) from a
   template, with the agent, or by writing instructions yourself.
 - [Test and monitor runs](/docs/explore-analyze/automations/monitor-runs) to
-  see what happened, find outputs, or investigate a failure.
+  see what happened, find outputs, and get notified about failures.
+- [Compare runs](/docs/explore-analyze/automations/compare-runs) to find out
+  whether a query got slower or eval accuracy dropped.
+- [Fix failed and skipped runs](/docs/explore-analyze/automations/fix-failed-runs)
+  to find the cause and repeat the run.
 - [Review a change request](/docs/explore-analyze/automations/review-changes)
   to decide whether proposed data model changes should go into production.
 
@@ -34,7 +38,7 @@ waiting for your review:
   run with the owner's data access failed because it couldn't use one of the
   [MCP connectors chosen for it](/docs/explore-analyze/automations/create#choose-mcp-connectors).
   Hover over the tag to see why. To clear it,
-  [fix the cause](/docs/explore-analyze/automations/monitor-runs#recover-from-a-failed-run).
+  [fix the cause](/docs/explore-analyze/automations/fix-failed-runs).
   Some fixes need an admin. The owner then selects **Run now**, or waits for the
   next automatic run.
 - **Last run** shows how long ago it ran. It turns red when that run failed.
@@ -46,7 +50,7 @@ waiting for your review:
 [**Run once**](/docs/explore-analyze/automations/create#run-once):
 
 - **Done:** its scheduled run started, or was **Skipped**. If that run failed, see
-  [Recover from a failed run](/docs/explore-analyze/automations/monitor-runs#recover-from-a-failed-run).
+  [Fix failed and skipped runs](/docs/explore-analyze/automations/fix-failed-runs).
   You can't edit, pause or resume the automation, but you can still start it
   with **Run now** or delete it. To change the job or schedule it again, create
   a new automation.
