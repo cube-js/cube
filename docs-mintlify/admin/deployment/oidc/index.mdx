@@ -375,9 +375,9 @@ cloud:
   identity. Other data sources use their own credentials, except Snowflake,
   which uses a [custom token config](#custom-token-configs).
 - **Export buckets.** Cube reads the pre-aggregation data with this identity.
-  The exceptions are Athena with `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`, which
-  reads with the assumed role, and Snowflake on GCS (see [Limitations](#limitations)). The table
-  below shows what each data source needs to write it.
+  The exception is Athena with `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`, which
+  reads with the assumed role. The table below shows what each data source needs
+  to write it.
 - **Your code.** An AWS, GCP or Azure SDK client that you create with no
   credentials, in `driverFactory`, `checkAuth` or a dynamic data model, uses
   this identity.
@@ -578,11 +578,6 @@ that `sub` to your Bedrock role's trust policy, or use the
 [policy in the AWS guide][ref-oidc-aws-bedrock], which matches both.
 Turning the config's **Enabled** switch off and on doesn't clear a stored
 format.
-
-## Limitations
-
-- Cube reads a Snowflake export bucket on GCS only with a service account key,
-  set in `CUBEJS_DB_EXPORT_GCS_CREDENTIALS`, not with OIDC.
 
 [ref-support]: /admin/account-billing/support
 [ref-region]: /admin/deployment/infrastructure#what-is-a-cube-cloud-region

@@ -4,6 +4,7 @@ import path from 'path';
 import * as YAML from 'yaml';
 
 import type { Fixture } from '../types/Fixture';
+import { GOOGLE_CREDENTIALS_FILE } from './getGoogleCredentialsPath';
 
 /**
  * Returns docker compose file by data source type.
@@ -25,10 +26,12 @@ export function getComposePath(type: string, fixture: Fixture, isLocal: boolean)
   const cubestoreVersion = process.env.DRIVERS_TESTS_CUBESTORE_VERSION
     || (process.arch === 'arm64' ? 'arm64v8' : 'latest');
 
+  const googleCredentials = fixture.cube.environment.GOOGLE_APPLICATION_CREDENTIALS;
   const volumes = [
     './cube.js:/cube/conf/cube.js',
     './package.json:/cube/conf/package.json',
     './model/ecommerce.yaml:/cube/conf/model/ecommerce.yaml',
+    ...(googleCredentials ? [`./${GOOGLE_CREDENTIALS_FILE}:${googleCredentials}`] : []),
   ];
   const compose: any = {
     version: '2.2',
