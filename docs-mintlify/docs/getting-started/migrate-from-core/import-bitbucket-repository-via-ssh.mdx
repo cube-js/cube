@@ -19,6 +19,10 @@ repository stays the source of your project.
   webhook.
 - The credentials of the database your data model queries. If you don't have
   them yet, you can [connect the database later](#connect-your-database).
+- If your Bitbucket workspace [allows only listed IP
+  addresses][bitbucket-ip-allowlist], the Cube control plane's [egress IP
+  addresses][ref-control-plane-ips] added to that list, so that Cube can reach
+  the repository.
 
 ## What carries over from Cube Core
 
@@ -261,6 +265,7 @@ connected repository: disconnect it and connect it again with the
 repository][ref-change-repo].
 
 [bitbucket]: https://bitbucket.org/
+[bitbucket-ip-allowlist]: https://support.atlassian.com/bitbucket-cloud/docs/control-access-to-private-content-in-a-workspace/
 [cube-signup]: https://cubecloud.dev/auth/signup
 [ref-rebuild]: /admin/deployment#rebuild-a-deployment
 [ref-env-vars]: /admin/deployment/settings#environment-variables
@@ -272,6 +277,7 @@ repository][ref-change-repo].
 [ref-webhook-history]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#check-the-webhook-history
 [ref-webhook-format]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#webhook-format
 [ref-env-schema-path]: /reference/configuration/environment-variables#cubejs_schema_path
+[ref-control-plane-ips]: /admin/deployment/infrastructure#control-plane
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-add-data-source]: /admin/connect-to-data/multiple-data-sources#add-a-data-source
 [ref-driver-factory]: /reference/configuration/config#driver_factory

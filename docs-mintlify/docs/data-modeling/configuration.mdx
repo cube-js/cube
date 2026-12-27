@@ -18,12 +18,42 @@ To open it, go to **Settings → Configuration** in the deployment and find the
 </Frame>
 
 Each setting writes an environment variable, and the section shows its name
-under the field. This section is the only place to change these variables: once
-set, they show on the [Environment variables][ref-env-vars-page] page under
-**Managed configuration**, where you can't edit them. If one of them was set on
-that page before, its field here shows the value, and you change it here. A
-field left empty, or set to its default, removes its variable, so Cube uses the
-built-in default.
+under the field. In the Cube UI, this section is the only place to change these
+variables: once set, they show on the [Environment
+variables][ref-env-vars-page] page under **Managed configuration**, where you
+can't edit them. If one of them was set on that page before, its field here
+shows the value, and you change it here. A field left empty, or set to its
+default, removes its variable, so Cube uses the built-in default.
+
+To set the time zone, row limits or query timeout from a script, set their
+variables. The fields in this section then show the new values:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube variables set DEPLOYMENT_ID \
+  CUBEJS_DEFAULT_TIMEZONE=America/New_York \
+  CUBEJS_DB_QUERY_LIMIT=20000
+```
+
+See [`variables set`][ref-cli-variables-set] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl -X PUT \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"env_variables": [{"name": "CUBEJS_DEFAULT_TIMEZONE", "value": "America/New_York"}, {"name": "CUBEJS_DB_QUERY_LIMIT", "value": "20000"}]}' \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/env-vars"
+```
+
+See [Set environment variables][ref-api-set-env-vars] in the API reference.
+
+</Tab>
+</Tabs>
 
 ## Prerequisites
 
@@ -155,6 +185,8 @@ environment][ref-environments-dev] of the branch you have open.
 
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-env-vars-page]: /admin/deployment/settings#environment-variables
+[ref-cli-variables-set]: /reference/cli/deployments#variables-set
+[ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-time-zones]: /admin/time-zones
 [ref-rest-api]: /reference/core-data-apis/rest-api
