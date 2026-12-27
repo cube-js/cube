@@ -235,7 +235,8 @@ pub async fn iceberg_optimize_formats(service: Box<dyn SqlClient>) -> TestResult
         let sql = format!("INSERT INTO {} VALUES (1, {}, '2026-01-02')", table, price);
         service.exec_query(&sql).await?;
     }
-    let sql = "SELECT id, CAST(price AS VARCHAR), CAST(day AS VARCHAR) FROM lake.db.required ORDER BY 2";
+    let sql =
+        "SELECT id, CAST(price AS VARCHAR), CAST(day AS VARCHAR) FROM lake.db.required ORDER BY 2";
     let expected = ["1|1.25|2026-01-02", "1|2.50|2026-01-02"];
     assert_eq!(text(service, sql).await, expected);
     assert_eq!(
