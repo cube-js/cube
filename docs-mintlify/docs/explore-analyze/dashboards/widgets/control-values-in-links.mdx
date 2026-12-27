@@ -314,10 +314,11 @@ everyone:
   including what a preset a viewer picks does to its children, as described
   below.
 - **Clearing goes in, resetting usually doesn't.** [Clearing][ref-clearing] a
-  control writes the [empty form](#clearing-a-control) to the link. Resetting it
-  removes its parameter, so the control opens as if nobody had changed it. There
-  are two exceptions: a filter that fills a SQL parameter, as the first item
-  says, and a parent control, as described below.
+  filter or a time granularity switcher writes the [empty
+  form](#clearing-a-control) to the link. Resetting a control removes its
+  parameter, so the control opens as if nobody had changed it. There are two
+  exceptions: a filter that fills a SQL parameter, as the first item says, and a
+  parent control, as described below.
 
 A parent control has no parameter of its own. When a viewer picks a preset, the
 link carries what the preset does to its [children][ref-parent-children]:

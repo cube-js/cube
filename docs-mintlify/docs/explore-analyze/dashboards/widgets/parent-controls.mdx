@@ -75,7 +75,7 @@ When parents share a control, picking a preset in one changes the control's valu
 
 ## Mapping status on child controls
 
-Once a dashboard has at least one parent control, every filter that targets a member, time granularity switcher and [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) on it shows a small indicator reporting how it's driven. Hovering it names every parent that drives the control, in one line: *Driven by Region presets, Time presets.* A parent that drives the control on only some of its presets has the count after its name: *Driven by Region presets, Time presets (1 of 2 presets).*
+Once a dashboard has at least one parent control, every time granularity switcher, every [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) and every filter that targets a member shows a small indicator reporting how it's driven. Hovering it names every parent that drives the control, in one line: *Driven by Region presets, Time presets.* A parent that drives the control on only some of its presets has the count after its name: *Driven by Region presets, Time presets (1 of 2 presets).*
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/mapping-status-v2-light.png" alt="Status, State and Created at controls under a Region parent control, each with its mapping icon, and the not driven, fully driven and partly driven indicators, and the tooltip Driven by Region (2 of 3 presets)" />
@@ -96,7 +96,7 @@ Click the indicator to open that control's own settings, at its **Driven by pare
 
 ## Driven by parent
 
-Once a dashboard has a parent control, every filter that targets a member, time granularity switcher and [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) carries a **Driven by parent** section in its own settings. It lists every parent that drives the control, in the order they sit on the dashboard, or shows **None** when nothing drives it, so you can see what drives a control without opening each parent. Each parent's row has two buttons:
+Once a dashboard has a parent control, every time granularity switcher, every [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) and every filter that targets a member carries a **Driven by parent** section in its own settings. It lists every parent that drives the control, in the order they sit on the dashboard, or shows **None** when nothing drives it, so you can see what drives a control without opening each parent. Each parent's row has two buttons:
 
 - **Unmap from** *parent name* takes that parent off the control. The row goes at once, but nothing is stored until you **Save** the control's settings, and **Cancel** keeps the parent mapped. On save, that parent keeps the control as-is on every preset, so it stops driving it, and its own later saves leave it that way, since [the save](#mapping-status-on-child-controls) fills in only controls with no mapping. The other parents keep driving the control, and the control keeps the value it is showing.
 - **Configure** *parent name* opens that parent's settings in place of the control's. If the control's settings have [unsaved changes](/docs/explore-analyze/dashboards/widgets/controls#unsaved-changes), you're asked to confirm first.
@@ -152,7 +152,7 @@ To configure it:
 The attribute value is matched against the **preset labels**, ignoring case and surrounding spaces — an attribute reading `quarter` selects the preset labelled `Quarter`. Give the presets the labels your attribute already uses, or adjust the attribute values to match.
 
 <Info>
-Renaming a preset leaves its child mappings intact, but the attribute match is by label — so a rename that moves a label away from the values your attribute holds silently stops it resolving, with no error. The control falls back to the preset you picked as the default. Rename labels and attribute values together.
+The match is by label, so renaming a preset to a label that your attribute values don't use stops the attribute from selecting it, with no error. Rename labels and attribute values together.
 </Info>
 
 | Attribute type | How it's applied |
@@ -198,7 +198,7 @@ Either item names the new preset **Preset**, or **Preset 2** and so on when that
 | **Add to** *parent name* | **Preset**, to that parent only. When none of the parent's presets resets every control it drives, or it drives none, **Default**, which resets every control, goes before it. A parent that had no [default preset](#default-option) gets the added **Default** as its default preset, so it shows **Default** once the preset is added; a parent that has a default preset keeps it. |
 | **Add to new Parent control** | A parent control titled **Presets**, or **Presets 2** and so on when that title is taken, at the top of the dashboard, beside the other controls, with two presets: **Default**, which resets every control, and **Preset**. **Default** is its [default preset](#default-option). The parents already on the dashboard are left as they were. |
 
-On the new preset's tab, every filter, time granularity switcher and field switcher on the dashboard has a row: each control whose value you changed is **Set to** the value it now holds (**Clear**, for a filter or time granularity switcher you cleared), and each control you left alone is **Reset to default**, so it still opens on its own default for each viewer, a [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default) value included.
+On the new preset's tab, every filter, time granularity switcher and field switcher on the dashboard has a row. For a control that [can be a child](#limitations), the row is **Set to** the value the control now holds if you changed it (**Clear**, for a filter or time granularity switcher you cleared). If you left the control alone, the row is **Reset to default**, so the control still opens on its own default for each viewer, a [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default) value included.
 
 So the parent drives every control that [can be a child](#limitations) once you add a preset to it, including a parent that drove only some of them. Each control it didn't drive before gets a row on its existing presets too, which keeps those presets doing what they did:
 
