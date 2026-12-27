@@ -140,12 +140,12 @@ impl ExecutionPlan for PartitionValuesExec {
 /// The number of the writer that a row goes to, among those of its partition of the table.
 const SHARE_COLUMN: &str = "(share)";
 
-/// What a writer gets of a partition of the table, in memory, before another one takes over. Files
-/// are smaller.
-const SHARE_SIZE: usize = 256 << 20;
-/// Tasks don't know how much the others have, so each counts its part of that size, but this much at
-/// least. Otherwise, a partition that is in one task only would have many files.
-const MIN_SHARE_SIZE: usize = 64 << 20;
+/// What a writer gets of a partition of the table, in memory, before others take over. Files are
+/// smaller.
+const SHARE_SIZE: usize = 128 << 20;
+/// How many times more writers a partition gets each time it is too large for those it has. Slower
+/// growth would leave most of a large partition to the first ones.
+const WRITER_GROWTH: usize = 4;
 
 /// Adds a column that is 0 until a partition of the table gets large, and then counts up. Rows are
 /// divided by it and by the partition, so that small partitions have one file, and large ones have
@@ -229,9 +229,11 @@ impl ExecutionPlan for PartitionSharesExec {
         context: Arc<TaskContext>,
     ) -> Result<SendableRecordBatchStream> {
         let task = DistributedTaskContext::from_ctx(&context);
-        let partitions = self.input.output_partitioning().partition_count();
-        let stream = task.task_index * partitions + partition;
-        let share_size = (SHARE_SIZE / task.task_count.max(1)).max(MIN_SHARE_SIZE);
+        let sender = Sender {
+            task: task.task_index,
+            tasks: task.task_count.max(1),
+            stream: partition,
+        };
         let shares = self.shares.clone();
         let schema = self.schema.clone();
         let rows = self.input.execute(partition, context)?.map(move |batch| {
@@ -239,7 +241,7 @@ impl ExecutionPlan for PartitionSharesExec {
             let values = batch
                 .column_by_name(PROJECTED_PARTITION_VALUE_COLUMN)
                 .ok_or_else(|| DataFusionError::Internal("Rows without a partition".to_string()))?;
-            let share = shares.of_rows(values, batch_size(&batch), stream, share_size)?;
+            let share = shares.of_rows(values, batch_size(&batch), sender, SHARE_SIZE)?;
             let columns = batch.columns().iter().cloned().chain([share]);
             Ok(RecordBatch::try_new(schema.clone(), columns.collect())?)
         });
@@ -271,7 +273,7 @@ impl PartitionShares {
         &self,
         partitions: &ArrayRef,
         size: usize,
-        stream: usize,
+        sender: Sender,
         share_size: usize,
     ) -> Result<ArrayRef> {
         let mut hashes = vec![0; partitions.len()];
@@ -282,20 +284,46 @@ impl PartitionShares {
             let sent = sizes.entry(rows[0]).or_default();
             let before = *sent;
             *sent += rows.len() * row_size;
-            (0..rows.len())
-                .map(move |i| nth_share(stream, (before + i * row_size) / share_size) as u64)
+            (0..rows.len()).map(move |i| sender.share(before + i * row_size, share_size) as u64)
         });
         Ok(Arc::new(shares.collect::<UInt64Array>()))
     }
 }
 
-/// Streams go through shares 2 to 3, 4 to 7, 8 to 15 and so on in different orders. In the same
-/// order, streams that are equally fast would keep only one writer of a large partition busy.
-fn nth_share(stream: usize, n: usize) -> usize {
-    match n.checked_ilog2() {
-        Some(log) => (1 << log) + (n + stream) % (1 << log),
-        None => 0,
+/// The stream that rows come from.
+#[derive(Clone, Copy)]
+struct Sender {
+    task: usize,
+    tasks: usize,
+    stream: usize,
+}
+
+impl Sender {
+    /// The share of a row, after the task had `sent` bytes of the partition.
+    ///
+    /// Tasks don't know how much the others have, so each assumes that they have as much as itself.
+    /// It uses only as many of the shares as its own rows need: a partition that is in one task only
+    /// would have many small files otherwise.
+    fn share(&self, sent: usize, share_size: usize) -> usize {
+        let all = writers(sent.saturating_mul(self.tasks), share_size);
+        if all == 1 {
+            return 0;
+        }
+        let own = writers(sent, share_size);
+        // Moves on in halves of a share, because one stream can have all rows.
+        let nth = (self.stream + sent / (share_size / 2).max(1)) % own;
+        // Shares below `all` belong to the time when the partition had fewer writers.
+        all + (self.task * own + nth) % all
     }
+}
+
+/// The number of writers for a partition of this size.
+fn writers(size: usize, share_size: usize) -> usize {
+    let mut writers = 1usize;
+    while size / share_size >= writers {
+        writers = writers.saturating_mul(WRITER_GROWTH);
+    }
+    writers
 }
 
 /// Divides the rows of writes to partitioned tables between the writers, and sorts them for writers
@@ -516,20 +544,54 @@ mod tests {
         let shares = PartitionShares::default();
         let shares_of = |partitions: &[&str], size: usize, stream: usize| {
             let partitions: ArrayRef = Arc::new(StringArray::from(partitions.to_vec()));
-            let shares = shares.of_rows(&partitions, size, stream, 100).unwrap();
+            let sender = Sender {
+                task: 0,
+                tasks: 1,
+                stream,
+            };
+            let shares = shares.of_rows(&partitions, size, sender, 100).unwrap();
             shares.as_primitive::<UInt64Type>().values().to_vec()
         };
         // Four rows, each half a share. All streams count together.
-        assert_eq!(shares_of(&["a", "b", "a", "a"], 200, 0), [0, 0, 0, 1]);
-        assert_eq!(shares_of(&["a", "a", "b", "c"], 200, 1), [1, 3, 0, 0]);
+        assert_eq!(shares_of(&["a", "b", "a", "a"], 200, 0), [0, 0, 0, 6]);
+        assert_eq!(shares_of(&["a", "a", "b", "c"], 200, 1), [4, 5, 0, 0]);
         assert_eq!(shares_of(&[], 0, 0), [0u64; 0]);
     }
 
+    /// Sizes of the shares of a partition, when each of these tasks has `size` of it in four streams.
+    fn share_sizes(with_rows: usize, tasks: usize, size: usize) -> Vec<usize> {
+        let mut sizes = HashMap::<usize, usize>::new();
+        for task in 0..with_rows {
+            for sent in 0..size {
+                let stream = sent % 4;
+                let sender = Sender {
+                    task,
+                    tasks,
+                    stream,
+                };
+                *sizes.entry(sender.share(sent, 128)).or_default() += 1;
+            }
+        }
+        let mut sizes = sizes.into_values().collect::<Vec<_>>();
+        sizes.sort();
+        sizes
+    }
+
     #[test]
-    fn streams_use_different_writers_at_once() {
-        let shares = |stream| (0..8).map(|n| nth_share(stream, n)).collect::<Vec<_>>();
-        assert_eq!(shares(0), [0, 1, 2, 3, 4, 5, 6, 7]);
-        assert_eq!(shares(1), [0, 1, 3, 2, 5, 6, 7, 4]);
-        assert_eq!(shares(6), [0, 1, 2, 3, 6, 7, 4, 5]);
+    fn tasks_divide_large_partitions() {
+        // Small ones have one file.
+        assert_eq!(share_sizes(16, 16, 8), [128]);
+        // No writer gets much more than the others, whether many tasks have the rows or one.
+        for (tasks, size) in [(16, 100), (16, 1000), (3, 500), (1, 2000)] {
+            let sizes = share_sizes(tasks, tasks, size);
+            assert!(
+                *sizes.last().unwrap() <= 2 * 128,
+                "{tasks} tasks: {sizes:?}"
+            );
+        }
+        assert!(share_sizes(16, 16, 100).len() <= 1 + 4 + 16);
+        // A partition of one task only has a few small files, although there are other tasks.
+        assert_eq!(share_sizes(1, 16, 100), [8, 24, 68]);
+        assert!(share_sizes(1, 16, 2000).len() < 40);
     }
 }
