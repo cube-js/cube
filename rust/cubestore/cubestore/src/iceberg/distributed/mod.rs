@@ -13,6 +13,7 @@ pub use server::WorkerServer;
 use crate::iceberg::cube_store::{worker_url, CubeStoreScanExec};
 use crate::iceberg::distributed::channels::Channels;
 use async_trait::async_trait;
+use datafusion::common::exec_datafusion_err;
 use datafusion::datasource::source::DataSourceExec;
 use datafusion::error::{DataFusionError, Result};
 use datafusion::execution::SessionStateBuilder;
@@ -147,6 +148,24 @@ impl Workers {
         }
         let is_available = |url: &&Url| checks.get(*url).is_some_and(|c| c.is_available);
         self.urls.iter().filter(is_available).cloned().collect()
+    }
+
+    /// Fails unless the node answers and runs this version. Others could ignore a part of a plan.
+    pub async fn require_same_version(&self, node: &str) -> Result<()> {
+        let url = worker_url(node).map_err(|e| DataFusionError::External(Box::new(e)))?;
+        let is_known = |check: &Check| check.is_available && check.at.elapsed() <= CHECK_INTERVAL;
+        if self.checks.lock().await.get(&url).is_some_and(is_known) {
+            return Ok(());
+        }
+        let result = self.check(&url).await;
+        record_check(&mut *self.checks.lock().await, &url, result.clone());
+        result.map_err(|e| {
+            exec_datafusion_err!(
+                "Unable to read a Cube Store table from node {}, which has its rows: {}",
+                node,
+                e
+            )
+        })
     }
 
     /// Whether a worker that a query used is gone. Later queries don't use it either.
@@ -483,6 +502,12 @@ mod tests {
             let server = Server::builder().add_service(worker.into_worker_server());
             tokio::spawn(server.serve_with_incoming(TcpListenerStream::new(listener)));
         }
+        let workers = connect_to(&addresses);
+        workers.require_same_version(&addresses[0]).await.unwrap();
+        let error = workers.require_same_version(&addresses[1]).await;
+        let error = error.unwrap_err().to_string();
+        assert!(error.contains("it runs version '0.0.1'"), "{}", error);
+
         let query = connect_to(&addresses).for_query("q", None).await.unwrap();
         let expected = Url::parse(&format!("http://{}", addresses[0])).unwrap();
         assert_eq!(query.urls(), [expected]);

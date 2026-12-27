@@ -1,11 +1,9 @@
-//! Reads Cube Store's own tables in queries that use Iceberg tables too.
-//!
-//! A scan is divided into pieces, one for each partition, or for each node if the table has a unique
-//! key. Cube Store's own planner reads a piece, as in a query on its tables alone, and only on the
-//! node that the partitions belong to: files are on its disk, and no other node has the rows of a
-//! streaming table that are only in memory.
+//! Reads Cube Store's own tables in queries that use Iceberg tables too. Each piece of a table is
+//! read by the node that owns its partitions, because only that node has the rows of a streaming
+//! table that are only in memory.
 
 use crate::cluster::{Cluster, WorkerPlanningParams, ROWS_MOVED};
+use crate::iceberg::distributed::Workers;
 use crate::iceberg::new_table::ChunkWriter;
 use crate::metastore::table::TablePath;
 use crate::metastore::MetaStore;
@@ -70,6 +68,7 @@ const ASSUMED_WIDTH: usize = 32;
 pub struct CubeStoreTables {
     meta_store: Arc<dyn MetaStore>,
     cluster: Arc<dyn Cluster>,
+    workers: Workers,
     writer: ChunkWriter,
 }
 
@@ -83,11 +82,13 @@ impl CubeStoreTables {
     pub fn new(
         meta_store: Arc<dyn MetaStore>,
         cluster: Arc<dyn Cluster>,
+        workers: Workers,
         writer: ChunkWriter,
     ) -> Self {
         Self {
             meta_store,
             cluster,
+            workers,
             writer,
         }
     }
@@ -659,6 +660,11 @@ impl ExecutionPlan for CubeStoreScanExec {
         Ok(self)
     }
 
+    /// Recursive queries read their tables again in each step.
+    fn reset_state(self: Arc<Self>) -> Result<Arc<dyn ExecutionPlan>> {
+        Ok(self.with_scan(self.scan.clone()))
+    }
+
     fn execute(
         &self,
         partition: usize,
@@ -766,6 +772,8 @@ async fn read_piece(
 async fn read_there(tables: &CubeStoreTables, piece: Piece) -> Result<SendableRecordBatchStream> {
     let cluster = &tables.cluster;
     let Piece { node, plan, .. } = piece;
+    // Older ones would leave out rows that were moved, without an error.
+    tables.workers.require_same_version(&node).await?;
     let limit = Duration::from_secs(cluster.config().query_timeout());
     let started = cluster.run_select_stream(&node, plan, PARAMS);
     let batches = in_time(limit, &node, started).await??;
@@ -836,9 +844,12 @@ fn with_schema(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordBatch> {
 mod tests {
     use super::*;
     use crate::config::{Config, CubeServices};
+    use crate::iceberg::distributed::TcpWorkerConnector;
     use crate::metastore::chunks::chunk_file_name;
+    use crate::metastore::{deactivate_table_on_corrupt_data, Partition};
     use crate::remotefs::RemoteFs;
     use crate::store::ChunkDataStore;
+    use crate::CubeError;
     use datafusion::execution::SessionStateBuilder;
     use datafusion::logical_expr::{cast, col, lit};
     use datafusion::physical_plan::collect;
@@ -965,7 +976,12 @@ mod tests {
                 services.injector.get_service_typed().await,
                 config_obj.as_ref(),
             );
-            let tables = CubeStoreTables::new(store.clone(), services.cluster.clone(), writer);
+            let tables = CubeStoreTables::new(
+                store.clone(),
+                services.cluster.clone(),
+                Workers::new(&[], TcpWorkerConnector::new()),
+                writer,
+            );
             let chunk_of = async |name: &str| {
                 let table = store.get_table("s".to_string(), name.to_string()).await;
                 let index = store.get_default_index(table.unwrap().get_id()).await;
@@ -1001,7 +1017,32 @@ mod tests {
             }
             // It would be wrong to take a table for corrupt because of a file that was replaced.
             let table = store.get_table("s".to_string(), "files".to_string());
-            assert!(table.await?.get_row().has_data());
+            assert!(table.await?.get_row().is_ready());
+
+            let index = store
+                .get_partition(chunk.get_row().get_partition_id())
+                .await?;
+            let index = index.get_row().get_index_id();
+            let replaced = store
+                .get_active_partitions_by_index_id(index)
+                .await?
+                .remove(0);
+            let child = Partition::new_child(&replaced, None);
+            let child = store.create_partition(child).await?;
+            store
+                .swap_active_partitions(
+                    vec![(replaced.clone(), Vec::new())],
+                    vec![(child.clone(), 1)],
+                    vec![(0, (None, None), (None, None))],
+                )
+                .await?;
+            let child = store.get_partition(child.get_id()).await?;
+            for (partition, ready) in [(replaced, true), (child, false)] {
+                let missing = Err::<(), _>(CubeError::file_not_found("gone".to_string()));
+                deactivate_table_on_corrupt_data(store.clone(), &missing, &partition, None).await;
+                let table = store.get_table("s".to_string(), "files".to_string());
+                assert_eq!(table.await?.get_row().is_ready(), ready);
+            }
             Ok(())
         };
         config.start_test(test).await;

@@ -220,39 +220,58 @@ it's also `2` for the total of a city name in all countries.
 To add detail from your data lake to results that Cube already keeps in Cube Store, or to
 export a pre-aggregation to a catalog where Spark or Trino can read it, name both kinds of
 tables in one statement. Iceberg tables have names of three parts, `source.namespace.table`,
-and Cube Store tables of two, `schema.table`.
-[External tables](/docs/pre-aggregations/iceberg-external-tables) are Iceberg tables too, but
-their names have two parts. This query joins a pre-aggregation with an Iceberg table:
+and Cube Store tables of two, `schema.table`. The exception is
+[external tables](/docs/pre-aggregations/iceberg-external-tables), which are Iceberg tables with
+names of two parts.
+
+This query adds the number of open orders in the data lake to the revenue of each country in a
+pre-aggregation:
 
 ```sql
 SELECT r.orders__country, r.orders__revenue, count(o.id) AS open_orders
-FROM prod_pre_aggregations.orders_revenue_by_country_abc AS r
-JOIN lake.sales.orders AS o ON o.country = r.orders__country
-WHERE o.status = 'open'
+FROM prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r AS r
+LEFT JOIN lake.sales.orders AS o
+  ON o.country = r.orders__country AND o.status = 'open'
 GROUP BY 1, 2;
 ```
+
+This statement exports the pre-aggregation to an Iceberg table:
 
 ```sql
 CREATE TABLE lake.reports.revenue_by_country AS
 SELECT orders__country AS country, orders__revenue AS revenue
-FROM prod_pre_aggregations.orders_revenue_by_country_abc;
+FROM prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r;
 ```
 
 The columns of a pre-aggregation are named after the cube and the member, such as
-`orders__country`.
+`orders__country`. The column of a time dimension also has the granularity, such as
+`orders__created_at_day`.
 
-Every build of a pre-aggregation is a new table, and older builds can still be there. Use the
-latest one that is ready:
+Every build of a pre-aggregation is a new table, and older builds can still be there. Each
+partition, time zone and security context can have tables of its own too. To find the current
+ones, send a [pre-aggregation jobs](/api-reference/data/pre-aggregation-jobs) request with
+`"dryRun": true`, which builds nothing. The request needs the `jobs`
+[API scope](/reference/core-data-apis/rest-api#api-scopes), which isn't granted by default. In
+`contexts` and `timezones`, list the security contexts and time zones whose tables you want to
+read:
 
-```sql
-SELECT table_schema, table_name, created_at
-FROM system.tables
-WHERE is_ready AND table_name LIKE 'orders_revenue_by_country%'
-ORDER BY created_at DESC;
+```json
+{
+  "action": "post",
+  "selector": {
+    "contexts": [{ "securityContext": {} }],
+    "timezones": ["UTC"],
+    "preAggregations": ["orders.revenue_by_country"],
+    "dryRun": true
+  }
+}
 ```
 
-If the pre-aggregation has a `partition_granularity`, each partition is a table of its own. To
-read all of it, combine the latest table of every partition with `UNION ALL`.
+The response has an entry for each partition. If its `status` is `done`, `table` is the name of
+the current table, such as
+`prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r`. With any other
+`status`, the current version isn't built yet. If the pre-aggregation has a
+`partition_granularity`, combine the tables of all partitions with `UNION ALL` to read all of it.
 
 You can use Cube Store tables wherever a statement reads rows: in joins, unions and subqueries,
 in `INSERT` and `CREATE TABLE ... AS`, as the source of a [`MERGE`](#change-and-delete-rows), and

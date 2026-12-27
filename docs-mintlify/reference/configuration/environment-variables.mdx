@@ -4665,8 +4665,10 @@ query uses.
 
 ### `CUBESTORE_ICEBERG_TASK_SIZE`
 
-The size of the data files that Cube Store gives to one worker before it uses
-another one for the same Iceberg query. A query that reads less than this from each of its
+The size of the data that Cube Store gives to one worker before it uses another one for the
+same Iceberg query. For an Iceberg table, this is the size of the data files. For a Cube Store
+table, such as a pre-aggregation, Cube Store estimates the size of the columns that the query
+reads, and only the workers that own its partitions share the read. A query that reads less than this from each of its
 tables runs on the router alone.
 Lower the value to spread smaller queries over more workers.
 Cube Store never divides a data file of 24 MiB or less, so a query that reads only one

@@ -335,8 +335,8 @@ Otherwise, the build fails with
   to `true`. Such a join then fails unless each subquery has a `LIMIT` within the row limit. The
   variable applies to all SQL API queries, so it can also reject others with post-processing,
   such as a sort or a filter that Cube runs itself.
-- In the SQL API, `GROUP BY ROLLUP` and `GROUP BY CUBE` over a subquery fail if the subquery
-  reads tables of Cube Store itself. This includes pre-aggregations of cubes on Iceberg tables.
+- In the SQL API, `GROUP BY ROLLUP` and `GROUP BY CUBE` over a subquery fail if the query reads
+  only tables of Cube Store itself. This includes pre-aggregations of cubes on Iceberg tables.
   For such cubes, set
   [`CUBESQL_SQL_PUSH_DOWN_PRE_AGGREGATIONS`](/reference/configuration/environment-variables#cubesql_sql_push_down_pre_aggregations)
   to `false`. All [queries with pushdown][ref-pushdown] then read your tables, not
