@@ -247,11 +247,11 @@ expand **dbt project (optional) → Sync history**. It lists the last 20 syncs,
 newest first. A sync's trigger says how it started:
 
 - **Manual:** a pull from the IDE, which writes to your development branch.
-- **API:** the Cube CLI, the API, or the agent in Analytics Chat or a
-  spreadsheet add-in.
+- **API:** the Cube CLI, the API, or the agent in Analytics Chat, a
+  spreadsheet add-in or an [automation](/docs/explore-analyze/automations).
 - **Webhook:** a push to your dbt repository.
-- **AI agent:** any other sync the agent started, such as an older one from
-  Analytics Chat.
+- **AI agent:** any other sync the agent started, including some from Analytics
+  Chat.
 - **Unknown trigger:** Cube didn't record how the sync started.
 
 A sync that wrote no branch, such as a webhook sync that found no changes, has
