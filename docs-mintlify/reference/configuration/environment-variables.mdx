@@ -2934,7 +2934,7 @@ pre-aggregations in Cube Store. If the data source is Cube Store too, see its
 - In a `UNION`, the rows of each query add up.
 
 With [`CUBEJS_ROLLUP_ONLY`](#cubejs_rollup_only), a streamed query fails unless a pre-aggregation stored in the
-data source serves it. For clients that can't add such a `LIMIT`, set this variable to `false`. Cube then caps
+data source serves it. For clients that can't add such a `LIMIT`, set `CUBESQL_STREAM_MODE` to `false`. Cube then caps
 their results at
 [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](#cubesql_non_streaming_query_max_row_limit).
 
