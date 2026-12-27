@@ -156,24 +156,26 @@ fn check_iceberg_only(
 /// the statement has grouping sets.
 fn find_grouping_sets(tokens: &mut [Token]) -> bool {
     let mut found = false;
-    let mut next = None;
+    let mut before_paren = false;
+    let mut before_sets = false;
     // From the end, to know what follows.
-    for at in (0..tokens.len()).rev() {
-        if matches!(tokens[at], Token::Whitespace(_)) {
-            continue;
-        }
-        let next = next.replace(at).map(|next| tokens[next].clone());
-        let Token::Word(word) = &mut tokens[at] else {
-            continue;
-        };
-        match (word.keyword, next) {
-            (Keyword::ROLLUP | Keyword::CUBE, Some(Token::LParen)) => found = true,
-            (Keyword::ROLLUP | Keyword::CUBE, _) => word.keyword = Keyword::NoKeyword,
-            (Keyword::GROUPING, Some(Token::Word(next))) if next.keyword == Keyword::SETS => {
-                found = true
+    for token in tokens.iter_mut().rev() {
+        let mut keyword = Keyword::NoKeyword;
+        match token {
+            Token::Whitespace(_) => continue,
+            Token::Word(word) => {
+                keyword = word.keyword;
+                match keyword {
+                    Keyword::ROLLUP | Keyword::CUBE if before_paren => found = true,
+                    Keyword::ROLLUP | Keyword::CUBE => word.keyword = Keyword::NoKeyword,
+                    Keyword::GROUPING if before_sets => found = true,
+                    _ => {}
+                }
             }
             _ => {}
         }
+        before_paren = matches!(token, Token::LParen);
+        before_sets = keyword == Keyword::SETS;
     }
     found
 }
