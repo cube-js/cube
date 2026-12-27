@@ -126,9 +126,15 @@ A week runs from Monday to Sunday. To pick a week, click any day in it.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/db2155ed-ce20-4f46-9e06-2ba70905ec05/-/format/auto/-/quality/smart/filter-whole-periods-months-dark.png" alt="Order date filter popover on the Fixed tab, with Months picked in the Dates, Weeks, Months, Quarters and Years row and the month picker open on November 2025" />
 </Frame>
 
-When you switch the row or the operator, the filter keeps the period you
-picked. For example, `is` November 2025 becomes `between` Nov 1 and Nov 30,
-2025.
+When you switch between **Dates**, **Weeks**, **Months**, **Quarters** and
+**Years**, the period changes to match. For example, `is` November 2025 becomes
+the fourth quarter of 2025 on **Quarters**, and Nov 1, 2025 on **Dates**.
+
+When you switch the operator between `is`, `is not` and `between`, the filter
+keeps a single period. For example, `is` November 2025 becomes `between` Nov 1
+and Nov 30, 2025. A range that isn't one whole period, such as September to
+November 2025, keeps only its first day on `is` or `is not`. `after`,
+`after or on`, `before` and `before or on` always keep only the first day.
 
 In [links](/docs/explore-analyze/dashboards/widgets/control-values-in-links)
 and in the `filters` of the [dashboard export
@@ -320,8 +326,7 @@ settings:
 |---|---|
 | **Saved widget value** | The value you pick in the filter in the dashboard builder. Every viewer gets the same value. Filters start on this option. |
 | **From user attribute** | The viewer's own value of a [user attribute](#user-attribute-default). |
-| **First value**, **Last value** | A value of the filter's dimension, [looked up in the data](#defaults-resolved-from-the-data) every time the dashboard opens. |
-| **Max by**, **Min by** | The value of the filter's dimension with the highest or lowest value of a measure, [looked up in the data](#defaults-resolved-from-the-data) every time the dashboard opens. |
+| **First value**, **Last value**, **Max by**, **Min by** | A value [looked up in the data](#defaults-resolved-from-the-data) every time the dashboard opens, such as the latest month with rows. |
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/24e144d6-460b-47d8-85c1-596d841bec65/-/format/auto/-/quality/smart/filter-default-value-v3-light.png" alt="Settings of the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value, Last value, Max by and Min by" />
@@ -467,8 +472,18 @@ keep viewers from clearing the filter, make it [required](#required-filters).
 
 In the dashboard builder, picking a value in such a filter, or clearing it, only
 re-runs the charts: the filter keeps its **Default value**, and **Reset to
-default** (↩) brings back the value from the data. Changing the operator edits
-the filter, and Cube looks the default up again for the new operator.
+default** (↩) brings back the value from the data.
+
+Changing the operator in the dashboard builder edits the filter, so viewers get
+the new operator once you publish. In the builder, the filter keeps its current
+value if the new operator can use it. A whole period becomes [its first
+day](#whole-periods) on `after`, `after or on`, `before` and `before or on`. An
+operator that takes no value, such as `is null`, empties the filter, and it stays
+empty when you switch back to `is`.
+
+The value you see after the switch isn't saved, except on `top` and `bottom`. On
+the other operators that take a value, viewers open on the value from the data.
+To see it in the builder, click **Reset to default** (↩) or reload the page.
 
 ## Require a value {#required-filters}
 
@@ -740,9 +755,8 @@ expression shows a message instead of an input.
   />
 </Frame>
 
-The filter looks like a member filter of the same type: a date or a date
-range picker, a true/false select, or a text or number field. It fills every
-chart whose SQL uses the parameter, with no mapping. To leave a chart out, use
+The filter fills every chart whose SQL uses the parameter, with no mapping. To
+leave a chart out, use
 [Controls mapping](/docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters).
 
 On those charts, the filter's value replaces the report's own value. Until a
