@@ -764,6 +764,9 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   delete files in the ORC or Avro format from before its upgrade to that version.
   [Merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) first,
   so that these files go away.
+- Cube Store can't write to tables that use the table encryption of Iceberg. `INSERT`, `UPDATE`,
+  `DELETE`, `MERGE`, `optimize` and `optimize_manifests` fail on them. This doesn't apply to
+  encryption by the storage itself, such as server-side encryption in S3.
 - You can't read a column that has the name of an Iceberg metadata column: `_file`, `_pos`,
   `_deleted`, `_spec_id`, `_partition`, `_row_id` or `_last_updated_sequence_number`.
   `SELECT *` fails too, so list the other columns instead. Changes of rows can also fail in

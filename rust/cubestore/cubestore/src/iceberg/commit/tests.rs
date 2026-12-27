@@ -110,6 +110,15 @@ impl TestCatalog {
         change.commit(self.inner.as_ref()).await.unwrap()
     }
 
+    async fn upgrade(&self, table: &Table) -> Table {
+        let transaction = Transaction::new(table);
+        let upgrade = transaction
+            .upgrade_table_version()
+            .set_format_version(FormatVersion::V3);
+        let transaction = upgrade.apply(transaction).unwrap();
+        transaction.commit(self.inner.as_ref()).await.unwrap()
+    }
+
     async fn delete(&self, deletes: DataFile, from: &DataFile) -> Table {
         delete(self.table().await, deletes, from)
             .commit(self)
@@ -682,12 +691,7 @@ async fn rows_are_not_changed_after_an_upgrade() {
     catalog.create(FormatVersion::V2).await;
     let a = data("a", 0);
     let base = catalog.append([a.clone()]).await;
-    let transaction = Transaction::new(&base);
-    let upgrade = transaction
-        .upgrade_table_version()
-        .set_format_version(FormatVersion::V3);
-    let transaction = upgrade.apply(transaction).unwrap();
-    transaction.commit(catalog.inner.as_ref()).await.unwrap();
+    let upgraded = catalog.upgrade(&base).await;
 
     for change in [
         delete(base.clone(), position_deletes("a-deletes", 0, "a", "a"), &a),
@@ -695,6 +699,16 @@ async fn rows_are_not_changed_after_an_upgrade() {
     ] {
         let reason = conflict_reason(change, &catalog).await;
         assert_eq!(reason, "the format version of the table changed");
+    }
+
+    // The next snapshot gives ids to the rows, which these changes would lose.
+    catalog.append([data("b", 0)]).await;
+    let moved = delete(upgraded.clone(), deletion_vector("v", 4, &a), &a)
+        .add_data_files([data("a2", 0)])
+        .moves_rows();
+    for change in [moved, replace(upgraded, &a, data("a2", 0))] {
+        let reason = conflict_reason(change, &catalog).await;
+        assert_eq!(reason, "the rows of the table got ids");
     }
 }
 

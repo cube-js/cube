@@ -1202,6 +1202,24 @@ pub async fn iceberg_optimize_row_ids(service: Box<dyn SqlClient>) -> TestResult
         assert_eq!(ids.collect::<HashSet<_>>().len(), lineage.len() + 1);
     }
 
+    // The same for manifests alone.
+    lake.create_table("manifests", vec![("n", long())], None)
+        .await;
+    for n in 0..4 {
+        lake.append("manifests", vec![longs([n])]).await;
+    }
+    lake.upgrade("manifests", FormatVersion::V3).await;
+    let table = "lake.db.manifests";
+    let mut with_ids = Vec::new();
+    let merged = execute_while(service, &lake, table, "optimize_manifests", async {
+        query(service, "INSERT INTO lake.db.manifests VALUES (4)").await;
+        with_ids = lake.row_lineage("manifests").await;
+    })
+    .await;
+    assert!(merged[0].1 > 2, "{:?}", merged);
+    assert_eq!(with_ids.len(), 5);
+    assert_eq!(lake.row_lineage("manifests").await, with_ids);
+
     // Rows without ids, in all formats.
     lake.create_table("formats", vec![("n", long())], None)
         .await;
