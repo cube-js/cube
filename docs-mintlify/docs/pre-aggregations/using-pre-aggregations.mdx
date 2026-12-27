@@ -343,8 +343,8 @@ example truncates tomorrow's UTC date rather than today's.
 **List your queries' time zones in
 [`scheduled_refresh_time_zones`][ref-scheduled-refresh-tz].** A
 [refresh worker][ref-refreshing] builds partitions only for those time zones.
-A query in any other time zone runs on the data source if it filters the time
-dimension by date. Without a date filter, it fails with
+A query in any other time zone runs on the data source if it has a date range or
+a date filter that [falls back][ref-fallback-option]. Any other query fails with
 [`No pre-aggregation partitions were built yet`][ref-no-partitions-built]. An
 instance that [builds missing pre-aggregations](#rollup-only-mode) itself builds
 the partitions for that time zone instead.

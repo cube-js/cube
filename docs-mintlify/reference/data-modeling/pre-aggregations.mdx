@@ -1527,7 +1527,8 @@ also queries the data source when:
   - It has a multi-stage measure that drops the date range with
     [`filter`](/reference/data-modeling/measures#filter).
   - It has no date range, but filters the time dimension by date in another way,
-    such as with `beforeDate` or with an `inDateRange` inside `or`.
+    such as with `beforeDate` or with an `inDateRange` inside `or`. Filters such
+    as `equals` and `set` don't count: see [Limitations](#limitations).
 
 In [rollup-only mode][ref-rollup-only-mode], queries that fall back still run on
 the data source.
