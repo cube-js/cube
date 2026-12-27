@@ -3,7 +3,9 @@
 use crate::CubeError;
 use datafusion::sql::sqlparser::dialect::GenericDialect;
 use datafusion::sql::sqlparser::parser::Parser;
-use iceberg::metadata_columns::{RESERVED_COL_NAME_FILE, RESERVED_COL_NAME_POS};
+use iceberg::metadata_columns::{
+    RESERVED_COL_NAME_FILE, RESERVED_COL_NAME_POS, RESERVED_COL_NAME_ROW_ID,
+};
 use sqlparser::ast::{
     visit_expressions, visit_expressions_mut, AssignmentTarget, BinaryOperator, CaseWhen, Delete,
     Expr, FromTable, Ident, Join, JoinConstraint, JoinOperator, Merge, MergeAction,
@@ -17,10 +19,6 @@ use std::ops::ControlFlow;
 pub const TARGET: &str = "(target)";
 /// Tells rows of the source of a `MERGE` from those that an outer join adds.
 const SOURCE_MARK: &str = "(source)";
-
-/// The first columns of the query: the number of the action from 1, the file of the row and its
-/// position there. The values follow.
-pub const LEADING_COLUMNS: usize = 3;
 
 type Result<T> = std::result::Result<T, CubeError>;
 
@@ -41,8 +39,17 @@ pub enum Action {
 
 pub struct RowChanges {
     pub kind: ChangeKind,
+    /// Its first columns are the number of the action from 1, the file of the row and its position
+    /// there. The id of the row follows, if rows keep it, and then the values.
     pub query: Box<Query>,
+    pub keeps_row_ids: bool,
     pub actions: Vec<Action>,
+}
+
+impl RowChanges {
+    pub fn first_value(&self) -> usize {
+        3 + self.keeps_row_ids as usize
+    }
 }
 
 /// The table that a statement changes, if it's one that changes rows.
@@ -63,16 +70,17 @@ pub fn changed_table(statement: &Statement) -> Option<&ObjectName> {
     }
 }
 
-/// `columns` are those of the changed table. `is_volatile` tells functions that can return
+/// `columns` are those of the changed table, without `_row_id` if it `has_row_ids`. `is_volatile` tells functions that can return
 /// something else each time.
 pub fn rewrite(
     mut statement: Statement,
     columns: &[&str],
+    has_row_ids: bool,
     is_volatile: impl Fn(&str) -> bool,
 ) -> Result<RowChanges> {
     let name = changed_table(&statement).cloned();
     let name = name.ok_or_else(|| CubeError::internal("No table to change".to_string()))?;
-    let target = match &mut statement {
+    let mut target = match &mut statement {
         Statement::Delete(delete) => {
             let from = match &mut delete.from {
                 FromTable::WithFromKeyword(from) | FromTable::WithoutKeyword(from) => from,
@@ -86,6 +94,7 @@ pub fn rewrite(
         Statement::Merge(merge) => Target::replace(name, &mut merge.table)?,
         _ => return Err(CubeError::internal("Not a change of rows".to_string())),
     };
+    target.has_row_ids = has_row_ids;
     if !target.is_renamed {
         qualify(&mut statement, &target.name, &target.alias)?;
     }
@@ -112,6 +121,7 @@ struct Target {
     alias: Ident,
     /// The statement gives the table another name, so its own one doesn't stand for it.
     is_renamed: bool,
+    has_row_ids: bool,
 }
 
 impl Target {
@@ -148,6 +158,7 @@ impl Target {
             name,
             alias,
             is_renamed,
+            has_row_ids: false,
         })
     }
 
@@ -394,11 +405,16 @@ fn changed_rows(
     values: Values,
     actions: Vec<Action>,
 ) -> Result<RowChanges> {
-    let leading = [
+    let mut leading = vec![
         action,
         target.column(RESERVED_COL_NAME_FILE),
         target.column(RESERVED_COL_NAME_POS),
     ];
+    let writes_rows = actions.iter().any(|a| matches!(a, Action::Write(_)));
+    let keeps_row_ids = target.has_row_ids && writes_rows;
+    if keeps_row_ids {
+        leading.push(target.column(RESERVED_COL_NAME_ROW_ID));
+    }
     let columns = leading.into_iter().chain(values.exprs).enumerate();
     let mut select = parse("SELECT 1 FROM t")?;
     select.projection = columns
@@ -412,6 +428,7 @@ fn changed_rows(
     Ok(RowChanges {
         kind,
         query: query(select)?,
+        keeps_row_ids,
         actions,
     })
 }
@@ -726,12 +743,18 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     fn try_rewrite(sql: &str) -> Result<RowChanges> {
+        rewrite_for(sql, false)
+    }
+
+    fn rewrite_for(sql: &str, has_row_ids: bool) -> Result<RowChanges> {
         let statement = Parser::parse_sql(&GenericDialect {}, sql)?.remove(0);
         assert_eq!(
             changed_table(&statement).unwrap().to_string(),
             "lake.db.orders"
         );
-        rewrite(statement, &["id", "city"], |name| name == "random")
+        rewrite(statement, &["id", "city"], has_row_ids, |name| {
+            name == "random"
+        })
     }
 
     #[test]
@@ -787,6 +810,20 @@ mod tests {
             r#"SELECT 1 AS "v0", o."_file" AS "v1", o."_pos" AS "v2", o.id + 1 AS "v3", o."city" AS "v4" FROM "(target)" AS o WHERE city = 'a'"#
         );
         assert_eq!(changes.actions, vec![Action::Write(vec![Some(0), Some(1)])]);
+    }
+
+    #[test]
+    fn row_ids_are_kept_by_written_rows() {
+        let changes = rewrite_for("UPDATE lake.db.orders AS o SET id = 1", true).unwrap();
+        assert_eq!(
+            changes.query.to_string(),
+            r#"SELECT 1 AS "v0", o."_file" AS "v1", o."_pos" AS "v2", o."_row_id" AS "v3", 1 AS "v4", o."city" AS "v5" FROM "(target)" AS o"#
+        );
+        assert_eq!(changes.first_value(), 4);
+
+        let changes = rewrite_for("DELETE FROM lake.db.orders", true).unwrap();
+        assert!(!changes.keeps_row_ids);
+        assert_eq!(changes.first_value(), 3);
     }
 
     #[test]

@@ -11,7 +11,7 @@ pub use rewrite::{changed_table, TARGET};
 
 use crate::iceberg::changes::deletes::{write_deletes, Deletes};
 use crate::iceberg::changes::exec::{IS_WRITTEN_COLUMN, MATCHED_TWICE};
-use crate::iceberg::changes::rewrite::{rewrite, Action, ChangeKind, RowChanges, LEADING_COLUMNS};
+use crate::iceberg::changes::rewrite::{rewrite, Action, ChangeKind};
 use crate::iceberg::commit::{CommitError, TableChange};
 use crate::iceberg::table::IcebergTable;
 use crate::iceberg::write::PartitionValuesExec;
@@ -35,7 +35,9 @@ use datafusion::scalar::ScalarValue;
 use futures::StreamExt;
 use iceberg::arrow::PROJECTED_PARTITION_VALUE_COLUMN;
 use iceberg::expr::Predicate;
-use iceberg::metadata_columns::{RESERVED_COL_NAME_FILE, RESERVED_COL_NAME_POS};
+use iceberg::metadata_columns::{
+    RESERVED_COL_NAME_FILE, RESERVED_COL_NAME_POS, RESERVED_COL_NAME_ROW_ID,
+};
 use iceberg::spec::{read_data_files_from_avro, DataFile, FormatVersion, Operation, Transform};
 use iceberg::table::Table;
 use iceberg::{Error, ErrorKind};
@@ -52,6 +54,9 @@ pub struct Change {
     kind: ChangeKind,
     target: IcebergTable,
     actions: Vec<Action>,
+    keeps_row_ids: bool,
+    /// The first column of the query with a value for a row.
+    first_value: usize,
     /// The statement reads the table in another place too, where it isn't known which rows of
     /// others would change its result.
     reads_all_rows: bool,
@@ -75,19 +80,17 @@ impl Change {
         let schema = target.schema();
         let columns = schema.fields().iter().map(|f| f.name().as_str());
         let columns = columns.collect::<Vec<_>>();
-        let RowChanges {
-            kind,
-            query,
-            actions,
-        } = rewrite(statement, &columns, is_volatile)?;
-        let reads_all_rows = name.is_some_and(|name| reads(&query, &name));
+        let changes = rewrite(statement, &columns, target.has_row_ids(), is_volatile)?;
+        let reads_all_rows = name.is_some_and(|name| reads(&changes.query, &name));
         let change = Self {
-            kind,
+            kind: changes.kind,
             target: target.with_positions()?,
-            actions,
+            first_value: changes.first_value(),
+            keeps_row_ids: changes.keeps_row_ids,
+            actions: changes.actions,
             reads_all_rows,
         };
-        Ok((change, query))
+        Ok((change, changes.query))
     }
 
     pub fn target(&self) -> &IcebergTable {
@@ -115,7 +118,7 @@ impl Change {
                         Action::Delete => None,
                     };
                     match index {
-                        Some(index) => column(LEADING_COLUMNS + index)?
+                        Some(index) => column(self.first_value + index)?
                             .cast_to(field.data_type(), query.schema()),
                         None => Ok(lit(ScalarValue::try_from(field.data_type())?)),
                     }
@@ -134,6 +137,10 @@ impl Change {
         fields.push(Field::new(RESERVED_COL_NAME_FILE, DataType::Utf8View, true));
         fields.push(Field::new(RESERVED_COL_NAME_POS, DataType::Int64, true));
         fields.push(Field::new(IS_WRITTEN_COLUMN, DataType::Boolean, true));
+        if self.keeps_row_ids {
+            exprs.push(column(3)?.alias(RESERVED_COL_NAME_ROW_ID));
+            fields.push(Field::new(RESERVED_COL_NAME_ROW_ID, DataType::Int64, true));
+        }
         let input = LogicalPlanBuilder::from(query).project(exprs)?.build()?;
         let writer = ChangeWriter {
             table: self.target.table().clone(),

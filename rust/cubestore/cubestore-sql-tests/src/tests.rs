@@ -445,6 +445,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_delete_rows", iceberg_delete_rows),
         t("iceberg_distributed_changes", iceberg_distributed_changes),
         t("iceberg_merge", iceberg_merge),
+        t("iceberg_row_ids", iceberg_row_ids),
         t("iceberg_update", iceberg_update),
         t(
             "iceberg_changes_after_repartitioning",
@@ -512,6 +513,7 @@ lazy_static::lazy_static! {
         "iceberg_joins",
         "iceberg_large_files",
         "iceberg_merge",
+        "iceberg_row_ids",
         "iceberg_metadata_tables",
         "iceberg_names",
         "iceberg_partitioned_formats",
