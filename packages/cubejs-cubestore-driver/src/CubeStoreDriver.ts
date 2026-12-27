@@ -7,6 +7,8 @@ import csvWriter from 'csv-write-stream';
 import {
   BaseDriver,
   CreateTableIndex,
+  DownloadQueryResultsOptions,
+  DownloadQueryResultsResult,
   DownloadTableCSVData,
   DownloadTableMemoryData,
   DriverInterface,
@@ -14,6 +16,7 @@ import {
   ExternalDriverCompatibilities,
   IndexesSQL,
   QueryOptions,
+  Row,
   StreamingSourceTableData,
   StreamTableData,
   TableColumnQueryResult,
@@ -49,6 +52,47 @@ const GenericTypeToCubeStore: Record<string, string> = {
   bigdecimal: 'decimal'
 };
 
+/**
+ * Generic type of a column by its Arrow type, as `arrow_typeof` spells it
+ */
+function arrowTypeToGenericType(arrowType: string): string {
+  const [, name, args] = arrowType.match(/^(\w+)(?:\((.*)\))?$/) || [];
+
+  switch (name) {
+    case 'Int8':
+    case 'Int16':
+    case 'Int32':
+    case 'Int64':
+    case 'UInt8':
+    case 'UInt16':
+    case 'UInt32':
+    case 'UInt64':
+      return 'bigint';
+    case 'Float16':
+    case 'Float32':
+    case 'Float64':
+      return 'double';
+    case 'Decimal32':
+    case 'Decimal64':
+    case 'Decimal128':
+    case 'Decimal256':
+      return `decimal(${args})`;
+    case 'Boolean':
+      return 'boolean';
+    // Cube Store returns dates as timestamps
+    case 'Date32':
+    case 'Date64':
+    case 'Timestamp':
+      return 'timestamp';
+    case 'Binary':
+    case 'LargeBinary':
+    case 'BinaryView':
+      return 'bytes';
+    default:
+      return 'text';
+  }
+}
+
 type Column = {
   type: string;
   name: string;
@@ -69,6 +113,16 @@ type CreateTableOptions = {
   disableQuoting?: boolean
 };
 
+/**
+ * Set when Cube creates the driver for a data source, not for pre-aggregations
+ */
+type DataSourceOptions = {
+  dataSource?: string,
+  preAggregations?: boolean,
+  maxPoolSize?: number,
+  testConnectionTimeout?: number,
+};
+
 type CubeStoreQueryOptions = QueryOptions & {
   sendParameters?: boolean,
   responseFormat?: QueryResultFormat,
@@ -83,18 +137,43 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
 
   protected readonly baseUrl: string;
 
-  public constructor(config?: Partial<ConnectionConfig>) {
-    super();
+  /**
+   * Whether the env variables of a data source point it to a Cube Store of its own, other than
+   * the one that keeps pre-aggregations. The type is checked, as `driverFactory` can return this
+   * driver while the variables describe another database.
+   */
+  public static hasDataSourceConnection(dataSource: string, preAggregations?: boolean): boolean {
+    const key = { dataSource, preAggregations };
+    return getEnv('dbType', key) === 'cubestore' &&
+      !!(getEnv('dbUrl', key) || getEnv('dbHost', key) || getEnv('dbPort', key));
+  }
+
+  public constructor(options?: Partial<ConnectionConfig> & DataSourceOptions) {
+    super({ testConnectionTimeout: options?.testConnectionTimeout });
+
+    const { dataSource, preAggregations } = options ?? {};
+    const config: Partial<ConnectionConfig> = { ...options };
+
+    if (
+      dataSource && !config.url && !config.host &&
+      CubeStoreDriver.hasDataSourceConnection(dataSource, preAggregations)
+    ) {
+      config.url = getEnv('dbUrl', { dataSource, preAggregations });
+      config.host = getEnv('dbHost', { dataSource, preAggregations });
+      config.port = config.port || getEnv('dbPort', { dataSource, preAggregations });
+      config.user = config.user || getEnv('dbUser', { dataSource, preAggregations });
+      config.password = config.password || getEnv('dbPass', { dataSource, preAggregations });
+    }
 
     this.config = {
       batchingRowSplitCount: getEnv('batchingRowSplitCount'),
       ...config,
       // We use ip here instead of localhost, because Node.js 18 resolve localhost to IPV6 by default
       // https://github.com/node-fetch/node-fetch/issues/1624
-      host: config?.host || getEnv('cubeStoreHost') || '127.0.0.1',
-      port: config?.port || getEnv('cubeStorePort') || '3030',
-      user: config?.user || getEnv('cubeStoreUser'),
-      password: config?.password || getEnv('cubeStorePass'),
+      host: config.host || getEnv('cubeStoreHost') || '127.0.0.1',
+      port: config.port || getEnv('cubeStorePort') || '3030',
+      user: config.user || getEnv('cubeStoreUser'),
+      password: config.password || getEnv('cubeStorePass'),
     };
     this.baseUrl = (this.config.url || `ws://${this.config.host}:${this.config.port}/`).replace(/\/ws$/, '/').replace(/\/$/, '');
     this.connection = new WebSocketConnection(`${this.baseUrl}/ws`);
@@ -110,7 +189,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     await this.query('SELECT 1', []);
   }
 
-  public async query<R = any>(query: string, values: any[], options?: CubeStoreQueryOptions): Promise<R[]> {
+  public async query<R = any>(query: string, values?: any[], options?: CubeStoreQueryOptions): Promise<R[]> {
     const { inlineTables, sendParameters, responseFormat, dialect, ...queryTracingObj } = options ?? {};
 
     if (!sendParameters) {
@@ -120,7 +199,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
 
     const tracingObj = { ...queryTracingObj, instance: getEnv('instanceId') };
 
-    return this.connection.query(query, sendParameters ? values : [], {
+    return this.connection.query(query, sendParameters ? (values || []) : [], {
       inlineTables: inlineTables ?? [],
       queryTracingObj: tracingObj,
       responseFormat: responseFormat ?? (
@@ -137,6 +216,55 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
 
   public async release() {
     return this.connection.close();
+  }
+
+  /**
+   * Cubes over Cube Store build pre-aggregations from query results: Cube Store has no
+   * `CREATE TABLE AS SELECT` for a temporary table in the data source.
+   */
+  public readOnly() {
+    return true;
+  }
+
+  /**
+   * Values come as strings, so types can't be told by them: `'01234'` is a string, not a number.
+   */
+  public async downloadQueryResults(query: string, values: unknown[], options: DownloadQueryResultsOptions): Promise<DownloadQueryResultsResult> {
+    const queryOptions = { requestId: options?.requestId };
+    const [rows, types] = await Promise.all([
+      this.query<Row>(query, values, queryOptions),
+      this.queryColumnTypes(query, values, queryOptions),
+    ]);
+
+    // Bytes come as `0x0102`, but both inserts and CSV imports take them only as `01 02 `
+    for (const { name } of types.filter(({ type }) => type === 'bytes')) {
+      for (const row of rows as Record<string, unknown>[]) {
+        const value = row[name];
+        if (typeof value === 'string') {
+          row[name] = value.replace(/^0x/, '').replace(/../g, '$& ');
+        }
+      }
+    }
+
+    return { rows, types };
+  }
+
+  public async queryColumnTypes(sql: string, params: unknown[], options?: QueryOptions): Promise<TableStructure> {
+    // The outer join returns a row of nulls, which has names and types of the columns, for a
+    // query that `LIMIT 0` keeps from reading any data
+    const describe = (select: string) => this.query<Record<string, string>>(
+      `SELECT ${select} FROM (SELECT 1 AS one) AS o LEFT JOIN (SELECT * FROM (${sql}) AS q LIMIT 0) AS t ON o.one = 1`,
+      params,
+      options
+    );
+
+    const [emptyRow] = await describe('t.*');
+    const names = Object.keys(emptyRow);
+    const [types] = await describe(
+      names.map((name, i) => `arrow_typeof(t.${this.quoteIdentifier(name)}) AS ${this.quoteIdentifier(`c${i}`)}`).join(', ')
+    );
+
+    return names.map((name, i) => ({ name, type: arrowTypeToGenericType(types[`c${i}`]) }));
   }
 
   public informationSchemaQuery() {

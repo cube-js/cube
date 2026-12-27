@@ -16,6 +16,7 @@ import { HiveQuery } from './HiveQuery';
 import { OracleQuery } from './OracleQuery';
 import { SqliteQuery } from './SqliteQuery';
 import { CubeStoreQuery } from './CubeStoreQuery';
+import { CubeStoreSourceQuery } from './CubeStoreSourceQuery';
 import { AthenaQuery } from './AthenaQuery';
 import { TrinoQuery } from './TrinoQuery';
 
@@ -39,6 +40,14 @@ const ADAPTERS: Record<string, typeof BaseQuery> = {
   oracle: OracleQuery,
   sqlite: SqliteQuery,
   materialize: PostgresQuery,
+  cubestore: CubeStoreSourceQuery,
+};
+
+/**
+ * Dialects that differ for queries to external pre-aggregations
+ */
+const EXTERNAL_ADAPTERS: Record<string, typeof BaseQuery> = {
+  ...ADAPTERS,
   cubestore: CubeStoreQuery,
 };
 
@@ -64,11 +73,11 @@ export const createQuery = (compilers: Compilers, dbType: string | undefined, qu
   let externalQueryClass = externalDialectClass;
 
   if (!externalQueryClass && externalDbType) {
-    if (!ADAPTERS[externalDbType]) {
+    if (!EXTERNAL_ADAPTERS[externalDbType]) {
       throw new Error(`Dialect for '${externalDbType}' is not found`);
     }
 
-    externalQueryClass = ADAPTERS[externalDbType];
+    externalQueryClass = EXTERNAL_ADAPTERS[externalDbType];
   }
 
   return compilers.createQuery(QueryClass, {

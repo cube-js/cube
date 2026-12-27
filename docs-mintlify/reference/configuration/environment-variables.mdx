@@ -1109,12 +1109,12 @@ doesn't start without it, unless you set
 
 | Possible values                                                                                                                                                                                                                                                                       | Default |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `athena`, `bigquery`, `clickhouse`, `crate`, `databricks-jdbc`, `dremio`, `druid`, `duckdb`, `firebolt`, `hive`, `jdbc`, `ksql`, `materialize`, `mongobi`, `mssql`, `mysql`, `mysqlauroraserverless`, `oracle`, `pinot`, `postgres`, `prestodb`, `questdb`, `redshift`, `snowflake`, `sqlite`, `trino`, `vertica`; on the Cube cloud platform, also `microsoftfabric` and `singlestore` | None    |
+| `athena`, `bigquery`, `clickhouse`, `crate`, `cubestore`, `databricks-jdbc`, `dremio`, `druid`, `duckdb`, `firebolt`, `hive`, `jdbc`, `ksql`, `materialize`, `mongobi`, `mssql`, `mysql`, `mysqlauroraserverless`, `oracle`, `pinot`, `postgres`, `prestodb`, `questdb`, `redshift`, `snowflake`, `sqlite`, `trino`, `vertica`; on the Cube cloud platform, also `microsoftfabric` and `singlestore` | None    |
 
 ### `CUBEJS_DB_URL`
 
-The URL of the data source, for Druid, ksqlDB and Dremio. For Druid, it takes
-precedence over the host and port. For Dremio, set it to connect to Dremio
+The URL of the data source, for Druid, ksqlDB, Dremio and Cube Store. For Druid and
+Cube Store, it takes precedence over the host and port. For Dremio, set it to connect to Dremio
 Cloud, together with
 [`CUBEJS_DB_DREMIO_AUTH_TOKEN`](#cubejs_db_dremio_auth_token).
 
@@ -2926,8 +2926,9 @@ streamed.
 | `true`, `false` | `false` |
 
 Cube Store can't stream, so a streamed query reads the data source, not
-pre-aggregations in Cube Store. A [pushed down][ref-sql-api-pushdown] query reads
-them only when a `LIMIT` at or below that limit bounds its whole result:
+pre-aggregations in Cube Store. If the data source is Cube Store too, see its
+[limitations](/admin/connect-to-data/data-sources/cube-store#limitations). A
+[pushed down][ref-sql-api-pushdown] query reads pre-aggregations only when a `LIMIT` at or below that limit bounds its whole result:
 
 - A `LIMIT` below a join or grouping sets doesn't bound it.
 - In a `UNION`, the rows of each query add up.
