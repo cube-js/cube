@@ -66,6 +66,13 @@ const MESSAGE_TOO_BIG_CLOSE_CODE: u16 = 1009;
 /// needs it should reconnect rather than report a transport failure.
 const CONNECTION_EVICTED_CLOSE_CODE: u16 = 1013;
 
+/// What this server can do, separated by commas. Clients can't tell all of it by the version,
+/// because an older server that doesn't know a statement can take it for another one.
+///
+/// `create_table_as`: `CREATE TABLE ... AS SELECT` stores the rows of the query. Without it, the
+/// table is empty.
+const FEATURES: &str = "create_table_as";
+
 /// How long the server waits for an evicted connection's close frame to go out.
 ///
 /// The connection's entry leaves the counter when it is evicted, not when its
@@ -798,7 +805,8 @@ impl HttpServer {
                         };
                     };
                 });
-                Result::<_, Rejection>::Ok(warp::reply::with_header(reply, "X-CubeStore-Version", env!("CARGO_PKG_VERSION")))
+                let reply = warp::reply::with_header(reply, "X-CubeStore-Version", env!("CARGO_PKG_VERSION"));
+                Result::<_, Rejection>::Ok(warp::reply::with_header(reply, "X-CubeStore-Features", FEATURES))
             });
 
         let auth_filter_to_move = auth_filter.clone();

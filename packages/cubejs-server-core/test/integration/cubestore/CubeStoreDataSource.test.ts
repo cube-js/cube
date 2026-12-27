@@ -54,6 +54,26 @@ cubes:
         time_dimension: created_at
         granularity: day
         partition_granularity: month
+
+  - name: orders_indexed
+    extends: orders
+    pre_aggregations:
+      - name: main
+        measures: [count, amount, rates]
+        dimensions: [code, paid]
+        time_dimension: created_at
+        granularity: day
+        partition_granularity: month
+        refresh_key: { every: 1 hour, incremental: true, update_window: 1 day }
+        indexes:
+          - { name: by_code, columns: [code, paid] }
+          - { name: totals, columns: [paid], type: aggregate }
+
+  - name: orders_original
+    extends: orders
+    pre_aggregations:
+      - { name: base, type: original_sql }
+      - { name: main, measures: [count, rates], dimensions: [code], use_original_sql_pre_aggregations: true }
 `;
 
 describe.each([
@@ -287,6 +307,64 @@ describe.each([
     expect(preAggregations).toEqual([expect.stringContaining('orders_rollup_main')]);
     // The rate of the last order is also in another partition
     expect(rows).toEqual([{ 'orders_rollup.rates': '5' }]);
+  });
+
+  test('pre-aggregation with indexes is built inside Cube Store', async () => {
+    const query = jest.spyOn(CubeStoreDriver.prototype, 'query');
+    const download = jest.spyOn(CubeStoreDriver.prototype, 'downloadQueryResults');
+    const upload = jest.spyOn(CubeStoreDriver.prototype, 'uploadTableWithIndexes');
+
+    try {
+      const { rows, preAggregations } = await load({
+        measures: ['orders_indexed.count', 'orders_indexed.amount', 'orders_indexed.rates'],
+        dimensions: ['orders_indexed.paid'],
+        timeDimensions: [{ dimension: 'orders_indexed.created_at', dateRange: ['2024-01-01', '2024-04-30'] }],
+        order: { 'orders_indexed.paid': 'asc' },
+      });
+
+      expect(preAggregations).toEqual([expect.stringContaining('orders_indexed_main')]);
+      expect(rows).toEqual([
+        { 'orders_indexed.paid': false, 'orders_indexed.count': '2', 'orders_indexed.amount': '120.25', 'orders_indexed.rates': '2' },
+        { 'orders_indexed.paid': true, 'orders_indexed.count': '3', 'orders_indexed.amount': '22.6', 'orders_indexed.rates': '3' },
+      ]);
+
+      const builds = query.mock.calls.map(([sql]) => sql).filter(sql => sql.startsWith('CREATE TABLE'));
+      // One for each month, also for the one without rows
+      expect(builds).toHaveLength(4);
+
+      for (const build of builds) {
+        expect(build).toMatch(/^CREATE TABLE \S+orders_indexed_main\S+ WITH \(build_range_end = '2024-[^']+'\) AS \(/);
+        expect(build).toMatch(/\) AGGREGATIONS \(.+\) .*AGGREGATE INDEX orders_indexed_main_totals\S+ \(\S+paid\S\)/);
+        expect(build).toMatch(/\) INDEX orders_indexed_main_by_code\S+ \(\S+code\S,\S+paid\S\)/);
+      }
+      expect(download).not.toHaveBeenCalled();
+      expect(upload).not.toHaveBeenCalled();
+    } finally {
+      jest.restoreAllMocks();
+    }
+
+    const indexes = await cubeStore.query(`
+      SELECT DISTINCT i.index_type AS type FROM system.indexes i JOIN system.tables t ON i.table_id = t.id
+      WHERE t.table_name LIKE 'orders_indexed_main%' ORDER BY 1
+    `, []);
+    expect([...indexes]).toHaveLength(2);
+  });
+
+  test('pre-aggregation is built from an original_sql one', async () => {
+    const { rows, preAggregations } = await load({
+      measures: ['orders_original.count', 'orders_original.rates'],
+      dimensions: ['orders_original.code'],
+      order: { 'orders_original.code': 'asc' },
+    });
+
+    expect(preAggregations).toEqual([
+      expect.stringContaining('orders_original_base'), expect.stringContaining('orders_original_main')
+    ]);
+    expect(rows).toEqual([
+      { 'orders_original.code': '0012', 'orders_original.count': '2', 'orders_original.rates': '2' },
+      { 'orders_original.code': '0100', 'orders_original.count': '3', 'orders_original.rates': '2' },
+      { 'orders_original.code': '7', 'orders_original.count': '1', 'orders_original.rates': '1' },
+    ]);
   });
 
   test('SQL API functions over a pre-aggregation', async () => {

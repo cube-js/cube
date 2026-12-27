@@ -86,10 +86,16 @@ export class MockCubeStoreServer {
     connection.ws.send(buildErrorMessage(message.messageId, answeredBy(connection.index)));
   };
 
+  /** What the server lists in its header of features. An older Cube Store has no such header. */
+  public features?: string;
+
   protected constructor(protected readonly wss: WebSocket.Server, public version?: string) {
     wss.on('headers', (headers) => {
       if (this.version) {
         headers.push(`x-cubestore-version: ${this.version}`);
+      }
+      if (this.features) {
+        headers.push(`x-cubestore-features: ${this.features}`);
       }
     });
     wss.on('connection', (ws: WebSocket, request: any) => {

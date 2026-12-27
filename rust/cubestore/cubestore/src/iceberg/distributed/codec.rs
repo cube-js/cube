@@ -1,6 +1,7 @@
 use crate::iceberg::changes::ChangeWriteExec;
 use crate::iceberg::cube_store::{CubeStoreScan, CubeStoreScanExec, CubeStoreTables};
 use crate::iceberg::join_filters::{FileBounds, ScanFilters};
+use crate::iceberg::new_table::{NewTable, StoreRowsExec};
 use crate::iceberg::scan::IcebergScan;
 use crate::iceberg::spilling_join::SpillingJoinExec;
 use crate::iceberg::splits::{
@@ -9,6 +10,7 @@ use crate::iceberg::splits::{
 use crate::iceberg::stages::{MaterializeExec, StageStore, StageTask};
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::write::{PartitionSharesExec, PartitionValuesExec, WriteInputExec};
+use crate::metastore::Column;
 use datafusion::arrow::datatypes::SchemaRef;
 use datafusion::common::{internal_err, DataFusionError};
 use datafusion::datasource::source::DataSourceExec;
@@ -80,6 +82,13 @@ enum Step {
     SpillingJoin,
     Materialize(Vec<StageTask>),
     CubeStoreScan(CubeStoreScanStep),
+    StoreRows(StoreRowsStep),
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoreRowsStep {
+    table: u64,
+    columns: Vec<Column>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -390,6 +399,15 @@ impl PhysicalExtensionCodec for IcebergCodec {
                 let scan = CubeStoreScanExec::new(step.scan, schema, self.tables.clone());
                 Ok(Arc::new(scan))
             }
+            Step::StoreRows(step) => {
+                let table = NewTable {
+                    id: step.table,
+                    columns: step.columns,
+                };
+                let writer = self.tables.writer().clone();
+                let write = StoreRowsExec::new(table, only_input(inputs)?, writer);
+                Ok(Arc::new(write))
+            }
             Step::SpillingJoin => Ok(Arc::new(SpillingJoinExec::try_new(only_input(inputs)?)?)),
         }
     }
@@ -425,6 +443,11 @@ impl PhysicalExtensionCodec for IcebergCodec {
             Step::CubeStoreScan(CubeStoreScanStep {
                 schema: protobuf::Schema::try_from(scan.schema().as_ref())?.encode_to_vec(),
                 scan: scan.scan().clone(),
+            })
+        } else if let Some(write) = node.downcast_ref::<StoreRowsExec>() {
+            Step::StoreRows(StoreRowsStep {
+                table: write.table().id,
+                columns: write.table().columns.clone(),
             })
         } else if node.is::<SpillingJoinExec>() {
             Step::SpillingJoin

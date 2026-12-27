@@ -12,7 +12,7 @@ use chrono::format::Item::{Fixed, Literal, Numeric, Space};
 use chrono::format::Numeric::{Day, Hour, Minute, Month, Second, Year};
 use chrono::format::Pad::Zero;
 use chrono::format::Parsed;
-use chrono::{ParseResult, TimeZone, Utc};
+use chrono::{DateTime, ParseResult, TimeZone, Utc};
 use datafusion::arrow::array::Array;
 use datafusion::arrow::array::*;
 use datafusion::arrow::compute::kernels::cast_utils::string_to_timestamp_nanos;
@@ -86,13 +86,13 @@ pub mod cache;
 pub mod cachestore;
 mod explain_detailed;
 pub mod parser;
-mod table_creator;
+pub(crate) mod table_creator;
 
 use crate::cluster::rate_limiter::ProcessRateLimiter;
 use crate::sql::cachestore::CacheStoreSqlService;
 use crate::util::metrics;
 use mockall::automock;
-use table_creator::{convert_columns_type, TableCreator};
+use table_creator::{convert_columns_type, TableCreator, TableOfQuery};
 pub use table_creator::{TableExtensionService, TableExtensionServiceImpl};
 
 pub enum QueryResult {
@@ -765,6 +765,33 @@ fn statement_kind(statement: &CubeStoreStatement) -> &'static str {
     }
 }
 
+fn filter_sql_option_key_value(opt: &SqlOption) -> Option<(&Ident, &Expr)> {
+    if let SqlOption::KeyValue { key, value } = opt {
+        Some((key, value))
+    } else {
+        None
+    }
+}
+
+/// Reads the option of `CREATE TABLE` with the end of the time range that the rows are from.
+fn build_range_end(options: &[SqlOption]) -> Result<Option<DateTime<Utc>>, CubeError> {
+    options
+        .iter()
+        .filter_map(filter_sql_option_key_value)
+        .find(|&(name, _)| name.value == "build_range_end")
+        .map_or(Result::Ok(None), |(_, value)| match value {
+            Expr::Value(ValueWithSpan {
+                value: Value::SingleQuotedString(build_range_end),
+                ..
+            }) => {
+                let ts = timestamp_from_string(build_range_end.as_str())?;
+                let utc = Utc.timestamp_nanos(ts.get_time_stamp());
+                Result::Ok(Some(utc))
+            }
+            _ => Result::Err(CubeError::user(format!("Bad build_range_end {}", value))),
+        })
+}
+
 pub fn string_prop(credentials: &Vec<SqlOption>, prop_name: &str) -> Option<String> {
     for credential in credentials {
         let SqlOption::KeyValue { key, value } = credential else {
@@ -1102,6 +1129,7 @@ impl SqlServiceImpl {
                         table_options,
                         if_not_exists,
                         partition_by,
+                        query,
                         ..
                     }),
                 indexes,
@@ -1135,12 +1163,43 @@ impl SqlServiceImpl {
                     &normalize_for_schema_table_or_index_name(nv[0].as_ident().unwrap());
                 let table_name =
                     &normalize_for_schema_table_or_index_name(nv[1].as_ident().unwrap());
-                fn filter_sql_option_key_value(opt: &SqlOption) -> Option<(&Ident, &Expr)> {
-                    if let SqlOption::KeyValue { key, value } = opt {
-                        Some((key, value))
-                    } else {
-                        None
+                if let Some(query) = query {
+                    let not_for_queries = [
+                        (!columns.is_empty(), "a list of columns"),
+                        (locations.is_some(), "LOCATION"),
+                        (unique_key.is_some(), "UNIQUE KEY"),
+                        (partitioned_index.is_some(), "PARTITIONED INDEX"),
+                    ];
+                    if let Some((_, clause)) = not_for_queries.iter().find(|(used, _)| *used) {
+                        return Err(CubeError::user(format!(
+                            "CREATE TABLE ... AS SELECT doesn't support {}",
+                            clause
+                        )));
                     }
+                    let options = with_options.iter();
+                    let mut options = options.filter_map(filter_sql_option_key_value);
+                    if let Some((name, _)) =
+                        options.find(|(name, _)| name.value != "build_range_end")
+                    {
+                        return Err(CubeError::user(format!(
+                            "CREATE TABLE ... AS SELECT doesn't support the option {}",
+                            name
+                        )));
+                    }
+                    let table = TableOfQuery {
+                        schema_name: schema_name.clone(),
+                        table_name: table_name.clone(),
+                        if_not_exists,
+                        query,
+                        inline_tables: context.inline_tables.clone(),
+                        indexes,
+                        aggregates,
+                        build_range_end: build_range_end(&with_options)?,
+                    };
+                    let creator = self.table_creator.clone();
+                    // Boxed, because otherwise every statement takes the stack of this one.
+                    let created = creator.create_table_as(self.iceberg.clone(), table);
+                    return Ok(DataFrame::from(vec![Box::pin(created).await?]).into());
                 }
                 let mut import_format = with_options
                     .iter()
@@ -1222,21 +1281,7 @@ impl SqlServiceImpl {
                         },
                     }
                 }
-                let build_range_end = with_options
-                    .iter()
-                    .filter_map(filter_sql_option_key_value)
-                    .find(|&(name, _)| name.value == "build_range_end")
-                    .map_or(Result::Ok(None), |(_, value)| match value {
-                        Expr::Value(ValueWithSpan {
-                            value: Value::SingleQuotedString(build_range_end),
-                            ..
-                        }) => {
-                            let ts = timestamp_from_string(build_range_end.as_str())?;
-                            let utc = Utc.timestamp_nanos(ts.get_time_stamp());
-                            Result::Ok(Some(utc))
-                        }
-                        _ => Result::Err(CubeError::user(format!("Bad build_range_end {}", value))),
-                    })?;
+                let build_range_end = build_range_end(&with_options)?;
 
                 let seal_at = with_options
                     .iter()
@@ -2557,8 +2602,8 @@ mod tests {
             let service = SqlServiceImpl::new(
                 meta_store.clone(),
                 cache_store,
-                store,
-                limits,
+                store.clone(),
+                limits.clone(),
                 Arc::new(MockQueryPlanner::new()),
                 Arc::new(MockQueryExecutor::new()),
                 Arc::new(MockCluster::new()),
@@ -2583,6 +2628,8 @@ mod tests {
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
                     Arc::new(MockCluster::new()),
+                    store,
+                    limits,
                 ),
             );
             let i = service
@@ -2650,8 +2697,8 @@ mod tests {
             let service = SqlServiceImpl::new(
                 meta_store.clone(),
                 cache_store,
-                chunk_store,
-                limits,
+                chunk_store.clone(),
+                limits.clone(),
                 Arc::new(MockQueryPlanner::new()),
                 Arc::new(MockQueryExecutor::new()),
                 Arc::new(MockCluster::new()),
@@ -2676,6 +2723,8 @@ mod tests {
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
                     Arc::new(MockCluster::new()),
+                    chunk_store,
+                    limits,
                 ),
             );
             let i = service
@@ -2778,8 +2827,8 @@ mod tests {
             let service = SqlServiceImpl::new(
                 meta_store.clone(),
                 cache_store,
-                chunk_store,
-                limits,
+                chunk_store.clone(),
+                limits.clone(),
                 Arc::new(MockQueryPlanner::new()),
                 Arc::new(MockQueryExecutor::new()),
                 Arc::new(MockCluster::new()),
@@ -2804,6 +2853,8 @@ mod tests {
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
                     Arc::new(MockCluster::new()),
+                    chunk_store,
+                    limits,
                 ),
             );
             let i = service

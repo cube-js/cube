@@ -6,6 +6,7 @@
 //! streaming table that are only in memory.
 
 use crate::cluster::{Cluster, WorkerPlanningParams, ROWS_MOVED};
+use crate::iceberg::new_table::ChunkWriter;
 use crate::metastore::table::TablePath;
 use crate::metastore::MetaStore;
 use crate::queryplanner::metadata_cache::NoopParquetMetadataCache;
@@ -65,11 +66,12 @@ const PARAMS: WorkerPlanningParams = WorkerPlanningParams {
 /// Bytes of a value whose type doesn't tell its size.
 const ASSUMED_WIDTH: usize = 32;
 
-/// Finds and reads Cube Store's own tables.
+/// Finds and reads Cube Store's own tables, and writes new ones.
 #[derive(Clone)]
 pub struct CubeStoreTables {
     meta_store: Arc<dyn MetaStore>,
     cluster: Arc<dyn Cluster>,
+    writer: ChunkWriter,
 }
 
 impl Debug for CubeStoreTables {
@@ -79,11 +81,20 @@ impl Debug for CubeStoreTables {
 }
 
 impl CubeStoreTables {
-    pub fn new(meta_store: Arc<dyn MetaStore>, cluster: Arc<dyn Cluster>) -> Self {
+    pub fn new(
+        meta_store: Arc<dyn MetaStore>,
+        cluster: Arc<dyn Cluster>,
+        writer: ChunkWriter,
+    ) -> Self {
         Self {
             meta_store,
             cluster,
+            writer,
         }
+    }
+
+    pub fn writer(&self) -> &ChunkWriter {
+        &self.writer
     }
 
     /// Names are compared as in queries on Cube Store's tables alone.

@@ -53,8 +53,12 @@ function formatSize(bytes: number): string {
  */
 export type ServerRequirement = {
   feature: string;
+} & ({
   minVersion: string;
-};
+} | {
+  // The name that Cube Store lists the feature under in the header
+  name: string;
+});
 
 interface SentMessage {
   resolve: (value: any) => void;
@@ -80,6 +84,7 @@ interface CubeStoreWebSocket extends WebSocket {
   readyPromise: Promise<CubeStoreWebSocket>;
   lastHeartBeat: Date;
   cubeStoreVersion: string | null;
+  cubeStoreFeatures: Set<string>;
   sentMessages: Record<number, SentMessage>;
   sendAsync: (message: Uint8Array) => Promise<void>;
   // A failure that killed this socket and that only one more round can fix, if any:
@@ -146,6 +151,9 @@ export class WebSocketConnection {
       webSocket.on('upgrade', (response: any) => {
         webSocket.cubeStoreVersion = response.headers['x-cubestore-version'] || null;
         this.cubeStoreVersion = webSocket.cubeStoreVersion;
+        webSocket.cubeStoreFeatures = new Set(
+          `${response.headers['x-cubestore-features'] || ''}`.split(',').map(feature => feature.trim())
+        );
       });
 
       webSocket.readyPromise = new Promise<CubeStoreWebSocket>((resolve, reject) => {
@@ -450,6 +458,7 @@ export class WebSocketConnection {
       });
 
       webSocket.sentMessages = {};
+      webSocket.cubeStoreFeatures = new Set();
       webSocket.fatalError = null;
       this.webSocket = webSocket;
     }
@@ -464,7 +473,17 @@ export class WebSocketConnection {
   protected unsupportedError(socket: CubeStoreWebSocket, requirement?: ServerRequirement): Error | null {
     const version = socket.cubeStoreVersion ?? '0.0.0';
 
-    if (!requirement || isVersionGte(version, requirement.minVersion)) {
+    if (!requirement) {
+      return null;
+    }
+
+    if ('name' in requirement) {
+      return socket.cubeStoreFeatures.has(requirement.name) ? null : new QueryError(
+        `Cube Store ${version} does not support ${requirement.feature}`
+      );
+    }
+
+    if (isVersionGte(version, requirement.minVersion)) {
       return null;
     }
 
@@ -684,6 +703,13 @@ export class WebSocketConnection {
     }
 
     return this.cubeStoreVersion ?? '0.0.0';
+  }
+
+  /**
+   * Whether Cube Store lists the feature. Connects if there is no connection yet.
+   */
+  public async hasFeature(name: string): Promise<boolean> {
+    return (await this.initWebSocket()).cubeStoreFeatures.has(name);
   }
 
   /**

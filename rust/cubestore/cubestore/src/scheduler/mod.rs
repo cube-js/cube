@@ -887,8 +887,12 @@ impl SchedulerImpl {
     }
 
     async fn drop_not_ready_tables(&self) -> Result<(), CubeError> {
-        // TODO config
-        let not_ready_tables = self.meta_store.not_ready_tables(1800).await?;
+        // Creating a table takes up to one timeout to write the rows and two to finish.
+        let longest = i64::try_from(self.config.import_job_timeout()).unwrap_or(i64::MAX);
+        let not_ready_tables = self
+            .meta_store
+            .not_ready_tables(longest.saturating_mul(3).max(1800))
+            .await?;
         for table in not_ready_tables.into_iter() {
             self.meta_store.drop_table(table.get_id()).await?;
         }

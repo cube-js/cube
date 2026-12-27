@@ -982,8 +982,13 @@ export class PreAggregationLoader {
 
     const queryOptions = this.queryOptions(invalidationKeys, sql, params, targetTableName, newVersionEntry);
     this.logExecutingSql(queryOptions);
-    this.logger('Downloading external pre-aggregation via query', queryOptions);
     const externalDriver = await this.externalDriverFactory();
+
+    if (await this.buildInExternalDriver(client, externalDriver, newVersionEntry, saveCancelFn, queryOptions)) {
+      return;
+    }
+
+    this.logger('Downloading external pre-aggregation via query', queryOptions);
     const capabilities = externalDriver.capabilities && externalDriver.capabilities();
 
     let tableData: DownloadQueryResultsResult;
@@ -1033,6 +1038,47 @@ export class PreAggregationLoader {
     }
 
     await this.loadCache.fetchTables(this.preAggregation);
+  }
+
+  /**
+   * Builds the table inside the database that keeps it, if that is the data source too: its rows
+   * don't pass through this process. Returns `false` if they have to.
+   */
+  protected async buildInExternalDriver(
+    client: DriverInterface,
+    externalDriver: DriverInterface,
+    newVersionEntry: VersionEntry,
+    saveCancelFn: SaveCancelFn,
+    queryOptions: QueryOptions
+  ): Promise<boolean> {
+    // A stream is read from its offset on, which a query can't do
+    if (!externalDriver.createTableFromQuery || this.preAggregation.streamOffset) {
+      return false;
+    }
+
+    const [sql, params] = this.preAggregationSql();
+    const table = this.targetTableName(newVersionEntry);
+    const isBuilt = await saveCancelFn(
+      externalDriver.createTableFromQuery(client, table, sql, params, queryOptions, {
+        aggregationsColumns: this.preAggregation.aggregationsColumns,
+        createTableIndexes: this.prepareCreateTableIndexes(newVersionEntry),
+      })
+    ).catch(async (error: any) => {
+      this.logger('Building external pre-aggregation in place error', {
+        ...queryOptions,
+        error: error?.stack || error?.message
+      });
+      await this.dropPartiallyBuiltTable(externalDriver, table, queryOptions);
+      throw error;
+    });
+
+    if (!isBuilt) {
+      return false;
+    }
+
+    this.logger('Building external pre-aggregation in place completed', queryOptions);
+    await this.finishExternalBuild(externalDriver, table, saveCancelFn, queryOptions);
+    return true;
   }
 
   protected getUnloadOptions(): UnloadOptions {
@@ -1246,6 +1292,15 @@ export class PreAggregationLoader {
       throw error;
     });
     this.logger('Uploading external pre-aggregation completed', queryOptions);
+    await this.finishExternalBuild(externalDriver, table, saveCancelFn, queryOptions);
+  }
+
+  protected async finishExternalBuild(
+    externalDriver: DriverInterface,
+    table: string,
+    saveCancelFn: SaveCancelFn,
+    queryOptions: QueryOptions
+  ) {
     await this.reportBuildLanded(table);
 
     await this.loadCache.fetchTables(this.preAggregation);

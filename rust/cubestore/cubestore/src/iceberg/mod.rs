@@ -29,6 +29,7 @@ mod maintenance;
 mod memory_pool;
 mod metadata_tables;
 mod metastore_catalog;
+mod new_table;
 mod output;
 mod own_storage;
 mod read_ahead;
@@ -78,6 +79,9 @@ use crate::iceberg::maintenance::{
     check_metadata_directory, check_new_location, delete_new_metadata, Maintenance, Procedure,
 };
 use crate::iceberg::memory_pool::SharedPool;
+use crate::iceberg::new_table::{
+    stored_chunks, table_columns, ChunkWriter, NewTable, NewTableProvider, StoredChunk,
+};
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::own_storage::OwnStorage;
 pub use crate::iceberg::own_storage::OWN_SOURCE;
@@ -93,6 +97,7 @@ use crate::iceberg::table::IcebergTable;
 use crate::iceberg::versions::TableVersions;
 use crate::iceberg::write::DividePartitionedWrites;
 use crate::import::host_filter::LocationHostFilter;
+use crate::import::limits::ConcurrencyLimits;
 use crate::metastore::iceberg::IcebergCatalogError;
 use crate::metastore::source::{IcebergCatalogSettings, SourceCredentials};
 use crate::metastore::MetaStore;
@@ -102,7 +107,7 @@ use crate::queryplanner::QueryPlannerImpl;
 use crate::remotefs::{ExtendedRemoteFs, RemoteFs};
 use crate::sql::parser::TwoPartNames;
 use crate::sql::{InlineTables, QueryResult};
-use crate::store::DataFrame;
+use crate::store::{ChunkDataStore, DataFrame};
 use crate::table::{Row, TableValue};
 use crate::{metastore, CubeError};
 use async_trait::async_trait;
@@ -140,8 +145,8 @@ use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableCreation, TableIdent};
 use iceberg_datafusion::write::IcebergCommitExec;
 use itertools::Itertools;
 use sqlparser::ast::{
-    visit_relations, Analyze, CreateTable, Ident, Insert, ObjectName, ObjectNamePart, ObjectType,
-    Query, Statement, TableObject, Value, Visit,
+    visit_relations, Analyze, CreateTable, Distinct, Ident, Insert, ObjectName, ObjectNamePart,
+    ObjectType, Query, SetExpr, Statement, TableObject, Value, Visit,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
@@ -202,6 +207,22 @@ pub trait IcebergService: DIService + Send + Sync {
         statement: Statement,
         inline_tables: &InlineTables,
     ) -> Result<DataFrame, CubeError>;
+
+    /// Plans a query whose rows go to a new table of Cube Store. The query can read tables of all
+    /// kinds.
+    async fn plan_new_table(
+        &self,
+        query: Box<Query>,
+        inline_tables: &InlineTables,
+    ) -> Result<NewTableQuery, CubeError>;
+
+    /// Runs the query and writes its rows to chunks of the table, on the nodes that have them. The
+    /// chunks are not active yet.
+    async fn store_rows(
+        &self,
+        query: NewTableQuery,
+        table_id: u64,
+    ) -> Result<Vec<StoredChunk>, CubeError>;
 
     /// Runs a procedure that maintains an Iceberg table, and returns what it did.
     async fn maintain(
@@ -546,6 +567,18 @@ struct PlannedQuery {
     is_write: bool,
 }
 
+/// A query whose rows go to a new table of Cube Store.
+pub struct NewTableQuery {
+    planned: PlannedQuery,
+    columns: Vec<metastore::Column>,
+}
+
+impl NewTableQuery {
+    pub fn columns(&self) -> &Vec<metastore::Column> {
+        &self.columns
+    }
+}
+
 impl PlannedQuery {
     fn workers(&self) -> Option<Arc<QueryWorkers>> {
         self.state.config().get_extension()
@@ -560,6 +593,8 @@ impl IcebergServiceImpl {
         config: Arc<dyn ConfigObj>,
         connector: Arc<dyn WorkerConnector>,
         cluster: Arc<dyn Cluster>,
+        chunk_store: Arc<dyn ChunkDataStore>,
+        limits: Arc<ConcurrencyLimits>,
     ) -> Arc<Self> {
         let settings = config.iceberg_config();
         // Without uploads, the metastore would name files that are nowhere.
@@ -576,8 +611,9 @@ impl IcebergServiceImpl {
                 settings.file_cache_free_percent,
             ))
         });
+        let writer = ChunkWriter::new(chunk_store, limits, config.as_ref());
         Arc::new(Self {
-            tables: CubeStoreTables::new(meta_store.clone(), cluster),
+            tables: CubeStoreTables::new(meta_store.clone(), cluster, writer),
             files,
             stages: StageStore::new(
                 meta_store.clone(),
@@ -1410,6 +1446,22 @@ async fn drop_if_unused(
     Ok(true)
 }
 
+/// Removes the order of the rows, if it doesn't decide which rows there are.
+fn drop_order(query: &mut Query) {
+    if query.limit_clause.is_some() || query.fetch.is_some() || !query.pipe_operators.is_empty() {
+        return;
+    }
+    match query.body.as_mut() {
+        SetExpr::Select(select) if matches!(select.distinct, Some(Distinct::On(_))) => {}
+        // A query in parentheses.
+        SetExpr::Query(inner) => {
+            query.order_by = None;
+            drop_order(inner);
+        }
+        _ => query.order_by = None,
+    }
+}
+
 /// Scans of a query with joins read the statistics of their tables, which can take longer than
 /// planning the files. Other queries have nothing to choose by them.
 async fn create_physical_plan(
@@ -1875,6 +1927,49 @@ impl IcebergService for IcebergServiceImpl {
                 x
             ))),
         }
+    }
+
+    async fn plan_new_table(
+        &self,
+        mut query: Box<Query>,
+        inline_tables: &InlineTables,
+    ) -> Result<NewTableQuery, CubeError> {
+        // The indexes of the table have orders of their own, and sorting here would bring all rows
+        // to one node.
+        drop_order(&mut query);
+        let planned = self.plan(Statement::Query(query), inline_tables).await?;
+        let rows = planned.logical.schema().as_arrow();
+        Ok(NewTableQuery {
+            columns: table_columns(rows, self.config.allow_decimal128())?,
+            planned,
+        })
+    }
+
+    async fn store_rows(
+        &self,
+        query: NewTableQuery,
+        table_id: u64,
+    ) -> Result<Vec<StoredChunk>, CubeError> {
+        let NewTableQuery { planned, columns } = query;
+        let table = NewTable {
+            id: table_id,
+            columns,
+        };
+        let target = NewTableProvider::new(table, self.tables.writer().clone());
+        let logical = LogicalPlanBuilder::insert_into(
+            planned.logical,
+            TableReference::bare(table_id.to_string()),
+            provider_as_source(Arc::new(target)),
+            InsertOp::Append,
+        )?
+        .build()?;
+        let planned = PlannedQuery {
+            logical,
+            is_write: true,
+            ..planned
+        };
+        let (results, _admitted) = self.run(planned, collect).await?;
+        Ok(stored_chunks(&results))
     }
 
     async fn maintain(
