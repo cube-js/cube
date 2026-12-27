@@ -215,7 +215,8 @@ pub async fn iceberg_remove_orphan_files(service: Box<dyn SqlClient>) -> TestRes
         "data/x.parquet",
         "metadata/x.avro",
         "data/x.csv",
-        "_tmp/x.parquet",
+        "data/_tmp/x.parquet",
+        "day=1/export.parquet",
     ] {
         let path = outer.join(stray);
         std::fs::create_dir_all(path.parent().unwrap())?;
@@ -248,7 +249,7 @@ pub async fn iceberg_remove_orphan_files(service: Box<dyn SqlClient>) -> TestRes
     assert_eq!(left.len(), all.len() - 4);
     let has = |name: &str| left.contains(&outer.join(name));
     assert!(!has("data/x.parquet") && !has("metadata/x.avro"));
-    assert!(has("data/x.csv") && has("_tmp/x.parquet"));
+    assert!(has("data/x.csv") && has("data/_tmp/x.parquet") && has("day=1/export.parquet"));
     assert_eq!(
         execute(service, table, call).await,
         orphans(count - 4, 0, 2, 0)

@@ -69,10 +69,11 @@ ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold 
 Then delete them. You can't undo this, so check two things first:
 
 - If two catalogs have the table, read [Tables in two catalogs](#tables-in-two-catalogs).
-- If the location of this table also has files that something else needs, and their names end
-  in `.parquet`, `.orc`, `.avro`, `.puffin` or `.stats`, don't run the statement. Examples are
-  exports, or the data files of a table that has its metadata elsewhere. The statement can't
-  tell these files from unused ones and deletes them.
+- If the `data` or `metadata` directory in the location of this table also has files that
+  something else needs, and their names end in `.parquet`, `.orc`, `.avro`, `.puffin` or
+  `.stats`, don't run the statement. Examples are exports, or the data files of a table that
+  has its metadata elsewhere. The statement can't tell these files from unused ones and
+  deletes them.
 
 ```sql
 ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold => '7d');
@@ -83,8 +84,9 @@ ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold 
 | `retention_threshold` | Files that are newer than this stay, because a write that still runs may need them. The format, the shortest value and the default are the same as for `expire_snapshots` |
 | `dry_run` | `true` to count the files without deleting them. The default is `false` |
 
-The statement has the same time limit as `expire_snapshots`. It looks only in the location of the table,
-and also deletes Iceberg metadata files that aren't needed anymore. If it finds metadata files of another table there, or those of
+The statement has the same time limit as `expire_snapshots`. It deletes files only from the
+`data` and `metadata` directories in the location of the table, also Iceberg metadata files that
+aren't needed anymore. If it finds metadata files of another table in the location, or those of
 commits that the catalog doesn't know, it keeps them and all files that they need.
 `other_metadata_files_count` is the number of such metadata files. For tables that the
 statement can't run on, see [Limitations](#limitations).
@@ -226,6 +228,9 @@ catalog, see [Limitations](#limitations).
   for metadata files in the `metadata` directory, `remove_orphan_files` in the whole location of
   the table.
 - `remove_orphan_files` can't run on a table whose location is the root of a bucket.
+- `remove_orphan_files` doesn't find unused data files that a writer put outside of the `data`
+  directory, as with the table property `write.data.path`. `expire_snapshots` deletes them if
+  they are in the location of the table and belonged to an expired snapshot.
 - `expire_snapshots` also removes a branch or tag if its latest snapshot is older than its own
   `max-ref-age-ms`, whatever `retention_threshold` is. If it doesn't have this setting, the
   table property `history.expire.max-ref-age-ms` applies. The main branch always stays. Files
