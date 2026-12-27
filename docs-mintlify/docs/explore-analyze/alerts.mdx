@@ -11,9 +11,11 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 <Note>
 
-Alerts can no longer be created or edited. To watch a metric, replace the alert
-with an [automation](#editing-duplicating-and-deleting). Cube doesn't move
-alerts or scheduled tasks with a condition to
+Alerts can no longer be created or edited. To watch a metric, create an
+automation from the
+[**Alert when a metric changes**](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
+template, and [pause or delete](#editing-duplicating-and-deleting) any alert it
+replaces. Cube doesn't move alerts or scheduled tasks with a condition to
 [Automations](/docs/explore-analyze/automations): they keep running until you
 pause or delete them.
 
@@ -22,14 +24,10 @@ pause or delete them.
 An alert is a [dashboard delivery][ref-deliveries] with a condition. Each run
 checks a number first, and people hear about it only when that number starts to
 meet the condition, for example when the orders count goes above 1,000, or revenue
-drops by 10% or more from the previous month. Use this page to understand what
-an existing alert checks, why it did or didn't notify, and how to stop or
-replace it.
+drops by 10% or more from the previous month.
 
 A [scheduled task][ref-existing-tasks] can have a condition too. It uses the
 same [rule types](#rule-types) and [notifies the same way](#when-an-alert-notifies).
-The rest of this page is about alerts, and the sections that also apply to a
-task name it.
 
 | | What it checks | What happens when the condition starts to hold |
 | --- | --- | --- |
@@ -58,17 +56,17 @@ measure's total over all time.
 
 ## What an alert checks {#what-an-alert-checks}
 
-**The data the notification shows.** The alert reads the chart with the
-schedule's [control values][ref-control-values] and
+**The schedule's filters and the dashboard's defaults.** Like the
+notification's screenshot, the alert uses the schedule's
+[control values][ref-control-values] and
 [cross-filters][ref-schedule-cross-filters], and the published default of every
-other control, so it reads the data the notification's screenshot shows. For
-example, if the schedule clears the Status filter, the alert reads orders of
-every status. A cleared [required filter][ref-required-filters] goes back to
-its default instead. As on the dashboard, a cross-filter doesn't filter the
-chart it comes from.
+other control. For example, if the schedule clears the Status filter, the alert
+reads orders of every status. A cleared [required filter][ref-required-filters] goes back to its default
+instead. As on the dashboard, a cross-filter doesn't filter the chart it comes
+from.
 
 **One measure.** An alert reads one measure, even on a chart that shows
-several. The condition summary on its card names the measure.
+several. You can see which one in the condition summary on its card.
 
 **The last complete period.** On a chart with a time dimension, the alert
 skips the period still in progress, and any later periods the data holds. A
@@ -114,9 +112,10 @@ values and adds its own, so the next scheduled run compares with it.
 
 A check remembers the value it read even when it can't compare it, for example
 when an **is unusual** rule doesn't have enough earlier values yet. It remembers
-nothing when it can't read a number, for example when the chart returned no
-rows, or when its notification [reached no one](#when-an-alert-notifies). The
-next check then compares with the same earlier value.
+nothing in two cases: when it can't read a number, for example because the chart
+returned no rows, and when its notification
+[reached no one](#when-an-alert-notifies). The next check then compares with the
+same earlier values.
 
 ## After you republish the dashboard
 
@@ -128,29 +127,31 @@ values read before the change.
 The alert starts over when the new version changes which of the schedule's
 [added controls][ref-added-controls] and [cross-filters][ref-schedule-cross-filters]
 apply, for example when it removes the chart a saved cross-filter comes from.
-It then forgets its remembered values and whether its condition held, so the
-next check notifies if the condition holds.
+It then forgets its remembered values and whether its condition held. The next
+check notifies if the condition holds. On a chart or KPI without a time
+dimension, though, a **changes by** alert can notify only from its second check,
+and an **is unusual** alert only from its ninth.
 
 ## When an alert notifies
 
 An alert notifies when its condition **starts** to hold, and again only after
 the condition stops holding and then starts again. So a value that stays above
 its threshold for a week sends one notification, not seven. Nothing is sent
-when the condition stops holding. A scheduled task with a condition works the
-same way.
+when the condition stops holding.
 
 An alert's notification counts as sent when it reaches at least one person or
 Slack channel. One that reaches no one, for example because the only recipient
 is a group with no members, doesn't count: the next run that finds the
 condition met tries again.
 
-An alert also starts over when it moves to a new owner, for example when
-someone [transfers its workbook][ref-transfer-ownership]. It forgets its
-[remembered values](#comparing-with-previous-checks), whether its condition
-held and its last check, so the next check notifies if the condition holds.
+An alert [starts over](#after-you-republish-the-dashboard) when it moves to a
+new owner, for example when someone
+[transfers its workbook][ref-transfer-ownership]. It also forgets its last
+check.
 
-A run whose alert doesn't notify only refreshes the dashboard: it makes no
-screenshot or [AI summary][ref-ai-summary], and sends nothing.
+When a check doesn't find that the condition started to hold, the run only
+refreshes the dashboard: it makes no screenshot or
+[AI summary][ref-ai-summary], and sends nothing.
 
 ## Send now or check the condition {#sending-now-or-checking-the-condition}
 
@@ -216,8 +217,9 @@ with their own access.
 
 To see what an alert watches and how its last check went, open the dashboard's
 [schedules sidebar](/docs/explore-analyze/dashboard-deliveries#accessing-scheduled-refreshes).
-An alert has an **Alert** tag beside its schedule, and its card names its rule
-and the chart it reads, for example "Condition: Count is above 1,000 · Orders".
+An alert has an **Alert** tag beside its schedule. On its card, you can see its
+rule and the chart it reads, for example "Condition: Count is above 1,000 ·
+Orders".
 The **Condition** column of the [Refreshes, deliveries and alerts][ref-all-schedules]
 tab shows the same summary.
 
@@ -241,8 +243,8 @@ What came of it is one of these:
 | could not check | The check couldn't run. Nothing was sent. |
 
 Hover the line to see the whole check: when it ran, the value it read, and
-what it compared the value with. For a check that couldn't run, it says why.
-The **Last check** column of the tab shows the same.
+what it compared the value with. The **Last check** column of the tab shows the
+same.
 
 <Frame>
   <img
@@ -257,19 +259,19 @@ The **Last check** column of the tab shows the same.
   />
 </Frame>
 
-In the sidebar, only the alert's owner sees the values. Anyone else sees how long ago the
-check ran and what came of it, for example "Last check: 1 minute ago, still
-met, not notified again".
+In the sidebar and on the tab, only the alert's owner sees the values. Anyone
+else sees how long ago the check ran and what came of it, for example "Last
+check: 1 minute ago, still met, not notified again".
 
 ### When a check can't run {#when-a-check-cant-run}
 
 A check that can't run sends nothing and doesn't change whether the alert
 counts as holding. Hovering the last-check line shows why, for example:
 
-- The chart is no longer on the dashboard, or the measure is no longer in its
-  query.
-- The chart is now split by a dimension other than time, so it returns several
-  values for the same period.
+- The chart is no longer on the dashboard, or its query no longer has the
+  alert's measure or time dimension.
+- The chart is now split by another dimension, or a time dimension was added to
+  a chart or KPI that had none.
 - The chart is built from a Python analysis or SQL.
 - The chart returned no rows, or there is no complete period yet.
 - An **is unusual** rule has fewer earlier periods or checks than it
@@ -283,29 +285,41 @@ To keep watching the metric in a way you can edit, create an automation from
 the
 [**Alert when a metric changes**](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
 template, then pause or delete the old alert, so people don't get both
-notifications.
+notifications. The automation differs from the alert:
+
+- It sends on every run that finds the rule met, not only when the condition
+  starts to hold.
+- It has no **is equal to** rule, and its percentage rules compare only with the
+  previous day, week or month.
+- Its percentage and unusual-value rules need a chart with a time dimension.
+- It uses the published defaults of the dashboard's controls, not the
+  schedule's control values. See
+  [Replace a schedule with an automation](/docs/explore-analyze/dashboard-deliveries#replace-a-schedule-with-an-automation).
 
 To stop an alert for everyone, pause it with its switch, or select **Delete**
 on its card or **Delete alert** in its row menu. Either needs **Can edit** or
 **Full access** on the workbook. A paused alert stays on the dashboard's
-sidebar with its switch off, and you can still delete it later.
+sidebar, and you can still delete it later.
 
 <Warning>
 
-Pausing can't be undone. A paused alert or task stops for everyone, and its
-switch stays off.
+Pausing an alert or a task can't be undone: its switch stays off.
 
 </Warning>
 
 Admins can also pause or delete an alert from the
-[Cube CLI](/reference/cli/workspace#dashboard-schedules) or the Platform API,
-with the schedule's `id` from
-[`notifications list`](/reference/cli/workspace#notifications-list):
+[Cube CLI](/reference/cli/workspace#dashboard-schedules) or the Platform API.
+First list the dashboard's schedules to get the alert's `id`. The dashboard's
+public id is the part of its URL after `/dashboard/`. The list doesn't say which
+schedules are alerts, so find the one with the schedule and time zone on the
+alert's card. If more than one matches, pause or delete the alert from its card
+instead.
 
 <Tabs>
   <Tab title="CLI">
 
 ```bash
+cube notifications list <deployment-id> --dashboard-public-id <public-id>
 cube notifications update <deployment-id> <schedule-id> -d '{"isEnabled": false}'
 cube notifications delete <deployment-id> <schedule-id>
 ```
@@ -313,7 +327,8 @@ cube notifications delete <deployment-id> <schedule-id>
   </Tab>
   <Tab title="API">
 
-[Pause one](/api-reference/notifications/update-a-scheduled-notification)
+[List schedules](/api-reference/notifications/list-scheduled-notifications),
+[pause one](/api-reference/notifications/update-a-scheduled-notification)
 with `{"isEnabled": false}`, or
 [delete one](/api-reference/notifications/delete-a-scheduled-notification).
 
@@ -322,7 +337,11 @@ with `{"isEnabled": false}`, or
 
 A scheduled task's switch is in its row on the **Tasks** tab, and its creator,
 admins, and users with **Manage all scheduled tasks** can turn it off. To
-delete a task, select **Delete** on its page or in its row menu.
+delete a task, select **Delete** on its page or in its row menu. With the
+Platform API,
+[pause a task](/api-reference/scheduled-tasks/update-a-scheduled-task) with
+`{"isEnabled": false}`, or
+[delete it](/api-reference/scheduled-tasks/delete-a-scheduled-task).
 
 To stop only your own emails,
 [unsubscribe](/docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications).
@@ -342,11 +361,27 @@ The agent can't see existing dashboard alerts. To find them,
 
 ## Troubleshooting
 
-### An alert refreshes the dashboard but never sends
+### An alert didn't notify
 
-Alerts may be turned off for your account. The alert then still refreshes the
-dashboard, but sends nothing. Reach out to the
-[Cube support team](/admin/account-billing/support) to turn them back on. The
+Read what came of its [last check](#following-an-alert-in-the-sidebar):
+
+- **still met, not notified again:** the condition already held at the previous
+  check, so the alert [didn't notify again](#when-an-alert-notifies).
+- **not met:** check which value the rule compares with. Without a time
+  dimension, **changes by** compares with the
+  [previous check](#comparing-with-previous-checks), which may be a **Check
+  condition** someone ran.
+- **met, nothing sent:** the notification reached no one. Either the alert has
+  nobody left to notify, or every email and Slack post failed. Admins can
+  [list its recipients](/reference/cli/workspace#notifications-recipients-list).
+- **could not check:** hover the line to see [why](#when-a-check-cant-run).
+
+### Last check doesn't update after a run
+
+If an alert's scheduled runs still refresh the dashboard, but its **Last
+check** stays at an older check, alerts may be turned off for your account. The
+alert then doesn't check its condition, and sends nothing. Reach out to the
+[Cube support team](/admin/account-billing/support) to turn alerts back on. The
 alert checks again on its next run.
 
 [ref-existing-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
