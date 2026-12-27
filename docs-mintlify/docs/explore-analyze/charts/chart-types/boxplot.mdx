@@ -45,11 +45,13 @@ Under the **X-axis** field, you can set how the chart reads it:
 - **Time unit** groups the dates of a time dimension by a period, from **Year**
   down to seconds. It's there only for a time dimension queried without a
   granularity.
-- **Sort** orders the boxes. **Ascending** is the default. **Descending**
-  reverses it, and **None** keeps the order of the query results. **Y-axis
-  ascending** and **Y-axis descending** sort by the measure's values. A time
-  dimension with a granularity has no **Sort**: its periods are always in date
-  order.
+- **Sort** orders the boxes. **Ascending** is the default, and **Descending**
+  reverses it. **None** keeps the order of the query results, and is the default
+  for a [bin or group field](/docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups)
+  or a [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fields).
+  **Y-axis ascending** and **Y-axis descending** sort by the measure's values. A
+  time dimension with a granularity has no **Sort**: its periods are always in
+  date order.
 
 ## Color
 

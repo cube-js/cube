@@ -32,8 +32,10 @@ Under each axis field, you can set how the chart reads it:
   down to seconds. It's there only for a time dimension queried without a
   granularity. With a granularity, such as `Created at (Month)`, the query
   already groups the dates.
-- **Sort** orders the rows or columns. **Ascending** is the default.
-  **Descending** reverses it, and **None** keeps the order of the query results.
+- **Sort** orders the rows or columns. **Ascending** is the default, and
+  **Descending** reverses it. **None** keeps the order of the query results, and
+  is the default for a [bin or group field](/docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups)
+  or a [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fields).
   **Y-axis ascending** and **Y-axis descending** on the **X-axis** field, and
   their **X-axis** counterparts on the **Y-axis** field, sort by the values on
   the other axis. A time dimension with a granularity has no **Sort**: its

@@ -220,8 +220,9 @@ The result lists the added columns in `periodComparisonColumns`, each with its `
 the result, such as `total_revenue__pop_1year_previous`.
 
 Cube computes the comparison before it slices the page, so a row is compared correctly
-even when its earlier period is on another page. If the earlier period has no rows, an
-additive measure such as a sum or a count reads `0`, and other measures read `null`.
+even when its earlier period is on another page. If the earlier period has no rows,
+counts, distinct counts and sums read `0`, and other measures read `null`, unless a row
+limit or an `OFFSET` [cut the comparison](#limitations).
 
 If a comparison can't be computed, `run_query` still returns the rows, without that
 comparison's columns, and explains why in `periodComparisonErrors`.
@@ -738,10 +739,11 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 
 - In a period comparison, a `LIMIT` or `OFFSET` in `sqlQuery` applies to the earlier
   period too, so it can cut a row's earlier-period partner: the top 10 in the earlier
-  period may not be the same 10. Such a row reads `null` in every comparison column,
-  additive measures included, and `periodComparisonErrors` says the comparison may be
-  incomplete. For a complete comparison, raise or remove the `LIMIT`, or remove the
-  `OFFSET`.
+  period may not be the same 10. Such a row reads `null` in every column of that
+  comparison, counts, distinct counts and sums included, and `periodComparisonErrors` says
+  the comparison may be incomplete. Other comparisons in the call keep their values,
+  unless they were cut too. For a complete comparison, raise or remove the `LIMIT`, or
+  remove the `OFFSET`.
 - A query with no `LIMIT` still stops at the deployment's [maximum row
   limit][ref-row-limit], which can cut the earlier period the same way.
   `periodComparisonErrors` then names that limit. Narrow the query with filters for a
