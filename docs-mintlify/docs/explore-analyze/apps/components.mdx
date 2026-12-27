@@ -337,13 +337,14 @@ empty when nothing sets a filter, and a component that calls it re-renders when
 the embedding page sends new filters.
 
 A report that can't take a filter fails to load instead of showing unfiltered
-numbers. That's a report on a view without the filter's dimension, or a Python
-report, which the app reads from its last run. A filter that
-Cube can't read makes every report fail to load: its value isn't
-valid JSON, its name isn't in the `view.dimension` form, its `type` is unknown,
-or it has no `value` where its `type` needs one.
+numbers. That's a report on a view without the filter's dimension, an
+[advanced semantic query][ref-advanced-queries], or a Python report, whose saved
+result the app reads. A filter that Cube can't read makes every report fail to
+load: its value isn't valid JSON, its name isn't in the `view.dimension` form,
+its `type` is unknown, or it has no `value` where its `type` needs one.
 
 [ref-apps]: /docs/explore-analyze/apps
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
 [ref-link-values]: /docs/explore-analyze/dashboards/widgets/control-values-in-links
 [ref-code]: /docs/explore-analyze/apps/code

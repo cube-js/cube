@@ -8,12 +8,10 @@ own layout, components and controls. It reads live data from the workbook's
 reports. Use an app for a guided story, a slide deck or a data tool that a
 [dashboard's][ref-dashboards] grid of widgets can't lay out.
 
-A workbook shows either a standard dashboard or an app, and you can convert
-between the two. An app has no widgets, so dashboard controls, cross-filtering
-and alerts don't apply to it, and its charts can't start a
-[drill-through][ref-drill-through]. An app can be a drill-through's target: the
-clicked values filter every report it reads. So do the `f_` parameters in a
-[link to the app][ref-link-values].
+A workbook shows either a standard dashboard or an app, and you can
+[turn one into the other](#turn-a-dashboard-into-an-app). Dashboard controls,
+cross-filtering and alerts [don't work in an app](#preview-limitations), and its
+charts can't start a drill-through.
 
 <iframe
   width="100%"
@@ -27,15 +25,15 @@ clicked values filter every report it reads. So do the `f_` parameters in a
 
 ## Prerequisites
 
-To create an app, convert a dashboard into one or back, or change an app's
-format, you must be able to chat with the agent in the workbook. Otherwise, for
-example when AI is off for your account, a new workbook starts as a dashboard,
-and the dashboard builder and the app editor hide the **Design** button.
+To create an app, turn a dashboard into one or back, or change an app's format,
+you must be able to chat with the agent in the workbook. Otherwise, for example
+when AI is off for your account, a new workbook starts as a dashboard, and the
+**Design** button is hidden.
 
 ## Create an app
 
-Open a workbook and switch to the **Builder** tab. In a workbook with no
-dashboard yet, Cube asks **What do you want to build?** Pick **App**.
+Open a workbook with no dashboard yet and switch to the **Builder** tab. Under
+**What do you want to build?**, pick **App**.
 
 <Frame>
   <img
@@ -50,8 +48,16 @@ dashboard yet, Cube asks **What do you want to build?** Pick **App**.
   />
 </Frame>
 
-To turn a dashboard into an app, click **Design** (the brush icon) in the
-dashboard builder's toolbar, choose **App** under **Type**, and confirm.
+The **Builder** tab becomes the app editor, and the agent builds the app in the
+[Classic](#choose-a-format) format from every report that an app can read. If
+the workbook has none, you get a starter page: add reports, then describe the
+app in the chat.
+
+### Turn a dashboard into an app
+
+Click **Design** (the brush icon) in the dashboard builder's toolbar, choose
+**App** under **Type**, and confirm. The agent builds the app in the **Classic**
+format from the workbook's reports, not the dashboard's widgets.
 
 <Frame>
   <img
@@ -66,21 +72,12 @@ dashboard builder's toolbar, choose **App** under **Type**, and confirm.
   />
 </Frame>
 
-Either way, the agent builds the app in the [Classic](#choose-a-format) format
-from every report in the workbook that an app can read, not from a dashboard's
-widgets. Until it finishes, the app shows a starter page. If the workbook has
-no reports an app can read, the starter page stays: add reports, then describe
-the app in the chat, or write it in [Code][ref-code].
+Only the draft changes: the published dashboard stays as it is until you
+[publish](#publish-the-app) the app.
 
-Converting changes only the workbook's draft. The dashboard's widgets and
-layout stay in the draft, hidden while the workbook shows the app, and the
-published dashboard stays as it is until you [publish](#publish-the-app) the
-app.
-
-To go back, choose **Dashboard** under **Type** in the **Design** panel of the
-app editor, the **Builder** tab of a workbook that shows an app. The dashboard
-comes back with its widgets. Turn it into an app again, and the earlier app
-comes back as it was, with no new build.
+To go back, choose **Dashboard** under **Type** in the app editor's **Design**
+panel. The dashboard comes back with its widgets. Turn it into an app again, and
+the earlier app comes back as it was.
 
 ## Choose a format
 
@@ -107,20 +104,20 @@ The format sets the app's layout. Pick one under **Format** in the app editor's
   />
 </Frame>
 
-Click a format, and the agent rebuilds the app in it on the same reports. A
-rebuild keeps the title and subtitle, and replaces the rest of the text and
-any code you edited. To rebuild after many edits have changed the layout,
-click the current format, the one with a check mark. One **Undo** brings back
-the app as it was before the rebuild. You can also name a format in a prompt,
-for example "present the Q3 review as slides".
+Click a format, and the agent rebuilds the app in it on the same reports. To
+rebuild the app after many edits have changed its layout, click the current
+format. The app keeps its title and subtitle, but the agent can replace the rest
+of the text and any code you edited. One **Undo** brings the earlier app back.
+You can also name a format in a prompt, for example "present the Q3 review as
+slides".
 
 You can't change the type or the format while the agent is working, or while
 **Code** has changes you haven't run.
 
 ## Build the app with the agent
 
-Describe the app you want in the agent chat: the business question, the data
-to show and how people should interact with it. For example:
+In the agent chat, describe the business question, the data to show and how
+people should interact with it. For example:
 
 > Build a revenue performance app with headline metrics, a monthly trend chart,
 > and a searchable status filter. Use the company's brand colors.
@@ -135,10 +132,9 @@ to show and how people should interact with it. For example:
   allowFullScreen
 />
 
-The agent creates the workbook reports the app needs and writes the app from
-its [components][ref-components], such as KPI cards, charts, tables, maps,
-tabs and controls. It then runs the app and fixes the errors it finds. Keep
-prompting it to change the layout, behavior or styling.
+The agent creates the reports the app needs and writes the app from its
+[components][ref-components], such as KPI cards, charts, tables, maps, tabs and
+controls. It then runs the app and fixes the errors it finds.
 
 <Frame>
   <img
@@ -153,64 +149,17 @@ prompting it to change the layout, behavior or styling.
   />
 </Frame>
 
-The agent picks each chart from the question it answers and the shape of the
-data, as [How the agent picks charts][ref-chart-choice] lists. Ask for a chart
-type to override its choice. Line, area and bar charts mark the
-[period that holds today][ref-current-period], because its numbers aren't final.
-KPI cards show the last complete period.
-
-### Filter the app
-
-Ask the agent for the filters viewers need, for example "add a date range
-picker and a Region filter that filter all reports". In a date range picker,
-viewers pick a preset, such as _Last 7 days_, or a custom range. Presets mean
-the same as Cube's [relative date ranges][ref-relative-date-range]: _Last 7
-days_ is the seven days that ended yesterday, and _This month_ is the whole
-calendar month.
-
-A filter changes only the charts that the agent connected to it. To see which
-ones, hover over the filter or tab to it: the charts it changes get an outline,
-and the others fade.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/cffc27bb-d9a6-47ea-ac70-985b4eb900b0/-/format/auto/-/quality/smart/app-filter-highlight-light.png"
-    alt="App with the pointer on its Status filter: the Orders by status chart has an outline, and the Orders by city chart is faded"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/757e111e-7099-4061-bf93-6881adfdde1f/-/format/auto/-/quality/smart/app-filter-highlight-dark.png"
-    alt="App with the pointer on its Status filter: the Orders by status chart has an outline, and the Orders by city chart is faded"
-  />
-</Frame>
-
-A card that a filter doesn't change shows a filter icon with a line through it.
-Hover over the icon to see the filters that don't apply, for example _Not
-filtered by Region_. For some charts, the fading or the icon is
-[missing or misleading](#preview-limitations). To make a chart follow a filter,
-ask the agent, for example "make every chart respond to the Region filter".
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/b22c7073-10a5-4ff1-83b5-d5d61dd01dc5/-/format/auto/-/quality/smart/app-not-filtered-by-light.png"
-    alt="App card with a crossed-out filter icon in its corner and the tooltip Not filtered by Status"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/708ff6e8-9e02-496a-840e-77ce8e3a0dc6/-/format/auto/-/quality/smart/app-not-filtered-by-dark.png"
-    alt="App card with a crossed-out filter icon in its corner and the tooltip Not filtered by Status"
-  />
-</Frame>
+The agent [picks each chart][ref-chart-choice] from the question and the data.
+Ask for a chart type to override its choice. Line, area and bar charts mark the
+[period that holds today][ref-current-period], because its numbers aren't final,
+and KPI cards show the last complete period.
 
 ### Change one element with the agent {#point-the-agent-at-an-element}
 
 To change one chart, card or table, click it in the app editor's **Preview**
-mode. The chat opens with the element attached to your message, so you can write
-"make this a bar chart" without naming the chart. The agent changes that
-element, keeps the rest of the app as it is, and names anything else it had to
-change.
+mode (not [in Creator Mode](#preview-limitations)). The chat opens with the
+element attached to your message, so you can write "make this a bar chart". To
+attach several elements, Shift-click each one.
 
 <Frame>
   <img
@@ -227,14 +176,71 @@ change.
 
 Clicking text you can edit, such as a card's title,
 [edits the text](#edit-text-in-the-preview) instead, so click a card outside
-its title. To attach several elements, Shift-click each one.
+its title.
+
+## Filter the app
+
+Ask the agent for the filters viewers need, for example "add a date range
+picker and a Region filter that filter all reports". In the picker, viewers set a
+custom range or pick one of Cube's
+[relative date ranges][ref-relative-date-range]: _Last 7 days_ ends yesterday,
+and _This month_ is the whole calendar month.
+
+A filter in the app changes only the charts that the agent connected to it. To
+see which ones, hover over the filter or tab to it: the charts it changes get an
+outline, and the others fade.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/cffc27bb-d9a6-47ea-ac70-985b4eb900b0/-/format/auto/-/quality/smart/app-filter-highlight-light.png"
+    alt="App with the pointer on its Status filter: the Orders by status chart has an outline, and the Orders by city chart is faded"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/757e111e-7099-4061-bf93-6881adfdde1f/-/format/auto/-/quality/smart/app-filter-highlight-dark.png"
+    alt="App with the pointer on its Status filter: the Orders by status chart has an outline, and the Orders by city chart is faded"
+  />
+</Frame>
+
+A card that a filter doesn't change shows a filter icon with a line through it:
+hover over it to see which filters don't apply. For some charts, these signs are
+[missing or misleading](#preview-limitations). To connect more charts, ask the
+agent, for example "make every chart respond to the Region filter". Some reports
+[can't be filtered](#preview-limitations).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/b22c7073-10a5-4ff1-83b5-d5d61dd01dc5/-/format/auto/-/quality/smart/app-not-filtered-by-light.png"
+    alt="App card with a crossed-out filter icon in its corner and the tooltip Not filtered by Status"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/708ff6e8-9e02-496a-840e-77ce8e3a0dc6/-/format/auto/-/quality/smart/app-not-filtered-by-dark.png"
+    alt="App card with a crossed-out filter icon in its corner and the tooltip Not filtered by Status"
+  />
+</Frame>
+
+### Filters from a drill-through, a link or the embedding page {#filters-from-outside-the-app}
+
+These filters apply to every report the app reads, with no work in the app:
+
+- the clicked values, when the app is the target of a
+  [drill-through][ref-drill-through];
+- the `f_` parameters in a [link to the app][ref-link-values];
+- the filters that the [embedding page](#apps-in-embedded-analytics) sets.
+
+A chart whose report can't take one of these filters
+[fails to load](#a-chart-fails-to-load-with-a-filter-from-outside-the-app). To
+show the active filters in the app, see
+[Filters from the embedding page][ref-host-filters].
 
 ## Edit text in the preview
 
 To fix a title or a caption, click it in **Preview** and type. Text you can edit
-gets a dashed outline when you point at it. Press **Enter**, or click elsewhere,
-to save it, or **Esc** to cancel. Cube writes the text into the app's code and
-reloads the app. Each saved edit is one **Undo** step.
+gets a dashed outline when you point at it. Press **Enter** or click elsewhere
+to save, or press **Esc** to cancel.
 
 <Frame>
   <img
@@ -249,22 +255,20 @@ reloads the app. Each saved edit is one **Undo** step.
   />
 </Frame>
 
-When you edit text with a bold part, you see the double asterisks that mark
-it, as in `Revenue grew **14%**`. Keep or move them to choose what is bold.
+While you edit, double asterisks mark bold text, as in `Revenue grew **14%**`.
 
-You can edit text that appears once in the app's code, as one string. Editing
-is unavailable while the agent works or **Code** has
-[changes you haven't run][ref-code-run]. For text from your data, a string used
-in several places, or text the app doesn't show yet, such as an empty subtitle,
-use **Code** or ask the agent.
+For text from your data, a string that the code uses in several places, or text
+the app doesn't show yet, such as an empty subtitle, use **Code** or ask the
+agent. You can't edit text while the agent works or **Code** has
+[changes you haven't run][ref-code-run].
 
 ## Add reports that the app doesn't use {#add-unused-reports}
 
-When the workbook has reports that the app doesn't show, the app editor's
-toolbar shows how many, for example **2 reports not used**. Click it, then
-click **Add in chat** to put the reports and their IDs in the chat's message
-box, and send the message. Apps that list the reports at run time, with
-[`useReports()`][ref-read-report-data] or `cube.getReports()`, show no count.
+The app editor's toolbar shows how many of the workbook's reports the app leaves
+out, for example **2 reports not used**. Click it, click **Add in chat** to put
+the reports and their IDs in the chat's message box, and send the message. Apps
+that list the reports at run time, with [`useReports()`][ref-read-report-data]
+or `cube.getReports()`, show no count.
 
 <Frame>
   <img
@@ -286,19 +290,23 @@ The list leaves out reports that an app can't read: reports with no query yet,
 ## Undo changes and edit the code
 
 Click **Undo** and **Redo** in the header to step through the app's changes.
-One **Undo** reverses a whole agent turn, however many files it changed.
+One **Undo** reverses a whole agent turn, one text edit or one **Run** of your
+code.
 
 To change the app's files yourself, or to have the agent fix the errors the app
-reports, switch the app editor from **Preview** to **Code**. See
-[Edit an app's code][ref-code].
+reports, switch from **Preview** to **Code** (see
+[Edit an app's code][ref-code]).
 
 ## Publish the app
 
 Click **Publish**, the same way you [publish a dashboard][ref-publishing].
 Viewers see the published app read-only, with the report definitions from the
-version you published. Cube runs these reports for each viewer, except Python
-reports (see [Governed data access](#governed-data-access)). Viewers can't open
-the app's code. The app follows each viewer's light or dark theme and locale.
+version you published. They can't open its code. The app follows each viewer's
+light or dark theme and locale.
+
+If you changed only a report since you last published, also
+[change the app](#preview-limitations). Otherwise, viewers keep the earlier
+report.
 
 <Frame>
   <img
@@ -316,17 +324,16 @@ the app's code. The app follows each viewer's light or dark theme and locale.
 Chart colors come from your account's
 [default chart palette][ref-default-palette]. Other colors and the font come
 from the [app theme][ref-app-theme]: always in embeds, and in the Cube console
-when the theme's **Apply across Cube** is on. The app shows the theme's logo
-where its code places it, such as next to the title. If it shows none, ask the
+when the theme's **Apply across Cube** is on. To show the theme's logo, ask the
 agent to add it.
 
 ### Certified workbooks
 
 When the app's workbook is [certified][ref-certification], the app shows
-**Certified** next to its title in [presentation mode][ref-presentation], which
-hides the dashboard header, and in downloaded and delivered files, except files
-for embed users. If presentation mode doesn't show it, ask the agent to add the
-certification marker, or [place it yourself][ref-certified-marker].
+**Certified** next to its title in [presentation mode][ref-presentation] and in
+downloaded and delivered files, except files for embed users. If presentation
+mode doesn't show it, ask the agent to add the certification marker, or
+[place it yourself][ref-certified-marker].
 
 <Frame>
   <img
@@ -344,8 +351,7 @@ certification marker, or [place it yourself][ref-certified-marker].
 ## Present a slide deck
 
 To present a [**Slides**](#choose-a-format) app, click **Full screen** under
-the deck: the deck alone fills the screen. Press **Esc** to leave. To move
-between slides, click the arrows or dots under the slide.
+the deck. Press **Esc** to leave.
 
 <Frame>
   <img
@@ -367,8 +373,9 @@ To use the keyboard, click the app first, then press:
 - **Home** or **End** for the first or last slide.
 
 The dashboard's [presentation mode][ref-presentation] instead shows the whole
-app, with the deck and its buttons inside. To present a deck from an embed, see
-[Apps in embedded analytics](#apps-in-embedded-analytics).
+app, with the deck and its buttons inside. In an embed, the deck shows
+**Full screen** only if the iframe's `allow` attribute
+[includes `fullscreen`][ref-iframe-allow].
 
 <iframe
   width="100%"
@@ -384,10 +391,12 @@ app, with the deck and its buttons inside. To present a deck from an embed, see
 
 To send a published app by email or to Slack, create an automation from the
 **Deliver a dashboard** template in [Automations][ref-automations] and pick the
-app. The automation sends the whole published app as a PDF or PNG, by default
-every Monday at 07:00 in your time zone. To refresh the app's results
-before people open it, use **Refresh a dashboard**. To manage a dashboard's
-existing schedules, see [Refreshes, deliveries and alerts][ref-dashboard-deliveries].
+app. The automation sends the whole published app as a PDF, a PNG or both, by
+default every Monday at 07:00 in your time zone. To refresh the app's results
+before people open it, use **Refresh a dashboard**. To manage existing
+schedules, see [Refreshes, deliveries and alerts][ref-dashboard-deliveries].
+
+An app has no print version, so don't pick the print-ready PDF.
 
 {/* TODO: screenshot — Deliver a dashboard template with an app picked as the dashboard, the file type and the schedule */}
 
@@ -395,15 +404,15 @@ existing schedules, see [Refreshes, deliveries and alerts][ref-dashboard-deliver
 
 Download a published app as a PNG or PDF file from **Download**, the same way
 you [download a dashboard][ref-download]. The file shows the whole app, not only
-the part on the screen, and can show more, such as every tab's content (see
-[Downloads and deliveries][ref-capture]). It keeps the filters that the app took
-from a drill-through, a link or the embedding page, and leaves out the ones you
-picked in the app.
+the part on the screen. An app's code can add
+[parts that the screen hides][ref-capture], such as every tab's content. The file
+keeps the
+[filters from a drill-through, a link or the embedding page](#filters-from-outside-the-app),
+but not the ones you picked in the app.
 
-You need the **Download data** permission, and the button is hidden when an admin
-turns off **Allow data downloads** (see
-[data download controls][ref-data-downloads]). The app editor's **Download**
-downloads the app's draft the same way, once you run or discard your code edits.
+You need the **Download data** permission, and an admin can hide the button (see
+[data download controls][ref-data-downloads]). To download the draft, click
+**Download** in the app editor. Run or discard any code edits first.
 
 <Frame>
   <img
@@ -418,39 +427,31 @@ downloads the app's draft the same way, once you run or discard your code edits.
   />
 </Frame>
 
-**Format** is the only setting: an app has no print version and no dashboard
-[controls][ref-controls]. In a PDF, **Classic**, **Side filters** and **Story**
-apps are one tall page, and a slide deck has one page per slide, without the
-buttons under it. A PNG shows the slides one under another. Both formats have a
-[height limit](#preview-limitations).
+**Format** is the only setting. In a PDF, a slide deck has one page per slide. An
+app in another format is one tall page, unless its code
+[starts new pages][ref-capture]. A PNG shows the slides one under another. Both
+file types have a [height limit](#preview-limitations).
 
 ## Apps in embedded analytics
 
-Embed a published app as you would any other dashboard, in
+Embed a published app like a dashboard, in
 [signed and private embeds][ref-embedding]. In signed embeds, Cube runs the
 app's reports with the embed user's [user attributes][ref-user-attributes], so
-two viewers can see different numbers in the same app.
-[Python reports](#governed-data-access) are the exception: every viewer sees
-the same saved result.
+two viewers can see different numbers. [Python reports](#governed-data-access)
+are the exception: every viewer sees the same rows.
 
-[`cube:action:set-filter`][ref-action-set-filter] and
-[filter parameters in the embed URL][ref-url-filters] filter every report that
-the app reads, with no code in the app; see
-[Filters from the embedding page][ref-host-filters]. For the events an app
-emits, see [Events][ref-events].
-
-To let viewers present a [slide deck](#present-a-slide-deck) full screen, the
-iframe's `allow` attribute must include `fullscreen`, as in
-`allow="microphone; fullscreen"`. The host page's `Permissions-Policy` header,
-and any parent iframe, must allow it too. Otherwise, the deck shows no
-**Full screen** button.
+To [filter every report in the app](#filters-from-outside-the-app) from your
+page, use [`cube:action:set-filter`][ref-action-set-filter] or
+[filter parameters in the embed URL][ref-url-filters]. To let viewers download
+the app, [allow exports][ref-allow-export] in that URL and keep
+[AI features][ref-embed-ai] on. For the events an app emits, see
+[Events][ref-events].
 
 <Warning>
 
-Cube doesn't review an app's code. [Data download controls][ref-data-downloads]
-hide Cube's own download buttons, but an app can show the rows it reads in any
-form, such as a table that viewers can copy. The app's author is responsible
-for what its code does with the data.
+Cube doesn't review an app's code.
+[Data download controls][ref-data-downloads] hide Cube's own download buttons,
+but an app can show its rows in any form, such as a table that viewers can copy.
 
 </Warning>
 
@@ -458,56 +459,71 @@ for what its code does with the data.
 
 An app reads the results of reports in its own workbook. For the lists in its
 filters, it can also read the values of any dimension that the viewer has access
-to, even one that no report uses. Cube runs both kinds of queries with the
-viewer's permissions and passes the results to the app.
+to. Cube runs both kinds of queries with the viewer's permissions.
 
-A [Python report][ref-python-analysis] is the exception: the app reads its last
-saved result, with the rows of whoever ran it. Have someone whose access matches
-the app's viewers run it.
+A [Python report][ref-python-analysis] is the exception, in embeds too: every
+viewer sees the result that was saved when you published the app, with the rows
+of whoever ran the report. So, have someone with the viewers' access run it
+before you publish. If your viewers have different access, leave Python reports
+out of the app. To update a published app, run the report, then
+[change the app too](#preview-limitations) and publish.
 
-The app gets no credentials for your data source or Cube APIs, and it can't
-query your warehouse directly.
+An app runs in a sandbox, isolated from the Cube interface:
 
-Apps run in a sandbox, isolated from the Cube interface:
-
-- An app can't make network requests, so it can't call external APIs or send
-  data out of Cube.
-- An app can't load external scripts, stylesheets, images or fonts. Put
-  everything it needs in its files. Embed images and fonts as `data:` URLs.
-- An app can't read Cube cookies, storage or the page around it.
+- It gets no credentials for your data source or Cube APIs, and can't query your
+  warehouse directly.
+- It can't call external APIs or send data out of Cube.
+- It can't load external scripts, stylesheets, images or fonts. Put everything
+  it needs in its files, with images and fonts as `data:` URLs.
+- It can't read Cube cookies, storage or the page around it.
 
 ### Blocked navigations
 
-When an app tries to open another site, the browser blocks it, Cube flags the
-app, and admins get an [inbox notification][ref-inbox-types]. See
-[Blocked navigations][ref-code-blocked] for how to fix and clear it.
+When an app tries to open another site, the browser blocks it. Admins can get an
+[inbox notification][ref-inbox-types], but not when it happens in an embed. To
+fix it, see [Blocked navigations][ref-code-blocked].
 
 ## Troubleshooting
 
-For the problems that only the app editor shows, see
-[Troubleshooting][ref-code-troubleshooting] on the code page.
+For problems in the app editor, see also
+[Edit an app's code][ref-code-troubleshooting].
 
 ### The app couldn't start
 
-Cube couldn't open a session for the app or, in the app editor, save your
-changes. Click **Try again**, and if it keeps failing, contact the
-[Cube support team][ref-support].
+Cube couldn't open a session for the app or save your edits. Click **Try
+again**. If it keeps failing, contact the [Cube support team][ref-support].
 
 ### The app didn't load
 
-The app didn't finish loading within 15 seconds. Click **Try again**, and if it
+The app didn't finish loading within 15 seconds. Click **Try again**. If it
 keeps failing, contact the [Cube support team][ref-support].
 
 ### This app hit an error
 
-The app's code threw an error, and the message shows it. Ask the app's author
-to fix it, or, in the app editor, see [This app hit an error][ref-code-crash].
+The app's code threw the error in the message. Ask the app's author to fix it.
+If that's you, see [This app hit an error][ref-code-crash].
+
+### A chart fails to load with a filter from outside the app
+
+The filter comes from [a drill-through, a link or the embedding
+page](#filters-from-outside-the-app). It names a view and a dimension, such as
+`orders.status`. Which fix you need depends on the chart's report:
+
+- **It reads another view:** base it on the filter's view,
+  [change the app too](#preview-limitations), then publish.
+- **Its view doesn't have the dimension:** add the dimension to the view in the
+  data model.
+
+If every chart fails, the filter itself may be invalid: see
+[Filters from the embedding page][ref-host-filters].
+
+Python reports and advanced semantic queries can't take any filter. Use
+[another kind of report](#preview-limitations).
 
 ### Dashboard apps aren't available here
 
-Your Cube environment has no domain set up for serving apps, so no app runs in
-it. An admin can't turn this on, so contact the [Cube support team][ref-support]
-to set it up.
+Your Cube environment has no domain for serving apps, and an admin can't add one.
+Contact the [Cube support team][ref-support] to set it up.
 
 ### A downloaded slide deck shows only the first slide
 
@@ -519,23 +535,31 @@ app, ask its author to do this.
 
 - Dashboard [controls][ref-controls] and [cross-filtering][ref-cross-filtering]
   don't apply to an app, and its charts can't start a drill-through. Ask the
-  agent to build filters into the app, or filter it from the embedding page
-  with [`cube:action:set-filter`][ref-action-set-filter].
-- A report that can't take a filter from a drill-through, a link or the
-  embedding page, such as one on a view without that dimension, fails to load.
+  agent to build filters into the app, or filter it
+  [from a link or the embedding page](#filters-from-outside-the-app).
+- [Python reports][ref-python-analysis] and
+  [advanced semantic queries][ref-advanced-queries] fail to load with any filter,
+  in the app or [from outside it](#filters-from-outside-the-app). Ask the agent to
+  leave them out of the app's filters. If the app also gets filters from outside,
+  use another kind of report.
+- If only the reports changed since you last published an app, publishing it
+  again keeps the earlier reports. Change the app too, for example
+  [edit a text](#edit-text-in-the-preview), then publish.
+- In [Creator Mode][ref-creator-mode], clicking a chart, card or table doesn't
+  [attach it to the chat](#point-the-agent-at-an-element). Name it in your
+  message instead.
 - A chart outside a card can ignore a filter without fading or showing the
   filter icon. If the app's code doesn't
   [declare a filter][ref-components-module], no card shows the icon for it, and
-  hovering over the filter can fade the charts it changes. To check a chart, ask
-  the agent which filters change it.
-- **Alert when a metric changes** watches a chart widget on a published
-  dashboard, so it can't watch a chart in an app.
-- A PDF or PNG holds up to 14,400 pixels of the app's height: about 18 slides of
-  a deck in a PDF, and fewer in a PNG. The rest of the app is cut off.
+  hovering over the filter can fade the charts it changes. Ask the agent which
+  filters change a chart.
+- The **Alert when a metric changes** automation can't watch a chart in an app.
+- A PDF or PNG cuts the app off at 14,400 pixels of height: about 18 slides of a
+  deck in a PDF, and fewer in a PNG.
 - An app can't read reports from [Source SQL tabs][ref-source-sql-tabs].
-- An app takes today's date from the viewer's device, not from the query's time
-  zone. When the two time zones differ, the [current period][ref-current-period]
-  and the presets in a date range picker can be a day off close to midnight.
+- An app takes today's date from the viewer's device. If its time zone differs
+  from the query's, the [current period][ref-current-period] and the date range
+  presets can be a day off close to midnight.
 - An app can't write data back to a source.
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
@@ -557,7 +581,11 @@ app, ask its author to do this.
 [ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
 [ref-certification]: /docs/organize-content/certification
 [ref-embedding]: /embedding
+[ref-creator-mode]: /embedding/iframe/creator-mode
 [ref-user-attributes]: /embedding/iframe/auth/signed#user-attributes
+[ref-iframe-allow]: /embedding/iframe/dashboards#iframe-permissions
+[ref-allow-export]: /embedding/iframe/dashboards#allow-csv-export
+[ref-embed-ai]: /embedding/iframe/feature-visibility#ai
 [ref-events]: /embedding/iframe/events
 [ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
 [ref-url-filters]: /embedding/iframe/dashboards#pre-set-dashboard-filters-via-url
@@ -568,6 +596,7 @@ app, ask its author to do this.
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
 [ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
 [ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-app-theme]: /admin/customization/app-theme#apps
 [ref-default-palette]: /admin/customization/chart-palettes#set-a-default-palette
 [ref-download]: /docs/explore-analyze/dashboards/downloads#download-as-png-or-pdf
