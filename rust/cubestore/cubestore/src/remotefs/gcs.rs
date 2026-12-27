@@ -2,8 +2,8 @@ use crate::app_metrics;
 use crate::di_service;
 use crate::remotefs::ExtendedRemoteFs;
 use crate::remotefs::{
-    join_remote_path, CommonRemoteFsUtils, IcebergLocation, LocalDirRemoteFs, RemoteFile, RemoteFs,
-    ICEBERG_TABLES_DIR,
+    join_remote_path, CommonRemoteFsUtils, IcebergAccess, IcebergLocation, LocalDirRemoteFs,
+    RemoteFile, RemoteFs, ICEBERG_TABLES_DIR,
 };
 use crate::util::lock::acquire_lock;
 use crate::CubeError;
@@ -346,13 +346,15 @@ impl ExtendedRemoteFs for GCSRemoteFs {
         let path = self.gcs_path(ICEBERG_TABLES_DIR);
         Ok(IcebergLocation {
             url: IcebergLocation::url_of("gs", &self.bucket, &path),
-            properties: [
-                ("gcs.credentials-json", encoded_key.as_str()),
-                ("gcs.disable-config-load", "true"),
-                ("gcs.disable-vm-metadata", "true"),
-            ]
-            .map(|(name, value)| (name.to_string(), value.to_string()))
-            .into(),
+            access: IcebergAccess::Properties(
+                [
+                    ("gcs.credentials-json", encoded_key.as_str()),
+                    ("gcs.disable-config-load", "true"),
+                    ("gcs.disable-vm-metadata", "true"),
+                ]
+                .map(|(name, value)| (name.to_string(), value.to_string()))
+                .into(),
+            ),
         })
     }
 }
@@ -461,7 +463,10 @@ mod tests {
         assert_eq!(location(None).url, "gs://bucket/iceberg-tables");
         let in_sub_path = location(Some("tenant/a"));
         assert_eq!(in_sub_path.url, "gs://bucket/tenant/a/iceberg-tables");
-        let encoded = &in_sub_path.properties["gcs.credentials-json"];
+        let IcebergAccess::Properties(properties) = &in_sub_path.access else {
+            panic!("Expected properties");
+        };
+        let encoded = &properties["gcs.credentials-json"];
         assert_eq!(decode_credentials(encoded).unwrap(), key);
     }
 

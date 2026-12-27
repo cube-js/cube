@@ -1,7 +1,8 @@
 //! Iceberg tables in the storage that Cube Store keeps its own files in.
 
+use crate::iceberg::client_storage::ClientStorage;
 use crate::metastore::source::IcebergCatalogSettings;
-use crate::remotefs::{ExtendedRemoteFs, IcebergLocation};
+use crate::remotefs::{ExtendedRemoteFs, IcebergAccess, IcebergLocation};
 use crate::CubeError;
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -66,11 +67,11 @@ impl OwnStorage {
         check_is_inside(&self.location()?.url, path)
     }
 
-    /// The current settings to open `path` with, for clients of another kind.
-    pub fn settings_for(&self, path: &str) -> Result<StorageConfig> {
+    /// What to open `path` with now, for clients of another kind.
+    pub fn access_for(&self, path: &str) -> Result<IcebergAccess> {
         let location = self.location()?;
         check_is_inside(&location.url, path)?;
-        Ok(StorageConfig::from_props(location.properties))
+        Ok(location.access)
     }
 
     /// Storage with the current credentials. The same one until they change.
@@ -81,8 +82,13 @@ impl OwnStorage {
         if let Some((_, storage)) = opened.as_ref().filter(|(known, _)| *known == location) {
             return Ok(storage.clone());
         }
-        let config = StorageConfig::from_props(location.properties.clone());
-        let storage = OpenDalResolvingStorageFactory::new().build(&config)?;
+        let storage: Arc<dyn Storage> = match &location.access {
+            IcebergAccess::Properties(properties) => {
+                let config = StorageConfig::from_props(properties.clone());
+                OpenDalResolvingStorageFactory::new().build(&config)?
+            }
+            IcebergAccess::Client(client) => Arc::new(ClientStorage::new(client.clone())),
+        };
         *opened = Some((location, storage.clone()));
         Ok(storage)
     }
@@ -159,7 +165,7 @@ mod tests {
             let properties = [("s3.access-key-id".to_string(), current.lock().to_string())];
             Ok(IcebergLocation {
                 url: url.clone(),
-                properties: properties.into(),
+                access: IcebergAccess::Properties(properties.into()),
             })
         }));
 
