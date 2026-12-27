@@ -368,7 +368,7 @@ This also removes the results that Cube Store kept before.
 
 If [workers share the query](#run-queries-on-workers), add up the numbers of all parts of the scan.
 
-By default, the scan of the large table waits up to one second for the values. If the smaller
+By default, the scan of the large table waits up to 10 seconds for the values. If the smaller
 side takes longer, the scan starts without them. Once the values arrive, it skips the remaining files
 that can't have a match.
 

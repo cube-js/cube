@@ -80,6 +80,15 @@ pub fn kept_keys(statistics: &ExtendedStatistics, keys: &[Option<usize>]) -> f64
     groups.map_or(1.0, |groups| groups.kept)
 }
 
+/// Whether a side has all results of a `GROUP BY` that has the join's `keys` among its columns.
+pub fn is_grouped_by(statistics: &ExtendedStatistics, keys: &[Option<usize>]) -> bool {
+    let groups = statistics.get_extension::<Groups>();
+    groups.is_some_and(|groups| {
+        let is_column = |key: &Option<usize>| key.is_some_and(|key| groups.columns.contains(&key));
+        groups.kept == 1.0 && keys.iter().all(is_column)
+    })
+}
+
 pub fn table_rows(statistics: &ExtendedStatistics) -> Option<f64> {
     let rows = rows(statistics.base())?;
     let table = statistics.get_extension::<TableRows>();

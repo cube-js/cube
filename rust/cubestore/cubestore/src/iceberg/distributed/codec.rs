@@ -1,3 +1,4 @@
+use crate::iceberg::broadcast_join::BroadcastJoinExec;
 use crate::iceberg::changes::ChangeWriteExec;
 use crate::iceberg::cube_store::{CubeStoreScan, CubeStoreScanExec, CubeStoreTables};
 use crate::iceberg::join_filters::{FileBounds, ScanFilters};
@@ -80,6 +81,7 @@ enum Step {
     WriteChanges(ChangeStep),
     SpillingJoin,
     SpillingAggregate,
+    BroadcastJoin,
     Materialize(Vec<StageTask>),
     CubeStoreScan(CubeStoreScanStep),
 }
@@ -397,6 +399,7 @@ impl PhysicalExtensionCodec for IcebergCodec {
                 let step = SpillingAggregateExec::try_new(only_input(inputs)?)?;
                 Ok(Arc::new(step))
             }
+            Step::BroadcastJoin => Ok(Arc::new(BroadcastJoinExec::try_new(only_input(inputs)?)?)),
         }
     }
 
@@ -436,6 +439,8 @@ impl PhysicalExtensionCodec for IcebergCodec {
             Step::SpillingJoin
         } else if node.is::<SpillingAggregateExec>() {
             Step::SpillingAggregate
+        } else if node.is::<BroadcastJoinExec>() {
+            Step::BroadcastJoin
         } else {
             return Err(DataFusionError::Internal(format!(
                 "{} can't run on workers",

@@ -2355,7 +2355,7 @@ impl Config {
                     ),
                     join_filter_wait: Duration::from_millis(env_parse(
                         "CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS",
-                        1000,
+                        10_000,
                     )),
                     join_reordering: env_bool("CUBESTORE_ICEBERG_JOIN_REORDERING", true),
                     stage_cache_size: env_parse_size(

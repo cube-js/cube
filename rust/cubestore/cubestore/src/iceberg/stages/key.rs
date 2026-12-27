@@ -1,6 +1,7 @@
 //! Tells whether two stages return the same rows. Data and delete files never change, so the names
 //! of those that a stage reads are enough to know their rows.
 
+use crate::iceberg::broadcast_join::BroadcastJoinExec;
 use crate::iceberg::distributed::iceberg_scan;
 use crate::iceberg::join_filters::filters_set_by;
 use crate::iceberg::spilling_aggregate::SpillingAggregateExec;
@@ -70,11 +71,13 @@ impl Steps {
                         // Has no encoded form.
                         let partitions = plan.properties().partitioning.partition_count();
                         read.push(format!("{} {}", plan.name(), partitions));
-                    } else if !plan.is::<SpillingJoinExec>() && !plan.is::<SpillingAggregateExec>()
+                    } else if !plan.is::<SpillingJoinExec>()
+                        && !plan.is::<SpillingAggregateExec>()
+                        && !plan.is::<BroadcastJoinExec>()
                     {
                         break;
                     }
-                    // The others use the disk but return the same.
+                    // The others use the disk or set a filter for other stages, but return the same.
                     plan = (*input).clone();
                 }
                 if let Some(boundary) = plan.as_network_boundary() {

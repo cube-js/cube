@@ -8,6 +8,7 @@ mod admission;
 mod alter;
 mod analyze;
 mod branches;
+mod broadcast_join;
 pub mod catalog;
 mod changes;
 mod client_storage;
@@ -22,6 +23,7 @@ mod distributed;
 mod estimates;
 mod file_cache;
 mod files;
+mod filtered_groups;
 mod glue_catalog;
 mod grouping_sets;
 mod hdfs;
@@ -79,6 +81,7 @@ use crate::iceberg::distributed::{
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
 use crate::iceberg::estimates::statistics_registry;
 use crate::iceberg::file_cache::FileCache;
+use crate::iceberg::filtered_groups::FilteredGroups;
 use crate::iceberg::grouping_sets::{order_grouping_sets, rewrite_grouping_sets};
 use crate::iceberg::information_schema::INFORMATION_SCHEMA;
 use crate::iceberg::join_filters::{
@@ -521,6 +524,14 @@ impl Engine {
         if self.join_reordering {
             // Before the rules that choose how joins run.
             rules.insert(0, Arc::new(JoinOrder));
+        }
+        if has_join_filters {
+            // After the rule that picks the sides of joins, and before those that push filters down.
+            let sides = rules
+                .iter()
+                .position(|rule| rule.name() == "join_selection");
+            let sides = sides.map_or(rules.len(), |position| position + 1);
+            rules.insert(sides, Arc::new(FilteredGroups));
         }
         let mut logical_rules = Optimizer::new().rules;
         // Before the rule for DISTINCT.

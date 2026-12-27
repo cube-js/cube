@@ -1,3 +1,4 @@
+use crate::iceberg::broadcast_join::BroadcastJoinExec;
 use crate::iceberg::distributed::iceberg_scan;
 use crate::iceberg::spilling_aggregate::SpillingAggregateExec;
 use crate::iceberg::spilling_join::SpillingJoinExec;
@@ -293,6 +294,7 @@ fn has_same_rows(plan: &Arc<dyn ExecutionPlan>) -> Result<bool> {
                     || plan.is::<HashJoinExec>()
                     || plan.is::<SpillingJoinExec>()
                     || plan.is::<SpillingAggregateExec>()
+                    || plan.is::<BroadcastJoinExec>()
                     || iceberg_scan(plan.as_ref()).is_some()
             }
         };
