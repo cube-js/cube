@@ -439,7 +439,7 @@ mod tests {
                 Count::new(),
                 Count::new(),
             );
-            let spool = Spool::new(1, &context, &space).unwrap();
+            let spool = Spool::new(1, &context, &space, false).unwrap();
             let written = tokio::time::timeout(Duration::from_secs(10), run.write(0, &spool));
             written.await.expect("reads one after the other").unwrap();
             let places = run.take_places();

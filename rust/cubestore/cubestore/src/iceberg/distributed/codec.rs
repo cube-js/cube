@@ -396,7 +396,7 @@ impl PhysicalExtensionCodec for IcebergCodec {
             Step::Materialize(tasks) => {
                 let input = only_input(inputs)?;
                 let stage = MaterializeExec::new(input, tasks, self.stages.clone());
-                Ok(Arc::new(stage.for_worker()?))
+                Ok(Arc::new(stage.for_worker(ctx)?))
             }
             Step::CubeStoreScan(step) => {
                 let schema = decode_schema(&step.schema)?;

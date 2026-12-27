@@ -1,6 +1,6 @@
 use crate::config::jittered;
 use crate::iceberg::stages::spool::{CompleteFile, SpoolSpace, StageFile};
-use crate::iceberg::stages::StageTask;
+use crate::iceberg::stages::{SharedRuns, StageTask};
 use crate::metastore::iceberg_stage::IcebergStage;
 use crate::metastore::{IdRow, MetaStore};
 use crate::remotefs::RemoteFs;
@@ -36,6 +36,7 @@ pub struct StageStore {
     min_time: Duration,
     /// For results on their way to the next stage, whether they are kept or not.
     spool_space: Arc<SpoolSpace>,
+    shared_runs: SharedRuns,
     /// Held while entries without a file are looked for.
     finding_gone: Arc<Mutex<()>>,
     /// Threads of the services, which don't have to wait for queries.
@@ -159,6 +160,7 @@ impl StageStore {
             max_age,
             min_time,
             spool_space,
+            shared_runs: SharedRuns::default(),
             finding_gone: Arc::default(),
             service_runtime: Handle::current(),
         })
@@ -167,6 +169,10 @@ impl StageStore {
     /// A size of 0 turns it off. Cleanup then removes everything that was kept before.
     pub fn is_on(&self) -> bool {
         self.max_size > 0
+    }
+
+    pub fn shared_runs(&self) -> &SharedRuns {
+        &self.shared_runs
     }
 
     pub fn spool_space(&self) -> &Arc<SpoolSpace> {
@@ -504,6 +510,8 @@ mod tests {
                 kept: None,
                 is_wanted: false,
                 parts: None,
+                can_keep: true,
+                shared: None,
             };
             let key = || vec!["k".to_string()];
             let mut stored = KeptFile {
@@ -513,7 +521,7 @@ mod tests {
             };
             assert!(is_missing_file(&kept.open(&stored).await.err().unwrap()));
 
-            let spool = Spool::new(1, &TaskContext::default(), &space).unwrap();
+            let spool = Spool::new(1, &TaskContext::default(), &space, false).unwrap();
             let file = spool.complete(HashMap::new()).unwrap().unwrap();
             let (path, size) = (file.path().unwrap(), file.size);
             kept.upload(task.clone(), path, size, vec![]).await?;

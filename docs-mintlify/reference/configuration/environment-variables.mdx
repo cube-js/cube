@@ -4511,7 +4511,7 @@ Write joins that drop many rows before such a join. If it joins a subquery, writ
 inside the subquery. If such a filter drops many rows, put it in a subquery that the joins
 read. For a filter on columns whose number of distinct values Cube Store doesn't know, run
 `ANALYZE` instead, because Cube Store can move that filter out of the subquery and after the
-joins. `ANALYZE` works only on [Iceberg tables][ref-iceberg-reuse-limits].
+joins.
 
 If `false`, joins run in the order of the query, and these filters run after the joins of
 their `SELECT`. See

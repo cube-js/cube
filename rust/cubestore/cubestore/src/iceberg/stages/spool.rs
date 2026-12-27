@@ -4,6 +4,7 @@ use datafusion::arrow::array::RecordBatch;
 use datafusion::arrow::ipc::reader::StreamReader;
 use datafusion::arrow::ipc::writer::{IpcWriteOptions, StreamWriter};
 use datafusion::arrow::ipc::CompressionType;
+use datafusion::common::resources_err;
 use datafusion::error::{DataFusionError, Result};
 use datafusion::execution::{SpillFile, SpillWriter, TaskContext};
 use serde_derive::{Deserialize, Serialize};
@@ -76,8 +77,10 @@ struct Reserved {
 }
 
 impl Reserved {
-    fn grow(&self, bytes: u64) -> bool {
-        let grow = |used: u64| Some(used + bytes).filter(|used| *used <= self.space.limit);
+    /// `is_needed` if the query can't go on without it.
+    fn grow(&self, bytes: u64, is_needed: bool) -> bool {
+        let has_space = |used: &u64| is_needed || *used <= self.space.limit;
+        let grow = |used: u64| Some(used + bytes).filter(has_space);
         let relaxed = Ordering::Relaxed;
         let grown = self.space.used.fetch_update(relaxed, relaxed, grow).is_ok();
         if grown {
@@ -110,13 +113,20 @@ impl CompleteFile {
 pub struct Spool {
     file: Arc<dyn SpillFile>,
     reserved: Arc<Reserved>,
+    /// Whether each partition is read several times.
+    is_shared: bool,
     output: Mutex<Output>,
     state: watch::Sender<State>,
 }
 
 impl Spool {
     /// The file counts as one that the query spills to disk.
-    pub fn new(partitions: usize, context: &TaskContext, space: &Arc<SpoolSpace>) -> Result<Self> {
+    pub fn new(
+        partitions: usize,
+        context: &TaskContext,
+        space: &Arc<SpoolSpace>,
+        is_shared: bool,
+    ) -> Result<Self> {
         let disk = &context.runtime_env().disk_manager;
         let file = disk.create_tmp_file("storing the result of an Iceberg stage")?;
         let state = State {
@@ -129,6 +139,7 @@ impl Spool {
                 size: 0,
             }),
             file,
+            is_shared,
             reserved: Arc::new(Reserved {
                 space: space.clone(),
                 bytes: AtomicU64::new(0),
@@ -142,23 +153,28 @@ impl Spool {
         self.output.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Returns `None` if there is no space left. The query can go on without it.
+    /// Returns `None` if there is no space left. The query can go on without it, unless there are
+    /// several readers: one of them may have to read all rows before the other starts.
     fn write_file(&self, partition: usize, batch: &RecordBatch) -> Result<Option<Place>> {
+        let no_space = || match self.is_shared {
+            true => resources_err!("No disk space for a result that a query reads several times"),
+            false => Ok(None),
+        };
         if self.output().writer.is_none() {
-            return Ok(None);
+            return no_space();
         }
         let bytes = encode(batch)?;
         let mut output = self.output();
         // Without a writer until this is done, because a part of the bytes can be in the file.
         let Some(mut writer) = output.writer.take() else {
-            return Ok(None);
+            return no_space();
         };
-        if !self.reserved.grow(bytes.len() as u64) {
+        if !self.reserved.grow(bytes.len() as u64, self.is_shared) {
             return Ok(None);
         }
         if let Err(e) = writer.write_all(&bytes) {
             log::warn!("Can't store all of the result of an Iceberg stage: {}", e);
-            return Ok(None);
+            return no_space();
         }
         output.writer = Some(writer);
         let place = (output.size, bytes.len() as u64);
@@ -371,13 +387,13 @@ mod tests {
     fn spool(max_size: u64) -> Arc<Spool> {
         let runtime = RuntimeEnvBuilder::new().with_max_temp_directory_size(max_size);
         let context = TaskContext::default().with_runtime(runtime.build_arc().unwrap());
-        Arc::new(Spool::new(2, &context, &SpoolSpace::new(u64::MAX)).unwrap())
+        Arc::new(Spool::new(2, &context, &SpoolSpace::new(u64::MAX), false).unwrap())
     }
 
     #[tokio::test]
     async fn spools_share_their_space() {
         let space = SpoolSpace::new(20_000);
-        let new = || Spool::new(1, &TaskContext::default(), &space).unwrap();
+        let new = || Spool::new(1, &TaskContext::default(), &space, false).unwrap();
         let (first, second) = (new(), new());
         first.write(0, batch(0)).await.unwrap();
         let size = space.used.load(Ordering::Relaxed);
@@ -454,6 +470,34 @@ mod tests {
         assert_eq!(read, (0..10).map(batch).collect::<Vec<_>>());
         written.await.unwrap();
         assert!(spool.complete(HashMap::new()).unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn several_readers_do_not_wait_for_each_other() {
+        let space = SpoolSpace::new(0);
+        let of_size = |max_size| {
+            let runtime = RuntimeEnvBuilder::new().with_max_temp_directory_size(max_size);
+            let context = TaskContext::default().with_runtime(runtime.build_arc().unwrap());
+            Arc::new(Spool::new(1, &context, &space, true).unwrap())
+        };
+        // Takes more than the limit, since the query can't go on without it.
+        let spool = of_size(1 << 30);
+        let last = spool.reader(0).unwrap();
+        for n in 0..10 {
+            spool.write(0, batch(n)).await.unwrap().unwrap();
+        }
+        spool.finish(0);
+        let all = (0..10).map(batch).collect::<Vec<_>>();
+        assert_eq!(read_all(spool.reader(0).unwrap()).await, all);
+        assert_eq!(read_all(last).await, all);
+
+        let spool = of_size(5_000);
+        let mut error = None;
+        for n in 0..10 {
+            error = error.or(spool.write(0, batch(n)).await.err());
+        }
+        let message = error.unwrap().to_string();
+        assert!(message.contains("No disk space"), "{}", message);
     }
 
     #[tokio::test]

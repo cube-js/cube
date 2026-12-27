@@ -3007,6 +3007,72 @@ pub async fn iceberg_file_cache(service: Box<dyn SqlClient>) -> TestResult {
     Ok(())
 }
 
+/// A query that reads the same several times computes it once.
+pub async fn iceberg_shared_stages(service: Box<dyn SqlClient>) -> TestResult {
+    const FILES: i64 = 4;
+    const ROWS: i64 = 10_000;
+    const PAGES: i64 = 1_000;
+
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    lake.create_table("visits", vec![("id", long()), ("page", long())], None)
+        .await;
+    for file in 0..FILES {
+        let ids = file * ROWS..(file + 1) * ROWS;
+        let pages = ids.clone().map(|n| n % PAGES);
+        lake.append("visits", vec![longs(ids), longs(pages)]).await;
+    }
+    let of_page = FILES * ROWS / PAGES;
+    let last = FILES * ROWS - 1;
+    // With the files that are read.
+    let queries = [
+        // Both sides of a join.
+        (
+            "SELECT count(*), sum(a.c + b.c) FROM p a JOIN p b ON a.page = b.page",
+            rows(&[(PAGES, 2 * FILES * ROWS)]),
+            FILES,
+        ),
+        (
+            "SELECT count(*), max(last) FROM p WHERE last = (SELECT max(last) FROM p)",
+            rows(&[(1, last)]),
+            FILES,
+        ),
+        (
+            "SELECT count(*), sum(c) FROM (SELECT c FROM p UNION ALL SELECT c FROM p UNION ALL SELECT last - last FROM p) t",
+            rows(&[(3 * PAGES, 2 * FILES * ROWS)]),
+            2 * FILES,
+        ),
+        // One side stops early.
+        (
+            "SELECT count(*), max(a.c + b.c) FROM (SELECT page, c FROM p LIMIT 3) a JOIN p b ON a.page = b.page",
+            rows(&[(3, 2 * of_page)]),
+            FILES,
+        ),
+        // Another condition gives another result.
+        (
+            "SELECT count(*), sum(b.c) FROM p a JOIN (SELECT page, count(*) c FROM lake.db.visits WHERE id >= 20000 GROUP BY page) b ON a.page = b.page",
+            rows(&[(PAGES, FILES * ROWS - 20_000)]),
+            FILES + 2,
+        ),
+    ];
+    for (n, (sql, expected, files)) in queries.into_iter().enumerate() {
+        // No other query has kept the same.
+        let sql = format!("WITH p AS (SELECT page, count(*) c, max(id) last FROM lake.db.visits WHERE id >= -{} GROUP BY page) {}", n, sql);
+        let plan = plan(service, &sql).await;
+        if is_cluster(service) {
+            let has_shared = scanned(&plan, "shared_tasks") > 0;
+            assert_eq!(has_shared, !sql.contains(">= 20000"), "{}", plan);
+            assert_eq!(scanned(&plan, "files") as i64, files, "{}", plan);
+        }
+        assert_eq!(query(service, &sql).await, expected, "{}", sql);
+        if is_cluster(service) {
+            keep_stages(service, &sql).await;
+            assert_eq!(query(service, &sql).await, expected, "{}", sql);
+        }
+    }
+    Ok(())
+}
+
 /// On a cluster, results of stages are kept for later queries that read the same files.
 pub async fn iceberg_stage_cache(service: Box<dyn SqlClient>) -> TestResult {
     const FILES: i64 = 4;

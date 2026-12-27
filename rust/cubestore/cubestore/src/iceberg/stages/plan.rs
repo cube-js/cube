@@ -1,11 +1,12 @@
 use crate::iceberg::broadcast_join::BroadcastJoinExec;
 use crate::iceberg::distributed::iceberg_scan;
+use crate::iceberg::join_filters::filters_set_by;
 use crate::iceberg::spilling_aggregate::SpillingAggregateExec;
 use crate::iceberg::spilling_join::SpillingJoinExec;
 use crate::iceberg::stages::key::{hash, Steps};
 use crate::iceberg::stages::parts::is_divisible;
 use crate::iceberg::stages::{
-    KeptFile, KeptParts, MaterializeExec, StageStore, StageTask, TaskParts,
+    KeptFile, KeptParts, MaterializeExec, Shared, StageStore, StageTask, TaskParts,
 };
 use crate::metastore::iceberg_stage::IcebergStage;
 use crate::CubeError;
@@ -44,6 +45,22 @@ struct Stage {
     parts: Option<(String, Vec<Vec<String>>)>,
     /// Indexes of the stages that it reads.
     inputs: Vec<usize>,
+    /// If it's known what the stage does.
+    content: Option<Content>,
+}
+
+/// What a stage returns, apart from the filters that joins of other stages set for it.
+#[derive(Clone)]
+struct Content {
+    /// Keys of the tasks, without the step that divides their rows between the next ones.
+    tasks: Vec<String>,
+    /// Identifies this step too.
+    whole: String,
+    /// The filters for it and the stages that it reads. They drop only rows that the joins further
+    /// up don't need.
+    filters: HashSet<u64>,
+    /// Whether it does no more than to read files.
+    is_simple: bool,
 }
 
 /// Makes stages of a distributed plan keep their results, or read those that are kept if `reuse`.
@@ -62,6 +79,7 @@ pub async fn materialize_stages(
         let splits = splits_to_read(&stages, &tasks);
         let parts = store.find_parts(splits).await?;
         choose_parts(&stages, &mut tasks, &parts);
+        share_stages(&stages, &mut tasks);
     }
     let plan = plan.transform_up(|plan| {
         let Some(boundary) = plan.as_network_boundary() else {
@@ -94,9 +112,13 @@ fn materialize(
     store: &Arc<StageStore>,
 ) -> Result<Arc<dyn ExecutionPlan>> {
     let input = without_exchange(&plan).unwrap_or(&plan).clone();
-    let is_kept = tasks.iter().all(|task| task.kept.is_some());
+    let is_done = |task: &StageTask| {
+        let is_reader = task.shared.as_ref().is_some_and(|s| s.is_reader);
+        task.kept.is_some() || is_reader
+    };
+    let is_done = tasks.iter().all(is_done);
     let mut materialized = MaterializeExec::new(input, tasks, Some(store.clone()));
-    if is_kept {
+    if is_done {
         // The stages below don't have to run either.
         materialized = materialized.without_input();
     }
@@ -230,7 +252,9 @@ fn describe(
         tasks: None,
         parts: None,
         inputs,
+        content: None,
     };
+    stage.content = content_of(plan, task_count, &stage.inputs, stages)?;
     let keys = stage.inputs.iter().map(|input| stages[*input].key.clone());
     let Some(keys) = keys.collect::<Option<Vec<_>>>() else {
         return Ok(stage);
@@ -261,6 +285,44 @@ fn describe(
         }
     }
     Ok(stage)
+}
+
+fn content_of(
+    plan: &Arc<dyn ExecutionPlan>,
+    task_count: usize,
+    inputs: &[usize],
+    stages: &[Stage],
+) -> Result<Option<Content>> {
+    let inputs = inputs.iter().map(|input| stages[*input].content.as_ref());
+    let Some(inputs) = inputs.collect::<Option<Vec<_>>>() else {
+        return Ok(None);
+    };
+    let input = without_exchange(plan).unwrap_or(plan);
+    let (Some(all), Some(steps)) = (Steps::of(plan)?, Steps::of(input)?) else {
+        return Ok(None);
+    };
+    let keys = inputs.iter().map(|input| input.whole.clone());
+    let keys = keys.collect::<Vec<_>>();
+    let partitions = input.properties().partitioning.partition_count();
+    let tasks = (0..task_count).map(|task| {
+        let key = steps.key(task, task_count, &keys)?;
+        Ok(key.map(|key| hash(&[key, partitions.to_string()])))
+    });
+    let Some(tasks) = tasks.collect::<Result<Option<Vec<_>>>>()? else {
+        return Ok(None);
+    };
+    let filters = inputs
+        .iter()
+        .flat_map(|input| input.filters.iter().copied());
+    let mut filters = filters.chain(steps.filters()).collect::<HashSet<_>>();
+    let own = filters_set_by(plan)?;
+    filters.retain(|filter| !own.contains(filter));
+    Ok(Some(Content {
+        whole: hash(&[all.steps_key(), tasks.concat()]),
+        tasks,
+        filters,
+        is_simple: !is_worth_keeping(input)?,
+    }))
 }
 
 /// Whether steps return the same rows in each run if they read the same. Rows come in any order, so
@@ -382,6 +444,8 @@ fn choose_tasks(
                     steps: steps.clone(),
                     kept: Vec::new(),
                 }),
+                can_keep: true,
+                shared: None,
             }
         });
         let tasks = tasks.collect::<Vec<_>>();
@@ -391,6 +455,95 @@ fn choose_tasks(
         chosen.insert(stage.number, tasks);
     }
     chosen
+}
+
+/// Runs only one of several stages that return the same. The others read its result.
+fn share_stages(stages: &[Stage], tasks: &mut HashMap<usize, Vec<StageTask>>) {
+    let mut readers = vec![None; stages.len()];
+    for (index, stage) in stages.iter().enumerate() {
+        for input in &stage.inputs {
+            readers[*input] = Some(index);
+        }
+    }
+    let path = |index| std::iter::successors(Some(index), |index: &usize| readers[*index]);
+    let is_kept = |index: usize| {
+        let tasks = tasks.get(&stages[index].number);
+        tasks.is_some_and(|tasks| tasks.iter().all(|task| task.kept.is_some()))
+    };
+    // Stages that don't run, and so none of those below them either.
+    let is_kept = (0..stages.len()).map(is_kept).collect::<Vec<_>>();
+    let mut is_done = is_kept.clone();
+    // Stages whose results others read, and those above them.
+    let mut has_to_run = vec![false; stages.len()];
+    let mut shared = Vec::new();
+    // Those that read others come first, because they save the most.
+    for index in (0..stages.len()).rev() {
+        if has_to_run[index] || path(index).any(|index| is_done[index]) {
+            continue;
+        }
+        let others = (0..stages.len()).filter(|other| *other != index);
+        let mut others = others.filter(|other| {
+            let is_there = is_kept[*other] || !path(*other).any(|index| is_done[index]);
+            is_there && can_replace(&stages[*other], &stages[index])
+        });
+        if let Some(other) = others.next() {
+            is_done[index] = true;
+            if !is_kept[other] {
+                path(other).for_each(|index| has_to_run[index] = true);
+            }
+            shared.push((index, other));
+        }
+    }
+    let mut ids = HashMap::new();
+    for (index, other) in shared {
+        let number = stages[other].number;
+        let is_new = !ids.contains_key(&number);
+        let id = ids
+            .entry(number)
+            .or_insert_with(|| Uuid::new_v4().to_string());
+        let Some(content) = &stages[other].content else {
+            continue;
+        };
+        let runs = tasks.entry(number).or_insert_with(|| {
+            let new = |key: &String| StageTask {
+                key: key.clone(),
+                run_id: Uuid::new_v4().to_string(),
+                inputs: String::new(),
+                kept: None,
+                is_wanted: false,
+                parts: None,
+                // Later queries could not find it.
+                can_keep: false,
+                shared: None,
+            };
+            content.tasks.iter().map(new).collect()
+        });
+        let share = |tasks: &mut Vec<StageTask>, is_reader| {
+            for task in tasks.iter_mut().filter(|task| task.kept.is_none()) {
+                let id = id.clone();
+                task.shared = Some(Shared { id, is_reader });
+            }
+        };
+        if is_new {
+            share(runs, false);
+        }
+        let mut copies = runs.clone();
+        share(&mut copies, true);
+        tasks.insert(stages[index].number, copies);
+    }
+}
+
+/// Whether what `other` returns can take the place of what `stage` returns.
+fn can_replace(other: &Stage, stage: &Stage) -> bool {
+    let (Some(new), Some(old)) = (&other.content, &stage.content) else {
+        return false;
+    };
+    // To write and read the rows of a stage that only reads files takes as long as to read the files
+    // again.
+    if old.is_simple || new.tasks != old.tasks {
+        return false;
+    }
+    new.filters.is_empty() || other.key.is_some() && other.key == stage.key
 }
 
 /// Splits that tasks would have to read, by the steps that read them.
@@ -464,6 +617,7 @@ mod tests {
             tasks: Some([0, 1].map(|task| format!("{}.{}", number, task)).to_vec()),
             parts: None,
             inputs,
+            content: None,
         };
         vec![stage(1, vec![]), stage(2, vec![]), stage(3, vec![0, 1])]
     }
@@ -565,5 +719,101 @@ mod tests {
         stages[2].key = None;
         stages[2].tasks = None;
         assert_eq!(kept(&choose_tasks(&stages, &all)), ["2.0", "2.1"]);
+    }
+
+    /// A stage that returns `content`, and has filters of joins further up.
+    fn copy(number: usize, inputs: &[usize], content: &str, filters: &[u64]) -> Stage {
+        let filters = filters.iter().copied().collect::<HashSet<_>>();
+        let key = format!("{} {:?}", content, filters);
+        Stage {
+            number,
+            key: Some(key.clone()),
+            is_fixed: true,
+            tasks: Some([0, 1].map(|task| format!("{}.{}", key, task)).to_vec()),
+            parts: None,
+            inputs: inputs.to_vec(),
+            content: Some(Content {
+                tasks: [0, 1].map(|task| format!("{}.{}", content, task)).to_vec(),
+                whole: content.to_string(),
+                filters,
+                is_simple: false,
+            }),
+        }
+    }
+
+    /// The stages whose results others read, by the number of the reader.
+    fn read(tasks: &HashMap<usize, Vec<StageTask>>) -> BTreeMap<usize, usize> {
+        let shared = |number: &usize| tasks[number][0].shared.as_ref();
+        let is_reader = |number: &&usize| shared(number).is_some_and(|s| s.is_reader);
+        let readers = tasks.keys().filter(is_reader);
+        let of = |reader: &usize| {
+            let id = &shared(reader).unwrap().id;
+            let mut others = tasks.keys().filter(|other| !is_reader(other));
+            let other = others.find(|other| shared(other).is_some_and(|s| s.id == *id));
+            (*reader, *other.unwrap())
+        };
+        readers.map(of).collect()
+    }
+
+    fn share(stages: &[Stage], kept: &HashMap<String, IcebergStage>) -> BTreeMap<usize, usize> {
+        let mut tasks = choose_tasks(stages, kept);
+        share_stages(stages, &mut tasks);
+        read(&tasks)
+    }
+
+    #[test]
+    fn one_of_the_same_stages_runs() {
+        let none = HashMap::new();
+        // The top ones of two equal parts of a plan, whose lower ones are equal too.
+        let mut stages = vec![
+            copy(1, &[], "scan", &[]),
+            copy(2, &[0], "groups", &[]),
+            copy(3, &[], "scan", &[]),
+            copy(4, &[2], "groups", &[]),
+            copy(5, &[], "scan", &[]),
+            copy(6, &[4], "others", &[]),
+        ];
+        assert_eq!(share(&stages, &none), BTreeMap::from([(4, 2), (5, 1)]));
+        // The second one has a filter for the join of both, which can do without it.
+        stages[2] = copy(3, &[], "scan", &[7]);
+        stages[3] = copy(4, &[2], "groups", &[7]);
+        assert_eq!(share(&stages, &none), BTreeMap::from([(4, 2), (5, 1)]));
+        // Now the first one has it, so that one reads the other.
+        stages.swap(0, 2);
+        stages.swap(1, 3);
+        stages[1].inputs = vec![0];
+        stages[3].inputs = vec![2];
+        assert_eq!(share(&stages, &none), BTreeMap::from([(4, 2), (5, 1)]));
+
+        // Filters of different joins need different rows.
+        let filtered = |id| copy(id as usize, &[], "scan", &[id]);
+        assert!(share(&[filtered(1), filtered(2)], &none).is_empty());
+        // To read files again is as fast as to write and read their rows.
+        let mut simple = [copy(1, &[], "scan", &[]), copy(2, &[], "scan", &[])];
+        for stage in &mut simple {
+            stage.content.as_mut().unwrap().is_simple = true;
+        }
+        assert!(share(&simple, &none).is_empty());
+        let other = [copy(1, &[], "scan", &[]), copy(2, &[], "other", &[])];
+        assert!(share(&other, &none).is_empty());
+    }
+
+    #[test]
+    fn stages_that_do_not_run_have_no_readers() {
+        let stages = [
+            copy(1, &[], "scan", &[]),
+            copy(2, &[0], "groups", &[]),
+            copy(3, &[], "scan", &[]),
+        ];
+        let tasks = choose_tasks(&stages, &HashMap::new());
+        let without = |stage: usize| {
+            let kept = tasks.iter().filter(|(number, _)| **number == stage);
+            keep(&kept.map(|(n, t)| (*n, t.clone())).collect())
+        };
+        assert_eq!(share(&stages, &HashMap::new()), BTreeMap::from([(3, 1)]));
+        // The groups are kept, so the first scan has nothing to do.
+        assert!(share(&stages, &without(2)).is_empty());
+        // Both scans read the same file.
+        assert!(share(&stages, &without(1)).is_empty());
     }
 }

@@ -130,7 +130,12 @@ Workers run a query in stages: for example, one that reads and aggregates files,
 that joins the results. If a worker's part of a stage took long enough, Cube Store
 copies its result to its remote storage, with [some exceptions][ref-stage-cache-size].
 
-A later query reads that result, on any worker, if its files are divided between workers
+If a query itself needs the same result more than once, such as a `WITH` query that it uses
+twice, workers compute it once. This applies to results of aggregations and joins. Workers read
+the files of a table again if a query only filters its rows, as many self-joins do, because that
+takes about as long as to write the rows to disk and read them back.
+
+A later query reads a kept result, on any worker, if its files are divided between workers
 in the same way. Cube Store can divide them differently after you add or remove a worker,
 or when it picks other workers for a query that doesn't need all of them. It then runs
 the affected parts again.
@@ -178,11 +183,12 @@ To see whether a query used kept results, run it with `EXPLAIN ANALYZE`. The ste
 stage aggregates a single table, its other tasks can also show `reused_splits`, the number
 of files or ranges of files whose results they reused, and `materialized_splits`, the
 number of files or ranges that they read. The `files` of a scan include those whose
-results were reused.
+results were reused. A step with `reads_stage` takes its rows from the step of the same query
+that has the same value as `shared_as`.
 
 If all tasks of a stage reused a result, the plan leaves out the steps that didn't have to
 run, such as scans and joins. With `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` set to `0`, the
-plan always has all steps.
+plan always has all steps, and workers compute results that a query needs more than once each time.
 
 ## Speed up joins
 
@@ -228,8 +234,9 @@ node reads the smaller side of a join whole. To make these estimates better, run
 which counts the distinct values of columns. It works only on [Iceberg tables](#limitations).
 The columns that matter are those you join by and filter on.
 Text columns and ids with large gaps between them gain the most, because the other
-statistics of a table don't tell how many distinct values they have. In a
-[Source SQL tab][ref-source-sql], turn on **Enable DDL operations in SQL** first:
+statistics of a table don't tell how many distinct values they have. To run it in a
+[Source SQL tab][ref-source-sql], first turn on **Enable DDL operations in SQL** in the
+deployment's **Settings → Configuration**:
 
 ```sql
 ANALYZE lake.sales.orders;
@@ -309,20 +316,8 @@ after it reads them, if that saves more time than it takes. Cube Store skips and
 way for equality conditions of inner joins, and of outer joins and subqueries such as `IN` that
 drop rows of the large table.
 
-If one side is a `GROUP BY` that includes the join columns and Cube Store reads the other side
-first, it can drop rows without a match before it groups them. If Cube Store estimates the other
-side to be larger than the result of the `GROUP BY`, it reads that side first only if all of
-these are true:
-
-- No condition, such as `HAVING`, filters the results of the `GROUP BY`.
-- The join has [`mode=Partitioned`](#speed-up-joins).
-- The `GROUP BY` reads a single Iceberg table without a `LIMIT`, and the join columns are columns
-  of that table, not expressions such as `lower(email)`.
-- The join doesn't convert these columns to another type, as it does with an `INT` column when
-  the other side is `BIGINT`.
-- Cube Store estimates that filters or joins on the other side drop some of its rows, and that
-  far fewer rows are left than the `GROUP BY` reads.
-- Cube Store estimates that most groups have no match on the other side.
+If one side is a `GROUP BY` that includes the join columns, Cube Store can also drop rows without
+a match before it groups them, with [some exceptions](#limitations).
 
 To benefit most, keep nearby values of the join column in the same files, so that each file
 has a small range of values and more files can be skipped. Sort the large table by the join
@@ -368,7 +363,8 @@ This also removes the results that Cube Store kept before.
   If it's missing, the usual reasons are:
   - The join needs all rows of this table, as a `LEFT JOIN` does for its left table.
   - Cube Store doesn't read the other side first, usually because it doesn't estimate that side to
-    be smaller.
+    be smaller. If the join reads a `GROUP BY` of this table, [other conditions](#limitations)
+    apply.
   - The other side has no condition and probably matches every row.
   - An equality condition of the join uses an expression on this table, such as `lower(email)`,
     instead of a column. The join then doesn't skip rows by its other columns either. Store the
@@ -397,8 +393,8 @@ If `skipped_splits` is lower than you expect, find out whether the wait is the r
    query until two runs in a row take about the same time, because the first runs can be slower
    while Cube Store [puts files on the local disks](#keep-files-on-local-disks). Note the number
    and how long the last run took. If it took less time than
-   [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait], 10 seconds by default, the wait
-   isn't the reason, because no scan started without the values. Go to step 4.
+   [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait], the wait isn't the reason,
+   because no scan started without the values. Go to step 4.
 2. Raise [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] on the router to more
    milliseconds than that run took. Run the query again until two runs in a row take about the
    same time, and compare the last one. If the number grows, the wait was the reason.
@@ -539,6 +535,19 @@ sure that each worker can connect to every other worker at its address in
 - A join with `mode=Partitioned` [skips no rows](#skip-rows-that-a-join-drops) if one of its
   columns is `REAL`, `DOUBLE` or `TIME`, even if it also joins by other columns. The plan still
   lists the columns of such a join in `join_filters`.
+- If a join reads the result of a `GROUP BY` and Cube Store estimates the other side to be larger
+  than that result, it still reads the other side first and
+  [drops rows before it groups them](#skip-rows-that-a-join-drops), but only if all of these are
+  true:
+  - No condition, such as `HAVING`, filters the results of the `GROUP BY`.
+  - The join has [`mode=Partitioned`](#speed-up-joins).
+  - The `GROUP BY` includes the join columns and reads a single Iceberg table without a `LIMIT`.
+    The join columns are columns of that table, not expressions such as `lower(email)`.
+  - The join doesn't convert these columns to another type, as it does with an `INT` column when
+    the other side is `BIGINT`.
+  - Cube Store estimates that filters or joins on the other side drop some of its rows, and that
+    far fewer rows are left than the `GROUP BY` reads.
+  - Cube Store estimates that most groups have no match on the other side.
 - If a join [skips rows](#skip-rows-that-a-join-drops) of a table, the results that Cube Store
   keeps for that table also depend on the other side of the join. A later query can read the
   table again if rows were added to or deleted from the other side, or if the query has a
