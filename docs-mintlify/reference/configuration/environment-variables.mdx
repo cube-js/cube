@@ -3428,8 +3428,11 @@ of them.
 ### `CUBESTORE_DATA_DIR`
 
 The local directory where a node keeps its copies of partition files and of
-[kept results of Iceberg queries][ref-cubestore-iceberg-stages], its metastore or
-cache and queue store, and files being uploaded. Each node needs
+[kept results of Iceberg queries][ref-cubestore-iceberg-stages], the
+[files of Iceberg tables that it read from object storage][ref-cubestore-iceberg-files],
+its metastore or cache and queue store, and files being uploaded. Data that Iceberg
+queries move to disk goes there too, unless you set
+[`CUBESTORE_ICEBERG_SPILL_DIR`](#cubestore_iceberg_spill_dir). Each node needs
 its own directory, separate from
 [`CUBESTORE_REMOTE_DIR`](#cubestore_remote_dir). A relative path is relative to
 the working directory. In the Cube Store Docker image, the default is
@@ -3506,6 +3509,11 @@ creating a table fails. See [storage limits][ref-cubestore-storage-limits].
 The maximum size, in GiB, of the data stored for the partitions of one worker.
 Past it, a build that writes to that worker fails. See [storage
 limits][ref-cubestore-storage-limits]. `0` turns the limit off.
+
+The [files of Iceberg tables that a node keeps on its disk][ref-cubestore-iceberg-files]
+can use what the partitions on that disk leave of this limit. They never make a build
+fail: Cube Store deletes them when partitions need the space. To limit them on the router
+too, set the variable there as well.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -4361,6 +4369,20 @@ router.
 | --------------------------------- | ------- |
 | A size in bytes, or like `128MiB` | `32MiB` |
 
+### `CUBESTORE_ICEBERG_FILE_CACHE`
+
+If `true`, each node [keeps the files of Iceberg tables that it reads from object
+storage][ref-cubestore-iceberg-files] on its local disk, in `iceberg-files` in
+[`CUBESTORE_DATA_DIR`](#cubestore_data_dir). To set how much space they can take, use
+[`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb).
+
+If `false`, a node doesn't keep these files, so it reads them from object storage each time
+a query needs them. When it starts, it deletes the files that it kept before.
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `true`  |
+
 ### `CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`
 
 How many milliseconds the read of a table waits for the smaller side of a join, so that it
@@ -4866,6 +4888,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-cubestore-architecture]: /docs/pre-aggregations/cube-store-architecture
 [ref-cubestore-iceberg]: /docs/pre-aggregations/iceberg-tables
+[ref-cubestore-iceberg-files]: /docs/pre-aggregations/iceberg-query-performance#keep-files-on-local-disks
 [ref-cubestore-iceberg-maintain]: /docs/pre-aggregations/iceberg-table-maintenance
 [ref-cubestore-iceberg-speed]: /docs/pre-aggregations/iceberg-query-performance
 [ref-cubestore-iceberg-stages]: /docs/pre-aggregations/iceberg-query-performance#reuse-results-between-queries

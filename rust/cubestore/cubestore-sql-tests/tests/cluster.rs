@@ -105,13 +105,18 @@ impl WorkerProc<WorkerArgs> for WorkerFn {
         if std::env::var("CUBESTORE_TEST_LOG_WORKER").is_err() {
             *cubestore::config::TEST_LOGGING_INITIALIZED.write().await = true;
         }
-        Config::test(&test_name)
+        // Nodes have disks of their own. The main process removes all of them in the end, but this
+        // one can still write to its disk then.
+        let config = Config::test(&test_name);
+        let data_dir = config.local_dir().clone();
+        config
             .update_config(|mut c| {
                 c.select_worker_pool_size = if std::env::var("CUBESTORE_TEST_LOG_WORKER").is_ok() {
                     0
                 } else {
                     2
                 };
+                c.data_dir = data_dir.join(format!("worker-{}", id));
                 c.server_name = format!("localhost:{}", WORKER_PORTS[id]);
                 c.worker_bind_address = Some(c.server_name.clone());
                 c.metastore_remote_address = Some(format!("localhost:{}", METASTORE_PORT));
@@ -126,7 +131,9 @@ impl WorkerProc<WorkerArgs> for WorkerFn {
                 done.wait_completion().await;
                 Ok(())
             })
-            .await
+            .await;
+        // The last worker leaves it empty.
+        let _ = std::fs::remove_dir(&data_dir);
     }
 }
 

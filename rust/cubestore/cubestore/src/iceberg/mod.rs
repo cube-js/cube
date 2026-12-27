@@ -16,6 +16,7 @@ mod ddl;
 mod distinct_sketch;
 mod distributed;
 mod estimates;
+mod file_cache;
 mod files;
 mod grouping_sets;
 mod hive_catalog;
@@ -59,6 +60,7 @@ use crate::iceberg::distributed::{
 };
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
 use crate::iceberg::estimates::statistics_registry;
+use crate::iceberg::file_cache::FileCache;
 use crate::iceberg::grouping_sets::{order_grouping_sets, rewrite_grouping_sets};
 use crate::iceberg::information_schema::INFORMATION_SCHEMA;
 use crate::iceberg::join_filters::{
@@ -138,6 +140,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::num::NonZeroUsize;
 use std::ops::ControlFlow;
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::{mpsc, OnceCell};
@@ -222,7 +225,8 @@ pub trait IcebergService: DIService + Send + Sync {
     /// Answers a node that runs a query and needs this worker for a part of it.
     async fn serve_worker(&self, connection: Box<dyn NodeStream>) -> Result<(), CubeError>;
 
-    /// Deletes kept results of stages that are old. Runs until `stop_token` is cancelled.
+    /// Deletes kept results of stages that are old, and kept files that take too much space. Runs
+    /// until `stop_token` is cancelled.
     async fn clean_up(&self, is_router: bool, stop_token: CancellationToken);
 }
 
@@ -277,6 +281,7 @@ pub struct IcebergServiceImpl {
     connector: Arc<dyn WorkerConnector>,
     own: Arc<OwnStorage>,
     stages: Arc<StageStore>,
+    files: Option<Arc<FileCache>>,
     /// Started by the first query: most deployments have no Iceberg source.
     engine: OnceCell<Engine>,
 }
@@ -361,6 +366,7 @@ impl Engine {
         connector: Arc<dyn WorkerConnector>,
         own: Arc<OwnStorage>,
         stages: Option<Arc<StageStore>>,
+        files: Option<Arc<FileCache>>,
     ) -> Result<Self, CubeError> {
         let settings = config.iceberg_config();
         let spill_dir = match &settings.spill_dir {
@@ -380,7 +386,7 @@ impl Engine {
             config.location_allow_hosts().clone(),
             config.location_deny_private_ips(),
         );
-        let storage = Arc::new(storage.with_own_storage(own));
+        let storage = Arc::new(storage.with_own_storage(own).with_cache(files));
         let catalogs = IcebergCatalogs::new(
             meta_store,
             storage.clone(),
@@ -490,6 +496,10 @@ impl Engine {
     }
 }
 
+fn files_directory(config: &dyn ConfigObj) -> PathBuf {
+    config.data_dir().join(file_cache::DIRECTORY)
+}
+
 /// Adds the functions that only this module uses. Workers need them too.
 fn register_functions(builder: &mut SessionStateBuilder) {
     let functions = builder.aggregate_functions().get_or_insert_default();
@@ -535,7 +545,16 @@ impl IcebergServiceImpl {
         } else {
             0
         };
+        let files = settings.file_cache.then(|| {
+            Arc::new(FileCache::new(
+                files_directory(config.as_ref()),
+                config.data_dir().clone(),
+                Some(config.max_disk_space_per_worker()).filter(|size| *size > 0),
+                settings.file_cache_free_percent,
+            ))
+        });
         Arc::new(Self {
+            files,
             stages: StageStore::new(
                 meta_store.clone(),
                 remote_fs,
@@ -562,6 +581,7 @@ impl IcebergServiceImpl {
                     self.connector.clone(),
                     self.own.clone(),
                     stages,
+                    self.files.clone(),
                 )
             })
             .await
@@ -1914,7 +1934,13 @@ impl IcebergService for IcebergServiceImpl {
     }
 
     async fn clean_up(&self, is_router: bool, stop_token: CancellationToken) {
-        self.stages.clean_up(is_router, stop_token).await;
+        let files = async {
+            match &self.files {
+                Some(files) => files.maintain(stop_token.clone()).await,
+                None => FileCache::remove(files_directory(self.config.as_ref())).await,
+            }
+        };
+        tokio::join!(files, self.stages.clean_up(is_router, stop_token.clone()));
     }
 }
 

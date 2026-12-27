@@ -480,6 +480,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             "iceberg_changes_after_repartitioning",
             iceberg_changes_after_repartitioning,
         ),
+        t("iceberg_file_cache", iceberg_file_cache),
     ];
 
     let test_list = if prefix == "migration" {
@@ -531,6 +532,7 @@ lazy_static::lazy_static! {
         "iceberg_delete_rows",
         "iceberg_deletes",
         "iceberg_distributed",
+        "iceberg_file_cache",
         "iceberg_grouping_sets",
         "iceberg_file_formats",
         "iceberg_file_format_deletes",
