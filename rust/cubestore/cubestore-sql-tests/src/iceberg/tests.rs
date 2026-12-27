@@ -354,6 +354,33 @@ pub async fn iceberg_join_order(service: Box<dyn SqlClient>) -> TestResult {
         assert_eq!(query(service, &sql).await, expected, "{}", filter);
     }
 
+    // `NOT IN` returns nothing if there is a NULL, so it isn't the same as `NOT EXISTS`.
+    lake.create_table("withdrawn", vec![("product", long())], None)
+        .await;
+    for (values, expected) in [
+        (longs(11..1000), {
+            let prices = (0..20_000).filter(|price| price % 1000 <= 10);
+            let prices = prices.collect::<Vec<i64>>();
+            vec![
+                TableValue::Int(prices.len() as i64),
+                TableValue::Int(prices.iter().sum()),
+            ]
+        }),
+        (
+            Arc::new(Int64Array::from(vec![None])) as ArrayRef,
+            vec![TableValue::Int(0), TableValue::Null],
+        ),
+    ] {
+        lake.append("withdrawn", vec![values]).await;
+        let sql = "SELECT count(*), sum(s.price) FROM lake.db.sales s \
+            JOIN lake.db.customers c ON s.customer = c.customer \
+            JOIN lake.db.countries n ON c.country = n.country \
+            WHERE s.product NOT IN (SELECT product FROM lake.db.withdrawn)";
+        let steps = plan(service, sql).await;
+        assert!(!first_join(&steps).contains("Anti"), "{}", steps);
+        assert_eq!(query(service, sql).await, vec![expected]);
+    }
+
     // Text that isn't a number is only in rows that the first join drops.
     lake.create_table("notes", vec![("country", long()), ("note", string())], None)
         .await;

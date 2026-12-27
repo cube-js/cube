@@ -4357,20 +4357,23 @@ router.
 
 If `true`, Cube Store picks the order of inner joins and of `IN`, `EXISTS` and `NOT EXISTS`
 filters with a subquery in queries on Iceberg tables, by estimates from the statistics of
-the tables. Some joins can stay after the joins written before them:
+the tables. Some joins and filters can stay after the joins written before them:
 
-- A join without `=` in its condition, as in `s.price > b.low` or
+- A join or filter without `=` in its condition, as in `s.price > b.low` or
   `a.id IS NOT DISTINCT FROM b.id`.
-- A join whose condition does more than compare columns, for example if it uses `lower`,
-  `date_trunc`, `LIKE` or a cast from text to a number.
+- A join or filter whose condition does more than compare columns, for example if it uses
+  `lower`, `date_trunc`, `LIKE` or a cast from text to a number.
 - A join with a subquery that joins tables itself and computes a column, such as
   `l.price * o.rate` or `lower(p.name)`. The joins in the subquery can run first.
-- In a query that joins more than 64 tables, the joins after the first 64 tables.
+- In a query that joins more than 64 tables, the joins and filters after the first 64
+  tables. The subquery of a filter counts as a table.
 
 Write joins that drop many rows before such a join. If it joins a subquery, write them
-inside the subquery.
+inside the subquery. If such a filter drops many rows, put it in a subquery that the joins
+read.
 
-If `false`, all joins and these filters run in the order of the query. See
+If `false`, joins run in the order of the query, and these filters run after the joins of
+their `SELECT`. See
 [Speed up joins](/docs/pre-aggregations/iceberg-query-performance#speed-up-joins).
 Set the variable on the router.
 

@@ -125,7 +125,7 @@ impl StatisticsProvider for Estimates {
                 rows: n as f64,
                 is_scan: true,
             });
-            return Ok(with_table_rows(scan, table));
+            return Ok(with_extension(scan, table));
         } else if let Some(projection) = plan.downcast_ref::<ProjectionExec>() {
             let projected = ProjectionStatisticsProvider.compute_statistics(plan, inputs)?;
             let table = inputs.first().and_then(|i| i.get_extension::<TableRows>());
@@ -136,8 +136,8 @@ impl StatisticsProvider for Estimates {
                     returned.position(|e| column_index(&e.expr) == Some(column))
                 })
             });
-            let projected = with_table_rows(projected, table.copied());
-            return Ok(with_groups(projected, groups));
+            let projected = with_extension(projected, table.copied());
+            return Ok(with_extension(projected, groups));
         } else if let Some(aggregate) = plan.downcast_ref::<AggregateExec>() {
             let grouping = aggregate.group_expr();
             if *aggregate.mode() == AggregateMode::Partial || !grouping.is_single() {
@@ -154,7 +154,7 @@ impl StatisticsProvider for Estimates {
                 columns: (0..grouping.expr().len()).collect(),
                 kept: 1.0,
             };
-            return Ok(with_groups(grouped, Some(groups)));
+            return Ok(with_extension(grouped, Some(groups)));
         } else if let (Some(filter), [input]) = (plan.downcast_ref::<FilterExec>(), inputs) {
             filtered(filter, input)
         } else if let (Some(join), [left, right]) = (plan.downcast_ref::<HashJoinExec>(), inputs) {
@@ -166,20 +166,13 @@ impl StatisticsProvider for Estimates {
     }
 }
 
-fn with_table_rows(result: StatisticsResult, table: Option<TableRows>) -> StatisticsResult {
-    match (result, table) {
-        (StatisticsResult::Computed(mut statistics), Some(table)) => {
-            statistics.set_extension(table);
-            StatisticsResult::Computed(statistics)
-        }
-        (result, _) => result,
-    }
-}
-
-fn with_groups(result: StatisticsResult, groups: Option<Groups>) -> StatisticsResult {
-    match (result, groups) {
-        (StatisticsResult::Computed(mut statistics), Some(groups)) => {
-            statistics.set_extension(groups);
+fn with_extension<T: Send + Sync + 'static>(
+    result: StatisticsResult,
+    extension: Option<T>,
+) -> StatisticsResult {
+    match (result, extension) {
+        (StatisticsResult::Computed(mut statistics), Some(extension)) => {
+            statistics.set_extension(extension);
             StatisticsResult::Computed(statistics)
         }
         (result, _) => result,

@@ -757,6 +757,7 @@ impl Sizes {
             };
             let counts = check.keys.iter();
             let counts = counts.map(|(checked, own)| (count(checked), count(own)));
+            let has_counts = counts.clone().any(|(l, r)| l.is_some() && r.is_some());
             let matched =
                 matched_part(counts).min(kept) * check.filter.as_ref().map_or(1.0, filter_part);
             let keys = check.keys.iter().map(|(checked, _)| {
@@ -775,10 +776,11 @@ impl Sizes {
                     .filter(|column| column.input != check.input)
                     .copied()
                     .collect(),
-                kept: if check.is_anti {
-                    rest(matched)
-                } else {
-                    matched
+                kept: match check.is_anti {
+                    false => matched,
+                    true if has_counts || kept < 1.0 => rest(matched),
+                    // Nothing says that rows have a match, so nothing says that any are dropped.
+                    true => 1.0,
                 },
             }
         });
@@ -1274,6 +1276,25 @@ mod tests {
             let last = last.downcast_ref::<HashJoinExec>().unwrap().join_type();
             assert_eq!(*last, JoinType::Inner, "{}", join_type);
         }
+    }
+
+    #[test]
+    fn opposites_of_in_stay_last_if_nothing_is_known() {
+        let plan = join(big(), facts(), &[("b_id", "f_big")]).build_exec();
+        let others = table(600, &[("o_id", 600)]);
+        let plan = join(plan.unwrap(), others, &[("f_n", "o_id")]).with_type(JoinType::LeftAnti);
+        let plan = plan.build_exec().unwrap();
+        assert_eq!(tables(&optimize(&plan)), tables(&plan));
+    }
+
+    #[test]
+    fn not_in_with_nulls_stays_where_it_is() {
+        let plan = join(big(), facts(), &[("b_id", "f_big")]).build_exec();
+        let plan = join(plan.unwrap(), filtered(), &[("b_id", "s_id")])
+            .with_type(JoinType::LeftAnti)
+            .with_null_aware(true);
+        let plan = plan.build_exec().unwrap();
+        assert_eq!(tables(&optimize(&plan)), tables(&plan));
     }
 
     #[test]
