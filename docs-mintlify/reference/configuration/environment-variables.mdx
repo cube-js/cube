@@ -3507,6 +3507,11 @@ The maximum size, in GiB, of the data stored for the partitions of one worker.
 Past it, a build that writes to that worker fails. See [storage
 limits][ref-cubestore-storage-limits]. `0` turns the limit off.
 
+The [files of Iceberg tables that a node keeps on its disk][ref-cubestore-iceberg-files]
+can use what the partitions on that disk leave of this limit. They never make a build
+fail: Cube Store deletes them when partitions need the space. To limit them on the router
+too, set the variable there as well.
+
 | Possible values        | Default |
 | ---------------------- | ------- |
 | A whole number of GiB  | `0` (no limit) |
@@ -4353,6 +4358,20 @@ router.
 | --------------------------------- | ------- |
 | A size in bytes, or like `128MiB` | `32MiB` |
 
+### `CUBESTORE_ICEBERG_FILE_CACHE`
+
+If `true`, each node [keeps the files of Iceberg tables that it reads from object
+storage][ref-cubestore-iceberg-files] on its local disk, in `iceberg-files` in
+[`CUBESTORE_DATA_DIR`](#cubestore_data_dir). To set how much space they can take, use
+[`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb).
+
+If `false`, a node reads the files from object storage for every query. When it starts, it
+deletes the files that it kept before.
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `true`  |
+
 ### `CUBESTORE_ICEBERG_JOIN_REORDERING`
 
 If `true`, Cube Store picks the order of inner joins in queries on Iceberg tables, by
@@ -4796,6 +4815,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-cubestore-architecture]: /docs/pre-aggregations/cube-store-architecture
 [ref-cubestore-iceberg]: /docs/pre-aggregations/iceberg-tables
+[ref-cubestore-iceberg-files]: /docs/pre-aggregations/iceberg-query-performance#keep-files-on-local-disks
 [ref-cubestore-iceberg-speed]: /docs/pre-aggregations/iceberg-query-performance
 [ref-cubestore-iceberg-stages]: /docs/pre-aggregations/iceberg-query-performance#reuse-results-between-queries
 [ref-cubestore-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache

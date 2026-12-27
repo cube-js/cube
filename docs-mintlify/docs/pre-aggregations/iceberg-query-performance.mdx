@@ -1,6 +1,6 @@
 ---
 title: Speed up Iceberg queries in Cube Store
-description: Share queries over Iceberg tables between workers, reuse their results, speed up joins, and set how much memory, disk and time they can use.
+description: Share queries over Iceberg tables between workers, keep their files on local disks, reuse their results, speed up joins, and set how much memory, disk and time they can use.
 ---
 
 <Warning>
@@ -11,9 +11,9 @@ to activate them for your account.
 
 </Warning>
 
-Use this page to make queries over Iceberg tables faster: let workers share them, reuse
-their results and speed up their joins. You can also set how much memory, disk and time
-queries and writes can use.
+Use this page to make queries over Iceberg tables faster: let workers share them, keep
+table files on local disks, reuse results and speed up joins. You can also set how much
+memory, disk and time queries and writes can use.
 
 To connect a catalog, or to query, create, fill and change tables, start with
 [Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
@@ -63,6 +63,42 @@ The query fails if it loses a worker during the second repeat, or after workers 
 more than 16 MiB of its result. Repeat it in that case. Before you repeat a
 `CREATE TABLE ... AS`, check what the failed attempt
 [left behind](/docs/pre-aggregations/iceberg-tables#limitations).
+
+## Keep files on local disks
+
+Each node keeps the parts of table files that it reads from object storage on its local
+disk, so later queries that need the same columns of the same files read them from there.
+This also helps queries that filter or aggregate the data in another way, which can't
+[reuse results](#reuse-results-between-queries). Workers get the same files in every query
+where possible. Queries never see outdated rows, because the files of an Iceberg table
+don't change: a write adds new ones.
+
+To set how much space the files can take, set
+[`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`][ref-max-disk-space] on the router and every
+worker. The limit covers the partitions of pre-aggregations and the Iceberg files on a node
+together:
+
+- Cube Store never deletes partitions to make room for Iceberg files. When partitions
+  take more space, it deletes Iceberg files within about a minute.
+- When Iceberg files reach what is left of the limit, Cube Store deletes those that no
+  query used for the longest time.
+
+Without a limit, Iceberg files can fill the disk until 10% of it is free. Cube Store also
+leaves these 10% free if the limit is larger than the disk.
+
+The files stay on the disk when a node restarts. Keep
+[`CUBESTORE_DATA_DIR`][ref-data-dir] on a volume that outlives the node to use them after
+an update too, and choose a fast one, such as a local SSD.
+
+To see whether a query read its files from the disk, run it with `EXPLAIN ANALYZE`. The
+steps that scan a table show `disk_cache_bytes`, which came from the disk, and
+`storage_bytes`, which came from object storage. File footers and delete files don't count
+there. A repeated query that still shows many `storage_bytes` can mean that the limit is too
+low for the tables that you query.
+
+If rows of Iceberg tables must not be stored on the nodes, set
+[`CUBESTORE_ICEBERG_FILE_CACHE`][ref-file-cache] to `false` on the router and every worker,
+and turn off the reuse of results too.
 
 ## Reuse results between queries
 
@@ -231,6 +267,11 @@ sure that each worker can connect to every other worker at its address in
 
 ## Limitations
 
+- When a query needs fewer workers than there are, Cube Store picks them by the text of the
+  query and by how busy they are. So another query that reads less than about
+  [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] per worker can run on workers that don't
+  have the files on their disks yet.
+- Cube Store doesn't keep files of tables on the local filesystem.
 - A query that reads a [metadata table](/docs/pre-aggregations/iceberg-tables#inspect-a-table),
   such as `$snapshots` or `$files`, runs on the router alone,
   even if it also reads a large table. To let workers share the read of the large
@@ -257,6 +298,9 @@ sure that each worker can connect to every other worker at its address in
 [ref-broadcast-size]: /reference/configuration/environment-variables#cubestore_iceberg_broadcast_size
 [ref-join-reordering]: /reference/configuration/environment-variables#cubestore_iceberg_join_reordering
 [ref-task-size]: /reference/configuration/environment-variables#cubestore_iceberg_task_size
+[ref-max-disk-space]: /reference/configuration/environment-variables#cubestore_max_disk_space_per_worker_gb
+[ref-file-cache]: /reference/configuration/environment-variables#cubestore_iceberg_file_cache
+[ref-data-dir]: /reference/configuration/environment-variables#cubestore_data_dir
 [ref-explain-analyze]: /reference/cubestore/sql-commands#explain-analyze
 [ref-cluster]: /docs/pre-aggregations/cube-store-architecture
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout

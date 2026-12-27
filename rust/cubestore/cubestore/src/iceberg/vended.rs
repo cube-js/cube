@@ -2,7 +2,7 @@
 //! are opened with new ones when the old ones are about to expire.
 
 use crate::iceberg::rest_catalog::RestConnection;
-use crate::iceberg::storage::{open_storage, IcebergStorageFactory};
+use crate::iceberg::storage::{is_storage_property, open_storage, IcebergStorageFactory};
 use async_trait::async_trait;
 use bytes::Bytes;
 use iceberg::io::{FileRead, Storage, StorageConfig, StorageFactory};
@@ -478,6 +478,21 @@ impl VendedStorage {
             ));
         }
         Ok(new)
+    }
+
+    /// Tells who may read the files. Not by the credentials, because each query can have new ones:
+    /// the catalog gives them to those who sign in like this source, and for this table.
+    pub fn identity(&self) -> Result<Vec<u8>> {
+        let properties = self.properties.iter().filter(|(name, _)| {
+            is_storage_property(name) && !STORAGE_KINDS.iter().any(|kind| kind.is_credential(name))
+        });
+        let access = &self.access;
+        Ok(serde_json::to_vec(&(
+            properties.collect::<BTreeMap<_, _>>(),
+            &access.source,
+            &access.namespace,
+            &access.table,
+        ))?)
     }
 
     pub async fn for_path(&self, path: &str) -> Result<Arc<dyn Storage>> {

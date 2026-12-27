@@ -11,6 +11,7 @@ mod cooperative_joins;
 mod ddl;
 mod distributed;
 mod estimates;
+mod file_cache;
 mod hive_catalog;
 mod join_order;
 mod metadata_tables;
@@ -44,6 +45,7 @@ use crate::iceberg::distributed::{
 };
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
 use crate::iceberg::estimates::statistics_registry;
+use crate::iceberg::file_cache::FileCache;
 use crate::iceberg::join_order::JoinOrder;
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
@@ -104,6 +106,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::num::NonZeroUsize;
 use std::ops::ControlFlow;
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::{mpsc, OnceCell};
@@ -171,7 +174,8 @@ pub trait IcebergService: DIService + Send + Sync {
     /// Answers a node that runs a query and needs this worker for a part of it.
     async fn serve_worker(&self, connection: Box<dyn NodeStream>) -> Result<(), CubeError>;
 
-    /// Deletes kept results of stages that are old. Runs until `stop_token` is cancelled.
+    /// Deletes kept results of stages that are old, and kept files that take too much space. Runs
+    /// until `stop_token` is cancelled.
     async fn clean_up(&self, is_router: bool, stop_token: CancellationToken);
 }
 
@@ -211,6 +215,7 @@ pub struct IcebergServiceImpl {
     config: Arc<dyn ConfigObj>,
     connector: Arc<dyn WorkerConnector>,
     stages: Arc<StageStore>,
+    files: Option<Arc<FileCache>>,
     /// Started by the first query: most deployments have no Iceberg source.
     engine: OnceCell<Engine>,
 }
@@ -293,6 +298,7 @@ impl Engine {
         config: &dyn ConfigObj,
         connector: Arc<dyn WorkerConnector>,
         stages: Option<Arc<StageStore>>,
+        files: Option<Arc<FileCache>>,
     ) -> Result<Self, CubeError> {
         let settings = config.iceberg_config();
         let spill_dir = match &settings.spill_dir {
@@ -307,11 +313,12 @@ impl Engine {
             .with_max_temp_directory_size(settings.max_spill_size as u64)
             .build_arc()?;
         let runtime = QueryRuntime::new(settings.target_partitions.max(1))?;
-        let storage = Arc::new(IcebergStorageFactory::new(
+        let storage = IcebergStorageFactory::new(
             config.location_allow_local_fs(),
             config.location_allow_hosts().clone(),
             config.location_deny_private_ips(),
-        ));
+        );
+        let storage = Arc::new(storage.with_cache(files));
         let catalogs = IcebergCatalogs::new(
             meta_store,
             storage.clone(),
@@ -402,6 +409,10 @@ impl Engine {
     }
 }
 
+fn files_directory(config: &dyn ConfigObj) -> PathBuf {
+    config.data_dir().join(file_cache::DIRECTORY)
+}
+
 fn host_filter(config: &dyn ConfigObj) -> Result<LocationHostFilter, CubeError> {
     LocationHostFilter::new(
         config.location_allow_hosts(),
@@ -438,7 +449,16 @@ impl IcebergServiceImpl {
         } else {
             0
         };
+        let files = settings.file_cache.then(|| {
+            Arc::new(FileCache::new(
+                files_directory(config.as_ref()),
+                config.data_dir().clone(),
+                Some(config.max_disk_space_per_worker()).filter(|size| *size > 0),
+                settings.file_cache_free_percent,
+            ))
+        });
         Arc::new(Self {
+            files,
             stages: StageStore::new(
                 meta_store.clone(),
                 remote_fs,
@@ -463,6 +483,7 @@ impl IcebergServiceImpl {
                     self.config.as_ref(),
                     self.connector.clone(),
                     stages,
+                    self.files.clone(),
                 )
             })
             .await
@@ -1455,7 +1476,13 @@ impl IcebergService for IcebergServiceImpl {
     }
 
     async fn clean_up(&self, is_router: bool, stop_token: CancellationToken) {
-        self.stages.clean_up(is_router, stop_token).await;
+        let files = async {
+            match &self.files {
+                Some(files) => files.maintain(stop_token.clone()).await,
+                None => FileCache::remove(files_directory(self.config.as_ref())).await,
+            }
+        };
+        tokio::join!(files, self.stages.clean_up(is_router, stop_token.clone()));
     }
 }
 

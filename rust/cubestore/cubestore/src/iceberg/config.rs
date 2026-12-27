@@ -25,6 +25,11 @@ pub struct IcebergConfig {
     pub stage_cache_ttl: Duration,
     /// Results that take less time than this to compute are not kept.
     pub stage_cache_min_time: Duration,
+    /// Whether files of tables are kept on the local disk, within the disk space limit of the
+    /// node.
+    pub file_cache: bool,
+    /// Part of the disk that kept files leave free.
+    pub file_cache_free_percent: u64,
 }
 
 const FALLBACK_MEMORY_LIMIT: usize = 2 << 30;

@@ -31,6 +31,14 @@ pub static REMOTE_FS_FILE_SIZE_MISMATCH: Counter =
 /// skew between builds, `undecodable` a payload this build can't read.
 pub static RPC_DECODE_ERRORS: Counter = metrics::counter("cs.rpc.decode_errors");
 
+/// Bytes of Iceberg files that queries read from the local disk, and from object storage.
+pub static ICEBERG_FILE_CACHE_READ_BYTES: Counter =
+    metrics::counter("cs.iceberg.file_cache.read_bytes");
+pub static ICEBERG_FILE_CACHE_FETCHED_BYTES: Counter =
+    metrics::counter("cs.iceberg.file_cache.fetched_bytes");
+/// Bytes of Iceberg files on the local disk.
+pub static ICEBERG_FILE_CACHE_SIZE: Gauge = metrics::gauge("cs.iceberg.file_cache.size");
+
 /// Errors in IPC.
 pub static WORKER_POOL_ERROR: Counter = metrics::counter("cs.worker_pool.errors");
 

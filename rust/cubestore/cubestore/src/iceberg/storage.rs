@@ -1,4 +1,5 @@
 use crate::iceberg::catalog::{check_endpoints, check_token_host};
+use crate::iceberg::file_cache::{CachedFile, FileCache, Key, OpenFile};
 use crate::iceberg::vended::{VendedStorage, VENDED_ACCESS};
 use crate::import::host_filter::LocationHostFilter;
 use crate::CubeError;
@@ -13,7 +14,8 @@ use iceberg::io::{
 use iceberg::{Error, ErrorKind, Result};
 use iceberg_storage_opendal::OpenDalResolvingStorageFactory;
 use serde_derive::{Deserialize, Serialize};
-use std::collections::HashMap;
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 /// Builds object storage clients by the scheme of each path. Locations and storage endpoints
@@ -23,6 +25,9 @@ pub struct IcebergStorageFactory {
     allow_local_fs: bool,
     allow_hosts: Vec<String>,
     deny_private_ips: bool,
+    /// Keeps files that were read. Each node has its own.
+    #[serde(skip)]
+    cache: Option<Arc<FileCache>>,
 }
 
 impl IcebergStorageFactory {
@@ -31,7 +36,13 @@ impl IcebergStorageFactory {
             allow_local_fs,
             allow_hosts,
             deny_private_ips,
+            cache: None,
         }
+    }
+
+    pub fn with_cache(mut self, cache: Option<Arc<FileCache>>) -> Self {
+        self.cache = cache;
+        self
     }
 
     pub fn filter(&self) -> Result<LocationHostFilter> {
@@ -66,6 +77,37 @@ fn check_is_remote(path: &str) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+/// Whether a file never changes once it is there, and takes longer to read than from the disk.
+fn can_be_kept(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    // Some catalogs name the metadata of each version of a table by its number only, and a table
+    // that is created again starts from the same one.
+    let is_metadata = name.contains(".metadata.json") || name.starts_with("version-hint");
+    !is_metadata && check_is_remote(path).is_ok()
+}
+
+/// Whether a property says where files are or with what they are opened.
+pub fn is_storage_property(name: &str) -> bool {
+    ["s3.", "gcs.", "adls.", "client."]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+}
+
+/// Tells who may read the files, so that nobody gets files that others have read. Doesn't have the
+/// name of the source, because files are the same whatever table they are in.
+fn cache_scope(properties: &HashMap<String, String>, inner: &Inner) -> Result<Key> {
+    let identity = match inner {
+        Inner::Fixed(_) => {
+            let properties = properties
+                .iter()
+                .filter(|(name, _)| is_storage_property(name));
+            serde_json::to_vec(&properties.collect::<BTreeMap<_, _>>())?
+        }
+        Inner::Vended(storage) => storage.identity()?,
+    };
+    Ok(Sha256::digest(&identity).into())
 }
 
 /// Paths of Azure storage name the host to connect to, unlike those of S3 and Google Cloud.
@@ -106,9 +148,14 @@ impl StorageFactory for IcebergStorageFactory {
             Some(access) => Inner::Vended(VendedStorage::new(self.clone(), properties, access)?),
             None => Inner::Fixed(open_storage(self, properties)?),
         };
+        let kept = match &self.cache {
+            Some(cache) => Some((cache.clone(), cache_scope(config.props(), &inner)?)),
+            None => None,
+        };
         Ok(Arc::new(CheckedStorage {
             inner,
             allowed: self.clone(),
+            kept,
         }))
     }
 }
@@ -123,15 +170,33 @@ enum Inner {
 struct CheckedStorage {
     inner: Inner,
     allowed: IcebergStorageFactory,
+    /// Where files are kept that were read, and the scope of these.
+    #[serde(skip)]
+    kept: Option<(Arc<FileCache>, Key)>,
 }
 
 impl CheckedStorage {
+    fn cache_for(&self, path: &str) -> Option<&(Arc<FileCache>, Key)> {
+        self.kept.as_ref().filter(|_| can_be_kept(path))
+    }
+
     async fn for_path(&self, path: &str) -> Result<Arc<dyn Storage>> {
         self.allowed.check_path(path)?;
         match &self.inner {
             Inner::Fixed(storage) => Ok(storage.clone()),
             Inner::Vended(storage) => storage.for_path(path).await,
         }
+    }
+}
+
+#[async_trait]
+impl OpenFile for CheckedStorage {
+    async fn open(&self, path: &str) -> Result<Box<dyn FileRead>> {
+        if let Inner::Vended(storage) = &self.inner {
+            self.allowed.check_path(path)?;
+            return storage.reader(path).await;
+        }
+        self.for_path(path).await?.reader(path).await
     }
 }
 
@@ -147,15 +212,24 @@ impl Storage for CheckedStorage {
     }
 
     async fn read(&self, path: &str) -> Result<Bytes> {
-        self.for_path(path).await?.read(path).await
+        let read = async { self.for_path(path).await?.read(path).await };
+        match self.cache_for(path) {
+            Some((cache, scope)) => {
+                self.allowed.check_path(path)?;
+                cache.read(scope, path, read).await
+            }
+            None => read.await,
+        }
     }
 
     async fn reader(&self, path: &str) -> Result<Box<dyn FileRead>> {
-        if let Inner::Vended(storage) = &self.inner {
-            self.allowed.check_path(path)?;
-            return storage.reader(path).await;
-        }
-        self.for_path(path).await?.reader(path).await
+        let Some((cache, scope)) = self.cache_for(path) else {
+            return self.open(path).await;
+        };
+        self.allowed.check_path(path)?;
+        let source = Box::new(self.clone());
+        let file = CachedFile::new(cache.clone(), *scope, path.to_string(), source);
+        Ok(Box::new(file))
     }
 
     async fn write(&self, path: &str, bs: Bytes) -> Result<()> {
@@ -191,13 +265,13 @@ impl Storage for CheckedStorage {
         Ok(())
     }
 
-    // The files returned here keep `inner` if it never changes: their path was checked and doesn't
-    // either.
+    // The files returned here have only `inner` if it never changes and the cache doesn't take
+    // them: their path was checked and doesn't change either.
     fn new_input(&self, path: &str) -> Result<InputFile> {
         self.allowed.check_path(path)?;
         match &self.inner {
-            Inner::Fixed(storage) => storage.new_input(path),
-            Inner::Vended(_) => Ok(InputFile::new(Arc::new(self.clone()), path.to_string())),
+            Inner::Fixed(storage) if self.cache_for(path).is_none() => storage.new_input(path),
+            _ => Ok(InputFile::new(Arc::new(self.clone()), path.to_string())),
         }
     }
 
@@ -304,6 +378,44 @@ mod tests {
         listed
             .check_path("abfss://fs@a.dfs.example.com/f")
             .unwrap_err();
+    }
+
+    #[test]
+    fn only_remote_files_that_never_change_are_kept() {
+        for path in [
+            "s3://b/t/data/a.parquet",
+            "gs://b/t/metadata/snap-1.avro",
+            "abfss://fs@a.dfs.core.windows.net/t/stats.puffin",
+        ] {
+            assert!(can_be_kept(path), "{}", path);
+        }
+        for path in [
+            "s3://b/t/metadata/v1.metadata.json",
+            "s3://b/t/metadata/v1.metadata.json.gz",
+            "s3://b/t/metadata/v1.gz.metadata.json",
+            "s3://b/t/metadata/version-hint.text",
+            "file:///t/data/a.parquet",
+            "/t/data/a.parquet",
+        ] {
+            assert!(!can_be_kept(path), "{}", path);
+        }
+    }
+
+    #[test]
+    fn kept_files_are_for_those_with_the_same_access() {
+        let scope = |options: &[(&str, &str)]| {
+            let options = options.iter();
+            let options = options.map(|(name, value)| (name.to_string(), value.to_string()));
+            let options = options.collect::<HashMap<_, _>>();
+            let storage = open_storage(&factory(false), HashMap::new()).unwrap();
+            cache_scope(&options, &Inner::Fixed(storage)).unwrap()
+        };
+        let (id, key) = (("s3.access-key-id", "a"), ("s3.secret-access-key", "k"));
+        let own = scope(&[id, key]);
+        assert_eq!(own, scope(&[key, ("warehouse", "s3://b/w"), id]));
+        assert_ne!(own, scope(&[id, ("s3.secret-access-key", "other")]));
+        assert_ne!(own, scope(&[id, key, ("s3.endpoint", "https://1.1.1.1")]));
+        assert_ne!(own, scope(&[]));
     }
 
     #[test]

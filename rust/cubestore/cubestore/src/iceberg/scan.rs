@@ -1,5 +1,6 @@
 //! Reads the files of an Iceberg table.
 
+use crate::iceberg::file_cache::ReadMetrics;
 use crate::iceberg::splits::IcebergSplits;
 use datafusion::arrow::array::RecordBatch;
 use datafusion::arrow::datatypes::SchemaRef;
@@ -103,13 +104,17 @@ impl DataSource for IcebergScan {
         let splits = self.splits.clone().open(partition, context)?;
         let files = self.files.clone();
         // Takes the next split only after the one before it is read.
-        let batches = splits
+        let mut batches = splits
             .map_err(to_datafusion_error)
             .and_then(move |split| {
                 let files = files.clone();
                 async move { files.open(split) }
             })
-            .try_flatten();
+            .try_flatten()
+            .boxed();
+        let reads = ReadMetrics::new(&self.metrics, partition);
+        let batches =
+            futures::stream::poll_fn(move |cx| reads.count(|| batches.poll_next_unpin(cx)));
         Ok(Box::pin(LimitStream::new(
             Box::pin(RecordBatchStreamAdapter::new(self.schema.clone(), batches)),
             0,

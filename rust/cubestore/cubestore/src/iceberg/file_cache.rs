@@ -1,0 +1,954 @@
+//! Parts of the files of Iceberg tables on the local disk, so that later queries don't read them
+//! from object storage again. Files of a table never change, so a part is good for as long as it is
+//! kept. Those that no query used for the longest time make room for new ones, and for partitions of
+//! Cube Store, which share the disk space limit of the node and are never removed for it.
+
+use crate::app_metrics;
+use bytes::{Bytes, BytesMut};
+use datafusion::physical_plan::metrics::{Count, ExecutionPlanMetricsSet, MetricBuilder};
+use futures::{StreamExt, TryStreamExt};
+use iceberg::io::FileRead;
+use iceberg::{Error, ErrorKind, Result};
+use lru::LruCache;
+use parking_lot::Mutex;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::fs::{File, TryLockError};
+use std::future::Future;
+use std::io::{ErrorKind as IoErrorKind, Read, Write};
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+use tokio::sync::{OnceCell, Semaphore};
+use tokio::task::spawn_blocking;
+use tokio_util::sync::CancellationToken;
+
+pub const DIRECTORY: &str = "iceberg-files";
+const LOCK: &str = "lock";
+
+/// Files are kept in parts of this size, which start at its multiples.
+const PART_SIZE: u64 = 1 << 20;
+/// Follows the content of each part.
+const CHECKSUM_SIZE: usize = 4;
+/// Files that are read at once are kept in one piece up to this size.
+const MAX_WHOLE_SIZE: usize = 32 << 20;
+/// In place of the number of a part.
+const WHOLE: u64 = u64::MAX;
+/// Bytes on their way to the disk. Readers wait when there are more.
+const MAX_PENDING: usize = 64 << 20;
+/// Requests for the parts that one read lacks.
+const CONCURRENT_REQUESTS: usize = 8;
+const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
+/// Files say when they were used with this precision, to not write with every read.
+const TOUCH_INTERVAL: Duration = Duration::from_secs(600);
+
+pub type Key = [u8; 32];
+
+pub struct FileCache {
+    directory: PathBuf,
+    /// Has the partitions of Cube Store.
+    partitions_directory: PathBuf,
+    /// Disk space for partitions and kept files together.
+    max_size: Option<u64>,
+    /// Part of the disk that stays free for partitions and for queries that spill.
+    free_percent: u64,
+    partitions_size: AtomicU64,
+    /// `None` if the directory can't be used.
+    opened: OnceCell<Option<Opened>>,
+    pending: Arc<Semaphore>,
+}
+
+struct Opened {
+    entries: Mutex<Entries>,
+    /// Locked for as long as the process runs.
+    _lock: File,
+}
+
+struct Entries {
+    by_use: LruCache<Key, Entry>,
+    /// Also of parts that are being written.
+    size: u64,
+}
+
+struct Entry {
+    /// Each file has a name of its own, so deleting one can't hit a newer one with the same key.
+    id: u64,
+    size: u64,
+    touched_at: Instant,
+}
+
+impl std::fmt::Debug for FileCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileCache").finish_non_exhaustive()
+    }
+}
+
+impl FileCache {
+    /// Nothing is read or written until the first use.
+    pub fn new(
+        directory: PathBuf,
+        partitions_directory: PathBuf,
+        max_size: Option<u64>,
+        free_percent: u64,
+    ) -> Self {
+        Self {
+            directory,
+            partitions_directory,
+            max_size,
+            free_percent,
+            partitions_size: AtomicU64::new(0),
+            opened: OnceCell::new(),
+            pending: Arc::new(Semaphore::new(MAX_PENDING)),
+        }
+    }
+
+    async fn opened(self: &Arc<Self>) -> Option<&Opened> {
+        if self.opened.get().is_none() {
+            let this = self.clone();
+            // Goes on if this query is cancelled: the next one couldn't lock the directory again.
+            let opening = tokio::spawn(async move {
+                this.opened.get_or_init(|| this.clone().open()).await;
+            });
+            if let Err(e) = opening.await {
+                log::error!("Can't open the kept Iceberg files: {}", e);
+            }
+        }
+        self.opened.get()?.as_ref()
+    }
+
+    async fn open(self: Arc<Self>) -> Option<Opened> {
+        let this = self.clone();
+        match spawn_blocking(move || this.open_directory()).await {
+            Ok(Ok(opened)) => Some(opened),
+            Ok(Err(e)) => {
+                let directory = self.directory.display();
+                log::warn!("Iceberg files are not kept in {}: {}", directory, e);
+                None
+            }
+            Err(e) => {
+                log::error!("Can't open the kept Iceberg files: {}", e);
+                None
+            }
+        }
+    }
+
+    fn open_directory(&self) -> std::io::Result<Opened> {
+        std::fs::create_dir_all(&self.directory)?;
+        let lock = File::create(self.directory.join(LOCK))?;
+        match lock.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
+                return Err(std::io::Error::other("another process uses the directory"))
+            }
+            Err(TryLockError::Error(e)) => return Err(e),
+        }
+        self.measure_partitions()?;
+        let opened = Opened {
+            entries: Mutex::new(find_entries(&self.directory)?),
+            _lock: lock,
+        };
+        self.make_room(&opened, 0);
+        Ok(opened)
+    }
+
+    fn path(&self, key: &Key, id: u64) -> PathBuf {
+        let name = hex::encode(key);
+        self.directory
+            .join(&name[..2])
+            .join(format!("{}-{:016x}", name, id))
+    }
+
+    /// Partitions and chunks, by what is on the disk of this node now.
+    fn measure_partitions(&self) -> std::io::Result<()> {
+        let mut size = 0;
+        for entry in std::fs::read_dir(&self.partitions_directory)? {
+            // Other tasks delete files at the same time.
+            let Ok(entry) = entry else { continue };
+            if Path::new(&entry.file_name())
+                .extension()
+                .is_some_and(|e| e == "parquet")
+            {
+                size += entry.metadata().map_or(0, |m| m.len());
+            }
+        }
+        self.partitions_size.store(size, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Bytes that kept files may take, if they take `size` now.
+    fn budget(&self, size: u64) -> u64 {
+        let partitions = self.partitions_size.load(Ordering::Relaxed);
+        let by_limit = self
+            .max_size
+            .map_or(u64::MAX, |max| max.saturating_sub(partitions));
+        let by_disk = match fs4::statvfs(&self.directory) {
+            Ok(disk) => (size + disk.available_space())
+                .saturating_sub(disk.total_space() / 100 * self.free_percent),
+            Err(e) => {
+                log::warn!("Can't tell the free space for Iceberg files: {}", e);
+                size
+            }
+        };
+        by_limit.min(by_disk)
+    }
+
+    /// Counts `new` bytes in, and removes what was not used for the longest time until they fit.
+    /// Returns false if they can't.
+    fn make_room(&self, opened: &Opened, new: u64) -> bool {
+        let mut removed = Vec::new();
+        let fits = {
+            let mut entries = opened.entries.lock();
+            let budget = self.budget(entries.size);
+            let fits = new <= budget;
+            let new = if fits { new } else { 0 };
+            while entries.size + new > budget {
+                let Some((key, entry)) = entries.by_use.pop_lru() else {
+                    break;
+                };
+                entries.size -= entry.size;
+                removed.push(self.path(&key, entry.id));
+            }
+            entries.size += new;
+            app_metrics::ICEBERG_FILE_CACHE_SIZE.report(entries.size as i64);
+            fits
+        };
+        for path in removed {
+            remove_file(&path);
+        }
+        fits
+    }
+
+    /// The content of a part if at least its first `size` bytes are kept.
+    fn get(&self, opened: &Opened, key: &Key, size: u64) -> Option<Bytes> {
+        let (id, touch) = {
+            let mut entries = opened.entries.lock();
+            let entry = entries.by_use.get_mut(key)?;
+            if entry.size < size + CHECKSUM_SIZE as u64 {
+                return None;
+            }
+            let touch = entry.touched_at.elapsed() > TOUCH_INTERVAL;
+            if touch {
+                entry.touched_at = Instant::now();
+            }
+            (entry.id, touch)
+        };
+        let path = self.path(key, id);
+        match read_part(&path, touch) {
+            Ok(content) if content.len() as u64 >= size => return Some(content),
+            Ok(_) => log::warn!("Kept Iceberg file {} is cut short", path.display()),
+            Err(e) => {
+                // It can be removed after the lookup.
+                if e.kind() != IoErrorKind::NotFound {
+                    log::warn!("Can't read kept Iceberg file {}: {}", path.display(), e);
+                }
+            }
+        }
+        let mut entries = opened.entries.lock();
+        if entries.by_use.peek(key).is_some_and(|entry| entry.id == id) {
+            if let Some(entry) = entries.by_use.pop(key) {
+                entries.size -= entry.size;
+            }
+            remove_file(&path);
+        }
+        None
+    }
+
+    fn put(&self, opened: &Opened, key: Key, content: &[u8]) -> std::io::Result<()> {
+        let size = (content.len() + CHECKSUM_SIZE) as u64;
+        // Others can read the same part at the same time.
+        let is_kept = |entries: &Entries| entries.by_use.peek(&key).is_some_and(|e| e.size >= size);
+        if is_kept(&opened.entries.lock()) || !self.make_room(opened, size) {
+            return Ok(());
+        }
+        let id = rand::random();
+        let path = self.path(&key, id);
+        let written = write_part(&path, content);
+        let mut entries = opened.entries.lock();
+        if written.is_err() || is_kept(&entries) {
+            entries.size -= size;
+            drop(entries);
+            remove_file(&path);
+            return written;
+        }
+        let entry = Entry {
+            id,
+            size,
+            touched_at: Instant::now(),
+        };
+        if let Some(old) = entries.by_use.put(key, entry) {
+            entries.size -= old.size;
+            drop(entries);
+            remove_file(&self.path(&key, old.id));
+        }
+        Ok(())
+    }
+
+    /// Looks up parts by their keys, each with the size it has to have.
+    async fn find(self: &Arc<Self>, parts: Vec<(Key, u64)>) -> Vec<Option<Bytes>> {
+        let count = parts.len();
+        if self.opened().await.is_none() {
+            return vec![None; count];
+        }
+        let this = self.clone();
+        let read = spawn_blocking(move || {
+            let opened = this.opened.get().and_then(|opened| opened.as_ref());
+            let get = |(key, size)| this.get(opened?, &key, size);
+            parts.into_iter().map(get).collect()
+        });
+        read.await.unwrap_or_else(|e| {
+            log::error!("Reading kept Iceberg files failed: {}", e);
+            vec![None; count]
+        })
+    }
+
+    /// Writes parts in the background.
+    async fn keep(self: &Arc<Self>, parts: Vec<(Key, Bytes)>) {
+        if parts.is_empty() || self.opened().await.is_none() {
+            return;
+        }
+        let size = parts
+            .iter()
+            .map(|(_, content)| content.len())
+            .sum::<usize>();
+        let permits = size.min(MAX_PENDING) as u32;
+        let Ok(permit) = self.pending.clone().acquire_many_owned(permits).await else {
+            return;
+        };
+        let this = self.clone();
+        spawn_blocking(move || {
+            let _permit = permit;
+            let Some(Some(opened)) = this.opened.get() else {
+                return;
+            };
+            for (key, content) in parts {
+                if let Err(e) = this.put(opened, key, &content) {
+                    log::warn!("Can't keep a part of an Iceberg file: {}", e);
+                    return;
+                }
+            }
+        });
+    }
+
+    /// Reads a file at once, from the disk if it is there.
+    pub async fn read(
+        self: &Arc<Self>,
+        scope: &Key,
+        path: &str,
+        read: impl Future<Output = Result<Bytes>>,
+    ) -> Result<Bytes> {
+        let key = part_key(scope, path, WHOLE);
+        if let Some(Some(content)) = self.find(vec![(key, 0)]).await.pop() {
+            count_kept(content.len());
+            return Ok(content);
+        }
+        let content = read.await?;
+        count_fetched(content.len());
+        if content.len() <= MAX_WHOLE_SIZE {
+            self.keep(vec![(key, content.clone())]).await;
+        }
+        Ok(content)
+    }
+
+    /// Makes room for partitions that came since the last time. Runs until `stop_token` is
+    /// cancelled.
+    pub async fn maintain(self: &Arc<Self>, stop_token: CancellationToken) {
+        loop {
+            // Nodes that never read an Iceberg table have no such directory.
+            if self.directory.exists() && self.opened().await.is_some() {
+                let this = self.clone();
+                let maintained = spawn_blocking(move || {
+                    let measured = this.measure_partitions();
+                    if let Some(Some(opened)) = this.opened.get() {
+                        this.make_room(opened, 0);
+                    }
+                    measured
+                });
+                match maintained.await {
+                    Ok(Ok(())) => {}
+                    Ok(Err(e)) => log::error!("Can't measure the partitions on disk: {}", e),
+                    Err(e) => log::error!("Can't make room for partitions: {}", e),
+                }
+            }
+            tokio::select! {
+                _ = stop_token.cancelled() => return,
+                _ = tokio::time::sleep(MAINTENANCE_INTERVAL) => {}
+            }
+        }
+    }
+
+    /// Removes what was kept before the cache was turned off.
+    pub async fn remove(directory: PathBuf) {
+        match tokio::fs::remove_dir_all(&directory).await {
+            Err(e) if e.kind() != IoErrorKind::NotFound => {
+                log::warn!("Can't remove {}: {}", directory.display(), e)
+            }
+            _ => {}
+        }
+    }
+
+    #[cfg(test)]
+    pub async fn flush(&self) {
+        let _ = self.pending.acquire_many(MAX_PENDING as u32).await;
+    }
+
+    #[cfg(test)]
+    fn size(&self) -> u64 {
+        let opened = self.opened.get().unwrap().as_ref().unwrap();
+        opened.entries.lock().size
+    }
+}
+
+fn parse_name(name: &str) -> Option<(Key, u64)> {
+    let (key, id) = name.split_once('-')?;
+    let mut parsed = Key::default();
+    hex::decode_to_slice(key, &mut parsed).ok()?;
+    Some((parsed, u64::from_str_radix(id, 16).ok()?))
+}
+
+/// What an earlier process has kept.
+fn find_entries(directory: &Path) -> std::io::Result<Entries> {
+    let mut found = Vec::new();
+    for group in std::fs::read_dir(directory)? {
+        let group = group?;
+        if !group.file_type()?.is_dir() {
+            continue;
+        }
+        for file in std::fs::read_dir(group.path())? {
+            let file = file?;
+            let Some((key, id)) = file.file_name().to_str().and_then(parse_name) else {
+                continue;
+            };
+            let metadata = file.metadata()?;
+            let used_at = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            found.push((used_at, key, id, metadata.len(), file.path()));
+        }
+    }
+    found.sort_by_key(|(used_at, ..)| *used_at);
+    let mut entries = Entries {
+        by_use: LruCache::unbounded(),
+        size: 0,
+    };
+    // The process can have stopped between writing a longer part and removing the shorter one.
+    let mut paths = HashMap::new();
+    let touched_at = Instant::now();
+    for (_, key, id, size, path) in found {
+        entries.size += size;
+        let entry = Entry {
+            id,
+            size,
+            touched_at,
+        };
+        if let Some(old) = entries.by_use.put(key, entry) {
+            entries.size -= old.size;
+        }
+        if let Some(old) = paths.insert(key, path) {
+            remove_file(&old);
+        }
+    }
+    Ok(entries)
+}
+
+fn remove_file(path: &Path) {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != IoErrorKind::NotFound => {
+            log::warn!("Can't remove kept Iceberg file {}: {}", path.display(), e)
+        }
+        _ => {}
+    }
+}
+
+fn read_part(path: &Path, touch: bool) -> std::io::Result<Bytes> {
+    let mut file = File::open(path)?;
+    if touch {
+        // Tells the next process what was used. Without it, only the order of removal is worse.
+        let _ = file.set_modified(SystemTime::now());
+    }
+    let mut content = Vec::with_capacity(file.metadata()?.len() as usize);
+    file.read_to_end(&mut content)?;
+    let damaged = || std::io::Error::new(IoErrorKind::InvalidData, "the content is damaged");
+    let size = content.len().checked_sub(CHECKSUM_SIZE);
+    let mut content = Bytes::from(content);
+    let checksum = content.split_off(size.ok_or_else(damaged)?);
+    if checksum != crc32fast::hash(&content).to_le_bytes().as_slice() {
+        return Err(damaged());
+    }
+    Ok(content)
+}
+
+/// A crash can leave a file without all of its content, which the checksum tells.
+fn write_part(path: &Path, content: &[u8]) -> std::io::Result<()> {
+    let mut file = match File::create(path) {
+        Err(e) if e.kind() == IoErrorKind::NotFound => {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            File::create(path)?
+        }
+        file => file?,
+    };
+    file.write_all(content)?;
+    file.write_all(&crc32fast::hash(content).to_le_bytes())
+}
+
+/// `scope` tells apart those who may read different files, or different files of the same name.
+fn part_key(scope: &Key, path: &str, part: u64) -> Key {
+    let mut hash = Sha256::new();
+    hash.update(scope);
+    hash.update(path);
+    hash.update(part.to_le_bytes());
+    hash.finalize().into()
+}
+
+/// Opens files in object storage. Called only for what is not on the disk.
+#[async_trait::async_trait]
+pub trait OpenFile: Send + Sync {
+    async fn open(&self, path: &str) -> Result<Box<dyn FileRead>>;
+}
+
+/// Reads ranges of a file, from the disk if they are there.
+pub struct CachedFile {
+    cache: Arc<FileCache>,
+    scope: Key,
+    path: String,
+    source: Box<dyn OpenFile>,
+    opened: OnceCell<Box<dyn FileRead>>,
+    /// The file is at least as long. Readers start with its end, so mostly this is its size.
+    known_size: AtomicU64,
+}
+
+impl CachedFile {
+    pub fn new(cache: Arc<FileCache>, scope: Key, path: String, source: Box<dyn OpenFile>) -> Self {
+        Self {
+            cache,
+            scope,
+            path,
+            source,
+            opened: OnceCell::new(),
+            known_size: AtomicU64::new(0),
+        }
+    }
+
+    async fn fetch(&self, range: Range<u64>) -> Result<Bytes> {
+        let open = || self.source.open(&self.path);
+        let file = self.opened.get_or_try_init(open).await?;
+        let size = range.end - range.start;
+        let content = file.read(range).await?;
+        if content.len() as u64 != size {
+            return Err(Error::new(
+                ErrorKind::Unexpected,
+                format!(
+                    "Read {} bytes instead of {} from {}",
+                    content.len(),
+                    size,
+                    self.path
+                ),
+            ));
+        }
+        count_fetched(content.len());
+        Ok(content)
+    }
+}
+
+#[async_trait::async_trait]
+impl FileRead for CachedFile {
+    async fn read(&self, range: Range<u64>) -> Result<Bytes> {
+        if range.start >= range.end {
+            return Ok(Bytes::new());
+        }
+        let known_size = self.known_size.fetch_max(range.end, Ordering::Relaxed);
+        let known_size = known_size.max(range.end);
+        let first = range.start / PART_SIZE;
+        let count = ((range.end - 1) / PART_SIZE - first + 1) as usize;
+        // From the start of each part to the end of what is needed of it.
+        let needed = |i: usize| {
+            let start = (first + i as u64) * PART_SIZE;
+            start..(start + PART_SIZE).min(range.end)
+        };
+        let key = |i: usize| part_key(&self.scope, &self.path, first + i as u64);
+        let wanted = (0..count).map(|i| (key(i), needed(i).end - needed(i).start));
+        let mut parts = self.cache.find(wanted.collect()).await;
+
+        let slice = |content: &Bytes, i: usize| {
+            let part = needed(i);
+            let start = range.start.max(part.start) - part.start;
+            content.slice(start as usize..(part.end - part.start) as usize)
+        };
+        let kept = parts.iter().enumerate();
+        let kept = kept.filter_map(|(i, part)| Some(slice(part.as_ref()?, i).len()));
+        count_kept(kept.sum());
+
+        let missing = missing_runs(&parts);
+        let fetched = futures::stream::iter(missing)
+            .map(|run| async move {
+                let start = needed(run.start).start;
+                let end = needed(run.end - 1).start + PART_SIZE;
+                let content = self.fetch(start..end.min(known_size)).await?;
+                Ok::<_, Error>((run, content))
+            })
+            .buffer_unordered(CONCURRENT_REQUESTS)
+            .try_collect::<Vec<_>>()
+            .await?;
+        let mut new = Vec::new();
+        for (run, content) in &fetched {
+            for i in run.clone() {
+                let start = (i - run.start) * PART_SIZE as usize;
+                let end = (start + PART_SIZE as usize).min(content.len());
+                let part = content.slice(start..end);
+                new.push((key(i), part.clone()));
+                parts[i] = Some(part);
+            }
+        }
+        self.cache.keep(new).await;
+
+        // Doesn't copy what came with one request.
+        if let [(run, content)] = fetched.as_slice() {
+            if run.len() == count {
+                let start = first * PART_SIZE;
+                return Ok(
+                    content.slice((range.start - start) as usize..(range.end - start) as usize)
+                );
+            }
+        }
+        let parts = parts.iter().enumerate();
+        let mut parts = parts.filter_map(|(i, part)| Some(slice(part.as_ref()?, i)));
+        if count == 1 {
+            return Ok(parts.next().unwrap_or_default());
+        }
+        let mut result = BytesMut::with_capacity((range.end - range.start) as usize);
+        parts.for_each(|part| result.extend_from_slice(&part));
+        Ok(result.freeze())
+    }
+}
+
+/// Neighbors that are missing, to read each run with one request.
+fn missing_runs(parts: &[Option<Bytes>]) -> Vec<Range<usize>> {
+    let mut runs: Vec<Range<usize>> = Vec::new();
+    for (i, _) in parts.iter().enumerate().filter(|(_, part)| part.is_none()) {
+        match runs.last_mut() {
+            Some(run) if run.end == i => run.end += 1,
+            _ => runs.push(i..i + 1),
+        }
+    }
+    runs
+}
+
+/// Where a scan read its files, for `EXPLAIN ANALYZE`. Scans that don't use the cache show nothing.
+#[derive(Clone)]
+pub struct ReadMetrics(Arc<ReadCounts>);
+
+struct ReadCounts {
+    metrics: ExecutionPlanMetricsSet,
+    partition: usize,
+    kept: OnceLock<Count>,
+    fetched: OnceLock<Count>,
+}
+
+tokio::task_local! {
+    static READ_METRICS: ReadMetrics;
+}
+
+impl ReadMetrics {
+    pub fn new(metrics: &ExecutionPlanMetricsSet, partition: usize) -> Self {
+        Self(Arc::new(ReadCounts {
+            metrics: metrics.clone(),
+            partition,
+            kept: OnceLock::new(),
+            fetched: OnceLock::new(),
+        }))
+    }
+
+    /// Counts what `poll` reads, but not what it leaves to other tasks, such as file footers.
+    pub fn count<T>(&self, poll: impl FnOnce() -> T) -> T {
+        READ_METRICS.sync_scope(self.clone(), poll)
+    }
+
+    fn add(
+        &self,
+        count: impl Fn(&ReadCounts) -> &OnceLock<Count>,
+        name: &'static str,
+        bytes: usize,
+    ) {
+        let new = || MetricBuilder::new(&self.0.metrics).counter(name, self.0.partition);
+        count(&self.0).get_or_init(new).add(bytes);
+    }
+}
+
+fn count_kept(bytes: usize) {
+    app_metrics::ICEBERG_FILE_CACHE_READ_BYTES.add(bytes as i64);
+    let _ = READ_METRICS.try_with(|m| m.add(|c| &c.kept, "disk_cache_bytes", bytes));
+}
+
+fn count_fetched(bytes: usize) {
+    app_metrics::ICEBERG_FILE_CACHE_FETCHED_BYTES.add(bytes as i64);
+    let _ = READ_METRICS.try_with(|m| m.add(|c| &c.fetched, "storage_bytes", bytes));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCOPE: Key = [1; 32];
+    const MB: u64 = 1 << 20;
+
+    /// A file in object storage that notes which ranges were read.
+    #[derive(Clone)]
+    struct Remote {
+        content: Bytes,
+        reads: Arc<Mutex<Vec<Range<u64>>>>,
+    }
+
+    impl Remote {
+        fn new(size: u64) -> Self {
+            let content = (0..size).map(|i| (i / 7 % 251) as u8).collect::<Vec<_>>();
+            Self {
+                content: content.into(),
+                reads: Default::default(),
+            }
+        }
+
+        fn open(&self, cache: &Arc<FileCache>, scope: Key, path: &str) -> CachedFile {
+            let source = Box::new(self.clone());
+            CachedFile::new(cache.clone(), scope, path.to_string(), source)
+        }
+
+        fn take_reads(&self) -> Vec<Range<u64>> {
+            let mut reads = std::mem::take(&mut *self.reads.lock());
+            reads.sort_by_key(|range| range.start);
+            reads
+        }
+
+        async fn check(&self, file: &CachedFile, range: Range<u64>) {
+            let expected = self.content.slice(range.start as usize..range.end as usize);
+            assert!(
+                file.read(range.clone()).await.unwrap() == expected,
+                "{:?}",
+                range
+            );
+            file.cache.flush().await;
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl FileRead for Remote {
+        async fn read(&self, range: Range<u64>) -> Result<Bytes> {
+            self.reads.lock().push(range.clone());
+            // Like object storage, fails past the end.
+            assert!(range.end <= self.content.len() as u64, "{:?}", range);
+            Ok(self.content.slice(range.start as usize..range.end as usize))
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl OpenFile for Remote {
+        async fn open(&self, _path: &str) -> Result<Box<dyn FileRead>> {
+            Ok(Box::new(self.clone()))
+        }
+    }
+
+    fn cache(dir: &Path, max_size: Option<u64>) -> Arc<FileCache> {
+        let files = dir.join(DIRECTORY);
+        Arc::new(FileCache::new(files, dir.to_path_buf(), max_size, 0))
+    }
+
+    fn size_on_disk(cache: &FileCache) -> u64 {
+        let groups = std::fs::read_dir(&cache.directory).unwrap();
+        let groups = groups.map(|g| g.unwrap().path()).filter(|g| g.is_dir());
+        let files = groups.flat_map(|g| std::fs::read_dir(g).unwrap());
+        files.map(|f| f.unwrap().metadata().unwrap().len()).sum()
+    }
+
+    #[tokio::test]
+    async fn ranges_are_read_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = cache(dir.path(), None);
+        let size = 5 * MB + 100;
+        let remote = Remote::new(size);
+        let file = remote.open(&cache, SCOPE, "f");
+        remote.check(&file, size - 8..size).await;
+        assert_eq!(remote.take_reads(), [5 * MB..size]);
+        remote.check(&file, 2 * MB + 5..3 * MB + 5).await;
+        assert_eq!(remote.take_reads(), [2 * MB..4 * MB]);
+        // Only what is missing, on both sides.
+        remote.check(&file, 1..size).await;
+        assert_eq!(remote.take_reads(), [0..2 * MB, 4 * MB..5 * MB]);
+
+        let file = remote.open(&cache, SCOPE, "f");
+        for range in [
+            0..size,
+            0..1,
+            MB - 1..MB + 1,
+            MB..2 * MB,
+            size - 1..size,
+            7..7,
+        ] {
+            remote.check(&file, range).await;
+        }
+        assert!(remote.take_reads().is_empty());
+        assert_eq!(cache.size(), size_on_disk(&cache));
+        assert_eq!(cache.size(), size + 6 * CHECKSUM_SIZE as u64);
+    }
+
+    #[tokio::test]
+    async fn parts_grow_when_the_end_was_not_known() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = cache(dir.path(), None);
+        let remote = Remote::new(MB);
+        let file = remote.open(&cache, SCOPE, "f");
+        remote.check(&file, 0..10).await;
+        remote.check(&file, 5..20).await;
+        assert_eq!(remote.take_reads(), [0..10, 0..20]);
+        remote.check(&file, 0..20).await;
+        assert!(remote.take_reads().is_empty());
+        assert_eq!(size_on_disk(&cache), 20 + CHECKSUM_SIZE as u64);
+        assert_eq!(cache.size(), size_on_disk(&cache));
+    }
+
+    #[tokio::test]
+    async fn others_read_for_themselves() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = cache(dir.path(), None);
+        let remote = Remote::new(10);
+        for (scope, path) in [(SCOPE, "f"), (SCOPE, "g"), ([2; 32], "f")] {
+            remote.check(&remote.open(&cache, scope, path), 0..10).await;
+            assert_eq!(remote.take_reads().len(), 1);
+        }
+        let read = |content: &'static str| async move { Ok(Bytes::from(content)) };
+        for expected in ["first", "first"] {
+            let content = cache.read(&SCOPE, "f", read(expected)).await.unwrap();
+            assert_eq!(content, "first");
+            cache.flush().await;
+        }
+        let kept = cache.read(&SCOPE, "f", read("second")).await.unwrap();
+        assert_eq!(kept, "first");
+    }
+
+    #[tokio::test]
+    async fn least_recently_used_files_make_room() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = cache(dir.path(), Some(3 * MB + 100));
+        let remote = Remote::new(MB);
+        let read = async |path: &str| {
+            remote.check(&remote.open(&cache, SCOPE, path), 0..MB).await;
+            !remote.take_reads().is_empty()
+        };
+        for path in ["a", "b", "c"] {
+            assert!(read(path).await);
+        }
+        assert!(!read("a").await);
+        assert!(read("d").await);
+        assert!(!read("a").await);
+        assert!(read("b").await);
+        assert!(cache.size() <= 3 * MB + 100);
+        assert_eq!(cache.size(), size_on_disk(&cache));
+    }
+
+    #[tokio::test]
+    async fn partitions_push_files_out_and_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        let partition = dir.path().join("1-abc.parquet");
+        std::fs::write(&partition, vec![0; MB as usize]).unwrap();
+        let cache = cache(dir.path(), Some(3 * MB + 100));
+        let remote = Remote::new(MB);
+        let read = async |path: &str| {
+            remote.check(&remote.open(&cache, SCOPE, path), 0..MB).await;
+            !remote.take_reads().is_empty()
+        };
+        for path in ["a", "b", "c"] {
+            read(path).await;
+        }
+        assert_eq!(cache.size(), 2 * (MB + CHECKSUM_SIZE as u64));
+
+        let maintain = || async {
+            let stop = CancellationToken::new();
+            stop.cancel();
+            cache.maintain(stop).await;
+        };
+        let chunk = dir.path().join("2-abc.chunk.parquet");
+        std::fs::write(&chunk, vec![0; MB as usize]).unwrap();
+        maintain().await;
+        assert_eq!(size_on_disk(&cache), MB + CHECKSUM_SIZE as u64);
+        assert!(!read("c").await);
+
+        // More than the limit, and nothing is left for other files.
+        std::fs::write(&chunk, vec![0; 5 * MB as usize]).unwrap();
+        maintain().await;
+        assert!(read("c").await);
+        assert_eq!((cache.size(), size_on_disk(&cache)), (0, 0));
+        assert!(partition.exists() && chunk.exists());
+    }
+
+    #[tokio::test]
+    async fn files_are_kept_over_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let remote = Remote::new(MB);
+        let first = cache(dir.path(), None);
+        for path in ["a", "b", "c"] {
+            remote.check(&remote.open(&first, SCOPE, path), 0..MB).await;
+        }
+        remote.take_reads();
+        // Another process can't use them at the same time, but it can read.
+        let second = cache(dir.path(), None);
+        remote.check(&remote.open(&second, SCOPE, "a"), 0..MB).await;
+        assert_eq!(remote.take_reads().len(), 1);
+        let opened = first.opened.get().unwrap().as_ref().unwrap();
+        let path = |path: &str| {
+            let key = part_key(&SCOPE, path, 0);
+            let id = opened.entries.lock().by_use.peek(&key).unwrap().id;
+            first.path(&key, id)
+        };
+        let (a, b, c) = (path("a"), path("b"), path("c"));
+        let old = SystemTime::now() - Duration::from_secs(1000);
+        for (file, used_at) in [(&c, old), (&a, old + Duration::from_secs(1))] {
+            let file = File::options().write(true).open(file).unwrap();
+            file.set_modified(used_at).unwrap();
+        }
+        // What a crash can do.
+        let mut damaged = std::fs::read(&b).unwrap();
+        damaged[1000..2000].fill(0);
+        std::fs::write(&b, damaged).unwrap();
+        // The threads that wrote let go of it a moment after the last file is there.
+        while Arc::strong_count(&first) > 1 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        drop(first);
+
+        let next = cache(dir.path(), Some(2 * MB + 100));
+        for (path, is_read) in [
+            ("a", false),
+            ("b", true),
+            ("a", false),
+            ("b", false),
+            ("c", true),
+        ] {
+            remote.check(&remote.open(&next, SCOPE, path), 0..MB).await;
+            assert_eq!(!remote.take_reads().is_empty(), is_read, "{}", path);
+        }
+        assert_eq!(next.size(), size_on_disk(&next));
+    }
+
+    #[tokio::test]
+    async fn readers_at_the_same_time_agree() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = cache(dir.path(), Some(5 * MB));
+        let remote = Remote::new(4 * MB + 10);
+        let readers = (0..200u64).map(|i| {
+            let (cache, remote) = (cache.clone(), remote.clone());
+            tokio::spawn(async move {
+                let path = ["a", "b", "c"][i as usize % 3];
+                let file = remote.open(&cache, SCOPE, path);
+                let start = i * 7919 * 131 % (3 * MB);
+                let range = start..start + i * 5003 % MB + 1;
+                let content = file.read(range.clone()).await.unwrap();
+                assert!(content == remote.content[range.start as usize..range.end as usize]);
+            })
+        });
+        for reader in futures::future::join_all(readers).await {
+            reader.unwrap();
+        }
+        cache.flush().await;
+        assert!(cache.size() <= 5 * MB);
+        assert_eq!(cache.size(), size_on_disk(&cache));
+    }
+}

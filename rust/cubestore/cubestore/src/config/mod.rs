@@ -2368,6 +2368,8 @@ impl Config {
                         "CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS",
                         1000,
                     )),
+                    file_cache: env_flag("CUBESTORE_ICEBERG_FILE_CACHE", true),
+                    file_cache_free_percent: 10,
                 },
                 enable_topk: env_bool("CUBESTORE_ENABLE_TOPK", true),
                 load_aware_import_placement_enabled: env_flag(
@@ -2696,6 +2698,8 @@ impl Config {
                     stage_cache_size: 1 << 30,
                     stage_cache_ttl: Duration::from_secs(60 * 60),
                     stage_cache_min_time: Duration::ZERO,
+                    file_cache: true,
+                    file_cache_free_percent: 0,
                 },
                 enable_topk: true,
                 load_aware_import_placement_enabled: true,
