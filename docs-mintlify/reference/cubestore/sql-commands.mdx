@@ -87,7 +87,7 @@ SELECT id, row_reference, job_type, status FROM system.jobs WHERE status LIKE 'E
 | `system.chunks` | The chunks in each partition: row counts and whether they're uploaded |
 | `system.jobs` | Background jobs such as compactions and repartitions, with the error a failed one ended on |
 | `system.snapshots` | Metastore snapshots in remote storage, for [`SYS METASTORE SET_CURRENT`](#sys-metastore) |
-| `system.sources` | The `id`, `name` and `type` of every source: `iceberg`, `kafka` or `ksql`. It leaves out their settings |
+| `system.sources` | The `id`, `name` and `type` of every source that you created: `iceberg`, `kafka` or `ksql`. It leaves out their settings |
 | `system.replay_handles` | Replay handles of streaming tables |
 | `system.cache` | Cache entries: `id`, `prefix`, `expire` and `value` |
 | `system.queue` | Queue items: prefix, status, priority, heartbeat and payload (`value`) |

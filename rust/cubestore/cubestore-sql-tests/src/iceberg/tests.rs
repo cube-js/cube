@@ -1632,8 +1632,8 @@ pub async fn iceberg_sources(service: Box<dyn SqlClient>) -> TestResult {
     second.create_source(service, "lake").await;
     assert_eq!(query(service, count).await, rows(&[5]));
 
-    first.create_source(service, "cubestore").await;
-    let both = "SELECT count(*) FROM cubestore.db.orders JOIN lake.db.orders ON cubestore.db.orders.id = lake.db.orders.id";
+    first.create_source(service, "other_lake").await;
+    let both = "SELECT count(*) FROM other_lake.db.orders JOIN lake.db.orders ON other_lake.db.orders.id = lake.db.orders.id";
     assert_eq!(query(service, both).await, rows(&[4]));
 
     let created = service
@@ -2042,7 +2042,7 @@ pub async fn iceberg_ddl(service: Box<dyn SqlClient>) -> TestResult {
         ),
         (
             "CREATE EXTERNAL TABLE lake.db.t (id int) STORED AS PARQUET LOCATION 's3://bucket/t'",
-            "Unsupported SQL",
+            "found: STORED",
         ),
         (
             "CREATE TABLE lake.db.\"t$snapshots\" AS SELECT 1 a",

@@ -1,4 +1,5 @@
 use crate::iceberg::catalog::{check_token_host, http_client, REQUEST_TIMEOUT};
+use crate::iceberg::own_storage::OWN_STORAGE;
 use crate::iceberg::rest_auth::{
     check_origin, read_configuration, AuthType, CheckedAuth, ResolvedCatalog,
 };
@@ -428,6 +429,7 @@ impl CubeRestCatalog {
                 // Workers get these properties too.
                 let mut properties = table.file_io().config().props().clone();
                 properties.remove(VENDED_ACCESS);
+                properties.remove(OWN_STORAGE);
                 let file_io = FileIOBuilder::new(self.storage.clone()).with_props(properties);
                 let location = table.metadata_location().map(|l| l.to_string());
                 let (ident, metadata) = (table.identifier(), table.metadata_ref());

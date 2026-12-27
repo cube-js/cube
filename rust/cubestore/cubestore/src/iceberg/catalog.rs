@@ -1,6 +1,7 @@
 use crate::iceberg::ddl::{property, unique_options};
 use crate::iceberg::hive_catalog::{metastore_addresses, HiveCatalog};
 use crate::iceberg::metastore_catalog::MetastoreCatalog;
+use crate::iceberg::own_storage::OWN_STORAGE;
 use crate::iceberg::rest_auth::{
     AuthType, ACCESS_KEY_ID, AUTH_TYPE_SIGV4, SECRET_ACCESS_KEY, SESSION_TOKEN, SIGNING_NAME,
     SIGNING_REGION,
@@ -57,7 +58,8 @@ pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSett
     let options = options.iter().map(|option| {
         let (name, value) = property(option)?;
         let is_name_char = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
-        if name.is_empty() || name == VENDED_ACCESS || !name.chars().all(is_name_char) {
+        let is_internal = [VENDED_ACCESS, OWN_STORAGE].contains(&name.as_str());
+        if name.is_empty() || is_internal || !name.chars().all(is_name_char) {
             return Err(CubeError::user(format!(
                 "Invalid iceberg source option name '{}'",
                 name

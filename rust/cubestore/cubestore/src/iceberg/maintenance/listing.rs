@@ -1,7 +1,6 @@
 //! Lists files in storage, which the `Storage` of iceberg-rust can't do.
 
 use crate::iceberg::storage::{azure_endpoint, IcebergStorageFactory};
-use crate::iceberg::vended::current_settings;
 use futures::stream::{BoxStream, StreamExt};
 use iceberg::io::{StorageConfig, StorageFactory};
 use iceberg::{Error, ErrorKind, Result};
@@ -27,8 +26,7 @@ pub async fn list_files(
 ) -> Result<BoxStream<'static, Result<ListedFile>>> {
     // Credentials can be for all that starts with the directory and its slash.
     let directory = format!("{}/", location.trim_end_matches('/'));
-    let config = &current_settings(storage, config, &directory).await?;
-    storage.check(config, location)?;
+    let config = &storage.settings_for(config, &directory).await?;
     let (operator, root) = open(config, location)?;
     let directory = location[root.len()..].trim_matches('/');
     if directory.is_empty() {
@@ -69,8 +67,7 @@ pub async fn modified_at(
     config: &StorageConfig,
     path: &str,
 ) -> Result<Option<i64>> {
-    let config = &current_settings(storage, config, path).await?;
-    storage.check(config, path)?;
+    let config = &storage.settings_for(config, path).await?;
     let (operator, root) = open(config, path)?;
     let metadata = operator.stat(&path[root.len()..]).await;
     Ok(time_of(&metadata.map_err(storage_error)?))

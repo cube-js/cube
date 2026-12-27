@@ -1,6 +1,8 @@
 //! Queries over Iceberg tables. A query that names a table with three parts,
 //! `source.namespace.table`, runs here instead of on the pre-aggregation planner. The first part
-//! is a source created with `CREATE SOURCE OR UPDATE ... AS 'iceberg'`.
+//! is a source created with `CREATE SOURCE OR UPDATE ... AS 'iceberg'`, or the source `cubestore`,
+//! which always exists. The parser adds that one to the names of tables created with
+//! `CREATE EXTERNAL TABLE schema.table`.
 
 mod admission;
 mod analyze;
@@ -25,6 +27,7 @@ mod memory_pool;
 mod metadata_tables;
 mod metastore_catalog;
 mod output;
+mod own_storage;
 mod rest_auth;
 mod rest_catalog;
 mod scan;
@@ -67,8 +70,11 @@ use crate::iceberg::maintenance::{
 };
 use crate::iceberg::memory_pool::SharedPool;
 use crate::iceberg::output::OutputTypes;
+use crate::iceberg::own_storage::OwnStorage;
+pub use crate::iceberg::own_storage::OWN_SOURCE;
 use crate::iceberg::schema::{
-    check_not_reserved, is_metadata_table, is_missing, parse_namespace, QueryCatalog,
+    check_not_reserved, is_metadata_table, is_missing, parse_namespace, without_metadata_table,
+    QueryCatalog,
 };
 use crate::iceberg::spill_dir::SpillDir;
 use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpace, StageStore};
@@ -78,12 +84,14 @@ use crate::iceberg::table::IcebergTable;
 use crate::iceberg::versions::TableVersions;
 use crate::iceberg::write::SortPartitionedWrites;
 use crate::import::host_filter::LocationHostFilter;
+use crate::metastore::iceberg::IcebergCatalogError;
 use crate::metastore::source::{IcebergCatalogSettings, SourceCredentials};
 use crate::metastore::MetaStore;
 use crate::queryplanner::optimizations::is_not_distinct_from_join_keys::IsNotDistinctFromJoinKeysRule;
 use crate::queryplanner::query_executor::{batches_to_dataframe, InlineTableProvider};
 use crate::queryplanner::QueryPlannerImpl;
-use crate::remotefs::RemoteFs;
+use crate::remotefs::{ExtendedRemoteFs, RemoteFs};
+use crate::sql::parser::TwoPartNames;
 use crate::sql::{InlineTables, QueryResult};
 use crate::store::DataFrame;
 use crate::table::{Row, TableValue};
@@ -121,6 +129,7 @@ use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableCreation, TableIdent};
 use iceberg_datafusion::write::IcebergCommitExec;
+use itertools::Itertools;
 use sqlparser::ast::{
     visit_relations, Analyze, CreateTable, Ident, Insert, ObjectName, ObjectNamePart, ObjectType,
     Query, Statement, TableObject, Value, Visit,
@@ -196,8 +205,16 @@ pub trait IcebergService: DIService + Send + Sync {
         if_not_exists: bool,
     ) -> Result<bool, CubeError>;
 
-    /// Drops `source.namespace`. Returns false if the first part is not an Iceberg source.
+    /// Drops `source.namespace`. Returns false if the first part is not an Iceberg source. With a
+    /// name of one part, drops the namespace of that schema's external tables, and returns whether
+    /// that was all there is.
     async fn drop_namespace(&self, name: &ObjectName, if_exists: bool) -> Result<bool, CubeError>;
+
+    /// Finds the names among `names` that tables of `OWN_SOURCE` have. Statements can leave out the
+    /// source for those.
+    async fn own_tables(&self, _names: TwoPartNames) -> Result<TwoPartNames, CubeError> {
+        Ok(TwoPartNames::new())
+    }
 
     /// Refuses a catalog that this node may not connect to.
     fn check_source(&self, settings: &IcebergCatalogSettings) -> Result<(), CubeError>;
@@ -207,6 +224,19 @@ pub trait IcebergService: DIService + Send + Sync {
 
     /// Deletes kept results of stages that are old. Runs until `stop_token` is cancelled.
     async fn clean_up(&self, is_router: bool, stop_token: CancellationToken);
+}
+
+/// Whether Cube Store has a table that is not an Iceberg table.
+pub async fn has_table(
+    meta_store: &dyn MetaStore,
+    schema: &str,
+    name: &str,
+) -> Result<bool, CubeError> {
+    let tables = meta_store.get_tables_with_path(true).await?;
+    Ok(tables.iter().any(|table| {
+        table.schema.get_row().get_name() == schema
+            && table.table.get_row().get_table_name() == name
+    }))
 }
 
 /// Whether the statement names any Iceberg table. Those have names of three parts; longer names are
@@ -245,6 +275,7 @@ pub struct IcebergServiceImpl {
     meta_store: Arc<dyn MetaStore>,
     config: Arc<dyn ConfigObj>,
     connector: Arc<dyn WorkerConnector>,
+    own: Arc<OwnStorage>,
     stages: Arc<StageStore>,
     /// Started by the first query: most deployments have no Iceberg source.
     engine: OnceCell<Engine>,
@@ -328,6 +359,7 @@ impl Engine {
         meta_store: Arc<dyn MetaStore>,
         config: &dyn ConfigObj,
         connector: Arc<dyn WorkerConnector>,
+        own: Arc<OwnStorage>,
         stages: Option<Arc<StageStore>>,
     ) -> Result<Self, CubeError> {
         let settings = config.iceberg_config();
@@ -343,11 +375,12 @@ impl Engine {
             .with_max_temp_directory_size(settings.max_spill_size as u64)
             .build_arc()?;
         let runtime = QueryRuntime::new(settings.target_partitions.max(1))?;
-        let storage = Arc::new(IcebergStorageFactory::new(
+        let storage = IcebergStorageFactory::new(
             config.location_allow_local_fs(),
             config.location_allow_hosts().clone(),
             config.location_deny_private_ips(),
-        ));
+        );
+        let storage = Arc::new(storage.with_own_storage(own));
         let catalogs = IcebergCatalogs::new(
             meta_store,
             storage.clone(),
@@ -491,6 +524,7 @@ impl IcebergServiceImpl {
     pub fn new(
         meta_store: Arc<dyn MetaStore>,
         remote_fs: Arc<dyn RemoteFs>,
+        original_remote_fs: Arc<dyn ExtendedRemoteFs>,
         config: Arc<dyn ConfigObj>,
         connector: Arc<dyn WorkerConnector>,
     ) -> Arc<Self> {
@@ -513,6 +547,7 @@ impl IcebergServiceImpl {
             meta_store,
             config,
             connector,
+            own: OwnStorage::new(original_remote_fs),
             engine: OnceCell::new(),
         })
     }
@@ -525,6 +560,7 @@ impl IcebergServiceImpl {
                     self.meta_store.clone(),
                     self.config.as_ref(),
                     self.connector.clone(),
+                    self.own.clone(),
                     stages,
                 )
             })
@@ -537,6 +573,9 @@ impl IcebergServiceImpl {
     }
 
     async fn source_settings(&self, name: &str) -> Result<IcebergCatalogSettings, CubeError> {
+        if name == OWN_SOURCE {
+            return self.own.catalog_settings();
+        }
         let source = self
             .meta_store
             .find_source_by_name(name.to_string())
@@ -583,11 +622,12 @@ impl IcebergServiceImpl {
             return Ok(None);
         };
         let source = identifier(source)?;
-        let is_iceberg = self
-            .meta_store
-            .find_source_by_name(source.clone())
-            .await?
-            .is_some_and(|s| matches!(s.get_row().source_type(), SourceCredentials::Iceberg(_)));
+        let is_iceberg = source == OWN_SOURCE || {
+            let source = self.meta_store.find_source_by_name(source.clone());
+            source
+                .await?
+                .is_some_and(|s| matches!(s.get_row().source_type(), SourceCredentials::Iceberg(_)))
+        };
         if !is_iceberg {
             return Ok(None);
         }
@@ -849,6 +889,7 @@ impl IcebergServiceImpl {
         inline_tables: &InlineTables,
         deadline: Instant,
     ) -> Result<DataFrame, CubeError> {
+        let purge = is_in_own_source(&statement.name);
         let created = self.create_empty_table(statement, inline_tables);
         let Some((catalog, table, query)) = self.write_until(deadline, created).await? else {
             return Ok(DataFrame::empty());
@@ -864,7 +905,7 @@ impl IcebergServiceImpl {
         let Err(mut error) = inserted else {
             return inserted;
         };
-        let dropped = drop_if_unused(catalog.as_ref(), &ident, &created);
+        let dropped = drop_if_unused(catalog.as_ref(), &ident, &created, purge);
         let drop_error = match tokio::time::timeout(CLEANUP_TIMEOUT, dropped).await {
             Ok(Ok(true)) => return Err(error),
             Ok(Ok(false)) => {
@@ -907,6 +948,10 @@ impl IcebergServiceImpl {
         check_not_reserved(ident.namespace())?;
         if statement.if_not_exists && catalog.table_exists(&ident).await.map_err(catalog_error)? {
             return Ok(None);
+        }
+        if is_in_own_source(&statement.name) {
+            ddl::check_has_no_location(&statement)?;
+            self.prepare_own_schema(catalog.as_ref(), &ident).await?;
         }
         if let Some(metadata_location) = ddl::metadata_location(&statement)? {
             let registered = catalog.register_table(&ident, metadata_location).await;
@@ -988,6 +1033,74 @@ impl IcebergServiceImpl {
         tokio::spawn(create.in_current_span()).await?
     }
 
+    /// The schemas of Cube Store are there for external tables too. The two kinds of tables share
+    /// their names.
+    async fn prepare_own_schema(
+        &self,
+        catalog: &dyn Catalog,
+        ident: &TableIdent,
+    ) -> Result<(), CubeError> {
+        let namespace = ident.namespace();
+        let schema = namespace.as_ref().join(".");
+        if has_table(self.meta_store.as_ref(), &schema, ident.name()).await? {
+            return Err(CubeError::user(format!(
+                "Cube Store already has a table '{}.{}' that is not an iceberg table",
+                schema,
+                ident.name()
+            )));
+        }
+        if !self.has_schema(&schema).await? {
+            return Err(CubeError::user(format!(
+                "Schema '{}' does not exist. Create it with CREATE SCHEMA.",
+                schema
+            )));
+        }
+        let exists = catalog.namespace_exists(namespace).await;
+        if exists.map_err(catalog_error)? {
+            return Ok(());
+        }
+        match catalog.create_namespace(namespace, HashMap::new()).await {
+            Err(e) if e.kind() == ErrorKind::NamespaceAlreadyExists => Ok(()),
+            created => created.map(|_| ()).map_err(catalog_error),
+        }
+    }
+
+    async fn has_schema(&self, name: &str) -> Result<bool, CubeError> {
+        let schemas = self.meta_store.get_schemas().await?;
+        Ok(schemas.iter().any(|s| s.get_row().get_name() == name))
+    }
+
+    /// Drops the namespace of the external tables in a Cube Store schema. Returns whether there is
+    /// nothing else to drop.
+    async fn drop_own_namespace(&self, schema: &ObjectNamePart) -> Result<bool, CubeError> {
+        let schema = identifier(schema)?;
+        let Ok(namespace) = parse_namespace(&schema) else {
+            return Ok(false);
+        };
+        let dropped = self
+            .meta_store
+            .drop_iceberg_namespace(OWN_SOURCE.to_string(), namespace.clone().inner())
+            .await?;
+        match dropped {
+            Ok(_) => Ok(!self.has_schema(&schema).await?),
+            Err(IcebergCatalogError::NamespaceNotFound) => Ok(false),
+            Err(_) => {
+                let tables = self
+                    .meta_store
+                    .iceberg_tables(OWN_SOURCE.to_string(), namespace.inner())
+                    .await?;
+                // The schema `a.b` is in the namespace of the schema `a`, but not in the schema.
+                if tables.map_or(true, |tables| tables.is_empty()) {
+                    return Ok(false);
+                }
+                Err(CubeError::user(format!(
+                    "Schema '{}' contains external tables and cannot be deleted",
+                    schema
+                )))
+            }
+        }
+    }
+
     async fn drop_tables(
         &self,
         names: Vec<ObjectName>,
@@ -996,7 +1109,27 @@ impl IcebergServiceImpl {
     ) -> Result<DataFrame, CubeError> {
         // A name that is wrong is found before any table is gone.
         let mut tables = Vec::with_capacity(names.len());
-        for name in &names {
+        let values = |name: &ObjectName| {
+            let idents = name.0.iter().map(ObjectNamePart::as_ident);
+            idents
+                .map(|ident| ident.map(|ident| ident.value.clone()))
+                .collect_vec()
+        };
+        for name in names.iter().unique_by(|name| values(name)) {
+            // External tables that exist have the source in their name by now.
+            if let [schema, table] = name.0.as_slice() {
+                let (schema, table) = (identifier(schema)?, identifier(table)?);
+                if has_table(self.meta_store.as_ref(), &schema, &table).await? {
+                    return Err(CubeError::user(format!(
+                        "'{}' is not an iceberg table. Drop it in a statement of its own.",
+                        name
+                    )));
+                }
+                if if_exists {
+                    continue;
+                }
+                return Err(CubeError::user(format!("Table '{}' does not exist", name)));
+            }
             let (catalog, ident) = self.open_table_name(name).await?;
             if !if_exists && !catalog.table_exists(&ident).await.map_err(catalog_error)? {
                 return Err(CubeError::user(format!(
@@ -1004,9 +1137,11 @@ impl IcebergServiceImpl {
                     ident
                 )));
             }
-            tables.push((catalog, ident));
+            // Nobody else knows the files.
+            let purge = purge || is_in_own_source(name);
+            tables.push((catalog, ident, purge));
         }
-        for (catalog, ident) in tables {
+        for (catalog, ident, purge) in tables {
             let dropped = if purge {
                 catalog.purge_table(&ident).await
             } else {
@@ -1172,6 +1307,7 @@ async fn drop_if_unused(
     catalog: &dyn Catalog,
     ident: &TableIdent,
     created: &TableMetadata,
+    purge: bool,
 ) -> iceberg::Result<bool> {
     let table = match catalog.load_table(ident).await {
         Err(e) if e.kind() == ErrorKind::TableNotFound => return Ok(true),
@@ -1180,6 +1316,9 @@ async fn drop_if_unused(
     let metadata = table.metadata();
     if metadata.uuid() != created.uuid() || metadata.current_snapshot().is_some() {
         return Ok(false);
+    }
+    if purge {
+        return catalog.purge_table(ident).await.map(|_| true);
     }
     match catalog.drop_table(ident).await {
         // Some catalogs always delete the files of a table with it.
@@ -1309,6 +1448,12 @@ fn identifier(part: &ObjectNamePart) -> Result<String, CubeError> {
         Some(ident) => Ok(ident.value.clone()),
         None => Err(CubeError::user(format!("Invalid name '{}'", part))),
     }
+}
+
+/// `name` is `source.namespace.table`.
+fn is_in_own_source(name: &ObjectName) -> bool {
+    let source = name.0.first().and_then(|part| part.as_ident());
+    source.is_some_and(|source| source.value == OWN_SOURCE)
 }
 
 fn catalog_error(error: iceberg::Error) -> CubeError {
@@ -1726,6 +1871,9 @@ impl IcebergService for IcebergServiceImpl {
     async fn drop_namespace(&self, name: &ObjectName, if_exists: bool) -> Result<bool, CubeError> {
         let deadline = Instant::now() + self.write_timeout();
         self.write_until(deadline, async {
+            if let [schema] = name.0.as_slice() {
+                return self.drop_own_namespace(schema).await;
+            }
             let Some((catalog, namespace)) = self.open_namespace(name).await? else {
                 return Ok(false);
             };
@@ -1736,6 +1884,22 @@ impl IcebergService for IcebergServiceImpl {
             Ok(true)
         })
         .await
+    }
+
+    async fn own_tables(&self, mut names: TwoPartNames) -> Result<TwoPartNames, CubeError> {
+        let key = |schema: &str, table: &str| {
+            let namespace = parse_namespace(schema).ok()?.inner();
+            Some((namespace, without_metadata_table(table).to_string()))
+        };
+        let keys = names
+            .iter()
+            .filter_map(|(schema, table)| key(schema, table));
+        let found = self
+            .meta_store
+            .find_iceberg_tables(OWN_SOURCE.to_string(), keys.collect())
+            .await?;
+        names.retain(|(schema, table)| key(schema, table).is_some_and(|key| found.contains(&key)));
+        Ok(names)
     }
 
     fn check_source(&self, settings: &IcebergCatalogSettings) -> Result<(), CubeError> {
@@ -1765,7 +1929,7 @@ mod tests {
         append(catalog.as_ref(), created.identifier(), "1").await;
         // Tables whose query failed stay if they have rows.
         let (ident, metadata) = (created.identifier(), created.metadata());
-        let dropped = drop_if_unused(catalog.as_ref(), ident, metadata).await;
+        let dropped = drop_if_unused(catalog.as_ref(), ident, metadata, false).await;
         assert!(!dropped.unwrap());
         let is_clean = drop_refused(catalog.as_ref(), &created, started_at).await;
         assert!(is_clean.unwrap());

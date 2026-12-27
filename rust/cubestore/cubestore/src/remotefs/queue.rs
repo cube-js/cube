@@ -1,6 +1,8 @@
 use crate::config::ConfigObj;
 use crate::di_service;
-use crate::remotefs::{CommonRemoteFsUtils, ExtendedRemoteFs, RemoteFile, RemoteFs};
+use crate::remotefs::{
+    CommonRemoteFsUtils, ExtendedRemoteFs, IcebergLocation, RemoteFile, RemoteFs,
+};
 use crate::util::lock::acquire_lock;
 use crate::{app_metrics, CubeError};
 use async_trait::async_trait;
@@ -359,6 +361,10 @@ impl ExtendedRemoteFs for QueueRemoteFs {
         remote_prefix: String,
     ) -> Result<BoxStream<'static, Result<Vec<String>, CubeError>>, CubeError> {
         self.remote_fs.list_by_page(remote_prefix).await
+    }
+
+    fn iceberg_location(&self) -> Result<IcebergLocation, CubeError> {
+        self.remote_fs.iceberg_location()
     }
 }
 

@@ -148,6 +148,11 @@ fn parse_metadata_table(name: &str) -> Option<(&str, AnyMetadataTable)> {
     Some((table, metadata))
 }
 
+/// `orders` for both `orders` and `orders$snapshots`.
+pub fn without_metadata_table(name: &str) -> &str {
+    parse_metadata_table(name).map_or(name, |(table, _)| table)
+}
+
 enum AnyMetadataTable {
     /// The Iceberg library reads it.
     Library(MetadataTableType),

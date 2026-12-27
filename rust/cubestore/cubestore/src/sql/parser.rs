@@ -2,20 +2,22 @@ use crate::cachestore::{
     CacheRemoveKey, QueueItemStatus, QueueKey, QUEUE_ITEM_EXTERNAL_ID_MAX_LEN,
 };
 use crate::config::env_parse_positive_lenient;
-use crate::iceberg::names_iceberg;
+use crate::iceberg::{names_iceberg, OWN_SOURCE};
 use crate::sql::{QueryParameter, QueryParameters};
 use sqlparser::ast::helpers::stmt_create_table::CreateTableBuilder;
 use sqlparser::ast::{
     visit_expressions, visit_relations, ColumnDef, CreateIndex, CreateTable, Expr, Function,
-    FunctionArg, FunctionArgExpr, FunctionArguments, Ident, ObjectName, ObjectNamePart, Query,
-    SelectItem, SetExpr, SetOperator, SetQuantifier, SqlOption, Statement as SQLStatement, Value,
-    ValueWithSpan, Values, VisitMut, VisitorMut,
+    FunctionArg, FunctionArgExpr, FunctionArguments, Ident, ObjectName, ObjectNamePart, ObjectType,
+    Query, Select, SelectItem, SelectItemQualifiedWildcardKind, SetExpr, SetOperator,
+    SetQuantifier, SqlOption, Statement as SQLStatement, Value, ValueWithSpan, Values, VisitMut,
+    VisitorMut,
 };
 use sqlparser::ast::{CreateTableLike, CreateTableLikeKind, CreateTableOptions, IndexColumn};
 use sqlparser::dialect::keywords::Keyword;
 use sqlparser::dialect::Dialect;
 use sqlparser::parser::{Parser, ParserError};
 use sqlparser::tokenizer::{Span, Token, TokenWithSpan, Tokenizer, Whitespace};
+use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::sync::OnceLock;
 
@@ -183,7 +185,7 @@ fn find_grouping_sets(tokens: &mut [Token]) -> bool {
 /// Without `FOR`, the parser would take the first word for an alias and skip the rest, so the query
 /// would read the latest version. `FOR SYSTEM_TIME AS OF` stands for versions, because no other
 /// form takes any expression. Returns whether there were any.
-fn rewrite_table_versions(tokens: &mut Vec<Token>) -> bool {
+fn rewrite_table_versions(tokens: &mut Vec<Token>, own_tables: &TwoPartNames) -> bool {
     fn is_keyword(token: Option<&Token>, keyword: Keyword) -> bool {
         matches!(token, Some(Token::Word(word)) if word.keyword == keyword)
     }
@@ -209,11 +211,21 @@ fn rewrite_table_versions(tokens: &mut Vec<Token>) -> bool {
         let written_for = before
             .next_if(|(_, token)| is_keyword(Some(token), Keyword::FOR))
             .map(|(place, _)| place);
-        let is_iceberg_table = (0..5).all(|n| match before.next() {
-            Some((_, Token::Word(_))) => n % 2 == 0,
-            Some((_, Token::Period)) => n % 2 == 1,
-            _ => false,
-        });
+        // From the last part to the first.
+        let mut name = Vec::new();
+        while let Some((_, Token::Word(part))) = before.next() {
+            name.push(&part.value);
+            if before
+                .next_if(|(_, token)| **token == Token::Period)
+                .is_none()
+            {
+                break;
+            }
+        }
+        let is_iceberg_table = match name.as_slice() {
+            [table, schema] => own_tables.contains(&(schema.to_string(), table.to_string())),
+            name => name.len() >= 3,
+        };
         if !is_iceberg_table {
             continue;
         }
@@ -439,6 +451,60 @@ pub enum CacheStoreCommand {
 
 type QueryParameterHolder = Option<QueryParameter>;
 
+/// The schema and the table of each name.
+pub type TwoPartNames = HashSet<(String, String)>;
+
+/// A statement before it's known which of its tables are Iceberg tables.
+pub struct StatementTokens(Vec<Token>);
+
+impl StatementTokens {
+    pub fn new(sql: &str) -> Result<Self, ParserError> {
+        let dialect = MySqlDialectWithBackTicks::with(false, false, false);
+        Ok(Self(Tokenizer::new(dialect, sql).tokenize()?))
+    }
+
+    /// Everything that can be the name of a table in a schema. Columns such as `orders.id` look the
+    /// same.
+    pub fn two_part_names(&self) -> TwoPartNames {
+        let mut names = HashSet::new();
+        let mut parts: Vec<&str> = Vec::new();
+        let mut is_after_period = false;
+        let tokens = self.0.iter();
+        for token in tokens.filter(|token| !matches!(token, Token::Whitespace(_))) {
+            match token {
+                Token::Period => is_after_period = true,
+                Token::Word(word) => {
+                    if !is_after_period {
+                        add_two_part_name(&parts, &mut names);
+                        parts.clear();
+                    }
+                    parts.push(&word.value);
+                    is_after_period = false;
+                }
+                _ => {
+                    add_two_part_name(&parts, &mut names);
+                    parts.clear();
+                    is_after_period = false;
+                }
+            }
+        }
+        add_two_part_name(&parts, &mut names);
+        names
+    }
+}
+
+fn add_two_part_name(parts: &[&str], names: &mut TwoPartNames) {
+    if let [schema, table] = parts {
+        names.insert((schema.to_string(), table.to_string()));
+    }
+}
+
+/// Makes `sales.orders` the name of a table in the source that is always there.
+fn add_own_source(name: &mut ObjectName) {
+    let source = ObjectNamePart::Identifier(Ident::new(OWN_SOURCE));
+    name.0.insert(0, source);
+}
+
 pub struct CubeStoreParser<'a> {
     parser: Parser<'a>,
     parameters: Option<Vec<QueryParameterHolder>>,
@@ -447,6 +513,8 @@ pub struct CubeStoreParser<'a> {
     aggregate_filters: bool,
     /// Whether to check that grouping sets are used for Iceberg tables only.
     grouping_sets: bool,
+    /// Tables created with `CREATE EXTERNAL TABLE` that the statement can name.
+    own_tables: TwoPartNames,
 }
 
 macro_rules! parse_sql_options {
@@ -645,15 +713,24 @@ fn union_all_of(mut branches: Vec<SetExpr>) -> SetExpr {
 
 impl<'a> CubeStoreParser<'a> {
     pub fn new(sql: &str, parameters: Option<QueryParameters>) -> Result<Self, ParserError> {
-        let mut tokens =
-            Tokenizer::new(MySqlDialectWithBackTicks::with(false, false, false), sql).tokenize()?;
+        let tokens = StatementTokens::new(sql)?;
+        Ok(Self::with_own_tables(tokens, parameters, HashSet::new()))
+    }
+
+    /// `own_tables` are those of the `two_part_names` that are Iceberg tables.
+    pub fn with_own_tables(
+        tokens: StatementTokens,
+        parameters: Option<QueryParameters>,
+        own_tables: TwoPartNames,
+    ) -> Self {
+        let mut tokens = tokens.0;
         let aggregate_filters = may_have_aggregate_filters(&tokens);
         let grouping_sets = find_grouping_sets(&mut tokens);
-        let table_versions = rewrite_table_versions(&mut tokens);
+        let table_versions = rewrite_table_versions(&mut tokens, &own_tables);
         let dialect =
             MySqlDialectWithBackTicks::with(aggregate_filters, grouping_sets, table_versions);
 
-        Ok(CubeStoreParser {
+        CubeStoreParser {
             parser: Parser::new(dialect)
                 .with_recursion_limit(sql_parser_recursion_limit())
                 .with_tokens(tokens),
@@ -662,7 +739,49 @@ impl<'a> CubeStoreParser<'a> {
             placeholder_index: 0,
             aggregate_filters,
             grouping_sets,
-        })
+            own_tables,
+        }
+    }
+
+    fn resolve_own_table(&self, name: &mut ObjectName) {
+        let [ObjectNamePart::Identifier(schema), ObjectNamePart::Identifier(table)] =
+            name.0.as_slice()
+        else {
+            return;
+        };
+        let key = (schema.value.clone(), table.value.clone());
+        if self.own_tables.contains(&key) {
+            add_own_source(name);
+        }
+    }
+
+    fn resolve_own_tables(&self, statement: &mut impl VisitMut) {
+        /// `sales.orders.*` has to name the table as `FROM` does.
+        struct ResolveNames<'a, 'b>(&'a CubeStoreParser<'b>);
+
+        impl VisitorMut for ResolveNames<'_, '_> {
+            type Break = ();
+
+            fn post_visit_relation(&mut self, name: &mut ObjectName) -> ControlFlow<()> {
+                self.0.resolve_own_table(name);
+                ControlFlow::Continue(())
+            }
+
+            fn post_visit_select(&mut self, select: &mut Select) -> ControlFlow<()> {
+                for item in &mut select.projection {
+                    if let SelectItem::QualifiedWildcard(
+                        SelectItemQualifiedWildcardKind::ObjectName(name),
+                        _,
+                    ) = item
+                    {
+                        self.0.resolve_own_table(name);
+                    }
+                }
+                ControlFlow::Continue(())
+            }
+        }
+
+        let _ = statement.visit(&mut ResolveNames(self));
     }
 
     pub fn parse_statement(&mut self) -> Result<Statement, ParserError> {
@@ -678,7 +797,29 @@ impl<'a> CubeStoreParser<'a> {
                 "A version has to follow the name of an Iceberg table and come before the alias, as in 'source.namespace.table FOR VERSION AS OF 1 AS alias'".to_string(),
             ));
         }
-        let statement = statement?;
+        let mut statement = statement?;
+        if !self.own_tables.is_empty() {
+            match &mut statement {
+                // Its names are not visited.
+                Statement::Statement(SQLStatement::Drop {
+                    object_type: ObjectType::Table,
+                    names,
+                    ..
+                }) => names
+                    .iter_mut()
+                    .for_each(|name| self.resolve_own_table(name)),
+                Statement::Statement(statement)
+                | Statement::CreateTable {
+                    create_table: statement,
+                    ..
+                } => self.resolve_own_tables(statement),
+                Statement::Dump(query) | Statement::ExplainAnalyzeDetailed(query) => {
+                    self.resolve_own_tables(query)
+                }
+                Statement::ExecuteProcedure { table, .. } => self.resolve_own_table(table),
+                _ => {}
+            }
+        }
         match &statement {
             Statement::Statement(statement)
             | Statement::CreateTable {
@@ -871,7 +1012,12 @@ impl<'a> CubeStoreParser<'a> {
         if self.parser.parse_keyword(Keyword::SCHEMA) {
             self.parse_create_schema()
         } else if self.parser.parse_keyword(Keyword::TABLE) {
-            self.parse_create_table()
+            self.parse_create_table(false)
+        } else if self
+            .parser
+            .parse_keywords(&[Keyword::EXTERNAL, Keyword::TABLE])
+        {
+            self.parse_create_table(true)
         } else if self.parser.consume_token(&Token::make_keyword("SOURCE"))
             || self.parser.consume_token(&Token::make_keyword("source"))
         {
@@ -1378,12 +1524,23 @@ impl<'a> CubeStoreParser<'a> {
         }
     }
 
-    pub fn parse_create_table(&mut self) -> Result<Statement, ParserError> {
+    /// `is_external` tables are Iceberg tables. Without a source they go to the storage of Cube
+    /// Store.
+    pub fn parse_create_table(&mut self, is_external: bool) -> Result<Statement, ParserError> {
         let allow_unquoted_hyphen = false;
         let if_not_exists =
             self.parser
                 .parse_keywords(&[Keyword::IF, Keyword::NOT, Keyword::EXISTS]);
-        let name = self.parser.parse_object_name(allow_unquoted_hyphen)?;
+        let mut name = self.parser.parse_object_name(allow_unquoted_hyphen)?;
+        match name.0.len() {
+            1 if is_external => {
+                return Err(ParserError::ParserError(format!(
+                    "Name the schema of the external table '{name}' too, as in 'CREATE EXTERNAL TABLE schema.{name}'"
+                )))
+            }
+            2 if is_external => add_own_source(&mut name),
+            _ => self.resolve_own_table(&mut name),
+        }
 
         let like = if self.parser.parse_keyword(Keyword::LIKE)
             || self.parser.parse_keyword(Keyword::ILIKE)
@@ -1833,6 +1990,91 @@ mod tests {
         }
 
         Ok(())
+    }
+
+    #[test]
+    fn external_tables() {
+        let tokens = |sql: &str| StatementTokens::new(sql).unwrap();
+        let name = |schema: &str, table: &str| (schema.to_string(), table.to_string());
+        let names = tokens(
+            "SELECT o.id, a.b.c, 1.5, x FROM lake.db.t, \"a.b\" . `T` o WHERE f(s.t) = 'q.r'",
+        )
+        .two_part_names();
+        let expected = [name("o", "id"), name("a.b", "T"), name("s", "t")];
+        assert_eq!(names, HashSet::from(expected));
+
+        let parse = |sql: &str| {
+            let known = HashSet::from([name("db", "t"), name("db", "t$files")]);
+            CubeStoreParser::with_own_tables(tokens(sql), None, known).parse_statement()
+        };
+        let to_sql = |sql: &str| match parse(sql).unwrap() {
+            Statement::Statement(statement)
+            | Statement::CreateTable {
+                create_table: statement,
+                ..
+            } => statement.to_string(),
+            Statement::Dump(query) | Statement::ExplainAnalyzeDetailed(query) => query.to_string(),
+            x => panic!("Unexpected statement {:?}", x),
+        };
+        for sql in [
+            "SELECT db.t.a FROM db.t WHERE a IN (SELECT a FROM db.t$files)",
+            "WITH t AS (SELECT * FROM db.t) SELECT * FROM t",
+            "INSERT INTO db.t VALUES (1)",
+            "DELETE FROM db.t WHERE a = 1",
+            "UPDATE db.t SET a = 1",
+            "MERGE INTO db.t USING db.t AS s ON true WHEN MATCHED THEN DELETE",
+            "DROP TABLE db.t",
+            "ANALYZE db.t",
+            "EXPLAIN SELECT * FROM db.t",
+            "CREATE TABLE db.t (a INT)",
+        ] {
+            let in_source = |keyword: &str, sql: String| {
+                sql.replace(
+                    &format!("{} db.t", keyword),
+                    &format!("{} cubestore.db.t", keyword),
+                )
+            };
+            let expected = ["FROM", "INTO", "USING", "UPDATE", "TABLE", "ANALYZE"]
+                .iter()
+                .fold(sql.to_string(), |sql, keyword| in_source(keyword, sql));
+            assert_eq!(to_sql(sql), expected);
+        }
+        for sql in [
+            "DUMP SELECT * FROM db.t",
+            "EXPLAIN ANALYZE DETAILED SELECT * FROM db.t",
+        ] {
+            assert_eq!(to_sql(sql), "SELECT * FROM cubestore.db.t");
+        }
+        assert_eq!(
+            to_sql("SELECT db.t.*, db.u.* FROM db.t"),
+            "SELECT cubestore.db.t.*, db.u.* FROM cubestore.db.t"
+        );
+        // Other tables keep their names.
+        let sql = "SELECT * FROM db.u JOIN lake.db.t ON true";
+        assert_eq!(to_sql(sql), sql);
+        // Versions and text at the end are checked for the known table only.
+        let sql = "SELECT * FROM db.t VERSION AS OF 1";
+        assert!(to_sql(sql).contains("FROM cubestore.db.t FOR SYSTEM_TIME AS OF 1"));
+        assert!(parse("SELECT * FROM db.u VERSION AS OF 1").is_err());
+        // So are grouping sets.
+        assert!(parse("SELECT a FROM db.t GROUP BY ROLLUP(a)").is_ok());
+        assert!(parse("SELECT a FROM db.u GROUP BY ROLLUP(a)").is_err());
+        assert!(parse("SELECT * FROM db.t; x").is_err());
+        assert!(parse("SELECT * FROM db.u; x").is_ok());
+
+        let create = |table: &str| to_sql(&format!("CREATE EXTERNAL TABLE {} (a INT)", table));
+        assert_eq!(create("db.new"), "CREATE TABLE cubestore.db.new (a INT)");
+        for (table, expected) in [("db.t", "cubestore.db.t"), ("db.u", "db.u")] {
+            match parse(&format!("ALTER TABLE {} EXECUTE expire_snapshots", table)).unwrap() {
+                Statement::ExecuteProcedure { table, .. } => {
+                    assert_eq!(table.to_string(), expected)
+                }
+                x => panic!("Unexpected statement {:?}", x),
+            }
+        }
+        assert_eq!(create("lake.db.t"), "CREATE TABLE lake.db.t (a INT)");
+        assert!(parse("CREATE EXTERNAL TABLE t (a INT)").is_err());
+        assert!(parse("CREATE EXTERNAL TABLE db.new (a INT) STORED AS PARQUET").is_err());
     }
 
     #[test]

@@ -1211,6 +1211,12 @@ pub trait MetaStore: DIService + Send + Sync {
         namespace: Vec<String>,
         name: String,
     ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError>;
+    /// Finds the tables among `names` that exist. Each has the levels of its namespace first.
+    async fn find_iceberg_tables(
+        &self,
+        catalog: String,
+        names: Vec<(Vec<String>, String)>,
+    ) -> Result<Vec<(Vec<String>, String)>, CubeError>;
     async fn create_iceberg_table(
         &self,
         catalog: String,
@@ -5011,6 +5017,37 @@ impl MetaStore for RocksMetaStore {
     ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
         self.read_operation("iceberg_table", move |db| {
             find_iceberg_table(&db, catalog, namespace, name)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn find_iceberg_tables(
+        &self,
+        catalog: String,
+        names: Vec<(Vec<String>, String)>,
+    ) -> Result<Vec<(Vec<String>, String)>, CubeError> {
+        // Every query with a schema in it asks for this.
+        self.read_operation_out_of_queue("find_iceberg_tables", move |db| {
+            let namespaces = IcebergNamespaceRocksTable::new(db.clone()).get_rows_by_index(
+                &IcebergNamespaceIndexKey::Catalog(catalog),
+                &IcebergNamespaceRocksIndex::Catalog,
+            )?;
+            let namespaces = namespaces
+                .iter()
+                .map(|row| (row.get_row().levels(), row.get_id()))
+                .collect::<HashMap<_, _>>();
+            let tables = IcebergTableRocksTable::new(db);
+            let mut found = Vec::new();
+            for (namespace, name) in names {
+                let Some(id) = namespaces.get(&namespace) else {
+                    continue;
+                };
+                if find_iceberg_table_in(&tables, *id, &name)?.is_some() {
+                    found.push((namespace, name));
+                }
+            }
+            Ok(found)
         })
         .await
     }

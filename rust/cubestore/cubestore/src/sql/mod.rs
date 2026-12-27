@@ -65,7 +65,9 @@ use crate::queryplanner::serialized_plan::{PreSerializedPlan, RowFilter, Seriali
 use crate::queryplanner::{PlanningMeta, QueryPlan, QueryPlanner};
 use crate::remotefs::RemoteFs;
 use crate::sql::cache::SqlResultCache;
-use crate::sql::parser::{CubeStoreParser, DropCommand, MetaStoreCommand, SystemCommand};
+use crate::sql::parser::{
+    CubeStoreParser, DropCommand, MetaStoreCommand, StatementTokens, SystemCommand,
+};
 use crate::store::ChunkDataStore;
 use crate::table::{data, Row, TableValue, TimestampValue};
 use crate::util::decimal::{Decimal, Decimal96};
@@ -867,8 +869,15 @@ impl SqlServiceImpl {
         }
 
         let ast = {
-            let mut parser = CubeStoreParser::new(query, context.parameters.take())?;
-            parser.parse_statement()?
+            let tokens = StatementTokens::new(query)?;
+            let names = tokens.two_part_names();
+            let own_tables = if names.is_empty() {
+                names
+            } else {
+                self.iceberg.own_tables(names).await?
+            };
+            let parameters = context.parameters.take();
+            CubeStoreParser::with_own_tables(tokens, parameters, own_tables).parse_statement()?
         };
         // trace!("AST is: {:?}", ast);
         tracing::Span::current().record("cubestore.query.kind", statement_kind(&ast));
@@ -1372,6 +1381,12 @@ impl SqlServiceImpl {
                                 use_ssl: use_ssl.unwrap_or(false),
                             })
                         }
+                        "iceberg" if normalize_for_source_name(&name) == iceberg::OWN_SOURCE => {
+                            Err(CubeError::user(format!(
+                                "The iceberg source '{}' always exists and keeps its tables in the storage of Cube Store. Choose another name.",
+                                iceberg::OWN_SOURCE
+                            )))
+                        }
                         "iceberg" => {
                             // Cube lists the tables of the source in schemas named
                             // `source.namespace`
@@ -1454,11 +1469,34 @@ impl SqlServiceImpl {
                         &"drop_schema"
                     }
                     ObjectType::Table => {
-                        let table = self
-                            .db
-                            .get_table(names[0].0[0].to_string(), names[0].0[1].to_string())
-                            .await?;
-                        self.db.drop_table(table.get_id()).await?;
+                        // A name that is wrong is found before any table is gone.
+                        let mut ids = Vec::with_capacity(names.len());
+                        for name in &names {
+                            let [schema, table] = name.0.as_slice() else {
+                                return Err(CubeError::user(format!(
+                                    "Expected a table name in the form '<SCHEMA>.<TABLE>', found: {}",
+                                    name
+                                )));
+                            };
+                            let found = self
+                                .db
+                                .get_table(schema.to_string(), table.to_string())
+                                .await;
+                            match (&found, schema.as_ident(), table.as_ident()) {
+                                (Err(_), Some(schema), Some(table))
+                                    if if_exists
+                                        && !iceberg::has_table(
+                                            self.db.as_ref(),
+                                            &schema.value,
+                                            &table.value,
+                                        )
+                                        .await? => {}
+                                _ => ids.push(found?.get_id()),
+                            }
+                        }
+                        for id in ids.into_iter().unique() {
+                            self.db.drop_table(id).await?;
+                        }
                         &"drop_table"
                     }
                     ObjectType::PartitionedIndex => {
@@ -2508,6 +2546,7 @@ mod tests {
                 crate::iceberg::IcebergServiceImpl::new(
                     meta_store.clone(),
                     remote_fs.clone(),
+                    remote_fs.clone(),
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
                 ),
@@ -2598,6 +2637,7 @@ mod tests {
                 BasicProcessRateLimiter::new(),
                 crate::iceberg::IcebergServiceImpl::new(
                     meta_store.clone(),
+                    remote_fs.clone(),
                     remote_fs.clone(),
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
@@ -2724,6 +2764,7 @@ mod tests {
                 BasicProcessRateLimiter::new(),
                 crate::iceberg::IcebergServiceImpl::new(
                     meta_store.clone(),
+                    remote_fs.clone(),
                     remote_fs.clone(),
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),

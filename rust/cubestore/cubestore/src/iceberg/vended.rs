@@ -1,6 +1,7 @@
 //! Storage credentials that a REST catalog sends with a table. They are short-lived, so the files
 //! are opened with new ones when the old ones are about to expire.
 
+use crate::iceberg::own_storage::OWN_STORAGE;
 use crate::iceberg::rest_catalog::RestConnection;
 use crate::iceberg::storage::{open_storage, IcebergStorageFactory};
 use async_trait::async_trait;
@@ -258,7 +259,9 @@ pub fn table_storage(
     let mut properties = catalog.clone();
     properties.extend(loaded.config.clone());
     properties.retain(|name, _| {
-        name != VENDED_ACCESS && !own_kinds(source).any(|kind| kind.is_credential(name))
+        name != VENDED_ACCESS
+            && name != OWN_STORAGE
+            && !own_kinds(source).any(|kind| kind.is_credential(name))
     });
     properties.extend(source.clone());
 
@@ -349,6 +352,7 @@ impl StorageFactory for WithoutAccess {
     fn build(&self, config: &StorageConfig) -> Result<Arc<dyn Storage>> {
         let mut properties = config.props().clone();
         properties.remove(VENDED_ACCESS);
+        properties.remove(OWN_STORAGE);
         self.0.build(&StorageConfig::from_props(properties))
     }
 }

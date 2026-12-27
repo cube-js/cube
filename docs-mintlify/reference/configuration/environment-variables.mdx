@@ -3619,7 +3619,9 @@ Store keeps its files. Without it, Cube Store uses the root of the bucket.
 Set it to stop Cube Store from writing to remote storage. It then
 neither uploads nor deletes partition files there, and doesn't upload the logs
 and snapshots of its metastore and cache and queue store. Its data stays only
-on the node's local disk.
+on the node's local disk. The variable doesn't apply to
+[external tables](/docs/pre-aggregations/iceberg-external-tables): Cube Store
+still writes and deletes their files in remote storage.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -3663,7 +3665,8 @@ when it writes an object to the S3 bucket. Set it when a service control
 policy in AWS Organizations denies `s3:PutObject` requests without this
 header, even if the bucket has default encryption. Cube Store sends no KMS key
 ID, so with `aws:kms` or `aws:kms:dsse`, S3 uses the AWS managed key
-(`aws/s3`), not the bucket's default key.
+(`aws/s3`), not the bucket's default key. Not every value works with
+[external tables](/docs/pre-aggregations/iceberg-external-tables#limitations).
 
 | Possible values                      | Default |
 | ------------------------------------ | ------- |
@@ -3800,7 +3803,9 @@ it again.
 If `true`, a location in `CREATE TABLE ... LOCATION`, or the files of an
 [Iceberg table][ref-cubestore-iceberg], can be on the local filesystem of the
 Cube Store node. If `false`, Cube Store rejects local
-paths, but still accepts `temp://` uploads. Turn it on only when an operator
+paths, except for
+[external tables](/docs/pre-aggregations/iceberg-external-tables#use-a-table),
+but still accepts `temp://` uploads. Turn it on only when an operator
 manages the import files on the Cube Store hosts. Set it on the router and
 every worker: the node that runs an import checks it again.
 

@@ -191,6 +191,10 @@ state. If their files were deleted, for example by `PURGE`, queries to these
 tables fail. Drop them again without `PURGE`. Queries also fail if `expire_snapshots` or
 `remove_orphan_files` deleted files that the restored version of a table needs.
 
+For [external tables](/docs/pre-aggregations/iceberg-external-tables), follow
+[other steps](/docs/pre-aggregations/iceberg-external-tables#get-lost-rows-back), because
+`DROP TABLE` deletes their files.
+
 If a table is still there but lacks rows, has old ones, or needs files that `expire_snapshots` or
 `remove_orphan_files` deleted, start at step 3, and drop the table without `PURGE` before
 step 4. To get a table back:

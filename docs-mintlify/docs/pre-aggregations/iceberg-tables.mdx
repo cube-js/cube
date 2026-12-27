@@ -17,6 +17,9 @@ Trino, already write to your data lake, without loading a copy of it into
 Cube Store first. You can also build cubes on that data, and store results in a
 catalog where those engines can read them.
 
+To create Iceberg tables that only Cube Store uses, you don't need to connect a catalog or set up
+a bucket. See [Create Iceberg tables in the storage of Cube Store][ref-external].
+
 If queries or writes on Iceberg tables are slow, fail at the memory limit or time out, see
 [Speed up Iceberg queries in Cube Store][ref-performance].
 
@@ -28,7 +31,8 @@ statement on this page except `SELECT` and `EXPLAIN` needs **Enable DDL operatio
 in SQL** to be on.
 
 Create a source for the catalog that lists your tables. Cube Store keeps it under
-the name you choose, here `lake`. The name can't have a dot. If you don't have a catalog, use the one that is
+the name you choose, here `lake`. The name can't have a dot, and it can't be
+`cubestore`, which is the source of [external tables][ref-external]. If you don't have a catalog, use the one that is
 built into Cube Store and tell it where to put the tables. Other engines can't
 connect to the built-in catalog. For tables that they have to look up or write to,
 use one of the other catalogs:
@@ -241,9 +245,10 @@ The tables of some namespaces are never listed because of the name of the namesp
 [Limitations](#limitations).
 
 The `information_schema` of Cube Store, without the name of a source, doesn't have
-Iceberg tables.
+Iceberg tables. To list external tables, see
+[Limitations of external tables](/docs/pre-aggregations/iceberg-external-tables#limitations).
 
-To list the sources, query `system.sources`:
+To list the sources that you created, query `system.sources`:
 
 ```sql
 SELECT name, type FROM system.sources;
@@ -388,6 +393,7 @@ cube(`orders`, {
 
 You can also [generate the cubes][ref-generate]. The tables to choose from include those
 of all Iceberg sources, except
+[external tables](/docs/pre-aggregations/iceberg-external-tables#limitations) and
 [tables whose metadata Cube Store can't read](#list-tables-and-columns).
 Their schemas are named `<source>.<namespace>`, such as `lake.sales`. In the generated cubes, a namespace with several levels is in quotes of its own:
 ``lake.`sales.europe`.orders``.
@@ -461,7 +467,8 @@ so check the table before you repeat it.
 its files in storage. Add `PURGE` to delete them too. A REST catalog deletes
 them itself. In the built-in catalog, AWS Glue and Hive Metastores, Cube Store deletes
 them, with its own access to storage. S3 Tables always
-deletes the files, so `PURGE` is required there.
+deletes the files, so `PURGE` is required there. For external tables, see
+[Use a table](/docs/pre-aggregations/iceberg-external-tables#use-a-table).
 After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 
 ## Change and delete rows
@@ -797,6 +804,7 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 
 [link-iceberg]: https://iceberg.apache.org
 [link-properties]: https://iceberg.apache.org/docs/latest/configuration/#write-properties
+[ref-external]: /docs/pre-aggregations/iceberg-external-tables
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
 [ref-data-source]: /reference/data-modeling/cube#data_source

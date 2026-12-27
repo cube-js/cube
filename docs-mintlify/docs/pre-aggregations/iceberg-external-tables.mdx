@@ -1,0 +1,213 @@
+---
+title: Create Iceberg tables in the storage of Cube Store
+description: Create Apache Iceberg tables with SQL, without setting up a catalog, a bucket or credentials.
+---
+
+<Warning>
+
+Iceberg tables in Cube Store are currently in preview, and the SQL may still
+change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate them for your account.
+
+</Warning>
+
+To store results in Iceberg tables that only Cube Store uses, create external tables. Cube Store
+keeps their files in the [storage it's set up with][ref-storage], in the directory
+`iceberg-tables`, so you don't set up a bucket, credentials or a catalog.
+
+For tables that other engines read or write too, or to choose where the files go,
+[connect a catalog][ref-catalog] instead.
+
+## Create a table
+
+Run the statements against Cube Store, as described in [Connecting][ref-connecting]. In a
+[Source SQL tab][ref-source-sql], turn on **Enable DDL operations in SQL** first.
+
+```sql
+CREATE SCHEMA IF NOT EXISTS sales;
+```
+
+```sql
+CREATE EXTERNAL TABLE sales.orders (
+  id BIGINT NOT NULL,
+  country VARCHAR,
+  amount DECIMAL(18, 2),
+  created_at TIMESTAMP
+)
+PARTITION BY (month(created_at));
+```
+
+Column types, partitions and table properties are the same as for
+[tables of a catalog][ref-create], with a few [exceptions](#limitations). To create a table with the result of a query, use
+`CREATE EXTERNAL TABLE ... AS SELECT`. Without `EXTERNAL`, `CREATE TABLE sales.orders` creates a
+Cube Store table instead.
+
+## Use a table
+
+Name the table as `sales.orders` in all other statements:
+
+```sql
+INSERT INTO sales.orders VALUES (1, 'Germany', 99.5, '2026-01-01T00:00:00Z');
+```
+
+```sql
+SELECT country, sum(amount) AS revenue FROM sales.orders GROUP BY 1;
+```
+
+You can also [build a cube on the table][ref-model], [change and delete rows][ref-change], [query an earlier version][ref-versions] and
+[inspect the table][ref-inspect].
+
+Every insert and every change of rows adds a snapshot, and storage keeps the files of all snapshots
+until you [delete old ones][ref-maintenance]:
+
+```sql
+ALTER TABLE sales.orders EXECUTE expire_snapshots(retention_threshold => '7d');
+```
+
+The full name of the table is `cubestore.sales.orders`: it's in the
+[built-in catalog][ref-catalog], under the source `cubestore`. Except where this page says
+otherwise, what the documentation says about tables of the built-in catalog applies to it too. This
+source always exists, so you can't create an Iceberg source with this name. External
+tables in a local directory don't need [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs].
+
+`DROP TABLE sales.orders` also deletes the files of the table, including those that failed statements
+left, because nothing else uses them. Queries that still read the table then fail. If the statement
+fails, some files can be gone already, so repeat it until it succeeds. After a
+[change of storage](#limitations), it can't succeed.
+
+If a `CREATE EXTERNAL TABLE ... AS SELECT` fails, Cube Store deletes its files too, unless the error
+says that the table was kept or could not be removed.
+
+## Get lost rows back
+
+[`SYS METASTORE TRUNCATE`][ref-metastore] erases external tables, and `SYS METASTORE SET_CURRENT`
+takes them back to an earlier state. Neither statement deletes files from the directory
+`iceberg-tables`. External tables are also gone if Cube Store
+[loses its metastore in another way][ref-find-file]. You can get their rows back as long as their
+files are still there.
+
+`SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that state. `DROP TABLE`
+deleted their files, so queries to them fail and their rows can't be recovered. Drop these tables
+again.
+
+Don't drop a table that only lacks rows, because that deletes the files with the missing rows too.
+
+If Cube runs Cube Store for you and doesn't keep its files in a bucket of yours, you don't have
+access to the files, so [contact support][ref-support]. Otherwise, read the files through another
+source, and copy the rows:
+
+1. Create a source of type `cubestore` with another name. As its `warehouse`, use the address of
+   the directory `iceberg-tables` that has the files of the table. If Cube Store used another bucket,
+   sub path or directory when the table was created, take the earlier values of the variables below.
+   Leave out `<sub path>/` if the variable for it wasn't set:
+
+   - S3: `s3://<bucket>/<sub path>/iceberg-tables`, with the values of `CUBESTORE_S3_BUCKET` and
+     `CUBESTORE_S3_SUB_PATH`
+   - MinIO: `s3://<bucket>/<sub path>/iceberg-tables`, with the values of `CUBESTORE_MINIO_BUCKET`
+     and `CUBESTORE_MINIO_SUB_PATH`
+   - Google Cloud Storage: `gs://<bucket>/<sub path>/iceberg-tables`, with the values of
+     `CUBESTORE_GCS_BUCKET` and `CUBESTORE_GCS_SUB_PATH`
+   - Local directory: `file://<directory>/iceberg-tables`, where `<directory>` is the absolute path
+     of [`CUBESTORE_REMOTE_DIR`][ref-remote-dir] or, if that isn't set, of
+     [`CUBESTORE_DATA_DIR`][ref-data-dir].
+     [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] has to be on.
+
+   The source doesn't use the `CUBESTORE_AWS_*`, `CUBESTORE_GCP_*` and `CUBESTORE_MINIO_*` variables.
+   If your keys are in those variables, set them in the [options of the source][ref-access] too. If the
+   source has no keys, Cube Store uses the credentials of its environment, such as an AWS role.
+
+   For MinIO, also set `"s3.endpoint"` to the value of `CUBESTORE_MINIO_SERVER_ENDPOINT`, and
+   `"s3.path-style-access"` to `'true'`.
+   [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] has to allow the host of the endpoint.
+
+   ```sql
+   CREATE SOURCE OR UPDATE rescue AS 'iceberg' VALUES (
+     type = 'cubestore',
+     warehouse = 's3://my-bucket/iceberg-tables',
+     "s3.region" = 'us-east-1',
+     "s3.access-key-id" = '<key id>',
+     "s3.secret-access-key" = '<secret key>'
+   );
+   ```
+
+2. Create a namespace in it:
+
+   ```sql
+   CREATE SCHEMA rescue.sales;
+   ```
+
+3. Find the latest metadata file of the table in `iceberg-tables/sales`, as described in steps 3
+   and 4 of [Tables of the built-in catalog are gone][ref-find-file], and add it:
+
+   ```sql
+   CREATE TABLE rescue.sales.orders
+   WITH (metadata_location = 's3://my-bucket/iceberg-tables/sales/orders-<random id>/metadata/<file>.metadata.json');
+   ```
+
+4. Check the rows of `rescue.sales.orders`. If they aren't the right ones, drop it without `PURGE`
+   and add another file.
+5. Copy the rows to a new external table. If the schema `sales` is gone, create it first. The copy
+   doesn't take over partitions or table properties. Look them up in `rescue.sales.orders`, as in
+   step 2 of [Copy a table][ref-copy], and repeat them:
+
+   ```sql
+   CREATE EXTERNAL TABLE sales.orders_recovered
+   PARTITION BY (month(created_at))
+   AS SELECT * FROM rescue.sales.orders;
+   ```
+
+   All columns of the new table accept `NULL`. To keep `NOT NULL` columns,
+   [create the table](#create-a-table) with a column list instead, and copy the rows with
+   `INSERT INTO ... SELECT`.
+
+6. Drop `rescue.sales.orders` without `PURGE`. If the old `sales.orders` still exists, drop it
+   too, unless you [changed the storage](#limitations) after you created it.
+   Use the name of the new table in your queries and writes, because Cube Store can't rename a table.
+
+## Limitations
+
+The [limitations of Iceberg tables][ref-limitations] apply, except the one about files that a failed
+`CREATE TABLE ... AS` leaves. External tables also have these:
+
+- You can create external tables only if Cube Store keeps its files in a local directory, S3,
+  MinIO or Google Cloud Storage. In S3, they don't work with [`CUBESTORE_S3_SSE`][ref-sse] set to
+  `aws:kms:dsse`. If your storage isn't supported, [connect a catalog][ref-catalog] instead.
+- External tables don't take `location`, `metadata_location` or table properties that move files,
+  such as `write.data.path`. To choose where the files go, or to
+  add a table that already exists, [connect a catalog][ref-catalog].
+- External tables stop working when you change the bucket, sub path or directory that Cube Store keeps
+  its files in. Queries, writes and `DROP TABLE` then fail for the tables created before the change.
+  Drop the tables you don't need before the change. To move the rows of the others,
+  [copy them from the earlier address](#get-lost-rows-back) to a table with another name. To drop old
+  tables after the change, set the earlier storage again first.
+- [Encryption keys][ref-keys] that you add to a deployment encrypt pre-aggregations, but not the files
+  of external tables.
+- An external table can't have the same name as a Cube Store table in the same schema.
+- `SHOW TABLES` and `information_schema` don't list external tables, and `system.sources` doesn't list
+  the source `cubestore`, so data model generation and the **Source schemas** pane of
+  a Source SQL tab don't show external tables. Write their cubes
+  yourself, with a `sql_table` such as `sales.orders`. To list the tables, query
+  `cubestore.information_schema.tables`.
+
+[ref-storage]: /cube-core/running-in-production#persistent-storage
+[ref-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
+[ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
+[ref-catalog]: /docs/pre-aggregations/iceberg-tables#connect-a-catalog
+[ref-model]: /docs/pre-aggregations/iceberg-tables#build-a-data-model-on-iceberg-tables
+[ref-copy]: /docs/pre-aggregations/iceberg-tables#copy-a-table
+[ref-create]: /docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows
+[ref-change]: /docs/pre-aggregations/iceberg-tables#change-and-delete-rows
+[ref-versions]: /docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table
+[ref-inspect]: /docs/pre-aggregations/iceberg-tables#inspect-a-table
+[ref-access]: /docs/pre-aggregations/iceberg-tables#storage
+[ref-remote-dir]: /reference/configuration/environment-variables#cubestore_remote_dir
+[ref-data-dir]: /reference/configuration/environment-variables#cubestore_data_dir
+[ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
+[ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
+[ref-sse]: /reference/configuration/environment-variables#cubestore_s3_sse
+[ref-find-file]: /docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone
+[ref-maintenance]: /docs/pre-aggregations/iceberg-table-maintenance
+[ref-limitations]: /docs/pre-aggregations/iceberg-tables#limitations
+[ref-keys]: /admin/deployment/encryption-keys
+[ref-support]: /admin/account-billing/support

@@ -2,7 +2,8 @@ use crate::app_metrics;
 use crate::di_service;
 use crate::remotefs::ExtendedRemoteFs;
 use crate::remotefs::{
-    join_remote_path, CommonRemoteFsUtils, LocalDirRemoteFs, RemoteFile, RemoteFs,
+    join_remote_path, CommonRemoteFsUtils, IcebergLocation, LocalDirRemoteFs, RemoteFile, RemoteFs,
+    ICEBERG_TABLES_DIR,
 };
 use crate::util::lock::acquire_lock;
 use crate::CubeError;
@@ -12,8 +13,9 @@ use datafusion::cube_ext;
 use futures::StreamExt;
 use log::{debug, info};
 use regex::{NoExpand, Regex};
+use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Once};
+use std::sync::{Arc, Once, OnceLock};
 use std::time::SystemTime;
 use tempfile::{NamedTempFile, PathPersistError};
 use tokio::fs;
@@ -94,12 +96,24 @@ fn decode_credentials(creds_base64: &str) -> Result<String, CubeError> {
     Ok(String::from_utf8(base64::decode(creds_base64)?)?)
 }
 
-#[derive(Debug)]
 pub struct GCSRemoteFs {
     dir: PathBuf,
     bucket: String,
     sub_path: Option<String>,
     delete_mut: Mutex<()>,
+    /// Read when the first Iceberg table is used.
+    iceberg_key: OnceLock<String>,
+}
+
+impl fmt::Debug for GCSRemoteFs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Do not expose the key.
+        f.debug_struct("GCSRemoteFs")
+            .field("dir", &self.dir)
+            .field("bucket", &self.bucket)
+            .field("sub_path", &self.sub_path)
+            .finish_non_exhaustive()
+    }
 }
 
 impl GCSRemoteFs {
@@ -114,6 +128,7 @@ impl GCSRemoteFs {
             bucket: bucket_name.to_string(),
             sub_path,
             delete_mut: Mutex::new(()),
+            iceberg_key: OnceLock::new(),
         }))
     }
 }
@@ -318,7 +333,42 @@ impl RemoteFs for GCSRemoteFs {
 
 // TODO: Make a faster implementation
 #[async_trait]
-impl ExtendedRemoteFs for GCSRemoteFs {}
+impl ExtendedRemoteFs for GCSRemoteFs {
+    fn iceberg_location(&self) -> Result<IcebergLocation, CubeError> {
+        let key = match self.iceberg_key.get() {
+            Some(key) => key,
+            None => {
+                let key = service_account_key()?;
+                self.iceberg_key.get_or_init(|| key)
+            }
+        };
+        let encoded_key = base64::encode(key);
+        let path = self.gcs_path(ICEBERG_TABLES_DIR);
+        Ok(IcebergLocation {
+            url: format!("gs://{}/{}", self.bucket, path.trim_start_matches('/')),
+            properties: [
+                ("gcs.credentials-json", encoded_key.as_str()),
+                ("gcs.disable-config-load", "true"),
+                ("gcs.disable-vm-metadata", "true"),
+            ]
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .into(),
+        })
+    }
+}
+
+/// The key that the cloud storage library uses, which it doesn't show.
+fn service_account_key() -> Result<String, CubeError> {
+    if let Ok(path) = std::env::var("SERVICE_ACCOUNT") {
+        return Ok(std::fs::read_to_string(path)?);
+    }
+    std::env::var("SERVICE_ACCOUNT_JSON").map_err(|_| {
+        CubeError::user(
+            "CUBESTORE_GCP_CREDENTIALS or CUBESTORE_GCP_KEY_FILE is required to store Iceberg tables"
+                .to_string(),
+        )
+    })
+}
 
 struct LeadingSubpath(Regex);
 
@@ -392,6 +442,27 @@ mod tests {
 
     fn google_error(payload: &str) -> cloud_storage::Error {
         cloud_storage::Error::Google(serde_json::from_str(payload).unwrap())
+    }
+
+    #[test]
+    fn iceberg_location_in_gcs() {
+        let key = r#"{"type":"service_account"}"#;
+        let location = |sub_path: Option<&str>| {
+            let remote_fs = GCSRemoteFs {
+                dir: PathBuf::new(),
+                bucket: "bucket".to_string(),
+                sub_path: sub_path.map(|p| p.to_string()),
+                delete_mut: Mutex::new(()),
+                iceberg_key: OnceLock::from(key.to_string()),
+            };
+            assert!(!format!("{:?}", remote_fs).contains("service_account"));
+            remote_fs.iceberg_location().unwrap()
+        };
+        assert_eq!(location(None).url, "gs://bucket/iceberg-tables");
+        let in_sub_path = location(Some("tenant/a"));
+        assert_eq!(in_sub_path.url, "gs://bucket/tenant/a/iceberg-tables");
+        let encoded = &in_sub_path.properties["gcs.credentials-json"];
+        assert_eq!(decode_credentials(encoded).unwrap(), key);
     }
 
     #[test]
