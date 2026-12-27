@@ -10697,6 +10697,57 @@ paths:
           The comparison is with production as it is now, so what production gained after the branch
           was created shows as deleted or modified: update the branch first. Answers 422, naming the
           side, when the branch or production does not compile or its API did not come up.
+  /build/api/v1/deployments/{deploymentId}/data-model/test-measures:
+    post:
+      operationId: testMeasures
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestMeasuresRequest'
+        description: TestMeasuresRequest
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestMeasuresResponse'
+          description: ''
+      summary: Run a test query for each measure a branch adds or modifies
+      tags:
+        - Data Model
+      x-mint:
+        content: >-
+          Takes the added and modified measures from the semantic diff with production and runs one
+          of each on the data source, through the branch's API and with the caller's access
+          policies. Answers 200 whatever the results: fail a CI job when `failedCount` is not 0, and
+          look at `skippedCount` too, because a skipped measure was not tested.
+
+
+          The queries skip the results cache and pre-aggregations, and run on your data warehouse.
+          Each reads the last 7 days when the cube has a time dimension; it reads everything when it
+          has none, when those days have no rows, or when that query failed. One call tests up to
+          100 measures, 4 at a time, for up to 2 minutes each and 4 minutes in all. Pass the skipped
+          ones in `measures` to test them in another call.
+
+
+          A pass means the data source ran the SQL of the measure once. It does not prove that the
+          value is right, that rows outside the ones read cannot fail, that the measure works with
+          other dimensions or for users with other access, or that its pre-aggregations build. A
+          measure whose own definition did not change is not tested, even when a measure, a cube or
+          a table it depends on did. Nor is one where only `rolling_window` or `time_shift` changed:
+          the semantic diff does not see these, so the answer does not list it.
+
+
+          Answers 400 when the branch has no running environment, and 422, naming the side, when the
+          branch or production does not compile, or its API did not come up or refuses the queries.
   /build/api/v1/deployments/{deploymentId}/data-model/upload/file:
     post:
       operationId: uploadFile
@@ -19559,6 +19610,62 @@ components:
         - locale
         - value
       type: object
+    MeasureTestResult:
+      properties:
+        change:
+          $ref: '#/components/schemas/MeasureTestResultChange'
+        message:
+          description: >-
+            The error of a failed measure, or more on why one was skipped. What looks like a value
+            from a row, such as one the data source quotes, is replaced with `…`.
+          oneOf:
+            - type: string
+            - type: 'null'
+        name:
+          description: 'The full name: `orders.count`.'
+          type: string
+        query:
+          description: The Cube query that decided the result, to run it yourself.
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: 'null'
+        reason:
+          description: >-
+            Why a skipped measure was not tested. `needs_context`: its cube refuses queries without
+            a filter or a security context value. `no_access`: the caller's access policies deny or
+            mask it. `pre_aggregation`: no query was found that reads the data source instead, or
+            Rollup Only mode, which its setting turns on outside dev mode, refuses such queries.
+            `timeout`: time ran out. `limit`: the call already had as many measures as it tests.
+          oneOf:
+            - $ref: '#/components/schemas/MeasureTestResultReason'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/MeasureTestResultStatus'
+      required:
+        - name
+        - change
+        - status
+      type: object
+    MeasureTestResultChange:
+      enum:
+        - added
+        - modified
+      type: string
+    MeasureTestResultReason:
+      enum:
+        - needs_context
+        - no_access
+        - pre_aggregation
+        - timeout
+        - limit
+      type: string
+    MeasureTestResultStatus:
+      enum:
+        - passed
+        - failed
+        - skipped
+      type: string
     MemoryUserSettingsInput:
       properties:
         generateFromChats:
@@ -23646,6 +23753,61 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+      type: object
+    TestMeasuresRequest:
+      properties:
+        branchName:
+          oneOf:
+            - type: string
+            - type: 'null'
+        devMode:
+          description: Test the caller's active dev-mode branch.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        measures:
+          description: >-
+            Test only these changed measures, by full name (`orders.count`), such as the ones an
+            earlier call skipped. Every changed measure when omitted.
+          oneOf:
+            - items:
+                type: string
+              type: array
+              maxItems: 100
+              minItems: 1
+            - type: 'null'
+      type: object
+    TestMeasuresResponse:
+      properties:
+        branchCommit:
+          description: >-
+            The commit the branch's API started from, as in the semantic diff; null when it was
+            still starting.
+          oneOf:
+            - type: string
+            - type: 'null'
+        branchName:
+          type: string
+        deploymentId:
+          type: integer
+        failedCount:
+          type: integer
+        measures:
+          description: Every changed measure asked for, sorted by name.
+          items:
+            $ref: '#/components/schemas/MeasureTestResult'
+          type: array
+        passedCount:
+          type: integer
+        skippedCount:
+          type: integer
+      required:
+        - deploymentId
+        - branchName
+        - passedCount
+        - failedCount
+        - skippedCount
+        - measures
       type: object
     TextReplacementInput:
       properties:

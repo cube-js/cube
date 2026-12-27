@@ -976,6 +976,7 @@
                   "DELETE /build/api/v1/deployments/{deploymentId}/data-model/files",
                   "POST /build/api/v1/deployments/{deploymentId}/data-model/files/rename",
                   "GET /build/api/v1/deployments/{deploymentId}/data-model/semantic-diff",
+                  "POST /build/api/v1/deployments/{deploymentId}/data-model/test-measures",
                   "GET /build/api/v1/deployments/{deploymentId}/data-model/validate",
                   "POST /build/api/v1/deployments/{deploymentId}/dev-mode",
                   "DELETE /build/api/v1/deployments/{deploymentId}/dev-mode",
