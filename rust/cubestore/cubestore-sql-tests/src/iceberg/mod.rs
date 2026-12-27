@@ -1,4 +1,5 @@
 mod catalog_server;
+pub mod change_tests;
 mod hive_server;
 mod lake;
 #[cfg(test)]

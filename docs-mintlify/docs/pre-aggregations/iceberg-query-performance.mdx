@@ -13,10 +13,12 @@ to activate them for your account.
 
 Use this page to make queries over Iceberg tables faster: let workers share them, reuse
 their results and speed up their joins. You can also set how much memory, disk and time
-queries and inserts can use.
+queries and writes can use.
 
-To connect a catalog, or to query, create and fill tables, start with
+To connect a catalog, or to query, create, fill and change tables, start with
 [Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
+If queries got slower after many changes to the rows of a table, see
+[How changes are stored](/docs/pre-aggregations/iceberg-tables#how-changes-are-stored).
 
 ## Run queries on workers
 
@@ -54,8 +56,8 @@ If a worker stops while it runs its part, the router runs the query again, up to
 times. The workers that are still available take over that part. If none is available, or
 if [workers can't connect to each other](#queries-run-on-the-router-after-a-worker-error),
 the router runs the query itself. A repeat on workers can reuse the finished parts whose
-results Cube Store [kept](#reuse-results-between-queries). An insert that runs again still
-adds its rows once.
+results Cube Store [kept](#reuse-results-between-queries). An insert or a change of
+rows that runs again still takes effect only once.
 
 The query fails if it loses a worker during the second repeat, or after workers returned
 more than 16 MiB of its result. Repeat it in that case. Before you repeat a
@@ -186,7 +188,7 @@ query in the order that you want them to run.
 
 ## Set memory, disk and time limits
 
-Queries and inserts on Iceberg tables share a memory limit on each node. When a sort, a join or an
+Queries and writes on Iceberg tables share a memory limit on each node. When a sort, a join or an
 aggregation reaches it, Cube Store moves part of the data to disk, so the query
 gets slower instead of running the node out of memory. Some queries can still
 [fail at the limit][ref-memory-limit], such as those that join large tables on
@@ -208,11 +210,12 @@ Raise [`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout] on the router if queries ne
 more than 120 seconds, the default. Cube Store stops a query that runs longer. The
 same limit applies to queries over pre-aggregations.
 
-Raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the router if an insert or a
-`CREATE TABLE ... AS` needs more than 10 minutes, the default. The same limit applies to
-jobs such as imports and compactions. Before you repeat an insert that timed out,
-[check the table](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows),
-because its rows can be there already. Before you repeat a `CREATE TABLE ... AS` that
+Raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the router if an insert, a change of
+rows or a `CREATE TABLE ... AS` needs more than 10 minutes, the default. The same limit applies to
+jobs such as imports and compactions. Before you repeat an
+[insert](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows) or a
+[change of rows](/docs/pre-aggregations/iceberg-tables#when-others-write-to-the-table) that timed
+out, check the table, because the statement can have taken effect already. Before you repeat a `CREATE TABLE ... AS` that
 timed out, check what it [left behind](/docs/pre-aggregations/iceberg-tables#limitations).
 
 ## Troubleshooting

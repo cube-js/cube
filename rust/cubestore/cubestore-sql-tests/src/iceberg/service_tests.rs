@@ -554,16 +554,15 @@ async fn results_are_not_cut_short_by_a_lost_worker() {
         let client = client(&service);
         let lake = Lake::connect(&client).await;
         create_wide(&lake, 8).await;
-        // More than the router gathers before it returns the first rows.
-        let limit = 20 << 20;
-        let _first = breaking_proxy(PROXIES[0], "localhost:52472", limit).await;
-        let _second = breaking_proxy(PROXIES[1], "localhost:52472", limit).await;
-        // Starts before it loses the workers, so it can't run again.
+        let first = proxy(PROXIES[0], "localhost:52472").await;
+        let second = proxy(PROXIES[1], "localhost:52472").await;
         let result = service.exec_query("SELECT text FROM lake.db.wide").await?;
         let QueryResult::Stream { mut batches, .. } = result else {
             panic!("Expected a stream");
         };
-        let mut rows = 0;
+        let mut rows = batches.next().await.unwrap()?.num_rows();
+        // The client has rows already, so the query can't run again.
+        drop((first, second));
         let error = loop {
             match batches.next().await {
                 Some(Ok(batch)) => rows += batch.num_rows(),
@@ -571,7 +570,6 @@ async fn results_are_not_cut_short_by_a_lost_worker() {
                 None => panic!("The result ends after {} rows", rows),
             }
         };
-        assert!(rows > 0, "{}", error);
         assert!(!error.message.contains("timed out"), "{}", error);
         Ok(())
     };
