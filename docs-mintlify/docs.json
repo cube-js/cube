@@ -952,7 +952,8 @@
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
                   "GET /api/v1/deployments/{deploymentId}/env-vars",
-                  "PUT /api/v1/deployments/{deploymentId}/env-vars"
+                  "PUT /api/v1/deployments/{deploymentId}/env-vars",
+                  "DELETE /api/v1/deployments/{deploymentId}/env-vars/{name}"
                 ]
               },
               {
@@ -1184,6 +1185,7 @@
                   "GET /api/v1/deployments/{deploymentId}/automation-runs",
                   "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}",
                   "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/follow-up",
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements",
                   "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result",
                   "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop",
                   "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript",
@@ -1401,6 +1403,8 @@
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
                   "GET /api/v1/embed-tenants",
+                  "GET /api/v1/embed-tenants/{embedTenantName}",
+                  "PATCH /api/v1/embed-tenants/{embedTenantName}",
                   "DELETE /api/v1/embed-tenants/{embedTenantName}",
                   "GET /api/v1/embed-tenants/{embedTenantName}/groups",
                   "POST /api/v1/embed-tenants/{embedTenantName}/groups",

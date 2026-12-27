@@ -420,6 +420,9 @@ const rewordDescription = (node, re, repl, where) => {
 // Fields of flag-gated or preview features stay out of the reference until the
 // feature ships, and legacy fields stay out for good. Remove a preview line once its feature ships.
 const DROPPED_PROPS = {
+  // Validation during builds and chat history export are in preview.
+  DeploymentTemplateVariables: ['enableValidateDataModelDuringBuild', 'enableChatHistoryExport', 'exportChatHistory'],
+  DeploymentTemplateVariablesInput: ['exportChatHistory'],
   AppConfigResponse: [
     'dashboardAppServingEnabled',
     'customTimeGranularitiesEnabled',
@@ -586,6 +589,33 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['AutomationRunDetailResponse', 'emailDeliveries', /^Emails\s+to\s+large\s+audiences\s+that\s+the\s+agent\s+sent\s+during\s+the\s+run,\s+and\s+who\s+they\s+reached\.$/,
       'One entry for each email the agent sent to more than 20 people during the run, with who it reached.'],
     ['AutomationRunEmailDeliveryResponse', 'id', /^The\s+`deliveryId`\s+the\s+send\s+returned\.$/, 'Identifies the email within the run.'],
+    // A connector that is still connected but has no allowed tools fails runs too.
+    ['AutomationResponse', 'needsAttention', /integration,\s+or\s+that\s+integration\s+was\s+disconnected\s+or\s+removed\.\s+`null`\s+when\s+nothing/,
+      'integration, or that integration is unavailable, for example because it was disconnected or removed, or has no allowed tools. `null` when nothing'],
+    ...['CreateAutomationInput', 'SaveAutomationDraftInput', 'UpdateAutomationInput'].map((name) => [
+      name, 'mcpIntegrationIds', /A\s+run\s+fails\s+when\s+one\s+of\s+these\s+is\s+disconnected,\s+removed\s+or\s+signed\s+out\.$/,
+      'A run fails when one of these is disconnected or removed, has no allowed tools, or needs a new sign-in.',
+    ]),
+    ['MeasureTestResult', 'reason', /`pre_aggregation`:\s+no\s+query\s+was\s+found\s+that\s+reads\s+the\s+data\s+source\s+instead,\s+or\s+Rollup\s+Only\s+mode,\s+which\s+its\s+setting\s+turns\s+on\s+outside\s+dev\s+mode,\s+refuses\s+such\s+queries\./,
+      "`pre_aggregation`: every query tried would read a pre-aggregation, or Rollup Only mode refuses queries to the data source. The deployment's **Rollup Only mode** setting doesn't apply in dev mode, so with that setting on, test with `devMode: true`."],
+    ...['DeploymentTemplateVariables', 'DeploymentTemplateVariablesInput'].flatMap((name) => [
+      [name, 'numberOfBuckets', /^Number\s+of\s+clusters\.\s+The\s+highest\s+one\s+depends\s+on\s+the\s+plan,\s+10\s+by\s+default\./,
+        'Number of clusters, from 2 up to a limit that depends on the plan, usually 10.'],
+      // Upstream's "clusters" covers both types; in the docs, Cluster is `simpleCluster` alone.
+      ...['apmTier', 'cubeStoreWorkerTier', 'cubeStoreWorkers', 'eagerModelCompilation', 'replicasRange'].map((prop) => [
+        name, prop, /Clusters\s+only\.$/, '`simpleCluster` and `multiCluster` only.',
+      ]),
+      [name, 'redactChatHistory', /in\s+exported\s+chats\s+and\s+the\s+Chat\s+History\s+API\.$/,
+        'in exported chats, the Chat History API, and the results and transcripts of automation runs.'],
+      [name, 'logExportTier', /^Monitoring\s+integrations\s+tier,\s+by\s+data\s+exported\s+a\s+month:\s+XS\s+up\s+to\s+10\s+GB,\s+S\s+25\s+GB,\s+M\s+50\s+GB\.$/,
+        'Monitoring Integrations tier, by data exported a month: `logExportTierHoursXS` (X-Small) up to 10 GB, `logExportTierHoursS` (Small) up to 25 GB, `logExportTierHoursM` (Medium) up to 50 GB.'],
+    ]),
+    // Evals is in preview, so what a run measures of it stays out. Remove both, and the OP_PROSE
+    // entry for the measurements operation, once it ships.
+    ['AutomationRunMeasurementsResponse', 'kind', /^`query_result`,\s+`eval_run`\s+or\s+`pre_aggregation`\.$/,
+      'What kind of thing was measured, such as `query_result` or `pre_aggregation`.'],
+    ['AutomationRunMeasurementsResponse', 'name', /^The\s+query's\s+columns,\s+the\s+evaluation's\s+question\s+file\s+and\s+agent,\s+or\s+the\s+pre-aggregation's\s+id\.$/,
+      "The query's columns, or the pre-aggregation's id."],
     ['SemanticDiffResponse', 'branchCommit', /Edits\s+made\s+in\s+Cube\s+Platform\s+since/, 'Edits made in Cube since'],
     ['AgentEmailRequest', 'groups', /Always\s+tell\s+the\s+user\s+about\s+anyone\s+in\s+`skipped`\./,
       'Members not sent to are listed in `skipped`.'],
@@ -624,6 +654,8 @@ const OFFSET_PARAMS = ['offset', 'limit'];
   for (const [name, prop, re, repl] of PROP_PROSE) {
     rewordDescription(sch[name]?.properties?.[prop], re, repl, `PROP_PROSE ${name}.${prop}`);
   }
+  rewordDescription(sch.DeploymentTemplateVariables, /set\s+by\s+Cube,\s+in\s+preview\s+or\s+deprecated\s+are/, 'set by Cube or deprecated are',
+    'the DeploymentTemplateVariables description');
   // Parameter descriptions to reword. Upstream names only embedded users, but the Chat API
   // creates external users too, from the `externalId` of a request.
   const PARAM_PROSE = [
@@ -666,22 +698,40 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'get', / Runs of every\s+automation the caller sees\./, ''],
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}', 'get', /`404` if the caller cannot see\s+its automation\. Only the automation's owner, admins and roles granting `AutomationsManage`\s+on the deployment;/,
       "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read the run;"],
-    // "Chat access" isn't defined in the docs, so name the roles and actions it stands for.
-    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'post', /The\s+caller\s+must\s+own\s+the\s+automation\s+or\s+be\s+an\s+admin\s+or\s+automations\s+manager,\s+and\s+have\s+chat\s+access\s+\(`403`\s+otherwise\)\./,
-      'The caller must own the automation, be an admin, or have `AutomationsManage` on the deployment, and also have at least the Explorer role, or a custom role with `AIBIExplore` or `AIBIDevelop` (`403` otherwise). If the automation runs an agent, a custom role also needs `DeploymentAgentRead` on the deployment.'],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements', 'get', /how\s+many\s+rows\s+they\s+returned,\s+how\s+its\s+evaluations\s+scored,\s+and\s+how\s+many/,
+      'how many rows they returned, and how many'],
+    ...[['/files', 'can list them'], ['/files/{fileUuid}', 'can download it'], ['/measurements', 'can read them']].map(([suffix, verb]) => [
+      `/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}${suffix}`, 'get',
+      /granting\s+`AutomationsManage`\s+on\s+the\s+deployment;\s+others\s+get\s+`404`\./,
+      `granting \`AutomationsManage\` on the deployment ${verb}; others get \`404\`.`,
+    ]),
+    // `branchName` and `devMode` are both optional in the schema, but exactly one is required.
+    ['/build/api/v1/deployments/{deploymentId}/data-model/test-measures', 'post', /runs\s+one\s+of\s+each\s+on\s+the\s+data\s+source,\s+through\s+the\s+branch's\s+API\s+and\s+with\s+the\s+caller's\s+access\s+policies\./,
+      "runs a test query for each on the data source, through the branch's API and with the caller's access policies. Pass either `branchName`, or `devMode: true` for the caller's active dev-mode branch."],
+    // An agent's instruction, as on the transcript operation.
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result', 'get', /\s*Use\s+the\s+answer\s+as\s+historical\s+data\s+only\./, ''],
+    // Generating a session and Chat API calls with a Cube token create an embed tenant too.
+    ...[
+      ['', 'get'], ['', 'patch'], ['/groups/{id}', 'delete'], ['/groups/{id}', 'get'], ['/groups/{id}', 'patch'],
+      ['/groups/{id}/users', 'delete'], ['/groups/{id}/users', 'get'], ['/groups/{id}/users', 'post'],
+    ].map(([suffix, m]) => [
+      `/api/v1/embed-tenants/{embedTenantName}${suffix}`, m,
+      /has\s+this\s+name,\s+and\s+creates\s+nothing:\s+only\s+the\s+provisioning\s+endpoints\s+create\s+an\s+embed\s+tenant\s+on\s+demand\./,
+      "has this name; it doesn't create one.",
+    ]),
+    ...['/groups', '/users'].map((suffix) => [
+      `/api/v1/embed-tenants/{embedTenantName}${suffix}`, 'get',
+      /and\s+nothing\s+is\s+created:\s+only\s+the\s+provisioning\s+endpoints\s+create\s+an\s+embed\s+tenant\s+on\s+demand\./, 'and nothing is created.',
+    ]),
+    // Names the account-wide default as the billing page does.
+    ['/api/v1/embed-tenants/{embedTenantName}', 'patch', /The\s+budget\s+replaces\s+the\s+account-wide\s+budget\s+per\s+embed\s+tenant\s+for\s+this\s+embed\s+tenant\s+only,\s+and\s+may\s+be\s+higher\s+or\s+lower\s+than\s+it\.\s+The\s+budget\s+of\s+the\s+whole\s+account\s+still\s+applies\s+on\s+top\./,
+      'The account-wide budget per embed tenant is the **AI token budget per embed tenant** that an admin sets on the billing page, under **Credits and limits**: the same amount for each embed tenant. This budget replaces it for one embed tenant, and may be higher or lower. The [AI token spend budget](/admin/account-billing/ai-tokens#cap-ai-spend) of the whole account still applies on top.'],
     // A run started by hand or through the API acts as the person who starts it, not as the owner.
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over', 'post', /Makes\s+the\s+caller\s+its\s+owner,\s+so\s+its\s+runs\s+act\s+with\s+the\s+caller's\s+access\./,
       "Makes the caller its owner, so the runs that its schedule, events or webhook start act with the caller's access."],
     // Reading what the agent answered takes access to the run and, for a run as someone else, to chat history.
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result', 'get', /The\s+caller\s+needs\s+access\s+to\s+the\s+automation\s+and\s+its\s+run's\s+chat\s+thread\./,
       "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read it. If the run used someone else's access, a caller who isn't an admin also needs `ChatHistoryRead` on the deployment, unless that person shares the run's chat with them. Others get `404`."],
-    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get', /The\s+user\s+the\s+run\s+ran\s+as\s+can\s+read\s+it\s+while\s+they\s+own\s+the\s+automation\.\s+Anyone\s+else\s+needs\s+both\s+the\s+automation's\s+runs\s+\(admins\s+and\s+`AutomationsManage`\)\s+and\s+access\s+to\s+the\s+deployment's\s+chat\s+history;\s+others\s+get\s+`404`\./,
-      "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read it. If the run used someone else's access, a caller who isn't an admin also needs `ChatHistoryRead` on the deployment. Others get `404`."],
-    // Upstream gives the rule for seeing an automation; a run's files follow the one for opening its run.
-    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files', 'get', /`404`\s+if\s+the\s+caller\s+cannot\s+see\s+its\s+automation\.\s+Admins\s+and\s+roles\s+granting\s+`AutomationsRead`\s+or\s+`AutomationsManage`\s+on\s+the\s+deployment\s+see\s+every\s+automation;\s+others\s+only\s+their\s+own\./,
-      "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can list them; others get `404`."],
-    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files/{fileUuid}', 'get', /Admins\s+and\s+roles\s+granting\s+`AutomationsRead`\s+or\s+`AutomationsManage`\s+on\s+the\s+deployment\s+see\s+every\s+automation;\s+others\s+only\s+their\s+own\./,
-      "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can download it; others get `404`."],
     ...['/change-requests', '/change-requests/count'].map((suffix) => [
       `/api/v1/deployments/{deploymentId}${suffix}`, 'get',
       /Only requests of\s+automations the caller owns, or every one for admins and roles granting\s+`AutomationsManage` on the deployment; others get `404`\./,
@@ -689,7 +739,6 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ]),
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook', 'post', /\(past\s+50\s+runs\s+in\s+24\s+hours\)/,
       '(the automation has had 50 runs of any kind in 24 hours, or fewer if `limits.maxRunsPerDay` is lower)'],
-    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'post', / Only the automation's owner, an admin or a\s+role granting `AutomationsManage` on the deployment may do this; others\s+get `403`\./, ''],
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result', 'get', /With\s+chat\s+history\s+redaction\s+enabled\s+on\s+the\s+deployment,\s+personal\s+information\s+is\s+masked\s+too,\s+and\s+both\s+texts\s+are\s+withheld\s+as\s+`\[REDACTED\]`\s+when\s+that\s+fails\./,
       'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, personal information is masked too, and both texts are `[REDACTED]` when that fails. Redaction adds up to 45 seconds to a request. If redaction is turned on or its model changes during the request, it returns `503`: send it again.'],
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get', /With\s+chat\s+history\s+redaction\s+enabled\s+on\s+the\s+deployment,\s+personal\s+information\s+is\s+masked\s+too,\s+and\s+only\s+the\s+task,\s+the\s+final\s+answer\s+and\s+the\s+queries\s+keep\s+their\s+text\./,
@@ -720,7 +769,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ...['/chat-history/threads', '/chat-history/threads/{chatId}'].map((suffix) => [
       `/api/v1/deployments/{deploymentId}${suffix}`, 'get',
       /With\s+deployment\s+redaction\s+enabled,\s+personal\s+information\s+is\s+masked\s+on\s+a\s+best-effort\s+basis\.\s+User\s+details,\s+titles,\s+files,\s+steps\s+and\s+query\s+rows\s+are\s+withheld\./,
-      'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, personal information is masked on a best-effort basis, and these are withheld: user details, including who rated a query; the thread\'s `title`, `initialContext` and `dashboard`; files; steps; and each query\'s `dataSource`, `columns` and `rows`. Redaction adds up to 45 seconds to a request. See [Read chats with redaction on](/admin/monitoring/chats-history#read-chats-with-redaction-on).',
+      'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, personal information is masked on a best-effort basis, and these are withheld: user details, including who rated a query; the thread\'s `title`, `initialContext` and `dashboard`; files; steps; and each query\'s `dataSource`, `columns` and `rows`. Redaction adds up to 45 seconds to a request. If redaction is turned on or its model changes during the request, it returns `503`: send it again. See [Read chats with redaction on](/admin/monitoring/chats-history#read-chats-with-redaction-on).',
     ]),
     // These two replace the whole upstream text, so new upstream wording is dropped
     // without an error while the regexes still match.
@@ -849,6 +898,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "Page with `first` and `after`, and keep requesting while `pageInfo.hasNextPage` is `true`: on an empty page, both cursors are `null` or absent. Filter with `includeResolved` and `resolvedOnly` rather than filtering a page yourself, since a client-side filter can come back empty while matching threads sit on later pages. A thread carries all of its replies, so keep `first` modest where threads run long."],
   ];
   const PROP_DESCRIBE = [
+    ['Folder', 'canEdit', 'Whether the caller can save content into the folder. Only [List folders](/api-reference/folders/list-folders) and [List folder ancestors](/api-reference/folders/list-folder-ancestors) return it.'],
     ...['PivotItems', 'PivotItemsInput'].map((name) => [name, 'rowTotalsSort', "Orders the pivot's rows by the row total of `measure`, ascending or descending by `direction`. With several row dimensions, only the innermost one is sorted, inside its parent. Rows without a total go last. Ignored while `showRowTotals` is off, while `columns` or `rows` is empty, or when `measure` isn't in the pivot."]),
     ...['PivotItems', 'PivotItemsInput'].map((name) => [name, 'showGroupSubtotals', 'In a spreadsheet, adds a subtotal row below each group of rows, at every row dimension but the innermost. Each subtotal is its own aggregation, not a sum of the rows. Ignored with fewer than two `rows`.']),
     ['QueryableBranchResponse', 'isPersonal', '`true` for the caller\'s own dev branch, `false` for a shared branch.'],
