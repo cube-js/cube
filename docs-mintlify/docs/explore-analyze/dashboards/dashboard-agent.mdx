@@ -148,9 +148,9 @@ For example:
 />
 
 On a published dashboard, the values go into the page's URL, as with controls
-you change by hand. You can bookmark or share the filtered view, and a reload
-keeps it. Cleared filters stay cleared too, with [one
-exception][ref-link-limitations].
+you change by hand. You can bookmark or share the filtered view. A reload keeps
+it, including the filters you cleared, with [a few
+exceptions][ref-link-limitations].
 
 On an [embedded][ref-embedding] dashboard, the agent changes controls the same
 way, but the URL of the page around the dashboard doesn't change. Two more
@@ -170,8 +170,9 @@ applies the rest of your request.
 
 The agent can't change a control whose [visibility][ref-control-visibility] is
 **Disabled** or **Hidden**. If at least one of a field's filters is
-**Visible**, the agent can change that field. The value goes to the same filters
-a link would set; see [Several filters on one field][ref-several-filters].
+**Visible**, the agent can change that field. When a field has several filters,
+[Several filters on one field][ref-several-filters] describes which of them take
+the value.
 
 ### Controls in tabs
 
@@ -201,6 +202,9 @@ Each control limits what the agent can pick:
   [**Alternatives**][ref-field-switcher] or the field it replaces.
 - A parent control takes only one of its presets. The agent can add presets only
   to [your own](#your-own-presets) parent controls.
+
+With operators such as `contains`, the agent can also [match
+case][ref-matching-case], which you can't do in the filter's value editor.
 
 ### Clearing filters
 
@@ -351,6 +355,7 @@ for the keyboard shortcut and the limits on size and number.
 [ref-control-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
 [ref-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
 [ref-link-limitations]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations
+[ref-matching-case]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#matching-case
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls
 [ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
