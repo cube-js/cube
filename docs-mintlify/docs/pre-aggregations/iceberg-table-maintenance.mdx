@@ -204,8 +204,10 @@ catalog, see [Limitations](#limitations).
     delete its old files with another engine, such as Spark. Other engines can't connect to the
     built-in catalog.
 - Both statements stop without deleting files if they can't read a metadata file that may need
-  some of the files, such as one of another table. `expire_snapshots` looks for metadata files
-  in the `metadata` directory, `remove_orphan_files` in the whole location of the table.
+  some of the files, such as one of another table. The error names the file. If the file is
+  damaged and no table uses it, delete it and run the statement again. `expire_snapshots` looks
+  for metadata files in the `metadata` directory, `remove_orphan_files` in the whole location of
+  the table.
 - `remove_orphan_files` can't run on a table whose location is the root of a bucket.
 - `expire_snapshots` also removes a branch or tag if its latest snapshot is older than its own
   `max-ref-age-ms`, whatever `retention_threshold` is. If it doesn't have this setting, the

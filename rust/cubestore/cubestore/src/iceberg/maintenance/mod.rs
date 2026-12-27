@@ -10,7 +10,9 @@ mod orphans;
 
 pub use options::Procedure;
 
-use crate::iceberg::maintenance::files::{read_metadata, unsafe_to_delete, FileSet};
+use crate::iceberg::maintenance::files::{
+    is_metadata_file, read_metadata, unsafe_to_delete, FileSet,
+};
 use crate::iceberg::maintenance::listing::{list_files, modified_at};
 use crate::iceberg::maintenance::orphans::{check_location, check_not_replaced};
 use crate::iceberg::storage::IcebergStorageFactory;
@@ -29,6 +31,9 @@ use std::time::Duration;
 /// Files to read or delete at the same time, or in one request.
 const CONCURRENCY: usize = 8;
 const DELETE_BATCH: usize = 1000;
+
+/// How far the clock of a catalog can be behind.
+const MAX_CLOCK_SKEW_MS: i64 = 60 * 1000;
 
 /// A table to maintain.
 pub struct Maintenance {
@@ -138,6 +143,26 @@ pub async fn check_new_location(
         }
     }
     Ok(())
+}
+
+/// Deletes a metadata file of `created`, a table that a statement made since `started_at`. Fails if
+/// the content of the file says otherwise, because a catalog could name one of another table.
+pub async fn delete_new_metadata(created: &Table, path: &str, started_at: i64) -> Result<()> {
+    let Some(metadata) = read_metadata(created, path).await? else {
+        return Ok(());
+    };
+    let first = metadata.metadata_log().first();
+    let created_at = first.map_or(metadata.last_updated_ms(), |version| version.timestamp_ms);
+    let is_new = created_at >= started_at.saturating_sub(MAX_CLOCK_SKEW_MS);
+    let is_own = metadata.uuid() == created.metadata().uuid()
+        && metadata.location() == created.metadata().location();
+    if !is_new || !is_own || !is_metadata_file(path) {
+        return Err(unsafe_to_delete(format!(
+            "The metadata file {} may be one of another table",
+            path
+        )));
+    }
+    created.file_io().delete(path).await
 }
 
 /// Refuses a table whose metadata file isn't where the table says it has these files. Its location
