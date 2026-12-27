@@ -313,22 +313,32 @@ loading, except in Creator Mode. Its threads aren't deleted.
 ## Show or hide header controls
 
 A dashboard opened in [Creator Mode](/embedding/iframe/creator-mode) has a
-header with a back button, its title, **Duplicate** and, for viewers who can edit
-the dashboard, **Edit**. A published dashboard embedded on its own shows no
-header. Hide any of these controls individually with URL parameters on the embed
-iframe `src`:
+header with a back button, its title, the **Workbook actions** button,
+**Duplicate** and, for viewers who can edit the dashboard, **Edit**. A published
+dashboard embedded on its own shows no header.
+
+**Workbook actions**, the down arrow after the title, opens the same menu as in
+the [workbook
+header](/embedding/iframe/creator-mode#folders-and-workbook-actions). Viewers
+with **Can edit** or **Full access** on the workbook can also rename it by
+double-clicking the title. A [starter
+dashboard](/embedding/iframe/creator-mode#default-dashboards) from your main
+workspace has no menu, and viewers can't rename it.
+
+Hide the header, or controls in it, with URL parameters on the embed iframe
+`src`:
 
 | Parameter | Hides |
 | --- | --- |
 | `showDashboardHeader=false` | The entire header bar |
 | `showDashboardBackButton=false` | The back button |
-| `showDashboardTitle=false` | The dashboard title |
-| `showDashboardEditButton=false` | **Edit** |
-| `showDashboardDuplicateButton=false` | **Duplicate** |
+| `showDashboardTitle=false` | The dashboard title and **Workbook actions** |
+| `showDashboardEditButton=false` | **Edit**, and **Publish for all viewers** on the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls) widget |
+| `showDashboardDuplicateButton=false` | **Duplicate**, in the dashboard header and in its **Workbook actions** menu |
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/dashboards/creator-mode-dashboard-header-light.png" alt="Dashboard opened in Creator Mode with the back button, the title, Edit and Duplicate in the header" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/dashboards/creator-mode-dashboard-header-dark.png" alt="Dashboard opened in Creator Mode with the back button, the title, Edit and Duplicate in the header" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ca066c71-9485-4858-a194-714f0dcf1e48/-/format/auto/-/quality/smart/creator-mode-dashboard-header-light.png" alt="Dashboard opened in Creator Mode with the back button, the title, the Workbook actions button, Edit and Duplicate in the header" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a9af48-65e2-4399-a4e5-e152426024bf/-/format/auto/-/quality/smart/creator-mode-dashboard-header-dark.png" alt="Dashboard opened in Creator Mode with the back button, the title, the Workbook actions button, Edit and Duplicate in the header" />
 </Frame>
 
 ```text
@@ -340,18 +350,35 @@ the Generate Session `settings` don't take them, and **Admin → Embed → Setti
 no default for them. For the dashboard's **Download** button, see [Allow chart
 and dashboard export](#allow-csv-export).
 
-`showDashboardHeader=false` overrides the other four.
-`showDashboardEditButton` can only hide **Edit**. It never shows **Edit** to
-a viewer without edit permission. In Creator Mode, it also hides the [Dynamic
-controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls)
-widget's **Publish for all viewers** button.
+`showDashboardHeader=false` hides every control in the header, whatever the other
+four are set to. It doesn't hide **Publish for all viewers**, which is in the
+widget. To hide that button too, also set `showDashboardEditButton=false`.
 
-The Creator Mode workbook header, with the workbook name, tabs, **Publish** and
+`showDashboardEditButton=false` doesn't hide **Workbook actions**, where viewers
+with enough access can still rename or delete the workbook. To hide that menu,
+set `showDashboardTitle=false`.
+
+The Creator Mode workbook header, with the workbook name, **Publish changes** and
 **Share**, is a separate header. Its back button has its own switch,
 `showWorkbookBackButton=false`, so to hide both back buttons, set both
-parameters. The rest of the workbook header has no switch, since it's part of
-authoring. Hiding its back button leaves a way back to the workspace: the
-workbook actions menu still offers **View all**.
+parameters. To hide **Share**, set
+[`showWorkbookShare`](/embedding/iframe/feature-visibility#creator-mode-controls)
+to `false` in the session's `settings`. The workbook name, **Workbook actions**,
+the **Workbook** and **Builder** switch, **Publish changes** and **Open
+published** always show to users who can use them, since they're part of
+authoring.
+
+Hiding a back button leaves **View all**, which also goes to the workspace home,
+in that header's **Workbook actions** menu. A dashboard has no way back to the
+workspace home when you hide one of these:
+
+- The whole dashboard header.
+- Both its back button and its title, as in the example above.
+- The back button, on a starter dashboard.
+
+In these cases, add a link to your page that sends
+[`cube:action:navigate`](/embedding/iframe/events#cube-action-navigate) with the
+path `/embed/d/YOUR_DEPLOYMENT_ID/app`.
 
 Cube reads these parameters from the URL that your page loaded the iframe
 with, and keeps them for the life of the embed. So they still apply after
