@@ -50,8 +50,9 @@ ALTER TABLE lake.reports.orders EXECUTE expire_snapshots(retention_threshold => 
 ```
 
 It returns what it did as rows with a `metric_name` and a `metric_value`. It doesn't delete
-files outside of the location of the table. `skipped_files_count` is the number of those that
-the table doesn't need anymore.
+files outside of the location of the table, or
+[some files in Azure Data Lake Storage](/docs/pre-aggregations/iceberg-tables#limitations).
+`skipped_files_count` is the number of those that the table doesn't need anymore.
 
 | Argument | Description |
 | --- | --- |

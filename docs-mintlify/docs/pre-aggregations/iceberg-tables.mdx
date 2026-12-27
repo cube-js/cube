@@ -460,9 +460,10 @@ so check the table before you repeat it.
 `DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
 its files in storage. Add `PURGE` to delete them too. A REST catalog deletes
 them itself. In the built-in catalog, AWS Glue and Hive Metastores, Cube Store deletes
-them, with its own access to storage, but only in the location of the table. For some
-tables, it [refuses `PURGE`](#limitations). S3 Tables always deletes the files, so `PURGE`
-is required there.
+them, with its own access to storage, but only in the location of the table. In Azure Data
+Lake Storage, [some files can stay](#limitations). For some tables, Cube Store
+[refuses `PURGE`](#limitations). S3 Tables always deletes the files, so `PURGE` is required
+there.
 
 After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 
@@ -775,10 +776,13 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   - Cube Store can't read a manifest list or a manifest, which together list the files of the
     table. If storage says that such a file doesn't exist, `PURGE` drops the table anyway, and
     files that only the missing file listed stay in storage.
-- In Azure Data Lake Storage, Cube Store can't use files whose path has a space, `?`, `#`, a character
-  that isn't ASCII, or a part `.` or `..`. Queries and changes that need such a file fail. If the
-  location of the table has such characters, copy the table to another location with the engine that
-  manages it.
+- In Azure Data Lake Storage, Cube Store can't use files whose path has a space, a character that
+  isn't ASCII, or one of ``" # < > ? ^ ` { }``. The same goes for paths with a part `.` or `..`, also
+  if it's written with `%2e`. Queries and changes that need such a file fail. `PURGE`,
+  `expire_snapshots` and `remove_orphan_files` leave such files in storage.
+  - For a new table, choose a `location`, or a `warehouse` of the source, without them.
+  - If a table has such files already, for example because another engine wrote a directory such as
+    `country=New York`, write it again with that engine under paths without them.
 - In AWS Glue and Hive Metastores, every change of a table fails, inserts included, if its
   current metadata file isn't in the directory where the table has its metadata. That directory
   is `write.metadata.path` or, without this property, the `metadata` directory of the table's

@@ -8,6 +8,7 @@ use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, Result, TableIdent};
 use std::future::Future;
+use tracing::Instrument;
 
 /// How often the files of a table that others change are read.
 const MAX_ATTEMPTS: usize = 5;
@@ -17,7 +18,14 @@ const MAX_ATTEMPTS: usize = 5;
 pub async fn purge(catalog: &dyn Catalog, ident: &TableIdent) -> Result<()> {
     let (table, files) = files_to_delete(|| catalog.load_table(ident)).await?;
     catalog.drop_table(ident).await?;
-    try_delete(table.file_io(), files).await.map_err(|e| {
+    // A task of its own goes on if the statement runs out of time. Nothing else knows the files now.
+    let file_io = table.file_io().clone();
+    let delete = async move { try_delete(&file_io, files).await };
+    let deleted = tokio::spawn(delete.in_current_span()).await;
+    let deleted = deleted.unwrap_or_else(|e| {
+        Err(Error::new(ErrorKind::Unexpected, "The deletion stopped").with_source(e))
+    });
+    deleted.map_err(|e| {
         Error::new(
             e.kind(),
             format!(
@@ -155,7 +163,7 @@ pub async fn delete_removed_metadata(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::iceberg::maintenance::tests::table;
+    use crate::iceberg::maintenance::tests::{new_table, table};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// The table after some commits. Its log has a file in another bucket with the path of its own one.
@@ -185,6 +193,30 @@ mod tests {
             .runtime(iceberg::Runtime::current())
             .build()
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn files_go_after_a_timeout() {
+        let directory = tempfile::tempdir().unwrap();
+        let (catalog, table) = new_table(directory.path()).await;
+        let ident = table.identifier();
+        let metadata = table.metadata_location_result().unwrap().to_string();
+        let exists = || table.file_io().exists(&metadata);
+        assert!(exists().await.unwrap());
+        let is_dropped = async {
+            while catalog.table_exists(ident).await.unwrap() {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::select! {
+            biased;
+            _ = purge(catalog.as_ref(), ident) => panic!("The statement deleted the files itself"),
+            _ = is_dropped => {}
+        }
+        assert!(exists().await.unwrap());
+        while exists().await.unwrap() {
+            tokio::task::yield_now().await;
+        }
     }
 
     #[tokio::test]
