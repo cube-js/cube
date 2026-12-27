@@ -4400,11 +4400,6 @@ the disk. Such steps include:
 - A join on something other than equal values.
 - A join that reads its smaller side whole on every node. If it fails, lower
   [`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size).
-- `NOT IN` with a subquery, when the query checks many rows. `NOT EXISTS` can use the
-  disk, but it treats `NULL` differently. It returns rows whose value is `NULL`, so
-  filter them out if you don't want them. It also ignores `NULL` values in the subquery,
-  while `NOT IN` returns no rows if the subquery has one.
-- A join in which the smaller side has more rows for a single key than fit in memory.
 - An aggregation with `DISTINCT` in which a single group has more distinct values than fit
   in memory, in these cases:
   - It uses `DISTINCT` on different columns or expressions, or next to an average of
@@ -4414,6 +4409,11 @@ the disk. Such steps include:
     `count(DISTINCT CASE WHEN amount > 1000 THEN customer_id END)`. If the query also has
     `DISTINCT` on another expression, such as `count(DISTINCT customer_id)`, compute each
     of the two in a separate query.
+- `NOT IN` with a subquery, when the query checks many rows. `NOT EXISTS` can use the
+  disk, but it treats `NULL` differently. It returns rows whose value is `NULL`, so
+  filter them out if you don't want them. It also ignores `NULL` values in the subquery,
+  while `NOT IN` returns no rows if the subquery has one.
+- A join in which the smaller side has more rows for a single key than fit in memory.
 
 A query also fails if its result doesn't fit in the memory that running Iceberg queries
 leave free, or if a sort, an aggregation or a join needs more disk space than
