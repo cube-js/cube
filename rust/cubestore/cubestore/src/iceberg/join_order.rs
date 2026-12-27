@@ -1,5 +1,6 @@
 use crate::iceberg::estimates::{
-    distinct, distinct_keys, join_filter_part, rows, statistics_registry, table_rows, width,
+    distinct, distinct_keys, join_filter_part, kept_keys, matched_part, rows, statistics_registry,
+    table_rows, unmatched_part, width,
 };
 use datafusion::arrow::datatypes::{DataType, Field, Schema};
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode};
@@ -35,7 +36,8 @@ const ROW_SIZE: f64 = 16.0;
 const BUILD_COST: f64 = 3.0;
 
 /// Joins tables in the order that is estimated to have the smallest intermediate results. Only
-/// inner joins on equal columns move. Each result of other joins stays together, like a table.
+/// joins on equal columns move, if they are inner joins or come from `IN` or `EXISTS`. Each result
+/// of other joins stays together, like a table.
 #[derive(Debug)]
 pub struct JoinOrder;
 
@@ -105,7 +107,8 @@ fn reorder(
 fn movable_join(plan: &dyn ExecutionPlan) -> Option<&HashJoinExec> {
     let is_column = |key: &Arc<dyn PhysicalExpr>| key.is::<Column>();
     plan.downcast_ref::<HashJoinExec>().filter(|join| {
-        *join.join_type() == JoinType::Inner
+        let is_inner = *join.join_type() == JoinType::Inner;
+        (is_inner || kept_side(join).is_some())
             && join.null_equality() == NullEquality::NullEqualsNothing
             && join.fetch().is_none()
             && !join.on().is_empty()
@@ -113,11 +116,22 @@ fn movable_join(plan: &dyn ExecutionPlan) -> Option<&HashJoinExec> {
             && join.filter().is_none_or(|filter| {
                 let sides = filter.column_indices().iter().map(|used| used.side);
                 // A filter of one side belongs to no step of another order.
-                sides.clone().any(|side| side == JoinSide::Left)
-                    && sides.clone().any(|side| side == JoinSide::Right)
-                    && can_move(filter.expression(), filter.schema())
+                let has_both = sides.clone().any(|side| side == JoinSide::Left)
+                    && sides.clone().any(|side| side == JoinSide::Right);
+                (has_both || !is_inner) && can_move(filter.expression(), filter.schema())
             })
     })
+}
+
+/// The side whose rows a join for `IN` or `EXISTS`, or their opposites, returns or drops.
+fn kept_side(join: &HashJoinExec) -> Option<JoinSide> {
+    match join.join_type() {
+        // `NOT IN` returns nothing if the other side has a NULL, so its place matters.
+        _ if join.null_aware => None,
+        JoinType::LeftSemi | JoinType::LeftAnti => Some(JoinSide::Left),
+        JoinType::RightSemi | JoinType::RightAnti => Some(JoinSide::Right),
+        _ => None,
+    }
 }
 
 /// Whether an expression can see other rows than in the order of the query. It would fail the
@@ -240,6 +254,18 @@ impl Filter {
     }
 }
 
+/// An input that only decides which rows of others stay, as those of `IN` and `EXISTS` do. None of
+/// its columns are returned. It can be joined as soon as all columns that it is compared with are
+/// there, or others that have to be equal to them: rows that it would drop go either way.
+struct Check {
+    input: usize,
+    /// Whether rows without a match stay, instead of those with one.
+    is_anti: bool,
+    /// Columns to check, each with the one of this input that it is compared with.
+    keys: Vec<(InputColumn, InputColumn)>,
+    filter: Option<Filter>,
+}
+
 /// Joins next to each other, whose order can change.
 #[derive(Default)]
 struct Joins {
@@ -247,6 +273,7 @@ struct Joins {
     /// Columns that have to be equal.
     equal: Vec<(InputColumn, InputColumn)>,
     filters: Vec<Filter>,
+    checks: Vec<Check>,
 }
 
 impl Joins {
@@ -256,30 +283,66 @@ impl Joins {
         plan: &Arc<dyn ExecutionPlan>,
     ) -> Result<Option<(Order, Vec<InputColumn>)>> {
         if let Some(join) = movable_join(plan.as_ref()) {
-            let (left_order, mut columns) = self.collect_or_add(join.left())?;
-            let (right_order, right) = self.collect_or_add(join.right())?;
+            let kept = kept_side(join);
+            // What is on the side that only checks keeps its own order.
+            let mut collect = |plan, side| match kept {
+                Some(kept) if kept != side => Ok(self.add(plan)),
+                _ => self.collect_or_add(plan),
+            };
+            let (left_order, mut left) = collect(join.left(), JoinSide::Left)?;
+            let (right_order, mut right) = collect(join.right(), JoinSide::Right)?;
+            let mut keys = Vec::with_capacity(join.on().len());
             for (left_key, right_key) in join.on() {
                 let key = |key: &Arc<dyn PhysicalExpr>, columns: &[InputColumn]| {
                     let index = key.downcast_ref::<Column>()?.index();
                     columns.get(index).copied()
                 };
-                match (key(left_key, &columns), key(right_key, &right)) {
-                    (Some(left), Some(right)) => self.equal.push((left, right)),
+                match (key(left_key, &left), key(right_key, &right)) {
+                    (Some(left), Some(right)) => keys.push((left, right)),
                     _ => return internal("a join key is not a column of its input"),
                 }
             }
-            if let Some(filter) = join.filter() {
+            let filter = join.filter().map(|filter| {
                 let used = filter.column_indices().iter().map(|used| match used.side {
-                    JoinSide::Left => columns[used.index],
+                    JoinSide::Left => left[used.index],
                     _ => right[used.index],
                 });
-                let columns = used.collect();
-                self.filters.push(Filter {
+                Filter {
+                    columns: used.collect(),
                     filter: filter.clone(),
-                    columns,
-                });
-            }
-            columns.extend(right);
+                }
+            });
+            let mut columns = match kept {
+                None => {
+                    self.equal.extend(keys);
+                    self.filters.extend(filter);
+                    left.append(&mut right);
+                    left
+                }
+                Some(side) => {
+                    let is_left = side == JoinSide::Left;
+                    let (columns, order) = match is_left {
+                        true => (left, &right_order),
+                        false => (right, &left_order),
+                    };
+                    if !is_left {
+                        keys.iter_mut().for_each(|(l, r)| std::mem::swap(l, r));
+                    }
+                    let Order::Input(input) = order else {
+                        return internal("a side that only checks is not a single input");
+                    };
+                    self.checks.push(Check {
+                        input: *input,
+                        is_anti: matches!(
+                            join.join_type(),
+                            JoinType::LeftAnti | JoinType::RightAnti
+                        ),
+                        keys,
+                        filter,
+                    });
+                    columns
+                }
+            };
             if let Some(projection) = &join.projection {
                 columns = projection.iter().map(|index| columns[*index]).collect();
             }
@@ -289,7 +352,12 @@ impl Joins {
         let Some(projection) = plan.downcast_ref::<ProjectionExec>() else {
             return Ok(None);
         };
-        let known = (self.inputs.len(), self.equal.len(), self.filters.len());
+        let known = (
+            self.inputs.len(),
+            self.equal.len(),
+            self.filters.len(),
+            self.checks.len(),
+        );
         if let Some((order, columns)) = self.collect(projection.input())? {
             let projected = projection
                 .expr()
@@ -302,6 +370,7 @@ impl Joins {
             self.inputs.truncate(known.0);
             self.equal.truncate(known.1);
             self.filters.truncate(known.2);
+            self.checks.truncate(known.3);
         }
         Ok(None)
     }
@@ -313,6 +382,10 @@ impl Joins {
         if let Some(collected) = self.collect(plan)? {
             return Ok(collected);
         }
+        Ok(self.add(plan))
+    }
+
+    fn add(&mut self, plan: &Arc<dyn ExecutionPlan>) -> (Order, Vec<InputColumn>) {
         let input = self.inputs.len();
         self.inputs.push(Input {
             plan: plan.clone(),
@@ -320,7 +393,7 @@ impl Joins {
         });
         let columns = 0..plan.schema().fields().len();
         let columns = columns.map(|index| InputColumn { input, index });
-        Ok((Order::Input(input), columns.collect()))
+        (Order::Input(input), columns.collect())
     }
 
     /// Finds a column of a projection, or adds it to the input that it is computed from. Returns
@@ -444,12 +517,38 @@ impl Joins {
         let inputs = left_inputs | right_inputs;
         let (left, left_columns) = self.build_joins(left, sizes)?;
         let (right, right_columns) = self.build_joins(right, sizes)?;
-        let on = sizes.equal.iter().filter_map(|set| {
-            let left_key = first_of(set, left_inputs)?;
-            let right_key = first_of(set, right_inputs)?;
-            Some((left_key, right_key))
-        });
+        let check_in = |inputs| self.checks.iter().position(|c| 1 << c.input == inputs);
+        let (check, is_left_checked) = match (check_in(left_inputs), check_in(right_inputs)) {
+            (Some(check), _) => (Some(check), false),
+            (None, check) => (check, true),
+        };
+        let join_type = match check.map(|check| self.checks[check].is_anti) {
+            None => JoinType::Inner,
+            Some(false) if is_left_checked => JoinType::LeftSemi,
+            Some(false) => JoinType::RightSemi,
+            Some(true) if is_left_checked => JoinType::LeftAnti,
+            Some(true) => JoinType::RightAnti,
+        };
+        let on = match check {
+            None => sizes
+                .equal
+                .iter()
+                .filter_map(|set| Some((first_of(set, left_inputs)?, first_of(set, right_inputs)?)))
+                .collect::<Vec<_>>(),
+            Some(check) => {
+                let checked = sizes.checks[check].keys.iter();
+                let checked = checked.map(|set| first_of(set, inputs));
+                let own = self.checks[check].keys.iter().map(|(_, own)| *own);
+                let keys = checked.zip(own).map(|(checked, own)| match checked {
+                    Some(checked) if is_left_checked => Ok((checked, own)),
+                    Some(checked) => Ok((own, checked)),
+                    None => internal("a column to check is missing"),
+                });
+                keys.collect::<Result<_>>()?
+            }
+        };
         let on = on
+            .into_iter()
             .map(|(left_key, right_key)| {
                 Ok((
                     column_of(&left, &left_columns, left_key)?,
@@ -457,16 +556,26 @@ impl Joins {
                 ))
             })
             .collect::<Result<Vec<_>>>()?;
-        let filters = self.filters.iter().filter(|filter| {
-            let is_in = |inputs: Inputs| filter.inputs() & !inputs == 0;
-            is_in(inputs) && !is_in(left_inputs) && !is_in(right_inputs)
-        });
+        let filters = match check {
+            None => {
+                let filters = self.filters.iter().filter(|filter| {
+                    let is_in = |inputs: Inputs| filter.inputs() & !inputs == 0;
+                    is_in(inputs) && !is_in(left_inputs) && !is_in(right_inputs)
+                });
+                filters.collect::<Vec<_>>()
+            }
+            Some(check) => self.checks[check].filter.iter().collect(),
+        };
         let filter = join_filter(
-            &filters.collect::<Vec<_>>(),
+            &filters,
             (&left_columns, &left.schema()),
             (&right_columns, &right.schema()),
         )?;
-        let columns = [left_columns, right_columns].concat();
+        let columns = match (check, is_left_checked) {
+            (None, _) => [left_columns, right_columns].concat(),
+            (Some(_), true) => left_columns,
+            (Some(_), false) => right_columns,
+        };
         let is_needed = |column: &&usize| sizes.is_needed(inputs, columns[**column]);
         let all = (0..columns.len()).collect::<Vec<_>>();
         let mut needed = all.iter().filter(is_needed).copied().collect::<Vec<_>>();
@@ -474,7 +583,7 @@ impl Joins {
             needed.push(0);
         }
         let columns = needed.iter().map(|index| columns[*index]).collect();
-        let join = HashJoinExecBuilder::new(left, right, on, JoinType::Inner)
+        let join = HashJoinExecBuilder::new(left, right, on, join_type)
             .with_filter(filter)
             .with_projection((needed != all).then_some(needed))
             .build_exec()?;
@@ -559,6 +668,27 @@ struct InputSize {
     widths: Vec<f64>,
 }
 
+/// What an input does that only decides which rows of others stay.
+struct CheckSize {
+    input: usize,
+    /// For each column to check, all that have to be equal to it.
+    keys: Vec<Vec<InputColumn>>,
+    filter_columns: Vec<InputColumn>,
+    /// The part of the rows that it keeps.
+    kept: f64,
+}
+
+impl CheckSize {
+    /// Whether `inputs` have all columns that are compared.
+    fn can_check(&self, inputs: Inputs) -> bool {
+        self.keys.iter().all(|set| first_of(set, inputs).is_some())
+            && self
+                .filter_columns
+                .iter()
+                .all(|c| contains(inputs, c.input))
+    }
+}
+
 /// Sizes of the results of joins. That of the same inputs is the same in every order.
 struct Sizes {
     inputs: Vec<InputSize>,
@@ -566,6 +696,7 @@ struct Sizes {
     /// Inputs of filters, and the parts of the rows that these keep.
     filters: Vec<(Inputs, f64)>,
     filter_columns: Vec<(Inputs, Vec<InputColumn>)>,
+    checks: Vec<CheckSize>,
     output: Vec<InputColumn>,
     broadcast_size: f64,
     known: RefCell<HashMap<Inputs, f64>>,
@@ -580,6 +711,7 @@ impl Sizes {
         broadcast_size: f64,
     ) -> Result<Option<Self>> {
         let mut inputs = Vec::with_capacity(joins.inputs.len());
+        let mut kept = vec![1.0; joins.checks.len()];
         for input in &joins.inputs {
             let plan = input.plan()?;
             let statistics = registry.compute(plan.as_ref())?;
@@ -587,6 +719,12 @@ impl Sizes {
             else {
                 return Ok(None);
             };
+            for (check, kept) in joins.checks.iter().zip(&mut kept) {
+                if check.input == inputs.len() {
+                    let keys = check.keys.iter().map(|(_, own)| Some(own.index));
+                    *kept = kept_keys(&statistics, &keys.collect::<Vec<_>>());
+                }
+            }
             let columns = statistics.base().column_statistics.clone();
             let schema = plan.schema();
             let types = schema.fields().iter().map(|field| field.data_type());
@@ -601,20 +739,55 @@ impl Sizes {
                 widths,
             });
         }
-        let filters = joins.filters.iter().map(|filter| {
+        let filter_part = |filter: &Filter| {
             let columns = filter.columns.iter().map(|column| {
                 let columns = &inputs[column.input].columns;
                 columns.get(column.index).cloned().unwrap_or_default()
             });
-            let columns = columns.collect::<Vec<_>>();
-            (filter.inputs(), join_filter_part(&filter.filter, &columns))
-        });
+            join_filter_part(&filter.filter, &columns.collect::<Vec<_>>())
+        };
+        let filters = joins.filters.iter();
+        let filters = filters.map(|filter| (filter.inputs(), filter_part(filter)));
         let filters = filters.collect();
+        let equal = joins.equal_columns();
+        let checks = joins.checks.iter().zip(kept).map(|(check, kept)| {
+            let count = |column: &InputColumn| {
+                let columns = &inputs[column.input].columns;
+                columns.get(column.index).and_then(distinct)
+            };
+            let counts = check.keys.iter();
+            let counts = counts.map(|(checked, own)| (count(checked), count(own)));
+            let filter = check.filter.as_ref().map_or(1.0, filter_part);
+            let keys = check.keys.iter().map(|(checked, _)| {
+                let sets = equal.iter().filter(|set| set.contains(checked));
+                let mut columns = sets.flatten().copied().collect::<Vec<_>>();
+                columns.push(*checked);
+                columns.sort();
+                columns.dedup();
+                columns
+            });
+            let columns = check.filter.iter().flat_map(|filter| &filter.columns);
+            CheckSize {
+                input: check.input,
+                keys: keys.collect(),
+                filter_columns: columns
+                    .filter(|column| column.input != check.input)
+                    .copied()
+                    .collect(),
+                kept: if check.is_anti {
+                    unmatched_part(counts, kept, filter)
+                } else {
+                    matched_part(counts).min(kept) * filter
+                },
+            }
+        });
+        let checks = checks.collect();
         let filter_columns = joins.filters.iter();
         let filter_columns = filter_columns.map(|filter| (filter.inputs(), filter.columns.clone()));
         Ok(Some(Self {
             inputs,
-            equal: joins.equal_columns(),
+            equal,
+            checks,
             filters,
             filter_columns: filter_columns.collect(),
             output: output.to_vec(),
@@ -625,8 +798,18 @@ impl Sizes {
 
     /// Whether something reads the column after `inputs` are joined.
     fn is_needed(&self, inputs: Inputs, column: InputColumn) -> bool {
+        if self.is_check(column.input) {
+            return inputs == 1 << column.input;
+        }
         let is_partly_in = |all: Inputs| all & !inputs != 0;
-        self.output.contains(&column)
+        let mut later = self.checks.iter().filter(|c| !contains(inputs, c.input));
+        let is_checked = later.any(|check| {
+            let mut keys = check.keys.iter();
+            keys.any(|set| first_of(set, inputs) == Some(column))
+                || check.filter_columns.contains(&column)
+        });
+        is_checked
+            || self.output.contains(&column)
             || self.equal.iter().any(|set| {
                 first_of(set, inputs) == Some(column)
                     && set.iter().any(|other| !contains(inputs, other.input))
@@ -635,6 +818,10 @@ impl Sizes {
                 .filter_columns
                 .iter()
                 .any(|(all, columns)| is_partly_in(*all) && columns.contains(&column))
+    }
+
+    fn is_check(&self, input: usize) -> bool {
+        self.checks.iter().any(|check| check.input == input)
     }
 
     /// The size of the result of joining `inputs`.
@@ -659,7 +846,17 @@ impl Sizes {
 
     /// Adds one input after another to the largest one, which mostly has the facts.
     fn rows(&self, inputs: Inputs) -> f64 {
-        let mut rows = 1.0;
+        if inputs.is_power_of_two() {
+            return self.inputs[inputs.trailing_zeros() as usize].rows;
+        }
+        let mut kept = 1.0;
+        let all = inputs;
+        let mut inputs = inputs;
+        for check in self.checks.iter().filter(|c| contains(all, c.input)) {
+            kept *= check.kept;
+            inputs &= !(1 << check.input);
+        }
+        let mut rows = kept;
         let mut joined: Inputs = 0;
         while joined != inputs {
             let rest = (0..self.inputs.len()).filter(|i| contains(inputs & !joined, *i));
@@ -719,6 +916,19 @@ impl Sizes {
         keys
     }
 
+    /// Whether two results can be the sides of a join.
+    fn can_join(&self, left: Inputs, right: Inputs) -> bool {
+        for check in &self.checks {
+            if left == 1 << check.input {
+                return check.can_check(right);
+            }
+            if right == 1 << check.input {
+                return check.can_check(left);
+            }
+        }
+        self.are_connected(left, right)
+    }
+
     fn are_connected(&self, left: Inputs, right: Inputs) -> bool {
         let mut sets = self.equal.iter();
         sets.any(|set| first_of(set, left).is_some() && first_of(set, right).is_some())
@@ -772,7 +982,7 @@ impl Sizes {
                     if let (Some((left_cost, _)), Some((right_cost, _))) = (best[left], best[right])
                     {
                         let (l, r) = (left as Inputs, right as Inputs);
-                        if self.are_connected(l, r) {
+                        if self.can_join(l, r) {
                             let cost = left_cost + right_cost + self.step_cost(l, r);
                             if best[set].is_none_or(|(least, _)| cost < least) {
                                 best[set] = Some((cost, left));
@@ -793,7 +1003,7 @@ impl Sizes {
             for right in 1..orders.len() {
                 for left in 0..right {
                     let (l, r) = (orders[left].inputs(), orders[right].inputs());
-                    if self.are_connected(l, r) {
+                    if self.can_join(l, r) {
                         // Not the whole cost: small results make all that follows cheaper.
                         let size = self.bytes(l | r);
                         if best.is_none_or(|(least, _, _)| size < least) {
@@ -976,7 +1186,7 @@ mod tests {
         let mut left = (inputs - 1) & inputs;
         while left != 0 {
             let right = inputs & !left;
-            if left < right && sizes.are_connected(left, right) {
+            if left < right && sizes.can_join(left, right) {
                 for l in all_orders(sizes, left) {
                     for r in all_orders(sizes, right) {
                         orders.push(Order::Join(Box::new(l.clone()), Box::new(r)));
@@ -988,28 +1198,100 @@ mod tests {
         orders
     }
 
+    /// Tables that only decide which rows of others stay, on both sides, one with a condition and
+    /// one after a join that renames what it checks.
+    fn with_checks() -> Arc<dyn ExecutionPlan> {
+        let plan = join(facts(), big(), &[("f_big", "b_id")]).build_exec();
+        let some = table(90, &[("c_id", 45), ("c_small", 9)]);
+        let plan = join(plan.unwrap(), some, &[("b_id", "c_id")])
+            .with_type(JoinType::LeftSemi)
+            .with_projection(Some(vec![4, 1, 2, 0]));
+        let plan = plan.build_exec().unwrap();
+        let plan = join(small(), plan, &[("s_id", "f_small")]).build_exec();
+        let fields = ["d_n", "b_small"].map(|name| Field::new(name, DataType::Int64, true));
+        let fields = Schema::new(fields.to_vec());
+        let condition = binary(
+            Arc::new(Column::new("d_n", 0)),
+            Operator::NotEq,
+            Arc::new(Column::new("b_small", 1)),
+            &fields,
+        );
+        let filter = JoinFilter::new(
+            condition.unwrap(),
+            JoinFilter::build_column_indices(vec![2], vec![2]),
+            Arc::new(fields),
+        );
+        let others = table(40, &[("d_id", 40), ("d_small", 4), ("d_n", 3)]);
+        let on = [("d_id", "f_big"), ("d_small", "s_n")];
+        join(others, plan.unwrap(), &on)
+            .with_type(JoinType::RightAnti)
+            .with_filter(Some(filter))
+            .build_exec()
+            .unwrap()
+    }
+
     #[tokio::test]
     async fn all_orders_return_the_same() {
-        let plan = complex();
-        let mut joins = Joins::default();
-        let (order, output) = joins.collect(&plan).unwrap().unwrap();
-        assert_eq!(joins.inputs.len(), 5);
-        let sizes = Sizes::estimate(&joins, &output, &statistics_registry(), 0.0);
-        let sizes = sizes.unwrap().unwrap();
-        let expected = rows_of(plan.clone()).await;
-        assert!(expected.len() > 100, "{:?}", expected);
-        let orders = all_orders(&sizes, 0b11111);
-        assert!(orders.len() > 10, "{:?}", orders);
-        for other in &orders {
-            let built = joins.build(other, &output, &sizes, &plan).unwrap();
-            assert_eq!(built.schema(), plan.schema());
-            assert_eq!(rows_of(built).await, expected, "{:?}", other);
+        for (plan, inputs) in [(complex(), 5), (with_checks(), 5)] {
+            let mut joins = Joins::default();
+            let (order, output) = joins.collect(&plan).unwrap().unwrap();
+            assert_eq!(joins.inputs.len(), inputs);
+            let sizes = Sizes::estimate(&joins, &output, &statistics_registry(), 0.0);
+            let sizes = sizes.unwrap().unwrap();
+            let expected = rows_of(plan.clone()).await;
+            assert!(expected.len() > 20, "{:?}", expected);
+            let all = (1 << inputs) - 1;
+            let orders = all_orders(&sizes, all);
+            assert!(orders.len() >= 10, "{:?}", orders);
+            for other in &orders {
+                let built = joins.build(other, &output, &sizes, &plan).unwrap();
+                assert_eq!(built.schema(), plan.schema());
+                assert_eq!(rows_of(built).await, expected, "{:?}", other);
+            }
+            let cost = |order| sizes.cost(order);
+            let least = orders.iter().map(cost).fold(f64::INFINITY, f64::min);
+            assert_eq!(sizes.cost(&sizes.compare_all(inputs)), least);
+            assert!(least <= sizes.cost(&order));
+            let greedy = sizes.join_cheapest_first(inputs);
+            assert!(orders
+                .iter()
+                .any(|order| sizes.cost(order) == sizes.cost(&greedy)));
         }
-        let cost = |order| sizes.cost(order);
-        let least = orders.iter().map(cost).fold(f64::INFINITY, f64::min);
-        assert_eq!(sizes.cost(&sizes.compare_all(5)), least);
-        assert!(least <= sizes.cost(&order));
-        assert_eq!(sizes.join_cheapest_first(5).inputs(), 0b11111);
+    }
+
+    #[test]
+    fn rows_are_dropped_before_other_joins() {
+        let plan = join(big(), facts(), &[("b_id", "f_big")]).build_exec();
+        let plan = plan.unwrap();
+        for join_type in [JoinType::LeftSemi, JoinType::LeftAnti] {
+            let plan = join(plan.clone(), filtered(), &[("b_id", "s_id")]).with_type(join_type);
+            let plan = plan.build_exec().unwrap();
+            let mut last = optimize(&plan);
+            while let Some(projection) = last.downcast_ref::<ProjectionExec>() {
+                last = projection.input().clone();
+            }
+            let last = last.downcast_ref::<HashJoinExec>().unwrap().join_type();
+            assert_eq!(*last, JoinType::Inner, "{}", join_type);
+        }
+    }
+
+    #[test]
+    fn opposites_of_in_stay_last_if_nothing_is_known() {
+        let plan = join(big(), facts(), &[("b_id", "f_big")]).build_exec();
+        let others = table(600, &[("o_id", 600)]);
+        let plan = join(plan.unwrap(), others, &[("f_n", "o_id")]).with_type(JoinType::LeftAnti);
+        let plan = plan.build_exec().unwrap();
+        assert_eq!(tables(&optimize(&plan)), tables(&plan));
+    }
+
+    #[test]
+    fn not_in_with_nulls_stays_where_it_is() {
+        let plan = join(big(), facts(), &[("b_id", "f_big")]).build_exec();
+        let plan = join(plan.unwrap(), filtered(), &[("b_id", "s_id")])
+            .with_type(JoinType::LeftAnti)
+            .with_null_aware(true);
+        let plan = plan.build_exec().unwrap();
+        assert_eq!(tables(&optimize(&plan)), tables(&plan));
     }
 
     #[test]

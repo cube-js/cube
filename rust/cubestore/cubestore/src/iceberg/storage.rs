@@ -1,6 +1,7 @@
 use crate::iceberg::catalog::{check_endpoints, check_token_host};
 use crate::iceberg::file_cache::{CachedFile, FileCache, Key, OpenFile};
-use crate::iceberg::vended::{VendedStorage, VENDED_ACCESS};
+use crate::iceberg::own_storage::{OwnStorage, OWN_STORAGE};
+use crate::iceberg::vended::{current_settings, VendedStorage, VENDED_ACCESS};
 use crate::import::host_filter::LocationHostFilter;
 use crate::CubeError;
 use async_trait::async_trait;
@@ -28,6 +29,9 @@ pub struct IcebergStorageFactory {
     /// Keeps files that were read. Each node has its own.
     #[serde(skip)]
     cache: Option<Arc<FileCache>>,
+    /// Each node has its own.
+    #[serde(skip)]
+    own: Option<Arc<OwnStorage>>,
 }
 
 impl IcebergStorageFactory {
@@ -37,6 +41,7 @@ impl IcebergStorageFactory {
             allow_hosts,
             deny_private_ips,
             cache: None,
+            own: None,
         }
     }
 
@@ -45,10 +50,30 @@ impl IcebergStorageFactory {
         self
     }
 
-    /// Refuses a path or settings for its storage that the node doesn't allow.
-    pub fn check(&self, config: &StorageConfig, path: &str) -> Result<()> {
+    /// The settings that open `path` now, for clients that can't replace credentials. Refuses a path
+    /// or settings that the node doesn't allow.
+    pub async fn settings_for(&self, config: &StorageConfig, path: &str) -> Result<StorageConfig> {
+        if config.props().contains_key(OWN_STORAGE) {
+            return self.own_storage()?.settings_for(path);
+        }
+        let config = current_settings(self, config, path).await?;
         check_endpoints(&self.filter()?, config.props()).map_err(denied)?;
-        self.check_path(path)
+        self.check_path(path)?;
+        Ok(config)
+    }
+
+    pub fn with_own_storage(mut self, own: Arc<OwnStorage>) -> Self {
+        self.own = Some(own);
+        self
+    }
+
+    fn own_storage(&self) -> Result<&Arc<OwnStorage>> {
+        self.own.as_ref().ok_or_else(|| {
+            Error::new(
+                ErrorKind::Unexpected,
+                "This node doesn't know the storage of Cube Store",
+            )
+        })
     }
 
     pub fn filter(&self) -> Result<LocationHostFilter> {
@@ -112,6 +137,8 @@ fn cache_scope(properties: &HashMap<String, String>, inner: &Inner) -> Result<Ke
             serde_json::to_vec(&properties.collect::<BTreeMap<_, _>>())?
         }
         Inner::Vended(storage) => storage.identity()?,
+        // Without the credentials, which are replaced while the node runs.
+        Inner::Own => OWN_STORAGE.as_bytes().to_vec(),
     };
     Ok(Sha256::digest(&identity).into())
 }
@@ -150,9 +177,15 @@ pub fn open_storage(
 impl StorageFactory for IcebergStorageFactory {
     fn build(&self, config: &StorageConfig) -> Result<Arc<dyn Storage>> {
         let properties = config.props().clone();
-        let inner = match config.get(VENDED_ACCESS) {
-            Some(access) => Inner::Vended(VendedStorage::new(self.clone(), properties, access)?),
-            None => Inner::Fixed(open_storage(self, properties)?),
+        let inner = if properties.contains_key(OWN_STORAGE) {
+            Inner::Own
+        } else {
+            match config.get(VENDED_ACCESS) {
+                Some(access) => {
+                    Inner::Vended(VendedStorage::new(self.clone(), properties, access)?)
+                }
+                None => Inner::Fixed(open_storage(self, properties)?),
+            }
         };
         let kept = match &self.cache {
             Some(cache) => Some((cache.clone(), cache_scope(config.props(), &inner)?)),
@@ -170,6 +203,8 @@ impl StorageFactory for IcebergStorageFactory {
 enum Inner {
     Fixed(Arc<dyn Storage>),
     Vended(VendedStorage),
+    /// The storage of Cube Store itself.
+    Own,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -186,9 +221,17 @@ impl CheckedStorage {
         self.kept.as_ref().filter(|_| can_be_kept(path))
     }
 
-    async fn for_path(&self, path: &str) -> Result<Arc<dyn Storage>> {
-        self.allowed.check_path(path)?;
+    fn check_path(&self, path: &str) -> Result<()> {
         match &self.inner {
+            Inner::Own => self.allowed.own_storage()?.check_path(path),
+            _ => self.allowed.check_path(path),
+        }
+    }
+
+    async fn for_path(&self, path: &str) -> Result<Arc<dyn Storage>> {
+        self.check_path(path)?;
+        match &self.inner {
+            Inner::Own => self.allowed.own_storage()?.for_path(path),
             Inner::Fixed(storage) => Ok(storage.clone()),
             Inner::Vended(storage) => storage.for_path(path).await,
         }
@@ -198,11 +241,12 @@ impl CheckedStorage {
 #[async_trait]
 impl OpenFile for CheckedStorage {
     async fn open(&self, path: &str) -> Result<Box<dyn FileRead>> {
-        if let Inner::Vended(storage) = &self.inner {
-            self.allowed.check_path(path)?;
-            return storage.reader(path).await;
+        self.check_path(path)?;
+        match &self.inner {
+            Inner::Fixed(storage) => storage.reader(path).await,
+            Inner::Vended(storage) => storage.reader(path).await,
+            Inner::Own => self.allowed.own_storage()?.reader(path).await,
         }
-        self.for_path(path).await?.reader(path).await
     }
 
     async fn size(&self, path: &str) -> Result<u64> {
@@ -225,7 +269,7 @@ impl Storage for CheckedStorage {
         let read = async { self.for_path(path).await?.read(path).await };
         match self.cache_for(path) {
             Some((cache, scope)) => {
-                self.allowed.check_path(path)?;
+                self.check_path(path)?;
                 cache.read(scope, path, read).await
             }
             None => read.await,
@@ -236,7 +280,7 @@ impl Storage for CheckedStorage {
         let Some((cache, scope)) = self.cache_for(path) else {
             return self.open(path).await;
         };
-        self.allowed.check_path(path)?;
+        self.check_path(path)?;
         let source = Box::new(self.clone());
         let file = CachedFile::new(cache.clone(), *scope, path.to_string(), source);
         Ok(Box::new(file))
@@ -288,7 +332,7 @@ impl Storage for CheckedStorage {
     // The files returned here have only `inner` if it never changes and the cache doesn't take
     // them: their path was checked and doesn't change either.
     fn new_input(&self, path: &str) -> Result<InputFile> {
-        self.allowed.check_path(path)?;
+        self.check_path(path)?;
         match &self.inner {
             Inner::Fixed(storage) if self.cache_for(path).is_none() => storage.new_input(path),
             _ => Ok(InputFile::new(Arc::new(self.clone()), path.to_string())),
@@ -296,10 +340,12 @@ impl Storage for CheckedStorage {
     }
 
     fn new_output(&self, path: &str) -> Result<OutputFile> {
-        self.allowed.check_path(path)?;
+        self.check_path(path)?;
         match &self.inner {
             Inner::Fixed(storage) => storage.new_output(path),
-            Inner::Vended(_) => Ok(OutputFile::new(Arc::new(self.clone()), path.to_string())),
+            Inner::Vended(_) | Inner::Own => {
+                Ok(OutputFile::new(Arc::new(self.clone()), path.to_string()))
+            }
         }
     }
 }
@@ -436,6 +482,10 @@ mod tests {
         assert_ne!(own, scope(&[id, ("s3.secret-access-key", "other")]));
         assert_ne!(own, scope(&[id, key, ("s3.endpoint", "https://1.1.1.1")]));
         assert_ne!(own, scope(&[]));
+
+        // Tables in the storage of Cube Store are apart from sources without options.
+        let own_storage = cache_scope(&HashMap::new(), &Inner::Own).unwrap();
+        assert_ne!(own_storage, scope(&[]));
     }
 
     #[test]

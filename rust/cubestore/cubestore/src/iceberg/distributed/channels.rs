@@ -62,6 +62,8 @@ impl Channels {
             .map_err(|e| DataFusionError::External(Box::new(e)))?
             .connect_timeout(CONNECT_TIMEOUT.max(answer_timeout))
             .http2_keep_alive_interval(self.keepalive_interval)
+            // Otherwise the next query finds out that the worker is gone, and waits for it.
+            .keep_alive_while_idle(true)
             // Workers that are starting may not answer pings of an open connection either.
             .keep_alive_timeout(self.keepalive_timeout.max(answer_timeout))
             .connect_with_connector_lazy(connect);
@@ -81,9 +83,17 @@ impl ChannelResolver for Channels {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::distributed::connector::{NodeStream, ServedStream};
     use crate::iceberg::distributed::TcpWorkerConnector;
-    use datafusion_distributed::GetWorkerInfoRequest;
+
+    use crate::CubeError;
+    use datafusion_distributed::{GetWorkerInfoRequest, Worker};
+    use futures::StreamExt;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::net::TcpListener;
+    use tokio::sync::Notify;
+    use tokio::time::Instant;
+    use tonic::transport::Server;
 
     #[tokio::test]
     async fn silent_workers_are_given_up() {
@@ -106,5 +116,62 @@ mod tests {
         let request = worker.get_worker_info(GetWorkerInfoRequest {});
         let result = tokio::time::timeout(Duration::from_secs(10), request).await;
         assert!(result.expect("the request hangs").is_err());
+    }
+
+    /// Reaches a worker that can vanish without closing its connections.
+    struct VanishingWorker {
+        vanish: Arc<Notify>,
+        connected: AtomicUsize,
+    }
+
+    crate::di_service!(VanishingWorker, [WorkerConnector]);
+
+    #[async_trait]
+    impl WorkerConnector for VanishingWorker {
+        async fn connect(&self, _worker: &str) -> Result<Box<dyn NodeStream>, CubeError> {
+            self.connected.fetch_add(1, Ordering::Relaxed);
+            let (client, mut near) = tokio::io::duplex(1 << 16);
+            let (mut far, server) = tokio::io::duplex(1 << 16);
+            let server = Ok::<_, std::io::Error>(ServedStream(Box::new(server)));
+            let connections = futures::stream::iter([server]).chain(futures::stream::pending());
+            let worker = Worker::default().into_worker_server();
+            let worker = Server::builder().add_service(worker);
+            tokio::spawn(worker.serve_with_incoming(connections));
+            let vanish = self.vanish.clone();
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = tokio::io::copy_bidirectional(&mut near, &mut far) => {}
+                    // Keeps both ends open.
+                    _ = vanish.notified() => std::future::pending().await,
+                }
+            });
+            Ok(Box::new(client))
+        }
+
+        fn answer_timeout(&self) -> Duration {
+            Duration::from_secs(2)
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn idle_connections_to_lost_workers_are_closed() {
+        let connector = Arc::new(VanishingWorker {
+            vanish: Default::default(),
+            connected: Default::default(),
+        });
+        let channels = Channels::new(connector.clone());
+        let url = Url::parse("http://worker:80").unwrap();
+        let ask = async || {
+            let mut worker = channels.get_worker_client_for_url(&url).await.unwrap();
+            let started_at = Instant::now();
+            let answer = worker.get_worker_info(GetWorkerInfoRequest {}).await;
+            answer.map(|_| started_at.elapsed())
+        };
+        ask().await.unwrap();
+        connector.vanish.notify_waiters();
+        tokio::time::sleep(2 * (KEEPALIVE_INTERVAL + KEEPALIVE_TIMEOUT)).await;
+        // It is reachable again, as after a restart.
+        assert!(ask().await.unwrap() < Duration::from_secs(1));
+        assert_eq!(connector.connected.load(Ordering::Relaxed), 2);
     }
 }
