@@ -6,6 +6,7 @@ use crate::iceberg::views::expand::plain;
 use crate::iceberg::views::stored::{has_wildcard, StoredView};
 use crate::iceberg::views::{NewView, ViewCatalog, COMMENT};
 use crate::iceberg::{catalog_error, identifier, is_in_own_source, IcebergServiceImpl};
+use crate::sql::parser::add_source_to_columns;
 use crate::store::DataFrame;
 use crate::CubeError;
 use datafusion::arrow::datatypes::{Field, Schema as ArrowSchema};
@@ -259,7 +260,9 @@ fn text_of(query: &Query, source: &str) -> Result<String, CubeError> {
     let sql = visited(true)?.to_string();
     // Not everything that can be read can be written so that it's read as the same again.
     let read = StoredView::new(sql.clone(), source)?;
-    if *read.query != visited(false)? {
+    let mut expected = visited(false)?;
+    add_source_to_columns(&mut expected, source);
+    if *read.query != expected {
         return Err(CubeError::user(format!(
             "The query can't be kept as text without a change. Write strings and names with quotes or backslashes in another way. The text would be: {}",
             sql
@@ -334,9 +337,11 @@ impl VisitorMut for Rewrite<'_> {
 
     fn post_visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<CubeError> {
         if let Expr::CompoundIdentifier(names) = expr {
-            // `namespace.table.column` finds the table too.
             if names.len() == 4 && names[0].value == self.source {
                 names.remove(0);
+                if !self.is_stored {
+                    names.insert(0, Ident::new(self.source));
+                }
             }
         }
         ControlFlow::Continue(())
@@ -466,6 +471,22 @@ mod tests {
             postgres(r#"SELECT "a B"::bigint, 'x\y' FROM "lake"."db"."u" WHERE c = 'it''s'"#),
             r#"SELECT "a B"::BIGINT, 'x\y' FROM "db"."u" WHERE c = 'it''s'"#
         );
+    }
+
+    #[test]
+    fn columns_of_tables_with_the_same_name() {
+        let own = "FROM other.db.u JOIN lake.db.u ON other.db.u.a = lake.db.u.a";
+        let sql = text(&format!("SELECT 1 {own}"), SqlDialect::Legacy, "lake").unwrap();
+        assert_eq!(
+            sql,
+            "SELECT 1 FROM other.db.u JOIN db.u ON other.db.u.a = db.u.a"
+        );
+        let read = StoredView::new(sql, "sea").unwrap().query.to_string();
+        assert!(read.ends_with("ON other.db.u.a = sea.db.u.a"), "{}", read);
+        // A field of a struct
+        let sql = "SELECT db.v.a FROM db.u AS db";
+        let read = StoredView::new(sql.to_string(), "sea").unwrap();
+        assert!(read.query.to_string().starts_with("SELECT db.v.a FROM"));
     }
 
     #[test]

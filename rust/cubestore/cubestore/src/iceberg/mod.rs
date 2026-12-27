@@ -908,7 +908,7 @@ impl IcebergServiceImpl {
             .engine()
             .await?
             .session(Arc::new(MemoryCatalogProviderList::new()), None)?;
-        let (change, query) = Change::new(statement, target, |name| is_volatile(&state, name))?;
+        let (mut change, query) = Change::new(statement, target, |name| is_volatile(&state, name))?;
         let inline = inline_catalog(inline_tables)?;
         if let Some(schema) = inline.schema(DEFAULT_SCHEMA) {
             schema.register_table(TARGET.to_string(), Arc::new(change.target().clone()))?;
@@ -1169,12 +1169,19 @@ impl IcebergServiceImpl {
             }
             let (opened, ident) = self.open_name(name).await?;
             let catalog = opened.catalog.clone();
-            if !if_exists && !catalog.table_exists(&ident).await.map_err(catalog_error)? {
+            let exists = match catalog.table_exists(&ident).await {
+                Err(e) if if_exists && is_missing(e.kind()) => false,
+                exists => exists.map_err(catalog_error)?,
+            };
+            if !exists {
                 if views::is_view(&opened, &ident).await {
                     return Err(CubeError::user(format!(
                         "'{}' is a view. Drop it with DROP VIEW.",
                         name
                     )));
+                }
+                if if_exists {
+                    continue;
                 }
                 return Err(CubeError::user(format!(
                     "Iceberg table '{}' does not exist",

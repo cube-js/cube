@@ -3,12 +3,11 @@
 use super::cleanup_tests::files;
 use super::hive_server::HiveServer;
 use super::lake::Lake;
-use super::tests::{create_orders, is_cluster, query, query_error, TestResult};
+use super::tests::{create_orders, is_cluster, longs, query, query_error, strings, TestResult};
 use crate::rows::rows;
 use crate::SqlClient;
 use iceberg::spec::ViewRepresentation;
 use pretty_assertions::assert_eq;
-use std::path::PathBuf;
 
 /// What all catalogs with views have in common. `s` is a schema with nothing in it.
 async fn views_work(service: &dyn SqlClient, s: &str) {
@@ -90,6 +89,8 @@ async fn views_work(service: &dyn SqlClient, s: &str) {
     error(sql, "is a view").await;
     error("ANALYZE $s.cities", "not a view").await;
     error("DROP TABLE $s.cities", "DROP VIEW").await;
+    error("DROP TABLE IF EXISTS $s.cities", "DROP VIEW").await;
+    run("DROP TABLE IF EXISTS $s.missing").await;
     error("DROP VIEW $s.orders", "DROP TABLE").await;
     error("DROP VIEW $s.missing", "does not exist").await;
     error("DROP VIEW $s.cities, $s.missing", "does not exist").await;
@@ -228,6 +229,18 @@ pub async fn iceberg_views_in_rest_catalog(service: Box<dyn SqlClient>) -> TestR
     let doubled = "SELECT sum(twice) FROM sea.db.doubled";
     assert_eq!(query(service, doubled).await, rows(&[200]));
     query(service, "DROP VIEW lake.db.doubled").await;
+    // Tables with the same name in two sources
+    let other = Lake::start().await;
+    create_orders(&other).await;
+    let other_order = vec![longs([9]), strings(&["Bern"]), longs([1])];
+    other.append("orders", other_order).await;
+    other.create_source(service, "other_lake").await;
+    let join = "SELECT count(*) AS n, sum(lake.db.orders.id) AS ids FROM other_lake.db.orders JOIN lake.db.orders ON other_lake.db.orders.id = lake.db.orders.id";
+    query(service, &format!("CREATE VIEW lake.db.joined AS {join}")).await;
+    for sql in [join, "SELECT n, ids FROM sea.db.joined"] {
+        assert_eq!(query(service, sql).await, rows(&[(4, 10)]), "{}", sql);
+    }
+    query(service, "DROP VIEW lake.db.joined").await;
 
     // Others can replace the view at the same time.
     lake.server.fail_commits(2);
@@ -302,22 +315,10 @@ pub async fn iceberg_views_in_hive(service: Box<dyn SqlClient>) -> TestResult {
         assert!(error.contains("already exists"), "{}", error);
         assert_eq!(files(warehouse.path()).len(), count);
 
-        // A drop deletes the file only if it is one of the view.
-        let path = |name: &str| {
-            let location = server.table_parameter("sales", name, "metadata_location");
-            PathBuf::from(location.unwrap().trim_start_matches("file://"))
-        };
-        let of_view = path("v");
+        // The entry could name the file of another view.
         query(service, "DROP VIEW hive.sales.v").await;
-        assert!(!of_view.exists());
-        query(service, "CREATE VIEW hive.sales.w AS SELECT 1 AS id").await;
-        let of_another = path("w");
-        let uuid = server.table_parameter("sales", "w", "uuid").unwrap();
-        let metadata = std::fs::read_to_string(&of_another)?;
-        let metadata = metadata.replace(&uuid, "9c12d441-03fe-4693-9a96-a0705ddf69c1");
-        std::fs::write(&of_another, metadata)?;
-        query(service, "DROP VIEW hive.sales.w").await;
-        assert!(of_another.exists());
+        query_error(service, "SELECT * FROM hive.sales.v").await;
+        assert_eq!(files(warehouse.path()).len(), count);
 
         // Views of Hive itself aren't Iceberg views.
         server.add_other_table("sales", "other");

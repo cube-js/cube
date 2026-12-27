@@ -50,7 +50,8 @@ pub async fn check_not_view(
 struct Reading {
     /// `None` for the statement itself.
     view: Option<ReadView>,
-    statement: Statement,
+    /// The table that the statement inserts into.
+    target: Option<ObjectName>,
     /// Names that are still to be looked up.
     relations: Vec<ObjectName>,
     reads_metadata: bool,
@@ -61,15 +62,25 @@ struct ReadView {
     ident: TableIdent,
     catalog: QueryCatalog,
     stored: StoredView,
+    statement: Statement,
 }
 
 impl Reading {
-    fn new(view: Option<ReadView>, statement: Statement) -> Self {
+    fn of_statement(statement: &Statement) -> Self {
         Self {
-            view,
-            relations: relations(&statement),
-            reads_metadata: reads_metadata_tables(&statement),
-            statement,
+            view: None,
+            target: target(statement).map(plain),
+            relations: relations(statement),
+            reads_metadata: reads_metadata_tables(statement),
+        }
+    }
+
+    fn of_view(view: ReadView) -> Self {
+        Self {
+            target: None,
+            relations: relations(&view.statement),
+            reads_metadata: reads_metadata_tables(&view.statement),
+            view: Some(view),
         }
     }
 }
@@ -82,7 +93,7 @@ impl IcebergServiceImpl {
         statement: &Statement,
         catalogs: &Arc<dyn CatalogProviderList>,
     ) -> Result<bool, CubeError> {
-        let reading = Reading::new(None, statement.clone());
+        let reading = Reading::of_statement(statement);
         self.plan_all(reading, catalogs, &[]).await
     }
 
@@ -95,7 +106,7 @@ impl IcebergServiceImpl {
     ) -> Result<LogicalPlan, CubeError> {
         let mut statement = Statement::Query(stored.query.clone());
         self.open_sources(&statement, catalogs).await?;
-        let reading = Reading::new(None, statement.clone());
+        let reading = Reading::of_statement(&statement);
         self.plan_all(reading, catalogs, &[plain(name)]).await?;
         rewrite_grouping_sets(&mut statement)?;
         self.plan_stored(stored, statement, catalogs).await
@@ -125,7 +136,6 @@ impl IcebergServiceImpl {
                 None => {
                     let Some(Reading {
                         view: Some(view),
-                        statement,
                         reads_metadata,
                         ..
                     }) = readings.pop()
@@ -133,7 +143,9 @@ impl IcebergServiceImpl {
                         return Err(CubeError::internal("No view to plan".to_string()));
                     };
                     let sql = view.stored.sql.clone();
-                    let plan = self.plan_stored(view.stored, statement, catalogs).await;
+                    let plan = self
+                        .plan_stored(view.stored, view.statement, catalogs)
+                        .await;
                     let plan = plan.map_err(|e| in_view_named(&view.name, e))?;
                     let planned = PlannedView {
                         table: Arc::new(ViewTable::new(plan, Some(sql))),
@@ -173,14 +185,14 @@ impl IcebergServiceImpl {
             .downcast_ref::<QueryCatalog>()
             .ok_or_else(|| CubeError::internal(format!("Unexpected catalog of '{}'", name)))?;
         if let Some(planned) = catalog.planned_view(&ident) {
-            if is_target(&reading.statement, name) {
+            if reading.target == Some(plain(name)) {
                 return Err(is_not_a_table(name));
             }
             reading.reads_metadata |= planned.reads_metadata;
             return Ok(None);
         }
         let found = catalog.find_view(&ident).await.map_err(query_error)?;
-        if found.is_some() && is_target(&reading.statement, name) {
+        if found.is_some() && reading.target == Some(plain(name)) {
             return Err(is_not_a_table(name));
         }
         Ok(found.map(|metadata| (catalog.clone(), ident, metadata)))
@@ -207,8 +219,9 @@ impl IcebergServiceImpl {
             ident,
             catalog,
             stored,
+            statement,
         };
-        Ok(Reading::new(Some(view), statement))
+        Ok(Reading::of_view(view))
     }
 
     /// Views can read tables of sources that the statement doesn't name.
@@ -295,13 +308,13 @@ fn relations(statement: &Statement) -> Vec<ObjectName> {
     names
 }
 
-fn is_target(statement: &Statement, name: &ObjectName) -> bool {
+fn target(statement: &Statement) -> Option<&ObjectName> {
     match statement {
         Statement::Insert(Insert {
             table: TableObject::TableName(target),
             ..
-        }) => plain(target) == plain(name),
-        _ => false,
+        }) => Some(target),
+        _ => None,
     }
 }
 

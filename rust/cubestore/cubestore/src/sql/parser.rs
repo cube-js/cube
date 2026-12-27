@@ -562,6 +562,40 @@ fn add_source(name: &mut ObjectName, source: &str) {
     name.0.insert(0, source);
 }
 
+/// Adds the source to columns such as `sales.orders.id`, if the query reads that table of `source`.
+/// Without it, they could be those of a table with the same name in another source.
+pub fn add_source_to_columns(query: &mut Query, source: &str) {
+    struct AddSource<'a>(&'a str, TwoPartNames);
+
+    impl VisitorMut for AddSource<'_> {
+        type Break = ();
+
+        fn post_visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<()> {
+            if let Expr::CompoundIdentifier(names) = expr {
+                if let [schema, table, _] = names.as_slice() {
+                    let key = (schema.value.clone(), table.value.clone());
+                    if self.1.contains(&key) {
+                        names.insert(0, Ident::new(self.0));
+                    }
+                }
+            }
+            ControlFlow::Continue(())
+        }
+    }
+
+    let mut tables = TwoPartNames::new();
+    let _ = visit_relations(query, |name| {
+        let parts = name.0.iter().filter_map(ObjectNamePart::as_ident);
+        if let [of, schema, table] = parts.collect::<Vec<_>>().as_slice() {
+            if of.value == source {
+                tables.insert((schema.value.clone(), table.value.clone()));
+            }
+        }
+        ControlFlow::<()>::Continue(())
+    });
+    let _ = query.visit(&mut AddSource(source, tables));
+}
+
 /// Parses the query of a view, as `Display` writes it. Names of two parts are in `source`.
 pub fn parse_view_query(sql: &str, source: &str) -> Result<Box<Query>, ParserError> {
     let tokens = StatementTokens::of_displayed(sql)?;
@@ -569,7 +603,10 @@ pub fn parse_view_query(sql: &str, source: &str) -> Result<Box<Query>, ParserErr
     let mut parser = CubeStoreParser::with_own_tables(tokens, names);
     parser.own_source = source.to_string();
     match parser.parse_statement()? {
-        Statement::Statement(SQLStatement::Query(query)) => Ok(query),
+        Statement::Statement(SQLStatement::Query(mut query)) => {
+            add_source_to_columns(&mut query, source);
+            Ok(query)
+        }
         _ => Err(ParserError::ParserError("Expected a query".to_string())),
     }
 }

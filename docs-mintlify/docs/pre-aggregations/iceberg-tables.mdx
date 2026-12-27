@@ -749,11 +749,13 @@ read any of these files. Give them read access to the files, or set other creden
 table files in the [options of the source](#storage).
 
 The error also appears if the metadata files of all tables that Cube Store looks up in
-the source are gone, for example because [`SYS METASTORE SET_CURRENT`][ref-metastore]
-brought back tables whose files `PURGE` had deleted. If Cube Store can read other tables,
-there is no error, and `columns` leaves out the tables without files.
+the source are gone, or those of all views. For example,
+[`SYS METASTORE SET_CURRENT`][ref-metastore] can bring back tables whose files `PURGE` had
+deleted, and views that were dropped. Tables and views count separately, so one view without
+its file causes the error if the source has no other views. Otherwise, there is no error, and
+`columns` leaves out the tables and views without files.
 `SELECT table_schema, table_name FROM lake.information_schema.tables` still lists them.
-Drop them without `PURGE`.
+Drop the tables without `PURGE`, and the views with `DROP VIEW`.
 
 You can't remove a source. If its catalog is gone for good, change the source to the
 built-in catalog, which has no tables under that name yet:

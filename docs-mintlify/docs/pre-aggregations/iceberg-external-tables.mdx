@@ -178,7 +178,8 @@ source, and copy the rows:
 6. Drop `rescue.sales.orders` without `PURGE`. If the old `sales.orders` still exists, drop it
    too, unless you [changed the storage](#limitations) after you created it.
    Use the name of the new table in your queries and writes, because Cube Store can't rename a table.
-   [Replace the views][ref-replace-view] that read the old table.
+   [Replace the views][ref-replace-view] that read the old table, unless you
+   [changed the storage](#limitations) after you created them.
 
 For views, see [Tables of the built-in catalog are gone][ref-find-file].
 
@@ -199,9 +200,11 @@ External tables also have these:
 - External tables and the views in their schemas stop working when you change the bucket, sub path or
   directory that Cube Store keeps its files in. Queries, writes, `DROP TABLE`,
   `CREATE OR REPLACE VIEW` and `DROP VIEW` then fail for those created before the change. Before the
-  change, drop the views and the tables you don't need. To move the rows of the other tables,
-  [copy them from the earlier address](#get-lost-rows-back) to a table with another name, and create
-  the views again on the new tables. To drop old tables or views after the change, set the earlier
+  change, save the SQL of the views from `cubestore.information_schema.views` and their column names
+  from `cubestore.information_schema.columns`, because `DROP VIEW` deletes both. Comments aren't in
+  these listings. Then drop all of the views, and the tables that you don't need. To move the rows of
+  the other tables, [copy them from the earlier address](#get-lost-rows-back) to a table with another
+  name, and create the views again on the new tables. To drop old tables or views after the change, set the earlier
   storage again first.
 - [Encryption keys][ref-keys] that you add to a deployment encrypt pre-aggregations, but not the files
   of external tables.

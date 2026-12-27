@@ -1,4 +1,4 @@
-use crate::iceberg::maintenance::{is_in_directory, purge};
+use crate::iceberg::maintenance::purge;
 use crate::iceberg::staged_commit::{
     discard_metadata, new_table_location, path_part, write_new_metadata, StagedCommit,
 };
@@ -241,23 +241,6 @@ impl HiveCatalog {
 }
 
 impl HiveCatalog {
-    /// Whether the content of the file says that it belongs to the view. Whoever wrote the entry in
-    /// the metastore may not have the access to storage that this node has, and could name a file
-    /// of another table.
-    async fn is_file_of_view(&self, view: &HiveTable, location: &str) -> bool {
-        match read_metadata(&self.file_io, location).await {
-            Ok(metadata) => {
-                let directory = format!("{}/metadata", metadata.location().trim_end_matches('/'));
-                let uuid = metadata.uuid().to_string();
-                view.parameters.get("uuid") == Some(&uuid) && is_in_directory(location, &directory)
-            }
-            Err(e) => {
-                log::warn!("Can't read the metadata file {} of a view: {}", location, e);
-                false
-            }
-        }
-    }
-
     /// Removes the new metadata file of a view if the metastore didn't take it.
     async fn settle_view(
         &self,
@@ -1075,22 +1058,14 @@ impl ViewCatalog for HiveCatalog {
         self.settle_view(altered.await, &location).await
     }
 
+    /// Keeps the files. The entry names the metadata file, and whoever wrote it could name one of
+    /// another view without having the access to storage that this node has.
     async fn drop_view(&self, view: &TableIdent) -> Result<()> {
         let (database, name) = names(view)?;
-        let found = self.metastore.find(database, name, true).await?;
-        let location = metadata_location(&found);
-        let is_own = match location {
-            Some(location) => self.is_file_of_view(&found, location).await,
-            None => false,
-        };
-        let client = &self.metastore.client;
-        let dropped = client.drop_table(database, name, false).await;
-        dropped.map_err(|e| missing(e, ErrorKind::TableNotFound, view))?;
-        match location {
-            Some(location) if is_own => discard_metadata(&self.file_io, location).await,
-            _ => log::warn!("The metadata file of the dropped view {} is kept", view),
-        }
-        Ok(())
+        self.metastore.find(database, name, true).await?;
+        let dropped = self.metastore.client.drop_table(database, name, false);
+        let dropped = dropped.await;
+        dropped.map_err(|e| missing(e, ErrorKind::TableNotFound, view))
     }
 }
 

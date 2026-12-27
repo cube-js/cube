@@ -19,8 +19,9 @@ use crate::CubeError;
 use async_trait::async_trait;
 use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
 use datafusion::catalog::Session;
+use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::common::Column;
-use datafusion::datasource::{provider_as_source, TableProvider, TableType};
+use datafusion::datasource::{provider_as_source, source_as_provider, TableProvider, TableType};
 use datafusion::error::{DataFusionError, Result};
 use datafusion::logical_expr::dml::InsertOp;
 use datafusion::logical_expr::{
@@ -40,8 +41,7 @@ use iceberg::spec::{read_data_files_from_avro, DataFile, FormatVersion, Operatio
 use iceberg::table::Table;
 use iceberg::{Error, ErrorKind};
 use iceberg_datafusion::write::PartitionExpr;
-use sqlparser::ast::{visit_relations, ObjectName, Query, Statement};
-use std::ops::ControlFlow;
+use sqlparser::ast::{Query, Statement};
 use std::sync::Arc;
 
 /// Files that are deleted at a time after a conflict.
@@ -74,19 +74,17 @@ impl Change {
                 target.table().identifier()
             )));
         }
-        let name = changed_table(&statement).cloned();
         let schema = target.schema();
         let columns = schema.fields().iter().map(|f| f.name().as_str());
         let columns = columns.collect::<Vec<_>>();
         let changes = rewrite(statement, &columns, target.has_row_ids(), is_volatile)?;
-        let reads_all_rows = name.is_some_and(|name| reads(&changes.query, &name));
         let change = Self {
             kind: changes.kind,
             target: target.with_positions(changes.keeps_row_ids)?,
             first_value: changes.first_value(),
             keeps_row_ids: changes.keeps_row_ids,
             actions: changes.actions,
-            reads_all_rows,
+            reads_all_rows: false,
         };
         Ok((change, changes.query))
     }
@@ -96,7 +94,8 @@ impl Change {
     }
 
     /// Turns the plan of the query into one that writes what it returns.
-    pub fn plan(&self, query: LogicalPlan) -> Result<LogicalPlan> {
+    pub fn plan(&mut self, query: LogicalPlan) -> Result<LogicalPlan> {
+        self.reads_all_rows = reads(&query, self.target.table())?;
         let columns = query.schema().iter().map(Column::from).collect::<Vec<_>>();
         let column = |index: usize| match columns.get(index) {
             Some(column) => Ok(Expr::Column(column.clone())),
@@ -259,20 +258,23 @@ impl Change {
     }
 }
 
-fn reads(query: &Query, table: &ObjectName) -> bool {
-    let is_read = visit_relations(query, |name| {
-        let parts = name.0.iter().zip(&table.0);
-        let mut same = parts.map(|(a, b)| {
-            let (a, b) = (a.as_ident(), b.as_ident());
-            a.zip(b).is_some_and(|(a, b)| a.value == b.value)
-        });
-        if name.0.len() == table.0.len() && same.all(|same| same) {
-            ControlFlow::Break(())
-        } else {
-            ControlFlow::Continue(())
+/// Whether the query reads the table apart from the rows to change. The plan has the queries of views
+/// in it, so it finds what these read too.
+fn reads(query: &LogicalPlan, table: &Table) -> Result<bool> {
+    let mut is_read = false;
+    query.apply_with_subqueries(|plan| {
+        if let LogicalPlan::TableScan(scan) = plan {
+            let provider = source_as_provider(&scan.source)?;
+            let scanned = provider.downcast_ref::<IcebergTable>();
+            is_read = scan.table_name.table() != TARGET
+                && scanned.is_some_and(|t| t.table().metadata().uuid() == table.metadata().uuid());
         }
-    });
-    is_read.is_break()
+        Ok(match is_read {
+            true => TreeNodeRecursion::Stop,
+            false => TreeNodeRecursion::Continue,
+        })
+    })?;
+    Ok(is_read)
 }
 
 /// Whether a function can return something else for the same row.

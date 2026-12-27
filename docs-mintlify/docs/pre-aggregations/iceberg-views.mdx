@@ -24,6 +24,8 @@ In a [Source SQL tab][ref-source-sql], every statement on this page except `SELE
 
 ## Create a view
 
+For example, this view adds up the paid orders of each country:
+
 ```sql
 CREATE VIEW lake.sales.revenue_by_country (
   country,
@@ -33,6 +35,8 @@ COMMENT 'Orders that were paid'
 AS
 SELECT country, sum(amount) FROM lake.sales.orders WHERE status = 'paid' GROUP BY 1;
 ```
+
+Then query it by its name:
 
 ```sql
 SELECT country FROM lake.sales.revenue_by_country WHERE revenue > 1000;
@@ -45,7 +49,8 @@ columns that the table had when you created the view. To get columns that were a
 [replace the view](#replace-or-drop-a-view).
 
 To leave an existing view or table with the name as it is, instead of getting an error, use
-`CREATE VIEW IF NOT EXISTS`. To store properties for other tools with the view, add them before `AS`:
+`CREATE VIEW IF NOT EXISTS`. To store properties for other tools with the view, add `WITH` right
+before `AS`, after the comment of the view if it has one:
 
 ```sql
 CREATE VIEW IF NOT EXISTS lake.sales.paid_orders
@@ -81,6 +86,8 @@ SELECT country, sum(amount) FROM lake.sales.orders GROUP BY 1;
 
 Replace a view that another engine created [with that engine](#limitations).
 
+To remove a view, drop it:
+
 ```sql
 DROP VIEW IF EXISTS lake.sales.revenue_by_country;
 ```
@@ -89,6 +96,8 @@ In the built-in catalog, `DROP VIEW` also deletes the files of the view. The
 [credentials for table files][ref-storage] have to allow listing and deleting them. On S3, that
 takes `s3:ListBucket` on the bucket and `s3:DeleteObject` on the files. Otherwise, the statement
 fails and the view stays.
+
+In a Hive Metastore, `DROP VIEW` leaves the files of the view in storage.
 
 ## Query views of other engines
 

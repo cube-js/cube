@@ -307,7 +307,9 @@ are back:
    and [create the view](/docs/pre-aggregations/iceberg-views#create-a-view).
 
 `SYS METASTORE SET_CURRENT` also brings back views that were dropped after the state it
-restores. `DROP VIEW` deleted their files, so queries on them fail. Drop these views again.
+restores. `DROP VIEW` deleted their files, so queries on them fail. They can also
+[keep the source from being listed](/docs/pre-aggregations/iceberg-tables#tables-cant-be-listed).
+Drop these views again.
 
 ### `expire_snapshots` fails because of a branch
 
