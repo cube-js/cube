@@ -511,8 +511,8 @@ per filter:
 | Field | Value |
 | --- | --- |
 | `member` | The filtered dimension, such as `orders.status`. |
-| `type` | The [condition][ref-link-conditions], `equals` when the filter sets none. For `top_n` and `bottom_n`, the object doesn't include the measure they rank by. `invalid` when Cube can't read the filter. |
-| `value` | What the filter matches. Absent when the condition takes no value, such as `is_null`. |
+| `type` | The [operator][ref-link-conditions], `equals` when the filter sets none. For `top_n` and `bottom_n`, the object doesn't include the measure they rank by. `invalid` when Cube can't read the filter. |
+| `value` | What the filter matches. Absent when the operator takes no value, such as `is_null`. |
 | `startInclusive`, `endInclusive`, `caseSensitive` | Present only when the filter sets them. |
 
 For example, `f_orders.status={"value":"completed"}` becomes
