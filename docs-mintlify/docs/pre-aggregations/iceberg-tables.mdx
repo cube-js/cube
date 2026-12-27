@@ -219,32 +219,42 @@ it's also `2` for the total of a city name in all countries.
 
 To add detail from your data lake to results that Cube already keeps in Cube Store, or to
 export a pre-aggregation to a catalog where Spark or Trino can read it, name both kinds of
-tables in one statement. Iceberg tables have names of three parts, and Cube Store tables
-of two, `schema.table`:
+tables in one statement. Tables of a catalog have names of three parts,
+`source.namespace.table`. Cube Store tables have names of two, `schema.table`:
 
 ```sql
-SELECT r.country, r.revenue, count(o.id) AS open_orders
-FROM prod_pre_aggregations.revenue_by_country_abc AS r
-JOIN lake.sales.orders AS o ON o.country = r.country
+SELECT r.orders__country, r.orders__revenue, count(o.id) AS open_orders
+FROM prod_pre_aggregations.orders_revenue_by_country_abc AS r
+JOIN lake.sales.orders AS o ON o.country = r.orders__country
 WHERE o.status = 'open'
 GROUP BY 1, 2;
 ```
 
 ```sql
 CREATE TABLE lake.reports.revenue_by_country AS
-SELECT * FROM prod_pre_aggregations.revenue_by_country_abc;
+SELECT orders__country AS country, orders__revenue AS revenue
+FROM prod_pre_aggregations.orders_revenue_by_country_abc;
 ```
 
-Cube creates a new table for every build of a pre-aggregation and later drops the old one, so
-look up the current name before you use it:
+The columns of a pre-aggregation are named after the cube and the member, such as
+`orders__country`.
+
+Every build of a pre-aggregation is a new table, and older builds can still be there. Use the
+latest one that is ready:
 
 ```sql
-SELECT table_schema, table_name FROM information_schema.tables;
+SELECT table_schema, table_name, created_at
+FROM system.tables
+WHERE is_ready AND table_name LIKE 'orders_revenue_by_country%'
+ORDER BY created_at DESC;
 ```
 
+If the pre-aggregation has a `partition_granularity`, each partition is a table of its own. To
+read all of it, combine the latest table of every partition with `UNION ALL`.
+
 You can use Cube Store tables wherever a statement reads rows: in joins, unions and subqueries,
-in `INSERT` and `CREATE TABLE ... AS`, and as the source of a
-[`MERGE`, `UPDATE` or `DELETE`](#change-and-delete-rows).
+in `INSERT` and `CREATE TABLE ... AS`, as the source of a [`MERGE`](#change-and-delete-rows), and
+in the subqueries of an `UPDATE` or `DELETE`.
 
 ### List tables and columns
 
@@ -812,8 +822,8 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   nanoseconds.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
-- `FILTER (WHERE ...)` works for Iceberg tables only. In queries of pre-aggregations and
-  other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
+- `FILTER (WHERE ...)` works only in statements that use an Iceberg table. In queries that read
+  only pre-aggregations and other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
   `count(CASE WHEN amount > 1000 THEN 1 END)` instead of
   `count(*) FILTER (WHERE amount > 1000)`.
 - Cube Store can't list or query the tables of a top-level namespace named
@@ -889,8 +899,8 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   sets the property for the partitioned tables it creates.
 - A statement that uses Iceberg tables can't read the `information_schema` or `system` tables of
   Cube Store, which are those without the name of a source. Query them in a statement of their own.
-- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in queries of Iceberg tables. For
-  pre-aggregations and other Cube Store tables, compute each level of grouping in a
+- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in statements that use an Iceberg table. In
+  queries that read only pre-aggregations and other Cube Store tables, compute each level of grouping in a
   separate query with a plain `GROUP BY`.
 - Cube Store writes only Parquet files. `INSERT`, `UPDATE`, `MERGE` and `optimize` fail on a table with the
   property `write.format.default` set to `orc` or `avro`. To use them, set the property to

@@ -9,6 +9,7 @@ use super::tests::{
 use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
 use cubestore::config::{Config, ConfigObjImpl, CubeServices, FileStoreProvider};
+use cubestore::metastore::Partition;
 use cubestore::sql::{QueryResult, SqlService};
 use cubestore::table::{Row, TableValue};
 use cubestore::CubeError;
@@ -776,6 +777,57 @@ async fn the_router_reads_cube_store_tables_from_workers() {
     let config = |c: &mut ConfigObjImpl| c.iceberg.task_size = 1 << 30;
     let name = "iceberg_with_tables_of_workers";
     with_worker(name, 52461, addresses, config, |_| {}, test).await;
+}
+
+#[tokio::test]
+async fn a_split_leaves_one_version_of_each_row() {
+    // Without jobs, the chunk that is there before the split stays with the old partition.
+    let config = Config::test("iceberg_with_a_split_table").update_config(|mut c| {
+        c.job_runners_count = 0;
+        c.long_term_job_runners_count = 0;
+        c
+    });
+    let test = |services: CubeServices| async move {
+        let service = client(&services.sql_service);
+        let lake = Lake::connect(&service).await;
+        create_orders(&lake).await;
+        for sql in [
+            "CREATE SCHEMA pre",
+            "CREATE TABLE pre.prices (city text, price int) UNIQUE KEY (city)",
+            "INSERT INTO pre.prices (city, price, __seq) VALUES ('Oslo', 8, 1), ('Rome', 6, 2)",
+        ] {
+            query(&service, sql).await;
+        }
+
+        let store = &services.meta_store;
+        let table = store.get_table("pre".to_string(), "prices".to_string());
+        let index = store.get_default_index(table.await?.get_id()).await?;
+        let partitions = store.get_active_partitions_by_index_id(index.get_id());
+        let old = partitions.await?.remove(0);
+        let children = vec![Partition::new_child(&old, None); 2];
+        let children = store.create_partitions(children).await?;
+        let children = children.into_iter().map(|child| (child, 1)).collect();
+        let bound = Some(Row::new(vec![TableValue::String("P".to_string())]));
+        let bounds = vec![
+            (0, (None, bound.clone()), (None, None)),
+            (0, (bound, None), (None, None)),
+        ];
+        store
+            .swap_active_partitions(vec![(old.clone(), Vec::new())], children, bounds)
+            .await?;
+        let sql = "INSERT INTO pre.prices (city, price, __seq) VALUES ('Rome', 7, 3)";
+        query(&service, sql).await;
+        let left = store.get_chunks_by_partition(old.get_id(), false).await?;
+        assert_eq!(left.len(), 1);
+
+        let own = "SELECT city, price FROM pre.prices ORDER BY 1, 2";
+        let expected = rows(&[("Oslo", 8), ("Rome", 7)]);
+        assert_eq!(query(&service, own).await, expected);
+        let joined = "SELECT p.city, p.price FROM lake.db.orders o JOIN pre.prices p ON o.city = p.city ORDER BY 1, 2";
+        assert_eq!(query(&service, joined).await, expected);
+        Ok(())
+    };
+    config.start_test(test).await;
 }
 
 #[tokio::test]
