@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.48](https://github.com/cube-js/cube/compare/v1.8.47...v1.8.48) (2026-12-27)
+
+### Bug Fixes
+
+- **tesseract:** Refresh rollups over cubes that join each other ([#14531](https://github.com/cube-js/cube/issues/14531)) ([5b6ad0d](https://github.com/cube-js/cube/commit/5b6ad0d95646bccf252d9e20753cf4546c9b43f3))
+
 ## [1.8.47](https://github.com/cube-js/cube/compare/v1.8.46...v1.8.47) (2026-12-23)
 
 ### Bug Fixes

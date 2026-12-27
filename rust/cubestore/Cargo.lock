@@ -1425,7 +1425,7 @@ dependencies = [
 
 [[package]]
 name = "cubestore"
-version = "1.8.47"
+version = "1.8.48"
 dependencies = [
  "actix-rt",
  "anyhow",
