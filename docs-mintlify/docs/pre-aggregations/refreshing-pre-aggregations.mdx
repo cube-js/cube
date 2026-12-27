@@ -211,6 +211,8 @@ if `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`
 (`CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` for a named data source)
 is lower. Both default to `10m`, so to let builds run longer, raise both. In
 Cube, raise the query timeout in [Model configuration][ref-model-config-timeout].
+Some drivers, such as Databricks, also have a [fixed
+limit][ref-data-sources-limitations] that these settings don't raise.
 
 Cube runs the build queries over the dedicated connection. It still runs
 [`refresh_key`][ref-refresh-strategy] and build range queries over the data
@@ -294,3 +296,4 @@ To reduce the load:
 [ref-env-preagg-db]: /reference/configuration/environment-variables#cubejs_pre_aggregations_db_
 [ref-watermarks]: /reference/data-modeling/context-variables#watermarks
 [ref-model-config-timeout]: /docs/data-modeling/configuration#query-timeout
+[ref-data-sources-limitations]: /admin/connect-to-data/data-sources#limitations

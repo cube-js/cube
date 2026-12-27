@@ -137,7 +137,8 @@ that build [pre-aggregations][ref-pre-aggregations], within the limits under
 legitimate query, so that runaway queries stop instead of holding your data
 source's resources.
 
-Some drivers [don't stop a query at the timeout][ref-data-sources-limitations].
+Some drivers [don't stop a query at the timeout, or have a fixed
+limit][ref-data-sources-limitations] that a higher timeout doesn't raise.
 
 The value is a whole number of seconds, such as `600`, or a whole number followed
 by `s`, `m` or `h`, such as `30s`, `10m` or `2h`. The default is `10m`.
@@ -181,9 +182,11 @@ environment][ref-environments-dev] of the branch you have open.
   timeout. With the same drivers, it fails sooner if
   `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` is lower. For a named data
   source, that variable is `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`.
-  It defaults to `10m`, and this section doesn't manage it. To let such a build run longer, raise
-  both: the variable on the [Environment variables][ref-env-vars-page] page,
-  and the query timeout here.
+  It defaults to `10m`, and this section doesn't manage it. To let such a build
+  run longer, raise both: the variable on the [Environment
+  variables][ref-env-vars-page] page, and the query timeout here. Some drivers,
+  such as Databricks, also have a [fixed limit][ref-data-sources-limitations]
+  that these settings don't raise.
 - A query that loads pre-aggregation data into Cube Store stops after 20
   minutes, whatever the query timeout. If a build hits this limit, split the
   pre-aggregation into [partitions][ref-partitions], or use an [export
