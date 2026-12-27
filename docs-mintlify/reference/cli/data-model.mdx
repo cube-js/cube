@@ -5,7 +5,8 @@ description: Edit, validate, compare, test, branch and merge a deployment's data
 
 The `data-model` commands read and edit a deployment's data model files and run its
 Git workflow: branches, development mode, commits and merges. You can use them to
-change the data model from a script without touching production until you merge.
+[change the data model on a branch](#data-model-git-workflow) from a script, then merge
+the branch into production.
 `cube validate` compiles a branch and exits non-zero on errors, so it works as a CI
 gate. A CI job can also [list the measures a branch
 changes](#compare-a-branch-with-production) and [test them on the data
@@ -536,8 +537,10 @@ development mode.
 
 You can enter development mode on the deploy branch only if **Allow direct commits to this
 branch** is on in the [production branch
-settings](/admin/deployment/continuous-deployment#production-branch-settings). `commit` and
-`merge` then change the deploy branch.
+settings](/admin/deployment/continuous-deployment#production-branch-settings) and your role
+has the **Edit data model** [permission](/admin/users-and-permissions/custom-roles#actions).
+On a `dev-…` branch forked from the deploy branch, `commit` and `merge` change the deploy
+branch.
 
 ```bash
 cube data-model dev-mode DEPLOYMENT_ID my-branch
@@ -618,6 +621,9 @@ If the branch conflicts with its parent, the command fails.
 [Resolve the conflict](/docs/data-modeling/dev-mode#resolve-conflicts) in the Cube UI,
 then merge again.
 
+If the deploy branch takes changes only through a pull request, a merge into it fails.
+[Open a pull request](/docs/data-modeling/dev-mode#open-a-pull-request) instead.
+
 | Option | Description |
 | --- | --- |
 | `--branch BRANCH` | Branch to merge. Defaults to your active dev-mode branch. |
@@ -631,6 +637,9 @@ Merges a branch into the deploy branch, rebuilds production and deletes the merg
 branch. On a deployment that deploys with the CLI, it doesn't rebuild production: see
 [`data-model merge`](#data-model-merge) for how to ship the merge. Without `-m`, Cube writes
 the commit message from the changes.
+
+If the deploy branch takes changes only through a pull request, the command fails: see
+[`data-model merge`](#data-model-merge).
 
 ```bash
 cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders cube"
