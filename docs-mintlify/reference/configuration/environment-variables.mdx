@@ -4368,8 +4368,9 @@ the tables. Some joins and filters can stay after the joins written before them:
   joins in the subquery can run first.
 - A filter that `OR` combines with another condition, as in
   `a.id IN (SELECT ...) OR a.price > 100`.
-- A `NOT EXISTS` filter on columns whose number of distinct values Cube Store doesn't know,
-  such as text columns. To let it move,
+- A filter on columns whose number of distinct values Cube Store doesn't know, such as text
+  columns. Without these numbers, Cube Store often can't tell that the filter drops rows. To
+  let it move,
   [run `ANALYZE`](/docs/pre-aggregations/iceberg-query-performance#improve-the-estimates-with-analyze)
   on both the table that you filter and the table in the subquery.
 - In a query that joins more than 64 tables, the joins and filters after the first 64
