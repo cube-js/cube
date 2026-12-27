@@ -66,7 +66,8 @@ You need **Can edit** or **Full access** on the workbook to request a review.
    least one reviewer.
 4. Review the message under **Message (optional)**. When the dialog opens, AI
    writes it in your language from what the draft changes. Edit or clear the
-   message as you like — typing stops the writing.
+   message as you like — typing stops the writing. On a dashboard that was never
+   published, the first request of a review starts with an empty message.
 5. Click **Send request**.
 
 <Frame>
@@ -79,15 +80,20 @@ layout, the dashboard's title and description, and the current version of every
 chart's report, including charts inside [layout containers][ref-layout]. Later
 edits to the draft or to a report don't change what reviewers see.
 
-In the builder, a **Review** button replaces **Draft** and links to the review
-page. A dot on it shows the review's status, which its tooltip names. While the
-draft matches the latest revision, the main button reads **Publish** again (see
-[Publishing](#publishing)). With no review open, **Request review** is greyed
-out until the draft differs from the published version.
+While the draft matches the latest revision, a **Review** button in the builder
+replaces **Draft** and links to the review page. A dot on it shows the review's
+status, which its tooltip names. The main button reads **Publish** and stays
+greyed out until the review is approved (see [Publishing](#publishing)).
 
-On a dashboard that was never published, **Request review** is available right
-away. The dashboard stays unpublished while the review is open: publishing the
-approved review publishes its first version.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3b7004de-37a4-4144-9864-625ae7ae89d3/-/format/auto/-/quality/smart/builder-header-during-review-light.png" alt="Dashboard builder header during a review: the Review button with its status dot, the greyed-out Publish button, and the arrow menu open with Review settings and Cancel review" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a36146ca-b0c1-46c3-997a-56cc7dc465af/-/format/auto/-/quality/smart/builder-header-during-review-dark.png" alt="Dashboard builder header during a review: the Review button with its status dot, the greyed-out Publish button, and the arrow menu open with Review settings and Cancel review" />
+</Frame>
+
+With no review open, **Request review** is greyed out until the draft differs
+from the published version. On a dashboard that was never published, the button
+is available once the draft isn't empty. The dashboard stays unpublished while
+the review is open: publishing the approved review publishes its first version.
 
 ### Reviewers without access
 
@@ -113,8 +119,8 @@ Reviewers and anyone who can edit the workbook can open a review. While a
 review is open, they see a **Review** button in the header of the published
 dashboard that opens it. Other people who can only view the dashboard don't
 see the button and can't open the review. A review of a dashboard that was
-never published opens from the builder's **Review** button or from its
-[notification](#notifications).
+never published opens from its [notification](#notifications) or, while the
+draft matches the latest revision, from the builder's **Review** button.
 
 Anyone who can edit the dashboard also sees an **Edit** button in the review
 page's header. It opens the dashboard in the dashboard builder.
@@ -149,6 +155,11 @@ header to show or hide it. It opens on the first of its two tabs:
   `Cross-filtering turned on`. A chart whose report was edited counts as
   updated. On a dashboard that was never published, every widget is listed as
   added.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1fdd73fa-9432-4f06-8044-78c88cdb81ec/-/format/auto/-/quality/smart/review-changes-tab-light.png" alt="Review page with the review panel open on the Changes tab: one chart added, one updated and one removed" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/eb45e0ae-0688-4ee1-9277-ff0f81ab7d39/-/format/auto/-/quality/smart/review-changes-tab-dark.png" alt="Review page with the review panel open on the Changes tab: one chart added, one updated and one removed" />
+</Frame>
 
 ## Commenting, approving and requesting changes
 
