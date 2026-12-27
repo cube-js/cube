@@ -32,3 +32,10 @@ parquet-geospatial = { git = "https://github.com/cube-js/arrow-rs.git", branch =
 arrow-flight = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
 datafusion-proto = { git = "https://github.com/cube-js/arrow-datafusion.git", branch = "df-55.2.0" }
 datafusion = { git = "https://github.com/cube-js/arrow-datafusion.git", branch = "df-55.2.0" }
+
+# Makes the parts public that commits of deleted rows need.
+[patch."https://github.com/apache/iceberg-rust"]
+iceberg = { git = "https://github.com/cube-js/iceberg-rust.git", branch = "cube-0.10.1" }
+iceberg-catalog-rest = { git = "https://github.com/cube-js/iceberg-rust.git", branch = "cube-0.10.1" }
+iceberg-catalog-glue = { git = "https://github.com/cube-js/iceberg-rust.git", branch = "cube-0.10.1" }
+iceberg-storage-opendal = { git = "https://github.com/cube-js/iceberg-rust.git", branch = "cube-0.10.1" }

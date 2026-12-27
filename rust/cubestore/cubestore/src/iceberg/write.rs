@@ -279,7 +279,7 @@ impl ExecutionPlan for WriteInputExec {
     }
 }
 
-fn with_schema(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordBatch> {
+pub fn with_schema(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordBatch> {
     for (field, column) in schema.fields().iter().zip(batch.columns()) {
         if !field.is_nullable() && column.logical_null_count() > 0 {
             return Err(DataFusionError::Execution(format!(
