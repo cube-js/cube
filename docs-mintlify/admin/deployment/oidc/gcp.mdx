@@ -156,10 +156,10 @@ and its pool in the steps below. The provider needs the attribute mapping from
 
 </Warning>
 
-In **Admin → OIDC**, create a `GCP` token config, or edit the existing one,
-and paste the full audience from Step 1 into **WIF provider audience**. Cube
-puts it into the `aud` claim of every GCP token, and the provider rejects a
-token with any other audience.
+In **Admin → OIDC**, create a `GCP` token config, or edit the existing one if
+no deployment uses it, and paste the full audience from Step 1 into **WIF
+provider audience**. Cube puts it into the `aud` claim of every GCP token, and
+the provider rejects a token with any other audience.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2977a050-0d6d-4e4f-a9e5-daa8e9da704e/-/format/auto/-/quality/smart/oidc-gcp-token-config-light.png" alt="Create OIDC token config dialog with the GCP audience type, the locked Name gcp and the WIF provider audience field" />
@@ -180,8 +180,8 @@ To create the config from a script:
     }'
     ```
 
-    If you already have a `GCP` config, find its ID with `oidc list` and set
-    its audience instead:
+    If you already have a `GCP` config that no deployment uses, find its ID
+    with `oidc list` and set its audience instead:
 
     ```bash
     cube oidc list
@@ -194,7 +194,7 @@ To create the config from a script:
   <Tab title="API">
     Set `audienceType` to `gcp` and `customAudience` to the full audience with
     [Create OIDC token config][ref-api-create-config]. If you already have a
-    `GCP` config, set its `customAudience` with
+    `GCP` config that no deployment uses, set its `customAudience` with
     [Update OIDC token config][ref-api-update-config].
   </Tab>
 </Tabs>
@@ -671,9 +671,8 @@ requests tokens for the whole account, with `cube:component` set to
 
 ## Troubleshooting
 
-To check the federation setup of a BigQuery connection, open its connection
-form. Click **Test & create** when you add the data source, or **Test & save**
-when you edit it. In the deployment wizard, the button is **Apply**. For a CSPS
+To check the federation setup of a BigQuery connection, test it in its
+connection form, as in the last step of [BigQuery](#bigquery). For a CSPS
 bucket, click **Test connection** in **Pre-aggregation storage**. Cube issues a
 real token, exchanges it with GCP, impersonates the service account if one is
 set, and shows GCP's error if a step fails.

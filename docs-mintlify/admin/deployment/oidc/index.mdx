@@ -456,9 +456,10 @@ exclude the one deployment instead:
   `<tenant-name>.cubecloud.dev:sub` to the role's trust policy, with both
   `cube:deployment:<deployment-id>` and `cube:deployment:<deployment-id>:*`.
   The second value matches every component and region of the deployment.
-- **GCP.** Add an attribute condition to the provider. It stops the deployment
-  from using any binding in the pool. `<pool-project-id>` is the ID of the
-  project that holds the pool:
+- **GCP.** Add an attribute condition to the provider. It stops the
+  deployment's own tokens from using any binding in the pool. It doesn't cover
+  [per-user tokens][ref-per-user-tokens], which go through a provider of their
+  own. `<pool-project-id>` is the ID of the project that holds the pool:
 
   ```bash
   gcloud iam workload-identity-pools providers update-oidc cube \
