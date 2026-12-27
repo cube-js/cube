@@ -6,7 +6,9 @@ description: "Options for defining a pre-aggregation: its type, members, partiti
 A pre-aggregation stores the result of a query ahead of time, so that Cube can
 serve matching queries from it instead of the data source. You define
 pre-aggregations in a cube's `pre_aggregations`, and this page lists their
-parameters. To choose what to pre-aggregate, see [Using
+parameters. To add your first pre-aggregations, see [Getting started with
+pre-aggregations][ref-getting-started-pre-aggs]. To choose how they refresh, how
+they're partitioned and where they're stored, see [Using
 pre-aggregations][ref-pre-aggs].
 
 A rollup serves a query only when it includes every member the query uses (see
@@ -2047,6 +2049,7 @@ a `member` and its `type`. See [output column types][ref-ksqldb-output-types].
 [ref-matching-date-range]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
+[ref-getting-started-pre-aggs]: /docs/pre-aggregations/getting-started-pre-aggregations
 [ref-recipe-funnels]: /recipes/data-modeling/funnels
 [ref-recipe-mixed-refresh]: /recipes/pre-aggregations/mixed-refresh-cadences-rollup-join
 [ref-refresh-groups-guide]: /docs/pre-aggregations/refresh-groups
