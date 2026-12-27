@@ -20522,16 +20522,16 @@ components:
           type: string
         strandedPresets:
           description: >-
-            Parent control presets this write left applying nothing: the child control no longer
-            allows the value, ranking measure, granularity or member the preset sets. Present only
-            when the write left at least one that the stored draft did not.
+            Parent control presets this write left setting something the child control doesn't
+            allow: a filter value, ranking measure, granularity or member. Present only when the
+            write left at least one that the stored draft did not.
           oneOf:
             - items:
                 $ref: '#/components/schemas/StrandedPreset'
               type: array
             - type: 'null'
         strandedPresetsHasMore:
-          description: True when the write left more presets applying nothing than `strandedPresets` lists.
+          description: True when the write left more such presets than `strandedPresets` lists.
           oneOf:
             - type: boolean
             - type: 'null'
@@ -26374,16 +26374,16 @@ components:
             - type: 'null'
         strandedPresets:
           description: >-
-            Parent control presets this write left applying nothing: the child control no longer
-            allows the value, ranking measure, granularity or member the preset sets. Present only
-            when the write left at least one that the stored draft did not.
+            Parent control presets this write left setting something the child control doesn't
+            allow: a filter value, ranking measure, granularity or member. Present only when the
+            write left at least one that the stored draft did not.
           oneOf:
             - items:
                 $ref: '#/components/schemas/StrandedPreset'
               type: array
             - type: 'null'
         strandedPresetsHasMore:
-          description: True when the write left more presets applying nothing than `strandedPresets` lists.
+          description: True when the write left more such presets than `strandedPresets` lists.
           oneOf:
             - type: boolean
             - type: 'null'
