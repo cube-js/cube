@@ -180,7 +180,7 @@ in the table, as Trino does with its `ANALYZE` and Spark with
 connect to the catalog of the table, the engines can use each other's numbers.
 
 To run `ANALYZE`, Cube Store needs write access to the storage of the table and to its
-catalog. Columns with lists, structs or maps are left out. Cube Store on Windows
+catalog. Columns with lists, structs or maps are left out, and naming one is an error. Cube Store on Windows
 [can't run `ANALYZE`](#limitations).
 
 To check the order that Cube Store picked for a slow query, run it with `EXPLAIN ANALYZE`
