@@ -46,10 +46,10 @@ curl --request GET \
 
 ## SCIM endpoints (`/api/scim/v2`) {#scim-api-apiscimv2}
 
-Authenticate user and group provisioning requests with a SCIM token:
+Authenticate user and group provisioning requests with an API key:
 
 ```text
-Authorization: Bearer <YOUR_SCIM_TOKEN>
+Authorization: Bearer <YOUR_API_KEY>
 ```
 
 Create an [API key](/admin/account-billing/api-keys) as an admin, or as a user
@@ -68,12 +68,12 @@ For example, this request calls [List users](/api-reference/scim-users/list-user
 ```bash
 curl --request GET \
   --url 'https://<accountName>.cubecloud.dev/api/scim/v2/Users?count=100&startIndex=1' \
-  --header 'Authorization: Bearer <YOUR_SCIM_TOKEN>'
+  --header 'Authorization: Bearer <YOUR_API_KEY>'
 ```
 
 <Warning>
 
-Treat API keys and SCIM tokens like passwords: a key can do everything its owner
+Treat API keys like passwords: a key can do everything its owner
 can, within the [deployments](/admin/account-billing/api-keys#deployment-scope)
 and [endpoints](/admin/account-billing/api-keys#endpoint-scope) it's limited to.
 Store them securely, and delete a key if it's exposed.

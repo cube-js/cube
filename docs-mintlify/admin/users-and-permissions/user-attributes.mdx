@@ -112,7 +112,8 @@ Read values with [Get user attribute values][ref-api-values], and set them with
 Values can also come from outside Cube:
 
 - [Okta][ref-okta-scim] and [Microsoft Entra ID][ref-entra-scim] can sync them
-  through SCIM.
+  through SCIM. When Okta updates a user, each attribute that you didn't map in
+  Okta goes back to its default value, even if you set it in Cube.
 - With [signed embedding][ref-signed], you pass each user's values when you
   generate their session.
 - [LDAP][ref-ldap] fills them in from your directory with **Attribute

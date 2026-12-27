@@ -195,8 +195,8 @@ their country, so you can use them in access policies without setting them by
 hand. While [LDAP][ref-ldap] is connected, Cube ignores the values Entra sends.
 
 1. In Cube, go to **Admin → Attributes**, click **Create user attribute**, and
-   note its **Name**, such as `country`. Cube rejects an update that carries an
-   attribute it doesn't have.
+   note its **Name**, such as `country`. If Entra sends an attribute that Cube
+   doesn't have, the request fails, whether it creates or updates a user.
 
    <Frame>
      <img
@@ -246,8 +246,8 @@ For hybrid Active Directory users, the source is usually
 through the mapping.
 
 Cube stores the alternate username in lowercase. It must not match another
-user's email or alternate username: Cube rejects such an update with
-`409 Conflict`.
+user's email, username or any of their **User aliases**: Cube rejects such a
+request with `409 Conflict`.
 
 ## Troubleshooting
 
