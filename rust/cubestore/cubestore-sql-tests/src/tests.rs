@@ -721,19 +721,20 @@ async fn insert(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
 }
 
 async fn refresh_selects(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
-    let t = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap()
-        .as_secs_f64();
-
+    let now = || {
+        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+        let tens = (now.unwrap().as_secs_f64() / 10.).floor();
+        vec![Row::new(vec![TableValue::Float(tens.into())])]
+    };
+    let before = now();
     let result = service
         .exec_query("SELECT FLOOR((UNIX_TIMESTAMP()) / 10)")
         .await?;
 
-    assert_eq!(
-        result.get_rows(),
-        &vec![Row::new(vec![TableValue::Float((t / 10.).floor().into())])]
-    );
+    // The next ten seconds can start during the query.
+    if result.get_rows() != &before {
+        assert_eq!(result.get_rows(), &now());
+    }
 
     let result = service
         .exec_query("SELECT ((3600 * 24 - 28800) / 86400)")
