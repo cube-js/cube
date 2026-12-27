@@ -15,11 +15,11 @@ A parent control is a dropdown of presets you define. Picking one re-points a wh
   allowFullScreen
 />
 
-Unlike the other control types, a parent control targets no member and never touches a chart query directly. It applies values to the controls it *drives* — its **children** — and those children then apply themselves to charts exactly as if the viewer had operated each one. Filters, time granularity switchers and [field switchers](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) can all be children. Two controls can't: another parent control, and a filter that [fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter) (see [Limitations](#limitations)).
+Unlike the other control types, a parent control targets no member and never touches a chart query directly. It applies values to the controls it *drives* — its **children** — and those children then apply themselves to charts exactly as if the viewer had operated each one. Filters, time granularity switchers and [field switchers](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) can all be children. Two controls can't: another parent control, and a filter that [fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter).
 
 For example, an **Analysis** parent with the presets `Retail`, `Wholesale` and `Promo` can set a **Channel** filter, a **Minimum order value** filter, and a **Date range** filter to a different combination for each preset. Viewers see one dropdown; you can [hide](/docs/explore-analyze/dashboards/widgets/controls#visibility) the children if the individual values aren't worth showing.
 
-In the [dashboard builder][ref-dashboards], open the **Controls** menu in the toolbar and choose **Parent**, then click **Configure parent** to set it up — or let [**Add to new Parent control**](#save-preset) create one from the values the controls hold. The editor gives each preset its own tab, and each tab lists every filter, time granularity switcher and field switcher on the dashboard.
+In the [dashboard builder][ref-dashboards], open the **Controls** menu in the toolbar and choose **Parent**, then click **Configure parent** to set it up — or let [**Add to new Parent control**](#save-preset) create one from the values the controls hold. The settings give each preset its own tab, and each tab lists every control on the dashboard that can be a child.
 
 <Info>
 A parent added to an empty dashboard has nothing to drive yet. A control added later appears in the tabs by itself, but is not driven until you save the parent's settings again.
@@ -27,7 +27,7 @@ A parent added to an empty dashboard has nothing to drive yet. A control added l
 
 ## Presets
 
-Each preset is a tab across the top of the editor. Add one with **+** at the end of the tab strip; it is named **Preset**, or **Preset 2**, **Preset 3** and so on when that name is taken. Double-click a tab's title to rename it — or press <kbd>F2</kbd> with the tab focused — and delete one from the **⋮** menu that appears on the tab when you hover, which offers **Rename** and **Delete preset**. A parent control needs at least one preset, so **Delete preset** is greyed out while only one is left. A parent control can hold up to 50 presets.
+Each preset is a tab across the top of the parent's settings. Add one with **+** at the end of the tab strip; it is named **Preset**, or **Preset 2**, **Preset 3** and so on when that name is taken. Double-click a tab's title to rename it — or press <kbd>F2</kbd> with the tab focused — and delete one from the **⋮** menu that appears on the tab when you hover, which offers **Rename** and **Delete preset**. A parent control needs at least one preset, so **Delete preset** is greyed out while only one is left. A parent control can hold up to 50 presets.
 
 A parent control created without presets opens on a single tab named **Default**. That is a real preset — saved with the control and offered in the viewer's dropdown like any other — so rename it if that label isn't what viewers should see.
 
@@ -41,8 +41,15 @@ Each control on a preset's tab carries a dropdown saying what that preset does t
 |---|---|
 | **Set to** | The child is set to the value you choose. The row renders *that child's own control* — a time granularity switcher shows its granularity picker, limited to the granularities that switcher allows; a filter shows its operator and value inputs; a field switcher shows its member picker, limited to the members that switcher offers — its **Alternatives**, plus the replaced member. |
 | **Clear** | The child stops applying, as if the viewer had cleared it: a filter leaves its charts unfiltered, a time granularity switcher hands each chart back to the granularity it was built with. Offered for filters and time granularity switchers only — a field switcher always resolves to some member, so it has no cleared state. A [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters) isn't offered it either; a **Clear** saved before the filter became required stays listed, and puts the filter on its default. |
-| **Reset to default** | The child goes back to the value it opens on *for that viewer*: the viewer's user attribute value when the child takes its default from one (a [filter](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default), [time granularity switcher](/docs/explore-analyze/dashboards/widgets/switchers#time-granularity-user-attribute-default) or [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-user-attribute-default) can), the value the data resolves to for a filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data), and otherwise the child's own default: a filter's [default value](/docs/explore-analyze/dashboards/widgets/filters#default-values), a time granularity switcher's [default granularity](/docs/explore-analyze/dashboards/widgets/switchers#default-granularity) or a field switcher's [default member](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-default-option). A child with no default is cleared: the filter stops filtering, and the time granularity switcher stops imposing a granularity. A field switcher with no default member goes back to the member it replaces. |
+| **Reset to default** | The child goes back to the value it opens on *for that viewer*, described below the table. |
 | **Keep as-is** | The child is left alone — it keeps whatever value the viewer already had. |
+
+The value **Reset to default** puts a child on depends on where the child's default comes from:
+
+- **A user attribute:** the viewer's value of that attribute. A [filter](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default), [time granularity switcher](/docs/explore-analyze/dashboards/widgets/switchers#time-granularity-user-attribute-default) or [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-user-attribute-default) can take its default from one. If the attribute gives this viewer no value, or one a switcher doesn't offer, the child goes by its own settings, as below.
+- **The data:** the value the data resolves to, for a filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data).
+- **The child's own settings:** a filter's [default value](/docs/explore-analyze/dashboards/widgets/filters#default-values), a time granularity switcher's [default granularity](/docs/explore-analyze/dashboards/widgets/switchers#default-granularity) or a field switcher's [default member](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-default-option).
+- **No default:** a filter stops filtering, and a time granularity switcher stops imposing a granularity. A field switcher goes back to the member it replaces.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/fc06a2e6-6c0c-4afc-88bf-c27f383f0a3f/-/format/auto/-/quality/smart/parent-children-v2-light.png" alt="Configure parent sidebar for the Region parent control on its West preset tab, with State set to four states, Created at set to Quarter, and the Status row's dropdown open on Set to, Clear, Reset to default and Keep as-is" />
@@ -59,7 +66,7 @@ A preset applies nothing to a control when it sets a value the control's setting
 
 While a preset is in that state, **Save** stays unavailable in the control's settings, and the settings name each such preset with its parent control and the value, up to three presets and a count of the rest. That includes a preset already in that state when you open the settings, such as after an edit through the API. Fix it in either place: let the control take the value again, or change the preset. [Unmapping](#driven-by-parent) the preset's parent in the control's settings also lets you save, since that parent then keeps the control as-is.
 
-On the preset's tab in the parent's settings, the control's **Set to** row shows the same message. A time granularity or field switcher row names the value as the message does, such as **Year**, and its picker lists that value greyed out, with the reason under it. Pick a value the control takes, or set the row to **Keep as-is**, **Clear** or **Reset to default**, and the message goes. The settings of [your own parent controls](#viewer-parent-controls) don't show it, since a viewer can't change the dashboard's controls.
+On the preset's tab in the parent's settings, the control's **Set to** row shows the same message. A time granularity or field switcher row names the value as the message does, such as **Year**, and its picker lists that value greyed out, with the reason under it. Pick a value the control takes, or set the row to **Keep as-is**, **Clear** or **Reset to default**, and the message goes. The settings of a [viewer's own parent control](#viewer-parent-controls) don't show it, since a viewer can't change the dashboard's controls.
 
 {/* TODO: screenshot — a parent's settings on its Second tab, with the Created at row set to Year and the message under it saying the preset sets Year, which is not an allowed granularity */}
 
@@ -123,7 +130,7 @@ Picking in the builder also applies that preset to the children and saves the re
 | **Reset to default** | The child's own default — or the child empty where it has none, which is a clear for a filter or a time granularity switcher, and for a field switcher means no saved member, so it opens on the one it replaces. |
 | **Keep as-is** | Nothing, so that child keeps the default it already had and is not part of the arrangement you picked. |
 
-A reset that resolved its value from *your* [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default) saves the child empty, so your own value is never pinned onto everyone and each viewer re-seeds from their own attribute. That clears the child's saved default too: a viewer whose attribute doesn't resolve then has nothing to fall back on, so re-set that default by hand if you want it kept.
+A reset that resolved its value from *your* [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default) doesn't save that value, so each viewer still opens on their own. The child keeps the default from its own settings, for viewers whose attribute has no value.
 
 If you never pick a preset, the parent opens with nothing selected and the children use their own defaults. [Clearing the parent](/docs/explore-analyze/dashboards/widgets/controls#clearing-and-resetting) later leaves the children where they are, on any defaults a preset saved. If you don't want to publish those defaults, change them in the children before you publish. Deleting the preset that was serving as the default clears it, and the parent goes back to opening on nothing.
 
@@ -178,7 +185,7 @@ The button shows while a control holds a value other than the one it was publish
 
 Before the dashboard's first publish, the button never shows.
 
-The button's menu lists **Reset to published defaults**, then one **Add to** *parent name* item for each parent control on the dashboard, in the order they sit on it, then **Add to new Parent control**. Every item closes the menu and puts every control back on its published value, so the button goes away:
+The button's menu lists **Reset to published defaults**, then one **Add to** *parent name* item for each parent control on the dashboard, in the order they sit on it, then **Add to new Parent control**. Every item closes the menu and puts the controls back on their published values, so the button goes away, with [one exception](#limitations):
 
 - **Reset to published defaults** does only that, and keeps every other change in the draft. When the values were the draft's only change, the [version button][ref-publishing] goes back to the published version.
 - **Add to** *parent name* first saves the values the controls hold as a new preset of that parent, described below.
@@ -189,27 +196,27 @@ The button's menu lists **Reset to published defaults**, then one **Add to** *pa
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-values-changed-menu-v2-dark.png" alt="Control values changed button in the dashboard builder toolbar with its menu open on Reset to published defaults, Add to Region and Add to new Parent control, after the Status filter was set to returned" />
 </Frame>
 
-A parent is left out of the menu when one of its presets already matches the values the controls hold — every control it sets holds that value, and every other control holds its published value — so a new preset would repeat it, as after picking that preset in the builder, which [saves its children's values](#default-option). **Add to new Parent control** is always listed. Each item names the parent by its title, or **Parent** for one with none. Parents that share a name are numbered in the order they sit on the dashboard, such as **Add to Parent (1)** and **Add to Parent (2)**, skipping a number another parent already has in its title.
+A parent is left out of the menu when one of its presets already matches the values the controls hold. A preset matches when every control it sets holds the value the preset gives it, and every other control holds its published value. This is the case right after you pick a preset in the builder, which [saves its children's values](#default-option), unless you also changed a control that the preset doesn't set. **Add to new Parent control** is still listed then, with [one exception](#limitations). Each item names the parent by its title, or **Parent** for one with none. Parents that share a name are numbered in the order they sit on the dashboard, such as **Add to Parent (1)** and **Add to Parent (2)**, skipping a number another parent already has in its title.
 
 Either item names the new preset **Preset**, or **Preset 2** and so on when that name is taken, and adds it as follows:
 
 | Menu item | What it adds |
 |---|---|
-| **Add to** *parent name* | **Preset**, to that parent only. When none of the parent's presets resets every control it drives, or it drives none, **Default**, which resets every control, goes before it. A parent that had no [default preset](#default-option) gets the added **Default** as its default preset, so it shows **Default** once the preset is added; a parent that has a default preset keeps it. |
-| **Add to new Parent control** | A parent control titled **Presets**, or **Presets 2** and so on when that title is taken, at the top of the dashboard, beside the other controls, with two presets: **Default**, which resets every control, and **Preset**. **Default** is its [default preset](#default-option). The parents already on the dashboard are left as they were. |
+| **Add to** *parent name* | **Preset**, to that parent only. If the parent drives no controls, or none of its presets resets every control it drives, a **Default** preset is added before **Preset**. **Default** resets every control the parent drives. If the parent had no [default preset](#default-option), the added **Default** becomes its default preset. |
+| **Add to new Parent control** | A parent control titled **Presets**, or **Presets 2** and so on when that title is taken, at the top of the dashboard, beside the other controls, with two presets: **Default**, which resets every control the parent drives, and **Preset**. **Default** is its [default preset](#default-option). The parents already on the dashboard are left as they were. |
 
-On the new preset's tab, every filter, time granularity switcher and field switcher on the dashboard has a row. For a control that [can be a child](#limitations), the row is **Set to** the value the control now holds if you changed it (**Clear**, for a filter or time granularity switcher you cleared). If you left the control alone, the row is **Reset to default**, so the control still opens on its own default for each viewer, a [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default) value included.
+On the new preset's tab, every control on the dashboard that can be a child has a row. The row is **Set to** the value the control now holds if you changed it (**Clear**, for a filter or time granularity switcher you cleared). If you left the control alone, the row is **Reset to default**, so the control still opens on its own default for each viewer, a [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default) value included.
 
-So the parent drives every control that [can be a child](#limitations) once you add a preset to it, including a parent that drove only some of them. Each control it didn't drive before gets a row on its existing presets too, which keeps those presets doing what they did:
+So the parent drives every control that can be a child once you add a preset to it, including a parent that drove only some of them. Each control it didn't drive before gets a row on its existing presets too, which keeps those presets doing what they did:
 
-- On the one existing preset that reset every control the parent drove — its default preset when that one does, else the first that does — the row is **Reset to default**, so that preset still puts every control on its default.
+- On the one existing preset that reset every control the parent drove — its default preset when that one does, else the first that does — the row is **Reset to default**, so that preset still puts every control the parent drives on its default.
 - On every other existing preset, the row is **Keep as-is**, so that preset still leaves the control alone.
 
 <Info>
-One **Undo** reverses any of these actions and gives the controls back the values you picked; after you add a preset, it also removes what that created — the new parent control, or the presets added to an existing one. Otherwise those values are gone from the controls: adding a preset keeps them only in the new preset, and puts each parent back on the preset it was published on, or on **Default** for a parent that was just created or was given **Default** as its default preset.
+One **Undo** reverses any of these actions and gives the controls back the values you picked; after you add a preset, it also removes what that created — the new parent control, or the presets added to an existing one. Without **Undo**, resetting discards those values. Adding a preset moves them from the controls to the new preset, with [one exception](#limitations). It also puts each parent back on the preset it was published on, or on **Default** for a parent that was just created or was given **Default** as its default preset.
 </Info>
 
-So the dashboard still opens on its published values, and the preset is one pick away: once you publish, viewers choose **Preset** in the parent control to switch to the values you saved. The parent's settings open on the new preset's tab, so you can [rename it](#presets) and check its rows. The preset is already part of the draft: **Cancel** closes the settings and keeps it.
+So the dashboard still opens on its published values, with [one exception](#limitations), and the preset is one pick away: once you publish, viewers choose **Preset** in the parent control to switch to the values you saved. The parent's settings open on the new preset's tab, so you can [rename it](#presets) and check its rows. The preset is already part of the draft: **Cancel** closes the settings and keeps it.
 
 ## Viewers' own parent controls {#viewer-parent-controls}
 
@@ -229,19 +236,25 @@ On a published dashboard, viewers can keep the control values they pick as prese
 
 ### Saving the values a viewer picks {#saving-viewer-presets}
 
-As soon as a filter, time granularity switcher or field switcher holds a value other than the one it opens on for that viewer, a warning-colored icon button appears in the dashboard header, first among the buttons on its right; its tooltip names it **Control values changed**. A control you placed and one the viewer [added](/docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control) count alike, and so does a value they cleared. The value a control opens on is the viewer's own, so a value their [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default) seeds, directly or through a parent control's [user attribute default](#parent-user-attribute-default), is no change. The button stays hidden while a preset of one of the viewer's own parent controls holds the values the controls hold, as right after they save or pick one; a preset of a parent control you placed doesn't hide it. It shows only once the viewer's parent controls have loaded, and never in a download or a print.
+When a filter, time granularity switcher or field switcher holds a value other than the one it opens on for that viewer, the **Control values changed** button appears in the dashboard header. It is a warning-colored icon, first among the buttons on the right.
 
-Its menu lists:
+- A value the viewer cleared counts. So does a value in a control they [added](/docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control).
+- A value that comes from the viewer's [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default) doesn't count, whether it sets the control directly or through a parent control's [user attribute default](#parent-user-attribute-default).
+- Filters that fill a SQL parameter [don't count](#limitations).
 
-- **Reset to published defaults**, which puts every control back on the value it opens on for that viewer. A control the viewer added stays in the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget, empty.
-- **Add to personal** *parent name* **control** for each of the viewer's own parent controls, oldest first, unless one of its presets already holds the values. It adds them as a new preset of that parent control.
+The button is hidden while a preset of one of the viewer's own parent controls holds the values the controls hold, as right after they save or pick one. A preset of a parent control you placed doesn't hide it. The button never shows in a download or a print.
+
+The button's menu lists:
+
+- **Reset to published defaults**, which puts every control back on the value it opens on for that viewer, with [one exception](#limitations). A control the viewer added stays in the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget and resets as one with [no default](#children).
+- **Add to personal** *parent name* **control** for each of the viewer's own parent controls, oldest first. It adds the values the controls hold as a new preset of that parent control.
 
   <Frame>
     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/12b5ef70-8f22-4e08-94d0-d0a8981e4804/-/format/auto/-/quality/smart/control-values-changed-add-light.png" alt="Published dashboard header with the Control values changed menu open on Reset to published defaults and Add to personal Presets control" />
     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/70ea33ca-6a04-42b6-bd43-c034067b8172/-/format/auto/-/quality/smart/control-values-changed-add-dark.png" alt="Published dashboard header with the Control values changed menu open on Reset to published defaults and Add to personal Presets control" />
   </Frame>
 
-- **Save as personal preset**, which adds them as a preset of a new parent control of the viewer's own. It is listed only while the viewer has no parent control of their own. After that, a new one comes from [**Personal Parent control**](/docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-personal-parent-control) in the Dynamic controls widget, where the widget offers it.
+- **Save as personal preset**, which adds the values the controls hold as a preset of a new parent control of the viewer's own. It is listed only while the viewer has no parent control of their own. After that, a new one comes from [**Personal Parent control**](/docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-personal-parent-control) in the Dynamic controls widget, where the widget offers it.
 
   <Frame>
     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7a6d13cf-1a96-4b38-b503-f493e92308b2/-/format/auto/-/quality/smart/control-values-changed-save-light.png" alt="Published dashboard header with the Control values changed menu open on Reset to published defaults and Save as personal preset" />
@@ -274,9 +287,13 @@ For a viewer who can edit the dashboard's workbook, [**Publish for all viewers**
 
 ### Picking, editing and deleting {#using-viewer-parent-controls}
 
-A viewer's parent control works like one you place: picking a preset applies its values to the controls, and **Default** puts every control back on its default, leaving each control the viewer added in place, empty. Each preset drives every control on the dashboard that [can be a child](#limitations), the viewer's added controls included. A preset saved while an added control held a value also keeps that control's settings, so picking it later adds the control back with its value, unless the Dynamic controls widget no longer allows that field, in which case the rest of the preset applies. The parent controls you placed keep their presets and keep driving their controls; where one shares a control with a viewer's parent control, the two follow each other as described in [Several parents on one control](#several-parents-on-one-control).
+A viewer's parent control works like one you place: picking a preset applies its values to the controls, and **Default** puts every control it drives back on its default. A control the viewer added stays in place and resets as one with [no default](#children). Saving the controls' values as a preset makes the parent control drive every control on the dashboard that can be a child, the viewer's added controls included.
 
-Hovering a viewer's parent control reveals its ⚙ menu, with **Edit control** and **Delete control**. **Edit control** opens the parent control's settings, as in the builder but without **Visibility** or **Default value**: its title, of up to 100 characters, a tab for each preset, which the viewer can add, rename and delete, and a row for every control on the dashboard, their added controls included. **Save** stores the changes for that viewer only, and **Cancel** discards them. Closing the settings with the ✕, Escape or a click outside them while there are [unsaved changes](/docs/explore-analyze/dashboards/widgets/controls#unsaved-changes) asks the viewer to confirm first. If the save fails, the settings stay open with the changes in them.
+A preset saved while an added control held a value also keeps that control's settings. Picking the preset later adds the control back with its value. If the Dynamic controls widget no longer allows the control's field, only the rest of the preset applies.
+
+The parent controls you placed keep their presets and keep driving their controls; where one shares a control with a viewer's parent control, the two follow each other as described in [Several parents on one control](#several-parents-on-one-control).
+
+Hovering a viewer's parent control reveals its ⚙ menu, with **Edit control** and **Delete control**. **Edit control** opens the parent control's settings, as in the builder but without **Visibility** or **Default value**: its title, of up to 100 characters, a tab for each preset, which the viewer can add, rename and delete, and a row for every control on the dashboard that can be a child, their added controls included. **Save** stores the changes for that viewer only, and **Cancel** discards them. Closing the settings with the ✕, Escape or a click outside them while there are [unsaved changes](/docs/explore-analyze/dashboards/widgets/controls#unsaved-changes) asks the viewer to confirm first. If the save fails, the settings stay open with the changes in them.
 
 {/* TODO: screenshot — a viewer's parent control with its ⚙ menu open on Edit control and Delete control */}
 
@@ -299,7 +316,8 @@ The [Dashboard Agent][ref-dashboard-agent] can pick a viewer's presets, save the
 
 ## Limitations
 
-- A preset can't set a filter that [fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter), but the parent's settings still list the filter. Set its row to **Keep as-is** on every preset. Check the first preset, where the row starts on **Reset to default**, and any preset you [add from the controls' values](#save-preset). If the row is on **Clear** or **Reset to default**, picking the preset in the dashboard builder removes the value saved in the filter.
+- A preset can't store the value of a filter that [fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter). If you change such a filter in the dashboard builder and then add the controls' values as a preset, the filter's new value stays in the draft, and viewers get it once you publish. The **Control values changed** button stays too. To put the filter back on its published value, choose **Reset to published defaults** in the button's menu. It is the only item there when no other control has changed.
+- On a published dashboard, changing a filter that fills a SQL parameter doesn't show the **Control values changed** button, and **Reset to published defaults** leaves the filter as it is. To reset it, viewers click **Reset to default** (↩) on the filter, which puts it on the parameter's default.
 
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
