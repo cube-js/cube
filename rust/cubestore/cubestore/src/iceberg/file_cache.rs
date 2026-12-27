@@ -711,9 +711,10 @@ impl FileRead for CachedFile {
             return Ok(Bytes::new());
         }
         let is_sane = range.end - range.start <= MAX_RANGE && range.end <= u64::MAX / 2;
-        if !is_sane || !self.cache.has_room().await {
+        if !is_sane {
             return self.fetch(range).await;
         }
+        let has_room = self.cache.has_room().await;
         let known_size = self.known_size.fetch_max(range.end, Ordering::Relaxed);
         let mut known_size = known_size.max(range.end);
         let first = range.start / PART_SIZE;
@@ -726,6 +727,9 @@ impl FileRead for CachedFile {
         let key = |i: usize| part_key(&self.scope, &self.path, first + i as u64);
         let wanted = (0..count).map(|i| (key(i), needed(i).end - needed(i).start));
         let mut parts = self.cache.find(wanted.collect()).await;
+        if !has_room && parts.iter().any(|part| part.is_none()) {
+            return self.fetch(range).await;
+        }
 
         let slice = |content: &Bytes, i: usize| {
             let part = needed(i);
@@ -1072,19 +1076,23 @@ mod tests {
     async fn exact_ranges_are_read_while_the_disk_can_not_be_written() {
         let dir = tempfile::tempdir().unwrap();
         let cache = cache(dir.path(), None);
-        cache.opened().await.unwrap();
-        // A file in place of the directory: the free space is known, but nothing can be written.
-        std::fs::remove_dir_all(&cache.directory).unwrap();
-        File::create(&cache.directory).unwrap();
         let remote = Remote::new(100);
+        let kept = remote.open(&cache, SCOPE, "kept");
+        remote.check(&kept, 0..100).await;
+        remote.take_reads();
+        // Another file in place of the directory for this one.
+        let blocked = cache.path(&part_key(&SCOPE, "f", 0), 0);
+        let blocked = blocked.parent().unwrap();
+        File::create(blocked).unwrap();
         let file = remote.open(&cache, SCOPE, "f");
         for expected in [0..10, 5..10, 5..10] {
             remote.check(&file, 5..10).await;
             assert_eq!(remote.take_reads(), [expected]);
+            remote.check(&kept, 5..10).await;
+            assert_eq!(remote.take_reads(), []);
         }
 
-        std::fs::remove_file(&cache.directory).unwrap();
-        std::fs::create_dir(&cache.directory).unwrap();
+        std::fs::remove_file(blocked).unwrap();
         let stop = CancellationToken::new();
         stop.cancel();
         cache.maintain(stop).await;
