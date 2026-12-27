@@ -40,8 +40,10 @@ ALTER TABLE lake.reports.orders EXECUTE optimize;
 
 The statement merges data files that are smaller than 100 MB with others of their partition.
 New files can be as large as the table property `write.target-file-size-bytes` says, 512 MB
-by default. The statement also rewrites data files that have deleted rows without these rows,
-whatever their size, and removes the delete files. Some tables [can't be merged](#limitations).
+by default. The statement also rewrites every data file that a delete file
+[applies to](/docs/pre-aggregations/iceberg-query-performance#limitations), whatever its size.
+The new files lack the deleted rows, and the delete files are removed from the table. Some
+tables [can't be merged](#limitations).
 To merge only smaller files, set a limit:
 
 ```sql
