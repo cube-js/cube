@@ -80,6 +80,8 @@ period the alert reads.
 owner: the person who created it, unless a
 [workbook transfer][ref-transfer-ownership] or an admin
 [handing over that person's content][ref-transfer] moved it to someone else.
+Cube doesn't show who the owner is, but if you can see the values in the alert's
+[last check](#following-an-alert-in-the-sidebar), it's you.
 
 ## How each rule reads a chart {#how-a-dashboard-alert-reads-its-chart}
 
@@ -105,8 +107,7 @@ next value with those:
 - **is unusual** compares with the normal range of the values the earlier
   checks read.
 
-The alert remembers the values of its last 30 checks. **is above or below**
-alerts, and alerts on a chart with a time dimension, remember no values.
+The alert remembers the values of its last 30 checks.
 
 **Check condition** is a check like any other: it compares with the remembered
 values and adds its own, so the next scheduled run compares with it.
@@ -278,6 +279,8 @@ counts as holding. Hovering the last-check line shows why, for example:
   [needs](#rule-types).
 - A **changes by** rule has no previous period or check yet, or the previous
   one read 0.
+- The chart failed to load or its query failed. The line then says only "The
+  check failed." Open the dashboard to see whether the chart shows an error.
 
 ## Pause or replace an alert {#editing-duplicating-and-deleting}
 
@@ -343,7 +346,8 @@ To stop only your own emails,
 [unsubscribe](/docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications).
 
 While a dashboard or its workbook is in the [Trash][ref-trash], its alerts
-don't run. They run again when you restore it.
+don't run. They run again when you restore it, and an alert's next check notifies
+if its condition holds.
 
 ## Watch a metric from chat {#managing-alerts-from-chat}
 
@@ -367,33 +371,61 @@ Read what came of its [last check](#following-an-alert-in-the-sidebar):
   dimension, **changes by** compares with the
   [previous check](#comparing-with-previous-checks), which may be a **Check
   condition** someone ran.
-- **met, nothing sent:** the notification reached no one. Either the alert has
-  nobody left to notify, or every email and Slack post failed. Admins can
-  [list its recipients](/reference/cli/workspace#notifications-recipients-list).
-- **could not check:** hover the line to see [why](#when-a-check-cant-run).
+- **met, nothing sent:** the notification reached no one:
+  - **Emails or Slack posts failed:** the alert's [owner](#what-an-alert-checks)
+    has an [Inbox][ref-inbox] notification that says why. If emails failed on a
+    scheduled run, you can also hover the card's status icon to see why.
+  - **Nobody is left to notify:** an admin can
+    [list the recipients](/reference/cli/workspace#notifications-recipients-list)
+    with the [alert's `id`](#editing-duplicating-and-deleting). The list leaves
+    out user groups, so if the alert notifies a group, check that the group has
+    members. If nobody is left,
+    [replace the alert](#editing-duplicating-and-deleting).
+- **could not check:** hover the line to see [why](#when-a-check-cant-run). If the
+  chart changed so that the alert can't read it anymore,
+  [replace the alert](#editing-duplicating-and-deleting).
 
 ### An alert stopped checking
 
-If an alert's **Last check** is older than its schedule allows, for example two
-days old on a daily alert, look at its card:
+An alert may have stopped if its **Last check** is older than its schedule
+allows, for example two days old on a daily alert, or says "not run yet" after
+the alert has checked before. Look at its card:
 
 - **The next run is "Disabled":** the alert is paused for good, so
   [replace it](#editing-duplicating-and-deleting).
-- **The status icon shows "Last run failed" when you hover it, or the next run
-  is "Couldn't schedule":** the alert's owner may have lost access:
-  - **They can't edit the workbook anymore:** give them **Can edit** again. If
-    their [role][ref-roles] can't edit workbooks, an admin also has to give them
-    one that can.
-  - **They were deactivated, and they own the workbook:**
-    [transfer it][ref-transfer-ownership]. The alert moves with it and runs again.
-  - **They were deleted, and the workbook has no owner:**
-    [assign one][ref-assign-owner]. The alert moves with it and runs again.
-  - **They were deactivated or deleted, and someone else owns the workbook:**
-    replace the alert.
-- **The last run succeeded:** alerts may be turned off for your account. Runs
-  then refresh the dashboard, but don't check the condition and send nothing.
-  Reach out to the [Cube support team](/admin/account-billing/support) to turn
-  alerts back on. The alert checks again on its next run.
+- **The status icon shows "Last run failed" when you hover it:** read the error
+  beside it. Unless it names another cause, check whether the alert's owner
+  [lost access](#owner-lost-access). If they didn't, the alert tries
+  again on its next run. If it keeps failing, send the error to the
+  [Cube support team](/admin/account-billing/support).
+- **The next run is "Couldn't schedule":** check whether the alert's owner
+  [was deleted](#owner-lost-access). If they weren't, reach out to the
+  support team.
+- **The last run succeeded, and Last check says "not run yet":** if the alert
+  [has a new owner](#when-an-alert-notifies), or its dashboard was just
+  [republished](#after-you-republish-the-dashboard) or restored from the
+  [Trash][ref-trash], wait for its next run.
+- **The last run succeeded, and none of these happened:** alerts may be turned
+  off for your account. Runs then refresh the dashboard, but don't check the
+  condition and send nothing. Reach out to the support team to turn alerts back
+  on. The alert checks again on its next run.
+
+### The alert's owner lost access {#owner-lost-access}
+
+An alert runs only while its [owner](#what-an-alert-checks) can edit the
+workbook. If you can't find out who the owner is,
+[replace the alert](#editing-duplicating-and-deleting). Otherwise, what to do
+depends on what happened to them:
+
+- **They can't edit the workbook anymore:** give them **Can edit** again. If
+  their [role][ref-roles] can't edit workbooks, an admin also has to give them
+  one that can.
+- **They were deactivated, and they own the workbook:**
+  [transfer it][ref-transfer-ownership]. The alert moves with it and runs again.
+- **They were deleted, and the workbook has no owner:**
+  [assign one][ref-assign-owner]. The alert moves with it and runs again.
+- **They were deactivated or deleted, and neither case above applies:** replace
+  the alert.
 
 [ref-existing-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
 [ref-ai-summary]: /docs/explore-analyze/dashboard-deliveries#ai-summary
@@ -409,4 +441,5 @@ days old on a daily alert, look at its card:
 [ref-transfer-ownership]: /docs/organize-content/sharing#transferring-ownership
 [ref-transfer]: /admin/users-and-permissions/manage-users#transfer-content
 [ref-assign-owner]: /docs/organize-content/sharing#assigning-an-owner
+[ref-inbox]: /docs/inbox
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
