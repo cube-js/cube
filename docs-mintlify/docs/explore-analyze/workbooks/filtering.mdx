@@ -155,8 +155,8 @@ default:
   where the period after it starts. So **Last month** doesn't include the 1st of
   this month. The [`default_ui_filters`][ref-default-ui-filters] reference gives
   the exact rule for which preset and relative ranges are whole periods.
-- **A range from the Fixed tab** includes all of its last day, except [in some
-  reports](#limitations). Q1 to Q3 2025 runs from Jan 1 to Sep 30, 2025.
+- **A range from the Fixed tab** includes all of its last day, except [on a
+  calculated field](#limitations). Q1 to Q3 2025 runs from Jan 1 to Sep 30, 2025.
 
 **Up to now** also ends a range of past whole periods, or one from the **Fixed**
 tab, at the current moment. Your browser remembers **Up to now** and **From
@@ -166,8 +166,8 @@ now** as one setting for new filters, so uncheck the box when you don't want it.
 
 To keep one day, such as Sep 5, 2025, add a filter on a time member and pick
 **between**. On the **Fixed** tab, pick the same date in **From** and **to**,
-with **Up to now** and **From now** unchecked. If the results leave out most of
-that day, [use two filters instead](#limitations).
+with **Up to now** and **From now** unchecked. On a calculated field with a time
+of day, [use two filters instead](#limitations).
 
 To drop that day, [combine two filters with OR](#combining-filters): **before**
 Sep 5, and **after or on** Sep 6.
@@ -313,15 +313,11 @@ filters.
 
 ## Limitations
 
-- If a member has a time of day, a range from the **Fixed** tab can end at
-  midnight at the start of its last day, and so leave that day out. This happens
-  on a [calculated field][ref-calculated-fields], and in a report with a [Top N
-  field][ref-calculated-fields-top-n]. It also happens next to some filters, such
-  as a [Custom SQL filter](#custom-sql-filters), a **top** or **bottom** filter,
-  or a filter on a calculated field. To include the whole day, use two filters
-  instead of **between**: **after or on** the first day, and **before** the day
-  after the last one. For Sep 5, 2025, that's **after or on** Sep 5 and
-  **before** Sep 6.
+- On a [calculated field][ref-calculated-fields] with a time of day, a range from
+  the **Fixed** tab ends at midnight at the start of its last day, and so leaves
+  that day out. To include the whole day, use two filters instead of
+  **between**: **after or on** the first day, and **before** the day after the
+  last one. For Sep 5, 2025, that's **after or on** Sep 5 and **before** Sep 6.
 - If a member holds only dates, some relative ranges include one day too many:
   - A range that runs up to today, such as **Past 30 days**, includes today. To
     leave today out, use **after or on** 30 days ago and **before** **Today**.
