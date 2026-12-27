@@ -17,7 +17,7 @@ use crate::iceberg::maintenance::files::{
 };
 use crate::iceberg::maintenance::listing::{list_files, modified_at};
 use crate::iceberg::maintenance::orphans::{check_location, check_not_replaced};
-use crate::iceberg::storage::IcebergStorageFactory;
+use crate::iceberg::storage::{is_exact, IcebergStorageFactory};
 use crate::iceberg::vended::in_one_storage;
 use chrono::Utc;
 use futures::TryStreamExt;
@@ -215,11 +215,14 @@ fn place(path: &str) -> (&str, String) {
 /// Whether the file is directly in the directory.
 fn is_in_directory(path: &str, directory: &str) -> bool {
     let parent = path.rsplit_once('/').map(|(parent, _)| parent);
-    parent.is_some_and(|parent| place(parent) == place(directory))
+    is_exact(path) && parent.is_some_and(|parent| place(parent) == place(directory))
 }
 
 /// Whether the file is in the directory or in one below it.
 pub fn is_below(path: &str, directory: &str) -> bool {
+    if !is_exact(path) {
+        return false;
+    }
     let ((storage, path), (expected, directory)) = (place(path), place(directory));
     let inside = path.strip_prefix(&directory);
     storage == expected
@@ -435,6 +438,11 @@ pub mod tests {
             ("s3://other/t/metadata/1.json", "s3://b/t/metadata", false),
             ("gs://b/t/metadata/1.json", "s3://b/t/metadata", false),
             ("1.json", "s3://b/t/metadata", false),
+            (
+                "abfss://fs@a.dfs.core.windows.net/t/metadata/a?1.json",
+                "abfss://fs@a.dfs.core.windows.net/t/metadata",
+                false,
+            ),
         ] {
             let found = is_in_directory(path, directory);
             assert_eq!(found, expected, "{} in {}", path, directory);
@@ -455,6 +463,15 @@ pub mod tests {
             for location in ["s3://b/t", "s3://b/t/"] {
                 assert_eq!(is_below(path, location), expected, "{}", path);
             }
+        }
+        let location = "abfss://fs@a.dfs.core.windows.net/t";
+        for (path, expected) in [
+            ("/data/1.parquet", true),
+            ("/data/%2e%2e/%2e%2e/other/1.parquet", false),
+            ("/data/a?/other/1.parquet", false),
+        ] {
+            let path = format!("{}{}", location, path);
+            assert_eq!(is_below(&path, location), expected, "{}", path);
         }
     }
 
