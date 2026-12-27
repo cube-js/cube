@@ -4676,6 +4676,8 @@ LIMIT 10000"#,
 
     #[tokio::test]
     async fn file_size_consistency() -> Result<(), CubeError> {
+        // Reports `cs.tables.deactivated`, which a metastore test asserts on.
+        let _exclusive = crate::util::metrics::test_capture::exclusive().await;
         Config::test("file_size_consistency")
             .start_test(async move |services| {
                 let service = services.sql_service;
