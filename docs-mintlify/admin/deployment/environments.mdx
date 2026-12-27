@@ -236,11 +236,19 @@ See [Get deployment environments][ref-api-environments] in the API reference.
 To query an environment, e.g., a branch from CI, create a short-lived token for
 it with the environment's `id` from the [list](#find-an-environments-endpoints).
 To choose what to test on a branch, first [list the measures and other members
-it changes][ref-cli-compare-branch].
+it changes][ref-cli-compare-branch]. If you only need to know that the changed
+measures run on the data source, you don't have to write queries: [run the
+measure test][ref-cli-test-measures].
 
 The token lasts up to 3,600 seconds. It carries the security context you pass
 only if you can edit the deployment: as an admin, as a developer or through a
 [custom role][ref-custom-roles].
+
+To query a member that isn't public, add the `dev-token` scope: pass
+`--scope dev-token` in the CLI or `"scopes": ["dev-token"]` in the API. It gives
+the token more access than your users have, so use it only for your own
+debugging. Not every role gets it: see
+[`environments create-token`][ref-cli-create-token].
 
 <Tabs>
 <Tab title="CLI">
@@ -251,9 +259,7 @@ cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
 cube environments tokens DEPLOYMENT_ID ENVIRONMENT_ID
 ```
 
-The first command prints the token. The second lists the tokens you created.
-Pass the token in the `Authorization` header of requests to the environment's
-REST (JSON) API endpoint from the list. See
+The first command prints the token. The second lists the tokens you created. See
 [`environments create-token`][ref-cli-create-token] in the CLI reference.
 
 </Tab>
@@ -267,14 +273,27 @@ curl -X POST \
   "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/environments/ENVIRONMENT_ID/tokens"
 ```
 
-The token is in `data.token`. Pass it in the `Authorization` header of requests
-to the environment's REST (JSON) API endpoint from the list. See [Create
-deployment environment
+The token is in `data.token`. See [Create deployment environment
 token][ref-api-create-token] and [Get deployment environment
 tokens][ref-api-list-tokens] in the API reference.
 
 </Tab>
 </Tabs>
+
+Then pass the token in the `Authorization` header of requests to the
+environment's REST (JSON) API endpoint from the list. This one runs a
+[JSON query][ref-api-load]:
+
+```bash
+curl -G \
+  -H "Authorization: TOKEN" \
+  --data-urlencode 'query={"measures": ["orders.count"], "limit": 1}' \
+  "REST_API_ENDPOINT/load"
+```
+
+If the query takes too long, the API answers `{"error": "Continue wait"}` with
+the `200` status code. Send the same request again until you get the result or
+another error. See [`Continue wait`][ref-continue-wait].
 
 ### Get the credentials for each API {#what-each-tab-shows}
 
@@ -398,8 +417,11 @@ tab shows no user name or password][ref-mdx-no-credentials].
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-cli-enable-branch]: /reference/cli/data-model#keeping-a-branch-queryable-with-enable-branch
 [ref-cli-compare-branch]: /reference/cli/data-model#compare-a-branch-with-production
+[ref-cli-test-measures]: /reference/cli/data-model#test-the-measures-a-branch-changes
 [ref-api-staging]: /api-reference/data-model/enable-or-disable-a-branchs-staging-environment
 [ref-api-environments]: /api-reference/environments/get-deployment-environments
+[ref-api-load]: /api-reference/data/json-query
+[ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
 [ref-api-create-token]: /api-reference/environments/create-deployment-environment-token
 [ref-api-list-tokens]: /api-reference/environments/get-deployment-environment-tokens
 [ref-generate-session]: /reference/embed-apis/generate-session

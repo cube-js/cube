@@ -1,6 +1,6 @@
 ---
 title: Data model commands
-description: Edit, validate, compare, branch and merge a deployment's data model from a terminal or a CI job.
+description: Edit, validate, compare, test, branch and merge a deployment's data model from a terminal or a CI job.
 ---
 
 The `data-model` commands read and edit a deployment's data model files and run its
@@ -8,8 +8,9 @@ Git workflow: branches, development mode, commits and merges. You can use them t
 change the data model from a script without touching production until you merge.
 `cube validate` compiles a branch and exits non-zero on errors, so it works as a CI
 gate. A CI job can also [list the measures a branch
-changes](#compare-a-branch-with-production). For how branches and development mode work, see
-[Development mode](/docs/data-modeling/dev-mode).
+changes](#compare-a-branch-with-production) and [test them on the data
+source](#test-the-measures-a-branch-changes). For how branches and development mode work,
+see [Development mode](/docs/data-modeling/dev-mode).
 
 ## Validate the data model
 
@@ -36,6 +37,9 @@ error: data model on dev-alice-1a2b3c4d has 1 compilation error(s)
 
 With `--json`, the command prints `valid`, `cubesCount` and `errors`, each error with
 its `fileName`. The exit code is the same either way.
+
+Validation runs no queries. To also check that measures run on the data source, [test the
+measures a branch changes](#test-the-measures-a-branch-changes).
 
 ## Compare a branch with production
 
@@ -176,6 +180,146 @@ line_items.price_span: no owner
 orders.completed_percentage: finance
 line_items.price_range: no owner
 ```
+
+## Test the measures a branch changes
+
+You can run a test query on the data source for each measure that a branch adds or
+modifies. It catches a measure that compiles but fails when someone queries it, for example
+because its SQL has a wrong column name. Run it in a CI job to find such a measure before
+you merge.
+
+To test a shared branch, first [keep it
+queryable](#keeping-a-branch-queryable-with-enable-branch), then pass its name as
+`branchName`. To test your own dev-mode branch, uncommitted changes included, pass
+`"devMode": true` instead. Your role needs the **Edit data model** or **Edit data model on
+dev branches** [permission](/admin/users-and-permissions/custom-roles#actions).
+
+<Tabs>
+<Tab title="CLI">
+
+The test has no command of its own, so call its endpoint with
+[`cube api`](/reference/cli#find-and-call-api-endpoints):
+
+```bash
+cube api POST /build/api/v1/deployments/DEPLOYMENT_ID/data-model/test-measures \
+  -d '{"branchName": "my-branch"}'   # a shared branch
+cube api POST /build/api/v1/deployments/DEPLOYMENT_ID/data-model/test-measures \
+  -d '{"devMode": true}'             # your dev-mode branch
+```
+
+</Tab>
+<Tab title="API">
+
+Authenticate with an [API key](/admin/account-billing/api-keys):
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"branchName": "my-branch"}' \
+  "https://TENANT.cubecloud.dev/build/api/v1/deployments/DEPLOYMENT_ID/data-model/test-measures"
+```
+
+</Tab>
+</Tabs>
+
+Here, one measure passes, one names a column that doesn't exist, and one isn't tested:
+
+```json
+{
+  "deploymentId": 42,
+  "branchName": "my-branch",
+  "branchCommit": "75106fb9bf4f1b76c92867d2693b979bd08b15b5",
+  "passedCount": 1,
+  "failedCount": 1,
+  "skippedCount": 1,
+  "measures": [
+    {
+      "name": "line_items.max_price",
+      "change": "added",
+      "status": "passed",
+      "query": { "measures": ["line_items.max_price"], "limit": 1 }
+    },
+    {
+      "name": "orders.refunded_amount",
+      "change": "added",
+      "status": "failed",
+      "message": "Binder Error: Table \"orders\" does not have a column named \"refund_amount\"",
+      "query": { "measures": ["orders.refunded_amount"], "limit": 1 }
+    },
+    {
+      "name": "tenant_orders.count",
+      "change": "modified",
+      "status": "skipped",
+      "reason": "needs_context",
+      "message": "Filter for tenant_id is required"
+    }
+  ]
+}
+```
+
+- `passed` means that the data source ran the measure's `query` without an error. See
+  [Limitations](#limitations) for what this doesn't prove.
+- `failed` comes with the error in `message`, where `…` replaces what looks like a value
+  from your data, or the end of a long error. To see the full error, [run the `query`
+  yourself](/admin/deployment/environments#query-an-environment-from-a-script). In
+  rollup-only mode, [every measure on a shared branch can fail](#limitations).
+- `skipped` means that the measure wasn't tested. The `reason` tells you [how to test
+  it](#test-the-skipped-measures).
+
+The queries read the data source, not the cache or pre-aggregations, so each test adds load
+there. If the measure's cube has a time dimension, the query reads the last 7 days. For a
+measure in a view, the view has to include that dimension. Without a time dimension, the
+test reads all the data. It does the same if the query on those days returns no rows, for
+example because it fails. To run fewer queries, list some of the added or modified measures
+in `measures`:
+`{"branchName": "my-branch", "measures": ["orders.refunded_amount"]}`.
+
+### Fail a CI job when a measure fails
+
+The request succeeds even when measures fail, so the job has to check `failedCount`. The
+request itself fails if it can't test the branch, for example because the branch or
+production doesn't compile. It also fails if `measures` names a measure that the branch
+doesn't add or modify.
+
+Start with the [script that waits for the pushed
+commit](#list-the-changed-measures-in-ci), so that you test that commit and not the previous
+one. Replace its last command, which lists the owners, with these:
+
+```bash
+cube api POST /build/api/v1/deployments/DEPLOYMENT_ID/data-model/test-measures \
+  -d '{"branchName": "my-branch"}' > tests.json
+
+jq -r '.measures[] | select(.status != "passed")
+  | "\(.reason // .status): \(.name): \(.message)"' tests.json
+
+jq -e '.failedCount == 0' tests.json > /dev/null
+```
+
+The script prints each measure that failed or was skipped, with the reason, and exits
+non-zero if any failed. To also fail the job when a measure wasn't tested, check
+`.failedCount + .skippedCount == 0`. Neither check covers a changed measure that [the
+comparison doesn't show](#limitations).
+
+### Test the skipped measures
+
+What to do depends on the `reason`:
+
+| Reason | Why the measure was skipped | What to do |
+| --- | --- | --- |
+| `needs_context` | Cube rejects the query, usually because it lacks a filter or a value from the security context. | [Query the measure on the branch](/admin/deployment/environments#query-an-environment-from-a-script) and pass what the `message` asks for: a filter in the query, or a value in the token's security context. |
+| `no_access` | Your access policies deny or mask the measure. | Use the API key of a user who can see the measure. |
+| `pre_aggregation` | Every query that Cube tried would read a pre-aggregation. | [Query the measure on the branch](/admin/deployment/environments#query-an-environment-from-a-script). If the branch changes the pre-aggregation, this builds it, and the build fails if the measure does. |
+| `timeout` | Testing the measure took over 2 minutes, or the call reached its limit of 4 minutes. | List the measure in `measures` in another call. If it times out again on its own, [query it on the branch](/admin/deployment/environments#query-an-environment-from-a-script). |
+| `limit` | The call had already taken 100 measures, the most it can test. | List the measure in `measures` in another call. |
+
+`Filter for … is required` names the column that the model compares with a value from
+`SECURITY_CONTEXT`. Find that value in the model and pass it in the token's security
+context. A rejection can also come from your
+[`query_rewrite`](/reference/configuration/config#query_rewrite).
+
+If a pre-aggregation is large, build it in a separate deployment: a build from a branch
+[can remove older production tables](/admin/deployment/environments#pre-aggregations).
 
 ## Change the data model on a branch {#data-model-git-workflow}
 
@@ -502,3 +646,18 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders
   `deleted`. First [bring production's changes into the
   branch](/docs/data-modeling/dev-mode#updating-the-branch), or merge the deploy branch
   into it in Git.
+- [Testing the changed measures](#test-the-measures-a-branch-changes) runs each measure on
+  its own and usually reads only the last 7 days. A pass doesn't prove that the value is
+  right, that older rows don't cause an error, or that the measure works with other
+  dimensions or for users with other access. [Query the measure on the
+  branch](/admin/deployment/environments#query-an-environment-from-a-script) to check these.
+- The test leaves out a measure that the comparison with production doesn't show as changed,
+  and doesn't list it as skipped either. This happens when only something the measure depends
+  on changed, such as another measure in its formula, or only a parameter that the comparison
+  misses. Query these measures on the branch, too.
+- In [rollup-only mode](/docs/pre-aggregations/using-pre-aggregations#rollup-only-mode), a
+  measure on a shared branch fails the test with `No pre-aggregation table has been built for
+  this query yet`, because the test avoids pre-aggregations. To check that the measure runs
+  on the data source, enter development mode on the branch with
+  [`data-model dev-mode`](#data-model-dev-mode) and test with `"devMode": true` instead. In
+  production, a query with the measure still fails unless a pre-aggregation serves it.
