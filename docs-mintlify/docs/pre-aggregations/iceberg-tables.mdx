@@ -486,6 +486,8 @@ there, use the engine that manages it to make these changes, if you need them:
   [change its rows](#change-and-delete-rows).
 - Set `write.datafusion.fanout.enabled` to `false` on a partitioned table, so that writes to it
   [take less memory](#limitations).
+- Set `write.format.default` to `parquet` if it's `orc` or `avro`, so that you can
+  [insert and update rows](#limitations).
 - Set the [isolation level](#when-others-write-to-the-table) of its changes.
 
 Don't write through two catalogs to a table that you added by its metadata file: neither
@@ -603,7 +605,8 @@ another file with the same number.
   that catalog, [copy its rows to a new table](#copy-a-table) instead.
 - `DELETE`, `UPDATE` and `MERGE` can fail on a table of format version 3 that has position
   delete files in the ORC or Avro format from before its upgrade to that version. Compact
-  the table with another engine first, so that these files go away.
+  the table with another engine first, so that these files go away. If the table is in the
+  built-in catalog, [copy its rows to a new table](#copy-a-table) instead.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
 - In tables of format version 3, updated rows get a new `_row_id`. An engine that tracks
@@ -646,12 +649,9 @@ another file with the same number.
 - Cube Store writes only Parquet files. `INSERT`, `UPDATE` and `MERGE` fail on a table with the
   property `write.format.default` set to `orc` or `avro`. To use them, set the property to
   `parquet` with the engine that manages the table. The files that the table already has
-  can stay as they are. Other engines can't change a table in the built-in catalog, so set
-  the property before you add the table there. If you added it already, drop it without
-  `PURGE`, set the property in its original catalog, and
-  [add it again](#add-a-table-that-already-exists) with its new metadata file. If you
-  created the table in the built-in catalog with this property, it has no rows, because
-  every insert failed. Drop it and create it again without the property.
+  can stay as they are. For the built-in catalog, do this
+  [before you add the table](#add-a-table-that-already-exists). If the table is already in
+  that catalog, [copy its rows to a new table](#copy-a-table) without the property instead.
 - A table that you add by its metadata file keeps the location that the file has. If
   that's an `s3://` address, a Hive Metastore that knows only `s3a://` addresses can't
   add the table. Set up the metastore for `s3://` addresses first.

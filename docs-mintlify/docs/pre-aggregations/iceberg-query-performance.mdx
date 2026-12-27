@@ -242,9 +242,10 @@ sure that each worker can connect to every other worker at its address in
   skip parts of Parquet and ORC files, but not with every filter. For example, comparing a
   `DOUBLE` or `DECIMAL` column doesn't let it skip parts of an ORC file.
 - Cube Store can't divide an Avro data file between workers if position deletes or a
-  deletion vector apply to it. A query that reads only one such file runs on the router
-  with any value of [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size]. To let workers share
-  the query, copy the table into a Parquet one with [`CREATE TABLE ... AS`][ref-create].
+  deletion vector apply to it, or if a `DELETE`, `UPDATE` or `MERGE` changes its table. A
+  statement that reads only one such file runs on the router with any value of
+  [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size]. To let workers share the work, copy the
+  table into a Parquet one with [`CREATE TABLE ... AS`][ref-create].
 - A repeated query can read data files of more than 24 MiB again, even if they lost no
   rows. Cube Store keeps results for ranges of such files, and the size of a range depends
   on how much data the query reads, on the number of workers and on
