@@ -7,7 +7,9 @@ use datafusion::arrow::array::{ArrayRef, AsArray, Int64Array, RecordBatch, Strin
 use datafusion::arrow::compute::cast;
 use datafusion::arrow::datatypes::{DataType, Int64Type, SchemaRef as ArrowSchemaRef};
 use datafusion::parquet::arrow::ArrowWriter;
+use datafusion::parquet::file::metadata::FileMetaData;
 use datafusion::parquet::file::properties::WriterProperties;
+use datafusion::parquet::file::reader::{FileReader, SerializedFileReader};
 use futures::TryStreamExt;
 use iceberg::arrow::{schema_to_arrow_schema, RecordBatchPartitionSplitter};
 use iceberg::io::LocalFsStorageFactory;
@@ -40,6 +42,7 @@ use iceberg::{Catalog, CatalogBuilder, NamespaceIdent, TableCreation, TableIdent
 use iceberg_catalog_rest::{RestCatalog, RestCatalogBuilder};
 use orc_rust::ArrowWriterBuilder;
 use std::collections::HashMap;
+use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -688,6 +691,13 @@ impl Lake {
             files.extend(entries.map(|e| e.data_file().clone()));
         }
         files
+    }
+
+    /// The metadata of a Parquet file that is in the warehouse.
+    pub fn parquet_metadata(&self, file: &DataFile) -> FileMetaData {
+        let path = file.file_path().trim_start_matches("file://");
+        let file = SerializedFileReader::new(File::open(path).unwrap()).unwrap();
+        file.metadata().file_metadata().clone()
     }
 
     /// The value of the first column, the id of the row and the last commit that changed it, for all

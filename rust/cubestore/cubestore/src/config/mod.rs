@@ -2373,7 +2373,9 @@ impl Config {
                         1000,
                     )),
                     file_cache: env_flag("CUBESTORE_ICEBERG_FILE_CACHE", true),
-                    file_cache_free_percent: 10,
+                    // Kubernetes evicts pods when less than 10% of the disk is free, or 15% if the
+                    // disk has the container images too.
+                    file_cache_free_percent: 20,
                     min_retention: Duration::from_secs(env_parse(
                         "CUBESTORE_ICEBERG_MIN_RETENTION_SECS",
                         7 * 24 * 60 * 60,

@@ -14,6 +14,7 @@ use datafusion::arrow::array::{
     Int32Array, Int64Array, ListArray, StringArray, TimestampMicrosecondArray,
 };
 use datafusion::arrow::datatypes::Int32Type;
+use datafusion::parquet::basic::Type as PhysicalType;
 use datafusion::parquet::file::properties::WriterProperties;
 use iceberg::puffin::{PuffinReader, APACHE_DATASKETCHES_THETA_V1};
 use iceberg::spec::{
@@ -1854,6 +1855,83 @@ pub async fn iceberg_insert_into_partitions(service: Box<dyn SqlClient>) -> Test
             query(service, &sql).await,
             rows(&[(160_000, sum + 160_000)])
         );
+    }
+    Ok(())
+}
+
+pub async fn iceberg_decimals(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    service
+        .exec_query("CREATE TABLE lake.db.decimals (a decimal(9, 3), b decimal(18, 3), c decimal(19, 3), d decimal(27, 3), e decimal(28, 3), f decimal(38, 3), empty decimal(20, 3))")
+        .await?;
+    let large = "123456789012345678901234.567";
+    query(
+        service,
+        &format!("INSERT INTO lake.db.decimals (a, b, c, d, e, f) VALUES (1.5, 1.5, 1.5, '{}', '{}', '{}'), (-2.25, -2.25, -2.25, '-{}', '-{}', '-{}')", large, large, large, large, large, large),
+    )
+    .await;
+    let columns = "CAST(a AS VARCHAR), CAST(b AS VARCHAR), CAST(c AS VARCHAR), CAST(d AS VARCHAR), CAST(e AS VARCHAR), CAST(f AS VARCHAR), CAST(empty AS VARCHAR)";
+    let negative = format!("-{}", large);
+    assert_eq!(
+        query(
+            service,
+            &format!(
+                "SELECT {} FROM lake.db.decimals WHERE c > 0 AND d > 0",
+                columns
+            )
+        )
+        .await,
+        rows(&[("1.500", "1.500", "1.500", large, large, large, NULL)])
+    );
+    assert_eq!(
+        query(
+            service,
+            &format!(
+                "SELECT {} FROM lake.db.decimals WHERE d = CAST('-{}' AS decimal(27, 3))",
+                columns, large
+            )
+        )
+        .await,
+        rows(&[(
+            "-2.250",
+            "-2.250",
+            "-2.250",
+            negative.as_str(),
+            negative.as_str(),
+            negative.as_str(),
+            NULL
+        )])
+    );
+    let files = lake.files("decimals").await;
+    for bounds in [files[0].lower_bounds(), files[0].upper_bounds()] {
+        // All but the last column, which has no values.
+        assert_eq!(bounds.len(), 6);
+    }
+    service
+        .exec_query(
+            "CREATE TABLE lake.db.lists AS SELECT make_array(c) AS items FROM lake.db.decimals",
+        )
+        .await?;
+    assert_eq!(
+        query(
+            service,
+            "SELECT CAST(sum(items[1]) AS VARCHAR) FROM lake.db.lists"
+        )
+        .await,
+        rows(&["-0.750"])
+    );
+
+    // Other engines can't read the decimals of the files that pre-aggregations have, nor those in
+    // the Arrow schema of such files.
+    for name in ["decimals", "lists"] {
+        for file in lake.files(name).await {
+            let metadata = lake.parquet_metadata(&file);
+            assert_eq!(metadata.key_value_metadata(), None);
+            for column in metadata.schema_descr().columns() {
+                assert_ne!(column.physical_type(), PhysicalType::INT96, "{:?}", column);
+            }
+        }
     }
     Ok(())
 }
