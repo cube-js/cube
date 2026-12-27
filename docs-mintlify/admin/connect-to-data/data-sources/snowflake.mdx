@@ -41,22 +41,24 @@ it.
 
 ### Connection form
 
-In Cube, you connect Snowflake to a deployment with this form. It's the same
-in the deployment wizard's **Set up a database connection** step and on
+In Cube, you connect Snowflake to a deployment with this form. Its fields are
+the same in the deployment wizard's **Set up a database connection** step and on
 **Settings → Data sources**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/snowflake-connection-light.png" alt="Snowflake connection form with Account/Server URL, Database, the authentication options, the key-pair fields, Role and Warehouse" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/snowflake-connection-dark.png" alt="Snowflake connection form with Account/Server URL, Database, the authentication options, the key-pair fields, Role and Warehouse" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3dc5db59-1248-4f02-b04d-5dd2cc608f73/-/format/auto/-/quality/smart/snowflake-connection-light.png" alt="Snowflake connection form with Account identifier, Database, the authentication options, the key-pair fields, Role and Warehouse" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c028aea2-c123-410e-ba55-83b8ce00e64b/-/format/auto/-/quality/smart/snowflake-connection-dark.png" alt="Snowflake connection form with Account identifier, Database, the authentication options, the key-pair fields, Role and Warehouse" />
 </Frame>
-
-{/* TODO: screenshot — retake the Snowflake connection form with an account identifier such as myorg-myaccount in Account/Server URL; the current image shows a value with .snowflakecomputing.com, which fails to connect */}
 
 Fill in:
 
-- **Account/Server URL**: your account identifier, such as `myorg-myaccount`.
-  Leave out `https://` and `.snowflakecomputing.com`: Cube adds the domain
-  itself, so a full URL fails to connect.
+- **Account identifier**: the identifier of your Snowflake account, such as
+  `myorg-myaccount`. You can also paste your account URL, such as
+  `https://myorg-myaccount.snowflakecomputing.com`: Cube keeps only the
+  identifier. The URL in your browser when you use Snowsight, which starts with
+  `https://app.snowflake.com`, doesn't work. To find your account URL, open the
+  account selector in Snowsight, select **View account details** and copy
+  **Account/Server URL**.
 - **Database** (optional): the database Cube queries. If you leave it empty,
   the user's `DEFAULT_NAMESPACE` must name a database, or Cube can't list your
   tables.
@@ -107,7 +109,10 @@ Snowflake. It also shows which OIDC token config delivers the token, or a
 warning with a link to add one. To set up Snowflake and the token config,
 follow [Set up OIDC workload identity](#oidc-workload-identity).
 
-{/* TODO: screenshot — Snowflake connection form with OIDC (Snowflake External OAuth) selected, showing the issuer and JWKS URLs and the token config notice */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b71b33ed-4a64-427a-9fbc-22fefd87255f/-/format/auto/-/quality/smart/snowflake-connection-oidc-light.png" alt="Snowflake connection form with OIDC (Snowflake External OAuth) selected: the issuer and JWKS URLs, the OIDC token config that delivers the token, Role and Warehouse" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9c91927d-8ba9-4b84-bed0-fa185dbb1d1b/-/format/auto/-/quality/smart/snowflake-connection-oidc-dark.png" alt="Snowflake connection form with OIDC (Snowflake External OAuth) selected: the issuer and JWKS URLs, the OIDC token config that delivers the token, Role and Warehouse" />
+</Frame>
 
 ### Cube Core
 
@@ -250,12 +255,11 @@ Then:
     GRANT SELECT ON ALL TABLES IN DATABASE <database> TO ROLE CUBE_ROLE;
     ```
 
-    `TYPE = SERVICE` blocks password sign-ins for this user, so it can sign in
-    only through the integration.
+    `TYPE = SERVICE` blocks password sign-ins for this user.
   </Step>
   <Step title="Configure the deployment">
     In the [connection form](#connection-form), select **OIDC (Snowflake
-    External OAuth)** and fill in **Account/Server URL**, **Database**,
+    External OAuth)** and fill in **Account identifier**, **Database**,
     **Role** and **Warehouse**. Check that the form names your token config.
     If it shows a warning instead, no enabled deployment token config has the
     matching **Target env var**: add one in **Admin → OIDC**.
@@ -381,7 +385,7 @@ With a [storage integration][snowflake-docs-aws-integration], the role needs
 | [`CUBEJS_DB_EXPORT_BUCKET_AWS_REGION`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_region) | The AWS region of the bucket | An AWS region, such as `us-east-1` | ✅<sup>2</sup> |
 | [`CUBEJS_DB_EXPORT_GCS_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_export_gcs_credentials) | The Google Cloud service account key that Cube reads the files with, encoded in Base64 | A Base64-encoded JSON key | ✅<sup>3</sup> |
 | [`CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_key) | The storage account access key that Cube reads the files with | An access key | ❌<sup>5</sup> |
-| `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN` | A SAS token that Snowflake writes to the container with when no integration is set | A SAS token | ✅<sup>4</sup> |
+| `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN` | A SAS token that Snowflake writes to the container with when no integration is set. Cube also lists the files with it. Give it the Read, List, Write, Add and Create permissions | A SAS token | ✅<sup>4</sup> |
 | [`CUBEJS_DB_EXPORT_BUCKET_AZURE_CLIENT_ID`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_client_id) | The client ID of the Microsoft Entra app that Cube reads the files as, with Kubernetes workload identity | A client ID | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_AZURE_TENANT_ID`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_tenant_id) | The Microsoft Entra tenant ID of that app | A tenant ID | ❌ |
 | `CUBEJS_DB_EXPORT_BUCKET_AZURE_FEDERATED_TOKEN_FILE` | The path to the Kubernetes service account token file for workload identity | A file path | ❌ |
@@ -471,16 +475,33 @@ Cube connects to Snowflake over HTTPS, so SSL needs no configuration.
 
 ## Troubleshooting
 
-### Network error when connecting
+### Network error or `Invalid account` {#network-error-when-connecting}
 
 Cube builds the host name from the account identifier by adding
-`.snowflakecomputing.com`. If the connection fails with a network error, check
-the identifier:
+`.snowflakecomputing.com`. The error helps you find what's wrong with the
+identifier:
 
-- Leave out `https://` and `.snowflakecomputing.com`.
-- An account locator needs the suffix that [format 2][snowflake-format-2]
-  lists for its region and cloud, such as `xy12345.us-east-2.aws`. Or use the
-  `myorg-myaccount` format.
+- `Invalid account`: the identifier contains `https://`, a slash or another
+  character that isn't allowed.
+- A timeout, or `Hostname/IP does not match certificate's altnames`: the
+  identifier often contains a domain, such as `.snowflakecomputing.com` or
+  `app.snowflake.com`. The connection form calls a timeout a network problem.
+- `Request to Snowflake failed`: usually, Snowflake has no account with this
+  identifier.
+
+To fix it:
+
+- In `CUBEJS_DB_SNOWFLAKE_ACCOUNT`, set only the part of your account URL
+  between `https://` and `.snowflakecomputing.com`, such as `myorg-myaccount`.
+  Don't use the Snowsight URL from your browser.
+- In the [connection form](#connection-form), enter your account identifier or
+  account URL, not the Snowsight URL from your browser.
+- If a saved data source has `.snowflakecomputing.com` in **Account
+  identifier**, open the data source and click **Test & save**. Cube keeps only
+  the identifier.
+- Outside AWS US West (Oregon), an account locator needs the suffix that
+  [format 2][snowflake-format-2] lists for its region and cloud, such as
+  `xy12345.us-east-2.aws`. The `myorg-myaccount` format needs no suffix.
 
 ### This session does not have a current database
 
@@ -517,7 +538,7 @@ make the database the user's `DEFAULT_NAMESPACE`.
 [snowflake-docs-account-id]: https://docs.snowflake.com/en/user-guide/admin-account-identifier
 [snowflake-docs-approx-agg-fns]: https://docs.snowflake.com/en/sql-reference/functions/approx_count_distinct
 [snowflake-docs-aws-integration]: https://docs.snowflake.com/en/user-guide/data-load-s3-config-storage-integration
-[snowflake-docs-azure]: https://docs.snowflake.com/en/user-guide/data-load-azure-config#option-1-configuring-a-snowflake-storage-integration
+[snowflake-docs-azure]: https://docs.snowflake.com/en/user-guide/data-load-azure-config#option-1-configure-a-snowflake-storage-integration
 [snowflake-docs-connection-options]: https://docs.snowflake.com/en/developer-guide/node-js/nodejs-driver-options#additional-connection-options
 [snowflake-docs-gcs-integration]: https://docs.snowflake.com/en/user-guide/data-load-gcs-config
 [snowflake-docs-key-pair]: https://docs.snowflake.com/en/user-guide/key-pair-auth
