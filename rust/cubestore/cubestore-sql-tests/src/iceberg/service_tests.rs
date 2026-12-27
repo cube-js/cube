@@ -9,8 +9,10 @@ use super::tests::{
 use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
 use cubestore::config::{Config, ConfigObjImpl, CubeServices, FileStoreProvider};
+use cubestore::metastore::chunks::chunk_file_name;
 use cubestore::metastore::Partition;
 use cubestore::sql::{QueryResult, SqlService};
+use cubestore::store::ChunkDataStore;
 use cubestore::table::{Row, TableValue};
 use cubestore::CubeError;
 use datafusion::arrow::array::{Int64Array, StringArray};
@@ -749,7 +751,7 @@ async fn small_scans_stay_on_the_router() {
 
 #[tokio::test]
 async fn the_router_reads_cube_store_tables_from_workers() {
-    let addresses = vec!["localhost:52462".to_string(); 2];
+    let addresses = vec!["localhost:52492".to_string(); 2];
     let test = |service| async move {
         let service = client(&service);
         let lake = Lake::connect(&service).await;
@@ -776,7 +778,7 @@ async fn the_router_reads_cube_store_tables_from_workers() {
     };
     let config = |c: &mut ConfigObjImpl| c.iceberg.task_size = 1 << 30;
     let name = "iceberg_with_tables_of_workers";
-    with_worker(name, 52461, addresses, config, |_| {}, test).await;
+    with_worker(name, 52491, addresses, config, |_| {}, test).await;
 }
 
 #[tokio::test]
@@ -825,6 +827,61 @@ async fn a_split_leaves_one_version_of_each_row() {
         assert_eq!(query(&service, own).await, expected);
         let joined = "SELECT p.city, p.price FROM lake.db.orders o JOIN pre.prices p ON o.city = p.city ORDER BY 1, 2";
         assert_eq!(query(&service, joined).await, expected);
+        Ok(())
+    };
+    config.start_test(test).await;
+}
+
+#[tokio::test]
+async fn queries_run_again_when_rows_in_memory_are_gone() {
+    let config = Config::test("iceberg_with_lost_chunks").update_config(|mut c| {
+        c.job_runners_count = 0;
+        c.long_term_job_runners_count = 0;
+        c
+    });
+    let test = |services: CubeServices| async move {
+        let service = client(&services.sql_service);
+        let lake = Lake::connect(&service).await;
+        create_orders(&lake).await;
+        let insert = "INSERT INTO pre.prices (city, price, __seq) VALUES ('Oslo', 8, 1)";
+        for sql in [
+            "CREATE SCHEMA pre",
+            "CREATE TABLE pre.prices (city text, price int) UNIQUE KEY (city)",
+            insert,
+        ] {
+            query(&service, sql).await;
+        }
+        let store = &services.meta_store;
+        let table = store.get_table("pre".to_string(), "prices".to_string());
+        let index = store.get_default_index(table.await?.get_id()).await?;
+        let partitions = store.get_active_partitions_by_index_id(index.get_id());
+        let partition = partitions.await?.remove(0).get_id();
+        let chunk = store.get_chunks_by_partition(partition, false).await?;
+        let chunk = chunk[0].clone();
+        let name = chunk_file_name(chunk.get_id(), chunk.get_row().suffix());
+        let chunks = services.injector.get_service_typed::<dyn ChunkDataStore>();
+        chunks.await.free_memory_chunk(name).await?;
+
+        let sql = "SELECT o.id, p.price FROM lake.db.orders o JOIN pre.prices p ON o.city = p.city";
+        let message = query_error(&service, sql).await;
+        let expected = "Rows of a Cube Store table were moved";
+        assert!(message.contains(expected), "{}", message);
+        let message = query_error(
+            &service,
+            "CREATE TABLE lake.db.prices AS SELECT * FROM pre.prices",
+        );
+        let message = message.await;
+        assert!(message.contains(expected), "{}", message);
+
+        // The rows are somewhere else before the last attempt.
+        let moved = async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            store.deactivate_chunk(chunk.get_id()).await?;
+            services.sql_service.exec_query(insert).await
+        };
+        let (result, moved) = tokio::join!(query(&service, sql), moved);
+        moved?;
+        assert_eq!(result, rows(&[(3, 8)]));
         Ok(())
     };
     config.start_test(test).await;

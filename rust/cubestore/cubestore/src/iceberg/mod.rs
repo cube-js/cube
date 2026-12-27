@@ -64,7 +64,9 @@ use crate::iceberg::commit::metadata::commit_metadata;
 use crate::iceberg::commit::{CommitError, TableChange};
 use crate::iceberg::cooperative_joins::CooperativeJoins;
 use crate::iceberg::count_with_distinct::CountWithDistinct;
-use crate::iceberg::cube_store::{CubeStoreTables, LocalCatalog};
+use crate::iceberg::cube_store::{
+    is_moved, open_tables, reads_tables, CubeStoreTables, LocalCatalog,
+};
 use crate::iceberg::distinct_sketch::distinct_sketch;
 use crate::iceberg::distributed::{
     is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
@@ -182,6 +184,9 @@ const MAX_ATTEMPTS: usize = 3;
 const MAX_CHANGE_ATTEMPTS: usize = 5;
 /// Before the second attempt, and as long again before each later one.
 const RETRY_INTERVAL: Duration = Duration::from_millis(500);
+/// How long a plan that reads Cube Store tables can wait for its turn. Their rows in memory can be gone
+/// 30 seconds after compaction.
+const MAX_PLAN_AGE: Duration = Duration::from_secs(5);
 const TOP_CONSUMERS: NonZeroUsize = NonZeroUsize::new(5).unwrap();
 
 #[async_trait]
@@ -338,6 +343,8 @@ enum Lost {
     Connection,
     /// The file with the kept result of a stage isn't there.
     KeptResult,
+    /// Compaction replaced files or chunks of a Cube Store table before they were read.
+    Rows,
 }
 
 /// Threads of Iceberg queries. They are apart from those of the metastore and the cluster, which
@@ -803,6 +810,7 @@ impl IcebergServiceImpl {
         let engine = self.engine().await?;
         let mut attempt = 1;
         let mut reuse = true;
+        let mut place = None;
         loop {
             let planned = query.clone();
             let statistics = engine.statistics.clone();
@@ -819,12 +827,29 @@ impl IcebergServiceImpl {
                 plan = engine.runtime.spawn(lookup)?.await??;
             }
             let workers = query.workers().filter(|_| plan.is::<DistributedExec>());
-            let admitted = engine.admission.admit(&plan, query.is_write).await?;
-            let error = match engine.runtime.spawn(start(plan, context))?.await? {
+            let admitted = match place.take() {
+                Some(admitted) => admitted,
+                None => {
+                    let arrived = Instant::now();
+                    let admitted = engine.admission.admit(&plan, query.is_write).await?;
+                    if arrived.elapsed() > MAX_PLAN_AGE && reads_tables(plan.as_ref()) {
+                        // Compaction may have moved the rows that the plan reads.
+                        place = Some(admitted);
+                        continue;
+                    }
+                    admitted
+                }
+            };
+            let started = async move {
+                open_tables(plan.as_ref());
+                start(plan, context).await
+            };
+            let error = match engine.runtime.spawn(started)?.await? {
                 Ok(started) => return Ok((started, admitted)),
                 Err(error) => error,
             };
             let lost = match workers {
+                _ if attempt < MAX_ATTEMPTS && is_moved(&error) => Some(Lost::Rows),
                 Some(_) if reuse && is_missing_file(&error) => Some(Lost::KeptResult),
                 Some(workers) if attempt < MAX_ATTEMPTS => self.lost(&error, workers).await?,
                 _ => None,
@@ -833,11 +858,15 @@ impl IcebergServiceImpl {
                 return Err(query_error(error));
             };
             log::warn!(
-                "Running an Iceberg query again, it lost a worker or a kept result: {}",
+                "Running an Iceberg query again, it lost a worker, a kept result or rows: {}",
                 error
             );
-            // Others can run while this one waits.
-            drop(admitted);
+            if lost == Lost::Rows {
+                place = Some(admitted);
+            } else {
+                // Others can run while this one waits.
+                drop(admitted);
+            }
             if lost == Lost::KeptResult {
                 // Others may be gone too.
                 reuse = false;
@@ -846,7 +875,8 @@ impl IcebergServiceImpl {
                 attempt += 1;
             }
             // Workers that all answer but lose each other would lose each other again.
-            let workers = if lost == Lost::Connection && attempt == MAX_ATTEMPTS {
+            let had_workers = query.workers().is_some();
+            let workers = if !had_workers || lost == Lost::Connection && attempt == MAX_ATTEMPTS {
                 None
             } else {
                 self.query_workers(&query.text, query.workers()).await?
