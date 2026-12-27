@@ -8,6 +8,7 @@ mod admission;
 mod analyze;
 pub mod catalog;
 mod changes;
+mod client_storage;
 mod commit;
 pub mod config;
 mod cooperative_joins;
@@ -55,8 +56,10 @@ use crate::config::{jittered, ConfigObj};
 use crate::iceberg::admission::{Admission, Admitted};
 use crate::iceberg::analyze::Analysis;
 use crate::iceberg::catalog::IcebergCatalogs;
-use crate::iceberg::changes::{changed_table, is_volatile, Change, WrittenChanges, TARGET};
-use crate::iceberg::commit::CommitError;
+use crate::iceberg::changes::{
+    changed_table, delete_files, is_volatile, read_data_files, Change, WrittenChanges, TARGET,
+};
+use crate::iceberg::commit::{CommitError, TableChange};
 use crate::iceberg::cooperative_joins::CooperativeJoins;
 use crate::iceberg::count_with_distinct::CountWithDistinct;
 use crate::iceberg::cube_store::{
@@ -102,7 +105,7 @@ use crate::metastore::iceberg::IcebergCatalogError;
 use crate::metastore::source::{IcebergCatalogSettings, SourceCredentials};
 use crate::metastore::MetaStore;
 use crate::queryplanner::optimizations::is_not_distinct_from_join_keys::IsNotDistinctFromJoinKeysRule;
-use crate::queryplanner::query_executor::{batches_to_dataframe, InlineTableProvider};
+use crate::queryplanner::query_executor::InlineTableProvider;
 use crate::queryplanner::{QueryPlannerImpl, StateTables};
 use crate::remotefs::{ExtendedRemoteFs, RemoteFs};
 use crate::sql::parser::TwoPartNames;
@@ -112,6 +115,7 @@ use crate::table::{Row, TableValue};
 use crate::{metastore, CubeError};
 use async_trait::async_trait;
 use chrono::Utc;
+use datafusion::arrow::array::LargeBinaryArray;
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::catalog::{
     CatalogProvider, CatalogProviderList, MemoryCatalogProviderList, MemorySchemaProvider,
@@ -119,8 +123,7 @@ use datafusion::catalog::{
 };
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
 use datafusion::common::{Column, TableReference};
-use datafusion::datasource::memory::MemorySourceConfig;
-use datafusion::datasource::{provider_as_source, TableProvider};
+use datafusion::datasource::{provider_as_source, source_as_provider, TableProvider};
 use datafusion::error::DataFusionError;
 use datafusion::execution::memory_pool::{MemoryConsumer, MemoryReservation, TrackConsumersPool};
 use datafusion::execution::runtime_env::{RuntimeEnv, RuntimeEnvBuilder};
@@ -139,7 +142,7 @@ use datafusion::prelude::SessionConfig;
 use datafusion::sql::parser::Statement as DFStatement;
 use datafusion_distributed::{explain_analyze, DistributedExec, DistributedMetricsFormat};
 use futures::StreamExt;
-use iceberg::spec::TableMetadata;
+use iceberg::spec::{DataFile, Operation, TableMetadata};
 use iceberg::table::Table;
 use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableCreation, TableIdent};
 use iceberg_datafusion::write::IcebergCommitExec;
@@ -950,17 +953,13 @@ impl IcebergServiceImpl {
 
     /// Runs a planned insert to its end.
     async fn insert(&self, planned: PlannedQuery) -> Result<DataFrame, CubeError> {
+        let target = insert_target(&planned.logical)?;
         let (written, _admitted) = self.run(planned, WrittenFiles::write).await?;
-        let output = OutputTypes::new(&written.commit.schema());
         // Never runs twice: a commit that fails may have been stored.
-        let task = self.engine().await?.runtime.spawn(written.commit())?;
-        let batches = task
-            .await?
-            .map_err(query_error)?
-            .iter()
-            .map(|batch| output.convert(batch))
-            .collect::<Result<Vec<_>, _>>()?;
-        batches_to_dataframe(batches)
+        let commit = async move { written.append_to(&target).await };
+        let rows = self.engine().await?.runtime.spawn(commit)?.await?;
+        rows.map(count_of)
+            .map_err(|e| CubeError::user(e.to_string()))
     }
 
     /// Runs a statement that changes rows. Others can change the same rows in the meantime, and then
@@ -1564,6 +1563,19 @@ async fn find_table(
         .ok_or_else(|| CubeError::internal(format!("'{}' is not an iceberg table", name)))
 }
 
+/// The table that a planned insert writes to.
+fn insert_target(insert: &LogicalPlan) -> Result<IcebergTable, CubeError> {
+    if let LogicalPlan::Dml(insert) = insert {
+        let provider = source_as_provider(&insert.target)?;
+        if let Some(table) = provider.downcast_ref::<IcebergTable>() {
+            return Ok(table.clone());
+        }
+    }
+    Err(CubeError::internal(
+        "An insert has no iceberg table".to_string(),
+    ))
+}
+
 /// The result of a statement that changes rows.
 fn count_of(rows: u64) -> DataFrame {
     let column = metastore::Column::new("count".to_string(), metastore::ColumnType::Int, 0);
@@ -1729,12 +1741,8 @@ impl StartedQuery {
     }
 }
 
-/// Data files of an insert that no snapshot has yet.
-struct WrittenFiles {
-    files: Vec<RecordBatch>,
-    context: Arc<TaskContext>,
-    commit: Arc<dyn ExecutionPlan>,
-}
+/// Data files of an insert that no snapshot has yet, as the writers describe them.
+struct WrittenFiles(Vec<RecordBatch>);
 
 impl WrittenFiles {
     /// Runs all steps of an insert but the last one, which commits the files.
@@ -1756,23 +1764,43 @@ impl WrittenFiles {
                 )))
             }
         };
-        let schema = write.schema();
         let write = if is_distributed {
             with_new_children_if_necessary(plan, vec![write])?
         } else {
             write
         };
-        let files = collect(write, context.clone()).await?;
-        let input = MemorySourceConfig::try_new_exec(&[files.clone()], schema, None)?;
-        Ok(Self {
-            files,
-            context,
-            commit: with_new_children_if_necessary(commit, vec![input])?,
-        })
+        collect(write, context).await.map(Self)
     }
 
-    async fn commit(self) -> datafusion::error::Result<Vec<RecordBatch>> {
-        collect(self.commit, self.context).await
+    fn data_files(&self, table: &Table) -> iceberg::Result<Vec<DataFile>> {
+        let mut files = Vec::new();
+        for column in self.0.iter().flat_map(|batch| batch.columns()) {
+            let lists = column.as_any().downcast_ref::<LargeBinaryArray>();
+            let lists = lists.ok_or_else(|| {
+                iceberg::Error::new(ErrorKind::Unexpected, "A write returned no data files")
+            })?;
+            files.extend(read_data_files(table, lists.iter().flatten())?);
+        }
+        Ok(files)
+    }
+
+    /// Commits the files and returns the number of their rows. The library's own step for this
+    /// leaves files behind when it fails or tries again.
+    async fn append_to(self, target: &IcebergTable) -> Result<u64, CommitError> {
+        let table = target.table();
+        let files = self.data_files(table)?;
+        let rows = files.iter().map(|f| f.record_count()).sum();
+        let paths = files.iter().map(|f| f.file_path().to_string());
+        let paths = paths.collect::<Vec<_>>();
+        let change = TableChange::new(table.clone(), Operation::Append).add_data_files(files);
+        let result = change.commit(target.catalog().as_ref()).await;
+        if matches!(
+            result,
+            Err(CommitError::Conflict(_)) | Err(CommitError::Failed(_))
+        ) {
+            delete_files(table, &paths).await;
+        }
+        result.map(|_| rows)
     }
 }
 

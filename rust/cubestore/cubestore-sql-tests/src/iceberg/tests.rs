@@ -1,3 +1,4 @@
+use super::cleanup_tests;
 use super::hive_server::HiveServer;
 use super::lake::Lake;
 use super::s3_server::S3Server;
@@ -2008,12 +2009,26 @@ pub async fn iceberg_insert(service: Box<dyn SqlClient>) -> TestResult {
     );
 
     // Another writer that commits first is not an error.
+    let location = lake.table("orders").await.metadata().location().to_string();
+    let directory = Path::new(location.trim_start_matches("file://"));
+    let stored = || cleanup_tests::files(directory).len();
+    let before = stored();
     lake.server.fail_commits(2);
     query(service, "INSERT INTO lake.db.orders (id) VALUES (100)").await;
+    // A data file, its manifest, the list of manifests and the metadata.
+    assert_eq!(stored(), before + 4);
     assert_eq!(
         query(service, "SELECT count(*), max(id) FROM lake.db.orders").await,
         rows(&[(11, 100)])
     );
+    let (before, snapshot) = (stored(), lake.snapshot("orders").await);
+    lake.server.fail_commits(1000);
+    let sql = "INSERT INTO lake.db.orders (id) VALUES (101)";
+    let message = query_error(service, sql).await;
+    assert!(message.contains("repeat the statement"), "{}", message);
+    lake.server.fail_commits(0);
+    assert_eq!(stored(), before);
+    assert_eq!(lake.snapshot("orders").await, snapshot);
 
     for (sql, error) in [
         ("INSERT INTO lake.db.missing VALUES (1)", "not found"),

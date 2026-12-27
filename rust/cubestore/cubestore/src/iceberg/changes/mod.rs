@@ -301,7 +301,7 @@ pub fn read_data_files<'a>(
 }
 
 /// Deletes files that didn't get into the table. What stays is found by a later cleanup.
-async fn delete_files(table: &Table, paths: &[String]) {
+pub async fn delete_files(table: &Table, paths: &[String]) {
     let deletions = paths.iter().map(|path| async move {
         if let Err(e) = table.file_io().delete(path).await {
             log::warn!("Can't delete the unused Iceberg file {}: {}", path, e);

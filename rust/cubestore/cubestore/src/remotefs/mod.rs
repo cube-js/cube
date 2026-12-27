@@ -16,6 +16,7 @@ use futures::future::BoxFuture;
 use futures::stream::BoxStream;
 use futures::FutureExt;
 use log::debug;
+use object_store::ObjectStore;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt::Debug;
@@ -94,11 +95,44 @@ pub const ICEBERG_TABLES_DIR: &str = "iceberg-tables";
 pub struct IcebergLocation {
     /// URL of `ICEBERG_TABLES_DIR`.
     pub url: String,
-    /// What the Iceberg library opens files there with. Has the current credentials.
-    pub properties: HashMap<String, String>,
+    pub access: IcebergAccess,
+}
+
+/// What files of Iceberg tables are opened with.
+#[derive(Clone)]
+pub enum IcebergAccess {
+    /// Settings for a client of the Iceberg library, with the current credentials. The library makes
+    /// a client for each file, so credentials that have to be exchanged for a token don't belong here.
+    Properties(HashMap<String, String>),
+    /// A client for the whole bucket that replaces its credentials itself.
+    Client(Arc<dyn ObjectStore>),
+}
+
+impl PartialEq for IcebergAccess {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Properties(a), Self::Properties(b)) => a == b,
+            (Self::Client(a), Self::Client(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
 }
 
 impl IcebergLocation {
+    /// `key` is the one of `ICEBERG_TABLES_DIR` in the bucket. `client` has to be the same one in
+    /// each call, or files are opened again.
+    pub fn with_client(
+        scheme: &str,
+        bucket: &str,
+        key: &str,
+        client: Arc<dyn ObjectStore>,
+    ) -> Self {
+        Self {
+            url: Self::url_of(scheme, bucket, key),
+            access: IcebergAccess::Client(client),
+        }
+    }
+
     /// The storage client drops repeated slashes of a key, which a sub path can bring. With them,
     /// listed files would have other names than in the metadata of tables.
     fn url_of(scheme: &str, bucket: &str, key: &str) -> String {
@@ -153,10 +187,12 @@ impl IcebergLocation {
         }
         Ok(Self {
             url: Self::url_of("s3", &bucket.name, key),
-            properties: properties
-                .into_iter()
-                .map(|(name, value)| (name.to_string(), value))
-                .collect(),
+            access: IcebergAccess::Properties(
+                properties
+                    .into_iter()
+                    .map(|(name, value)| (name.to_string(), value))
+                    .collect(),
+            ),
         })
     }
 }
@@ -496,7 +532,7 @@ impl ExtendedRemoteFs for LocalDirRemoteFs {
         let dir = std::path::absolute(&self.iceberg_dir)?;
         Ok(IcebergLocation {
             url: format!("file://{}", dir.display()),
-            properties: HashMap::new(),
+            access: IcebergAccess::Properties(HashMap::new()),
         })
     }
 }
@@ -946,7 +982,8 @@ mod tests {
             ("s3.sse.type", "kms"),
         ];
         let expected = expected.map(|(name, value)| (name.to_string(), value.to_string()));
-        assert_eq!(location.properties, HashMap::from(expected));
+        let expected = IcebergAccess::Properties(expected.into());
+        assert!(location.access == expected);
 
         bucket.set_server_side_encryption(Some("aws:kms:dsse".to_string()));
         assert!(IcebergLocation::in_s3(&bucket, "iceberg-tables", false).is_err());

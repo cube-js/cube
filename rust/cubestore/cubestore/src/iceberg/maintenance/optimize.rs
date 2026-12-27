@@ -2,7 +2,6 @@
 //! commit of its own, so a statement that stops early keeps what it has merged.
 
 use crate::config::jittered;
-use crate::iceberg::changes::read_data_files;
 use crate::iceberg::commit::{current_manifests, read_manifests, CommitError, TableChange};
 use crate::iceberg::maintenance::files::FileSet;
 use crate::iceberg::maintenance::options::OptimizeOptions;
@@ -16,7 +15,6 @@ use crate::iceberg::{
 };
 use crate::CubeError;
 use async_trait::async_trait;
-use datafusion::arrow::array::{Array, LargeBinaryArray, RecordBatch};
 use datafusion::arrow::datatypes::SchemaRef;
 use datafusion::catalog::{CatalogProviderList, MemoryCatalogProviderList, Session};
 use datafusion::datasource::source::DataSourceExec;
@@ -33,7 +31,6 @@ use iceberg::spec::{
 };
 use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, TableIdent};
-use iceberg_datafusion::to_datafusion_error;
 use iceberg_datafusion::write::{IcebergCommitExec, IcebergWriteExec, PartitionExpr};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -148,7 +145,9 @@ impl IcebergServiceImpl {
                     is_write: true,
                 };
                 let (written, _admitted) = self.run(query, WrittenFiles::write).await?;
-                rewrite.read_written(&written.files)?
+                written
+                    .data_files(&rewrite.table)
+                    .map_err(maintenance_error)?
             };
 
             let to = catalog.clone();
@@ -345,19 +344,6 @@ impl Rewrite {
         }));
         let rows = LogicalPlanBuilder::scan(name.clone(), provider.clone(), None)?.build()?;
         LogicalPlanBuilder::insert_into(rows, name, provider, InsertOp::Append)?.build()
-    }
-
-    fn read_written(&self, batches: &[RecordBatch]) -> Result<Vec<DataFile>> {
-        let mut files = Vec::new();
-        for column in batches.iter().flat_map(|batch| batch.columns()) {
-            let lists = column.as_any().downcast_ref::<LargeBinaryArray>();
-            let lists = lists.ok_or_else(|| {
-                DataFusionError::Internal("A write returned no data files".to_string())
-            })?;
-            let read = read_data_files(&self.table, lists.iter().flatten());
-            files.extend(read.map_err(to_datafusion_error)?);
-        }
-        Ok(files)
     }
 
     async fn commit(

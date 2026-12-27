@@ -3,6 +3,7 @@ use crate::iceberg::file_cache::{CachedFile, FileCache, Key, OpenFile};
 use crate::iceberg::own_storage::{OwnStorage, OWN_STORAGE};
 use crate::iceberg::vended::{current_settings, VendedStorage, VENDED_ACCESS};
 use crate::import::host_filter::LocationHostFilter;
+use crate::remotefs::IcebergAccess;
 use crate::CubeError;
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -17,6 +18,7 @@ use iceberg_storage_opendal::OpenDalResolvingStorageFactory;
 use serde_derive::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
+use std::future::Future;
 use std::sync::Arc;
 
 /// Builds object storage clients by the scheme of each path. Locations and storage endpoints
@@ -50,16 +52,16 @@ impl IcebergStorageFactory {
         self
     }
 
-    /// The settings that open `path` now, for clients that can't replace credentials. Refuses a path
-    /// or settings that the node doesn't allow.
-    pub async fn settings_for(&self, config: &StorageConfig, path: &str) -> Result<StorageConfig> {
+    /// What opens `path` now, for clients that can't replace credentials. Refuses a path or settings
+    /// that the node doesn't allow.
+    pub async fn access_for(&self, config: &StorageConfig, path: &str) -> Result<IcebergAccess> {
         if config.props().contains_key(OWN_STORAGE) {
-            return self.own_storage()?.settings_for(path);
+            return self.own_storage()?.access_for(path);
         }
         let config = current_settings(self, config, path).await?;
         check_endpoints(&self.filter()?, config.props()).map_err(denied)?;
         self.check_path(path)?;
-        Ok(config)
+        Ok(IcebergAccess::Properties(config.props().clone()))
     }
 
     pub fn with_own_storage(mut self, own: Arc<OwnStorage>) -> Self {
@@ -229,6 +231,22 @@ enum Inner {
     Own,
 }
 
+tokio::task_local! {
+    static OUTPUTS: parking_lot::Mutex<Vec<String>>;
+}
+
+/// Runs `write` and returns also the paths of the files that it wrote itself, not in other tasks.
+pub async fn with_outputs<T>(write: impl Future<Output = T>) -> (T, Vec<String>) {
+    let write = async {
+        let result = write.await;
+        (
+            result,
+            OUTPUTS.with(|outputs| std::mem::take(&mut *outputs.lock())),
+        )
+    };
+    OUTPUTS.scope(Default::default(), write).await
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct CheckedStorage {
     inner: Inner,
@@ -363,6 +381,7 @@ impl Storage for CheckedStorage {
 
     fn new_output(&self, path: &str) -> Result<OutputFile> {
         self.check_path(path)?;
+        let _ = OUTPUTS.try_with(|outputs| outputs.lock().push(path.to_string()));
         match &self.inner {
             Inner::Fixed(storage) => storage.new_output(path),
             Inner::Vended(_) | Inner::Own => {

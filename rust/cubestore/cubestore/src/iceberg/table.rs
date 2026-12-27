@@ -68,7 +68,12 @@ impl IcebergTable {
         let now = self.catalog.load_table(name).await;
         let now = now.map_err(to_datafusion_error)?;
         let (now, planned) = (now.metadata(), self.table.metadata());
-        if now.uuid() != planned.uuid() || now.current_schema_id() != planned.current_schema_id() {
+        // The commit reads what the writers return with the partitioning and format that were planned.
+        if now.uuid() != planned.uuid()
+            || now.current_schema_id() != planned.current_schema_id()
+            || now.default_partition_spec_id() != planned.default_partition_spec_id()
+            || now.format_version() != planned.format_version()
+        {
             return plan_err!(
                 "Table {name} was changed while the statement was planned, repeat the statement"
             );
@@ -478,8 +483,10 @@ mod tests {
     use datafusion::physical_plan::empty::EmptyExec;
     use datafusion::prelude::SessionContext;
     use iceberg::memory::{MemoryCatalogBuilder, MEMORY_CATALOG_WAREHOUSE};
-    use iceberg::spec::{NestedField, Schema};
-    use iceberg::{CatalogBuilder, NamespaceIdent, TableCreation};
+    use iceberg::spec::{
+        FormatVersion, NestedField, Schema, Transform, UnboundPartitionField, UnboundPartitionSpec,
+    };
+    use iceberg::{CatalogBuilder, NamespaceIdent, TableCommit, TableCreation, TableUpdate};
     use std::collections::HashMap;
 
     #[tokio::test]
@@ -515,6 +522,38 @@ mod tests {
             provider.insert_into(&state, input, InsertOp::Append)
         };
         insert().await.unwrap();
+
+        // The same table and columns, but other partitions or another format.
+        let field = UnboundPartitionField::builder()
+            .source_ids(vec![1])
+            .name("a".to_string())
+            .transform(Transform::Identity)
+            .build()
+            .unwrap();
+        let spec = UnboundPartitionSpec::builder()
+            .add_partition_field(field)
+            .unwrap()
+            .build();
+        let format_version = FormatVersion::V3;
+        for updates in [
+            vec![
+                TableUpdate::AddSpec { spec },
+                TableUpdate::SetDefaultSpec { spec_id: -1 },
+            ],
+            vec![
+                TableUpdate::SetDefaultSpec { spec_id: 0 },
+                TableUpdate::UpgradeFormatVersion { format_version },
+            ],
+        ] {
+            let commit = TableCommit::builder()
+                .ident(ident.clone())
+                .updates(updates)
+                .requirements(vec![])
+                .build();
+            catalog.update_table(commit).await.unwrap();
+            let error = insert().await.unwrap_err().to_string();
+            assert!(error.contains("repeat the statement"), "{}", error);
+        }
 
         catalog.drop_table(&ident).await.unwrap();
         create("b").await.unwrap();
