@@ -407,6 +407,13 @@ async fn distinct_values_of_a_few_groups_spill() {
         let half = ROWS / 2;
         let row = |flag| [flag, half, half * (half - 1) + flag * half, half].map(TableValue::Int);
         assert_eq!(query(&service, sql).await, [row(0), row(1)]);
+        // The way around FILTER that the docs give.
+        let sql =
+            "SELECT count(*), count(DISTINCT CASE WHEN flag = 0 THEN n END) FROM lake.db.numbers";
+        assert_eq!(
+            query(&service, sql).await,
+            [[ROWS, half].map(TableValue::Int)]
+        );
         Ok(())
     })
     .await;

@@ -4405,10 +4405,13 @@ the disk. Such steps include:
   filter them out if you don't want them. It also ignores `NULL` values in the subquery,
   while `NOT IN` returns no rows if the subquery has one.
 - A join in which the smaller side has more rows for a single key than fit in memory.
-- An aggregation in which a single group has more distinct values than fit in memory, if it
-  uses `DISTINCT` on different columns or together with `FILTER`, or next to an average of
-  decimals or a function other than `count`, `sum`, `min`, `max` and `avg`. Split it into
-  separate queries.
+- An aggregation with `DISTINCT` in which a single group has more distinct values than fit
+  in memory, in these cases:
+  - It uses `DISTINCT` on different columns or expressions, or next to an average of
+    decimals or a function other than `count`, `sum`, `min`, `max` and `avg`. Compute
+    these aggregates in separate queries.
+  - One of its aggregates has `FILTER`. Use `CASE` instead, as in
+    `count(DISTINCT CASE WHEN amount > 1000 THEN customer_id END)`.
 
 A query also fails if its result doesn't fit in the memory that running Iceberg queries
 leave free, or if a sort, an aggregation or a join needs more disk space than
