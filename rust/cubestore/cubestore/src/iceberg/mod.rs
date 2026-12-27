@@ -618,16 +618,19 @@ impl IcebergServiceImpl {
         &self,
         name: &ObjectName,
     ) -> Result<Option<(Arc<dyn Catalog>, NamespaceIdent)>, CubeError> {
-        let [source, _, ..] = name.0.as_slice() else {
+        let [source, schema, ..] = name.0.as_slice() else {
             return Ok(None);
         };
         let source = identifier(source)?;
-        let is_iceberg = source == OWN_SOURCE || {
-            let source = self.meta_store.find_source_by_name(source.clone());
-            source
-                .await?
-                .is_some_and(|s| matches!(s.get_row().source_type(), SourceCredentials::Iceberg(_)))
-        };
+        if source == OWN_SOURCE {
+            return Err(CubeError::user(format!(
+                "External tables are in the schemas of Cube Store. Use '{}' instead of '{}'.",
+                schema, name
+            )));
+        }
+        let found = self.meta_store.find_source_by_name(source.clone()).await?;
+        let is_iceberg = found
+            .is_some_and(|s| matches!(s.get_row().source_type(), SourceCredentials::Iceberg(_)));
         if !is_iceberg {
             return Ok(None);
         }

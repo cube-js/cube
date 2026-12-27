@@ -146,6 +146,8 @@ pub async fn iceberg_external_tables(service: Box<dyn SqlClient>) -> TestResult 
             "can't be used in one query with iceberg tables",
         ),
         ("DROP SCHEMA sales", "contains external tables"),
+        ("CREATE SCHEMA cubestore.other", "Use 'other' instead"),
+        ("DROP SCHEMA cubestore.sales", "Use 'sales' instead"),
         (
             "DROP TABLE IF EXISTS sales.orders, sales.local",
             "Drop it in a statement of its own",

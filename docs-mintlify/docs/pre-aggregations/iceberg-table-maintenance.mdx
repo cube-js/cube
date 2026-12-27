@@ -178,6 +178,10 @@ source, run `SELECT table_schema, table_name FROM lake.information_schema.tables
 that source instead of `lake`. Then run the query above for each table. Keep every
 directory whose table you can't identify.
 
+The directory `iceberg-tables` in the storage of Cube Store has the files of
+[external tables](/docs/pre-aggregations/iceberg-external-tables). Before you delete anything there,
+also check the tables of the source `cubestore`, which `system.sources` doesn't list.
+
 ## Troubleshooting
 
 ### Tables of the built-in catalog are gone
