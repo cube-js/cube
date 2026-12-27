@@ -253,8 +253,8 @@ For example, `data['amount']['max']` is the highest `amount` of the partition.
 `record_count` and the ranges don't take delete files into account. The ranges come from
 the statistics of the data files. They can be wider than the actual values, because some
 engines shorten long strings there. `min` and `max` are `null` if the data files have
-only `NULL` values in the column, or if one of them has no range for it in its
-statistics.
+only `NULL` values in the column. They are also `null` if the statistics of one data
+file have no range for the column and don't show that all its values are `NULL`.
 
 The `partition` column has the values that the table is partitioned by. For a function,
 that's its result: `year`, `month` and `hour` are counted from the start of 1970, so

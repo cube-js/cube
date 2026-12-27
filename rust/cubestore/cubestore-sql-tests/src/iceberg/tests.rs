@@ -861,7 +861,14 @@ pub async fn iceberg_time_travel(service: Box<dyn SqlClient>) -> TestResult {
             "lake.db.\"orders$history\" FOR VERSION AS OF 'main'",
             "can't be read as of",
         ),
-        ("system.tables FOR VERSION AS OF 1", "found: VERSION"),
+        (
+            "system.tables FOR VERSION AS OF 1",
+            "has to follow the name of an Iceberg table",
+        ),
+        (
+            "lake.db.orders x FOR VERSION AS OF 1",
+            "come before the alias",
+        ),
     ] {
         let message = query_error(service, &format!("SELECT * FROM {}", table)).await;
         assert!(message.contains(error), "{}: {}", table, message);
@@ -903,8 +910,15 @@ pub async fn iceberg_metadata_tables(service: Box<dyn SqlClient>) -> TestResult 
     assert_eq!(metrics["amount"]["upper_bound"], 20);
     assert_eq!(metrics["city"]["value_count"], 2);
     assert_eq!(metrics["city"]["null_value_count"], 0);
+    // A manifest has either data files or delete files.
+    let sql = "SELECT content, count(*), sum(added_data_files_count) > 0, sum(added_data_files_count + existing_data_files_count + deleted_data_files_count) > 0, sum(added_delete_files_count), sum(existing_delete_files_count + deleted_delete_files_count) FROM lake.db.\"orders$manifests\" GROUP BY content ORDER BY content";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[(0, 2, true, true, 0, 0), (1, 1, false, false, 1, 0)])
+    );
     // Every column can be returned.
     for (table, columns) in [
+        ("manifests", 12),
         ("files", 26),
         ("entries", 6),
         ("all_entries", 6),

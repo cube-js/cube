@@ -124,7 +124,6 @@ fn parse_metadata_table(name: &str) -> Option<(&str, AnyMetadataTable)> {
     let (table, metadata) = name.rsplit_once('$')?;
     let metadata = match metadata {
         "snapshots" => AnyMetadataTable::Library(MetadataTableType::Snapshots),
-        "manifests" => AnyMetadataTable::Library(MetadataTableType::Manifests),
         "history" => AnyMetadataTable::Library(MetadataTableType::History),
         name => AnyMetadataTable::Own(MetadataTableKind::parse(name)?),
     };
