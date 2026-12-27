@@ -53,9 +53,7 @@ dashboard and ask "Why did revenue drop in December?"
 The menu lists your **Dashboards** and **Explorations**, and the agent's
 [**Skills**](/docs/explore-analyze/skills). You reach a chart through its
 dashboard. Type to search, move with the arrow keys, and press Enter to insert
-the highlighted item. What you insert shows in the message as a chip. A skill's
-chip shows its title, as when you pick it from the
-[slash menu](/docs/explore-analyze/skills#slash-menu).
+the highlighted item.
 
 In the chat panel of a dashboard or a workbook, its dashboard comes first under
 **Suggested**. For a workbook that isn't published yet, that's its draft
@@ -276,6 +274,9 @@ PNG, GIF, and WebP files count as images. Any other file, including an image in
 another format, can be up to 10 MB. The 10 MB limit in the **+** menu doesn't
 apply to files that count as images: Cube scales large ones down.
 
+The agent reads PDFs of up to 100 pages, and sees
+[at most 100 PDF pages at a time](#context-usage) in a chat.
+
 In an [embedded chat](/embedding/iframe/analytics-chat), the **+** menu doesn't
 offer **Add files or images**. Drag files onto the chat or paste an image
 instead.
@@ -296,6 +297,11 @@ file. A file that fails to upload when you send the message also shows
 | Too many uploads in the last hour | Try again later. |
 | Attachment storage is full | Start a new chat and attach the file there: each chat has its own limit. If the error comes back, you or your account reached the limit across all chats. Contact [Cube support](/admin/account-billing/support). |
 | The upload didn't go through | Check your connection and send again. |
+
+A PDF over 100 pages attaches, but the agent replies that it's too long to
+read. Export only the pages you need and attach that file. If you need the whole
+PDF, split it into parts of up to 100 pages and attach each part in its own
+chat, to stay within the [limit for one chat](#context-usage).
 
 ## Queued messages
 
@@ -365,6 +371,12 @@ conversation, so you can continue in the same chat.
   />
 </Frame>
 
+The agent sees at most 100 PDF pages at a time in a chat, even when you attach
+several PDFs to one message. It keeps the PDFs it read most recently that fit
+in that total. It doesn't see the others, so its answers about them can be
+incomplete. To ask about several long PDFs, start a separate chat for each one.
+To compare PDFs in one chat, attach only the pages you need, up to 100 in total.
+
 ## Voice input
 
 You can dictate a message instead of typing it. Click the microphone icon
@@ -396,9 +408,8 @@ On desktop, use the dictation shortcut, a right-hand modifier key:
 - Press **Esc** to cancel a recording, or **Enter** to finish it. Press
   **Enter** again to send the message.
 
-A single tap does nothing, and the shortcut doesn't start a recording when you
-use the key as part of another shortcut. The shortcut works while the Cube tab
-is active.
+The shortcut doesn't start a recording when you use the key as part of another
+shortcut. It works while the Cube tab is active.
 
 The default key is Right Option (⌥) on macOS and Right Ctrl on Windows and
 Linux. To pick another key or turn the shortcut off, use
@@ -407,9 +418,8 @@ page.
 
 ### Recording limit
 
-A recording can be up to 2 minutes long. The level bars in the message input
-turn amber after 1 minute and red in the last 15 seconds. At 2 minutes, the
-recording stops and is transcribed.
+A recording can be up to 2 minutes long. At 2 minutes, the recording stops and
+is transcribed.
 
 ### When dictation fails
 
