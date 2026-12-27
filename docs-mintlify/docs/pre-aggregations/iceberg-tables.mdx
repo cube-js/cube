@@ -772,7 +772,9 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   - The table property `gc.enabled` is `false`.
   - The current metadata file isn't in the `metadata` directory of the table's location, for
     example because the table property `write.metadata.path` names another directory.
-  - Cube Store can't read the manifest files, which list the files of the table.
+  - Cube Store can't read a manifest list or a manifest, which together list the files of the
+    table. If storage says that such a file doesn't exist, `PURGE` drops the table anyway, and
+    files that only the missing file listed stay in storage.
 - In AWS Glue and Hive Metastores, every change of a table fails, inserts included, if its
   current metadata file isn't in the directory where the table has its metadata. That directory
   is `write.metadata.path` or, without this property, the `metadata` directory of the table's
