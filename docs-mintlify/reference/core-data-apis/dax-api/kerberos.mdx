@@ -133,11 +133,13 @@ With Kerberos, Power BI Desktop users connect as themselves and don’t use this
 for Power BI Service: the gateway connects as this account and passes each user’s user principal name
 (UPN) in `EffectiveUserName`, and Cube switches the session to that user.
 
-For this to work, the value must exactly match the user name the gateway authenticates with,
-including letter case. If the account signs in with Kerberos, use the full principal in
-`user@REALM` format, e.g., `cube-pbi-svc-account@CUBE.DEV`, with the realm typically in
-uppercase. A NetBIOS format like `CUBE\cube-pbi-svc-account` doesn’t match. For NTLM, see
-[Installing the gateway][ref-ntlm-gateway].
+For this to work, the **XMLA service account** name in Cube must exactly match the user name
+that the gateway authenticates with, including letter case. If the account signs in with
+Kerberos, use the full principal in `user@REALM` format, e.g.,
+`cube-pbi-svc-account@CUBE.DEV`, with the realm typically in uppercase. A NetBIOS format
+like `CUBE\cube-pbi-svc-account` doesn’t match. For NTLM, see [Installing the
+gateway][ref-ntlm-gateway]. To see which method the gateway uses, and with which name, [check
+the logs](#check-which-method-a-connection-used).
 
 ### Registering the SPN
 
@@ -158,7 +160,8 @@ setspn -S HTTP/redundant-brohman.gcp-us-central1.cubecloudapp.dev CUBE\mdax-api-
 ```
 
 The **Register SPN** command on the page takes the name before the backslash from the first
-part of your Windows domain. If your domain's NetBIOS name is different, change it.
+part of your Windows domain. If that isn't your domain's NetBIOS name, replace it in the
+command.
 
 If clients connect through a [custom domain][ref-custom-domains], register the SPN for the
 custom domain on the same account too, and keep the one for the deployment’s domain. A custom
@@ -385,13 +388,13 @@ XMLA service account that exists only in Microsoft Entra ID.
 
 ## Provisioning users with SCIM
 
-The user principal name passed by Kerberos is often not the email a user is provisioned
-into Cube with. For example, Power BI sends a UPN like `alice@INTERNAL.REALM`, while
-the user exists in Cube as `alice@example.com`.
+The name in a user's Kerberos ticket is often not the email that the user has in Cube. For
+example, the ticket says `alice@INTERNAL.REALM`, while the user exists in Cube as
+`alice@example.com`. The UPN that Power BI Service passes can differ from the email, too.
 
 To bridge this, Cube's [SCIM API](/api-reference/scim-users/list-users) exposes an extension that lets your identity
 provider sync an **alternate username** alongside each user. During username-based
-authentication Cube checks the user's email, username, and any aliases — so the Kerberos UPN
+authentication, Cube checks the user's email, username, and any aliases, so the synced name
 resolves to the same user.
 
 ### Extension schema
@@ -402,10 +405,10 @@ Map an IdP attribute to the following single-valued, string target attribute:
 urn:cube:params:1.0:UserAliases:alternateUserName
 ```
 
-Matching ignores letter case. Otherwise, the value must be the same principal string that
-Kerberos sends, with the same realm and separator. It must be unique across the tenant: if it
-collides with another user's email, username, or an existing alias, the sync is rejected with
-`409 Conflict`.
+Matching ignores letter case. Otherwise, the value must be the same as the [name that Cube
+receives](#check-which-method-a-connection-used), with the same realm and separator. It must be
+unique across the tenant: if it collides with another user's email, username, or an existing
+alias, the sync is rejected with `409 Conflict`.
 
 ### Setting it up in Microsoft Entra
 
@@ -447,9 +450,9 @@ users need a different source attribute or an expression with a fallback.
 
 ### Other identity providers
 
-Every identity provider sends the alternate username to the same attribute,
-`urn:cube:params:1.0:UserAliases:alternateUserName`. For Okta, [Sync user attributes and an
-alternate username][ref-okta-alternate-username] shows which fields to fill in.
+Map the alternate username to the attribute in [Extension schema](#extension-schema). For
+Okta, [Sync user attributes and an alternate username][ref-okta-alternate-username] shows
+which fields to fill in.
 
 ## Troubleshooting
 
@@ -457,14 +460,17 @@ alternate username][ref-okta-alternate-username] shows which fields to fill in.
 clients can request](#registering-the-spn). If Kerberos works through an HTTP proxy (e.g.,
 Fiddler) but not on a direct connection to a deployment on AWS, the [load balancer
 SPN](#load-balancer-spn-on-aws) is missing.
-* **`Unable to fetch Cloud context for XMLA user` in logs, `Access Denied` in the client.**
-The Kerberos principal doesn’t resolve to a Cube user. [Find the name that Cube
-received](#check-which-method-a-connection-used), and check that the user has it as an
-[alternate username](#provisioning-users-with-scim); if the user was provisioned before
-the SCIM mapping was added, force a re-sync.
-* **`... is not allowed to switch to '<user>'`.** The connection didn’t authenticate as
-the [XMLA service account](#setting-the-xmla-service-account) — often because the account
-is set in NetBIOS format instead of `user@REALM`, or with a different letter case.
+* **`Access Denied` or `Unable to fetch Cloud context for XMLA user`.** The name that Cube
+received matches neither a Cube user nor the XMLA service account. [Find that
+name](#check-which-method-a-connection-used) in the logs:
+  * If it's a user's name, check that the user has it as an [alternate
+    username](#provisioning-users-with-scim). If the user was provisioned before the SCIM
+    mapping was added, force a re-sync.
+  * If it's the name of your XMLA service account, [set the
+    account](#setting-the-xmla-service-account) to exactly that name, including letter case.
+* **`... is not allowed to switch to '<user>'`.** The connection signed in as a Cube user, not as
+the XMLA service account. [Set the account](#setting-the-xmla-service-account) to exactly the
+[name that Cube received](#check-which-method-a-connection-used).
 * **Errors when connecting as the keytab account.** `ktpass` rewrites the keytab
 account’s UPN, so it can no longer sign in. Connect with a
 [separate XMLA service account](#creating-the-service-accounts).
@@ -473,7 +479,7 @@ account’s UPN, so it can no longer sign in. Connect with a
 
 To see whether a connection used Kerberos or NTLM, look for `method=kerberos` or
 `method=ntlm` in the [deployment's logs][ref-logs]. In the same line, `username=` shows the
-name that has to match a Cube user.
+name that has to match a Cube user or the XMLA service account.
 
 Cube logs these lines only when [`CUBEJS_LOG_LEVEL`][ref-log-level] is `trace`, which makes the
 logs very noisy. Set it while testing, then set it back to `info`, the default. Each change
