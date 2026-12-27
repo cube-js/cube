@@ -149,17 +149,18 @@ demo deployment](#demo-deployments).
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/16efa198-3eb8-4dce-91c7-7288bad124b9/-/format/auto/-/quality/smart/connection-form-dark.png" alt="PostgreSQL connection form with the Hostname, Port, Database, Username and Password fields, the Apply button, and the list of Cube IPs to allow" />
 </Frame>
 
-If you imported the project from GitHub or another Git repository, you can
-connect the data source later: click **Set up later**. Once the deployment is
-created, enter the credentials in **Settings → Data sources**.
+If you don't have the credentials yet, what to do depends on how you set up the
+project:
+
+- **With Create:** close the wizard, and [continue the draft][ref-continue-draft]
+  when you have the credentials.
+- **From GitHub or another Git repository:** click **Set up later**. Once the
+  deployment is created, enter the credentials in **Settings → Data sources**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ba5e4595-80a1-4556-9903-9035c312ff2e/-/format/auto/-/quality/smart/data-sources-allowed-ips-light.png" alt="Data sources settings with the list of data sources, the Add data source button, and the list of Cube IPs to allow" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/135e17da-d927-440e-9a95-54178dc9ec51/-/format/auto/-/quality/smart/data-sources-allowed-ips-dark.png" alt="Data sources settings with the list of data sources, the Add data source button, and the list of Cube IPs to allow" />
 </Frame>
-
-The wizard doesn't offer this for a starter project. Close the wizard instead,
-and [continue the draft][ref-continue-draft] when you have the credentials.
 
 </Step>
 
@@ -197,7 +198,7 @@ Watch the walkthrough:
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/HVZ4ytDEjqc"
-  title="YouTube video"
+  title="Create a deployment: video walkthrough"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
@@ -207,9 +208,9 @@ Watch the walkthrough:
 
 To create a deployment from a script, pass its name and a region's `name`
 from the list of regions. The new deployment starts with the starter project and
-its first build. Its APIs start only after you connect a data source, which the
-CLI example does with `variables set`. The example also uploads your own project;
-to keep the starter project, skip `deployments update` and `cube deploy`:
+its first build. Its APIs start only after you connect a data source, as each
+example does with PostgreSQL. See your [data source's page][ref-data-sources]
+for the variables it needs.
 
 <Tabs>
 <Tab title="CLI">
@@ -219,16 +220,25 @@ to keep the starter project, skip `deployments update` and `cube deploy`:
 ```bash
 cube regions
 cube deployments create --name analytics --region aws-us-east-1-2
-cube deployments update DEPLOYMENT_ID -d '{"deployMode":"cli"}'
-cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.example.com
-cube deploy DEPLOYMENT_ID --directory ./my-cube-project
+cube variables set DEPLOYMENT_ID \
+  CUBEJS_DB_TYPE=postgres \
+  CUBEJS_DB_HOST=db.example.com \
+  CUBEJS_DB_NAME=mydb \
+  CUBEJS_DB_USER=user \
+  CUBEJS_DB_PASS=secret
 ```
 
 `cube regions` lists the regions you can use; pass a region's `NAME` to
 `--region`. `deployments create` prints the new deployment; use its `id`
-as `DEPLOYMENT_ID`. The `update` command switches the deployment to CLI deploy
-mode, so that `cube deploy` can upload your project to it. See your [data
-source's page][ref-data-sources] for the variables to pass to `variables set`.
+as `DEPLOYMENT_ID`.
+
+To replace the starter project with your own, switch the deployment to CLI
+deploy mode and upload the project:
+
+```bash
+cube deployments update DEPLOYMENT_ID -d '{"deployMode":"cli"}'
+cube deploy DEPLOYMENT_ID --directory ./my-cube-project
+```
 
 </Tab>
 <Tab title="API">
@@ -243,6 +253,12 @@ curl -X POST \
   -H "Content-Type: application/json" \
   -d '{"name": "analytics", "region": "aws-us-east-1-2", "cloudProvider": "cubecloud", "targetPlatform": "aws", "isManaged": true, "creationStep": "project"}' \
   "https://YOUR_CUBE_HOST/build/api/v1/deployments"
+
+curl -X PUT \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"env_variables": [{"name": "CUBEJS_DB_TYPE", "value": "postgres"}, {"name": "CUBEJS_DB_HOST", "value": "db.example.com"}, {"name": "CUBEJS_DB_NAME", "value": "mydb"}, {"name": "CUBEJS_DB_USER", "value": "user"}, {"name": "CUBEJS_DB_PASS", "value": "secret"}]}' \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/env-vars"
 ```
 
 The first request lists the regions you can use; pass a region's `name` as
@@ -250,9 +266,24 @@ The first request lists the regions you can use; pass a region's `name` as
 example: they create a deployment that Cube runs. The request needs
 `targetPlatform`, but for such a deployment Cube sets it from the region's
 `provider`, whatever value you pass. The response to the second request is
-the new deployment, with its `id`. To connect a data source to it, [set its
-environment variables][ref-api-set-env]. See [List regions][ref-api-regions] and
-[Create a deployment][ref-api-create] in the API reference.
+the new deployment; use its `id` as `DEPLOYMENT_ID` in the third, which connects
+the data source. See [List regions][ref-api-regions], [Create a
+deployment][ref-api-create] and [Set environment variables][ref-api-set-env] in
+the API reference.
+
+To replace the starter project with your own:
+
+1. Set `deployMode` to `cli` with [Update a deployment][ref-api-update].
+2. [Start an upload][ref-api-upload-start]. The response has a `transaction`
+   object, which the next requests need.
+3. [Upload each file][ref-api-upload-file] of the project, except `node_modules`
+   and hidden files and folders such as `.env` and `.git`. Send a multipart form
+   with the file as `file`, its path relative to the project folder as
+   `fileName`, and the `transaction` object as a JSON string.
+4. [Finish the upload][ref-api-upload-finish]. Send the `transaction` object, and
+   in `files`, list every file you uploaded, by the same path, with the SHA-1
+   hash of its content: `{"model/cubes/orders.yml": {"hash": "SHA1_HASH"}}`. Cube
+   removes the files that aren't in the list and starts a build.
 
 </Tab>
 </Tabs>
@@ -276,7 +307,8 @@ can query your data.
 A demo deployment lets you try Cube before you connect your own data. In the
 [wizard](#creating-a-new-deployment), click **Create** in the **Set up Cube
 project** step. Then, in the **Set up a database connection** step, click
-**Create demo deployment** above the list of data sources:
+**Create demo deployment** above the list of data sources. If the button isn't
+there, demo deployments aren't available on your account.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/demo-deployment-wizard-light.png" alt="Set up a database connection step of the deployment wizard with the Create demo deployment button and the first data sources" />
@@ -287,15 +319,27 @@ The deployment you're creating becomes the demo and keeps the name you gave it.
 It queries [DuckDB][ref-duckdb] over CSV files in a public S3 bucket, and its [data
 model][ref-data-model] includes an example of [dynamic data
 modeling][ref-dynamic-data-models] and programmatic [configuration
-options][ref-config-options]. Review the model in the [Semantic
-Model IDE][ref-data-model-ide] and run a few queries in
-[Playground][ref-playground]:
+options][ref-config-options].
+
+If [AI features are turned on][ref-ai-features] when you create the deployment,
+the demo also has an **E-commerce Analytics** [workbook][ref-workbooks] with a
+published [dashboard][ref-dashboards]. To see what you can build with Cube, open
+the dashboard from the **Workspace** page. To see the reports behind its charts,
+click **Edit**, then switch from **Builder** to **Workbook**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/367c9536-849d-4e17-a372-9daeaccc2ec5/-/format/auto/-/quality/smart/demo-dashboard-light.png" alt="E-commerce Analytics dashboard of a demo deployment with the Edit button, KPI tiles of revenue and orders, and charts of completed and returned orders" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7c68ac87-bd12-4571-9ae1-a1a53c76c779/-/format/auto/-/quality/smart/demo-dashboard-dark.png" alt="E-commerce Analytics dashboard of a demo deployment with the Edit button, KPI tiles of revenue and orders, and charts of completed and returned orders" />
+</Frame>
+
+You can also review the model in the [Semantic Model IDE][ref-data-model-ide]
+and run a few queries in [Playground][ref-playground]. Watch the walkthrough:
 
 <iframe
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/XeaZPUQRC8M"
-  title="YouTube video"
+  title="Demo deployment: video walkthrough"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
@@ -448,11 +492,15 @@ See [environment variables][ref-settings-env-vars].
 ## Suspend or resume a deployment
 
 Suspend a deployment to stop it from consuming resources right away, instead of
-waiting for [auto-suspension][ref-auto-sus]. You can suspend a Single-instance
-deployment, or a Cluster one with [auto-suspension turned
-on][ref-auto-sus-config]. Turning it on also makes a Cluster deployment
-suspend on its own after the threshold you set. On a Multi-cluster deployment,
-or a Cluster one with auto-suspension off, **Suspend** has no effect.
+waiting for [auto-suspension][ref-auto-sus]. Whether you can depends on the
+[deployment type][ref-deployment-types]:
+
+- **Single-instance:** you can suspend it, unless Single-instance deployments
+  [never auto-suspend](#resource-consumption) on your account. There,
+  **Suspend** has no effect.
+- **Cluster:** first [turn on auto-suspension][ref-auto-sus-config]. The
+  deployment then also suspends on its own after the threshold you set.
+- **Multi-cluster:** you can't suspend it. **Suspend** has no effect.
 
 Go to **Settings → General**. In the **Danger zone** section, find **Suspend
 deployment**, click **Suspend**, and confirm. You need the Admin or Developer
@@ -462,8 +510,9 @@ missing](#the-suspend-deployment-row-is-missing).
 
 {/* TODO: screenshot — Settings → General, Danger zone section with Suspend deployment, Trigger build & deploy and Delete deployment */}
 
-A suspended deployment resumes on its next API request, or when someone opens
-it, like an auto-suspended one; see [effects on experience][ref-auto-sus-effects].
+A suspended deployment resumes on its next API request that [counts as
+activity][ref-activity], or when someone opens it, like an auto-suspended one;
+see [effects on experience][ref-auto-sus-effects].
 To resume it yourself, click **Resume** in the same row, or **Resume** at the
 top of the deployment.
 
@@ -613,9 +662,12 @@ flags][ref-settings-flags].
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
 [ref-continue-draft]: /docs/getting-started/connect-your-data#start-a-deployment
 [ref-model-without-ai]: /docs/getting-started/connect-your-data#build-the-first-model-without-ai
+[ref-ai-features]: /docs/getting-started/connect-your-data#ask-the-setup-assistant
 [ref-onboarding-chat]: /docs/getting-started/connect-your-data#watch-the-agent-build-the-model
 [ref-data-model-ide]: /docs/data-modeling/data-model-ide
 [ref-playground]: /docs/explore-analyze/playground
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-switch-deployments]: /docs/introduction#switch-deployments
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-preferences-default]: /docs/preferences#default-deployment
@@ -637,4 +689,8 @@ flags][ref-settings-flags].
 [ref-api-delete]: /api-reference/deployments/delete-deployment
 [ref-api-regions]: /api-reference/regions/list-regions
 [ref-api-set-env]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
+[ref-api-update]: /api-reference/deployments/update-a-deployment
+[ref-api-upload-start]: /api-reference/data-model-uploads/start-a-data-model-upload-transaction
+[ref-api-upload-file]: /api-reference/data-model-uploads/upload-a-single-file-into-an-open-transaction
+[ref-api-upload-finish]: /api-reference/data-model-uploads/finish-the-upload-transaction-prune-removed-files-and-trigger-a-build
 [ref-api-create]: /api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build
