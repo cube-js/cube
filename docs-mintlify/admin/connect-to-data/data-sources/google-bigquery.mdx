@@ -143,9 +143,10 @@ variables** page.
    the provider's full resource name, which starts with
    `//iam.googleapis.com/projects/`.
 3. In **Admin → OIDC**, create a `GCP` [token config][ref-oidc-token-configs],
-   or edit the existing one, and set its audience to the provider's full
-   resource name. Google Cloud rejects a token whose audience doesn't match
-   it exactly.
+   and set its audience to the provider's full resource name. Google Cloud
+   rejects a token whose audience doesn't match it exactly. If you already
+   have a `GCP` config, see [Create the GCP token config][ref-oidc-gcp-config]
+   before you change it.
 
    <Frame>
      <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-light.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
@@ -384,6 +385,7 @@ return](#response-too-large-to-return).
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
+[ref-oidc-gcp-config]: /admin/deployment/oidc/gcp#step-2-create-the-gcp-token-config
 [ref-oidc-gcp-pool]: /admin/deployment/oidc/gcp#step-1-create-a-workload-identity-pool-and-provider
 [ref-oidc-token-configs]: /admin/deployment/oidc#token-configs
 [ref-read-only]: /reference/data-modeling/pre-aggregations#read_only

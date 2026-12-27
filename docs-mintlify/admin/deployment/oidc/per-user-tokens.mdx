@@ -107,6 +107,7 @@ which per-user tokens don't have. Create one that maps only the `sub`:
 
 ```bash
 gcloud iam workload-identity-pools providers create-oidc cube-users \
+  --project=<pool-project-id> \
   --location=global \
   --workload-identity-pool=cube-pool \
   --issuer-uri="https://<tenant-name>.cubecloud.dev" \
@@ -117,6 +118,7 @@ Print its resource name:
 
 ```bash
 gcloud iam workload-identity-pools providers describe cube-users \
+  --project=<pool-project-id> \
   --location=global \
   --workload-identity-pool=cube-pool \
   --format='value(name)'
