@@ -221,7 +221,9 @@ the result, such as `total_revenue__pop_1year_previous`.
 
 Cube computes the comparison before it slices the page, so a row is compared correctly
 even when its earlier period is on another page. If the earlier period has no rows,
-counts, distinct counts and sums read `0`, and other measures read `null`.
+counts, distinct counts and sums read `0`, and other measures read `null`. If a row limit
+or an `OFFSET` [cuts a row's earlier period](#limitations), every comparison column in
+that row reads `null`.
 
 If a comparison can't be computed, `run_query` still returns the rows, without that
 comparison's columns, and explains why in `periodComparisonErrors`.
