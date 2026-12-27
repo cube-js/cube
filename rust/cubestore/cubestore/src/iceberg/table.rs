@@ -482,8 +482,10 @@ mod tests {
     use datafusion::physical_plan::empty::EmptyExec;
     use datafusion::prelude::SessionContext;
     use iceberg::memory::{MemoryCatalogBuilder, MEMORY_CATALOG_WAREHOUSE};
-    use iceberg::spec::{NestedField, Schema};
-    use iceberg::{CatalogBuilder, NamespaceIdent, TableCreation};
+    use iceberg::spec::{
+        NestedField, Schema, Transform, UnboundPartitionField, UnboundPartitionSpec,
+    };
+    use iceberg::{CatalogBuilder, NamespaceIdent, TableCommit, TableCreation, TableUpdate};
     use std::collections::HashMap;
 
     #[tokio::test]
@@ -519,6 +521,29 @@ mod tests {
             provider.insert_into(&state, input, InsertOp::Append)
         };
         insert().await.unwrap();
+
+        // The same table and columns, but other partitions.
+        let field = UnboundPartitionField::builder()
+            .source_ids(vec![1])
+            .name("a".to_string())
+            .transform(Transform::Identity)
+            .build()
+            .unwrap();
+        let spec = UnboundPartitionSpec::builder()
+            .add_partition_field(field)
+            .unwrap()
+            .build();
+        let commit = TableCommit::builder()
+            .ident(ident.clone())
+            .updates(vec![
+                TableUpdate::AddSpec { spec },
+                TableUpdate::SetDefaultSpec { spec_id: -1 },
+            ])
+            .requirements(vec![])
+            .build();
+        catalog.update_table(commit).await.unwrap();
+        let error = insert().await.unwrap_err().to_string();
+        assert!(error.contains("repeat the statement"), "{}", error);
 
         catalog.drop_table(&ident).await.unwrap();
         create("b").await.unwrap();
