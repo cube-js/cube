@@ -1761,6 +1761,17 @@ pub async fn iceberg_s3_tables(service: Box<dyn SqlClient>) -> TestResult {
         .await?;
     assert_eq!(lake.server.purges(), 1);
 
+    let create = "CREATE TABLE buckets.db.placed (id bigint) WITH (location = 's3://b/t')";
+    let message = query_error(service, create).await;
+    assert!(
+        message.contains("Remove the option 'location'"),
+        "{}",
+        message
+    );
+    let create = "CREATE TABLE buckets.db.parts (id bigint, city text) PARTITION BY (city)";
+    service.exec_query(create).await?;
+    query(service, "INSERT INTO buckets.db.parts VALUES (1, 'Oslo')").await;
+
     // A failed statement leaves no table, though it can't be dropped without its files.
     let failing =
         "CREATE TABLE buckets.db.failed AS SELECT CAST(city AS bigint) AS n FROM buckets.db.orders";

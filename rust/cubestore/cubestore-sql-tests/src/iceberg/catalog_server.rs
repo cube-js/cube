@@ -272,6 +272,16 @@ impl CatalogServer {
             Value::Null => HashMap::new(),
             properties => serde_json::from_value(properties.clone())?,
         };
+        // As Iceberg's Java code, which catalogs are often made with.
+        let spec = &request["partition-spec"];
+        if !spec.is_null() && !spec["spec-id"].is_i64() {
+            let message = "Cannot parse missing int: spec-id".to_string();
+            return Err(Failure(
+                StatusCode::BAD_REQUEST,
+                "BadRequestException",
+                message,
+            ));
+        }
         let spec: Option<UnboundPartitionSpec> =
             serde_json::from_value(request["partition-spec"].clone())?;
         let location = match request["location"].as_str() {
