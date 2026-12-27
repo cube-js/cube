@@ -48,6 +48,8 @@ const OPEN_BINS: usize = 8;
 const MAX_BINS_IN_LANE: usize = 64;
 /// How often a step is made again in a row because others changed the same files.
 const MAX_CONFLICTS: usize = 5;
+/// How many times fewer files a step has after each conflict but the first, as it takes less time then.
+const STEP_SHRINK: usize = 4;
 
 /// Files to merge into one.
 type Bin = Vec<FileScanTask>;
@@ -60,6 +62,13 @@ struct Progress {
     /// Position deletes that the table had then. They are for files that it had then too, but they
     /// match any others of their partition with the same sequence number.
     first_position_deletes: FileSet,
+    /// Files that others changed while a step merged them. They come last, so that they don't hold up
+    /// the others.
+    busy_files: FileSet,
+    /// The files of a step that failed because of others, and the position deletes that each had.
+    failed_step: Option<HashMap<String, HashSet<String>>>,
+    /// How many files a step may have.
+    step_files: usize,
     rewritten_files: usize,
     added_files: usize,
     removed_delete_files: usize,
@@ -111,8 +120,14 @@ impl IcebergServiceImpl {
                 let files = IcebergTable::try_new(from, table.clone())?
                     .all_files()
                     .await?;
-                let progress = progress.unwrap_or_else(|| Progress::new(&files));
-                let rewrite = Rewrite::plan(table, files, &options, &progress, lanes).await;
+                let mut progress = progress.unwrap_or_else(|| Progress::new(&files));
+                if let Some(failed) = progress.failed_step.take() {
+                    progress.avoid_changed(&failed, &files);
+                    if conflicts > 1 {
+                        progress.step_files = (failed.len() / STEP_SHRINK).max(1);
+                    }
+                }
+                let rewrite = Rewrite::plan(table, files, &options, &mut progress, lanes).await;
                 Ok::<_, CubeError>((rewrite.map_err(maintenance_error)?, progress))
             })?;
             let (rewrite, mut now) = planning.await??;
@@ -208,6 +223,19 @@ impl Progress {
             || !self.first_position_deletes.contains(delete.file_path())
     }
 
+    fn avoid_changed(
+        &mut self,
+        failed_step: &HashMap<String, HashSet<String>>,
+        files: &[FileScanTask],
+    ) {
+        for file in files {
+            let before = failed_step.get(file.data_file_path());
+            if before.is_some_and(|before| *before != position_deletes(file)) {
+                self.busy_files.insert(file.data_file_path());
+            }
+        }
+    }
+
     fn new(files: &[FileScanTask]) -> Self {
         let mut first_files = FileSet::default();
         let mut first_position_deletes = FileSet::default();
@@ -222,6 +250,9 @@ impl Progress {
         Self {
             first_files,
             first_position_deletes,
+            busy_files: FileSet::default(),
+            failed_step: None,
+            step_files: usize::MAX,
             rewritten_files: 0,
             added_files: 0,
             removed_delete_files: 0,
@@ -248,7 +279,7 @@ impl Rewrite {
         table: Table,
         files: Vec<FileScanTask>,
         options: &OptimizeOptions,
-        progress: &Progress,
+        progress: &mut Progress,
         max_lanes: usize,
     ) -> iceberg::Result<Option<Self>> {
         let properties = table.metadata().table_properties();
@@ -267,7 +298,15 @@ impl Rewrite {
             (file.length() < options.file_size_threshold || !file.deletes().is_empty())
                 && progress.first_files.contains(file.data_file_path())
         });
-        let mut lanes = lanes(bins(candidates.collect(), target_size), target_size);
+        let candidates = candidates.collect::<Vec<_>>();
+        let is_busy = |file: &FileScanTask| progress.busy_files.contains(file.data_file_path());
+        let idle = candidates.iter().filter(|file| !is_busy(file)).cloned();
+        let mut bins = bins(idle.collect(), target_size);
+        if bins.is_empty() {
+            progress.busy_files = FileSet::default();
+            bins = self::bins(candidates, target_size);
+        }
+        let mut lanes = lanes(first_files(bins, progress.step_files), target_size);
         lanes.truncate(max_lanes.max(1));
         for delete in lanes.iter().flatten().flat_map(|file| file.deletes()) {
             if let Some(uses) = deletes.get_mut(delete.file_path()) {
@@ -330,6 +369,9 @@ impl Rewrite {
         let (rewritten, removed) = (self.data_files.len(), self.delete_files.len());
         let paths = written.iter().map(|f| f.file_path().to_string());
         let paths = paths.collect::<Vec<_>>();
+        let step = self.lanes.iter().flatten();
+        let step = step.map(|f| (f.data_file_path().to_string(), position_deletes(f)));
+        let step = step.collect::<HashMap<_, _>>();
         let mut change = TableChange::new(self.table.clone(), Operation::Replace)
             .remove_data_files(self.data_files)
             .remove_delete_files(self.delete_files)
@@ -346,11 +388,13 @@ impl Rewrite {
                 progress.rewritten_files += rewritten;
                 progress.removed_delete_files += removed;
                 progress.added_files += paths.len();
+                progress.step_files = progress.step_files.saturating_mul(2);
                 Ok(())
             }
             // They may be in the table.
             Err(e @ CommitError::Unknown(_)) => Err(e),
             Err(e) => {
+                progress.failed_step = Some(step);
                 // What stays is found by a later cleanup, and the log has the reason.
                 let _ = delete_files(self.table.file_io(), paths).await;
                 Err(e)
@@ -361,6 +405,30 @@ impl Rewrite {
 
 fn spec_of(file: &FileScanTask) -> i32 {
     file.partition_spec().map_or(0, |spec| spec.spec_id())
+}
+
+fn position_deletes(file: &FileScanTask) -> HashSet<String> {
+    let deletes = file.deletes().iter();
+    deletes
+        .filter(|delete| delete.file_type() == DataContentType::PositionDeletes)
+        .map(|delete| delete.file_path().to_string())
+        .collect()
+}
+
+/// The first bins, with about `count` files in total. There is always something to do in them if
+/// there is in `bins`.
+fn first_files(bins: Vec<Bin>, count: usize) -> Vec<Bin> {
+    let mut left = count;
+    let mut first = Vec::new();
+    for mut bin in bins {
+        if left == 0 {
+            break;
+        }
+        bin.truncate(left.max(2));
+        left = left.saturating_sub(bin.len());
+        first.push(bin);
+    }
+    first
 }
 
 /// Finds files of one partition to merge. The ones of a bin were added at about the same time, so
@@ -577,6 +645,21 @@ mod tests {
         ] {
             let bins = bins(files(&files_to_merge), TARGET_SIZE);
             assert_eq!(sizes(&bins), expected, "{:?}", files_to_merge);
+        }
+    }
+
+    #[test]
+    fn steps_can_be_small() {
+        let bins = || vec![files(&[1, 2, 3]), files(&[4, 5]), files(&[6, 7, 8])];
+        for (count, expected) in [
+            (usize::MAX, vec![vec![1, 2, 3], vec![4, 5], vec![6, 7, 8]]),
+            (5, vec![vec![1, 2, 3], vec![4, 5]]),
+            // One file alone can't be merged.
+            (4, vec![vec![1, 2, 3], vec![4, 5]]),
+            (2, vec![vec![1, 2]]),
+            (1, vec![vec![1, 2]]),
+        ] {
+            assert_eq!(sizes(&first_files(bins(), count)), expected, "{}", count);
         }
     }
 
