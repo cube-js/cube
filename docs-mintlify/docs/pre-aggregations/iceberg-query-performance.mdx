@@ -221,7 +221,8 @@ the same rows.
 ### Improve the estimates with `ANALYZE`
 
 Cube Store uses estimates to pick the order of joins, including filters such as `IN` and
-`NOT EXISTS` with a subquery, and to decide whether every node reads the smaller side whole. To make these estimates better, run `ANALYZE`, which counts the
+`NOT EXISTS` with a subquery, and to decide whether every node reads the smaller side
+whole. To make these estimates better, run `ANALYZE`, which counts the
 distinct values of columns. The columns that matter are those you join by and filter on.
 Text columns and ids with large gaps between them gain the most, because the other
 statistics of a table don't tell how many distinct values they have. In a
