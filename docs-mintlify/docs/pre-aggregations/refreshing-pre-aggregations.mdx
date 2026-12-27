@@ -135,8 +135,9 @@ To let an API instance build missing pre-aggregations on demand, set
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
 to `true` on it. Such an instance builds a missing pre-aggregation while it
 answers the query, so the query waits for the build. When a pre-aggregation is
-outdated, the instance answers from it. Only a query with the `must-revalidate`
-[cache strategy][ref-cache-control] rebuilds it.
+outdated, the instance answers from it and leaves the rebuild to the refresh
+worker. A query with the `must-revalidate` [cache strategy][ref-cache-control]
+rebuilds it on the instance instead, and waits for the build.
 
 ## Keep several pre-aggregations consistent
 

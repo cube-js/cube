@@ -148,9 +148,10 @@ so tables built from different branches coexist in the shared schema:
 
 - A branch that leaves a pre-aggregation unchanged is served from the tables the
   production environment has already built. If the pre-aggregation's refresh key
-  has changed, queries from the branch still read those tables. Only a query with
-  the `must-revalidate` [cache strategy][ref-cache-control] rebuilds the
-  pre-aggregation, and the production environment then serves the new table too.
+  has changed, queries from the branch still read those tables, except a query
+  with the `must-revalidate` [cache strategy][ref-cache-control]. Such a query
+  rebuilds the pre-aggregation, and the production environment then serves the
+  new table too.
 - A branch that changes a pre-aggregation, for example by adding a dimension or
   editing a measure, builds its own tables next to the production ones. The
   production environment keeps using its own tables and never serves the tables
