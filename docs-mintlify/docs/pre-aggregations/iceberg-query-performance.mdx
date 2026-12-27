@@ -97,8 +97,9 @@ write them.
 To see whether a query read its files from the disk, run it with `EXPLAIN ANALYZE`. The
 steps that scan a table show `disk_cache_bytes`, which came from the disk, and
 `storage_bytes`, which came from object storage. If a scan read all of its data from the
-disk, the plan leaves out `storage_bytes`. File footers and delete files don't count there.
-A repeated query that still shows a high `storage_bytes` can mean that
+disk, the plan leaves out `storage_bytes`. Some reads don't count there, such as those of
+the footers of Parquet files. A repeated query that still shows a high `storage_bytes` can
+mean that
 [other workers ran it, or that the options of the source changed](#limitations). It can also
 mean that the tables you query need more space than the limit or the disk leaves for Iceberg
 files, or that the disk was too slow to keep all that earlier queries read.

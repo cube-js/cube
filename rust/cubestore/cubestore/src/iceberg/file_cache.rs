@@ -400,6 +400,12 @@ impl FileCache {
         parts.iter().map(get).collect()
     }
 
+    /// Whether a part is kept, but maybe not all of it.
+    fn has_some_of(&self, key: &Key) -> bool {
+        let is_kept = |opened: &Opened| opened.entries.lock().by_use.contains(key);
+        self.writing.lock().contains_key(key) || self.opened.get().is_some_and(is_kept)
+    }
+
     /// Writes parts in the background.
     async fn keep(self: &Arc<Self>, parts: Vec<(Key, Bytes)>) {
         if parts.is_empty() || self.opened().await.is_none() {
@@ -643,6 +649,8 @@ fn part_key(scope: &Key, path: &str, part: u64) -> Key {
 #[async_trait::async_trait]
 pub trait OpenFile: Send + Sync {
     async fn open(&self, path: &str) -> Result<Box<dyn FileRead>>;
+
+    async fn size(&self, path: &str) -> Result<u64>;
 }
 
 /// Reads ranges of a file, from the disk if they are there.
@@ -652,7 +660,7 @@ pub struct CachedFile {
     path: String,
     source: Box<dyn OpenFile>,
     opened: OnceCell<Box<dyn FileRead>>,
-    /// The file is at least as long. Readers start with its end, so mostly this is its size.
+    /// The file is at least as long. Most readers start with its end, so mostly this is its size.
     known_size: AtomicU64,
 }
 
@@ -700,7 +708,7 @@ impl FileRead for CachedFile {
             return self.fetch(range).await;
         }
         let known_size = self.known_size.fetch_max(range.end, Ordering::Relaxed);
-        let known_size = known_size.max(range.end);
+        let mut known_size = known_size.max(range.end);
         let first = range.start / PART_SIZE;
         let count = ((range.end - 1) / PART_SIZE - first + 1) as usize;
         // From the start of each part to the end of what is needed of it.
@@ -720,6 +728,16 @@ impl FileRead for CachedFile {
         let kept = parts.iter().enumerate();
         let kept = kept.filter_map(|(i, part)| Some(slice(part.as_ref()?, i).len()));
         count_kept(kept.sum());
+
+        // Small pieces of one file, such as deletion vectors, are read one by one, each with a new
+        // reader. Without the size, each would read the part again up to its own end.
+        let last = count - 1;
+        let is_open_ended = known_size < needed(last).start + PART_SIZE;
+        if is_open_ended && parts[last].is_none() && self.cache.has_some_of(&key(last)) {
+            let size = self.source.size(&self.path).await?;
+            known_size = known_size.max(size);
+            self.known_size.fetch_max(size, Ordering::Relaxed);
+        }
 
         let missing = missing_runs(&parts);
         let fetched = futures::stream::iter(missing)
@@ -839,6 +857,8 @@ mod tests {
     struct Remote {
         content: Bytes,
         reads: Arc<Mutex<Vec<Range<u64>>>>,
+        /// How often the size was asked for.
+        sizes: Arc<AtomicU64>,
     }
 
     impl Remote {
@@ -847,6 +867,7 @@ mod tests {
             Self {
                 content: content.into(),
                 reads: Default::default(),
+                sizes: Default::default(),
             }
         }
 
@@ -886,6 +907,11 @@ mod tests {
     impl OpenFile for Remote {
         async fn open(&self, _path: &str) -> Result<Box<dyn FileRead>> {
             Ok(Box::new(self.clone()))
+        }
+
+        async fn size(&self, _path: &str) -> Result<u64> {
+            self.sizes.fetch_add(1, Ordering::Relaxed);
+            Ok(self.content.len() as u64)
         }
     }
 
@@ -1051,6 +1077,10 @@ mod tests {
             async fn open(&self, _path: &str) -> Result<Box<dyn FileRead>> {
                 Ok(Box::new(Refusing))
             }
+
+            async fn size(&self, _path: &str) -> Result<u64> {
+                unreachable!()
+            }
         }
 
         let dir = tempfile::tempdir().unwrap();
@@ -1070,11 +1100,27 @@ mod tests {
         let file = remote.open(&cache, SCOPE, "f");
         remote.check(&file, 0..10).await;
         remote.check(&file, 5..20).await;
-        assert_eq!(remote.take_reads(), [0..10, 0..20]);
-        remote.check(&file, 0..20).await;
+        assert_eq!(remote.take_reads(), [0..10, 0..MB]);
+        remote.check(&file, 0..MB).await;
         assert!(remote.take_reads().is_empty());
-        assert_eq!(size_on_disk(&cache), 20 + CHECKSUM_SIZE as u64);
+        assert_eq!(size_on_disk(&cache), MB + CHECKSUM_SIZE as u64);
         assert_eq!(cache.size(), size_on_disk(&cache));
+    }
+
+    #[tokio::test]
+    async fn small_pieces_do_not_read_a_part_again_and_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = cache(dir.path(), None);
+        let remote = Remote::new(MB + MB / 2);
+        // Like deletion vectors, which are read without the end of their file.
+        for start in (4..remote.content.len() as u64 - 1000).step_by(1000) {
+            let file = remote.open(&cache, SCOPE, "f");
+            remote.check(&file, start..start + 1000).await;
+        }
+        let read = remote.take_reads();
+        let read = read.iter().map(|r| r.end - r.start).sum::<u64>();
+        assert!(read < 2 * MB, "{}", read);
+        assert_eq!(remote.sizes.load(Ordering::Relaxed), 2);
     }
 
     #[tokio::test]

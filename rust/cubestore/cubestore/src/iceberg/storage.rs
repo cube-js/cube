@@ -198,6 +198,10 @@ impl OpenFile for CheckedStorage {
         }
         self.for_path(path).await?.reader(path).await
     }
+
+    async fn size(&self, path: &str) -> Result<u64> {
+        Ok(Storage::metadata(self, path).await?.size)
+    }
 }
 
 #[async_trait]

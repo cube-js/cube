@@ -557,6 +557,7 @@ impl FileRead for VendedReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::file_cache::FileCache;
     use crate::iceberg::rest_catalog::CubeRestCatalog;
     use crate::import::host_filter::LocationHostFilter;
     use futures::StreamExt;
@@ -591,6 +592,8 @@ mod tests {
     struct Server {
         /// Files that were written or deleted.
         changes: Mutex<Vec<(Method, String)>>,
+        /// Requests for the content of files.
+        reads: AtomicUsize,
         issued: AtomicUsize,
         loads: AtomicUsize,
         refreshes: AtomicUsize,
@@ -605,6 +608,7 @@ mod tests {
         fn start(has_endpoint: bool, lifetime: Duration) -> (Arc<Self>, String) {
             let server = Arc::new(Self {
                 changes: Mutex::default(),
+                reads: AtomicUsize::new(0),
                 issued: AtomicUsize::new(0),
                 loads: AtomicUsize::new(0),
                 refreshes: AtomicUsize::new(0),
@@ -704,6 +708,9 @@ mod tests {
                     let body = format!("<DeleteResult>{}</DeleteResult>", deleted);
                     return reply(StatusCode::OK, body.into_bytes());
                 }
+                if method == Method::GET {
+                    self.reads.fetch_add(1, Ordering::SeqCst);
+                }
                 let Some(range) = header("range") else {
                     return reply(StatusCode::OK, CONTENT.into());
                 };
@@ -764,6 +771,14 @@ mod tests {
     }
 
     async fn open(url: &str, extra: HashMap<String, String>) -> CubeRestCatalog {
+        open_with(url, extra, factory()).await
+    }
+
+    async fn open_with(
+        url: &str,
+        extra: HashMap<String, String>,
+        factory: Arc<IcebergStorageFactory>,
+    ) -> CubeRestCatalog {
         let mut source: BTreeMap<_, _> = extra.into_iter().collect();
         source.insert("uri".to_string(), url.to_string());
         source.insert("s3.path-style-access".to_string(), "true".to_string());
@@ -771,7 +786,7 @@ mod tests {
         crate::iceberg::rest_catalog::ask_for_credentials(&mut source);
         let filter = LocationHostFilter::new(&["127.0.0.1".to_string()], false).unwrap();
         let runtime = Runtime::try_current().unwrap();
-        CubeRestCatalog::open("lake", source, &filter, factory(), runtime, false)
+        CubeRestCatalog::open("lake", source, &filter, factory, runtime, false)
             .await
             .unwrap()
     }
@@ -821,6 +836,40 @@ mod tests {
             let err = file.read().await.unwrap_err().to_string();
             assert!(err.contains("have expired"), "{}", err);
         }
+    }
+
+    #[tokio::test]
+    async fn kept_files_outlive_their_credentials() {
+        let dir = tempfile::tempdir().unwrap();
+        let (files, partitions) = (dir.path().join("files"), dir.path().to_path_buf());
+        let cache = Arc::new(FileCache::new(files, partitions, None, 0));
+        let factory = factory().as_ref().clone().with_cache(Some(cache.clone()));
+        let (server, url) = Server::start(true, Duration::from_secs(2));
+        let catalog = open_with(&url, HashMap::new(), Arc::new(factory)).await;
+        let path = format!("{}/data/f", LOCATION);
+        let load = || async {
+            let loaded = catalog.load_table(&table()).await.unwrap();
+            let file = loaded.file_io().new_input(&path).unwrap();
+            file.reader().await.unwrap()
+        };
+        let reader = load().await;
+        assert_eq!(reader.read(0..3).await.unwrap(), "012");
+        cache.flush().await;
+        assert_eq!(server.reads.load(Ordering::SeqCst), 1);
+
+        // What is not kept yet needs new credentials.
+        tokio::time::sleep(Duration::from_millis(2100)).await;
+        assert_eq!(reader.read(3..10).await.unwrap(), "3456789");
+        cache.flush().await;
+        assert_eq!(server.refreshes.load(Ordering::SeqCst), 1);
+        assert_eq!(server.reads.load(Ordering::SeqCst), 2);
+
+        // The table comes with other ones now.
+        let loads = server.loads.load(Ordering::SeqCst);
+        let reader = load().await;
+        assert_eq!(server.loads.load(Ordering::SeqCst), loads + 1);
+        assert_eq!(reader.read(0..10).await.unwrap(), CONTENT);
+        assert_eq!(server.reads.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]
