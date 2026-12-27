@@ -3,6 +3,12 @@ title: API keys
 description: Create, limit and delete the API keys that scripts, CI jobs and integrations use to call Cube's APIs or run the Cube CLI.
 ---
 
+<Note>
+
+Available on [Starter and above plans](https://cube.dev/pricing).
+
+</Note>
+
 An API key lets a script, a CI job or an integration call Cube's
 [APIs](/api-reference/introduction) or run the [Cube CLI](/reference/cli)
 without signing in. Each key acts with its owner's permissions, and you can limit it to
@@ -36,6 +42,11 @@ it](#delete-api-keys).
 </Frame>
 
 ## Create an API key
+
+If **Admin → API keys** shows **Upgrade to Starter** instead of **Create API key**,
+API keys aren't enabled for your account. On the Free plan, click the button to
+[upgrade](/admin/account-billing/billing#upgrade). On a paid plan, ask
+[support](/admin/account-billing/support) to enable them.
 
 1. Open **API keys**: admins find it in **Admin**. Other users find it under
    **Account** in the sidebar once an admin [lets every user create
