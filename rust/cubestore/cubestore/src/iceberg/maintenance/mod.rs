@@ -195,9 +195,12 @@ fn is_managed(location: &str) -> bool {
 
 /// The type of the storage and the path with its bucket. Writers spell both in several ways.
 fn place(path: &str) -> (&str, String) {
-    let (scheme, rest) = path
-        .split_once("://")
-        .unwrap_or_else(|| ("file", path.strip_prefix("file:").unwrap_or(path)));
+    let local = path.strip_prefix("file:");
+    // A directory of a local path can end with a colon too.
+    let (scheme, rest) = match local.or(path.starts_with('/').then_some(path)) {
+        Some(rest) => ("file", rest),
+        None => path.split_once("://").unwrap_or(("file", path)),
+    };
     let rest = rest.trim_end_matches('/');
     match scheme {
         "s3a" | "s3n" => ("s3", rest.to_string()),
@@ -499,7 +502,8 @@ pub mod tests {
     #[test]
     fn links_out_of_a_location() {
         let root = tempfile::tempdir().unwrap();
-        let (location, other) = (root.path().join("t"), root.path().join("other"));
+        // Not the end of a scheme.
+        let (location, other) = (root.path().join("t:/d"), root.path().join("other"));
         for directory in [&location.join("data"), &other] {
             std::fs::create_dir_all(directory).unwrap();
         }
@@ -507,8 +511,14 @@ pub mod tests {
         // The location itself can be behind one.
         let alias = root.path().join("alias");
         std::os::unix::fs::symlink(&location, &alias).unwrap();
-        for location in [location, alias] {
-            let location = format!("file://{}", location.display());
+        let (location, alias) = (location.display().to_string(), alias.display());
+        let colon = location.replace("t:/d", "t://d");
+        for location in [
+            format!("file://{}", location),
+            format!("file://{}", alias),
+            format!("file:{}", colon),
+            colon,
+        ] {
             for (path, expected) in [
                 ("data/1.parquet", true),
                 ("missing/1.parquet", true),
