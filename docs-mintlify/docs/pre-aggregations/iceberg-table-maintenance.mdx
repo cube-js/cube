@@ -58,11 +58,14 @@ all of them are `0`, there was nothing to merge.
 
 Queries and inserts can go on meanwhile. `UPDATE`, `DELETE` and `MERGE` can
 [conflict with the statement](/docs/pre-aggregations/iceberg-tables#when-others-write-to-the-table),
-so run it when few rows change. The statement commits its work in steps, and
-stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. If it
-fails or runs out of time, the table keeps the files merged so far. Run it again to go on. If it
-ran out of time and [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table) has no new
-snapshot with the operation `replace`, raise `CUBESTORE_IMPORT_JOB_TIMEOUT` on the router first.
+so run it when few rows change. Files that others change while they are merged come last, and the
+statement fails if that goes on.
+
+The statement commits its work in steps, and stops after
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. If it fails or runs
+out of time, the table keeps the files merged so far. Run it again to go on. If it ran out of time
+and [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table) has no new snapshot with
+the operation `replace`, raise `CUBESTORE_IMPORT_JOB_TIMEOUT` on the router first.
 
 Tables also have manifests, files that list their data files. Every write adds at least one,
 and planning a query takes longer with many of them. Merge small manifests after many writes, or
@@ -73,7 +76,8 @@ ALTER TABLE lake.reports.orders EXECUTE optimize_manifests;
 ```
 
 The statement merges manifests that are smaller than the table property
-`commit.manifest.target-size-bytes` says, 8 MB by default. It returns
+`commit.manifest.target-size-bytes` says, 8 MB by default, and drops those that only list removed
+files. It returns
 `rewritten_manifests_count` and `added_manifests_count` in the same way as `optimize`.
 
 The old files stay in storage until you [delete the snapshots](#delete-old-snapshots) that

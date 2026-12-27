@@ -769,6 +769,10 @@ pub async fn iceberg_optimize_manifests(service: Box<dyn SqlClient>) -> TestResu
         execute(service, table, "optimize").await,
         optimized(6, 1, 2)
     );
+    // The ones that only have removed files go, and one stays.
+    assert_eq!(execute(service, table, call).await, merged_manifests(3, 0));
+    assert_eq!(manifest_sizes(&lake, "numbers").await, (vec![1], vec![]));
+    assert_eq!(execute(service, table, call).await, nothing);
     lake.append("numbers", vec![longs([3])]).await;
     let expected = rows(&[(1, 1), (2, 2), (3, 2)]);
     assert_eq!(query(service, sql).await, expected);
@@ -1117,6 +1121,47 @@ pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestR
         optimized(2, 1, 0)
     );
     assert_eq!(query(service, sql).await, rows(&[2, 3, 4]));
+    Ok(())
+}
+
+/// Others delete rows at each of the first commits of `optimize`, of one file or of all.
+pub async fn iceberg_optimize_busy_table(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    for (name, of_all, commits, expected, files_left, rows_left) in [
+        // The second commit leaves out the file that others change, and succeeds.
+        ("one_busy", false, 3, optimized(8, 2, 3), (2, 0), 77),
+        // Then steps get smaller: two files, four and the other two. The last delete file could be for
+        // files that others added, so it stays.
+        ("all_busy", true, 2, optimized(8, 3, 1), (3, 1), 64),
+    ] {
+        let table = format!("lake.db.{}", name);
+        lake.create_table(name, vec![("n", long())], None).await;
+        let mut files = Vec::new();
+        for n in 0..8 {
+            files.extend(lake.append(name, vec![longs(n * 10..n * 10 + 10)]).await);
+        }
+        let others = async {
+            for position in 0..commits {
+                let before = lake.server.delayed_commits();
+                lake.server.delay_commits(Duration::from_secs(2));
+                while lake.server.delayed_commits() == before {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                lake.server.delay_commits(Duration::ZERO);
+                if of_all {
+                    lake.delete_position_of_all(name, position).await;
+                } else {
+                    lake.delete_positions(name, &files[0], vec![position]).await;
+                }
+            }
+        };
+        let (merged, _) = tokio::join!(execute(service, &table, "optimize"), others);
+        assert_eq!(merged, expected, "{}", name);
+        let sql = format!("SELECT count(*) FROM {}", table);
+        assert_eq!(query(service, &sql).await, rows(&[rows_left]), "{}", name);
+        assert_eq!(count_files(&lake, name).await, files_left, "{}", name);
+    }
     Ok(())
 }
 

@@ -29,7 +29,9 @@ impl Maintenance {
         let table = self.catalog.load_table(&self.ident).await?;
         check_table(&table)?;
         let done = Arc::new(Mutex::new((0, 0)));
-        if !groups(current_manifests(&table).await?, target_size(&table)).is_empty() {
+        let manifests = current_manifests(&table).await?;
+        let has_empty = manifests.iter().any(|m| !has_live_files(m));
+        if has_empty || !groups(manifests, target_size(&table)).is_empty() {
             let merge = MergeManifests {
                 merged: Vec::new(),
                 done: done.clone(),
@@ -66,7 +68,10 @@ impl SnapshotChange for MergeManifests {
     ) -> Result<Option<NewSnapshot>> {
         check_table(table)?;
         let mut manifests = current_manifests(table).await?;
+        // Those that only tell which files earlier snapshots removed.
+        let all = manifests.len();
         manifests.retain(has_live_files);
+        let empty = all - manifests.len();
 
         // Others may have replaced some of the manifests since the last attempt.
         let paths = manifests.iter().map(|m| m.manifest_path.as_str());
@@ -78,7 +83,7 @@ impl SnapshotChange for MergeManifests {
                 self.merged.extend(merge(table, group, writer).await?);
             }
         }
-        if self.merged.is_empty() {
+        if self.merged.is_empty() && empty == 0 {
             *self.done.lock().unwrap() = (0, 0);
             return Ok(None);
         }
@@ -90,11 +95,12 @@ impl SnapshotChange for MergeManifests {
         let kept = manifests.len();
         manifests.extend(self.merged.iter().flat_map(|m| m.new.iter().cloned()));
         let added = manifests.len() - kept;
-        *self.done.lock().unwrap() = (old.len(), added);
+        let replaced = old.len() + empty;
+        *self.done.lock().unwrap() = (replaced, added);
         let changes = [
             ("manifests-created", added),
             ("manifests-kept", kept),
-            ("manifests-replaced", old.len()),
+            ("manifests-replaced", replaced),
         ];
         Ok(Some(NewSnapshot {
             operation: Operation::Replace,
