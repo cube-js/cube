@@ -30,7 +30,8 @@ so on a table that only gets inserts, these are metadata files. If data files we
 or removed, for example because another engine compacted the table, expiring the old
 snapshots frees their storage too.
 
-You can't undo the statement. If two catalogs have the table, read
+You can't undo the statement, and queries that read an older version than it keeps can fail
+while it runs. If two catalogs have the table, read
 [Tables in two catalogs](#tables-in-two-catalogs) before you run it:
 
 ```sql
@@ -43,7 +44,7 @@ the table doesn't need anymore.
 
 | Argument | Description |
 | --- | --- |
-| `retention_threshold` | How far back you need the table, as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay, except those of branches and tags that [expire because of their age](#limitations). If a branch has its own `max-snapshot-age-ms`, that age applies to it instead, and the statement can [fail because of it](#expire_snapshots-fails-because-of-a-branch). [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
+| `retention_threshold` | How far back you need to [query the table](/docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table), as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay, except those of branches and tags that [expire because of their age](#limitations). If a branch has its own `max-snapshot-age-ms`, that age applies to it instead, and the statement can [fail because of it](#expire_snapshots-fails-because-of-a-branch). [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
 | `retain_last` | How many of the latest snapshots of each branch to keep whatever their age. If a branch has its own `min-snapshots-to-keep`, that number applies to it instead. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
 
 The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
@@ -134,7 +135,11 @@ Before you delete a directory, make sure that no table uses it. Sources with the
 `warehouse` put their tables next to each other, so run the query for the tables of
 each source. Cube Store has no statement that lists these tables, so keep every
 directory whose table you can't identify. A table that has never had rows returns no
-paths. While there is one, keep all directories that start with its name.
+paths. To find its directory, look at the path of its metadata file:
+
+```sql
+SELECT file FROM lake.sales."orders$metadata_log_entries";
+```
 
 ## Troubleshooting
 

@@ -2,7 +2,7 @@
 //!
 //! They delete files for good, so a file goes only if it can't be needed: by a snapshot that
 //! stays, by a query or a write that may still run, or by another table or catalog whose metadata
-//! is in the same place.
+//! is in the same place. Queries of snapshots that are older than the retention can fail.
 
 mod expire;
 mod files;

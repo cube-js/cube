@@ -1,3 +1,4 @@
+use crate::iceberg::metadata_tables::{MetadataTable, MetadataTableKind};
 use crate::iceberg::table::IcebergTable;
 use crate::CubeError;
 use async_trait::async_trait;
@@ -119,15 +120,21 @@ pub fn is_metadata_table(name: &str) -> bool {
 }
 
 /// Splits `orders$snapshots` into the table and the metadata table asked for.
-fn parse_metadata_table(name: &str) -> Option<(&str, MetadataTableType)> {
+fn parse_metadata_table(name: &str) -> Option<(&str, AnyMetadataTable)> {
     let (table, metadata) = name.rsplit_once('$')?;
     let metadata = match metadata {
-        "snapshots" => MetadataTableType::Snapshots,
-        "manifests" => MetadataTableType::Manifests,
-        "history" => MetadataTableType::History,
-        _ => return None,
+        "snapshots" => AnyMetadataTable::Library(MetadataTableType::Snapshots),
+        "manifests" => AnyMetadataTable::Library(MetadataTableType::Manifests),
+        "history" => AnyMetadataTable::Library(MetadataTableType::History),
+        name => AnyMetadataTable::Own(MetadataTableKind::parse(name)?),
     };
     Some((table, metadata))
+}
+
+enum AnyMetadataTable {
+    /// The Iceberg library reads it.
+    Library(MetadataTableType),
+    Own(MetadataTableKind),
 }
 
 #[async_trait]
@@ -141,12 +148,15 @@ impl SchemaProvider for QueryNamespace {
         name: &str,
     ) -> std::result::Result<Option<Arc<dyn TableProvider>>, DataFusionError> {
         if let Some((name, metadata)) = parse_metadata_table(name) {
-            return Ok(match self.load(name).await? {
-                Some(table) => Some(Arc::new(IcebergMetadataTableProvider::try_new(
-                    table, metadata,
-                )?)),
-                None => None,
-            });
+            let Some(table) = self.load(name).await? else {
+                return Ok(None);
+            };
+            return Ok(Some(match metadata {
+                AnyMetadataTable::Library(metadata) => {
+                    Arc::new(IcebergMetadataTableProvider::try_new(table, metadata)?)
+                }
+                AnyMetadataTable::Own(kind) => Arc::new(MetadataTable::try_new(kind, table)?),
+            }));
         }
         Ok(match self.load(name).await? {
             Some(table) => {
