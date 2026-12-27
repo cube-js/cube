@@ -495,7 +495,8 @@ there. For external tables, see [Drop a table](/docs/pre-aggregations/iceberg-ex
 `DROP TABLE` stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] too. With `PURGE`,
 Cube Store reads the file lists of all snapshots first, which can take long. If the statement ran
 out of time, check whether the table still exists. If it does, raise the limit on the router and
-repeat the statement. If it's gone, Cube Store goes on to delete the files in the background.
+repeat the statement. If it's gone and you used `PURGE` in the built-in catalog, AWS Glue or a
+Hive Metastore, Cube Store goes on to delete the files in the background.
 
 After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 
