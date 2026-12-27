@@ -13,9 +13,10 @@ use sqlparser::ast::{
 };
 use std::collections::HashMap;
 
-/// Option of `WITH (...)` that is not a table property.
-/// Where the Iceberg format starts to count.
+/// Where the Iceberg format starts to count partition fields.
 const FIRST_PARTITION_FIELD_ID: i32 = 1000;
+
+/// Option of `WITH (...)` that is not a table property.
 const LOCATION_OPTION: &str = "location";
 
 /// Option of `WITH (...)` with the metadata file of a table that already exists.
