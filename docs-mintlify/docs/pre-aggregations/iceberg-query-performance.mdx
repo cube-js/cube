@@ -220,7 +220,8 @@ query in the order that you want them to run.
 If a join needs only a few rows of a large table, such as the items of the ten largest
 orders, Cube Store doesn't have to read all of that table. It first reads the side of the
 join that it estimates to be smaller. The values of its join columns tell which files, and
-which parts of them, can't have a match. Cube Store skips those, with [some exceptions](#limitations). It can also drop other rows
+which parts of them, can't have a match. Cube Store skips those, with
+[some exceptions](#limitations). It can also drop other rows
 without a match right after it reads them, if that saves more time than it takes.
 Cube Store skips and drops rows this way for equality conditions of inner joins, and of outer joins and subqueries such
 as `IN` that drop rows of the large table.
@@ -291,10 +292,11 @@ that can't have a match.
 
 If `skipped_splits` is lower than you expect, find out whether the wait is the reason:
 
-1. Set [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on every node, run the
-   query and note the number.
-2. Raise [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] on the router and run the
-   query again. If the number doesn't grow, the wait wasn't the reason, so set this variable back.
+1. Set [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on every node and run
+   the query. Note the number and how long the query took.
+2. Raise [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] on the router to more
+   milliseconds than the query took, and run the query again. If the number grows, the wait was the
+   reason, so keep the higher value. If it doesn't, set this variable back.
 3. Set `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` back on every node.
 
 ## Set memory, disk and time limits
