@@ -1,7 +1,7 @@
-use crate::iceberg::maintenance::{check_metadata_directory, is_below, purge};
+use crate::iceberg::maintenance::{check_metadata_directory, is_earlier_metadata, purge};
 use crate::iceberg::staged_commit::new_table_location;
 use async_trait::async_trait;
-use iceberg::spec::TableMetadata;
+use iceberg::spec::{TableMetadata, TableProperties};
 use iceberg::table::Table;
 use iceberg::{
     Catalog, Error, ErrorKind, Namespace, NamespaceIdent, Result, TableCommit, TableCreation,
@@ -40,14 +40,24 @@ fn check_commit(metadata: &TableMetadata, current: &str) -> Result<()> {
     {
         return Ok(());
     }
-    let mut old = metadata.metadata_log().iter().map(|v| &v.metadata_file);
-    match old.find(|path| !is_below(path, metadata.location())) {
+    // The current file joins the log, and the oldest ones leave it.
+    let kept = metadata
+        .properties()
+        .get(TableProperties::PROPERTY_METADATA_PREVIOUS_VERSIONS_MAX)
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(TableProperties::PROPERTY_METADATA_PREVIOUS_VERSIONS_MAX_DEFAULT)
+        .max(1);
+    let log = metadata.metadata_log();
+    let removed = (log.len() + 1).saturating_sub(kept);
+    let mut old = log.iter().take(removed).map(|v| &v.metadata_file);
+    match old.find(|path| !is_earlier_metadata(path, current)) {
         Some(path) => Err(Error::new(
             ErrorKind::PreconditionFailed,
             format!(
                 "The table property write.metadata.delete-after-commit.enabled would delete {}, \
-                 which is outside of the location of the table",
-                path
+                 which is not a metadata file next to {}. Set the property to false with another \
+                 engine",
+                path, current
             ),
         )),
         None => Ok(()),
@@ -164,23 +174,40 @@ mod tests {
     async fn commits_stay_in_the_location_of_the_table() {
         let own = "s3://bucket/t/metadata/1.metadata.json";
         let other = "s3://other/t/metadata/1.metadata.json";
-        let metadata = |old: &str, delete: &str| {
-            let table = table(&[1], &[(1, 1)]);
+        let data = "s3://bucket/t/metadata/1-m0.avro";
+        let table = table(&[1], &[(1, 1)]);
+        let metadata = |old: &str, properties: &[(&str, &str)]| {
+            let properties = properties
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()));
             let metadata = table.metadata().clone();
-            let property = "write.metadata.delete-after-commit.enabled".to_string();
-            let properties = HashMap::from([(property, delete.to_string())]);
             let metadata = metadata.into_builder(Some(old.to_string()));
-            let metadata = metadata.set_properties(properties).unwrap();
+            let metadata = metadata.set_properties(properties.collect()).unwrap();
             metadata.build().unwrap().metadata
         };
-        for (old, delete, current, expected) in [
-            (own, "true", own, true),
-            (own, "true", other, false),
-            (other, "true", own, false),
-            (other, "false", own, true),
+        let delete = ("write.metadata.delete-after-commit.enabled", "true");
+        let keep_one = ("write.metadata.previous-versions-max", "1");
+        let elsewhere = ("write.metadata.path", "s3://other/t/metadata");
+        for (old, properties, current, expected) in [
+            (own, &[delete, keep_one][..], own, true),
+            (own, &[delete, keep_one], other, false),
+            (other, &[delete, keep_one], own, false),
+            (data, &[delete, keep_one], own, false),
+            // The old file stays.
+            (other, &[keep_one], own, true),
+            (other, &[delete], own, true),
+            (other, &[delete, keep_one, elsewhere], other, true),
+            (own, &[delete, keep_one, elsewhere], other, false),
         ] {
-            let result = check_commit(&metadata(old, delete), current);
-            assert_eq!(result.is_ok(), expected, "{} {} {}", old, delete, current);
+            let result = check_commit(&metadata(old, properties), current);
+            assert_eq!(
+                result.is_ok(),
+                expected,
+                "{} {:?} {}",
+                old,
+                properties,
+                current
+            );
         }
     }
 }

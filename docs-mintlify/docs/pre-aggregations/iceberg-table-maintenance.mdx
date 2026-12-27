@@ -298,7 +298,8 @@ catalog, see [Limitations](#limitations).
   that snapshot stay if the branch or tag pointed to it at the start of that period. Otherwise,
   queries that still read the snapshot can fail.
 - If the table property `write.metadata.delete-after-commit.enabled` is `true`, the catalog
-  deletes old metadata files. The statements then can't find out about branches and tags that
+  deletes old metadata files. In the built-in catalog and Hive Metastores, only those in the same
+  directory as the current one are deleted. The statements then can't find out about branches and tags that
   were removed before the oldest remaining metadata file was written. Queries that still read
   such a branch or tag can fail. The other data of the table isn't affected. To avoid this,
   raise `write.metadata.previous-versions-max` above the number of commits that the table gets

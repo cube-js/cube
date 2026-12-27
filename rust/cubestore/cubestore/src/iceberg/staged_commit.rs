@@ -72,7 +72,13 @@ impl StagedCommit {
     /// For a change that the catalog took.
     pub async fn finish(self) -> Table {
         let table = self.table;
-        delete_removed_metadata(table.file_io(), &self.base_metadata, table.metadata()).await;
+        delete_removed_metadata(
+            table.file_io(),
+            &self.base_metadata,
+            &self.base_location,
+            table.metadata(),
+        )
+        .await;
         table
     }
 }

@@ -640,6 +640,20 @@ pub async fn iceberg_purge(service: Box<dyn SqlClient>) -> TestResult {
     let left = files(&ours);
     assert_eq!(left.len(), 1, "{:?}", left);
 
+    // With a location of others, only the place of the metadata file tells what is its own.
+    query(service, &create("moved", properties)).await;
+    let metadata = latest_metadata(&warehouse.path().join("moved"));
+    let mut changed: serde_json::Value = serde_json::from_slice(&std::fs::read(&metadata)?)?;
+    changed["location"] = format!("file://{}", theirs.parent().unwrap().display()).into();
+    let directory = format!("file://{}", metadata.parent().unwrap().display());
+    changed["properties"]["write.metadata.path"] = directory.into();
+    let other = serde_json::json!({ "timestamp-ms": 1, "metadata-file": format!("file://{}", theirs.display()) });
+    let log = changed["metadata-log"].as_array_mut().unwrap();
+    log.insert(0, other);
+    std::fs::write(&metadata, changed.to_string())?;
+    query(service, "INSERT INTO lake.db.moved VALUES (2)").await;
+    assert!(theirs.exists());
+
     query(service, &create("kept", r#", "gc.enabled" = 'false'"#)).await;
     let message = query_error(service, "DROP TABLE lake.db.kept PURGE").await;
     assert!(message.contains("gc.enabled"), "{}", message);
