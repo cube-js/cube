@@ -2,12 +2,13 @@ use crate::iceberg::maintenance::files::{
     is_metadata_file, metadata_files, unsafe_to_delete, FileSet, Snapshots,
 };
 use crate::iceberg::maintenance::orphans::check_location;
-use crate::iceberg::maintenance::{is_below, is_in_directory, try_delete};
+use crate::iceberg::maintenance::{is_below, is_in_directory, real_directory, try_delete};
 use iceberg::io::FileIO;
 use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, Result, TableIdent};
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tracing::Instrument;
 
@@ -31,10 +32,14 @@ async fn drop_with_files(
 ) -> Result<()> {
     let drop = async move {
         drop_table.await?;
-        // On local disk, someone may have added a link to another directory meanwhile.
+        // On local disk, someone may have added a link to another directory meanwhile, or replaced the
+        // location with one.
         let found = files.paths.len();
         let location = table.metadata().location();
-        files.paths.retain(|path| is_below(path, location));
+        let is_same = real_directory(location) == files.directory;
+        files
+            .paths
+            .retain(|path| is_same && is_below(path, location));
         files.skipped += found - files.paths.len();
         if files.skipped > 0 {
             log::warn!(
@@ -66,6 +71,8 @@ struct OwnFiles {
     paths: Vec<String>,
     /// How many others are outside of the location.
     skipped: usize,
+    /// Where the location was when they were found, if it's on local disk.
+    directory: Option<PathBuf>,
 }
 
 /// The current table and all files that are its own. They are read before the table is gone, because
@@ -116,6 +123,7 @@ fn drop_without_purge(error: Error) -> Error {
 async fn own_files(table: &Table) -> Result<OwnFiles> {
     let metadata = table.metadata();
     let location = metadata.location();
+    let directory = real_directory(location);
     // The sets ignore the bucket, so a file elsewhere could hide one of the table in a common set.
     let (mut own, mut others) = (FileSet::default(), FileSet::default());
     let mut paths = Vec::new();
@@ -142,7 +150,11 @@ async fn own_files(table: &Table) -> Result<OwnFiles> {
     metadata.snapshots().for_each(|s| take(s.manifest_list()));
     metadata_files(metadata).for_each(&mut take);
     take(table.metadata_location_result()?);
-    Ok(OwnFiles { paths, skipped })
+    Ok(OwnFiles {
+        paths,
+        skipped,
+        directory,
+    })
 }
 
 /// Whether `path` is an earlier metadata file of the table whose current one is `current`. The table
@@ -253,27 +265,39 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn links_added_while_the_table_is_dropped() {
-        let root = tempfile::tempdir().unwrap();
-        let (directory, other) = (root.path().join("lake"), root.path().join("other"));
-        std::fs::create_dir(&directory).unwrap();
-        std::fs::create_dir(&other).unwrap();
-        std::fs::write(other.join("1.parquet"), "").unwrap();
-        let (_, table) = new_table(&directory).await;
-        let location = table.metadata().location().to_string();
-        let data = std::path::PathBuf::from(location.trim_start_matches("file://")).join("data");
-        let path = format!("{}/data/1.parquet", location);
-        assert!(is_below(&path, &location));
-        let link = other.clone();
-        let drop_table = async move {
-            std::os::unix::fs::symlink(link, data).unwrap();
-            Ok(())
-        };
-        let files = OwnFiles {
-            paths: vec![path],
-            skipped: 0,
-        };
-        drop_with_files(drop_table, table, files).await.unwrap();
-        assert!(other.join("1.parquet").exists());
+        // The link replaces a missing directory of the location, or the location itself.
+        for replaces_location in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let (directory, other) = (root.path().join("lake"), root.path().join("other"));
+            std::fs::create_dir(&directory).unwrap();
+            std::fs::create_dir_all(other.join("data")).unwrap();
+            let kept = [other.join("1.parquet"), other.join("data/1.parquet")];
+            for file in &kept {
+                std::fs::write(file, "").unwrap();
+            }
+            let (_, table) = new_table(&directory).await;
+            let location = table.metadata().location().to_string();
+            let path = format!("{}/data/1.parquet", location);
+            assert!(is_below(&path, &location));
+            let files = OwnFiles {
+                paths: vec![path],
+                skipped: 0,
+                directory: real_directory(&location),
+            };
+            let drop_table = async move {
+                let location = PathBuf::from(location.trim_start_matches("file://"));
+                let link = if replaces_location {
+                    std::fs::rename(&location, directory.join("moved")).unwrap();
+                    location
+                } else {
+                    location.join("data")
+                };
+                std::os::unix::fs::symlink(other, link).unwrap();
+                Ok(())
+            };
+            drop_with_files(drop_table, table, files).await.unwrap();
+            assert!(kept.iter().all(|file| file.exists()));
+        }
     }
 
     #[tokio::test]
