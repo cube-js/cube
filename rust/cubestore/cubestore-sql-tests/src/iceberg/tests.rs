@@ -178,6 +178,118 @@ pub async fn iceberg_joins(service: Box<dyn SqlClient>) -> TestResult {
     Ok(())
 }
 
+fn texts(values: std::ops::Range<i64>, text: fn(i64) -> String) -> ArrayRef {
+    Arc::new(StringArray::from_iter_values(values.map(text)))
+}
+
+/// Sales of 1000 products to 5000 customers in 10 countries.
+pub(super) async fn create_sales(lake: &Lake) {
+    let tables = [
+        (
+            "sales",
+            vec![("product", long()), ("customer", long()), ("price", long())],
+        ),
+        (
+            "customers",
+            vec![
+                ("customer", long()),
+                ("name", string()),
+                ("country", long()),
+            ],
+        ),
+        ("products", vec![("product", long()), ("kind", string())]),
+        ("countries", vec![("country", long()), ("name", string())]),
+    ];
+    for (name, columns) in tables {
+        lake.create_table(name, columns, None).await;
+    }
+    let sales = vec![
+        longs((0..20_000).map(|n| n % 1000)),
+        longs((0..20_000).map(|n| n % 4999)),
+        longs(0..20_000),
+    ];
+    lake.append("sales", sales).await;
+    let customers = vec![
+        longs(0..5000),
+        texts(0..5000, |n| format!("{:0>60}", n)),
+        longs((0..5000).map(|n| n % 10)),
+    ];
+    lake.append("customers", customers).await;
+    let products = vec![
+        longs(0..1000),
+        texts(0..1000, |n| format!("kind {}", n % 200)),
+    ];
+    lake.append("products", products).await;
+    lake.set_distinct_count("products", 2, 200).await;
+    let countries = vec![longs(0..10), texts(0..10, |n| format!("country {}", n))];
+    lake.append("countries", countries).await;
+}
+
+/// Few products are of this kind, so joining them first leaves the fewest rows.
+pub(super) const SALES_OF_A_KIND: &str =
+    "SELECT n.name, count(*), sum(s.price), min(c.name) FROM lake.db.sales s \
+    JOIN lake.db.customers c ON s.customer = c.customer \
+    JOIN lake.db.countries n ON c.country = n.country \
+    JOIN lake.db.products p ON s.product = p.product AND s.price > p.product \
+    WHERE p.kind = 'kind 7' GROUP BY 1 ORDER BY 1";
+
+/// The step of the join that has no other joins below it, of three.
+pub(super) fn first_join(plan: &str) -> &str {
+    let joins = plan.lines().filter(|line| line.contains("HashJoinExec:"));
+    assert_eq!(joins.clone().count(), 3, "{}", plan);
+    let deepest = joins.max_by_key(|line| line.find("HashJoinExec:"));
+    deepest.unwrap()
+}
+
+pub async fn iceberg_join_order(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    create_sales(&lake).await;
+    let sql = SALES_OF_A_KIND;
+    let plan = plan(service, sql).await;
+    assert!(first_join(&plan).contains("(product@"), "{}", plan);
+
+    let mut expected = std::collections::BTreeMap::<i64, (i64, i64, i64)>::new();
+    for price in 0..20_000 {
+        let (product, customer) = (price % 1000, price % 4999);
+        if product % 200 == 7 && price > product {
+            let country = expected.entry(customer % 10).or_insert((0, 0, i64::MAX));
+            *country = (country.0 + 1, country.1 + price, country.2.min(customer));
+        }
+    }
+    let expected = expected
+        .into_iter()
+        .map(|(country, (count, sum, customer))| {
+            vec![
+                TableValue::String(format!("country {}", country)),
+                TableValue::Int(count),
+                TableValue::Int(sum),
+                TableValue::String(format!("{:0>60}", customer)),
+            ]
+        });
+    assert_eq!(query(service, sql).await, expected.collect::<Vec<_>>());
+
+    // Text that isn't a number is only in rows that the first join drops.
+    lake.create_table("notes", vec![("country", long()), ("note", string())], None)
+        .await;
+    let notes = vec![
+        longs((0..5000).map(|n| n % 50)),
+        texts(0..5000, |n| match n % 50 {
+            3 => n.to_string(),
+            _ => format!("note {}", n),
+        }),
+    ];
+    lake.append("notes", notes).await;
+    let sql = "SELECT count(*), sum(p.product) FROM lake.db.notes t \
+        JOIN lake.db.countries n ON t.country = n.country \
+        JOIN lake.db.products p ON CAST(t.note AS bigint) = p.product \
+        WHERE n.name = 'country 3'";
+    let products = (0..1000).filter(|n| n % 50 == 3).collect::<Vec<i64>>();
+    let expected = rows(&[(products.len() as i64, products.iter().sum::<i64>())]);
+    assert_eq!(query(service, sql).await, expected);
+    Ok(())
+}
+
 pub async fn iceberg_statistics(service: Box<dyn SqlClient>) -> TestResult {
     const ROWS: i64 = 50_000;
     let service = service.as_ref();
@@ -664,6 +776,48 @@ pub(super) fn spilled(plan: &str) -> bool {
     plan.split("spill_count=")
         .skip(1)
         .any(|s| !s.starts_with('0'))
+}
+
+/// Rows of a partition can come at any time, in any number of batches.
+pub async fn iceberg_insert_into_partitions(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    lake.create_table("visits", vec![("id", long()), ("city", string())], None)
+        .await;
+    for file in 0..20 {
+        let ids = (0..10).map(|i| file * 10 + i).collect::<Vec<_>>();
+        let cities = ids
+            .iter()
+            .map(|id| ["Oslo", "Rome", "Bern"][*id as usize % 3]);
+        let cities = cities.collect::<Vec<_>>();
+        lake.append("visits", vec![longs(ids), strings(&cities)])
+            .await;
+    }
+    let read = |table: &str| format!("SELECT id, city FROM lake.db.{} ORDER BY id", table);
+    let expected = query(service, &read("visits")).await;
+    assert_eq!(expected.len(), 200);
+
+    query(
+        service,
+        "CREATE TABLE lake.db.by_city PARTITION BY (city) AS SELECT * FROM lake.db.visits",
+    )
+    .await;
+    assert_eq!(query(service, &read("by_city")).await, expected);
+    query(
+        service,
+        "CREATE TABLE lake.db.by_id (id bigint, city text) PARTITION BY (truncate(25, id))",
+    )
+    .await;
+    assert_eq!(
+        query(
+            service,
+            "INSERT INTO lake.db.by_id SELECT * FROM lake.db.visits"
+        )
+        .await,
+        rows(&[200])
+    );
+    assert_eq!(query(service, &read("by_id")).await, expected);
+    Ok(())
 }
 
 pub async fn iceberg_insert(service: Box<dyn SqlClient>) -> TestResult {

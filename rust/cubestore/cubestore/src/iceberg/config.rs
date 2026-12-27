@@ -17,6 +17,8 @@ pub struct IcebergConfig {
     pub task_size: usize,
     /// Bytes of the smaller side of a join up to which every node gets a copy of it.
     pub broadcast_size: usize,
+    /// Whether the statistics of tables decide the order of joins, or only the query does.
+    pub join_reordering: bool,
     /// Bytes of results of query stages to keep for later queries. 0 turns it off.
     pub stage_cache_size: usize,
     /// How long a result is kept that no query uses.

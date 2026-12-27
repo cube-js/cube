@@ -8,9 +8,12 @@ pub mod config;
 mod cooperative_joins;
 mod ddl;
 mod distributed;
+mod estimates;
+mod join_order;
 mod maintenance;
 mod metastore_catalog;
 mod output;
+mod scan;
 mod schema;
 mod spill_dir;
 mod spilling_join;
@@ -30,6 +33,8 @@ use crate::iceberg::distributed::{
     is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
 };
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
+use crate::iceberg::estimates::statistics_registry;
+use crate::iceberg::join_order::JoinOrder;
 use crate::iceberg::maintenance::{
     check_metadata_directory, check_new_location, metrics_to_dataframe, Maintenance, Procedure,
 };
@@ -40,6 +45,7 @@ use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpa
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::table::IcebergTable;
+use crate::iceberg::write::SortPartitionedWrites;
 use crate::import::host_filter::LocationHostFilter;
 use crate::metastore::source::{IcebergCatalogSettings, SourceCredentials};
 use crate::metastore::MetaStore;
@@ -69,6 +75,7 @@ use datafusion::execution::runtime_env::{RuntimeEnv, RuntimeEnvBuilder};
 use datafusion::execution::{SendableRecordBatchStream, SessionState, TaskContext};
 use datafusion::logical_expr::dml::InsertOp;
 use datafusion::logical_expr::{Expr, ExprSchemable, LogicalPlan, LogicalPlanBuilder};
+use datafusion::physical_optimizer::optimizer::PhysicalOptimizer;
 use datafusion::physical_plan::display::DisplayableExecutionPlan;
 use datafusion::physical_plan::{
     collect, execute_stream, with_new_children_if_necessary, ExecutionPlan,
@@ -220,6 +227,7 @@ struct Engine {
     target_partitions: usize,
     task_size: usize,
     broadcast_size: usize,
+    join_reordering: bool,
     statistics: Arc<StatisticsCache>,
     admission: Admission,
     stages: Option<Arc<StageStore>>,
@@ -320,6 +328,7 @@ impl Engine {
             target_partitions: settings.target_partitions.max(1),
             task_size: settings.task_size,
             broadcast_size: settings.broadcast_size,
+            join_reordering: settings.join_reordering,
             statistics: Default::default(),
             admission: Admission::new(settings.memory_limit),
             stages,
@@ -360,13 +369,21 @@ impl Engine {
         options.optimizer.hash_join_single_partition_threshold_rows =
             self.broadcast_size / ASSUMED_ROW_SIZE;
         options.optimizer.use_statistics_registry = true;
+        let mut rules = PhysicalOptimizer::new().rules;
+        if self.join_reordering {
+            // Before the rules that choose how joins run.
+            rules.insert(0, Arc::new(JoinOrder));
+        }
         let mut builder = QueryPlannerImpl::minimal_session_state_from_final_config_with_runtime(
             config,
             self.runtime_env.clone(),
         )
         .with_catalog_list(catalogs)
         .with_optimizer_rule(Arc::new(IsNotDistinctFromJoinKeysRule {}))
-        .with_physical_optimizer_rule(Arc::new(CooperativeJoins));
+        .with_statistics_registry(statistics_registry())
+        .with_physical_optimizer_rules(rules)
+        .with_physical_optimizer_rule(Arc::new(CooperativeJoins))
+        .with_physical_optimizer_rule(Arc::new(SortPartitionedWrites));
         if let Some(workers) = workers {
             let runtime = iceberg::Runtime::new(self.runtime.get()?);
             let codec = IcebergCodec::new(self.storage.clone(), runtime, self.stages.clone());

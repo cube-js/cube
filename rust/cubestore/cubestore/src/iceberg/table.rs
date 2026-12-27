@@ -1,5 +1,6 @@
 use crate::iceberg::distributed::QueryWorkers;
 use crate::iceberg::output::mark_fixed;
+use crate::iceberg::scan::IcebergScan;
 use crate::iceberg::splits::IcebergSplits;
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::write::{nullable_columns, PartitionValuesExec, WriteInputExec};
@@ -20,7 +21,7 @@ use iceberg::scan::FileScanTask;
 use iceberg::spec::{PrimitiveType, Type};
 use iceberg::table::Table;
 use iceberg::Catalog;
-use iceberg_datafusion::read::{convert_filters_to_predicate, IcebergDataSource};
+use iceberg_datafusion::read::convert_filters_to_predicate;
 use iceberg_datafusion::{to_datafusion_error, IcebergCatalogTableProvider};
 use std::sync::Arc;
 
@@ -140,17 +141,16 @@ impl TableProvider for IcebergTable {
         let splits = IcebergSplits::try_new(files, config.target_partitions(), nodes)?;
         let columns = statistics.columns(&schema, &self.field_ids(&schema)?, splits.num_rows());
         let splits = splits
-            .with_columns(columns)
+            .with_statistics(columns, statistics.rows())
             .with_source(self.source.clone());
-        let source = IcebergDataSource::builder(
+        let source = IcebergScan::new(
             config,
             schema,
             self.table.file_io().clone(),
             self.table.reader_builder(),
             Arc::new(splits),
         )
-        .with_fetch(limit)
-        .build()?;
+        .with_limit(limit);
         Ok(DataSourceExec::from_data_source(source))
     }
 

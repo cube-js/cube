@@ -71,7 +71,10 @@ ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold 
 | Argument | Description |
 | --- | --- |
 | `retention_threshold` | Files that are newer than this stay, because a write that still runs may need them. The format, the shortest value and the default are the same as for `expire_snapshots` |
-| `dry_run` | `true` to count the files without deleting them |
+| `dry_run` | `true` to count the files without deleting them. The default is `false` |
+
+The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
+default. If it runs out of time, raise that value on the router and run the statement again.
 
 The statement looks only in the location of the table, and also deletes Iceberg metadata files
 that aren't needed anymore. If it finds metadata files of another table there, or those of
@@ -130,8 +133,9 @@ paths. While there is one, keep all directories that start with its name.
 built-in catalog. They are also gone if Cube Store starts without its local data
 directory and can't restore the metastore from
 [persistent storage](/cube-core/running-in-production#persistent-storage), for example
-because none is set up, or because Cube Store now uses another bucket. [`SYS METASTORE SET_CURRENT`][ref-metastore] removes those that were
-created after the state it restores. Older tables stay, but lack the rows inserted
+because none is set up, or because Cube Store now uses another bucket.
+[`SYS METASTORE SET_CURRENT`][ref-metastore] removes the sources, namespaces and tables that
+were created after the state it restores. Older tables stay, but lack the rows inserted
 after that state. Neither statement deletes the files of the tables.
 
 `SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that

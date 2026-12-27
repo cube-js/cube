@@ -74,7 +74,7 @@ fn reads_apart(plan: &Arc<dyn ExecutionPlan>) -> bool {
         return reads_apart(leaf.original());
     }
     if let Some((source, _)) = iceberg_scan(plan.as_ref()) {
-        return source.fetch().is_none();
+        return source.limit().is_none();
     }
     let is_allowed =
         plan.is::<FilterExec>() || plan.is::<ProjectionExec>() || plan.is::<CooperativeExec>();
@@ -169,7 +169,7 @@ pub fn divide(
             splits: splits.clone(),
             together: Mutex::new(vec![Vec::new(); splits.groups().len()]),
         });
-        let source = source.with_file_scan_task_provider(splits.clone())?;
+        let source = source.with_splits(splits.clone());
         divided = Some(splits);
         Ok(Transformed::yes(
             DataSourceExec::from_data_source(source) as _

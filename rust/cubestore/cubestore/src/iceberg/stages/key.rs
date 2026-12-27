@@ -182,7 +182,7 @@ impl Scan {
         let Some(source) = scans.iter().find_map(|(_, splits)| splits.source()) else {
             return Ok(None);
         };
-        let limits = scans.iter().map(|(source, _)| source.fetch());
+        let limits = scans.iter().map(|(source, _)| source.limit());
         let mut limits = limits.collect::<Vec<_>>();
         // The same steps in another number of tasks.
         limits.dedup();
