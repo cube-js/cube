@@ -1,85 +1,103 @@
 ---
 title: Kerberos authentication
 sidebarTitle: Kerberos
-description: "Kerberos is the most common authentication method for Windows environments. It can be used to authenticate requests to the DAX API and MDX API."
+description: "Let people connect to the DAX API and MDX API with their Windows domain accounts, without entering a password."
 hidden: true
 ---
 
-[Kerberos][link-kerberos] is the most common authentication method for Windows environments.
-It can be used to authenticate requests to the [DAX API][ref-dax-api] and [MDX API][ref-mdx-api].
+With [Kerberos][link-kerberos], people connect to the [DAX API][ref-dax-api] and the
+[MDX API][ref-mdx-api] with their Windows domain accounts, without entering a password.
+Queries run with the permissions of the Cube user that matches the account.
 
 <Note>
 
-Available on [Enterprise plan](https://cube.dev/pricing).
+Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
-On the diagram below, Kerberos is used to authenticate requests from Power BI Desktop (step 2):
-
-![](https://static.cube.dev/docs/shared/a1928cd7.png)
+Use Kerberos to connect Power BI Desktop in production. To compare it with the other
+methods, see [Choose an authentication method][ref-choose-method].
 
 ## Authentication flow
 
-__Kerberos is the recommended method to authenticate Power BI Desktop requests.__
+On the diagram below, Power BI Desktop gets a Kerberos ticket (arrows 1 and 2) and sends it
+to the DAX API (arrow 3). The domain in this example is hosted in Microsoft Entra, so the
+ticket comes from there. Arrows 4 to 6 show Power BI Service, which connects through a gateway: see
+[NTLM authentication][ref-ntlm].
 
+<Frame>
+  <img src="https://static.cube.dev/docs/shared/a1928cd7.png" alt="Diagram of a Power BI request reaching the Cube DAX API: from Power BI Desktop with a Kerberos ticket, or from Power BI Service through the on-premises data gateway" />
+</Frame>
 
-It works as follows:
+In detail:
 
-* Power BI Desktop is launched normally, under the Windows domain account of the user.
-* When connecting the DAX API, Windows verifies whether its [service principal
-name](#registering-the-spn) is registered in the domain.
-* Once verified, the Key Distribution Center issues a Kerberos ticket for the user.
-* This ticket is transmitted to the DAX API in the request authorization header.
-* The DAX API [decrypts and verifies](#generating-and-uploading-the-keytab) the Kerberos ticket.
-* Finally, the user principal name is [resolved to a Cube user](#provisioning-users-with-scim).
+* The user starts Power BI Desktop under their Windows domain account.
+* When Power BI Desktop connects to the DAX API, Windows asks the [Key Distribution
+  Center][link-kdc] (KDC) for a ticket to the API's [service principal
+  name](#registering-the-spn) (SPN).
+* If the SPN is registered in the domain, the KDC issues a ticket for the user.
+* Power BI Desktop sends the ticket to the DAX API in the `Authorization` header.
+* The DAX API decrypts and verifies the ticket with the
+  [keytab](#generating-and-uploading-the-keytab).
+* Cube finds the [Cube user](#provisioning-users-with-scim) that matches the user name in the
+  ticket, e.g., `alice@INTERNAL.REALM`.
+
+## Prerequisites
+
+- Turn on **Enable DAX API and MDX API** and **Enable SQL API** in the deployment's
+  [configuration flags][ref-config-flags]. The deployment must be of the Large [deployment
+  size][ref-deployment-tiers].
+- Keep **Enable Cloud Auth Integration** on in the same flags. Without it, Cube doesn't match
+  Windows accounts to Cube users.
+- Have a Windows domain that your users sign in to. If you don't run Active Directory
+  yourself, you can host the domain in [Microsoft Entra Domain
+  Services](#setting-up-with-microsoft-entra-domain-services).
 
 ## Configuration
 
-The **Settings → Power BI** page of your Cube deployment is the main entrypoint for
-configuring XMLA authentication. It shows the XMLA endpoint and your deployment's domain,
-generates `setspn` and `ktpass` command templates, stores the XMLA service account
-credentials, and accepts the keytab upload. In the **Kerberos** section, save your
-**Windows domain** and the [keytab account](#creating-the-service-accounts), and the
-**Register SPN** and **Generate keytab** commands use them.
+You set up Kerberos partly in your Windows domain and partly on the **Settings → Power BI**
+page of your deployment, which gives you the commands to run:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/dax-api/kerberos/power-bi-kerberos-light.png" alt="Kerberos section of the Power BI settings page with the Cube API domain, Windows domain, Keytab account, and the Register SPN and Generate keytab commands" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/dax-api/kerberos/power-bi-kerberos-dark.png" alt="Kerberos section of the Power BI settings page with the Cube API domain, Windows domain, Keytab account, and the Register SPN and Generate keytab commands" />
 </Frame>
 
-Configuring Kerberos authentication includes the following steps:
-
-* [Obtain a Windows Server machine](#obtaining-a-windows-machine) to use during the next steps.
-* [Create the service accounts](#creating-the-service-accounts).
-* [Register the SPNs](#registering-the-spn).
-* [Generate and upload the keytab](#generating-and-uploading-the-keytab).
-* [Set the XMLA service account](#setting-the-xmla-service-account).
+1. [Get a Windows Server machine](#obtaining-a-windows-machine) to run the commands on.
+2. [Create the service accounts](#creating-the-service-accounts).
+3. On the **Settings → Power BI** page, set the [XMLA service
+   account](#setting-the-xmla-service-account), which the page requires. Save your **Windows
+   domain** and **Keytab account** too, so that the commands include them.
+4. [Register the SPNs](#registering-the-spn).
+5. [Generate and upload the keytab](#generating-and-uploading-the-keytab).
+6. If your users' Windows sign-in names differ from their emails in Cube, [sync alternate
+   usernames](#provisioning-users-with-scim).
+7. [Connect Power BI Desktop](#connecting-power-bi-desktop).
 
 On Microsoft Entra Domain Services, you can run these steps from PowerShell instead: see
 [Setting up with Microsoft Entra Domain Services](#setting-up-with-microsoft-entra-domain-services).
 
 ### Obtaining a Windows machine
 
-To perform the next steps, you need a Windows Server virtual machine:
+To perform the next steps, you need a Windows Server virtual machine that:
 
-* It should be joined to the same domain as the organization’s users. `setspn` and
-`ktpass` write to the domain, so they only work on a domain-joined machine.
-* It should have the [RSAT][link-rsat] feature enabled. `ktpass` comes with the Windows
-Server AD DS tools; Windows 10 with RSAT doesn't include it.
-* It should be able to reach the [Key Distribution Center][link-kdc] (KDC). For example,
-on Azure, this virtual machine can be created in the `aadds-vnet` subnet.
+* Is joined to the same domain as your users. `setspn` and `ktpass` write to the domain, so
+run them on a domain-joined machine.
+* Has the [RSAT][link-rsat] feature enabled. `ktpass` comes with the Windows Server AD DS
+tools.
+* Can reach the KDC. For Microsoft Entra Domain Services, create the virtual machine in the
+managed domain's virtual network, but in a separate subnet.
 
-You should log in to this Windows Server machine using the account that has
-[AAD DC Administrators][link-aad-dc-admins] group membership.
+Sign in to this machine with an account that can create users and register SPNs in the
+domain. In Microsoft Entra Domain Services, that's a member of the [AAD DC
+Administrators][link-aad-dc-admins] group.
 
-It is also recommended to create a custom organizational unit (OU) for the
-[service accounts](#creating-the-service-accounts).
-
-On the screenshot below, the `mdax-api-svc-account` user is created in the
-`MyCustomOU` OU in the `CUBE` domain:
+Create a custom organizational unit (OU) for the [service
+accounts](#creating-the-service-accounts), to keep them apart from your users' accounts. Here,
+the `mdax-api-svc-account` user is in the `MyCustomOU` OU of the `cube.dev` domain:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/reference/core-data-apis/dax-api/kerberos/4245aea8.png" />
+  <img src="https://static.cube.dev/docs/reference/core-data-apis/dax-api/kerberos/4245aea8.png" alt="Active Directory Users and Computers with the MDAX-API-SVC-ACCOUNT user in the MyCustomOU organizational unit" />
 </Frame>
 
 ### Creating the service accounts
@@ -92,18 +110,45 @@ name to the SPN format — this is expected, but it means the account can no lon
 in as a regular user, so don't use it for anything else. `ktpass` also resets the
 account's password, which invalidates any keytab generated for it earlier, so use a
 separate keytab account for each deployment.
+
+  Deployments on AWS in the same region are an exception. They share a [load balancer
+  name](#load-balancer-spn-on-aws), and an SPN can belong to only one account. Use one keytab
+  account for all of them: register all their SPNs on it, generate the keytab once, and upload
+  the same file to each deployment.
+
 * An **XMLA service account** (e.g., `cube-pbi-svc-account`) that clients — for example,
 the Power BI [on-premises data gateway][link-power-bi-opdg] — use to connect to Cube.
 
+### Setting the XMLA service account
+
+On the **Settings → Power BI** page, set the **XMLA service account** name and password.
+They are stored in the `CUBE_XMLA_API_USER` and `CUBE_XMLA_API_PASSWORD` environment
+variables and default to the deployment’s SQL API credentials.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4712fe17-dd84-4a8a-8fa0-395b881f057a/-/format/auto/-/quality/smart/power-bi-settings-page-light.png" alt="Power BI page in deployment settings with the XMLA endpoint, the XMLA service account and password fields, and the NTLM and Kerberos sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/549e7c92-7072-4ab3-87cb-4db0ee8044a4/-/format/auto/-/quality/smart/power-bi-settings-page-dark.png" alt="Power BI page in deployment settings with the XMLA endpoint, the XMLA service account and password fields, and the NTLM and Kerberos sections" />
+</Frame>
+
+With Kerberos, Power BI Desktop users connect as themselves and don’t use this account. It’s
+for Power BI Service: the gateway connects as this account and passes each user’s user principal name
+(UPN) in `EffectiveUserName`, and Cube switches the session to that user.
+
+For this to work, the value must exactly match the user name the gateway authenticates with,
+including letter case. If the account signs in with Kerberos, use the full principal in
+`user@REALM` format, e.g., `cube-pbi-svc-account@CUBE.DEV`, with the realm typically in
+uppercase. A NetBIOS format like `CUBE\cube-pbi-svc-account` doesn’t match. For NTLM, see
+[Installing the gateway][ref-ntlm-gateway].
+
 ### Registering the SPN
 
-A [service principal name][link-spn] (SPN) is a unique identifier of a service instance.
-Kerberos authentication uses SPNs to associate a service instance with a service sign-in account.
+Register a [service principal name][link-spn] (SPN) for your deployment, so that Windows can
+issue tickets for it. Without an SPN, clients fall back to [NTLM][ref-ntlm].
 
-First, obtain your deployment’s domain from the **Settings → Power BI** page.
+First, copy your deployment’s domain from **Cube API domain** on the **Settings → Power BI**
+page.
 
-Then, use the [`setspn` command][link-setspn] to register the Service Principal Name
-for the DAX API against the keytab account.
+Then, use the [`setspn` command][link-setspn] to register the SPN on the keytab account.
 
 In the following example, the web service (`HTTP`) SPN on the
 `redundant-brohman.gcp-us-central1.cubecloudapp.dev` domain is registered for the
@@ -113,16 +158,20 @@ In the following example, the web service (`HTTP`) SPN on the
 setspn -S HTTP/redundant-brohman.gcp-us-central1.cubecloudapp.dev CUBE\mdax-api-svc-account
 ```
 
-If clients connect to the deployment through a different hostname (e.g., a custom
-domain), register the SPN for the hostname that clients actually connect to.
+The **Register SPN** command on the page takes the name before the backslash from the first
+part of your Windows domain. If your domain's NetBIOS name is different, change it.
+
+If clients connect through a [custom domain][ref-custom-domains], register the SPN for the
+custom domain on the same account too, and keep the one for the deployment’s domain. A custom
+domain is a CNAME record, and Windows can request the ticket for the name it points to.
 
 #### Load balancer SPN on AWS
 
 On AWS, the deployment’s domain is a CNAME record pointing to the DNS name of an AWS
 load balancer. When connecting directly (without an HTTP proxy), Windows resolves the
 CNAME and requests a Kerberos ticket for the load balancer hostname, so a second SPN
-must be registered on the same account. Without it, clients silently fall back to
-[NTLM][ref-ntlm]. GCP deployments resolve to an A record and don’t need this.
+must be registered on the same account. Deployments’ domains on GCP and Azure resolve to an A
+record and don’t need this.
 
 Find the load balancer hostname and register the second SPN:
 
@@ -133,7 +182,7 @@ nslookup redundant-brohman.aws-us-east-1.cubecloudapp.dev
 setspn -S HTTP/a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6-1234567890abcdef.elb.us-east-1.amazonaws.com CUBE\mdax-api-svc-account
 ```
 
-The keytab doesn’t need to be regenerated — both SPNs share the keytab account’s key.
+One keytab works for every SPN on the account, because they share the account’s key.
 If the deployment’s load balancer is ever re-provisioned, its hostname changes and the
 second SPN must be registered again.
 
@@ -149,31 +198,23 @@ password on the keytab account, which you will be prompted to enter:
 ktpass /out kerberos.keytab /princ HTTP/redundant-brohman.gcp-us-central1.cubecloudapp.dev@CUBE.DEV /mapuser CUBE\mdax-api-svc-account /crypto All /ptype KRB5_NT_PRINCIPAL /pass *
 ```
 
-Then, upload the `.keytab` file on the **Settings → Power BI** page. It is stored
-Base64-encoded in the `CUBE_XMLA_KRB5_KEYTAB_B64` environment variable. The
+Then, upload the `.keytab` file under **Kerberos keytab** on the **Settings → Power BI**
+page. It is stored Base64-encoded in the `CUBE_XMLA_KRB5_KEYTAB_B64` environment variable. The
 `CUBE_XMLA_SPN` and `KRB5_KTNAME` environment variables are managed by Cube
 automatically and don’t need to be set.
 
-{/* TODO: screenshot — Settings → Power BI, keytab upload */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c0e45a39-c4cf-4048-9832-afcbf4cabbc8/-/format/auto/-/quality/smart/keytab-upload-light.png" alt="Kerberos section of the Power BI settings page with the Generate keytab command and the Kerberos keytab file field" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/71389660-dfaf-402c-b724-dec3c085338d/-/format/auto/-/quality/smart/keytab-upload-dark.png" alt="Kerberos section of the Power BI settings page with the Generate keytab command and the Kerberos keytab file field" />
+</Frame>
 
-### Setting the XMLA service account
+### Connecting Power BI Desktop
 
-On the **Settings → Power BI** page, set the **XMLA service account** name and password.
-They are stored in the `CUBE_XMLA_API_USER` and `CUBE_XMLA_API_PASSWORD` environment
-variables and default to the deployment’s SQL API credentials.
+On a computer joined to the domain, start Power BI Desktop and [connect it to the DAX
+API][ref-connect-desktop]. When it prompts for credentials, choose **Windows**. Then [check
+that the connection used Kerberos](#check-which-method-a-connection-used).
 
-{/* TODO: screenshot — Settings → Power BI, XMLA service account name and password */}
-
-A connection authenticated as this account is allowed to impersonate other users: when
-Power BI Service passes an end user’s UPN via `EffectiveUserName`, Cube switches the
-session to that user. For this to work, the value must exactly match the user name the
-connection authenticates as — with Kerberos, that is the full principal in `user@REALM`
-format, e.g., `cube-pbi-svc-account@CUBE.DEV`. The match is case-sensitive, so keep the
-same letter case as the principal — the realm is typically uppercase. A NetBIOS format
-like `CUBE\cube-pbi-svc-account` will not match.
-
-Once the deployment is ready, you can test the Kerberos authentication by connecting
-to the DAX API from Power BI.
+To connect Excel through the [MDX API][ref-mdx-api], choose **Use Windows Authentication**.
 
 ## Setting up with Microsoft Entra Domain Services
 
@@ -220,7 +261,7 @@ cube deployments list
 <Info>
 
 If `cube deployments list` prints nothing, the CLI is missing the Visual C++ runtime, which
-older Cube CLI releases need on Windows Server. Install it, then run `cube deployments list`
+it needs on Windows Server. Install it, then run `cube deployments list`
 again:
 
 ```powershell
@@ -248,6 +289,10 @@ $Spn        = "HTTP/$CubeHost"
 Create the [keytab account](#creating-the-service-accounts) in a custom OU: accounts synced
 from Microsoft Entra ID are read-only in the managed domain.
 
+If another deployment on AWS in the same region already has a keytab account, [use that
+account](#creating-the-service-accounts): set `$KeytabAccount` to its name instead of running
+this command, register the SPNs, skip `ktpass`, and upload the keytab you already have.
+
 ```powershell
 $KeytabAccount = "cube-keytab-$DeploymentId"   # up to 20 characters
 $OuName        = "CubeServiceAccounts"
@@ -271,6 +316,12 @@ in the managed domain's security settings.
 
 ```powershell
 setspn -S $Spn "$($Domain.NetBIOSName)\$KeytabAccount"
+```
+
+With a [custom domain][ref-custom-domains], also register the deployment's own domain:
+
+```powershell
+setspn -S "HTTP/$($Deployment.autoDomain)" "$($Domain.NetBIOSName)\$KeytabAccount"
 ```
 
 On AWS, also register the [load balancer SPN](#load-balancer-spn-on-aws).
@@ -305,10 +356,12 @@ variable restarts the deployment.
 ```powershell
 $KeytabB64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($Keytab))
 cube variables set $DeploymentId "CUBE_XMLA_KRB5_KEYTAB_B64=$KeytabB64"
-Remove-Item $Keytab
 ```
 
-Revoke the API key once you've finished testing.
+Then delete the file with `Remove-Item $Keytab`. On AWS, first store it somewhere safe if you
+plan to set up another deployment in the same region.
+
+Revoke the API key when you no longer need it.
 
 </Step>
 
@@ -316,9 +369,11 @@ Revoke the API key once you've finished testing.
 
 Then create the [XMLA service account](#creating-the-service-accounts) in the same OU, or
 use a synced Entra user, [set it](#setting-the-xmla-service-account), and connect from
-Power BI Desktop on a machine joined to the managed domain. Cloud-only users, including a
-synced XMLA service account, can only get Kerberos tickets after they've changed their
-password since Entra Domain Services was enabled.
+Power BI Desktop on a machine joined to the managed domain.
+
+Users who exist only in Microsoft Entra ID must change their password once after you enable
+Entra Domain Services. Until then, they can't get Kerberos tickets. The same applies to an
+XMLA service account that exists only in Microsoft Entra ID.
 
 ## Provisioning users with SCIM
 
@@ -358,7 +413,8 @@ These steps assume you already have a SCIM provisioning app connected to Cube. I
 3. Click **Add New Mapping** and configure:
    - **Mapping type:** Direct
    - **Source attribute:** the attribute holding the alternate identity — for hybrid AD /
-     Kerberos this is typically `onPremisesUserPrincipalName`. To build the principal from
+     Kerberos this is typically `onPremisesUserPrincipalName`. It must hold the [name that Cube
+     receives](#check-which-method-a-connection-used). To build the principal from
      parts, use an Expression mapping, e.g. `Join("@", [samAccountName], "INTERNAL.REALM")`.
    - **Target attribute:** `urn:cube:params:1.0:UserAliases:alternateUserName`
    - **Apply this mapping:** Always
@@ -366,7 +422,10 @@ These steps assume you already have a SCIM provisioning app connected to Cube. I
 5. Verify with **Provision on demand** on a test user, then check that the alternate
    username appears under **User aliases** on their page in **Admin → Users**.
 
-   {/* TODO: screenshot — User aliases on a user's page, with an alternate username */}
+   <Frame>
+     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9b143a9a-f211-4962-9275-cdba59bb9c23/-/format/auto/-/quality/smart/user-aliases-light.png" alt="User aliases section of a user's page with the alternate username alice@internal.realm" />
+     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c6ba4901-5ac2-470a-a81c-9a09fe002be4/-/format/auto/-/quality/smart/user-aliases-dark.png" alt="User aliases section of a user's page with the alternate username alice@internal.realm" />
+   </Frame>
 
 <Note>
 
@@ -385,11 +444,13 @@ alternate username][ref-okta-alternate-username] shows which fields to fill in.
 
 ## Troubleshooting
 
-* **Kerberos works through an HTTP proxy (e.g., Fiddler) but falls back to NTLM on a
-direct connection.** On AWS, this means the [load balancer SPN](#load-balancer-spn-on-aws)
-is missing.
+* **Connections fall back to NTLM.** Check that the SPN is registered for [every name that
+clients can request](#registering-the-spn). If Kerberos works through an HTTP proxy (e.g.,
+Fiddler) but not on a direct connection to a deployment on AWS, the [load balancer
+SPN](#load-balancer-spn-on-aws) is missing.
 * **`Unable to fetch Cloud context for XMLA user` in logs, `Access Denied` in the client.**
-The Kerberos principal doesn’t resolve to a Cube user. Check that the user has a matching
+The Kerberos principal doesn’t resolve to a Cube user. [Find the name that Cube
+received](#check-which-method-a-connection-used), and check that the user has it as an
 [alternate username](#provisioning-users-with-scim); if the user was provisioned before
 the SCIM mapping was added, force a re-sync.
 * **`... is not allowed to switch to '<user>'`.** The connection didn’t authenticate as
@@ -399,12 +460,25 @@ is set in NetBIOS format instead of `user@REALM`, or with a different letter cas
 account’s UPN, so it can no longer sign in. Connect with a
 [separate XMLA service account](#creating-the-service-accounts).
 
-Cube always offers `Negotiate`, `NTLM`, and `Basic` authentication on the XMLA endpoints;
-the NTLM fallback can’t be disabled. Check the deployment logs to see which method a
-connection actually used: `method=kerberos` vs. `method=ntlm`. These lines are only logged
-when [`CUBEJS_LOG_LEVEL`][ref-log-level] is `trace`. Set it while testing, e.g., with
-`cube variables set <DEPLOYMENT_ID> CUBEJS_LOG_LEVEL=trace`, then set it back to `warn`:
-`trace` makes the logs very noisy.
+### Check which method a connection used
+
+To see whether a connection used Kerberos or NTLM, look for `method=kerberos` or
+`method=ntlm` in the deployment logs. In the same line, `username=` shows the name that has to
+match a Cube user.
+
+Cube logs these lines only when [`CUBEJS_LOG_LEVEL`][ref-log-level] is `trace`, which makes the
+logs very noisy. Set it while testing, then set it back to `info`, the default:
+
+```bash
+cube variables set DEPLOYMENT_ID CUBEJS_LOG_LEVEL=trace
+```
+
+## Limitations
+
+- You can’t require Kerberos: the DAX API and MDX API always accept NTLM, and a user name and
+  password, too. A client that can’t get a Kerberos ticket tries NTLM instead, and
+  connects if its credentials are valid for NTLM. To find such connections, [check which
+  method they used](#check-which-method-a-connection-used).
 
 
 [link-rsat]: https://learn.microsoft.com/en-us/troubleshoot/windows-server/system-management-components/remote-server-administration-tools
@@ -417,7 +491,13 @@ when [`CUBEJS_LOG_LEVEL`][ref-log-level] is `trace`. Set it while testing, e.g.,
 [link-kerberos]: https://en.wikipedia.org/wiki/Kerberos_(protocol)#Microsoft_Windows
 [ref-dax-api]: /reference/core-data-apis/dax-api
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
+[ref-choose-method]: /docs/integrations/power-bi#choose-an-authentication-method
+[ref-connect-desktop]: /docs/integrations/power-bi#connect-power-bi-desktop
+[ref-custom-domains]: /admin/deployment/custom-domains
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
+[ref-deployment-tiers]: /admin/account-billing/pricing#deployment-tiers
 [ref-ntlm]: /reference/core-data-apis/dax-api/ntlm
+[ref-ntlm-gateway]: /reference/core-data-apis/dax-api/ntlm#installing-the-gateway
 [link-power-bi-opdg]: https://learn.microsoft.com/en-us/power-bi/connect-data/service-gateway-onprem
 [ref-scim]: /admin/sso/microsoft-entra-id/scim
 [ref-okta-alternate-username]: /admin/sso/okta/scim#sync-user-attributes-and-an-alternate-username
