@@ -304,9 +304,10 @@ You can also write a new driver or improve an
 
 ## Limitations
 
-- When a CrateDB or Dremio query runs longer than
+- The CrateDB, Dremio, DuckDB, Hive, Materialize, Oracle, QuestDB, SQLite and
+  Vertica drivers can't cancel a query. When a query runs longer than
   [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout], Cube returns an error, but
-  the query keeps running in the data source.
+  the query keeps running.
 
 [ref-config-multi-data-src]: /admin/connect-to-data/multiple-data-sources
 [ref-save-without-testing]: /admin/connect-to-data/multiple-data-sources#save-without-testing
