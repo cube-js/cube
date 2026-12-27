@@ -4632,6 +4632,8 @@ Cube Store doesn't keep:
   [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) leaves for them.
 - Results of stages that use `random()` or the value of a subquery, as in
   `WHERE id < (SELECT max(id) FROM ...)`, and of stages that read from them.
+- Results of stages that read Cube Store tables, such as pre-aggregations, and of stages that
+  read from them.
 - Results of stages that [skip rows of a join][ref-iceberg-reuse-limits] by values that can
   differ in the next query.
 

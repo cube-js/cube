@@ -1,8 +1,9 @@
 //! Reads Cube Store's own tables in queries that use Iceberg tables too.
 //!
-//! A scan is divided into pieces, one for each partition. Cube Store's own planner reads a piece,
-//! as in a query on its tables alone, and only on the node that the partition belongs to: files are
-//! on its disk, and no other node has the rows of a streaming table that are only in memory.
+//! A scan is divided into pieces, one for each partition, or for each node if the table has a unique
+//! key. Cube Store's own planner reads a piece, as in a query on its tables alone, and only on the
+//! node that the partitions belong to: files are on its disk, and no other node has the rows of a
+//! streaming table that are only in memory.
 
 use crate::cluster::{Cluster, WorkerPlanningParams};
 use crate::metastore::table::TablePath;
@@ -42,7 +43,7 @@ use datafusion::physical_plan::{
 use futures::{StreamExt, TryStreamExt};
 use serde_derive::{Deserialize, Serialize};
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::{Debug, Formatter};
 use std::future::Future;
 use std::sync::Arc;
@@ -218,22 +219,22 @@ impl TableProvider for CubeStoreTable {
         let config = self.tables.cluster.config();
         let row_size = columns.iter().map(|c| width(self.schema.field(*c)));
         let row_size = row_size.sum::<usize>();
+        let has_unique_key = self.path.table.get_row().unique_key_columns().is_some();
+        let partitions = std::mem::take(&mut index.partitions);
+        let partitions = partitions.into_iter().filter(|p| row_count(p) > 0);
+        let cluster = &self.tables.cluster;
+        let partitions = partitions.map(|p| (cluster.node_name_by_partition(p.partition()), p));
         let mut pieces = Vec::new();
-        for partition in std::mem::take(&mut index.partitions) {
-            let rows = row_count(&partition);
-            if rows == 0 {
-                continue;
-            }
-            let node = self
-                .tables
-                .cluster
-                .node_name_by_partition(partition.partition());
+        for (node, partitions) in divide(partitions, has_unique_key) {
+            let rows = partitions.iter().map(row_count).sum::<u64>();
+            let partition_count = partitions.len();
             let index = IndexSnapshot {
-                partitions: vec![partition],
+                partitions,
                 ..index.clone()
             };
             pieces.push(Piece {
                 node,
+                partitions: partition_count,
                 rows,
                 size: rows.saturating_mul(row_size as u64),
                 plan: plan_piece(index, &columns, &filters, config.max_query_plan_depth())?,
@@ -243,7 +244,7 @@ impl TableProvider for CubeStoreTable {
         let scan = CubeStoreScan {
             table: self.path.table_name(),
             index: index.index.get_row().get_name().clone(),
-            is_sorted: self.path.table.get_row().unique_key_columns().is_some(),
+            is_sorted: has_unique_key,
             limit,
             groups: assign_to_groups(pieces, partitions.max(1)),
         };
@@ -319,7 +320,23 @@ fn row_count(snapshot: &PartitionSnapshot) -> u64 {
     rows + chunks.map(|c| c.get_row().get_row_count()).sum::<u64>()
 }
 
-/// Plans to read the partition of `index` in the way that Cube Store's own queries do.
+/// Groups the partitions that one plan has to read. The versions of a row with a unique key can be in
+/// several partitions of a node: after a split, chunks stay with the old partition for a while.
+fn divide<T>(
+    partitions: impl Iterator<Item = (String, T)>,
+    has_unique_key: bool,
+) -> Vec<(String, Vec<T>)> {
+    if !has_unique_key {
+        return partitions.map(|(node, p)| (node, vec![p])).collect();
+    }
+    let mut nodes = BTreeMap::<_, Vec<_>>::new();
+    for (node, partition) in partitions {
+        nodes.entry(node).or_default().push(partition);
+    }
+    nodes.into_iter().collect()
+}
+
+/// Plans to read the partitions of `index` in the way that Cube Store's own queries do.
 fn plan_piece(
     index: IndexSnapshot,
     columns: &[usize],
@@ -360,11 +377,12 @@ fn plan_piece(
     Ok(plan)
 }
 
-/// One partition of a table.
+/// Partitions of a table that are read together.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Piece {
     /// The one that has the files on its disk, and the rows that are only in memory.
     node: String,
+    partitions: usize,
     plan: SerializedPlan,
     rows: u64,
     /// Bytes of the columns that are read.
@@ -501,7 +519,10 @@ impl DisplayAs for CubeStoreScanExec {
             "CubeStoreScanExec: table={}, index={}, partitions={}",
             self.scan.table,
             self.scan.index,
-            self.scan.pieces().count()
+            self.scan
+                .pieces()
+                .map(|piece| piece.partitions)
+                .sum::<usize>()
         )?;
         match self.scan.limit {
             Some(limit) => write!(f, ", fetch={}", limit),
@@ -683,6 +704,7 @@ mod tests {
         let plan = PreSerializedPlan::try_new(plan, meta, None, 100).unwrap();
         Piece {
             node: node.to_string(),
+            partitions: 1,
             plan: plan.to_serialized_plan().unwrap(),
             rows: size / 8,
             size,

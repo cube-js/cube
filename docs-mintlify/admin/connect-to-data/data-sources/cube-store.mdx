@@ -116,9 +116,10 @@ For a [named data source](#next-to-another-data-source), put its name in each va
 
 ## Join tables
 
-The rules in this section are for tables of Cube Store itself. Joins of Iceberg tables need
-no indexes. A query can't join the two kinds of tables
-[with each other](/docs/pre-aggregations/iceberg-tables#limitations).
+The rules in this section are for queries that read only tables of Cube Store itself. A query
+that reads an Iceberg table needs no indexes for its joins, and it can join both kinds of
+tables. See
+[Join with pre-aggregations and other Cube Store tables](/docs/pre-aggregations/iceberg-tables#join-with-cube-store-tables).
 
 Cube Store joins two tables if each of them has an index that starts with the columns of the
 join, or has these columns first in `CREATE TABLE`. In both cases, only columns that the query
