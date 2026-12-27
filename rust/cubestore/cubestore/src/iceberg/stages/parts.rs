@@ -2,6 +2,7 @@
 //! are added or some of their rows are deleted, only the splits that are new have to be read.
 
 use crate::iceberg::distributed::iceberg_scan;
+use crate::iceberg::read_ahead::for_each_file;
 use crate::iceberg::splits::IcebergSplits;
 use crate::iceberg::stages::key::split_key;
 use crate::iceberg::stages::spool::{read_chunk, Place, Spool, StageFile};
@@ -267,12 +268,15 @@ impl PartsRun {
         }
         self.read.add(new.len());
         let mut new = new.into_iter();
-        while self.is_divided.load(Ordering::Acquire) {
-            let Some((index, key)) = new.next() else {
-                return Ok(());
-            };
-            self.aggregate(partition, index, key, spool).await?;
-        }
+        let apart = std::iter::from_fn(|| {
+            let is_divided = self.is_divided.load(Ordering::Acquire);
+            let (index, key) = is_divided.then(|| new.next())??;
+            Some(((index, key), splits[index].length()))
+        });
+        for_each_file(apart, |(index, key)| {
+            self.aggregate(partition, index, key, spool)
+        })
+        .await?;
         let rest = new.map(|(index, _)| index).collect::<Vec<_>>();
         if !rest.is_empty() {
             let rest = self.splits.read_together(partition, rest);
@@ -356,5 +360,93 @@ impl PartsRun {
         }
         lock(&self.done).insert(key, places);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{Config, CubeServices};
+    use crate::iceberg::splits::tests::file;
+    use crate::iceberg::stages::spool::SpoolSpace;
+    use crate::remotefs::RemoteFs;
+    use datafusion::arrow::array::{ArrayRef, Int64Array};
+    use datafusion::arrow::datatypes::SchemaRef;
+    use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
+    use datafusion::physical_plan::streaming::{PartitionStream, StreamingTableExec};
+    use datafusion::physical_plan::SendableRecordBatchStream;
+    use std::time::Duration;
+    use tokio::sync::Barrier;
+
+    /// Has its row once all of the splits that wait for each other are being read.
+    #[derive(Debug)]
+    struct Waiting {
+        row: RecordBatch,
+        schema: SchemaRef,
+        all: Arc<Barrier>,
+    }
+
+    impl PartitionStream for Waiting {
+        fn schema(&self) -> &SchemaRef {
+            &self.schema
+        }
+
+        fn execute(&self, _context: Arc<TaskContext>) -> SendableRecordBatchStream {
+            let (row, all) = (self.row.clone(), self.all.clone());
+            let row = futures::stream::once(async move {
+                all.wait().await;
+                Ok(row)
+            });
+            Box::pin(RecordBatchStreamAdapter::new(self.schema.clone(), row))
+        }
+    }
+
+    #[tokio::test]
+    async fn small_splits_are_aggregated_together() {
+        let test = async |services: CubeServices| {
+            const SPLITS: usize = 8;
+            let splits = (0..SPLITS).map(|i| file(&format!("{}.parquet", i), 1000, None));
+            let splits = Arc::new(DividedSplits {
+                splits: IcebergSplits::from_groups(vec![splits.collect()]),
+                together: Mutex::new(vec![vec![]]),
+            });
+            let all = Arc::new(Barrier::new(SPLITS));
+            let partitions = (0..SPLITS as i64).map(|i| {
+                let column = Arc::new(Int64Array::from(vec![i])) as ArrayRef;
+                let row = RecordBatch::try_from_iter([("n", column)]).unwrap();
+                let (schema, all) = (row.schema(), all.clone());
+                Arc::new(Waiting { row, schema, all }) as Arc<dyn PartitionStream>
+            });
+            let partitions = partitions.collect::<Vec<_>>();
+            let schema = partitions[0].schema().clone();
+            let input = StreamingTableExec::try_new(schema, partitions, None, [], false, None);
+
+            let space = SpoolSpace::new(u64::MAX);
+            let remote_fs = services.injector.get_service_typed::<dyn RemoteFs>().await;
+            let (day, meta_store) = (Duration::from_secs(86400), services.meta_store.clone());
+            let store = StageStore::new(meta_store, remote_fs, 1 << 20, day, day, space.clone());
+            let context = Arc::new(TaskContext::default());
+            let parts = TaskParts {
+                steps: String::new(),
+                kept: vec![],
+            };
+            let run = PartsRun::new(
+                Arc::new(input.unwrap()),
+                splits,
+                parts,
+                context.clone(),
+                store,
+                Count::new(),
+                Count::new(),
+            );
+            let spool = Spool::new(1, &context, &space).unwrap();
+            let written = tokio::time::timeout(Duration::from_secs(10), run.write(0, &spool));
+            written.await.expect("reads one after the other").unwrap();
+            let places = run.take_places();
+            assert_eq!(places.len(), SPLITS);
+            assert!(places.values().all(|places| places.len() == 1));
+            Ok(())
+        };
+        Config::test("iceberg_small_splits").start_test(test).await;
     }
 }

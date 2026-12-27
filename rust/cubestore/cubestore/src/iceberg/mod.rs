@@ -29,6 +29,7 @@ mod metadata_tables;
 mod metastore_catalog;
 mod output;
 mod own_storage;
+mod read_ahead;
 mod rest_auth;
 mod rest_catalog;
 mod scan;

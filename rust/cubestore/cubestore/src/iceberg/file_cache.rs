@@ -836,6 +836,11 @@ impl ReadMetrics {
         READ_METRICS.sync_scope(self.clone(), poll)
     }
 
+    /// The same for a future.
+    pub async fn count_in<F: Future>(&self, future: F) -> F::Output {
+        READ_METRICS.scope(self.clone(), future).await
+    }
+
     fn add(
         &self,
         count: impl Fn(&ReadCounts) -> &OnceLock<Count>,

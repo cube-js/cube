@@ -494,14 +494,14 @@ impl FileScanTaskProvider for IcebergSplits {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use iceberg::expr::Reference;
     use iceberg::spec::{Datum, NestedField, PartitionSpec, Schema as IcebergSchema};
 
     const MB: u64 = 1 << 20;
 
-    fn file(path: &str, size: u64, rows: Option<u64>) -> FileScanTask {
+    pub fn file(path: &str, size: u64, rows: Option<u64>) -> FileScanTask {
         FileScanTask::builder()
             .with_file_size_in_bytes(size)
             .with_start(0)
