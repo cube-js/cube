@@ -1,6 +1,6 @@
 ---
 title: Import a GitLab repository
-description: Connect a Cube Core project in GitLab to Cube, so that pushing to its branch rebuilds your deployment.
+description: Connect a Cube Core project in GitLab to Cube, so that pushing project changes to its branch rebuilds your deployment.
 ---
 
 Use this path when your Cube Core project lives in a [GitLab][gitlab] project,
@@ -149,8 +149,14 @@ In GitLab, open the project's **Settings** → **Webhooks** and click **Add new
 webhook**. Paste the webhook URL into **URL**, select **Push events** under
 **Trigger**, and click **Add webhook**. Leave **Secret token** empty: the URL
 already carries Cube's token. Then click **Connect** in Cube to go on to the
-next step. Cube doesn't test the webhook here: after your next push, check that
-the push is listed in the [**Webhook history**][ref-webhook-history].
+next step.
+
+Cube doesn't test the webhook here. After your next push, go to the deployment's
+**Settings → Build & deploy** in Cube, click **Most recent webhook requests**,
+and check that the push is listed (see [Check the webhook
+history][ref-webhook-history]).
+
+{/* TODO: screenshot — Most recent webhook requests on Settings → Build & deploy, with the Webhook history dialog */}
 
 For the status codes Cube returns to a push, or to sync a branch from a CI/CD
 pipeline, see [Start builds from a pipeline or another Git
@@ -193,10 +199,13 @@ the deployment's **Settings**, where you select **Environment variables**.
 
 {/* TODO: screenshot — the wizard's last screen after a failed first build, with the Check logs and Update environment variables buttons */}
 
-On the deployment's **Settings → Environment variables** page, set
-`CUBEJS_API_SECRET` to the secret of your Cube Core project if your
-applications sign tokens with it. Add the other variables from your `.env`
-file, except the database ones you entered when you [connected your
+On the deployment's **Settings → Environment variables** page, click **Show
+variables** under **General variables**. Change `CUBEJS_API_SECRET` to the
+secret of your Cube Core project if your applications sign tokens with it. Add
+the other variables from your `.env` file to the same list, but add
+`CUBEJS_DB_*` variables, such as the export bucket ones, under **Data source
+configuration**. Leave out the variables that you set in **Settings →
+Configuration** (listed below), the database ones you entered when you [connected your
 database](#connect-your-database) and the [self-hosting
 ones](#what-carries-over-from-cube-core) (see [Environment
 variables][ref-env-vars]).
@@ -213,6 +222,23 @@ variable anyway: it sets where Cube saves the cubes it generates (see
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
+If your project sets any of these variables, set them in **Settings →
+Configuration** instead, because you can't add them on the **Environment
+variables** page:
+
+- `CUBEJS_DEFAULT_TIMEZONE`, `CUBEJS_DB_QUERY_DEFAULT_LIMIT`,
+  `CUBEJS_DB_QUERY_LIMIT` and `CUBEJS_DB_QUERY_TIMEOUT`: enter their values in
+  [Model configuration][ref-model-configuration].
+- `CUBEJS_ROLLUP_ONLY`: if it's `true`, turn on the **Rollup Only mode**
+  [configuration flag][ref-configuration-flags].
+
+Click **Apply** in each section you change.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/configuration/configuration-page-light.png" alt="Deployment Configuration page with the Model configuration section: Default time zone, Default row limit, Maximum row limit, Query timeout and Auto-run queries" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/configuration/configuration-page-dark.png" alt="Deployment Configuration page with the Model configuration section: Default time zone, Default row limit, Maximum row limit, Query timeout and Auto-run queries" />
 </Frame>
 
 Each time you save, Cube redeploys the deployment with the new values. If the
@@ -239,6 +265,8 @@ your application through the [Core Data APIs][ref-core-data-apis].
 [ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types
 [ref-rebuild]: /admin/deployment#rebuild-a-deployment
 [ref-env-vars]: /admin/deployment/settings#environment-variables
+[ref-model-configuration]: /docs/data-modeling/configuration
+[ref-configuration-flags]: /admin/deployment/settings#configuration-flags
 [ref-webhook-format]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#webhook-format
 [ref-webhook-history]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#check-the-webhook-history
 [ref-env-schema-path]: /reference/configuration/environment-variables#cubejs_schema_path
