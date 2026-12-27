@@ -3811,6 +3811,7 @@ How long, in seconds, a job, such as an import, a compaction or a
 repartitioning, runs before Cube Store stops it and fails it. The same limit
 applies to statements that change [Iceberg tables][ref-cubestore-iceberg], including
 `optimize`, `optimize_manifests`, `expire_snapshots` and `remove_orphan_files`, and to
+`CREATE TABLE ... AS` for Cube Store tables, which includes
 [pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies).
 For them, only the router's value counts. Streaming imports have no timeout.
 
@@ -4372,7 +4373,9 @@ can use up to twice this much for one query. Steps that can use the disk continu
 there when they reach the limit, and other steps fail the query. Without a value
 there is no limit.
 Set it on the router and every worker: each node applies its own value. For
-Iceberg tables, set
+Iceberg tables and for
+[pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
+set
 [`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit) instead.
 
 | Possible values                   | Default  |
@@ -4519,7 +4522,9 @@ doesn't keep those results for later queries.
 ### `CUBESTORE_ICEBERG_MEMORY_LIMIT`
 
 The memory that all Iceberg queries on a node can use together for sorts,
-aggregations, joins, delete files, deletion vectors and results. Sorts, aggregations and most joins that
+aggregations, joins, delete files, deletion vectors and results.
+[Pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies)
+count as Iceberg queries here, whatever tables they read. Sorts, aggregations and most joins that
 reach it continue on disk. A query fails if a step needs more memory than is left and
 can't use the disk. Such steps include:
 

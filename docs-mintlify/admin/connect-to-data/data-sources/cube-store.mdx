@@ -116,9 +116,10 @@ For a [named data source](#next-to-another-data-source), put its name in each va
 
 ## Join tables
 
-The rules in this section are for queries that read only tables of Cube Store itself. A query
-that reads an Iceberg table needs no indexes for its joins, and it can join both kinds of
-tables. See
+The rules in this section are for queries that read only tables of Cube Store itself. Joins need
+no indexes in a query that reads an Iceberg table, in `CREATE TABLE ... AS`, and in
+[pre-aggregations that Cube Store builds by itself](#pre-aggregation-build-strategies). A query
+can also join both kinds of tables. See
 [Join with pre-aggregations and other Cube Store tables](/docs/pre-aggregations/iceberg-tables#join-with-cube-store-tables).
 
 Cube Store joins two tables if each of them has an index that starts with the columns of the
@@ -247,7 +248,11 @@ CREATE TABLE shop.orders_by_customer AS (SELECT * FROM shop.orders)
 ```
 
 The new table gets its columns from the query. You can query the table once it has all rows. If
-the query fails, there's no new table.
+the query fails, there's no new table. The query fails if it takes longer than
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default.
+
+To query the copy, set `sql_table` of the cube to its name, here `shop.orders_by_customer`. Rows
+that you add to `shop.orders` later aren't added to the copy.
 
 ## Pre-aggregation feature support
 
@@ -265,11 +270,14 @@ small one, and you don't need an [export bucket][ref-export-bucket]. Partitions,
 refresh and indexes work as with other data sources.
 
 The build of one partition, or of a pre-aggregation without partitions, fails if it takes longer
-than 10 minutes. Split the pre-aggregation into
-smaller partitions with [`partition_granularity`][ref-partition-granularity]. If you run Cube
-Store yourself, you can also raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the
+than 10 minutes. Split the pre-aggregation into smaller partitions with
+[`partition_granularity`][ref-partition-granularity]. If you run Cube Store yourself, you can also raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the
 router, together with [`CUBEJS_DB_QUERY_TIMEOUT`][ref-query-timeout] in Cube, which has the same
 default.
+
+In Cube Store, these builds share the memory and disk limits of Iceberg queries, even if they
+read no Iceberg table. If you run Cube Store yourself and a build fails at the memory limit, raise
+[`CUBESTORE_ICEBERG_MEMORY_LIMIT`](/reference/configuration/environment-variables#cubestore_iceberg_memory_limit).
 
 ### Builds that load rows into Cube
 
@@ -290,8 +298,16 @@ Otherwise, the build fails with
 
 - Pre-aggregations with [`external: false`][ref-external] can't have indexes. Their builds fail
   with `table already has data`.
-- If the `sql` of a dimension or measure returns a `DATE`, queries or pre-aggregation builds that
-  read it can fail with `unsupported type Date32`. Use `DATE_TRUNC('day', created_at)` instead of
+- A pre-aggregation build, or a `CREATE TABLE ... AS`, fails with
+  `Can't store a value of the column` if a decimal has more digits than its column can keep. By
+  default, a column keeps up to 27 digits, 10 of them after the decimal point if the type has more
+  than 5 there. To keep up to 38 digits, set
+  [`CUBESTORE_ALLOW_DECIMAL128`](/reference/configuration/environment-variables#cubestore_allow_decimal128)
+  to `true` on every node if you run Cube Store yourself. Otherwise, cast the value to a smaller
+  type or to `DOUBLE` in the `sql` of the dimension or measure.
+- If the `sql` of a dimension or measure returns a `DATE`, queries that read it can fail with
+  `unsupported type Date32`, and so can
+  [builds that load rows into Cube](#builds-that-load-rows-into-cube). Use `DATE_TRUNC('day', created_at)` instead of
   `CAST(created_at AS DATE)`. Queries of Iceberg tables don't have this problem, because
   Cube Store returns their dates as timestamps.
 - In the SQL API, a cast to text of an expression with a date in it, such as

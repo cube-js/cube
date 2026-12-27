@@ -115,11 +115,15 @@ fn column_type(output: &DataType, allow_decimal128: bool) -> Option<ColumnType> 
         DataType::Binary => ColumnType::Bytes,
         DataType::Boolean => ColumnType::Boolean,
         DataType::Timestamp(_, _) => ColumnType::Timestamp,
-        DataType::Decimal128(precision, scale) => decimal_type(
-            Some(u64::from(*precision)),
-            Some(u64::try_from(*scale).unwrap_or(0)),
-            allow_decimal128,
-        ),
+        DataType::Decimal128(precision, scale) => {
+            let (mut precision, scale) =
+                (u64::from(*precision), u64::try_from(*scale).unwrap_or(0));
+            // These get a scale of 10, which must not take digits from the integer part.
+            if !allow_decimal128 && (6..10).contains(&scale) {
+                precision += 10 - scale;
+            }
+            decimal_type(Some(precision), Some(scale), allow_decimal128)
+        }
         output if output.is_integer() => ColumnType::Int,
         output if output.is_floating() => ColumnType::Float,
         _ => return None,
@@ -457,6 +461,7 @@ mod tests {
             field("sketch", DataType::LargeBinary),
             field("price", DataType::Decimal128(18, 2)),
             field("total", DataType::Decimal128(38, 2)),
+            field("rate", DataType::Decimal128(18, 6)),
             field("ratio", DataType::Float32),
             field("nothing", DataType::Null),
         ]);
@@ -469,7 +474,7 @@ mod tests {
             precision,
             scale: 2,
         };
-        let expected = |total| {
+        let expected = |total, rate| {
             vec![
                 ColumnType::String,
                 ColumnType::Int,
@@ -480,12 +485,21 @@ mod tests {
                     scale: 2,
                 },
                 total,
+                rate,
                 ColumnType::Float,
                 ColumnType::String,
             ]
         };
-        assert_eq!(types(false), expected(decimal96(27)));
-        assert_eq!(types(true), expected(decimal96(38)));
+        let widened = ColumnType::Decimal96 {
+            precision: 22,
+            scale: 10,
+        };
+        assert_eq!(types(false), expected(decimal96(27), widened));
+        let declared = ColumnType::Decimal {
+            precision: 18,
+            scale: 6,
+        };
+        assert_eq!(types(true), expected(decimal96(38), declared));
 
         let twice = Schema::new(vec![
             field("a", DataType::Int64),

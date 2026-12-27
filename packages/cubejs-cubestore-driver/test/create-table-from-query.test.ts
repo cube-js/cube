@@ -77,6 +77,21 @@ describe('CubeStoreDriver.createTableFromQuery', () => {
     expect(sentQueries()).toEqual([]);
   });
 
+  it('builds a pre-aggregation in the data source only if Cube Store keeps its rows', async () => {
+    const sql = 'CREATE TABLE pre.orders AS SELECT 1';
+
+    await start(FEATURES);
+    await driver.loadPreAggregationIntoTable('pre.orders', sql, [], { requestId: '1' });
+    expect(sentQueries()).toEqual([sql]);
+
+    await driver.release();
+    await server.stop();
+    await start();
+    await expect(driver.loadPreAggregationIntoTable('pre.orders', sql, [], { requestId: '1' }))
+      .rejects.toThrow('Cube Store 1.8.48 does not support CREATE TABLE ... AS SELECT');
+    expect(sentQueries()).toEqual([]);
+  });
+
   it('names the table in an error', async () => {
     await start(FEATURES);
     server.handler = (message, connection) => {

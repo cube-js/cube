@@ -600,6 +600,14 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     return true;
   }
 
+  /**
+   * Pre-aggregations that stay in the data source, such as `original_sql` ones. The statement is a
+   * `CREATE TABLE ... AS SELECT` too.
+   */
+  public async loadPreAggregationIntoTable(_preAggregationTableName: string, loadSql: string, params: any, options: any) {
+    return this.query(loadSql, params, { ...options, requirement: CREATE_TABLE_AS });
+  }
+
   protected indexOptions(externalOptions?: ExternalCreateTableOptions) {
     const { createTableIndexes = [], aggregationsColumns = [] } = externalOptions ?? {};
     const hasAggregatingIndexes = createTableIndexes.some((index) => index.type === 'aggregate');

@@ -937,6 +937,7 @@ mod tests {
             c.long_term_job_runners_count = 0;
             c
         });
+        let config_obj = config.config_obj();
         let test = |services: CubeServices| async move {
             for sql in [
                 "CREATE SCHEMA s",
@@ -948,7 +949,12 @@ mod tests {
                 services.sql_service.exec_query(sql).await?;
             }
             let store = services.meta_store.clone();
-            let tables = CubeStoreTables::new(store.clone(), services.cluster.clone());
+            let writer = ChunkWriter::new(
+                services.injector.get_service_typed().await,
+                services.injector.get_service_typed().await,
+                config_obj.as_ref(),
+            );
+            let tables = CubeStoreTables::new(store.clone(), services.cluster.clone(), writer);
             let chunk_of = async |name: &str| {
                 let table = store.get_table("s".to_string(), name.to_string()).await;
                 let index = store.get_default_index(table.unwrap().get_id()).await;
