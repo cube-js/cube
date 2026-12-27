@@ -228,9 +228,14 @@ impl TableChange {
         if base.uuid() != now.uuid() {
             return conflict("the table was replaced by another one with the same name");
         }
-        // Version 3 doesn't allow new position delete files.
+        // Version 3 doesn't allow new position delete files, and its rows have ids that new files lose
+        // if they were written without them.
         let has_vectors = |t: &TableMetadata| t.format_version() >= FormatVersion::V3;
-        if !self.added_delete_files.is_empty() && has_vectors(base) != has_vectors(now) {
+        let replaces_files =
+            !self.removed_data_files.is_empty() && !self.added_data_files.is_empty();
+        if (replaces_files || !self.added_delete_files.is_empty())
+            && has_vectors(base) != has_vectors(now)
+        {
             return conflict("the format version of the table changed");
         }
         if base.current_snapshot_id() == now.current_snapshot_id() {

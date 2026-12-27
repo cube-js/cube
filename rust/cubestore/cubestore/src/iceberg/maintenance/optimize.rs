@@ -33,6 +33,7 @@ use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, TableIdent};
 use iceberg_datafusion::to_datafusion_error;
 use iceberg_datafusion::write::{IcebergCommitExec, IcebergWriteExec, PartitionExpr};
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -346,32 +347,35 @@ fn bins(mut files: Vec<FileScanTask>, target_size: u64) -> Vec<Bin> {
     let order = |f: &FileScanTask| (f.data_sequence_number(), f.data_file_path().to_string());
     files.sort_by_cached_key(order);
     let mut partitions = HashMap::<(i32, Option<Struct>), usize>::new();
-    // Bins with their sizes.
-    let mut by_partition = Vec::<Vec<(u64, Bin)>>::new();
+    // Bins that may take more files, with their sizes, and the others.
+    let mut by_partition = Vec::<(Vec<(u64, Bin)>, Vec<Bin>)>::new();
     let size = target_size / 100 * FILL_PERCENT;
     for file in files {
         let partition = (spec_of(&file), file.partition().cloned());
         let partition = *partitions.entry(partition).or_insert_with(|| {
-            by_partition.push(Vec::new());
+            by_partition.push(Default::default());
             by_partition.len() - 1
         });
-        let bins = &mut by_partition[partition];
-        let first_open = bins.len().saturating_sub(OPEN_BINS);
+        let (open, full) = &mut by_partition[partition];
         let length = file.length();
-        let mut open = bins[first_open..].iter_mut();
-        match open.find(|(used, _)| *used + length <= size) {
+        match open.iter_mut().find(|(used, _)| *used + length <= size) {
             Some((used, bin)) => {
                 *used += length;
                 bin.push(file);
+                continue;
             }
-            None => bins.push((length, vec![file])),
+            None => open.push((length, vec![file])),
+        }
+        if open.len() > OPEN_BINS {
+            // The fullest one goes, or large files would push out all the small ones between them.
+            let fullest = (0..open.len()).max_by_key(|i| (open[*i].0, Reverse(*i)));
+            full.extend(fullest.map(|i| open.remove(i).1));
         }
     }
     let is_useful = |bin: &Bin| bin.len() > 1 || bin.iter().any(|f| !f.deletes().is_empty());
     by_partition
         .into_iter()
-        .flatten()
-        .map(|(_, bin)| bin)
+        .flat_map(|(open, full)| full.into_iter().chain(open.into_iter().map(|(_, bin)| bin)))
         .filter(is_useful)
         .collect()
 }
@@ -542,6 +546,11 @@ mod tests {
             (
                 vec![600, 500, 300, 400],
                 vec![vec![600, 300], vec![500, 400]],
+            ),
+            // Small files with many between them that are full, or nearly.
+            (
+                [vec![10], vec![1000; 20], vec![20], vec![895; 20], vec![30]].concat(),
+                vec![vec![10, 20, 30]],
             ),
         ] {
             let bins = bins(files(&files_to_merge), TARGET_SIZE);

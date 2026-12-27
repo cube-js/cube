@@ -619,7 +619,7 @@ there, use the engine that manages it to make these changes, if you need them:
 - Set `write.datafusion.fanout.enabled` to `false` on a partitioned table, so that writes to it
   [take less memory](#limitations).
 - Set `write.format.default` to `parquet` if it's `orc` or `avro`, so that you can
-  [insert and update rows](#limitations).
+  [insert rows, update rows and merge small files](#limitations).
 - Set the [isolation level](#when-others-write-to-the-table) of its changes.
 - Rename columns that have the [name of a metadata column](#limitations), such as `_row_id`.
 - Sort the rows by a column that you join by, so that joins can

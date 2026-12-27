@@ -669,7 +669,7 @@ async fn retention_of_the_branch_is_kept() {
 }
 
 #[tokio::test]
-async fn position_deletes_are_not_added_after_an_upgrade() {
+async fn rows_are_not_changed_after_an_upgrade() {
     let catalog = TestCatalog::new().await;
     catalog.create(FormatVersion::V2).await;
     let a = data("a", 0);
@@ -681,9 +681,13 @@ async fn position_deletes_are_not_added_after_an_upgrade() {
     let transaction = upgrade.apply(transaction).unwrap();
     transaction.commit(catalog.inner.as_ref()).await.unwrap();
 
-    let change = delete(base, position_deletes("a-deletes", 0, "a", "a"), &a);
-    let reason = conflict_reason(change, &catalog).await;
-    assert_eq!(reason, "the format version of the table changed");
+    for change in [
+        delete(base.clone(), position_deletes("a-deletes", 0, "a", "a"), &a),
+        replace(base, &a, data("a2", 0)),
+    ] {
+        let reason = conflict_reason(change, &catalog).await;
+        assert_eq!(reason, "the format version of the table changed");
+    }
 }
 
 #[tokio::test]
