@@ -30,7 +30,7 @@ use iceberg_datafusion::to_datafusion_error;
 use iceberg_datafusion::write::{IcebergWriteExec, PartitionExpr};
 use std::collections::HashMap;
 use std::fmt::Formatter;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Adds a column with the partition of each row that a write gets.
 ///
@@ -143,9 +143,9 @@ const SHARE_COLUMN: &str = "(share)";
 /// What a writer gets of a partition of the table, in memory, before another one takes over. Files
 /// are smaller.
 const SHARE_SIZE: usize = 256 << 20;
-/// Many streams send rows, and none knows how much the others have. They take turns after this much
-/// at least, so that rows that are in one stream only don't end up in many files.
-const MIN_SHARE_SIZE: usize = 4 << 20;
+/// Tasks don't know how much the others have, so each counts its part of that size, but this much at
+/// least. Otherwise, a partition that is in one task only would have many files.
+const MIN_SHARE_SIZE: usize = 64 << 20;
 
 /// Adds a column that is 0 until a partition of the table gets large, and then counts up. Rows are
 /// divided by it and by the partition, so that small partitions have one file, and large ones have
@@ -155,6 +155,8 @@ pub struct PartitionSharesExec {
     input: Arc<dyn ExecutionPlan>,
     schema: SchemaRef,
     properties: Arc<PlanProperties>,
+    /// Of all streams of the task, because one of them can have all rows of a partition.
+    shares: Arc<PartitionShares>,
 }
 
 impl PartitionSharesExec {
@@ -174,6 +176,7 @@ impl PartitionSharesExec {
             input,
             schema,
             properties: Arc::new(properties),
+            shares: Arc::default(),
         }
     }
 }
@@ -227,16 +230,16 @@ impl ExecutionPlan for PartitionSharesExec {
     ) -> Result<SendableRecordBatchStream> {
         let task = DistributedTaskContext::from_ctx(&context);
         let partitions = self.input.output_partitioning().partition_count();
-        let streams = task.task_count * partitions;
         let stream = task.task_index * partitions + partition;
-        let mut shares = PartitionShares::new(stream, SHARE_SIZE / streams.max(1));
+        let share_size = (SHARE_SIZE / task.task_count.max(1)).max(MIN_SHARE_SIZE);
+        let shares = self.shares.clone();
         let schema = self.schema.clone();
         let rows = self.input.execute(partition, context)?.map(move |batch| {
             let batch = batch?;
             let values = batch
                 .column_by_name(PROJECTED_PARTITION_VALUE_COLUMN)
                 .ok_or_else(|| DataFusionError::Internal("Rows without a partition".to_string()))?;
-            let share = shares.of_rows(values, batch_size(&batch))?;
+            let share = shares.of_rows(values, batch_size(&batch), stream, share_size)?;
             let columns = batch.columns().iter().cloned().chain([share]);
             Ok(RecordBatch::try_new(schema.clone(), columns.collect())?)
         });
@@ -256,31 +259,28 @@ impl ExecutionPlan for PartitionSharesExec {
     }
 }
 
+#[derive(Debug, Default)]
 struct PartitionShares {
-    stream: usize,
-    share_size: usize,
     /// Sizes of the partitions so far, by hash. Those with the same hash only change writers sooner.
-    sizes: HashMap<u64, usize>,
+    sizes: Mutex<HashMap<u64, usize>>,
     random_state: RandomState,
 }
 
 impl PartitionShares {
-    fn new(stream: usize, share_size: usize) -> Self {
-        Self {
-            stream,
-            share_size: share_size.max(MIN_SHARE_SIZE),
-            sizes: HashMap::new(),
-            random_state: RandomState::default(),
-        }
-    }
-
-    fn of_rows(&mut self, partitions: &ArrayRef, size: usize) -> Result<ArrayRef> {
+    fn of_rows(
+        &self,
+        partitions: &ArrayRef,
+        size: usize,
+        stream: usize,
+        share_size: usize,
+    ) -> Result<ArrayRef> {
         let mut hashes = vec![0; partitions.len()];
         create_hashes([partitions], &self.random_state, &mut hashes)?;
         let row_size = size / partitions.len().max(1);
+        let mut sizes = self.sizes.lock().unwrap();
         let shares = hashes.chunk_by(|a, b| a == b).flat_map(|rows| {
-            let sent = self.sizes.entry(rows[0]).or_default();
-            let (before, share_size, stream) = (*sent, self.share_size, self.stream);
+            let sent = sizes.entry(rows[0]).or_default();
+            let before = *sent;
             *sent += rows.len() * row_size;
             (0..rows.len())
                 .map(move |i| nth_share(stream, (before + i * row_size) / share_size) as u64)
@@ -513,17 +513,16 @@ mod tests {
 
     #[test]
     fn large_partitions_get_more_writers() {
-        let mut shares = PartitionShares::new(0, MIN_SHARE_SIZE);
-        let mut shares_of = |partitions: &[&str], size: usize| {
+        let shares = PartitionShares::default();
+        let shares_of = |partitions: &[&str], size: usize, stream: usize| {
             let partitions: ArrayRef = Arc::new(StringArray::from(partitions.to_vec()));
-            let shares = shares.of_rows(&partitions, size).unwrap();
+            let shares = shares.of_rows(&partitions, size, stream, 100).unwrap();
             shares.as_primitive::<UInt64Type>().values().to_vec()
         };
-        // Four rows, each half a share.
-        let size = 2 * MIN_SHARE_SIZE;
-        assert_eq!(shares_of(&["a", "b", "a", "a"], size), [0, 0, 0, 1]);
-        assert_eq!(shares_of(&["a", "a", "b", "c"], size), [1, 2, 0, 0]);
-        assert_eq!(shares_of(&[], 0), [0u64; 0]);
+        // Four rows, each half a share. All streams count together.
+        assert_eq!(shares_of(&["a", "b", "a", "a"], 200, 0), [0, 0, 0, 1]);
+        assert_eq!(shares_of(&["a", "a", "b", "c"], 200, 1), [1, 3, 0, 0]);
+        assert_eq!(shares_of(&[], 0, 0), [0u64; 0]);
     }
 
     #[test]

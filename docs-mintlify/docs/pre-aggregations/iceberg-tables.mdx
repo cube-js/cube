@@ -575,13 +575,15 @@ can't change the rows of a table of format version 1, but you can change those o
    `default-spec-id` tell which ones the table uses.
 3. [Create a new table](#create-tables-and-insert-rows) with the same columns, except those that
    [can't be read](#limitations), and with the partitioning and table properties that you want.
-   For a copy of format version 3, add `"format-version" = '3'` to `WITH`.
+   For a copy of format version 3, add `"format-version" = '3'` to `WITH`. Timestamps with
+   nanoseconds [lose precision](#limitations) in the copy.
 4. Copy the rows with `INSERT INTO ... SELECT`.
 5. Use the name of the new table in your queries and writes. Cube Store can't rename a table.
 
 A column list doesn't accept the types UUID, fixed, list, struct and map. If the old table has
-such columns, replace steps 3 and 4 with one statement, which takes the types from the query. Set the
-partitioning, table properties and format version in it as in step 3:
+such columns, replace steps 3 and 4 with one statement, which takes the types from the query,
+[except for timestamps with nanoseconds](#limitations). Set the partitioning, table properties
+and format version in it as in step 3:
 
 ```sql
 CREATE TABLE lake.sales.orders_copy
@@ -740,6 +742,10 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   the built-in catalog, do this [before you add the table](#add-a-table-that-already-exists).
   If the table is already in that catalog, [copy its other columns to a new
   table](#copy-a-table) instead. `CREATE TABLE` refuses these names.
+- Cube Store creates timestamp columns with a precision of microseconds. If you
+  [copy a table](#copy-a-table) that has columns of the Iceberg type `timestamp_ns` or
+  `timestamptz_ns`, or read such columns in a `CREATE TABLE ... AS`, the new table lacks the
+  nanoseconds.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
 - `FILTER (WHERE ...)` works for Iceberg tables only. In queries of pre-aggregations and
