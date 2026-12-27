@@ -9,19 +9,24 @@ mod cooperative_joins;
 mod ddl;
 mod distributed;
 mod estimates;
+mod hive_catalog;
 mod join_order;
 mod metadata_tables;
 mod metastore_catalog;
 mod output;
+mod rest_auth;
+mod rest_catalog;
 mod scan;
 mod schema;
 mod spill_dir;
 mod spilling_join;
 mod splits;
+mod staged_commit;
 mod stages;
 mod statistics;
 mod storage;
 mod table;
+mod vended;
 mod versions;
 mod write;
 
@@ -89,7 +94,7 @@ use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
 use iceberg_datafusion::write::IcebergCommitExec;
 use sqlparser::ast::{
     visit_relations, CreateTable, Insert, ObjectName, ObjectNamePart, ObjectType, Query, Statement,
-    TableObject,
+    TableObject, Visit,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
@@ -164,10 +169,10 @@ pub trait IcebergService: DIService + Send + Sync {
     async fn clean_up(&self, is_router: bool, stop_token: CancellationToken);
 }
 
-/// Whether the query reads any Iceberg table. Those are named with three parts; longer names are
+/// Whether the statement names any Iceberg table. Those have names of three parts; longer names are
 /// a mistake that this module explains.
-pub fn reads_iceberg(query: &Query) -> bool {
-    visit_relations(query, |relation| {
+pub fn names_iceberg(statement: &impl Visit) -> bool {
+    visit_relations(statement, |relation| {
         if relation.0.len() >= 3 {
             ControlFlow::Break(())
         } else {
@@ -878,7 +883,11 @@ async fn drop_if_unused(
     if metadata.uuid() != created.uuid() || metadata.current_snapshot().is_some() {
         return Ok(false);
     }
-    catalog.drop_table(ident).await?;
+    match catalog.drop_table(ident).await {
+        // Some catalogs always delete the files of a table with it.
+        Err(e) if e.kind() == ErrorKind::FeatureUnsupported => catalog.purge_table(ident).await?,
+        dropped => dropped?,
+    }
     Ok(true)
 }
 
