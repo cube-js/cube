@@ -1781,6 +1781,10 @@ impl ClusterImpl {
             drop(chunk_filter_guard);
         }
 
+        let local_files = match worker_planning_params.requires_all_rows {
+            true => remote_to_local_names.values().cloned().collect(),
+            false => Vec::new(),
+        };
         let mut res = None;
         #[cfg(not(target_os = "windows"))]
         {
@@ -1853,7 +1857,7 @@ impl ClusterImpl {
 
         if res.is_none() {
             // TODO optimize for no double conversion
-            let (schema, records, data_loaded_size) = self
+            let result = self
                 .query_executor
                 .execute_worker_plan(
                     plan_node.clone(),
@@ -1862,13 +1866,18 @@ impl ClusterImpl {
                     chunk_id_to_record_batches,
                     None,
                 )
-                .await?;
-            let records = SerializedRecordBatchStream::write(schema.as_ref(), records);
-            res = Some(Ok((schema, records?, data_loaded_size, None)))
+                .await;
+            res = Some(result.and_then(|(schema, records, data_loaded_size)| {
+                let records = SerializedRecordBatchStream::write(schema.as_ref(), records)?;
+                Ok((schema, records, data_loaded_size, None))
+            }))
         }
 
         info!("Running select completed ({:?})", start.elapsed()?);
-        res.unwrap()
+        match res.unwrap() {
+            Err(e) => Err(lost_file(e, &local_files).await),
+            result => result,
+        }
     }
 
     async fn run_local_select_detailed_worker(
@@ -2407,6 +2416,17 @@ fn missing_file(error: CubeError, params: WorkerPlanningParams) -> CubeError {
     error
 }
 
+/// Files can also be deleted between their download and the read. A select process returns errors as
+/// text, so this looks for the files instead.
+async fn lost_file(error: CubeError, local_files: &[String]) -> CubeError {
+    for file in local_files {
+        if let Ok(false) = tokio::fs::try_exists(file).await {
+            return CubeError::internal(format!("{}: {}", ROWS_MOVED, error.message));
+        }
+    }
+    error
+}
+
 fn is_self_reference(name: &str) -> bool {
     name.starts_with("@loop:")
 }
@@ -2493,6 +2513,20 @@ mod tests {
     use super::*;
     use crate::config::Config;
     use std::fs;
+
+    #[tokio::test]
+    async fn files_deleted_before_the_read_are_moved_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("chunk.parquet");
+        fs::write(&file, "").unwrap();
+        let files = [file.to_str().unwrap().to_string()];
+        let error = || CubeError::internal("reading failed".to_string());
+        assert_eq!(lost_file(error(), &files).await.message, "reading failed");
+        assert_eq!(lost_file(error(), &[]).await.message, "reading failed");
+        fs::remove_file(&file).unwrap();
+        let lost = lost_file(error(), &files).await.message;
+        assert!(lost.starts_with(ROWS_MOVED), "{}", lost);
+    }
 
     /// The wire shape a node that predates the planning flags writes.
     #[derive(Serialize, Deserialize)]
