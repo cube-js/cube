@@ -36,10 +36,11 @@ and color scheme after the iframe loads.
   Don't use a URL parameter for anything the viewer must not undo.
 - **Use an account setting for the answer that's the same for every customer.**
 
-[Private embedding](/embedding/iframe/auth/private) has no session token, so only
-account settings and URL parameters apply there, and the viewer's own Cube
-permissions decide the rest. In the Cube console, outside an embed, none of these
-switches apply: the user's role governs every control.
+[Private embedding](/embedding/iframe/auth/private) has no session token, so
+session settings don't apply there. Account settings, URL parameters, and host
+messages do, and the viewer's own Cube permissions decide the rest. In the Cube
+console, outside an embed, none of these switches apply: the user's role governs
+every control.
 
 ## Account settings
 

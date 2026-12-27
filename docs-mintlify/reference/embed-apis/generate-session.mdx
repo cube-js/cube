@@ -36,6 +36,7 @@ use this endpoint`. Use a key with **All endpoints** instead.
 
 Call [Generate an embed session][ref-api-generate-session] from your server with the
 `deploymentId` and the user's `externalId`, a stable ID of the user in your application.
+The `externalId` must be lowercase, with no leading or trailing spaces.
 The deployment ID is the number in the deployment's URL, such as `32` in
 `https://your-account.cubecloud.dev/d/32`. The first session for an `externalId`
 creates an embed user, and later sessions update it. To embed content with an existing Cube user's own groups, attributes and permissions
@@ -285,7 +286,8 @@ API][ref-api-user-attributes]. The Generate Session API never creates attributes
 that doesn't exist fails the request with `User attributes not found: <names>`.
 
 Values are saved on the user. A later session overwrites the values of the attributes
-it passes and keeps the others.
+it passes and keeps the others. If your account uses LDAP, Cube ignores these values:
+see [User attributes][ref-user-attributes].
 
 ## Groups
 
