@@ -606,10 +606,13 @@ async fn try_commit(
         .build();
     writer.is_sent = true;
     let committed = catalog.update_table(commit).await.map_err(|e| {
-        if e.retryable() || e.kind() == ErrorKind::CatalogCommitConflicts {
-            CommitError::Failed(e)
-        } else {
-            CommitError::Unknown(e)
+        match e.kind() {
+            // Catalogs refuse a commit with `PreconditionFailed` before they send it.
+            ErrorKind::CatalogCommitConflicts | ErrorKind::PreconditionFailed => {
+                CommitError::Failed(e)
+            }
+            _ if e.retryable() => CommitError::Failed(e),
+            _ => CommitError::Unknown(e),
         }
     })?;
     Ok((committed, kept))

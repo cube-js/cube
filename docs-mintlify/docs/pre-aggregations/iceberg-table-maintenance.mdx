@@ -291,7 +291,11 @@ catalog, see [Limitations](#limitations).
     another engine, such as Spark. If the table is in the built-in catalog,
     [move it to another catalog](#move-a-table-out-of-the-built-in-catalog) first.
   - Tables in Amazon S3 Tables, also if you connect to them as a REST or Glue catalog.
-- These two statements stop without deleting files if they can't read a metadata file that may need
+- On a table in AWS Glue or a Hive Metastore, `optimize`, `optimize_manifests` and
+  `expire_snapshots` can fail because of where the metadata files of the table are, like any
+  other change of the table. For the cases and what to do, see
+  [Limitations of Iceberg tables](/docs/pre-aggregations/iceberg-tables#limitations).
+- `expire_snapshots` and `remove_orphan_files` stop without deleting files if they can't read a metadata file that may need
   some of the files, such as one of another table. The error names the file. If the file is
   damaged and no table uses it, delete it and run the statement again. `expire_snapshots` looks
   for metadata files in the `metadata` directory, `remove_orphan_files` in the whole location of
@@ -312,13 +316,14 @@ catalog, see [Limitations](#limitations).
   that snapshot stay if the branch or tag pointed to it at the start of that period. Otherwise,
   queries that still read the snapshot can fail.
 - If the table property `write.metadata.delete-after-commit.enabled` is `true`, the catalog
-  deletes old metadata files. In the built-in catalog and Hive Metastores, only those in the same
-  directory as the current one are deleted. The statements then can't find out about branches and tags that
+  deletes old metadata files. The statements then can't find out about branches and tags that
   were removed before the oldest remaining metadata file was written. Queries that still read
   such a branch or tag can fail. The other data of the table isn't affected. To avoid this,
   raise `write.metadata.previous-versions-max` above the number of commits that the table gets
   within `retention_threshold`, with the engine that manages the table. If you add the table to
   the built-in catalog, raise it first, because nothing can change it there.
+  When Cube Store commits to the built-in catalog or a Hive Metastore, it leaves old metadata
+  files that aren't in the same directory as the current one.
 - Nothing can change the settings of a branch while its table is in the built-in catalog. If a
   branch there has its own `max-snapshot-age-ms`, `expire_snapshots` can
   [fail every time](#expire_snapshots-fails-because-of-a-branch). Remove the setting before you

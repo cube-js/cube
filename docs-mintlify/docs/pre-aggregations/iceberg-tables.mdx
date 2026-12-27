@@ -780,13 +780,15 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   - The current metadata file isn't in the `metadata` directory of the table's location, for
     example because the table property `write.metadata.path` names another directory.
   - Cube Store can't read the manifest files, which list the files of the table.
-- Every change of a table in AWS Glue fails, inserts included, in these cases:
-  - The current metadata file isn't in the directory where the table has its metadata:
-    `write.metadata.path` or, without this property, the `metadata` directory of its location.
-    Correct the property with the engine that manages the table.
-  - The property `write.metadata.delete-after-commit.enabled` is `true`, and the change would
-    delete an old metadata file that isn't in the same directory as the current one. Set
-    the property to `false` with that engine.
+- In AWS Glue and Hive Metastores, every change of a table fails, inserts included, if its
+  current metadata file isn't in the directory where the table has its metadata. That directory
+  is `write.metadata.path` or, without this property, the `metadata` directory of the table's
+  location. With the engine that manages the table, set `write.metadata.path` to the directory
+  that has the current metadata file.
+- In AWS Glue, a change of a table also fails if the property
+  `write.metadata.delete-after-commit.enabled` is `true` and the change would delete an old
+  metadata file that isn't in the same directory as the current one. Set the property to
+  `false` with the engine that manages the table.
 - An insert, a `CREATE TABLE ... AS` or a change of rows can fail if Cube Store takes more
   than about 5 minutes to write a single file with credentials that a REST catalog sent. They can expire in that time, and Cube Store
   doesn't renew them for a file that it's writing. To avoid this, set your own
