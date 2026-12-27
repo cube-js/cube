@@ -528,9 +528,10 @@ references a name the calendar doesn't define fails with `Time shift with name
   time dimension, e.g., `orders.created_at`. Define the granularity on a calendar cube
   and group by its date instead.
 - Through a [join alias](#joining-on-several-date-columns) or a view, a `to_date`
-  rolling window returns no row for a period without facts when the calendar date, or a
-  dimension that its `sql` or granularities reference, is [masked][ref-data-masking]
-  for the user, even if only on some rows.
+  rolling window whose `granularity` is defined with `sql` returns no row for a period
+  without facts when the calendar date is [masked][ref-data-masking] for the user, even
+  if only on some rows. The same applies when the date's `sql`, the window's
+  granularity or the granularity the query groups by references a masked dimension.
 
 
 [ref-time-shift]: /docs/data-modeling/measures#time-shift
