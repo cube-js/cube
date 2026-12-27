@@ -6,7 +6,8 @@ use crate::rows::rows;
 use crate::SqlClient;
 use cubestore::table::TableValue;
 use iceberg::spec::{
-    DataContentType, DataFile, DataFileFormat, FormatVersion, ManifestContentType, Transform,
+    DataContentType, DataFile, DataFileFormat, FormatVersion, ManifestContentType, PrimitiveType,
+    Transform, Type,
 };
 use pretty_assertions::assert_eq;
 use std::future::Future;
@@ -801,6 +802,31 @@ pub async fn iceberg_optimize_manifests(service: Box<dyn SqlClient>) -> TestResu
         assert_eq!(partition.lower_bound, partition.upper_bound);
     }
 
+    // Others add a file, then remove one whose manifest was merged already.
+    lake.create_table("busy", columns(), None).await;
+    let busy = "lake.db.busy";
+    for n in [1, 2, 3] {
+        lake.append("busy", vec![longs([n])]).await;
+    }
+    let sql = "SELECT n FROM lake.db.busy ORDER BY n";
+    let merged = execute_while(service, &lake, busy, call, async {
+        lake.append("busy", vec![longs([4])]).await;
+    })
+    .await;
+    assert_eq!(merged, merged_manifests(3, 1));
+    assert_eq!(manifest_sizes(&lake, "busy").await, (vec![1, 3], vec![]));
+    assert_eq!(query(service, sql).await, rows(&[1, 2, 3, 4]));
+    let merged = execute_while(service, &lake, busy, call, async {
+        assert_eq!(
+            query(service, "DELETE FROM lake.db.busy WHERE n = 2").await,
+            rows(&[1])
+        );
+    })
+    .await;
+    assert_eq!(merged, merged_manifests(2, 1));
+    assert_eq!(manifest_sizes(&lake, "busy").await, (vec![3], vec![]));
+    assert_eq!(query(service, sql).await, rows(&[1, 3, 4]));
+
     // Manifests keep their schema, so these two can't be merged.
     lake.create_table("grown", columns(), None).await;
     lake.append("grown", vec![longs([1])]).await;
@@ -911,11 +937,12 @@ pub async fn iceberg_optimize(service: Box<dyn SqlClient>) -> TestResult {
     Ok(())
 }
 
-/// Lets others change the table between the first step's plan and its commit.
-async fn optimize_while(
+/// Lets others change the table while the first commit of the statement is on its way.
+async fn execute_while(
     service: &dyn SqlClient,
     lake: &Lake,
     table: &str,
+    call: &str,
     others: impl Future<Output = ()>,
 ) -> Vec<(String, i64)> {
     let commits = lake.server.delayed_commits();
@@ -927,7 +954,7 @@ async fn optimize_while(
         lake.server.delay_commits(Duration::ZERO);
         others.await;
     };
-    tokio::join!(execute(service, table, "optimize"), others).0
+    tokio::join!(execute(service, table, call), others).0
 }
 
 pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestResult {
@@ -1040,7 +1067,7 @@ pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestR
     for n in [1, 2] {
         lake.append("old", vec![longs([n])]).await;
     }
-    let merged = optimize_while(service, &lake, "lake.db.old", async {
+    let merged = execute_while(service, &lake, "lake.db.old", "optimize", async {
         for n in [3, 4] {
             lake.append("old", vec![longs([n])]).await;
         }
@@ -1065,7 +1092,7 @@ pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestR
     let table = "lake.db.numbers";
     let file = lake.append("numbers", vec![longs([1, 2])]).await;
     lake.append("numbers", vec![longs([3])]).await;
-    let merged = optimize_while(service, &lake, table, async {
+    let merged = execute_while(service, &lake, table, "optimize", async {
         lake.delete_positions("numbers", &file[0], vec![0]).await;
         lake.append("numbers", vec![longs([4])]).await;
     })
@@ -1085,6 +1112,29 @@ pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestR
 pub async fn iceberg_optimize_changed_table(service: Box<dyn SqlClient>) -> TestResult {
     let service = service.as_ref();
     let lake = Lake::connect(service).await;
+    // Files of a partition from before and after its column got a wider type.
+    let int = Type::Primitive(PrimitiveType::Int);
+    let partition = Some(("n", Transform::Identity));
+    lake.create_table("wider", vec![("n", int)], partition)
+        .await;
+    lake.set_property("wider", "write.datafusion.fanout.enabled", "false")
+        .await;
+    for wider in [false, true] {
+        if wider {
+            lake.change_columns("wider", vec![(1, "n", long())]).await;
+        }
+        for n in [1, 2, 1, 2] {
+            let sql = format!("INSERT INTO lake.db.wider VALUES ({})", n);
+            query(service, &sql).await;
+        }
+    }
+    assert_eq!(
+        execute(service, "lake.db.wider", "optimize").await,
+        optimized(8, 2, 0)
+    );
+    let sql = "SELECT n, count(*) FROM lake.db.wider GROUP BY 1 ORDER BY 1";
+    assert_eq!(query(service, sql).await, rows(&[(1, 4), (2, 4)]));
+
     for fanout in ["true", "false"] {
         let name = format!("visits_{}", fanout);
         let table = format!("lake.db.{}", name);

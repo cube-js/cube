@@ -263,8 +263,10 @@ How Cube Store compares files with the smaller side depends on the join:
   if the large table is sorted.
 
 Cube Store can't sort rows that are already in a table, or change how the table is partitioned.
-Use another engine for that, for example the `rewrite_data_files` procedure of Spark with its `sort` strategy. Other
-engines can't connect to the built-in catalog, so sort an existing table before you add it there.
+Use another engine for that. In Spark, the `rewrite_data_files` procedure sorts the rows with its
+`sort` strategy. To change the partitioning, change the partition fields of the table first, and
+then write its existing files again, because the change alone applies only to new files. Other
+engines can't connect to the built-in catalog, so do this before you add an existing table there.
 If the table is already in that catalog, [copy it](/docs/pre-aggregations/iceberg-tables#copy-a-table)
 to a table that is partitioned by ranges.
 
