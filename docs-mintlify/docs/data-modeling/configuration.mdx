@@ -26,7 +26,9 @@ shows the value, and you change it here. A field left empty, or set to its
 default, removes its variable, so Cube uses the built-in default.
 
 To set the time zone, row limits or query timeout from a script, set their
-variables. The fields in this section then show the new values:
+variables. The fields in this section then show the new values. Replace
+`DEPLOYMENT_ID` with the **Deployment ID** from [Settings →
+General][ref-general]:
 
 <Tabs>
 <Tab title="CLI">
@@ -50,7 +52,9 @@ curl -X PUT \
   "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/env-vars"
 ```
 
-See [Set environment variables][ref-api-set-env-vars] in the API reference.
+Replace `YOUR_CUBE_HOST` with the host you open Cube at, e.g.,
+`TENANT.cubecloud.dev`. The API takes an [API key][ref-api-keys]. See [Set
+environment variables][ref-api-set-env-vars] in the API reference.
 
 </Tab>
 </Tabs>
@@ -185,6 +189,8 @@ environment][ref-environments-dev] of the branch you have open.
 
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-env-vars-page]: /admin/deployment/settings#environment-variables
+[ref-general]: /admin/deployment/settings#general
+[ref-api-keys]: /admin/account-billing/api-keys
 [ref-cli-variables-set]: /reference/cli/deployments#variables-set
 [ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
