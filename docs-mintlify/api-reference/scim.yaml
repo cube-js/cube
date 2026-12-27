@@ -376,9 +376,10 @@ components:
       description: |
         SCIM filter expression used to narrow results. List users takes
         `userName eq "jane@example.com"` or `emails.value eq "jane@example.com"`.
-        List groups takes `displayName eq "Analysts"`, which ignores case and
-        treats `_` and `%` as [wildcards](/reference/cli/users-and-access#limitations).
-        Any other filter is ignored, and the response lists everything.
+        List groups takes `displayName eq "Analysts"`. The group filter ignores
+        case, so it also finds a group named `analysts`: take the `id` of the group
+        whose `displayName` matches exactly. Any other filter is ignored, and the
+        response lists everything.
       schema:
         type: string
     StartIndex:
