@@ -1595,6 +1595,10 @@ async fn join_union_without_alias(service: Box<dyn SqlClient>) -> Result<(), Cub
         // The columns of the union also reach the join through subqueries without an alias.
         format!("(SELECT * FROM ({orders}) WHERE orders__amount > 1) {cities}"),
         format!("foo.cities c JOIN ({orders}) ON orders__city = c.cities__city"),
+        format!(
+            "(SELECT * FROM ({orders}) \
+              EXCEPT SELECT cities__city, cities__state, 1 AS one FROM foo.cities) {cities}"
+        ),
     ] {
         let result = service
             .exec_query(&format!(

@@ -60,7 +60,7 @@ impl AliasJoinedUnions {
                         columns: Vec::new(),
                         at: None,
                     });
-                } else if let Some(select) = as_select(subquery) {
+                } else if let Some(select) = first_select(&mut subquery.body) {
                     // Its columns keep the qualifiers of the tables it reads.
                     self.visit_tables(&mut select.from, true);
                 }
@@ -87,10 +87,12 @@ fn is_union(query: &Query) -> bool {
     }
 }
 
-fn as_select(query: &mut Query) -> Option<&mut Select> {
-    match query.body.as_mut() {
+/// The select that names the columns of a query that isn't a union.
+fn first_select(body: &mut SetExpr) -> Option<&mut Select> {
+    match body {
         SetExpr::Select(select) => Some(select),
-        SetExpr::Query(query) => as_select(query),
+        SetExpr::Query(query) => first_select(&mut query.body),
+        SetExpr::SetOperation { left, .. } => first_select(left),
         _ => None,
     }
 }
@@ -138,6 +140,15 @@ mod tests {
                 format!("SELECT x FROM ({UNION} EXCEPT SELECT x FROM d) JOIN c ON true"),
                 format!(
                     "SELECT x FROM ({UNION} EXCEPT SELECT x FROM d) AS __union_1 JOIN c ON true"
+                ),
+            ),
+            (
+                format!(
+                    "SELECT x FROM (SELECT x FROM {UNION} EXCEPT SELECT x FROM d) JOIN c ON true"
+                ),
+                format!(
+                    "SELECT x FROM (SELECT x FROM {UNION} AS __union_1 EXCEPT SELECT x FROM d) \
+                     JOIN c ON true"
                 ),
             ),
             (
