@@ -37,9 +37,16 @@ it, and seats day by day, each day at that day's share of the seat price. It
 doesn't count:
 
 - fixed fees in your order form, such as the [platform
-  fee][ref-enterprise-subscriptions], and the resources they include;
+  fee][ref-enterprise-subscriptions], and the deployments, seats and other
+  resources they include;
 - usage that your seat price already pays for, such as the AI token allowance of
-  your seats.
+  your seats;
+- taxes.
+
+On a contract, ask your account team how the AI token allowance in your order
+form is set up. If it's a [credit package][ref-credit-packages], a budget counts
+the AI usage it pays for. If it's part of the platform fee, a budget doesn't
+count that usage. An [AI token budget][ref-ai-spend-budget] counts it either way.
 
 Each budget has a target amount and threshold rules, each a percentage of the
 target. When spend passes a rule's amount, the budget's
@@ -52,12 +59,12 @@ once, only the highest one notifies. Reaching the target amount itself notifies
 nobody unless a rule is set to 100%.
 
 Recipients who are Cube users get the notification in their
-[inbox](/docs/inbox) and by email. By default, Cube sends the email 5 minutes
+[inbox](/docs/inbox) and by email, once they have [signed in to Cube for the
+first time](#managing-notifications). By default, Cube sends the email 5 minutes
 later, and skips it if the recipient has read or deleted the inbox notification
 by then. To get every notification email right away, a recipient can turn off
 [**Skip email if already read**](/docs/preferences#skip-email-if-already-read).
-An email address that doesn't belong to a Cube user always gets the email right
-away.
+Any other email address you add gets the email right away.
 
 ## List all budgets
 
@@ -197,4 +204,5 @@ To stop the emails to someone who isn't a Cube user or hasn't signed in yet,
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-alert-actions]: /admin/monitoring/alerts#give-a-teammate-access-to-alerts
 [ref-ai-spend-budget]: /admin/account-billing/ai-tokens#cap-ai-spend
+[ref-credit-packages]: /admin/account-billing/billing#credit-packages
 [ref-enterprise-subscriptions]: /admin/account-billing/pricing#enterprise-subscriptions
