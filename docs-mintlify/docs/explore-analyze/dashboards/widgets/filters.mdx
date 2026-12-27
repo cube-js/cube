@@ -692,9 +692,8 @@ with [ungrouped queries][ref-matching-ungrouped]:
   a filter on a dimension of the view. For example, when `LEFT(status, 3)` `is`
   the single value `com`, Cube filters by `status` `starts with` `com` instead.
 
-Storing every dimension that the workbook field uses isn't enough. Storing the
-primary key too helps only while nothing narrows the list, and not for every
-field. To serve these lists from a rollup, [add the field to the data
+Storing every dimension that the workbook field uses isn't enough. To serve
+these lists from a rollup, [add the field to the data
 model](/docs/explore-analyze/workbooks/calculated-fields#promoting-to-the-data-model)
 and include the new dimension in the rollup's `dimensions`. Then, in each filter
 that uses the workbook field, pick the new dimension instead.
@@ -965,8 +964,8 @@ No value fits everything that narrows the list. Check each of these:
 - **Sources on another semantic view.** The matched dimension has to [spell its
   values the same way](#sources-on-another-semantic-view).
 - **Values of the sources.** Change or clear one of them. If a date source is on
-  `is` with a fixed date, it may match [only midnight](#limitations): use
-  `between` instead.
+  `is` with a fixed date, it may match [only midnight](#limitations). To match
+  the whole day, [use `between`](#whole-periods) instead.
 - **[Allowed values](#allowed-values).** The values that the sources leave may
   all be unchecked. Check the ones viewers need.
 - **[Cross-filters][ref-cross-filtering].** On a published dashboard, they also
