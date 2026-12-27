@@ -57,7 +57,8 @@ INSERT INTO sales.orders VALUES (1, 'Germany', 99.5, '2026-01-01T00:00:00Z');
 SELECT country, sum(amount) AS revenue FROM sales.orders GROUP BY 1;
 ```
 
-You can also [build a cube on the table][ref-model], [change and delete rows][ref-change], [query an earlier version][ref-versions] and
+You can also [build a cube on the table][ref-model], [change and delete rows][ref-change],
+[change its columns, partitioning and properties][ref-alter], [query an earlier version][ref-versions] and
 [inspect the table][ref-inspect].
 
 Many small inserts and changes of rows make a table slower to read. After them,
@@ -207,6 +208,7 @@ External tables also have these:
 [ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
 [ref-catalog]: /docs/pre-aggregations/iceberg-tables#connect-a-catalog
 [ref-model]: /docs/pre-aggregations/iceberg-tables#build-a-data-model-on-iceberg-tables
+[ref-alter]: /docs/pre-aggregations/iceberg-tables#change-a-table
 [ref-copy]: /docs/pre-aggregations/iceberg-tables#copy-a-table
 [ref-create]: /docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows
 [ref-change]: /docs/pre-aggregations/iceberg-tables#change-and-delete-rows

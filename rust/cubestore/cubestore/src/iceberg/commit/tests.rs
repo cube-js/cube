@@ -1,4 +1,6 @@
+use super::metadata::{commit_metadata, MetadataChange};
 use super::*;
+use crate::CubeError;
 use async_trait::async_trait;
 use iceberg::expr::Reference;
 use iceberg::memory::{MemoryCatalogBuilder, MEMORY_CATALOG_WAREHOUSE};
@@ -800,4 +802,106 @@ fn unknown_totals_stay_out() {
     assert_eq!(with_totals(changes.clone(), Some(&previous)), changes);
     let all = with_totals(HashMap::new(), None);
     assert_eq!(all.len(), TOTALS.len());
+}
+
+type MetadataResult = std::result::Result<Option<MetadataChange>, CubeError>;
+
+/// Adds a column with the next free id, which fails if the table has it.
+fn add_column(name: &str) -> impl Fn(&TableMetadata) -> MetadataResult {
+    let name = name.to_string();
+    move |table| {
+        let schema = table.current_schema();
+        if schema.field_by_name(&name).is_some() {
+            return Err(CubeError::user("already exists".to_string()));
+        }
+        let int = Type::Primitive(PrimitiveType::Int);
+        let field = NestedField::optional(table.last_column_id() + 1, &name, int);
+        let builder = schema.as_ref().clone().into_builder();
+        let schema = builder.with_fields([field.into()]).build().unwrap();
+        Ok(Some(MetadataChange {
+            updates: vec![
+                TableUpdate::AddSchema { schema },
+                TableUpdate::SetCurrentSchema { schema_id: -1 },
+            ],
+            requirements: vec![TableRequirement::CurrentSchemaIdMatch {
+                current_schema_id: table.current_schema_id(),
+            }],
+        }))
+    }
+}
+
+fn set_property(name: &str, value: &str) -> impl Fn(&TableMetadata) -> MetadataResult {
+    let updates = HashMap::from([(name.to_string(), value.to_string())]);
+    move |_| {
+        let updates = updates.clone();
+        Ok(Some(MetadataChange {
+            updates: vec![TableUpdate::SetProperties { updates }],
+            requirements: Vec::new(),
+        }))
+    }
+}
+
+#[tokio::test]
+async fn metadata_changes_are_made_once() {
+    for trouble in [
+        Trouble::Append("other"),
+        Trouble::LostAnswer,
+        Trouble::LateConflict,
+    ] {
+        let catalog = TestCatalog::new().await;
+        let base = catalog.create(FormatVersion::V2).await;
+        catalog.troubles.lock().unwrap().push(trouble);
+        let changed = commit_metadata(&catalog, base, add_column("new")).await;
+        let changed = changed.unwrap();
+        assert_eq!(changed.metadata(), catalog.table().await.metadata());
+        let schema = changed.metadata().current_schema();
+        assert!(schema.field_by_name("new").is_some());
+    }
+}
+
+#[tokio::test]
+async fn metadata_changes_start_from_the_newest_table() {
+    let catalog = TestCatalog::new().await;
+    let base = catalog.create(FormatVersion::V2).await;
+    let other = commit_metadata(&catalog, base.clone(), add_column("other"));
+    let ids = other.await.unwrap().metadata().last_column_id();
+    let changed = commit_metadata(&catalog, base.clone(), add_column("new")).await;
+    let changed = changed.unwrap();
+    let schema = changed.metadata().current_schema();
+    assert_eq!(schema.field_by_name("other").unwrap().id, ids);
+    assert_eq!(schema.field_by_name("new").unwrap().id, ids + 1);
+    // Somebody else has made the same change, and this one can't be told from it.
+    let same = commit_metadata(&catalog, base, add_column("other")).await;
+    let version = same.unwrap().metadata().current_schema_id();
+    assert_eq!(version, 2);
+    let table = catalog.table().await;
+    let again = commit_metadata(&catalog, table, add_column("other")).await;
+    assert!(again.err().unwrap().message.contains("already exists"));
+}
+
+#[tokio::test]
+async fn failed_metadata_changes() {
+    let catalog = TestCatalog::new().await;
+    let base = catalog.create(FormatVersion::V2).await;
+    for (trouble, expected) in [
+        (Trouble::LostRequest, "may have been made"),
+        (Trouble::LateConflictAndDown, "may have been made"),
+    ] {
+        catalog.troubles.lock().unwrap().push(trouble);
+        let changed = commit_metadata(&catalog, base.clone(), set_property("a", "1")).await;
+        let message = changed.err().unwrap().message;
+        assert!(message.contains(expected), "{}", message);
+    }
+    catalog.is_down.store(false, Ordering::Relaxed);
+
+    // Nothing else can be committed to a table with this.
+    let table = catalog.table().await;
+    let broken = set_property("commit.retry.num-retries", "many");
+    let table = commit_metadata(&catalog, table, broken).await.unwrap();
+    let change = TableChange::new(table.clone(), Operation::Append);
+    let change = change.add_data_files([data("a", 0)]);
+    assert!(change.commit(&catalog).await.is_err());
+    let mended = set_property("commit.retry.num-retries", "2");
+    commit_metadata(&catalog, table, mended).await.unwrap();
+    catalog.append([data("a", 0)]).await;
 }
