@@ -194,10 +194,11 @@ impl Workers {
                 divide_scan(event, for_scans.urls())
             })
             .with_distributed_route_task_handler(TaskPlacement(workers.clone()));
-        builder
-            .config()
-            .get_or_insert_default()
-            .set_extension(workers);
+        let config = builder.config().get_or_insert_default();
+        // InterleaveExec needs the same partitions in all inputs, but the numbers of tasks that
+        // are chosen for them later change those.
+        config.options_mut().optimizer.prefer_existing_union = true;
+        config.set_extension(workers);
         builder
     }
 }
