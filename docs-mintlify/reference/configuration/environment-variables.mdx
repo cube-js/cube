@@ -4411,7 +4411,9 @@ the disk. Such steps include:
     decimals or a function other than `count`, `sum`, `min`, `max` and `avg`. Compute
     these aggregates in separate queries.
   - One of its aggregates has `FILTER`. Use `CASE` instead, as in
-    `count(DISTINCT CASE WHEN amount > 1000 THEN customer_id END)`.
+    `count(DISTINCT CASE WHEN amount > 1000 THEN customer_id END)`. If the query also has
+    `DISTINCT` on another expression, such as `count(DISTINCT customer_id)`, compute each
+    of the two in a separate query.
 
 A query also fails if its result doesn't fit in the memory that running Iceberg queries
 leave free, or if a sort, an aggregation or a join needs more disk space than

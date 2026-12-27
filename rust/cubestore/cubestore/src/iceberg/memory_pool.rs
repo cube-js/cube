@@ -11,6 +11,9 @@ use std::sync::{Mutex, MutexGuard};
 /// Half of the memory is divided equally among the steps that can use the disk, and each always
 /// gets its part. They take the rest in the order that they ask for it. `FairSpillPool` divides
 /// all of it, so with many idle steps the others go to disk or fail early.
+///
+/// The limit can be passed by up to half: steps get their part even if others took all before they
+/// started. Without it they would fail, as steps can't make others give memory back.
 #[derive(Debug)]
 pub struct SharedPool {
     limit: usize,
@@ -149,6 +152,30 @@ mod tests {
         assert_eq!(pool.reserved(), 1000);
         drop(steps);
         assert_eq!(pool.reserved(), 0);
+    }
+
+    #[test]
+    fn late_steps_get_their_part_of_a_full_pool() {
+        let pool: Arc<dyn MemoryPool> = Arc::new(SharedPool::new(1000));
+        let first = step(&pool, true);
+        first.try_grow(1000).unwrap();
+        let late = (0..9).map(|_| step(&pool, true)).collect::<Vec<_>>();
+        for step in &late {
+            step.try_grow(50).unwrap();
+            step.try_grow(1).unwrap_err();
+        }
+        first.try_grow(1).unwrap_err();
+        first.shrink(450);
+        assert_eq!(pool.reserved(), 1000);
+
+        // What steps that can't use the disk hold is not divided.
+        late.iter().for_each(|step| step.shrink(50));
+        let rows = step(&pool, false);
+        rows.try_grow(400).unwrap();
+        for step in &late {
+            step.try_grow(30).unwrap();
+            step.try_grow(1).unwrap_err();
+        }
     }
 
     #[test]
