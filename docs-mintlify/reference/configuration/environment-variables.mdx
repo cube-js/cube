@@ -167,7 +167,10 @@ The folder Cube loads data model files from, relative to the working directory.
 | A folder path   | `model` |
 
 The [`schema_path` configuration option][ref-config-schema-path] takes
-precedence over it.
+precedence over it when Cube loads the data model. On the Cube cloud platform,
+the cubes you [generate from your tables][ref-generate-data-model] are saved in
+the folder this variable names, even if `schema_path` names another one. Set both
+to the same folder, so that queries find the generated cubes.
 
 ### `CUBEJS_SERVER_HEADERS_TIMEOUT`
 
@@ -4677,6 +4680,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-environments]: /admin/deployment/environments
 [ref-explore]: /docs/explore-analyze/explore
 [ref-folders]: /reference/data-modeling/view#folders
+[ref-generate-data-model]: /docs/data-modeling/data-model-ide#generating-data-model-files
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
 [ref-mdx-api-date-hierarchies]: /reference/core-data-apis/mdx-api#date-hierarchies
 [ref-mdx-api-locale]: /reference/core-data-apis/mdx-api#measure-format

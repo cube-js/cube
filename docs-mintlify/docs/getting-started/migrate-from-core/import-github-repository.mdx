@@ -15,8 +15,8 @@ repository][ref-import-git]. For a project that isn't in a repository, see
 
 - A Cube account. [Sign up][link-sign-up] if you don't have one.
 - A Cube Core project in a GitHub repository, with its data model committed to
-  a `model` or `schema` folder. For a `schema` folder, you may also need to
-  change one variable in [Step
+  a `model` or `schema` folder. For a `schema` folder, you also change one
+  variable in [Step
   4](#step-4-check-the-build-and-set-environment-variables).
 - The credentials of the database your data model queries.
 - The right to install a GitHub app on the account that owns the repository, or
@@ -48,6 +48,13 @@ Cube takes environment variables from the deployment's settings, not from a
 You set the API secret and the other variables in [Step
 4](#step-4-check-the-build-and-set-environment-variables), once the deployment
 is created (see [Environment variables][ref-env-vars]).
+
+Scheduled refresh of pre-aggregations doesn't run by default. A new deployment
+is [Single-instance][ref-single-instance]: it has one API instance and no
+refresh worker, and builds a pre-aggregation when a query needs it. For
+production, [switch it][ref-switch-type] to [Cluster][ref-cluster], which runs a
+refresh worker and is available on [Starter and above
+plans](https://cube.dev/pricing).
 
 ## Step 1: Create a deployment
 
@@ -145,8 +152,10 @@ To set the variables, go to **Settings → Environment variables** and click
 - If your applications sign tokens with the secret of your Cube Core project,
   change `CUBEJS_API_SECRET` to that secret.
 - If your data model is in a `schema` folder, change `CUBEJS_SCHEMA_PATH` from
-  `model` to `schema`, so that Cube finds it. Skip this if your configuration
-  file sets [`schema_path`][ref-schema-path], which takes precedence.
+  `model` to `schema`, so that Cube finds it. If your configuration file sets
+  `schema_path`, queries work, but change the variable anyway: it sets where
+  Cube saves the cubes it generates (see
+  [`CUBEJS_SCHEMA_PATH`][ref-env-schema-path]).
 - If your project sets `CUBEJS_DEFAULT_TIMEZONE`,
   `CUBEJS_DB_QUERY_DEFAULT_LIMIT`, `CUBEJS_DB_QUERY_LIMIT` or
   `CUBEJS_DB_QUERY_TIMEOUT`, enter their values in [Model
@@ -184,11 +193,14 @@ reach the deployment.
 [ref-dependencies]: /admin#runtimes-and-dependencies
 [ref-cube-version]: /admin/deployment/cube-version
 [ref-cube-managed-version]: /admin/deployment/cube-version#versions-that-cube-manages
+[ref-single-instance]: /admin/deployment/deployment-types#shared
+[ref-cluster]: /admin/deployment/deployment-types#dedicated
+[ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types
 [ref-rebuild]: /admin/deployment#rebuild-a-deployment
 [ref-env-vars]: /admin/deployment/settings#environment-variables
 [ref-project-directory]: /admin/deployment/continuous-deployment#project-directory
 [ref-github-app-permissions]: /admin/deployment/continuous-deployment#github-app-permissions
-[ref-schema-path]: /reference/configuration/config#schema_path
+[ref-env-schema-path]: /reference/configuration/environment-variables#cubejs_schema_path
 [ref-model-configuration]: /docs/data-modeling/configuration
 [ref-configuration-flags]: /admin/deployment/settings#configuration-flags
 [ref-data-sources]: /admin/connect-to-data/data-sources

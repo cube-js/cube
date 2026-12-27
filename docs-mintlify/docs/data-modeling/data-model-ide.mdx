@@ -359,8 +359,9 @@ result in the [**Changes** view](#reviewing-changes):
   ```
 - You can't use [file templates](#file-templates) if the model folder is the root of the
   project, because Cube compiles the `templates` folder too. Move the model files to a
-  subfolder and point [`schema_path`][ref-schema-path] or `CUBEJS_SCHEMA_PATH`,
-  whichever you use, to it.
+  subfolder and set [`CUBEJS_SCHEMA_PATH`][ref-env-schema-path] to it. If your
+  configuration file sets [`schema_path`][ref-schema-path], point it to the same
+  subfolder.
 
 [ref-data-modeling]: /docs/data-modeling/overview
 [ref-visual-model]: /docs/data-modeling/visual-modeler
@@ -387,3 +388,4 @@ result in the [**Changes** view](#reviewing-changes):
 [ref-cli-deploy]: /admin/deployment/continuous-deployment#deploy-with-cli
 [ref-creating-deployment]: /admin/deployment#creating-a-new-deployment
 [ref-schema-path]: /reference/configuration/config#schema_path
+[ref-env-schema-path]: /reference/configuration/environment-variables#cubejs_schema_path
