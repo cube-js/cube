@@ -55,12 +55,16 @@ When the target's slug was changed or cleared, or its workbook is in the [Trash]
 
 Bar, line, area, scatter, pie and composite charts, maps and tables can have a drill-through: the chart types that can start a [cross-filter][ref-cross-filtering]. On a heatmap, boxplot, funnel, KPI, Sankey or HTML chart the item is disabled, with the tooltip "This chart type doesn't support drill-through".
 
-You can also ask the [Workbook Agent][ref-workbook-agent] in the dashboard builder to add a drill-through, for example *"when I click a bar on Orders by status, open the Order details dashboard"*, to remove one, or to tell you where a chart drills through to. The agent finds the target by its name. For a dashboard without a slug, it adds no drill-through and tells you to set a slug in that dashboard's settings first. Before it adds a drill-through, the agent checks that the target's published version has a filter, placed or allowed by its Dynamic controls widget, for every dimension of the chart. It skips this check for a published [app][ref-apps]: it adds the drill-through without asking and changes nothing on the app. When a filter is missing, the agent adds nothing yet and names the dimensions the target lacks:
+You can also ask the [Workbook Agent][ref-workbook-agent] in the dashboard builder to add a drill-through, for example *"when I click a bar on Orders by status, open the Order details dashboard"*, to remove one, or to tell you where a chart drills through to. The agent finds the target by its name or slug.
+
+When the target has no slug, the agent offers one made from the first three words of its title. Agree or name another slug, and the agent sets it on the target. If another dashboard holds that slug, the agent offers a different one. If you decline, or you can't edit the target, it adds no drill-through. A slug the agent set stays on the target, even if the agent then can't add the drill-through.
+
+Before it adds a drill-through, the agent also checks that the target's published version has a filter, placed or allowed by its Dynamic controls widget, for every dimension of the chart. It skips this check for a published [app][ref-apps]: once the app has a slug, the agent adds the drill-through and changes nothing else on the app. When a filter is missing, the agent adds nothing yet and names the dimensions the target lacks:
 
 - **The target has no unpublished changes.** The agent asks whether to add filters for them to the target and publish it, and notes that publishing can remove the target's [certification][ref-certification]. When you agree, it allows the filters in the target's Dynamic controls widget, adding the widget at the top when there is none, publishes the target and then adds the drill-through. When you can't edit the target, the agent changes neither dashboard, adds no drill-through and says why. When the target requires [review][ref-reviews], which the agent can't publish, the agent adds no drill-through and says why, but the filters it allowed stay in the target's draft, unpublished.
-- **The target has unpublished changes.** The agent changes nothing on either dashboard and sends you to the chart's [drill-through dialog](#adding-a-drill-through) to add the filters. A target that was never published counts as one with unpublished changes.
+- **The target has unpublished changes.** The agent adds no filters and no drill-through. It sends you to the chart's [drill-through dialog](#adding-a-drill-through), where you can add both. A target that was never published counts as one with unpublished changes.
 
-In Creator Mode, embed users have neither the slug setting nor the drill-through dialog. They [ask the agent][ref-creator-mode] to set the slug. When a filter is missing and the target has unpublished changes, they publish the target first, then ask again for the drill-through.
+In Creator Mode, embed users have neither the slug setting nor the drill-through dialog. They [ask the agent][ref-creator-mode] for the drill-through, and it offers a slug when a target they can edit has none. When a [starter dashboard][ref-starter-dashboards] lacks a slug or a filter, the agent offers to duplicate it and drill through to the copy. When a filter is missing on their own dashboard and it has unpublished changes, they publish it first, then ask again for the drill-through.
 
 ## Opening the target
 
@@ -186,6 +190,7 @@ When you take over a slug another dashboard holds, the dialog says that the char
 [ref-url-params]: /docs/explore-analyze/dashboards/widgets/control-values-in-links
 [ref-embedding]: /embedding/iframe/dashboards
 [ref-creator-mode]: /embedding/iframe/creator-mode#slugs-and-drill-throughs
+[ref-starter-dashboards]: /embedding/iframe/creator-mode#default-dashboards
 [ref-filter]: /docs/explore-analyze/dashboards/widgets/filters
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
