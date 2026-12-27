@@ -178,6 +178,7 @@ source, and copy the rows:
 6. Drop `rescue.sales.orders` without `PURGE`. If the old `sales.orders` still exists, drop it
    too, unless you [changed the storage](#limitations) after you created it.
    Use the name of the new table in your queries and writes, because Cube Store can't rename a table.
+   [Replace the views][ref-replace-view] that read the old table.
 
 For views, see [Tables of the built-in catalog are gone][ref-find-file].
 
@@ -195,18 +196,20 @@ External tables also have these:
 - External tables don't take `location`, `metadata_location` or table properties that move files,
   such as `write.data.path`. To choose where the files go, or to
   add a table that already exists, [connect a catalog][ref-catalog].
-- External tables stop working when you change the bucket, sub path or directory that Cube Store keeps
-  its files in. Queries, writes and `DROP TABLE` then fail for the tables created before the change.
-  Drop the tables you don't need before the change. To move the rows of the others,
-  [copy them from the earlier address](#get-lost-rows-back) to a table with another name. To drop old
-  tables after the change, set the earlier storage again first.
+- External tables and the views in their schemas stop working when you change the bucket, sub path or
+  directory that Cube Store keeps its files in. Queries, writes, `DROP TABLE`,
+  `CREATE OR REPLACE VIEW` and `DROP VIEW` then fail for those created before the change. Before the
+  change, drop the views and the tables you don't need. To move the rows of the other tables,
+  [copy them from the earlier address](#get-lost-rows-back) to a table with another name, and create
+  the views again on the new tables. To drop old tables or views after the change, set the earlier
+  storage again first.
 - [Encryption keys][ref-keys] that you add to a deployment encrypt pre-aggregations, but not the files
   of external tables.
 - An external table can't have the same name as a Cube Store table in the same schema.
-- `SHOW TABLES` and `information_schema` don't list external tables, and `system.sources` doesn't list
-  the source `cubestore`, so data model generation and the **Source schemas** pane of
-  a Source SQL tab don't show external tables. Write their cubes
-  yourself, with a `sql_table` such as `sales.orders`. To list the tables, query
+- `SHOW TABLES` and `information_schema` don't list external tables or the views in their schemas, and
+  `system.sources` doesn't list the source `cubestore`, so data model generation and the
+  **Source schemas** pane of a Source SQL tab don't show them. Write their cubes yourself, with a
+  `sql_table` such as `sales.orders`. To list these tables and views, query
   `cubestore.information_schema.tables`.
 
 [ref-storage]: /cube-core/running-in-production#persistent-storage
@@ -219,6 +222,7 @@ External tables also have these:
 [ref-create]: /docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows
 [ref-change]: /docs/pre-aggregations/iceberg-tables#change-and-delete-rows
 [ref-views]: /docs/pre-aggregations/iceberg-views
+[ref-replace-view]: /docs/pre-aggregations/iceberg-views#replace-or-drop-a-view
 [ref-versions]: /docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table
 [ref-inspect]: /docs/pre-aggregations/iceberg-tables#inspect-a-table
 [ref-access]: /docs/pre-aggregations/iceberg-tables#storage

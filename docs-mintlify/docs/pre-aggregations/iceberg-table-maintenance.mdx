@@ -296,7 +296,17 @@ leave its file behind, and one that was undone by
 another file with the same number.
 
 You can't add a view from its metadata file. Create lost views again once the tables that they read
-are back. `SYS METASTORE SET_CURRENT` also brings back views that were dropped after the state it
+are back:
+
+1. Find the [directory of the view](#find-the-files-of-a-table) in storage. It has the same form as
+   that of a table.
+2. In its `metadata` directory, open the file that ends with `.metadata.json` and has the highest
+   number. The version with the id `current-version-id` has the SQL, and its schema in `schemas` has
+   the names and comments of the columns. The comment of the view is in `properties`.
+3. Add the source to the table names that have none, as in `lake.sales.orders` for `sales.orders`,
+   and [create the view](/docs/pre-aggregations/iceberg-views#create-a-view).
+
+`SYS METASTORE SET_CURRENT` also brings back views that were dropped after the state it
 restores. `DROP VIEW` deleted their files, so queries on them fail. Drop these views again.
 
 ### `expire_snapshots` fails because of a branch

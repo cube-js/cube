@@ -232,7 +232,9 @@ WHERE table_schema = 'sales' AND table_name = 'orders';
 ```
 
 `tables` and `columns` have [views][ref-views] too, and `views` has their SQL in the
-column `view_definition`.
+column `view_definition`. If Cube Store created the view, a table name without a source there, such
+as `sales.orders`, belongs to the source of the view. Before you use the SQL in a statement, add the
+source, as in `lake.sales.orders`.
 
 In a large catalog, filter `columns` and `views` by `table_schema` and `table_name` with `=`
 or `IN`, because Cube Store asks the catalog for the metadata of every table or view that these
@@ -410,7 +412,7 @@ cube(`orders`, {
 
 You can also [generate the cubes][ref-generate]. The tables to choose from include the
 tables and views of all Iceberg sources, except
-[external tables](/docs/pre-aggregations/iceberg-external-tables#limitations) and
+[external tables and the views in their schemas](/docs/pre-aggregations/iceberg-external-tables#limitations) and
 [tables whose metadata Cube Store can't read](#list-tables-and-columns).
 Their schemas are named `<source>.<namespace>`, such as `lake.sales`. In the generated cubes, a namespace with several levels is in quotes of its own:
 ``lake.`sales.europe`.orders``.
@@ -615,7 +617,8 @@ to merge its small files and get rid of its delete files and deletion vectors:
    For a copy of format version 3, add `"format-version" = '3'` to `WITH`. Timestamps with
    nanoseconds [lose precision](#limitations) in the copy.
 4. Copy the rows with `INSERT INTO ... SELECT`.
-5. Use the name of the new table in your queries and writes. Cube Store can't rename a table.
+5. Use the name of the new table in your queries and writes, because Cube Store can't rename a table.
+   [Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the old table.
 
 A column list doesn't accept the types UUID, fixed, list, struct and map. If the old table has
 such columns, replace steps 3 and 4 with one statement, which takes the types from the query,

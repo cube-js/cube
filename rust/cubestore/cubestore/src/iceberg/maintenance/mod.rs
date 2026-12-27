@@ -235,7 +235,7 @@ fn place(path: &str) -> (&str, String) {
 }
 
 /// Whether the file is directly in the directory.
-fn is_in_directory(path: &str, directory: &str) -> bool {
+pub fn is_in_directory(path: &str, directory: &str) -> bool {
     let parent = path.rsplit_once('/').map(|(parent, _)| parent);
     is_exact(path) && parent.is_some_and(|parent| place(parent) == place(directory))
 }

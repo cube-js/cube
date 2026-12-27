@@ -63,6 +63,7 @@ impl IcebergServiceImpl {
         let view = StoredView::new(sql.clone(), &source)?;
         let catalogs: Arc<dyn CatalogProviderList> = Arc::new(MemoryCatalogProviderList::new());
         let plan = self.plan_new_view(name, view, &catalogs).await?;
+        check_names(&statement, &source, plan.schema().as_arrow())?;
         let new = NewView {
             sql,
             schema: schema(&statement, plan.schema().as_arrow())?,
@@ -339,6 +340,23 @@ impl VisitorMut for Rewrite<'_> {
             }
         }
         ControlFlow::Continue(())
+    }
+}
+
+/// Next to `*`, the columns are found by their names when the view is read. The names of expressions
+/// have the full names of the tables in them, and the source can have another name then.
+fn check_names(statement: &CreateView, source: &str, found: &ArrowSchema) -> Result<(), CubeError> {
+    if !has_wildcard(&statement.query) {
+        return Ok(());
+    }
+    let sources = [format!("{}.", source), format!("\"{}\".", source)];
+    let mut names = found.fields().iter().map(|field| field.name());
+    match names.find(|name| sources.iter().any(|source| name.contains(source))) {
+        Some(name) => Err(CubeError::user(format!(
+            "Give the column '{}' a name with AS, because the query has a * too",
+            name
+        ))),
+        None => Ok(()),
     }
 }
 

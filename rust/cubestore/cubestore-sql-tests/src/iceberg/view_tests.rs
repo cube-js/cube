@@ -8,6 +8,7 @@ use crate::rows::rows;
 use crate::SqlClient;
 use iceberg::spec::ViewRepresentation;
 use pretty_assertions::assert_eq;
+use std::path::PathBuf;
 
 /// What all catalogs with views have in common. `s` is a schema with nothing in it.
 async fn views_work(service: &dyn SqlClient, s: &str) {
@@ -84,6 +85,9 @@ async fn views_work(service: &dyn SqlClient, s: &str) {
     ] {
         error(sql, "is a view").await;
     }
+    // Also one that is planned already, because another view reads it.
+    let sql = "INSERT INTO $s.cities SELECT * FROM $s.new";
+    error(sql, "is a view").await;
     error("ANALYZE $s.cities", "not a view").await;
     error("DROP TABLE $s.cities", "DROP VIEW").await;
     error("DROP VIEW $s.orders", "DROP TABLE").await;
@@ -216,6 +220,15 @@ pub async fn iceberg_views_in_rest_catalog(service: Box<dyn SqlClient>) -> TestR
     let sum = "SELECT sum(id) FROM sea.db.v";
     assert_eq!(query(service, sum).await, rows(&[10]));
 
+    let create = "CREATE VIEW lake.db.doubled AS SELECT *, amount * 2 FROM lake.db.orders";
+    let error = query_error(service, create).await;
+    assert!(error.contains("a name with AS"), "{}", error);
+    let create = create.replace("* 2", "* 2 AS twice");
+    query(service, &create).await;
+    let doubled = "SELECT sum(twice) FROM sea.db.doubled";
+    assert_eq!(query(service, doubled).await, rows(&[200]));
+    query(service, "DROP VIEW lake.db.doubled").await;
+
     // Others can replace the view at the same time.
     lake.server.fail_commits(2);
     let replace = "CREATE OR REPLACE VIEW lake.db.v AS SELECT id + 1 AS id FROM lake.db.orders";
@@ -288,6 +301,23 @@ pub async fn iceberg_views_in_hive(service: Box<dyn SqlClient>) -> TestResult {
         let error = query_error(service, create).await;
         assert!(error.contains("already exists"), "{}", error);
         assert_eq!(files(warehouse.path()).len(), count);
+
+        // A drop deletes the file only if it is one of the view.
+        let path = |name: &str| {
+            let location = server.table_parameter("sales", name, "metadata_location");
+            PathBuf::from(location.unwrap().trim_start_matches("file://"))
+        };
+        let of_view = path("v");
+        query(service, "DROP VIEW hive.sales.v").await;
+        assert!(!of_view.exists());
+        query(service, "CREATE VIEW hive.sales.w AS SELECT 1 AS id").await;
+        let of_another = path("w");
+        let uuid = server.table_parameter("sales", "w", "uuid").unwrap();
+        let metadata = std::fs::read_to_string(&of_another)?;
+        let metadata = metadata.replace(&uuid, "9c12d441-03fe-4693-9a96-a0705ddf69c1");
+        std::fs::write(&of_another, metadata)?;
+        query(service, "DROP VIEW hive.sales.w").await;
+        assert!(of_another.exists());
 
         // Views of Hive itself aren't Iceberg views.
         server.add_other_table("sales", "other");

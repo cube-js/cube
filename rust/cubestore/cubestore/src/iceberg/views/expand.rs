@@ -173,6 +173,9 @@ impl IcebergServiceImpl {
             .downcast_ref::<QueryCatalog>()
             .ok_or_else(|| CubeError::internal(format!("Unexpected catalog of '{}'", name)))?;
         if let Some(planned) = catalog.planned_view(&ident) {
+            if is_target(&reading.statement, name) {
+                return Err(is_not_a_table(name));
+            }
             reading.reads_metadata |= planned.reads_metadata;
             return Ok(None);
         }

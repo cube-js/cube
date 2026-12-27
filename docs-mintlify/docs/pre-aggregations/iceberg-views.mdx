@@ -39,7 +39,8 @@ SELECT country FROM lake.sales.revenue_by_country WHERE revenue > 1000;
 ```
 
 The list of columns and the comments are optional. Without the list, the view takes the names of
-its columns from the query. If the query selects `*`, leave the list out. Such a view keeps the
+its columns from the query. If the query selects `*`, leave the list out, and name the results of
+expressions with `AS`. Such a view keeps the
 columns that the table had when you created the view. To get columns that were added later,
 [replace the view](#replace-or-drop-a-view).
 
@@ -84,6 +85,11 @@ Replace a view that another engine created [with that engine](#limitations).
 DROP VIEW IF EXISTS lake.sales.revenue_by_country;
 ```
 
+In the built-in catalog, `DROP VIEW` also deletes the files of the view. The
+[credentials for table files][ref-storage] have to allow listing and deleting them. On S3, that
+takes `s3:ListBucket` on the bucket and `s3:DeleteObject` on the files. Otherwise, the statement
+fails and the view stays.
+
 ## Query views of other engines
 
 The catalog keeps a view as the SQL of the engine that created it, and the same SQL can give
@@ -119,5 +125,6 @@ has in that engine. If the view has neither, Cube Store looks in the source of t
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-external]: /docs/pre-aggregations/iceberg-external-tables
 [ref-catalog]: /docs/pre-aggregations/iceberg-tables#connect-a-catalog
+[ref-storage]: /docs/pre-aggregations/iceberg-tables#storage
 [ref-model]: /docs/pre-aggregations/iceberg-tables#build-a-data-model-on-iceberg-tables
 [ref-list]: /docs/pre-aggregations/iceberg-tables#list-tables-and-columns
