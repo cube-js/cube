@@ -44,8 +44,7 @@ To create a parameter in a workbook tab:
 - Or, once the workbook has a parameter or the tab's SQL uses a `:name`,
   click **+** in the **Parameters** section of the data pane.
 
-The **Parameters** section lists the workbook's parameters. Hover over one to
-read its description.
+The **Parameters** section lists the workbook's parameters.
 
 The **Create parameter** panel has these fields:
 
@@ -232,6 +231,27 @@ create, change or delete them.
 After you change a default, [publish the dashboard][ref-publishing] again to use
 the new default there.
 
+Changing the **Type** keeps the values already set in tabs and dashboard filters.
+The published dashboard keeps the old type until you [publish
+it][ref-publishing] again. Before you do, fix the values and filters that don't
+fit the new type:
+
+- In a tab, [set another value or reset it to the default](#setting-a-reports-value).
+- In a tab's filter that takes the parameter, check that the new type still [fits
+  the filter](#using-a-parameter-in-a-filter). If it doesn't, pick another
+  parameter or a fixed value.
+- In a dashboard filter, pick another value or reset it to the default in the
+  dashboard builder.
+
+After a change to **Number**, **Date** or **Date and time**, a tab whose value
+doesn't fit shows [an error](#errors) the next time it runs. In the dashboard
+builder, a chart that uses such a value doesn't load.
+
+After a change to **SQL expression**, every tab [uses the
+default](#setting-a-reports-value), and a dashboard filter on the parameter
+[shows a message instead of an input][ref-filter-parameter]. Pick another
+parameter in the filter's settings, or delete the filter.
+
 Changing the **Identifier** doesn't change the SQL or the dashboard filters
 that use it, in the UI or through the API. Tabs that still use the old name stop
 running until you update their SQL or create a parameter with that name again.
@@ -275,10 +295,9 @@ To check which value the tab runs with, hover over the placeholder in the editor
 - The name is case-sensitive: `:Start` doesn't match a parameter named `start`.
 - A `:name` inside a string literal, a quoted identifier or a comment is left as
   it is. So is the second colon of a `::type` cast.
-- When the query runs, Cube fills each placeholder with its value, as
-  [Types](#types) describes. The **Generated SQL** tab shows the database SQL
-  that Cube generates from the filled query. There, a value can appear as a
-  literal or as a `?` placeholder that the database fills.
+- The **Generated SQL** tab shows the database SQL that Cube generates from the
+  filled query. There, a value can appear as a literal or as a `?` placeholder
+  that the database fills.
 
 The filled SQL is used everywhere the query runs: in the tab itself, drill-downs,
 period-over-period comparisons, dashboard charts, and [Python
@@ -287,10 +306,10 @@ analysis][ref-python-analysis]. To try other values in a drill-down, see
 
 ### Errors
 
-| Message | Cause |
+| Message | Cause and fix |
 |---|---|
-| *Create the :name parameter to run this query* | The SQL uses a name the workbook doesn't declare. A tab shows the notice from [Creating a parameter](#creating-a-parameter) instead; this message appears where there's no such notice, such as a dashboard chart or Python analysis. |
-| *The :name parameter cannot hold … as a …* | The value doesn't fit the parameter's type. |
+| *Create the :name parameter to run this query* | The SQL uses a name the workbook doesn't declare. A tab shows the notice from [Creating a parameter](#creating-a-parameter) instead; this message appears where there's no such notice, such as in Python analysis. Create the parameter or correct the name in the SQL, then click **Run**. |
+| *The :name parameter cannot hold … as a …* | The tab's own value doesn't fit the parameter's type, usually because the type changed after the value was set. In the tab, [set a value that fits or choose **Reset to default**](#setting-a-reports-value). If the tab has a Python analysis, click **Run** afterwards. |
 | *Parameters can't be filled in a query that uses dollar-quoted strings, E'…' strings or nested comments* | Cube can't tell placeholders from text in such a query. Use ordinary quoted strings and comments. |
 
 ### Using a parameter in a filter
@@ -490,7 +509,7 @@ parameter](#sql-expression-parameters).
 - A parameter holds a single value, so it can't stand for the values of an
   `IN (…)` list. Use a [**SQL expression**](#sql-expression-parameters) parameter
   that holds the whole condition instead, such as
-  `status IN ('completed', 'shipped')`. Tabs and dashboard filters can't change it.
+  `status IN ('completed', 'shipped')`.
 
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-edit-sql]: /docs/explore-analyze/workbooks/semantic-sql#editing-semantic-sql-by-hand
