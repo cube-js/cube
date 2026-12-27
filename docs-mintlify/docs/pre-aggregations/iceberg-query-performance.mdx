@@ -276,13 +276,14 @@ joins `lineitem` with `orders` and with the parts of one brand. Most metrics are
   ┌───── Stage 4 ── tasks=2, partitions=8
   │ RepartitionExec: partitioning=Hash([l_orderkey@1], 8), input_partitions=4
   │   CooperativeExec
-  │     HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(p_partkey@0, l_partkey@1)], metrics=[output_rows=6.09 K]
+  │     BroadcastJoinExec
+  │       HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(p_partkey@0, l_partkey@1)], metrics=[output_rows=6.09 K]
 ```
 
 A join runs after the joins nested under it, and `[Stage 4]` stands for the steps of that
 stage. So the join with the parts runs first here, and the join with `orders` second.
-`output_rows` tells how many rows a join left. For a join with `mode=Partitioned`, read it
-from the `SpillingJoinExec` above.
+`output_rows` tells how many rows a join left. If the `HashJoinExec` step doesn't show it, read
+it from the `SpillingJoinExec` or `BroadcastJoinExec` step above.
 
 A filter by another table is a `HashJoinExec` step too. Its `join_type` is `LeftSemi` or
 `RightSemi` for `IN` and `EXISTS`, and `LeftAnti` or `RightAnti` for `NOT EXISTS` and `NOT IN`.
@@ -298,15 +299,19 @@ read.
 ### Skip rows that a join drops
 
 If a join needs only a few rows of a large table, such as the items of the ten largest
-orders, Cube Store doesn't have to read all of that table. It first reads the side of the
-join that it estimates to be smaller. If that side is a `GROUP BY` on the join columns over a
-large table, and a filter keeps few rows of the other side, it reads the other side first, so that
-it only groups the rows that the join needs. The values of its join columns tell which files, and
-which parts of them, can't have a match. Cube Store skips those, with
-[some exceptions](#limitations). It can also drop other rows
-without a match right after it reads them, if that saves more time than it takes.
-Cube Store skips and drops rows this way for equality conditions of inner joins, and of outer joins and subqueries such
-as `IN` that drop rows of the large table.
+orders, Cube Store doesn't have to read all of that table. It reads one side of the join first,
+usually the one that it estimates to be smaller. The values of the join columns on that side tell
+which files of the other side, and which parts of them, can't have a match. Cube Store skips
+those, with [some exceptions](#limitations). It can also drop other rows without a match right
+after it reads them, if that saves more time than it takes. Cube Store skips and drops rows this
+way for equality conditions of inner joins, and of outer joins and subqueries such as `IN` that
+drop rows of the large table.
+
+If one side is a `GROUP BY` that includes the join columns, Cube Store can read the other side
+first, even if that side is larger than the result of the `GROUP BY`. It does this if it
+estimates that a filter leaves the other side with far fewer rows than the `GROUP BY` reads, and
+that most groups have no match there. Cube Store can then drop rows without a match before it
+groups them.
 
 To benefit most, keep nearby values of the join column in the same files, so that each file
 has a small range of values and more files can be skipped. Sort the large table by the join
@@ -314,14 +319,14 @@ column, or [partition it](/docs/pre-aggregations/iceberg-tables#create-tables-an
 by ranges: `truncate(1000000, order_id)`, or `month(created_at)` if order IDs grow with the
 creation date. Don't use `bucket` for this, because each bucket has values from the whole range.
 
-How Cube Store compares files with the smaller side depends on the join:
+How Cube Store compares files with the side that it reads first depends on the join:
 
-- If the join has one column and each node that runs it gets at most 1,000 different values of
-  the smaller side, Cube Store compares each file with every value. Long texts, or many rows with
-  the same values, lower this limit.
+- If the join has one column and each node that runs it gets at most 1,000 different values
+  from the side that is read first, Cube Store compares each file with every value. Long texts, or
+  many rows with the same values, lower this limit.
 - Otherwise, it compares each file only with the range of the values. It skips a file if, for one
   of the join columns, all values in the file are lower or all are higher than those of the
-  smaller side. So a join with 5,000 orders from the whole range of IDs may skip no files, even
+  side that is read first. So a join with 5,000 orders from the whole range of IDs may skip no files, even
   if the large table is sorted.
 
 If the table exists already,
@@ -351,7 +356,8 @@ This also removes the results that Cube Store kept before.
   [an exception](#limitations). They are listed even if their values came too late to skip any.
   If it's missing, the usual reasons are:
   - The join needs all rows of this table, as a `LEFT JOIN` does for its left table.
-  - Cube Store doesn't estimate the other side to be smaller.
+  - Cube Store doesn't read the other side first, usually because it doesn't estimate that side to
+    be smaller.
   - The other side has no condition and probably matches every row.
   - An equality condition of the join uses an expression on this table, such as `lower(email)`,
     instead of a column. The join then doesn't skip rows by its other columns either. Store the
@@ -370,8 +376,8 @@ This also removes the results that Cube Store kept before.
 
 If [workers share the query](#run-queries-on-workers), add up the numbers of all parts of the scan.
 
-By default, the scan of the large table waits up to 10 seconds for the values. If the smaller
-side takes longer, the scan starts without them. Once the values arrive, it skips the remaining files
+By default, the scan of the large table waits up to 10 seconds for the values. If the side
+that is read first takes longer, the scan starts without them. Once the values arrive, it skips the remaining files
 that can't have a match.
 
 If `skipped_splits` is lower than you expect, find out whether the wait is the reason:

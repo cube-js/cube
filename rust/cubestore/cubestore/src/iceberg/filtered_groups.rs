@@ -1,9 +1,10 @@
-use crate::iceberg::estimates::{is_grouped_by, rows, statistics_registry, table_rows};
+use crate::iceberg::estimates::{distinct, is_grouped_by, rows, statistics_registry, table_rows};
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode};
 use datafusion::common::JoinType;
 use datafusion::config::ConfigOptions;
 use datafusion::error::Result;
 use datafusion::physical_expr::expressions::Column;
+use datafusion::physical_expr::PhysicalExpr;
 use datafusion::physical_optimizer::{
     ConfigOnlyContext, PhysicalOptimizerContext, PhysicalOptimizerRule,
 };
@@ -19,6 +20,10 @@ use std::sync::Arc;
 /// How many times more rows a `GROUP BY` has to read than the other side of the join returns. One
 /// condition about which nothing is known is enough: it's estimated to keep a fifth of the rows.
 const MORE_ROWS: f64 = 4.0;
+
+/// How many times more groups there have to be than keys on the other side. To compute some that
+/// nobody needs takes less than to keep the rows of the other side in memory.
+const MORE_GROUPS: f64 = 2.0;
 
 /// Reads the other side of a join first if one side is a `GROUP BY` of many rows by the join's
 /// keys. Only the groups of keys that the other side has are needed then, and the join's filter
@@ -77,12 +82,10 @@ fn computes_unneeded_groups(join: &HashJoinExec, registry: &StatisticsRegistry) 
     let Some(input) = grouped_input(join.left()) else {
         return Ok(false);
     };
-    let keys = join.on().iter();
-    let keys = keys.map(|(left, _)| left.downcast_ref::<Column>().map(|c| c.index()));
-    if !is_grouped_by(
-        &registry.compute(join.left().as_ref())?,
-        &keys.collect::<Vec<_>>(),
-    ) {
+    let index = |key: &Arc<dyn PhysicalExpr>| key.downcast_ref::<Column>().map(|c| c.index());
+    let keys = join.on().iter().map(|(left, _)| index(left));
+    let groups = registry.compute(join.left().as_ref())?;
+    if !is_grouped_by(&groups, &keys.collect::<Vec<_>>()) {
         return Ok(false);
     }
     let other = registry.compute(join.right().as_ref())?;
@@ -91,8 +94,21 @@ fn computes_unneeded_groups(join: &HashJoinExec, registry: &StatisticsRegistry) 
     let (Some(other_rows), Some(other_table), Some(grouped)) = estimates else {
         return Ok(false);
     };
+    let Some(groups) = rows(groups.base()) else {
+        return Ok(false);
+    };
+    let columns = &other.base().column_statistics;
+    let counts = join.on().iter().map(|(_, right)| {
+        let column = index(right).and_then(|index| columns.get(index));
+        column.and_then(distinct)
+    });
+    // A key without a count may be another one in each row.
+    let other_keys = counts.collect::<Option<Vec<_>>>();
+    let other_keys = other_keys.map_or(other_rows, |counts| counts.iter().product());
     // A side with all rows of its table most likely has all keys.
-    Ok(other_rows < other_table && other_rows * MORE_ROWS < grouped)
+    Ok(other_rows < other_table
+        && other_rows * MORE_ROWS < grouped
+        && other_keys.min(other_rows) * MORE_GROUPS < groups)
 }
 
 /// What the `GROUP BY` reads whose results `plan` returns.
@@ -177,7 +193,7 @@ mod tests {
 
     #[test]
     fn groups_are_read_last_if_the_other_side_has_few_keys() {
-        let all = || table(10_000, 100);
+        let all = || table(10_000, 1_000);
         let few = || filter(table(1_000, 1_000));
         for join_type in [
             JoinType::Inner,
@@ -191,7 +207,7 @@ mod tests {
 
     #[test]
     fn groups_stay_first_if_most_of_them_are_needed_or_few_are_left() {
-        let all = || table(10_000, 100);
+        let all = || table(10_000, 1_000);
         let few = || filter(table(1_000, 1_000));
         // The join returns groups without a match.
         assert!(!moves(grouped(all()), "key", few(), JoinType::Left));

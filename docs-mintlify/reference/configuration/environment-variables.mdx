@@ -4460,10 +4460,10 @@ a query needs them. When it starts, it deletes the files that it kept before.
 
 ### `CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`
 
-How many milliseconds the read of a table waits for the smaller side of a join, so that it
-can [skip rows without a match](/docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops).
-After that, it starts to read, and skips rows once the smaller side is known. `0` turns
-the skipping off. Set the variable on the router.
+How many milliseconds the scan of a table waits for the values of the join side that Cube Store
+[reads first](/docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops), so
+that it can skip rows without a match. After that, the scan starts, and skips rows once the
+values arrive. `0` turns the skipping off. Set the variable on the router.
 
 | Possible values        | Default |
 | ---------------------- | ------- |

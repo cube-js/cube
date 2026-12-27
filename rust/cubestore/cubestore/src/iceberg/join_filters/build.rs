@@ -125,7 +125,10 @@ impl BuildKeys {
         let probe_types = probe_keys.iter().map(|key| key.data_type(&probe_schema));
         let probe_types = probe_types.collect::<Result<Vec<_>>>()?;
         if !types.iter().all(has_one_form) || types != probe_types {
-            set(filter, lit(true))?;
+            // A broadcast join then sets the filter itself.
+            if *join.partition_mode() != PartitionMode::CollectLeft {
+                set(filter, lit(true))?;
+            }
             return Ok(None);
         }
         let fields = types.into_iter().enumerate();
