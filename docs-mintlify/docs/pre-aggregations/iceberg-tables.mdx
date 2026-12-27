@@ -396,11 +396,12 @@ engines shorten long strings there. `min` and `max` are `null` if the data files
 only `NULL` values in the column. They are also `null` if the statistics of one data
 file have no range for the column and don't show that all its values are `NULL`.
 
-The `partition` column has the values that the table is partitioned by. For a function,
+The `partition` column has the values that the table is or was partitioned by. A value is
+`NULL` for files that aren't partitioned by it. For a function,
 that's its result: `year`, `month` and `hour` are counted from the start of 1970, so
 `672` is January 2026. Read one value by its name in brackets, as in
 `WHERE "partition"['created_at_month'] = 672`. To see the names, select the whole column.
-A table without partitions doesn't have this column.
+A table that never had partitions doesn't have this column.
 
 To find partitions with many small files, which make queries slower, compare the number of
 files with their average size:
@@ -515,7 +516,8 @@ keeps its row ID, so these engines can tell it from a new row. Cube Store also m
 rows with [deletion vectors](#how-changes-are-stored) instead of delete files. Use version 3
 only if every engine that reads or writes the table supports it. Cube Store
 [can't merge the small files](#how-changes-are-stored) of a table with version 3. You can't
-create tables of version 1.
+create tables of version 1. To change the version of an existing table, see
+[Change table properties](#change-table-properties).
 
 Insert values or the result of a query. The statement returns the number of
 rows it added:
@@ -627,11 +629,8 @@ that others have changed or deleted by the time it commits. With
 `write.merge.isolation-level` set to `snapshot`, two `MERGE` statements that run at the same
 time can both add a row for the same key.
 
-For a new table, set the property in the `WITH` of `CREATE TABLE`. For an existing table in any
-other catalog than the built-in one, set it with another engine. You can't set it for a table that is already
-in the built-in catalog. Set it [before you add the table](#add-a-table-that-already-exists)
-to that catalog, or [copy the rows to a new table](#copy-a-table) and set the
-property in its `CREATE TABLE`.
+For a new table, set the property in the `WITH` of `CREATE TABLE`. For an existing table,
+[change its properties](#change-table-properties).
 
 ### How changes are stored
 
@@ -647,12 +646,121 @@ Compact such a table with another engine, such as Spark. If it's in the built-in
 Cube Store ignores the table properties `write.delete.mode`, `write.update.mode` and
 `write.merge.mode`.
 
-### Copy a table
+## Change a table
 
-Copy a table of the built-in catalog to partition it in another way, or to change its properties
-or format version. For example, you can't change the rows of a table of format version 1, but you
-can change those of a copy. If a table of the built-in catalog has format version 3, also copy it
-to merge its small files and get rid of its delete files and deletion vectors:
+`ALTER TABLE` changes the columns, partitioning and properties of a table without writing its
+files again, so it takes about as long for a large table as for a small one. Queries that already
+run finish with the table as it was. [Earlier versions](#query-an-earlier-version-of-a-table) of the table keep
+the columns that they had.
+
+An `INSERT` can fail without adding rows if the columns, the partitioning or the format version of
+its table change while it runs. Run it again.
+
+Each statement changes one column, the partitioning, or one or more properties of a table. If another statement or engine changes the
+table at the same time, Cube Store makes the change again on top of the other one. If the
+statement says that the change may have been made, check the table before you repeat it. With
+`ALTER TABLE IF EXISTS`, a table that doesn't exist is not an error.
+
+### Change columns
+
+To add a column:
+
+```sql
+ALTER TABLE lake.reports.orders ADD COLUMN channel VARCHAR COMMENT 'Where the order came from' AFTER country;
+```
+
+The new column can have [the same types](#create-tables-and-insert-rows) as in `CREATE TABLE`. It's
+`NULL` in the rows that the table has already, so it can't be `NOT NULL` or have a default. It goes to
+the end, or where `FIRST` or `AFTER <column>` says. `ADD COLUMN IF NOT EXISTS` leaves a
+column that exists as it is, also if it has another type.
+
+To rename a column:
+
+```sql
+ALTER TABLE lake.reports.orders RENAME COLUMN country TO region;
+```
+
+Queries and data models that use the old name fail, so change them too. If the table is or was
+partitioned by the values of the column, a new column can't have the old name.
+
+To drop a column, which also needs changes in queries and data models that use it:
+
+```sql
+ALTER TABLE lake.reports.orders DROP COLUMN channel;
+```
+
+`DROP COLUMN` leaves the values in the files until those are written again. A new column
+with the same name doesn't show them. You can't drop the only column, or a column that the table is
+sorted or partitioned by, or was partitioned by before. Both statements also take
+`IF EXISTS` before the name of the column.
+
+To change the type of a column:
+
+```sql
+ALTER TABLE lake.reports.orders ALTER COLUMN amount SET DATA TYPE DECIMAL(30, 2);
+```
+
+A column can change from `INT` to `BIGINT`, from `REAL` to `DOUBLE`, or to a `DECIMAL` with a
+higher precision and the same scale. For any other type, add a column, fill it with an `UPDATE`,
+drop the old column, and rename the new one. If you can't drop the old column,
+[copy the table](#copy-a-table) instead, and cast the column to its new type in the `SELECT`.
+
+To allow `NULL` in a column that was created with `NOT NULL`:
+
+```sql
+ALTER TABLE lake.reports.orders ALTER COLUMN id DROP NOT NULL;
+```
+
+Other engines can set identifier fields, the columns that identify a row. You can't drop these
+columns or remove their `NOT NULL`.
+
+To change a field of a struct, write the path to it, such as `address.city`. In the path,
+`element` stands for the elements of a list, and `value` for the values of a map:
+`ALTER TABLE lake.sales.orders ADD COLUMN items.element.discount DOUBLE`.
+
+### Change the partitioning
+
+Partition a table by the columns that your queries filter on, so that they can
+[skip files](#query-tables):
+
+```sql
+ALTER TABLE lake.reports.orders SET PARTITION BY (day(created_at), bucket(16, id));
+```
+
+This replaces the whole partitioning, with the same functions as
+[in `CREATE TABLE`](#create-tables-and-insert-rows). To have no partitions, use `SET PARTITION BY ()`.
+
+Only rows that you write from then on are in the new partitions. Queries still skip the older files
+by their own partitions. To write small older files again, run
+[`optimize`](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files). To
+have all rows in the new partitions, [copy the table](#copy-a-table).
+
+### Change table properties
+
+[Table properties][link-properties] control how the table is written, for example how its files are
+compressed or how changes of rows handle conflicts:
+
+```sql
+ALTER TABLE lake.reports.orders SET PROPERTIES
+  "write.merge.isolation-level" = 'snapshot',
+  "write.parquet.compression-codec" = DEFAULT;
+```
+
+`DEFAULT` removes a property. To see the ones that are set, query
+[`$properties`](#inspect-a-table). You can't change the `location` of a table.
+
+To upgrade a table to a later format version, set `"format-version"` to `2` or `3`. For example,
+tables of version 1 need this before you can [change their rows](#change-and-delete-rows) or their
+partitioning. A table can't go back to an earlier version, so first make sure that every engine that
+uses the table supports the new one. Cube Store [can't merge the small files](#how-changes-are-stored)
+of a table with version 3. If the table has delete files in the ORC or Avro format, changes of rows
+[can fail](#limitations) after the upgrade to version 3.
+
+## Copy a table
+
+Copy a table to write all of its rows again, for example to have them all in new
+[partitions](#change-the-partitioning). If a table of the built-in catalog has format version 3,
+also copy it to merge its small files and get rid of its delete files and deletion vectors:
 
 1. Stop all writes to the table, inserts included. The copy lacks rows that are written after
    it starts.
@@ -708,8 +816,8 @@ in the `metadata` directory of its location, or in the one that the table proper
 `write.metadata.path` names. If the metastore was erased, see
 [Tables of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone).
 
-Other engines can't change a table that is in the built-in catalog. Before you add a table
-there, use the engine that manages it to make these changes, if you need them:
+Once you have added a table, you may need to [change it](#change-a-table) before Cube Store can
+work with it well:
 
 - Upgrade a table of format version 1 to version 2, so that you can
   [change its rows](#change-and-delete-rows).
@@ -717,10 +825,11 @@ there, use the engine that manages it to make these changes, if you need them:
   [take less memory](#limitations).
 - Set `write.format.default` to `parquet` if it's `orc` or `avro`, so that you can
   [insert rows, update rows and merge small files](#limitations).
-- Set the [isolation level](#when-others-write-to-the-table) of its changes.
 - Rename columns that have the [name of a metadata column](#limitations), such as `_row_id`.
-- Sort or partition the rows by a column that you join by, so that joins can
-  [skip more files][ref-join-skips].
+
+Other engines can't change a table that is in the built-in catalog. Before you add a table
+there, use the engine that manages it if you want to sort the rows by a column that you join
+by, so that joins can [skip more files][ref-join-skips].
 
 Don't write through two catalogs to a table that you added by its metadata file: neither
 of them sees the commits of the other. While another catalog still has the table, drop it without
@@ -822,25 +931,23 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 
 ## Limitations
 
-- You can't change rows of tables with format version 1. Upgrade such a table to version
-  2 with the engine that manages it. For the built-in catalog, do this
-  [before you add the table](#add-a-table-that-already-exists). If the table is already in
-  that catalog, [copy its rows to a new table](#copy-a-table) instead.
+- You can't change the rows or the partitioning of tables with format version 1.
+  [Upgrade such a table](#change-table-properties) to version 2 first.
 - `DELETE`, `UPDATE` and `MERGE` can fail on a table of format version 3 that has position
-  delete files in the ORC or Avro format from before its upgrade to that version. Compact
-  the table with another engine first, so that these files go away. If the table is in the
-  built-in catalog, [copy its rows to a new table](#copy-a-table) instead.
+  delete files in the ORC or Avro format from before its upgrade to that version. To avoid this,
+  [merge the files of the table](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files)
+  before you upgrade it. If the table has version 3 already, compact it with another engine. If
+  it's in the built-in catalog, [copy its rows to a new table](#copy-a-table) instead.
 - You can't read a column that has the name of an Iceberg metadata column: `_file`, `_pos`,
   `_deleted`, `_spec_id`, `_partition`, `_row_id` or `_last_updated_sequence_number`.
   `SELECT *` fails too, so list the other columns instead. Changes of rows can also fail in
-  such a table. To avoid this, rename the column with the engine that manages the table. For
-  the built-in catalog, do this [before you add the table](#add-a-table-that-already-exists).
-  If the table is already in that catalog, [copy its other columns to a new
-  table](#copy-a-table) instead. `CREATE TABLE` refuses these names.
+  such a table. To avoid this, [rename the column](#change-columns). `CREATE TABLE` and
+  `ALTER TABLE` refuse these names.
 - Cube Store creates timestamp columns with a precision of microseconds. If you
   [copy a table](#copy-a-table) that has columns of the Iceberg type `timestamp_ns` or
   `timestamptz_ns`, or read such columns in a `CREATE TABLE ... AS`, the new table lacks the
   nanoseconds.
+- `ALTER TABLE` can't rename a table, move a column that exists, or change the sort order.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
 - `FILTER (WHERE ...)` works only in statements that use an Iceberg table. In queries that read
@@ -879,7 +986,9 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   storage. For a REST catalog and S3 Tables, Cube Store doesn't check any of this.
   - The table property `gc.enabled` is `false`.
   - The current metadata file isn't in the `metadata` directory of the table's location, for
-    example because the table property `write.metadata.path` names another directory.
+    example because the table property `write.metadata.path` names another directory. To use `PURGE`,
+    first [set this property to `DEFAULT`](#change-table-properties), which puts the next metadata
+    file there. Files outside of the table's location stay in storage.
   - Cube Store can't read a manifest list or a manifest, which together list the files of the
     table. If storage says that such a file doesn't exist, `PURGE` drops the table anyway, and
     files that only the missing file listed stay in storage.
@@ -901,32 +1010,28 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 - In AWS Glue and Hive Metastores, every change of a table fails, inserts included, if its
   current metadata file isn't in the directory where the table has its metadata. That directory
   is `write.metadata.path` or, without this property, the `metadata` directory of the table's
-  location. With the engine that manages the table, set `write.metadata.path` to the directory
+  location. With another engine that uses the catalog, set `write.metadata.path` to the directory
   that has the current metadata file.
 - In AWS Glue, a change of a table also fails if the property
   `write.metadata.delete-after-commit.enabled` is `true` and the change would delete an old
-  metadata file that isn't in the same directory as the current one. Set the property to
-  `false` with the engine that manages the table.
+  metadata file that isn't in the same directory as the current one.
+  [Set the property](#change-table-properties) to `false`.
 - An insert, a `CREATE TABLE ... AS`, a change of rows or `optimize` can fail if Cube Store takes more
   than about 5 minutes to write a single file with credentials that a REST catalog sent. They can expire in that time, and Cube Store
   doesn't renew them for a file that it's writing. To avoid this, set your own
   [keys for the storage](#storage) in the source.
 - An `INSERT`, `UPDATE`, `MERGE` or `optimize` on a partitioned table that Cube Store didn't
   create takes more memory for every partition it writes to, and doesn't move it to disk. To avoid
-  this, set the table property `write.datafusion.fanout.enabled` to `false` with
-  the engine that manages the table. For the built-in catalog, do this
-  [before you add the table](#add-a-table-that-already-exists). If the table is already in
-  that catalog, [copy its rows to a new table](#copy-a-table) instead. Cube Store
-  sets the property for the partitioned tables it creates.
+  this, [set the table property](#change-table-properties) `write.datafusion.fanout.enabled` to
+  `false`. Cube Store does so for the partitioned tables it creates, and when you change the
+  partitioning of a table that doesn't have the property.
 - `ROLLUP`, `CUBE` and `GROUPING SETS` work only in statements that use an Iceberg table. In
   queries that read only pre-aggregations and other Cube Store tables, compute each level of grouping in a
   separate query with a plain `GROUP BY`.
 - Cube Store writes only Parquet files. `INSERT`, `UPDATE`, `MERGE` and `optimize` fail on a table with the
-  property `write.format.default` set to `orc` or `avro`. To use them, set the property to
-  `parquet` with the engine that manages the table. The files that the table already has
-  can stay as they are. For the built-in catalog, do this
-  [before you add the table](#add-a-table-that-already-exists). If the table is already in
-  that catalog, [copy its rows to a new table](#copy-a-table) without the property instead.
+  property `write.format.default` set to `orc` or `avro`. To use them,
+  [set the property](#change-table-properties) to `parquet`. The files that the table already has
+  can stay as they are.
 - A table that you add by its metadata file keeps the location that the file has. If
   that's an `s3://` address, a Hive Metastore that knows only `s3a://` addresses can't
   add the table. Set up the metastore for `s3://` addresses first.

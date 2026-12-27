@@ -5,6 +5,7 @@
 //! `CREATE EXTERNAL TABLE schema.table`.
 
 mod admission;
+mod alter;
 mod analyze;
 pub mod catalog;
 mod changes;
@@ -54,11 +55,13 @@ use crate::cluster::Cluster;
 use crate::config::injection::DIService;
 use crate::config::{jittered, ConfigObj};
 use crate::iceberg::admission::{Admission, Admitted};
+use crate::iceberg::alter::change_metadata;
 use crate::iceberg::analyze::Analysis;
 use crate::iceberg::catalog::IcebergCatalogs;
 use crate::iceberg::changes::{
     changed_table, delete_files, is_volatile, read_data_files, Change, WrittenChanges, TARGET,
 };
+use crate::iceberg::commit::metadata::commit_metadata;
 use crate::iceberg::commit::{CommitError, TableChange};
 use crate::iceberg::cooperative_joins::CooperativeJoins;
 use crate::iceberg::count_with_distinct::CountWithDistinct;
@@ -108,6 +111,7 @@ use crate::queryplanner::optimizations::is_not_distinct_from_join_keys::IsNotDis
 use crate::queryplanner::query_executor::InlineTableProvider;
 use crate::queryplanner::{QueryPlannerImpl, StateTables};
 use crate::remotefs::{ExtendedRemoteFs, RemoteFs};
+use crate::sql::alter_table::TableAlteration;
 use crate::sql::parser::TwoPartNames;
 use crate::sql::{InlineTables, QueryResult};
 use crate::store::{ChunkDataStore, DataFrame};
@@ -234,6 +238,14 @@ pub trait IcebergService: DIService + Send + Sync {
         procedure: &Ident,
         arguments: &[(Ident, Value)],
     ) -> Result<DataFrame, CubeError>;
+
+    /// Changes the columns, partitioning or properties of an Iceberg table.
+    async fn alter(
+        &self,
+        table: &ObjectName,
+        if_exists: bool,
+        alteration: TableAlteration,
+    ) -> Result<(), CubeError>;
 
     /// Creates `source.namespace`. Returns false if the first part is not an Iceberg source.
     async fn create_namespace(
@@ -1282,6 +1294,48 @@ impl IcebergServiceImpl {
         Ok(DataFrame::empty())
     }
 
+    async fn alter_table(
+        &self,
+        name: &ObjectName,
+        if_exists: bool,
+        alteration: TableAlteration,
+    ) -> Result<(), CubeError> {
+        // External tables that exist have the source in their name by now.
+        if let [schema, table] = name.0.as_slice() {
+            let (schema, table) = (identifier(schema)?, identifier(table)?);
+            if has_table(self.meta_store.as_ref(), &schema, &table).await? {
+                return Err(CubeError::user(format!(
+                    "Only iceberg tables can be changed. '{}' is not one",
+                    name
+                )));
+            }
+            if if_exists {
+                return Ok(());
+            }
+            return Err(CubeError::user(format!("Table '{}' does not exist", name)));
+        }
+        let (catalog, ident) = self.open_table_name(name).await?;
+        if is_metadata_table(ident.name()) {
+            return Err(CubeError::user(format!("'{}' can't be changed", name)));
+        }
+        let table = match catalog.load_table(&ident).await {
+            Err(e) if is_missing(e.kind()) && if_exists => return Ok(()),
+            Err(e) if is_missing(e.kind()) => {
+                return Err(CubeError::user(format!(
+                    "Iceberg table '{}' does not exist",
+                    ident
+                )))
+            }
+            table => table.map_err(catalog_error)?,
+        };
+        let is_own = is_in_own_source(name);
+        commit_metadata(catalog.as_ref(), table, |table| {
+            change_metadata(table, &alteration, is_own)
+        })
+        .await?;
+        Ok(())
+    }
+
     /// Counts the distinct values of columns and adds the numbers to the table.
     async fn analyze(&self, statement: Analyze) -> Result<DataFrame, CubeError> {
         let (name, columns) = analyze::target(statement)?;
@@ -2050,6 +2104,17 @@ impl IcebergService for IcebergServiceImpl {
             Ok(named_counts(["metric_name", "metric_value"], metrics))
         })
         .await
+    }
+
+    async fn alter(
+        &self,
+        table: &ObjectName,
+        if_exists: bool,
+        alteration: TableAlteration,
+    ) -> Result<(), CubeError> {
+        let deadline = Instant::now() + self.write_timeout();
+        let alter = Box::pin(self.alter_table(table, if_exists, alteration));
+        self.write_until(deadline, alter).await
     }
 
     async fn create_namespace(

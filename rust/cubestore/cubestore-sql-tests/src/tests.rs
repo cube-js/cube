@@ -1,4 +1,5 @@
 use crate::files::{serve_file, write_tmp_file};
+use crate::iceberg::alter_tests::*;
 use crate::iceberg::change_tests::*;
 use crate::iceberg::cleanup_tests::*;
 use crate::iceberg::cube_store_table_tests::*;
@@ -449,6 +450,10 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_file_format_deletes", iceberg_file_format_deletes),
         t("iceberg_file_format_changes", iceberg_file_format_changes),
         t("iceberg_widened_columns", iceberg_widened_columns),
+        t("iceberg_alter_columns", iceberg_alter_columns),
+        t("iceberg_alter_column_types", iceberg_alter_column_types),
+        t("iceberg_alter_partitioning", iceberg_alter_partitioning),
+        t("iceberg_alter_properties", iceberg_alter_properties),
         t("iceberg_default_values", iceberg_default_values),
         t("iceberg_partitioned_formats", iceberg_partitioned_formats),
         t("iceberg_snapshots", iceberg_snapshots),
@@ -559,6 +564,10 @@ lazy_static::lazy_static! {
         "dump",
         "panic_worker",
         // The catalog of these lives only as long as the test.
+        "iceberg_alter_columns",
+        "iceberg_alter_column_types",
+        "iceberg_alter_partitioning",
+        "iceberg_alter_properties",
         "iceberg_analyze",
         "iceberg_changed_schema",
         "iceberg_concurrent_changes",

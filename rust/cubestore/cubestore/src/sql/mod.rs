@@ -82,6 +82,7 @@ use data::create_array_builder;
 use datafusion::cube_ext::catch_unwind::async_try_with_catch_unwind;
 use deepsize::DeepSizeOf;
 
+pub mod alter_table;
 pub mod cache;
 pub mod cachestore;
 mod explain_detailed;
@@ -757,6 +758,7 @@ fn statement_kind(statement: &CubeStoreStatement) -> &'static str {
         CubeStoreStatement::CreateSchema { .. } => "create_schema",
         CubeStoreStatement::CreateSource { .. } => "create_source",
         CubeStoreStatement::ExecuteProcedure { .. } => "execute_procedure",
+        CubeStoreStatement::AlterTable { .. } => "alter_table",
         CubeStoreStatement::Cache(_) => "cache",
         CubeStoreStatement::Queue(_) => "queue",
         CubeStoreStatement::System(_) => "system",
@@ -1085,6 +1087,18 @@ impl SqlServiceImpl {
                 );
                 let maintained = self.iceberg.maintain(&table, &procedure, &arguments);
                 Ok(maintained.await?.into())
+            }
+            CubeStoreStatement::AlterTable {
+                table,
+                if_exists,
+                alteration,
+            } => {
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag("command", "alter_iceberg_table")]),
+                );
+                self.iceberg.alter(&table, if_exists, alteration).await?;
+                Ok(DataFrame::empty().into())
             }
             CubeStoreStatement::CreateTable {
                 create_table,

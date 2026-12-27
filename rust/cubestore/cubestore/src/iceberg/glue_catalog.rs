@@ -2,7 +2,7 @@ use crate::iceberg::maintenance::{check_metadata_directory, is_earlier_metadata,
 use crate::iceberg::staged_commit::{discard_metadata, new_table_location};
 use crate::iceberg::storage::with_outputs;
 use async_trait::async_trait;
-use iceberg::spec::{TableMetadata, TableProperties};
+use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{
     Catalog, Error, ErrorKind, Namespace, NamespaceIdent, Result, TableCommit, TableCreation,
@@ -32,32 +32,25 @@ fn glue_location(database: Option<&str>, warehouse: &str, table: &TableIdent) ->
     new_table_location(&database, table.name())
 }
 
-/// The library writes the next metadata file next to the current one. After the commit it deletes
-/// the old ones that the table lists, wherever they are.
-fn check_commit(metadata: &TableMetadata, current: &str) -> Result<()> {
+/// After a commit that makes `new` of `metadata`, the library deletes the metadata files that the
+/// table doesn't list anymore, wherever they are.
+fn check_commit(metadata: &TableMetadata, current: &str, new: &TableMetadata) -> Result<()> {
     check_metadata_directory(metadata, current)?;
-    let properties = metadata.table_properties();
+    let properties = new.table_properties();
     // With an invalid value, the library deletes nothing.
     if !matches!(properties.metadata_delete_after_commit_enabled(), Ok(true)) {
         return Ok(());
     }
-    // The current file joins the log, and the oldest ones leave it.
-    let kept = metadata
-        .properties()
-        .get(TableProperties::PROPERTY_METADATA_PREVIOUS_VERSIONS_MAX)
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(TableProperties::PROPERTY_METADATA_PREVIOUS_VERSIONS_MAX_DEFAULT)
-        .max(1);
-    let log = metadata.metadata_log();
-    let removed = (log.len() + 1).saturating_sub(kept);
-    let mut old = log.iter().take(removed).map(|v| &v.metadata_file);
-    match old.find(|path| !is_earlier_metadata(path, current)) {
+    let kept = new.metadata_log().iter().map(|v| &v.metadata_file);
+    let kept = kept.collect::<HashSet<_>>();
+    let old = metadata.metadata_log().iter().map(|v| &v.metadata_file);
+    let mut removed = old.filter(|path| !kept.contains(path));
+    match removed.find(|path| !is_earlier_metadata(path, current)) {
         Some(path) => Err(Error::new(
             ErrorKind::PreconditionFailed,
             format!(
                 "The table property write.metadata.delete-after-commit.enabled would delete {}, \
-                 which is not a metadata file next to {}. Set the property to false with another \
-                 engine",
+                 which is not a metadata file next to {}. Set the property to false",
                 path, current
             ),
         )),
@@ -190,13 +183,27 @@ impl Catalog for CubeGlueCatalog {
         self.catalog.register_table(table, metadata_location).await
     }
 
-    async fn update_table(&self, commit: TableCommit) -> Result<Table> {
-        let current = self.load_table(commit.identifier()).await?;
-        check_commit(current.metadata(), current.metadata_location_result()?)?;
-        let table = commit.identifier().clone();
-        let (updated, written) = with_outputs(self.catalog.update_table(commit)).await;
+    async fn update_table(&self, mut commit: TableCommit) -> Result<Table> {
+        let ident = commit.identifier().clone();
+        let (updates, requirements) = (commit.take_updates(), commit.take_requirements());
+        let commit = || {
+            TableCommit::builder()
+                .ident(ident.clone())
+                .updates(updates.clone())
+                .requirements(requirements.clone())
+                .build()
+        };
+        let current = self.load_table(&ident).await?;
+        // The commit itself can turn the deletion on, or off.
+        let new = commit().apply(current.clone())?;
+        check_commit(
+            current.metadata(),
+            current.metadata_location_result()?,
+            new.metadata(),
+        )?;
+        let (updated, written) = with_outputs(self.catalog.update_table(commit())).await;
         if matches!(&updated, Err(e) if e.kind() == ErrorKind::CatalogCommitConflicts) {
-            self.discard_unused(&table, written).await;
+            self.discard_unused(&ident, written).await;
         }
         updated
     }
@@ -399,12 +406,12 @@ mod tests {
         let other = "s3://other/t/metadata/1.metadata.json";
         let data = "s3://bucket/t/metadata/1-m0.avro";
         let table = table(&[1], &[(1, 1)]);
-        let metadata = |old: &str, properties: &[(&str, &str)]| {
+        // Lists `path` as an earlier file, and only as many of them as the properties keep.
+        let changed = |metadata: &TableMetadata, path: &str, properties: &[(&str, &str)]| {
             let properties = properties
                 .iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()));
-            let metadata = table.metadata().clone();
-            let metadata = metadata.into_builder(Some(old.to_string()));
+            let metadata = metadata.clone().into_builder(Some(path.to_string()));
             let metadata = metadata.set_properties(properties.collect()).unwrap();
             metadata.build().unwrap().metadata
         };
@@ -424,7 +431,9 @@ mod tests {
             (other, &[delete, keep_one, elsewhere], other, true),
             (own, &[delete, keep_one, elsewhere], other, false),
         ] {
-            let result = check_commit(&metadata(old, properties), current);
+            let metadata = changed(table.metadata(), old, properties);
+            let new = changed(&metadata, current, &[]);
+            let result = check_commit(&metadata, current, &new);
             assert_eq!(
                 result.is_ok(),
                 expected,
@@ -433,6 +442,20 @@ mod tests {
                 properties,
                 current
             );
+        }
+
+        // What counts are the properties that the commit leaves.
+        let keep_all = ("write.metadata.previous-versions-max", "100");
+        let keep = ("write.metadata.delete-after-commit.enabled", "false");
+        for (before, change, expected) in [
+            (&[][..], &[delete, keep_one][..], false),
+            (&[delete, keep_all], &[keep_one], false),
+            (&[delete], &[keep, keep_one], true),
+        ] {
+            let metadata = changed(table.metadata(), other, before);
+            let new = changed(&metadata, own, change);
+            let result = check_commit(&metadata, own, &new);
+            assert_eq!(result.is_ok(), expected, "{:?} {:?}", before, change);
         }
     }
 }
