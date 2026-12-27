@@ -141,7 +141,9 @@ ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold 
 
 The statement has the same time limit as `expire_snapshots`. It deletes files only from the
 `data` and `metadata` directories in the location of the table, also Iceberg metadata files that
-aren't needed anymore. If it finds metadata files of another table in the location, or those of
+aren't needed anymore. It leaves
+[some files in Azure Data Lake Storage](/docs/pre-aggregations/iceberg-tables#limitations) and
+doesn't count them in `orphan_files_count`. If it finds metadata files of another table in the location, or those of
 commits that the catalog doesn't know, it keeps them and all files that they need.
 `other_metadata_files_count` is the number of such metadata files. For tables that the
 statement can't run on, see [Limitations](#limitations).

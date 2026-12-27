@@ -785,10 +785,16 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 - In Azure Data Lake Storage, Cube Store can't use files whose path has a space, a character that
   isn't ASCII, or one of ``" # < > ? ^ ` { }``. The same goes for paths with a part `.` or `..`, also
   if it's written with `%2e`. Queries and changes that need such a file fail. `PURGE`,
-  `expire_snapshots` and `remove_orphan_files` leave such files in storage.
-  - For a new table, choose a `location`, or a `warehouse` of the source, without them.
+  `expire_snapshots` and `remove_orphan_files` also fail if they have to read such a file, which
+  can be a metadata file, a manifest list or a manifest. Otherwise, they leave such files in storage.
+  If `PURGE` fails for this reason, drop the table without it.
+  - For a new table, choose a `location`, or a `warehouse` of the source, without these characters
+    and parts.
   - If a table has such files already, for example because another engine wrote a directory such as
-    `country=New York`, write it again with that engine under paths without them.
+    `country=New York`, write the table again with that engine, under paths without these characters
+    and parts. If the table is in the built-in catalog,
+    [move it to another catalog](/docs/pre-aggregations/iceberg-table-maintenance#move-a-table-out-of-the-built-in-catalog)
+    first.
 - In AWS Glue and Hive Metastores, every change of a table fails, inserts included, if its
   current metadata file isn't in the directory where the table has its metadata. That directory
   is `write.metadata.path` or, without this property, the `metadata` directory of the table's
