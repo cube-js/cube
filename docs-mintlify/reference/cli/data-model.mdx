@@ -555,7 +555,7 @@ cube data-model file-hashes DEPLOYMENT_ID --branch my-branch
 
 | Option | Description |
 | --- | --- |
-| `--branch BRANCH` | Branch to read. Defaults to the deploy branch. |
+| `--branch BRANCH` | Branch to read. Defaults to the deploy branch. Without it, a deployment that [deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli) returns the files of the last `cube deploy`, which can differ from the deploy branch. |
 
 ### `data-model pull`
 
