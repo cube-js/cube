@@ -239,6 +239,8 @@ const TAG_MAP = {
   'Deployments Build Public': 'Deployment Creation',
   'Change Requests Build Public': 'Change Request Merging',
   'Uploads Public': 'Data Model Uploads',
+  // Beside the semantic diff, whose changed measures it tests.
+  'Measure Test Public': 'Data Model',
   'Git Hub Deployment Public': 'GitHub Connection',
   // Auto-cleaning title-cases the controller name into "Open Api Spec".
   'Open Api Spec Public': 'OpenAPI Spec',
@@ -418,6 +420,9 @@ const rewordDescription = (node, re, repl, where) => {
 // Fields of flag-gated or preview features stay out of the reference until the
 // feature ships, and legacy fields stay out for good. Remove a preview line once its feature ships.
 const DROPPED_PROPS = {
+  // Validation during builds and chat history export are in preview.
+  DeploymentTemplateVariables: ['enableValidateDataModelDuringBuild', 'enableChatHistoryExport', 'exportChatHistory'],
+  DeploymentTemplateVariablesInput: ['exportChatHistory'],
   AppConfigResponse: [
     'dashboardAppServingEnabled',
     'customTimeGranularitiesEnabled',
@@ -584,6 +589,12 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['AutomationRunDetailResponse', 'emailDeliveries', /^Emails\s+to\s+large\s+audiences\s+that\s+the\s+agent\s+sent\s+during\s+the\s+run,\s+and\s+who\s+they\s+reached\.$/,
       'One entry for each email the agent sent to more than 20 people during the run, with who it reached.'],
     ['AutomationRunEmailDeliveryResponse', 'id', /^The\s+`deliveryId`\s+the\s+send\s+returned\.$/, 'Identifies the email within the run.'],
+    // Evals is in preview, so what a run measures of it stays out. Remove both, and the OP_PROSE
+    // entry for the measurements operation, once it ships.
+    ['AutomationRunMeasurementsResponse', 'kind', /^`query_result`,\s+`eval_run`\s+or\s+`pre_aggregation`\.$/,
+      'What kind of thing was measured, such as `query_result` or `pre_aggregation`.'],
+    ['AutomationRunMeasurementsResponse', 'name', /^The\s+query's\s+columns,\s+the\s+evaluation's\s+question\s+file\s+and\s+agent,\s+or\s+the\s+pre-aggregation's\s+id\.$/,
+      "The query's columns, or the pre-aggregation's id."],
     ['SemanticDiffResponse', 'branchCommit', /Edits\s+made\s+in\s+Cube\s+Platform\s+since/, 'Edits made in Cube since'],
     ['AgentEmailRequest', 'groups', /Always\s+tell\s+the\s+user\s+about\s+anyone\s+in\s+`skipped`\./,
       'Members not sent to are listed in `skipped`.'],
@@ -622,6 +633,8 @@ const OFFSET_PARAMS = ['offset', 'limit'];
   for (const [name, prop, re, repl] of PROP_PROSE) {
     rewordDescription(sch[name]?.properties?.[prop], re, repl, `PROP_PROSE ${name}.${prop}`);
   }
+  rewordDescription(sch.DeploymentTemplateVariables, /set\s+by\s+Cube,\s+in\s+preview\s+or\s+deprecated\s+are/, 'set by Cube or deprecated are',
+    'the DeploymentTemplateVariables description');
   // Parameter descriptions to reword. Upstream names only embedded users, but the Chat API
   // creates external users too, from the `externalId` of a request.
   const PARAM_PROSE = [
@@ -664,22 +677,14 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'get', / Runs of every\s+automation the caller sees\./, ''],
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}', 'get', /`404` if the caller cannot see\s+its automation\. Only the automation's owner, admins and roles granting `AutomationsManage`\s+on the deployment;/,
       "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read the run;"],
-    // "Chat access" isn't defined in the docs, so name the roles and actions it stands for.
-    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'post', /The\s+caller\s+must\s+own\s+the\s+automation\s+or\s+be\s+an\s+admin\s+or\s+automations\s+manager,\s+and\s+have\s+chat\s+access\s+\(`403`\s+otherwise\)\./,
-      'The caller must own the automation, be an admin, or have `AutomationsManage` on the deployment, and also have at least the Explorer role, or a custom role with `AIBIExplore` or `AIBIDevelop` (`403` otherwise). If the automation runs an agent, a custom role also needs `DeploymentAgentRead` on the deployment.'],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements', 'get', /how\s+many\s+rows\s+they\s+returned,\s+how\s+its\s+evaluations\s+scored,\s+and\s+how\s+many/,
+      'how many rows they returned, and how many'],
     // A run started by hand or through the API acts as the person who starts it, not as the owner.
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over', 'post', /Makes\s+the\s+caller\s+its\s+owner,\s+so\s+its\s+runs\s+act\s+with\s+the\s+caller's\s+access\./,
       "Makes the caller its owner, so the runs that its schedule, events or webhook start act with the caller's access."],
     // Reading what the agent answered takes access to the run and, for a run as someone else, to chat history.
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result', 'get', /The\s+caller\s+needs\s+access\s+to\s+the\s+automation\s+and\s+its\s+run's\s+chat\s+thread\./,
       "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read it. If the run used someone else's access, a caller who isn't an admin also needs `ChatHistoryRead` on the deployment, unless that person shares the run's chat with them. Others get `404`."],
-    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get', /The\s+user\s+the\s+run\s+ran\s+as\s+can\s+read\s+it\s+while\s+they\s+own\s+the\s+automation\.\s+Anyone\s+else\s+needs\s+both\s+the\s+automation's\s+runs\s+\(admins\s+and\s+`AutomationsManage`\)\s+and\s+access\s+to\s+the\s+deployment's\s+chat\s+history;\s+others\s+get\s+`404`\./,
-      "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read it. If the run used someone else's access, a caller who isn't an admin also needs `ChatHistoryRead` on the deployment. Others get `404`."],
-    // Upstream gives the rule for seeing an automation; a run's files follow the one for opening its run.
-    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files', 'get', /`404`\s+if\s+the\s+caller\s+cannot\s+see\s+its\s+automation\.\s+Admins\s+and\s+roles\s+granting\s+`AutomationsRead`\s+or\s+`AutomationsManage`\s+on\s+the\s+deployment\s+see\s+every\s+automation;\s+others\s+only\s+their\s+own\./,
-      "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can list them; others get `404`."],
-    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files/{fileUuid}', 'get', /Admins\s+and\s+roles\s+granting\s+`AutomationsRead`\s+or\s+`AutomationsManage`\s+on\s+the\s+deployment\s+see\s+every\s+automation;\s+others\s+only\s+their\s+own\./,
-      "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can download it; others get `404`."],
     ...['/change-requests', '/change-requests/count'].map((suffix) => [
       `/api/v1/deployments/{deploymentId}${suffix}`, 'get',
       /Only requests of\s+automations the caller owns, or every one for admins and roles granting\s+`AutomationsManage` on the deployment; others get `404`\./,
@@ -687,7 +692,6 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ]),
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook', 'post', /\(past\s+50\s+runs\s+in\s+24\s+hours\)/,
       '(the automation has had 50 runs of any kind in 24 hours, or fewer if `limits.maxRunsPerDay` is lower)'],
-    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'post', / Only the automation's owner, an admin or a\s+role granting `AutomationsManage` on the deployment may do this; others\s+get `403`\./, ''],
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result', 'get', /With\s+chat\s+history\s+redaction\s+enabled\s+on\s+the\s+deployment,\s+personal\s+information\s+is\s+masked\s+too,\s+and\s+both\s+texts\s+are\s+withheld\s+as\s+`\[REDACTED\]`\s+when\s+that\s+fails\./,
       'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, personal information is masked too, and both texts are `[REDACTED]` when that fails. Redaction adds up to 45 seconds to a request. If redaction is turned on or its model changes during the request, it returns `503`: send it again.'],
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get', /With\s+chat\s+history\s+redaction\s+enabled\s+on\s+the\s+deployment,\s+personal\s+information\s+is\s+masked\s+too,\s+and\s+only\s+the\s+task,\s+the\s+final\s+answer\s+and\s+the\s+queries\s+keep\s+their\s+text\./,
