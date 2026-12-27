@@ -34,8 +34,8 @@ each one, you can see:
 - **Partitions:** how many partitions are built, out of how many the
   pre-aggregation has.
 
-An icon next to a pre-aggregation's name flags something to act on. Hover over it
-to read the details:
+A warning icon next to a pre-aggregation's name flags something to act on. Hover
+over it to read the details:
 
 - One or more partitions failed to build. Find the error in [Build
   History](#build-history).
@@ -57,6 +57,9 @@ can use pre-aggregations too.
 
 To see more about a pre-aggregation, click its name.
 
+The **Refresh groups** tab is about pre-aggregations that move to a new load of
+their source data together. See [Refresh groups][ref-refresh-groups].
+
 ## Inspect a pre-aggregation
 
 The top of a pre-aggregation's page shows how it's refreshed:
@@ -66,8 +69,9 @@ The top of a pre-aggregation's page shows how it's refreshed:
 - its [incremental refresh][ref-model-ref-preaggs-incremental] window, or **No
   incremental updates**;
 - whether **Automated refreshes** are on, set with
-  [`scheduled_refresh`][ref-model-ref-preaggs-scheduled-refresh]. In staging
-  and development environments, automated refreshes don't run.
+  [`scheduled_refresh`][ref-model-ref-preaggs-scheduled-refresh]. They run only
+  in the production environment of Dedicated and Multi-cluster
+  [deployments][ref-deployment-types].
 
 If the deployment builds pre-aggregations for more than one [time
 zone][ref-config-sched-refresh-tz], pick one with **Timezone** in the header.
@@ -100,8 +104,7 @@ it](#inspect-a-partition) to check its builds and SQL:
 
 The icon on the left of a partition shows whether queries can use it: a green
 tick means a built version of the partition exists, and a gray dot means it
-doesn't. A label next to the name
-shows the latest build:
+doesn't. A label next to the name shows the latest build:
 
 - **Queued...** and **Processing...**: a build is waiting or running. To cancel
   it, click the cancel icon at the end of the row.
@@ -110,12 +113,13 @@ shows the latest build:
   read the error, open the failed build from the partition's page or from
   [Build History](#build-history).
 - **No longer reporting**: the build has sent no update for 10 minutes. It may
-  still be running, or it may have stopped. To start over, cancel it and
-  rebuild the partition.
+  still be running, or it may have stopped. To start over, [restart the
+  build](#restart-a-stuck-build).
 
-In staging and development environments, partitions aren't listed until you
-click **Fetch partitions**, because listing them sends queries to your data
-source. In production, the refresh worker keeps the list up to date.
+In the production environment of a Dedicated or Multi-cluster deployment, the
+refresh worker keeps the list of partitions up to date. Elsewhere, partitions
+may not be listed until you click **Fetch partitions**, because listing them
+sends queries to your data source.
 
 ### Definition
 
@@ -131,8 +135,8 @@ without opening the data model:
 ### Preview
 
 The **Preview** tab shows up to 1,000 rows of one built partition, so you can
-check that the pre-aggregation holds the data you expect. To preview another
-partition, pick it with **Select partition**:
+check that the pre-aggregation holds the data you expect. If it has more than one
+partition, pick the one to preview with **Select partition**:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/preview-light.png" alt="Preview tab of a pre-aggregation showing sample rows of pre-aggregated data" />
@@ -141,10 +145,10 @@ partition, pick it with **Select partition**:
 
 ### Used by
 
-The **Used by** tab lists the queries that this pre-aggregation accelerated, with
-their duration and time. Use it to check that the queries you built it for
-actually use it. Pick a time range of up to the last 24 hours, and click a query
-to open it in [Query History][ref-query-history-api]:
+The **Used by** tab lists up to 100 queries that this pre-aggregation
+accelerated, with their duration and time. Use it to check that the queries you
+built it for actually use it. Pick a time range of up to the last 24 hours, and
+click a query to open it in [Query History][ref-query-history-api]:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/70c9644a-c98d-497a-86d5-beedabc1371a/-/format/auto/-/quality/smart/used-by-v2-light.png" alt="Used by tab of a pre-aggregation listing recent queries that it accelerated" />
@@ -168,12 +172,13 @@ Rebuild a pre-aggregation when its source data changed and you don't want to
 wait for the refresh key to pick up the change. On the pre-aggregation's
 [**Partitions**](#partitions) tab, click **Build all** to rebuild every
 partition. On a narrow screen, **Build all** is in the **More actions**
-menu of the page header. In staging and development environments, click
-**Fetch partitions** first: **Build all** appears once the partitions are
-listed.
+menu of the page header. If you see **Fetch partitions** instead, click it
+first: **Build all** appears once the partitions are listed.
 
-To rebuild only some partitions, select their checkboxes. The button then
-becomes **Build N selected**:
+{/* TODO: video — rebuilding pre-aggregation partitions, and restarting a stuck build (GTM-412) */}
+
+To rebuild only some partitions, hover over each one and select its checkbox. The
+button then becomes **Build N selected**:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1fdb54f4-a54a-49f8-bd76-8256b9bd04df/-/format/auto/-/quality/smart/build-selected-light.png" alt="Partitions tab with three partitions selected and the Build 3 selected button" />
@@ -189,6 +194,24 @@ for a pre-aggregation that the branch changed, but the build can remove older
 unused production tables. See
 [Deployment environments → Pre-aggregations][ref-environments-preaggs] before
 building large pre-aggregations from a branch.
+
+### Restart a stuck build
+
+To restart a build that is stuck, build its partition again and click **Cancel
+and restart** in the notice that appears. Cube cancels the partition's current
+build and starts a new one:
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/55ec4d3c-2a00-4fb8-9901-7f9635037868/-/format/auto/-/quality/smart/already-queued-light.png" alt="Partitions tab with queued and processing partitions, and a notice that 8 partitions are already queued or building, with the Cancel and restart button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d212b93a-ec30-4fcf-9a6a-472e077da3bd/-/format/auto/-/quality/smart/already-queued-dark.png" alt="Partitions tab with queued and processing partitions, and a notice that 8 partitions are already queued or building, with the Cancel and restart button" />
+</Frame>
+
+The notice appears because Cube doesn't start a second build for a partition that
+is already queued or building. It builds the other partitions you asked for and
+tells you how many it skipped. **Cancel and restart** replaces the builds of all
+skipped partitions, including builds that are running normally, so select only
+the stuck partitions first. If no notice appears, Cube has already started a new
+build, except in the case under [Limitations](#limitations).
 
 ## Inspect a partition
 
@@ -233,8 +256,8 @@ triggered it:
 - **From UI by** and the user: someone started it with **Build all** or **Build
   N selected**.
 
-To cancel a queued or running build, click the cancel icon at the end of its
-row.
+To cancel a queued or running build, click the cancel icon at the end of the
+partition's row on the pre-aggregation's [**Partitions**](#partitions) tab.
 
 ### Read build details
 
@@ -269,6 +292,17 @@ To get an email when pre-aggregation builds start failing, set up a
 your own monitoring tools, use [pre-aggregation builds
 export][ref-pre-aggregation-builds-export].
 
+## Limitations
+
+With [multiple data sources][ref-multiple-data-sources], these apply to
+pre-aggregations of any data source except the default one:
+
+- You can't cancel or restart a queued or running build. The cancel icon has no
+  effect, and if you build the partition again, Cube skips it without offering
+  **Cancel and restart**. Wait for the current build to finish.
+- A build that waits in the queue for more than 10 minutes shows **No longer
+  reporting** instead of **Queued...**.
+
 [ref-caching-gs-preaggs]: /docs/pre-aggregations/getting-started-pre-aggregations
 [ref-model-ref-preaggs]: /reference/data-modeling/pre-aggregations
 [ref-model-ref-preaggs-index]: /reference/data-modeling/pre-aggregations#indexes
@@ -289,3 +323,6 @@ export][ref-pre-aggregation-builds-export].
 [ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
 [ref-alerts]: /admin/monitoring/alerts
 [ref-pre-aggregation-builds-export]: /admin/monitoring/monitoring-integrations#pre-aggregation-builds-export
+[ref-deployment-types]: /admin/deployment/deployment-types
+[ref-refresh-groups]: /docs/pre-aggregations/refresh-groups
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
