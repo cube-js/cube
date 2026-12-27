@@ -50,8 +50,9 @@ ALTER TABLE lake.reports.orders EXECUTE expire_snapshots(retention_threshold => 
 ```
 
 It returns what it did as rows with a `metric_name` and a `metric_value`. It doesn't delete
-files outside of the location of the table. `skipped_files_count` is the number of those that
-the table doesn't need anymore.
+files outside of the location of the table, or
+[some files in Azure Data Lake Storage](/docs/pre-aggregations/iceberg-tables#limitations).
+`skipped_files_count` is the number of those that the table doesn't need anymore.
 
 | Argument | Description |
 | --- | --- |
@@ -93,7 +94,9 @@ ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold 
 
 The statement has the same time limit as `expire_snapshots`. It deletes files only from the
 `data` and `metadata` directories in the location of the table, also Iceberg metadata files that
-aren't needed anymore. If it finds metadata files of another table in the location, or those of
+aren't needed anymore. It leaves
+[some files in Azure Data Lake Storage](/docs/pre-aggregations/iceberg-tables#limitations) and
+doesn't count them in `orphan_files_count`. If it finds metadata files of another table in the location, or those of
 commits that the catalog doesn't know, it keeps them and all files that they need.
 `other_metadata_files_count` is the number of such metadata files. For tables that the
 statement can't run on, see [Limitations](#limitations).
@@ -250,6 +253,9 @@ catalog, see [Limitations](#limitations).
     another engine, such as Spark. If the table is in the built-in catalog,
     [move it to another catalog](#move-a-table-out-of-the-built-in-catalog) first.
   - Tables in Amazon S3 Tables, also if you connect to them as a REST or Glue catalog.
+- On a table in AWS Glue or a Hive Metastore, `expire_snapshots` can fail because of where the
+  metadata files of the table are, like any other change of the table. For the cases and what to
+  do, see [Limitations of Iceberg tables](/docs/pre-aggregations/iceberg-tables#limitations).
 - Both statements stop without deleting files if they can't read a metadata file that may need
   some of the files, such as one of another table. The error names the file. If the file is
   damaged and no table uses it, delete it and run the statement again. `expire_snapshots` looks
@@ -277,6 +283,10 @@ catalog, see [Limitations](#limitations).
   raise `write.metadata.previous-versions-max` above the number of commits that the table gets
   within `retention_threshold`, with the engine that manages the table. If you add the table to
   the built-in catalog, raise it first, because nothing can change it there.
+- Old metadata files can stay in storage even if the table property
+  `write.metadata.delete-after-commit.enabled` is `true`. When Cube Store commits to the
+  built-in catalog or a Hive Metastore, it deletes only those in the same directory as the
+  current metadata file. Others stay, for example after `write.metadata.path` was changed.
 - Nothing can change the settings of a branch while its table is in the built-in catalog. If a
   branch there has its own `max-snapshot-age-ms`, `expire_snapshots` can
   [fail every time](#expire_snapshots-fails-because-of-a-branch). Remove the setting before you

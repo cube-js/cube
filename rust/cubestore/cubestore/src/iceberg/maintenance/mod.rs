@@ -7,15 +7,17 @@ mod files;
 mod listing;
 mod options;
 mod orphans;
+mod purge;
 
 pub use options::Procedure;
+pub use purge::{delete_removed_metadata, is_earlier_metadata, purge};
 
 use crate::iceberg::maintenance::files::{
     is_metadata_file, read_metadata, unsafe_to_delete, FileSet,
 };
 use crate::iceberg::maintenance::listing::{list_files, modified_at};
 use crate::iceberg::maintenance::orphans::{check_location, check_not_replaced};
-use crate::iceberg::storage::IcebergStorageFactory;
+use crate::iceberg::storage::{is_exact, IcebergStorageFactory};
 use crate::iceberg::vended::in_one_storage;
 use chrono::Utc;
 use futures::TryStreamExt;
@@ -23,6 +25,7 @@ use iceberg::io::{FileIO, FileIOBuilder, StorageConfig};
 use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, Result, Runtime, TableIdent};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -193,9 +196,12 @@ fn is_managed(location: &str) -> bool {
 
 /// The type of the storage and the path with its bucket. Writers spell both in several ways.
 fn place(path: &str) -> (&str, String) {
-    let (scheme, rest) = path
-        .split_once("://")
-        .unwrap_or_else(|| ("file", path.strip_prefix("file:").unwrap_or(path)));
+    let local = path.strip_prefix("file:");
+    // A directory of a local path can end with a colon too.
+    let (scheme, rest) = match local.or(path.starts_with('/').then_some(path)) {
+        Some(rest) => ("file", rest),
+        None => path.split_once("://").unwrap_or(("file", path)),
+    };
     let rest = rest.trim_end_matches('/');
     match scheme {
         "s3a" | "s3n" => ("s3", rest.to_string()),
@@ -206,6 +212,11 @@ fn place(path: &str) -> (&str, String) {
             let host = host.replacen(".blob.", ".dfs.", 1);
             ("abfss", format!("{}/{}", host, path))
         }
+        // The library's client takes any number of slashes at the start for one.
+        "file" => match rest.trim_start_matches('/') {
+            "" => ("file", String::new()),
+            rest => ("file", format!("/{}", rest)),
+        },
         scheme => (scheme, rest.to_string()),
     }
 }
@@ -213,16 +224,41 @@ fn place(path: &str) -> (&str, String) {
 /// Whether the file is directly in the directory.
 fn is_in_directory(path: &str, directory: &str) -> bool {
     let parent = path.rsplit_once('/').map(|(parent, _)| parent);
-    parent.is_some_and(|parent| place(parent) == place(directory))
+    is_exact(path) && parent.is_some_and(|parent| place(parent) == place(directory))
 }
 
 /// Whether the file is in the directory or in one below it.
-fn is_below(path: &str, directory: &str) -> bool {
+pub fn is_below(path: &str, directory: &str) -> bool {
+    if !is_exact(path) {
+        return false;
+    }
     let ((storage, path), (expected, directory)) = (place(path), place(directory));
     let inside = path.strip_prefix(&directory);
     storage == expected
         && inside.is_some_and(|inside| inside.starts_with('/'))
         && !path.split('/').any(|part| part == "..")
+        && (storage != "file" || !leaves_through_link(&path, &directory))
+}
+
+/// Whether a symbolic link leads from the directory to the place of the file. A path that doesn't
+/// exist has nothing to delete.
+fn leaves_through_link(path: &str, directory: &str) -> bool {
+    let parent = path.rsplit_once('/').map_or("/", |(parent, _)| parent);
+    match (
+        std::fs::canonicalize(parent),
+        std::fs::canonicalize(directory),
+    ) {
+        (Ok(parent), Ok(directory)) => !parent.starts_with(directory),
+        (Err(e), _) | (_, Err(e)) => e.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
+/// Where a location on local disk is without symbolic links.
+fn real_directory(location: &str) -> Option<PathBuf> {
+    match place(location) {
+        ("file", path) => std::fs::canonicalize(path).ok(),
+        _ => None,
+    }
 }
 
 /// The time before which files and snapshots are older than `retention`.
@@ -234,6 +270,10 @@ fn cutoff(retention: Duration) -> i64 {
 /// Deletes files that nothing refers to anymore. If some can't be deleted, those of other
 /// batches and those with other credentials still are.
 async fn delete_files(file_io: &FileIO, paths: Vec<String>) -> Result<()> {
+    try_delete(file_io, paths).await.map_err(files_are_left)
+}
+
+async fn try_delete(file_io: &FileIO, paths: Vec<String>) -> Result<()> {
     let mut failed = None;
     for batch in paths.chunks(DELETE_BATCH) {
         let deleted = file_io
@@ -244,10 +284,7 @@ async fn delete_files(file_io: &FileIO, paths: Vec<String>) -> Result<()> {
             failed.get_or_insert(e);
         }
     }
-    match failed {
-        None => Ok(()),
-        Some(e) => Err(files_are_left(e)),
-    }
+    failed.map_or(Ok(()), Err)
 }
 
 /// Explains an error that happened after the table stopped to need the files.
@@ -427,11 +464,17 @@ pub mod tests {
             ),
             ("file:/t/metadata/1.json", "file:///t/metadata", true),
             ("/t/metadata/1.json", "file:///t/metadata", true),
+            ("file://t/metadata/1.json", "file:///t/metadata", true),
             ("s3://b/t/metadata/a/1.json", "s3://b/t/metadata", false),
             ("s3://b/t/1.json", "s3://b/t/metadata", false),
             ("s3://other/t/metadata/1.json", "s3://b/t/metadata", false),
             ("gs://b/t/metadata/1.json", "s3://b/t/metadata", false),
             ("1.json", "s3://b/t/metadata", false),
+            (
+                "abfss://fs@a.dfs.core.windows.net/t/metadata/a?1.json",
+                "abfss://fs@a.dfs.core.windows.net/t/metadata",
+                false,
+            ),
         ] {
             let found = is_in_directory(path, directory);
             assert_eq!(found, expected, "{} in {}", path, directory);
@@ -451,6 +494,47 @@ pub mod tests {
         ] {
             for location in ["s3://b/t", "s3://b/t/"] {
                 assert_eq!(is_below(path, location), expected, "{}", path);
+            }
+        }
+        let location = "abfss://fs@a.dfs.core.windows.net/t";
+        for (path, expected) in [
+            ("/data/1.parquet", true),
+            ("/data/%2e%2e/%2e%2e/other/1.parquet", false),
+            ("/data/a?/other/1.parquet", false),
+        ] {
+            let path = format!("{}{}", location, path);
+            assert_eq!(is_below(&path, location), expected, "{}", path);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_out_of_a_location() {
+        let root = tempfile::tempdir().unwrap();
+        // Not the end of a scheme.
+        let (location, other) = (root.path().join("t:/d"), root.path().join("other"));
+        for directory in [&location.join("data"), &other] {
+            std::fs::create_dir_all(directory).unwrap();
+        }
+        std::os::unix::fs::symlink(&other, location.join("data/link")).unwrap();
+        // The location itself can be behind one.
+        let alias = root.path().join("alias");
+        std::os::unix::fs::symlink(&location, &alias).unwrap();
+        let (location, alias) = (location.display().to_string(), alias.display());
+        let colon = location.replace("t:/d", "t://d");
+        for location in [
+            format!("file://{}", location),
+            format!("file://{}", alias),
+            format!("file:{}", colon),
+            colon,
+        ] {
+            for (path, expected) in [
+                ("data/1.parquet", true),
+                ("missing/1.parquet", true),
+                ("data/link/1.parquet", false),
+            ] {
+                let path = format!("{}/{}", location, path);
+                assert_eq!(is_below(&path, &location), expected, "{}", path);
             }
         }
     }

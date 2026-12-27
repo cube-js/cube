@@ -1,4 +1,4 @@
-use crate::iceberg::maintenance::check_metadata_directory;
+use crate::iceberg::maintenance::{check_metadata_directory, purge};
 use crate::iceberg::own_storage::OWN_STORAGE;
 use crate::iceberg::staged_commit::{
     discard_metadata, new_table_location, path_part, write_new_metadata, StagedCommit,
@@ -11,8 +11,8 @@ use iceberg::io::FileIO;
 use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{
-    drop_table_data, Catalog, Error, ErrorKind, Namespace, NamespaceIdent, Result, Runtime,
-    TableCommit, TableCreation, TableIdent,
+    Catalog, Error, ErrorKind, Namespace, NamespaceIdent, Result, Runtime, TableCommit,
+    TableCreation, TableIdent,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
@@ -24,6 +24,7 @@ const LOCATION_PROPERTY: &str = "location";
 
 /// The built-in catalog. The metastore knows which metadata file of a table is the current one,
 /// and everything else about the table is in files.
+#[derive(Clone)]
 pub struct MetastoreCatalog {
     name: String,
     warehouse: String,
@@ -316,9 +317,7 @@ impl Catalog for MetastoreCatalog {
         if self.file_io.config().props().contains_key(OWN_STORAGE) {
             return self.purge_own_table(table).await;
         }
-        let loaded = self.load_table(table).await?;
-        self.drop_table(table).await?;
-        drop_table_data(&loaded).await
+        purge(Arc::new(self.clone()), table).await
     }
 
     async fn table_exists(&self, table: &TableIdent) -> Result<bool> {
