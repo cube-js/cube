@@ -5,15 +5,15 @@ description: "Let people connect to the DAX API and MDX API with their Windows d
 hidden: true
 ---
 
-With [Kerberos][link-kerberos], people connect to the [DAX API][ref-dax-api] and the
-[MDX API][ref-mdx-api] with their Windows domain accounts, without entering a password.
-Queries run with the permissions of the Cube user that matches the account.
-
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
+
+With [Kerberos][link-kerberos], people connect to the [DAX API][ref-dax-api] and the
+[MDX API][ref-mdx-api] with their Windows domain accounts, without entering a password.
+Queries run with the permissions of the Cube user that matches the account.
 
 Use Kerberos to connect Power BI Desktop in production. To compare it with the other
 methods, see [Choose an authentication method][ref-choose-method].
@@ -47,8 +47,8 @@ In detail:
 - Turn on **Enable DAX API and MDX API** and **Enable SQL API** in the deployment's
   [configuration flags][ref-config-flags]. The deployment must be of the Large [deployment
   size][ref-deployment-tiers].
-- Keep **Enable Cloud Auth Integration** on in the same flags. Without it, Cube doesn't match
-  Windows accounts to Cube users.
+- Check that **Enable Cloud Auth Integration** is on in the same flags. It's on by default only
+  for new deployments. Without it, Cube doesn't match Windows accounts to Cube users.
 - Have a Windows domain that your users sign in to. If you don't run Active Directory
   yourself, you can host the domain in [Microsoft Entra Domain
   Services](#setting-up-with-microsoft-entra-domain-services).
@@ -70,8 +70,8 @@ page of your deployment, which gives you the commands to run:
    domain** and **Keytab account** too, so that the commands include them.
 4. [Register the SPNs](#registering-the-spn).
 5. [Generate and upload the keytab](#generating-and-uploading-the-keytab).
-6. If your users' Windows sign-in names differ from their emails in Cube, [sync alternate
-   usernames](#provisioning-users-with-scim).
+6. If the name in your users' Kerberos tickets, e.g., `alice@INTERNAL.REALM`, differs from
+   their email in Cube, [sync alternate usernames](#provisioning-users-with-scim).
 7. [Connect Power BI Desktop](#connecting-power-bi-desktop).
 
 On Microsoft Entra Domain Services, you can run these steps from PowerShell instead: see
@@ -81,8 +81,7 @@ On Microsoft Entra Domain Services, you can run these steps from PowerShell inst
 
 To perform the next steps, you need a Windows Server virtual machine that:
 
-* Is joined to the same domain as your users. `setspn` and `ktpass` write to the domain, so
-run them on a domain-joined machine.
+* Is joined to the same domain as your users. `setspn` and `ktpass` write to the domain.
 * Has the [RSAT][link-rsat] feature enabled. `ktpass` comes with the Windows Server AD DS
 tools.
 * Can reach the KDC. For Microsoft Entra Domain Services, create the virtual machine in the
@@ -191,7 +190,8 @@ second SPN must be registered again.
 The [keytab][link-keytab-file] file contains information needed to decrypt the Kerberos
 token.
 
-First, use the [`ktpass` command][link-ktpass] to generate the keytab file. It sets a new
+First, use the [`ktpass` command][link-ktpass] to generate the keytab file, unless you already
+have one for a [shared keytab account](#creating-the-service-accounts). The command sets a new
 password on the keytab account, which you will be prompted to enter:
 
 ```bash
@@ -291,7 +291,9 @@ from Microsoft Entra ID are read-only in the managed domain.
 
 If another deployment on AWS in the same region already has a keytab account, [use that
 account](#creating-the-service-accounts): set `$KeytabAccount` to its name instead of running
-this command, register the SPNs, skip `ktpass`, and upload the keytab you already have.
+this command, and register the SPNs. Then, instead of generating a keytab, set `$Keytab` to the
+path of the keytab you saved, and upload it. If you no longer have the file, generate a new
+keytab and upload it to every deployment that uses the account.
 
 ```powershell
 $KeytabAccount = "cube-keytab-$DeploymentId"   # up to 20 characters
@@ -324,7 +326,8 @@ With a [custom domain][ref-custom-domains], also register the deployment's own d
 setspn -S "HTTP/$($Deployment.autoDomain)" "$($Domain.NetBIOSName)\$KeytabAccount"
 ```
 
-On AWS, also register the [load balancer SPN](#load-balancer-spn-on-aws).
+On AWS, also register the [load balancer SPN](#load-balancer-spn-on-aws), unless the keytab
+account already has it from another deployment in the region.
 
 </Step>
 
@@ -351,7 +354,7 @@ klist get $Spn
 <Step title="Upload the keytab">
 
 This is the same as uploading the file on the **Settings → Power BI** page. Setting the
-variable restarts the deployment.
+variable redeploys the deployment.
 
 ```powershell
 $KeytabB64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($Keytab))
@@ -368,8 +371,10 @@ Revoke the API key when you no longer need it.
 </Steps>
 
 Then create the [XMLA service account](#creating-the-service-accounts) in the same OU, or
-use a synced Entra user, [set it](#setting-the-xmla-service-account), and connect from
-Power BI Desktop on a machine joined to the managed domain.
+use a synced Entra user, and [set it](#setting-the-xmla-service-account). If the name in your
+users' Kerberos tickets differs from their email in Cube, [sync alternate
+usernames](#provisioning-users-with-scim). Finally, [connect Power BI
+Desktop](#connecting-power-bi-desktop) on a machine joined to the managed domain.
 
 Users who exist only in Microsoft Entra ID must change their password once after you enable
 Entra Domain Services. Until then, they can't get Kerberos tickets. The same applies to an
@@ -379,8 +384,7 @@ XMLA service account that exists only in Microsoft Entra ID.
 
 The user principal name passed by Kerberos is often not the email a user is provisioned
 into Cube with. For example, Power BI sends a UPN like `alice@INTERNAL.REALM`, while
-the user exists in Cube as `alice@example.com`. For authentication to succeed, the principal
-name must resolve to a Cube user.
+the user exists in Cube as `alice@example.com`.
 
 To bridge this, Cube's [SCIM API](/api-reference/scim-users/list-users) exposes an extension that lets your identity
 provider sync an **alternate username** alongside each user. During username-based
@@ -395,10 +399,10 @@ Map an IdP attribute to the following single-valued, string target attribute:
 urn:cube:params:1.0:UserAliases:alternateUserName
 ```
 
-The value is lowercased and trimmed on write, and lookups are lowercased too, so matching is
-fully case-insensitive — the value just needs to be the same principal string Kerberos sends
-(same realm and separator). It must be unique across the tenant: if it collides with another
-user's email, username, or an existing alias, the sync is rejected with `409 Conflict`.
+Matching ignores letter case. Otherwise, the value must be the same principal string that
+Kerberos sends, with the same realm and separator. It must be unique across the tenant: if it
+collides with another user's email, username, or an existing alias, the sync is rejected with
+`409 Conflict`.
 
 ### Setting it up in Microsoft Entra
 
@@ -415,7 +419,9 @@ These steps assume you already have a SCIM provisioning app connected to Cube. I
    - **Source attribute:** the attribute holding the alternate identity — for hybrid AD /
      Kerberos this is typically `onPremisesUserPrincipalName`. It must hold the [name that Cube
      receives](#check-which-method-a-connection-used). To build the principal from
-     parts, use an Expression mapping, e.g. `Join("@", [samAccountName], "INTERNAL.REALM")`.
+     parts, use an Expression mapping, e.g., `Join("@", [mailNickname], "INTERNAL.REALM")`.
+     Entra [doesn't offer `SamAccountName`][link-entra-known-issues] as a source attribute: to
+     use it, sync it as a [directory extension][link-entra-sync-attributes] first.
    - **Target attribute:** `urn:cube:params:1.0:UserAliases:alternateUserName`
    - **Apply this mapping:** Always
 4. Save the mapping and the provisioning configuration.
@@ -463,11 +469,12 @@ account’s UPN, so it can no longer sign in. Connect with a
 ### Check which method a connection used
 
 To see whether a connection used Kerberos or NTLM, look for `method=kerberos` or
-`method=ntlm` in the deployment logs. In the same line, `username=` shows the name that has to
-match a Cube user.
+`method=ntlm` in the [deployment's logs][ref-logs]. In the same line, `username=` shows the
+name that has to match a Cube user.
 
 Cube logs these lines only when [`CUBEJS_LOG_LEVEL`][ref-log-level] is `trace`, which makes the
-logs very noisy. Set it while testing, then set it back to `info`, the default:
+logs very noisy. Set it while testing, then set it back to `info`, the default. Each change
+redeploys the deployment:
 
 ```bash
 cube variables set DEPLOYMENT_ID CUBEJS_LOG_LEVEL=trace
@@ -501,9 +508,12 @@ cube variables set DEPLOYMENT_ID CUBEJS_LOG_LEVEL=trace
 [link-power-bi-opdg]: https://learn.microsoft.com/en-us/power-bi/connect-data/service-gateway-onprem
 [ref-scim]: /admin/sso/microsoft-entra-id/scim
 [ref-okta-alternate-username]: /admin/sso/okta/scim#sync-user-attributes-and-an-alternate-username
+[link-entra-known-issues]: https://learn.microsoft.com/en-us/entra/identity/app-provisioning/known-issues
+[link-entra-sync-attributes]: https://learn.microsoft.com/en-us/entra/identity/app-provisioning/user-provisioning-sync-attributes-for-mapping
 [link-entra-ds]: https://learn.microsoft.com/en-us/entra/identity/domain-services/overview
 [ref-cli]: /reference/cli
 [ref-cli-install]: /reference/cli#installation
 [ref-cli-auth]: /reference/cli#log-in
 [ref-api-keys]: /admin/account-billing/api-keys
+[ref-logs]: /admin/deployment#resource-logs
 [ref-log-level]: /reference/configuration/environment-variables#cubejs_log_level
