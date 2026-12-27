@@ -105,9 +105,9 @@ authentication][ref-keyless-auth]). DuckDB still needs its own variables.
 
 To keep filter values out of the exported queries, turn on **Redact filter
 values in Query History Export** under **Settings → Monitoring integrations**.
-Queries in `api_query` then carry no filter values or SQL literals.
-`security_context` and `error_message` are exported as is, and an error message
-from your data source can quote a filter value.
+Some values are still exported, such as numbers in SQL API queries, the
+`security_context` field, and filter values quoted in `error_message`. For the
+full list, see [Query History export][ref-query-history-export].
 
 ## Data modeling
 
