@@ -1123,6 +1123,29 @@ pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestR
 pub async fn iceberg_optimize_changed_table(service: Box<dyn SqlClient>) -> TestResult {
     let service = service.as_ref();
     let lake = Lake::connect(service).await;
+    // More rows than one batch, with deleted ones. The writers keep only one file open each.
+    let partition = Some(("part", Transform::Identity));
+    let columns = vec![("part", long()), ("n", long())];
+    lake.create_table("large", columns, partition).await;
+    lake.set_property("large", "write.datafusion.fanout.enabled", "false")
+        .await;
+    for start in [0, 10_000] {
+        let parts = longs((0..10_000).map(|n| n % 2));
+        let files = lake.append("large", vec![parts, longs(start..start + 10_000)]);
+        for file in files.await {
+            lake.delete_positions("large", &file, vec![0]).await;
+        }
+    }
+    let sql = "SELECT part, count(*), sum(n) FROM lake.db.large GROUP BY part ORDER BY part";
+    let expected = rows(&[(0, 9_998, 99_980_000), (1, 9_998, 99_989_998)]);
+    assert_eq!(query(service, sql).await, expected);
+    assert_eq!(
+        execute(service, "lake.db.large", "optimize").await,
+        optimized(4, 2, 4)
+    );
+    assert_eq!(query(service, sql).await, expected);
+    assert_eq!(count_files(&lake, "large").await, (2, 0));
+
     // Files of a partition from before and after its column got a wider type.
     let int = Type::Primitive(PrimitiveType::Int);
     let partition = Some(("n", Transform::Identity));
