@@ -445,8 +445,10 @@ whose condition takes no value, such as `is null`, is the exception: see
 link records `{"value":[]}`.
 
 Resetting a value that several filters share removes the field from the link.
-Each of those filters goes back to the value it opens on for that viewer: its
-published value, or the value its default resolves from the data.
+The filter you reset goes back to the value that [Clearing and
+resetting][ref-clearing] describes. Each of the others goes back to the value it
+opens on for that viewer: their [user attribute][ref-user-attribute-default]
+value, the value its default resolves from the data, or its published value.
 
 In the [dashboard builder][ref-workbooks], each filter on a field changes on
 its own. An `f_` you open the builder with
@@ -496,8 +498,11 @@ With filters in tabs:
   the shown tab's filter opens on a default from a [user
   attribute][ref-user-attribute-default], switching to that tab can put your
   value of the attribute in the link. The recipient then sees your value
-  instead of their own. The recipient can reset that filter to see their own
-  value.
+  instead of their own, and resetting the filter doesn't bring theirs back. To
+  see their own value, they can choose **Reset to published defaults** in the
+  [**Control values changed**][ref-control-values-changed] menu, which also
+  resets other controls. Or they can remove the filter's `f_` parameter from the link
+  and open it again.
 
 [ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
 [ref-adding-dynamic-control]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control
@@ -506,6 +511,7 @@ With filters in tabs:
 [ref-allowed-values]: /docs/explore-analyze/dashboards/widgets/filters#allowed-values
 [ref-calculated-dimensions]: /docs/explore-analyze/dashboards/widgets/filters#calculated-dimensions
 [ref-clearing]: /docs/explore-analyze/dashboards/widgets/controls#clearing-and-resetting
+[ref-control-values-changed]: /docs/explore-analyze/dashboards/widgets/parent-controls#saving-viewer-presets
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent

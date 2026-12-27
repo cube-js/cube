@@ -1,337 +1,162 @@
 ---
 title: Controls
-description: The controls that let dashboard viewers filter the data, switch granularities and fields, pick presets and add their own controls, and how each control shows, clears and resets.
+description: Add controls that let dashboard viewers filter the data, switch granularities and fields, and pick presets. Choose which controls viewers can see and change.
 ---
 
-Controls are widgets that let dashboard viewers change what's shown without leaving the dashboard. The dashboard builder offers four control types:
+Controls let viewers change what a dashboard shows without editing it. They can narrow the data to one region, switch a chart from months to weeks, or break it down by another field.
 
-- [Filter](/docs/explore-analyze/dashboards/widgets/filters) — Narrow the data shown on the dashboard
-- [Time granularity switcher](/docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher) — Change the granularity of time-based dimensions
-- [Field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) — Swap which dimension or measure the charts are built on
-- [Parent](/docs/explore-analyze/dashboards/widgets/parent-controls) — Re-point several other controls at once from a single dropdown
-
-In the [dashboard builder][ref-workbooks], add a control from the **Controls** menu in the toolbar.
+To add a control in the [dashboard builder][ref-dashboards], open the **Controls** menu in the toolbar and pick a [control type](#control-types).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/389f8b22-1a47-43f3-b55d-60c75d7e17e3/-/format/auto/-/quality/smart/controls-menu-light.png" alt="Dashboard builder toolbar with the Controls menu open on Filter, Time granularity, Field switcher, Parent and Dynamic controls" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2b919367-abaf-4cb9-a023-92d6d2c35793/-/format/auto/-/quality/smart/controls-menu-dark.png" alt="Dashboard builder toolbar with the Controls menu open on Filter, Time granularity, Field switcher, Parent and Dynamic controls" />
 </Frame>
 
-A [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget goes one step further: instead of placing a control yourself, you let viewers add their own filters, time granularity switchers and field switchers on the published dashboard. Viewers can also save the values they pick as presets of [parent controls of their own](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls).
+## Control types
 
-The first three each target a member from your semantic model, and apply the viewer's choice to [charts][ref-charts] built on that member's semantic view. A filter applies to every such chart, and a switcher only to those whose query has a member it can change. A control placed in a tab applies only to the charts in that tab ([Controls in a tab](/docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab)). Filters and time granularity switchers change how a member is queried — which rows come back, which buckets they fall into. A field switcher goes further and changes which member is queried at all. A parent control works one level up: it targets no member of its own and drives other controls instead. A filter can also [fill a parameter](/docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters) instead of targeting a member; it then reaches charts through their SQL.
+### Filter
 
-## Filter
+A filter narrows the data on the dashboard to the values a viewer picks, such as one status or the last month. See [Filters][ref-filters].
 
-A filter narrows the data on the dashboard to the values a viewer picks. See
-[Filters][ref-filters] to add one, set its default and choose what its value list
-shows.
+### Time granularity switcher
 
-### Operators by dimension type
+A time granularity switcher changes the granularity of the time dimensions that charts group by, such as from month to week. See [Time granularity switcher][ref-tg-switcher].
 
-Which conditions a filter offers depends on the type of its dimension. See
-[Operators by dimension type][ref-filters-operators].
+### Field switcher
 
-### Top N and Bottom N
+A field switcher swaps the dimension or measure that charts are built on, such as status for city. See [Field switcher][ref-field-switcher].
 
-The `top` and `bottom` conditions keep the N members with the highest or lowest
-value of a measure. See [Top N and Bottom N][ref-filters-top-n].
+### Parent
 
-### Default values
+A parent control sets several other controls at once. The viewer picks a preset from one dropdown instead of adjusting each control. See [Parent controls][ref-parent-controls].
 
-A filter can open on a value you pick, on a value from the viewer's user
-attribute, or on a value looked up in the data. See [Default
-values][ref-filters-default-values].
+### Dynamic controls
 
-### Defaults resolved from the data
-
-A default resolved from the data, such as the newest value of a dimension, is
-looked up every time the dashboard opens. See [Defaults resolved from the
-data][ref-filters-defaults-from-data].
-
-### Required filters {#required-filters}
-
-Viewers can change a required filter's value but can't clear it. See [Required
-filters][ref-filters-required].
-
-### When the value list fails to load
-
-A filter whose value list fails to load shows a warning sign with the reason.
-See [When the value list fails to load][ref-filters-list-fails].
-
-### Faceted filters
-
-A faceted filter lists only the values that exist alongside its siblings'
-values. See [Faceted filters][ref-filters-faceted].
-
-### Calculated dimensions
-
-A filter can target a workbook calculated dimension. See [Calculated
-dimensions][ref-filters-calculated].
-
-### After a calculated dimension's type changes {#calculated-dimension-type-change}
-
-Changing a workbook dimension's **Value type** flags the filters that use it
-until you save them, and the field switchers that offer it if it becomes Time.
-See [After a field's type changes][ref-filters-calculated-type-change].
-
-### After a calculated dimension is deleted {#calculated-dimension-deleted}
-
-Deleting a workbook dimension flags the filters and field switchers that use
-it. Pick another field in a flagged filter, or delete the filter. Save a flagged
-field switcher to drop the field from its alternatives. See [After a field is
-deleted][ref-filters-calculated-deleted].
-
-### Filling a SQL parameter
-
-A filter can fill a workbook SQL parameter instead of targeting a member. See
-[Filling a SQL parameter][ref-filters-sql-parameter].
-
-## Time granularity switcher
-
-A time granularity switcher lets viewers change the granularity of the time
-dimensions that charts group by. See [Time granularity
-switcher][ref-tg-switcher].
-
-### Allowed granularities
-
-You choose which granularities a switcher offers. See [Allowed
-granularities][ref-tg-allowed].
-
-### Granularities the data model no longer defines {#granularities-no-longer-defined}
-
-A switcher keeps a granularity after the data model stops defining it, and
-shows it greyed out. See [Granularities the data model no longer
-defines][ref-tg-no-longer-defined].
-
-### Charts with a period comparison {#time-granularity-period-comparisons}
-
-A chart with a period comparison follows the switcher, and its comparison
-follows the new granularity. See [Charts with a period
-comparison][ref-tg-period-comparisons].
-
-## Field switcher
-
-A field switcher lets viewers swap the dimension or measure that charts are
-built on. See [Field switcher][ref-field-switcher].
-
-### Choosing what it switches
-
-A field switcher swaps either dimensions or measures, as its **Field type**
-says. See [Choosing what it switches][ref-field-switcher-choosing].
-
-## Parent
-
-A parent control sets several other controls at once from one dropdown of
-presets. See [Parent controls][ref-parent-controls].
-
-### Viewers' own parent controls {#viewer-parent-controls}
-
-Viewers can keep the values they pick as presets of parent controls that only
-they see. See [Viewers' own parent controls][ref-viewer-parent-controls].
-
-## Dynamic controls
-
-A Dynamic controls widget lets viewers add their own controls on the published
-dashboard. See [Dynamic controls][ref-dynamic-controls].
-
-### Setting up the widget {#setting-up-dynamic-controls}
-
-You choose which control types viewers can add, and on which fields. See
-[Setting up the widget][ref-dynamic-controls-setup].
-
-### Adding a control on the published dashboard {#adding-a-dynamic-control}
-
-Viewers add a control with **Add control** on the published dashboard. See
-[Adding a control on the published dashboard][ref-dynamic-controls-adding].
-
-### Publishing added controls for all viewers {#promoting-added-controls}
-
-A viewer who can edit the dashboard's workbook can turn the controls they added,
-and their own presets, into controls of the dashboard. See [Publishing added
-controls and presets for all viewers][ref-dynamic-controls-promoting].
+A Dynamic controls widget lets viewers add their own controls, such as filters and switchers, on the published dashboard. See [Dynamic controls][ref-dynamic-controls].
 
 ## Visibility
 
-Each control has a **Visibility** setting that determines how it appears on the published dashboard. The setting applies to all four control types.
+**Visibility** sets whether viewers can see a control and change its value on the published dashboard. To set it, choose **Edit control** in the control's menu in the dashboard builder. Dynamic controls and filters that [fill a SQL parameter][ref-filters-sql-parameter] don't have this setting.
 
-| Visibility | Behavior on the published dashboard |
+| Visibility | On the published dashboard |
 |---|---|
-| **Visible** (default) | Shown on the dashboard and viewers can change its value. |
-| **Hidden** | Not shown to viewers, but the control's value is still applied to the charts it targets. Use this to scope a dashboard with a fixed value — e.g., always filter to the current quarter — without exposing the control. A value passed [in a link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) still replaces a Hidden control's value, so hiding a control doesn't limit what a viewer can see; [row-level security](/docs/data-modeling/access-control/row-level-security) does. Hiding the *children* of a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) is the usual way to present one dropdown instead of the row of controls behind it. |
-| **Disabled** | Shown on the dashboard so viewers can see the active value, but they cannot change it in the control. A value passed [in a link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) still sets a Disabled time granularity switcher or field switcher. A Disabled filter keeps its value: the link sets the enabled filters on the same field, and is ignored when every filter on the field is Disabled. A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) still drives a Disabled child — the setting stops the viewer, not the parent. |
-
-Set the visibility from the **Visibility** dropdown when editing the control. **Hidden** controls remain visible in the dashboard builder so editors can reconfigure them.
+| **Visible** (default) | Viewers see the control and can change its value. |
+| **Hidden** | Viewers don't see the control, but its value still applies to the charts. Use it to open a dashboard on a value that viewers don't need to change, such as the current quarter, or to show a [parent control][ref-parent-controls] without the controls it sets. Hidden controls stay visible in the dashboard builder, where you pick their values. |
+| **Disabled** | Viewers see the control's value but can't change it in the control. A [parent control][ref-parent-controls] can still change it. |
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/dd03bf97-a667-41de-bc8b-4fe4a821da50/-/format/auto/-/quality/smart/control-visibility-dropdown-light.png" alt="Configure filter sidebar with the Visibility dropdown open on Visible, Hidden and Disabled, each with its description" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1b6a1605-8484-4e99-8a39-0b7ec4272476/-/format/auto/-/quality/smart/control-visibility-dropdown-dark.png" alt="Configure filter sidebar with the Visibility dropdown open on Visible, Hidden and Disabled, each with its description" />
 </Frame>
 
+**Visibility** doesn't limit the data a viewer can see: a [link][ref-control-values-in-links] can still set the value of a Hidden filter, or of a Hidden or Disabled switcher. To limit the data, use [row-level security][ref-row-level-security].
+
 <Warning>
-To keep a Hidden control's value out of a downloaded file, download the dashboard with the **Snapshot** layout, which captures only what the published dashboard shows. The [print version][ref-print-version] states every control holding a value in the summary line under the dashboard title, or under its tab's heading for a control placed in a tab, Hidden ones included, because those values still filter the printed data. A value a Hidden control takes from a [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default), such as the viewer's region, therefore appears as text in the file.
+Don't rely on **Hidden** to keep a value from viewers. Viewers who download the [print version][ref-print-version] of a dashboard can read the values of Hidden controls in it, such as a region taken from the viewer's [user attribute][ref-filters-user-attribute]. To leave them out of a file you download yourself, choose the **Snapshot** layout.
 </Warning>
 
 ## Controls while scrolling {#controls-while-scrolling}
 
-Controls stay within reach on a long dashboard. Once the first control on the dashboard scrolls past the top of the dashboard, a bar pinned across the top, the controls bar, shows a copy of every control the dashboard shows, including those further down that you haven't scrolled to yet. The controls themselves stay where they are, and the controls bar lies over the top of the dashboard, so no widget moves when the controls bar appears or goes. Scrolling further adds no control to the controls bar and takes none away. Once you scroll back up until no control is past the top, the controls bar goes away. There is nothing to set up: every control works this way, filters, time granularity switchers, field switchers, parent controls and the [Dynamic controls][ref-dynamic-controls] widget alike.
+Controls stay within reach on a long dashboard. Once you scroll past the first control, a bar at the top holds every control you can see on the dashboard, including those further down. If they don't all fit, a button in the bar shows them all. It reads **+N controls** on a phone or in a window narrower than 920 pixels, and **…and N more controls** in a wider one. There is nothing to set up.
 
 {/* TODO: video — dashboard controls that stay in view while scrolling (GTM-417) */}
-
-A viewer's [own parent controls][ref-viewer-parent-controls-appear] appear in the controls bar too. In a Dynamic controls widget they appear with the widget. On a dashboard without one, the strip that holds them at the very top of the dashboard appears in the controls bar whole.
-
-A **Hidden** control never appears in the controls bar on the published dashboard, and a **Disabled** one appears there disabled ([Visibility](#visibility)). A control in a tab appears only while its tab is the one showing, so switching tabs swaps which controls the controls bar holds ([Controls in a tab][ref-controls-in-a-tab]).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/64f06895-c913-4be0-af44-af09a60e9853/-/format/auto/-/quality/smart/controls-bar-pinned-light.png" alt="Published dashboard scrolled just past its top row, with all four of its controls, Order status, City, Shipping status and Payment status, narrowed in the controls bar pinned across the top" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bc59cac5-78fb-46c6-a1d6-5264ce2505ba/-/format/auto/-/quality/smart/controls-bar-pinned-dark.png" alt="Published dashboard scrolled just past its top row, with all four of its controls, Order status, City, Shipping status and Payment status, narrowed in the controls bar pinned across the top" />
 </Frame>
 
-A control in the controls bar is the same control as on the dashboard: a value picked in one shows in the other, and applies to the charts as it would from the dashboard. That includes a value the [dashboard agent][ref-dashboard-agent] applies.
+A value you pick in the bar also changes the control on the dashboard.
 
-How the controls bar fits its controls depends on how many there are and on the window's width:
+When some controls don't fit, the ones that are set come first. A filter or parent control is set when it has a value. A switcher is set when it's been moved to a value other than its default.
 
-- **Full while they fit on one line.** The controls in the controls bar show in full, each at the width it has on the dashboard, in the order you read the dashboard: top to bottom, then left to right. On a phone too, a dashboard whose only control is a filter, a switcher or a parent control shows it this way.
-- **Narrowed once they don't.** When the controls no longer fit on one line at their widths on the dashboard, each one in the controls bar is drawn at its narrowest width: 2 of the dashboard's columns, the narrowest a control can be [resized to][ref-widget-size], or its own width on the dashboard when that is narrower. A Dynamic controls widget keeps its width. While they fit on one line this way, they all show on it, still in the order you read the dashboard. Widen the window until they fit at their widths on the dashboard, and each takes that width again.
-- **One row that expands once they don't fit even narrowed, on a page 920 pixels wide or more.** When the narrowed controls no longer fit on one line, or a Dynamic controls widget wraps onto a second line, the controls bar stays one row tall, its controls still narrowed. Controls that are set come first, then the others, each group in the order you read the dashboard. A control is set when it's a filter or parent control holding a value, or a time granularity switcher or field switcher on a value other than its default. A Dynamic controls widget never counts as set, whatever values its controls hold. The controls that don't fit on the row are counted in **…and N more controls** at its end. Press **…and N more controls** to show every control, narrowed, in the order you read the dashboard, on as many rows as they need, and **Show less** to fold the controls bar back to one row.
-  <Frame>
-    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9b3d9602-658b-4b5f-bafe-dfe5a0a29e2e/-/format/auto/-/quality/smart/controls-bar-collapsed-light.png" alt="Controls bar as one row of narrowed controls, the set City filter first, ending in the …and 3 more controls button" />
-    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f66afb76-3a77-4a34-bbb8-82e12259b382/-/format/auto/-/quality/smart/controls-bar-collapsed-dark.png" alt="Controls bar as one row of narrowed controls, the set City filter first, ending in the …and 3 more controls button" />
-  </Frame>
-- **One control and a +N controls button on a page less than 920 pixels wide.** When the page is less than 920 pixels wide, such as on a phone, and the narrowed controls no longer fit on one line, or a Dynamic controls widget wraps onto a second line, the controls bar shows one control, narrowed: the first one that is set, as defined above, or the first control when none is. Beside it, a **+N controls** button counts the controls it leaves out. Press the button to open a tray headed **Controls** at the bottom of the screen that lists every control in the controls bar, in the order you read the dashboard.
-  <Frame>
-    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a5412c30-4ad7-43c8-97f3-717d4d0db45a/-/format/auto/-/quality/smart/controls-bar-phone-tray-light.png" alt="Phone-width published dashboard with the set City filter in the controls bar beside the +7 controls button, and the Controls tray open below it listing all eight controls" />
-    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/eb1e1257-ab7a-405a-b639-63bd2d023fb8/-/format/auto/-/quality/smart/controls-bar-phone-tray-dark.png" alt="Phone-width published dashboard with the set City filter in the controls bar beside the +7 controls button, and the Controls tray open below it listing all eight controls" />
-  </Frame>
+**…and N more controls** expands the bar, and **Show less** folds it again:
 
-The controls bar shows on the published dashboard, on **Pause** in [presentation mode][ref-presentation], and in [embedded dashboards][ref-embedding], where it sits at the top of the embedded dashboard, inside its frame. It is never drawn in a PNG or PDF download, a scheduled delivery, the [print version][ref-print-version] or a presentation slide.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9b3d9602-658b-4b5f-bafe-dfe5a0a29e2e/-/format/auto/-/quality/smart/controls-bar-collapsed-light.png" alt="Controls bar as one row of narrowed controls, the set City filter first, ending in the …and 3 more controls button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f66afb76-3a77-4a34-bbb8-82e12259b382/-/format/auto/-/quality/smart/controls-bar-collapsed-dark.png" alt="Controls bar as one row of narrowed controls, the set City filter first, ending in the …and 3 more controls button" />
+</Frame>
 
-In the dashboard builder, the canvas has the same controls bar. Since the builder shows **Hidden** controls, they appear in its controls bar too. A control in the builder's controls bar takes values but can't be edited: it has no gear menu and no delete button, and its icons open no editor. Edit the control on the canvas. In the **Mobile (414px)** device preview, the builder's controls bar works as on a page less than 920 pixels wide, with one control and the **+N controls** button.
+**+N controls** opens a tray with every control:
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a5412c30-4ad7-43c8-97f3-717d4d0db45a/-/format/auto/-/quality/smart/controls-bar-phone-tray-light.png" alt="Phone-width published dashboard with the set City filter in the controls bar beside the +7 controls button, and the Controls tray open below it listing all eight controls" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/eb1e1257-ab7a-405a-b639-63bd2d023fb8/-/format/auto/-/quality/smart/controls-bar-phone-tray-dark.png" alt="Phone-width published dashboard with the set City filter in the controls bar beside the +7 controls button, and the Controls tray open below it listing all eight controls" />
+</Frame>
+
+The bar leaves out **Hidden** controls and those in a [tab][ref-controls-in-a-tab] that isn't open. It also shows in [embedded dashboards][ref-embedding] and on **Pause** in [presentation mode][ref-presentation], but never in downloads, dashboard deliveries or presentation slides.
+
+The dashboard builder has the bar too, with **Hidden** controls included. You can pick values in it, but to edit a control, use the one on the canvas.
 
 ## Clearing and resetting
 
-Every control offers at most one of two actions in the control itself, beside its dropdown arrow:
+On a published dashboard, viewers can stop applying a control or take it back to its published value. Either action changes only what that viewer sees. When a field has [several filters][ref-links-several-filters], clearing or resetting one can change the others too.
 
-| Action | When it shows | What it does |
-|---|---|---|
-| **Clear** (✕) | The control has a value, and **Reset to default** doesn't apply. A [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) never shows it, and neither does a [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters) or a [filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter). | Stops applying the control: a cleared filter leaves its charts unfiltered, and a cleared time granularity switcher hands each chart back to the granularity it was built with. Clearing a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) mid-session only deselects it: the parent stops driving, and each child keeps the value it is showing rather than reverting. |
-| **Reset to default** (↩) | The control has been changed, it has a value published in the last dashboard version, and the two differ. On a filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#changing-a-value-the-data-picked), ↩ shows whenever the viewer has changed or cleared the filter. On a [filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter), ↩ shows whenever the filter's value differs from the parameter's default. | Puts the control back on that published value, or, on a filter whose default is resolved from the data, on the value the data resolves to. A filter that fills a SQL parameter goes to the parameter's default instead. |
+| Action | What it does |
+|---|---|
+| **Clear** (✕) | Stops applying the control. A cleared filter no longer narrows its charts, and a cleared time granularity switcher leaves each chart on the granularity it was built with. A cleared [parent control][ref-parent-controls] leaves the controls it set on their current values. |
+| **Reset to default** (↩) | Puts the control back on its published value, except for the two kinds of filter described below. |
+
+A control that a viewer changed shows ↩ when it can be reset. Otherwise, it shows ✕ when it has a value and can be cleared. To clear a control that shows ↩, open its dropdown and click **Clear**. If the dropdown has no **Clear**, click ↩ and then ✕.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/09118e61-113a-4083-9f41-76eca4e3d372/-/format/auto/-/quality/smart/reset-and-clear-light.png" alt="Status filter changed to completed, shipped with the Reset to default action, and its open dropdown with the Reset and Clear links" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/466fb105-4245-466a-ac92-b1230bd10452/-/format/auto/-/quality/smart/reset-and-clear-dark.png" alt="Status filter changed to completed, shipped with the Reset to default action, and its open dropdown with the Reset and Clear links" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/09118e61-113a-4083-9f41-76eca4e3d372/-/format/auto/-/quality/smart/reset-and-clear-light.png" alt="Dashboard builder with the Status filter changed to completed, shipped with the Reset to default action, and its open dropdown with the Reset and Clear links" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/466fb105-4245-466a-ac92-b1230bd10452/-/format/auto/-/quality/smart/reset-and-clear-dark.png" alt="Dashboard builder with the Status filter changed to completed, shipped with the Reset to default action, and its open dropdown with the Reset and Clear links" />
 </Frame>
 
-<Note>
-The published value that **Reset to default** returns to is the control's own, which is not always what a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) means by its **Reset to default** [child mapping](/docs/explore-analyze/dashboards/widgets/parent-controls#children): despite the shared label, that one returns the child to the value it opens on for that viewer. A filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#changing-a-value-the-data-picked) has no published value: there, ↩ and the parent's mapping both return it to the value the data resolves to.
-</Note>
-
-**Reset to default** takes the one action slot in the control whenever it applies, so a control that has drifted from its published value offers the way back rather than the way to empty. The dropdown header is not limited that way — whichever of the two apply are there as text links, **Reset** to the left of **Clear** — and neither closes the dropdown. A [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters)'s header has **Reset** only, greyed out until it applies. With no published value to reset to and no default resolved from the data, the header isn't there, and the dropdown starts at the search box. On a filter whose default is resolved from the data, the header's **Reset** is greyed out until the viewer changes or clears the filter, and **Clear** is beside it unless the filter is required.
+Field switchers, [required filters][ref-filters-required] and [filters that fill a SQL parameter][ref-filters-sql-parameter] can't be cleared. Viewers can only change or reset them:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a0904b1d-012d-4298-b963-2a11ba0957f9/-/format/auto/-/quality/smart/required-filter-dropdown-light.png" alt="Required Status filter with no Clear action and its open dropdown with only a greyed-out Reset link in the header, beside a City filter with its Clear action" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5fb094f0-537a-4613-9638-cb6016be6ec3/-/format/auto/-/quality/smart/required-filter-dropdown-dark.png" alt="Required Status filter with no Clear action and its open dropdown with only a greyed-out Reset link in the header, beside a City filter with its Clear action" />
 </Frame>
 
-On a published dashboard, clearing or resetting changes only what that viewer sees, and writes nothing back to the dashboard. Clearing a filter or a time granularity switcher is [recorded in the URL](/docs/explore-analyze/dashboards/widgets/control-values-in-links), so a reload keeps it cleared, except in the case listed under [Limitations](/docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations). A parent control has no URL parameter, so a reload doesn't keep it cleared. A reset is not recorded either, so a reload reopens the control on whatever it opens on for that viewer. The exception is a [filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter) that has a published value: the link [records its reset](/docs/explore-analyze/dashboards/widgets/control-values-in-links#sql-parameters), so a reload keeps the parameter's default. On a field with more than one filter, a clear or a reset on one filter also changes the other filters that share its value, as described in [Several filters on one field](/docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field). A control whose [visibility](#visibility) is **Disabled** greys out whichever action it shows, so a viewer can see the state without changing it.
+Two kinds of filter reset to another value:
 
-In the [dashboard builder][ref-workbooks], both actions write the draft. A filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#changing-a-value-the-data-picked) is the exception: ✕ clears it on the canvas without saving, and ↩ returns it to the value the data resolves to. On a [filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter), **Reset to default** saves the parameter's default as the filter's value, which viewers see once you publish. On any other control, **Reset to default** returns the control to the published value, so that control has no unsaved change left on it. **Clear** removes the control's saved default, which viewers see once you publish. A required filter has no **Clear**: [Required filters](/docs/explore-analyze/dashboards/widgets/filters#required-filters) describes how to remove its saved default. Clearing a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) removes the preset saved as its default and leaves the children's saved defaults alone.
+- A filter with a [default from the data][ref-filters-data-default] goes back to the value from the data.
+- A filter that [fills a SQL parameter][ref-filters-sql-parameter] goes back to the parameter's default.
+
+On a control that defaults to a [user attribute][ref-filters-user-attribute], **Reset to default** (↩) brings back the value saved in the control, not the viewer's own attribute value. With no saved value, the control doesn't show ↩.
+
+To bring back the attribute value, viewers can choose **Reset to published defaults** in the [**Control values changed**][ref-control-values-changed] menu in the dashboard header, which also resets other controls. Embedded dashboards don't have this menu. If the control shows ↩, viewers can click it and reload the dashboard instead.
+
+A filter or time granularity switcher that a viewer clears stays cleared after a reload, because the [link][ref-control-values-in-links] records it. See [Limitations][ref-links-limitations] for one exception.
+
+In the dashboard builder, **Clear** removes the value saved in the control, and viewers see the change once you publish. **Reset to default** restores the published value. Filters with a [default from the data][ref-filters-data-default] and filters that [fill a SQL parameter][ref-filters-sql-parameter] work differently in the builder.
 
 ## Sharing the current selection
 
-On a published dashboard, the values a viewer picks are kept in the URL, so a
-link opens the dashboard with the same values. See [Control values in
-links][ref-control-values-in-links] for the format of each parameter.
-
-### Several filters on one field {#several-filters-on-one-field}
-
-Filters on the same field share one `f_` parameter in the link. See [Several filters on
-one field][ref-several-filters-on-one-field].
-
-### Filters on one field in different tabs {#filters-on-one-field-in-different-tabs}
-
-A filter placed in a tab keeps its own value, and the link carries the values
-of the tabs on screen. See [Filters on one field in different
-tabs][ref-filters-in-different-tabs].
+On a published dashboard, the link keeps the values a viewer picks, so whoever opens it sees the same selection. See [Control values in links][ref-control-values-in-links].
 
 ## Interaction with charts
 
-A filter applies to every chart built on the same semantic view as its member. A
-switcher applies only to those whose query has a member it can change. You can
-turn a control off or remap it for one chart. See [Controls and
-charts][ref-controls-and-charts] to choose which charts a control reaches and to
-fix a chart it doesn't.
+A filter applies to every [chart][ref-charts] built on the same semantic view as its member. A filter that fills a SQL parameter applies to every chart whose SQL uses the parameter. A switcher applies only to charts whose query has a member it can change. A control placed in a [tab][ref-controls-in-a-tab] applies only to the charts in that tab.
 
-### Controls in a tab {#controls-in-a-tab}
-
-A control placed in a tab applies only to the charts in that tab. See [Controls
-in a tab][ref-controls-in-a-tab].
-
-### Incompatible controls
-
-In the dashboard builder, a chart whose query fails with a filter skips every
-filter on a member. Filters that fill a parameter still apply. If Cube can't change
-a chart's query to the granularity picked in a switcher, the chart keeps its own.
-On a published dashboard, both charts show an error instead.
-
-A `top` or `bottom` filter that conflicts with the chart's Top N field is skipped
-alone. A field switcher leaves a chart it can't be applied to as it was built. For
-what each warning icon means and what viewers see, see [Incompatible
-controls][ref-incompatible-controls].
-
-### Controls mapping
-
-Each chart's **Controls mapping** sets which controls apply to it, and on which
-of its members. See [Controls mapping][ref-controls-mapping].
-
-### Filters that fill a parameter {#parameter-filters}
-
-A filter that fills a SQL parameter reaches every chart whose SQL uses the
-parameter. See [Filters that fill a parameter][ref-parameter-filters].
+You can turn a control off for one chart, or map it to another member. See [Controls and charts][ref-controls-and-charts], which also covers charts that skip a control or show an error.
 
 ### Charts on advanced queries {#advanced-queries}
 
-A chart on an advanced semantic query takes member filters when its query
-names exactly one semantic view. See [Charts on advanced queries][ref-advanced-queries-charts].
+A chart on an advanced semantic query takes filters on members only when its query names exactly one semantic view. See [Charts on advanced queries][ref-advanced-queries-charts].
 
+[ref-advanced-queries-charts]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries
 [ref-charts]: /docs/explore-analyze/dashboards/widgets/charts
-[ref-print-version]: /docs/explore-analyze/dashboards/downloads#print-version
-[ref-workbooks]: /docs/explore-analyze/workbooks
-[ref-filters]: /docs/explore-analyze/dashboards/widgets/filters
-[ref-filters-operators]: /docs/explore-analyze/dashboards/widgets/filters#operators-by-dimension-type
-[ref-filters-top-n]: /docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n
-[ref-filters-default-values]: /docs/explore-analyze/dashboards/widgets/filters#default-values
-[ref-filters-defaults-from-data]: /docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data
-[ref-filters-required]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
-[ref-filters-list-fails]: /docs/explore-analyze/dashboards/widgets/filters#when-the-value-list-fails-to-load
-[ref-filters-faceted]: /docs/explore-analyze/dashboards/widgets/filters#faceted-filters
-[ref-filters-calculated]: /docs/explore-analyze/dashboards/widgets/filters#calculated-dimensions
-[ref-filters-calculated-type-change]: /docs/explore-analyze/dashboards/widgets/filters#calculated-dimension-type-change
-[ref-filters-calculated-deleted]: /docs/explore-analyze/dashboards/widgets/filters#calculated-dimension-deleted
-[ref-filters-sql-parameter]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
-[ref-tg-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher
-[ref-tg-allowed]: /docs/explore-analyze/dashboards/widgets/switchers#allowed-granularities
-[ref-tg-no-longer-defined]: /docs/explore-analyze/dashboards/widgets/switchers#granularities-no-longer-defined
-[ref-tg-period-comparisons]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-period-comparisons
-[ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
-[ref-field-switcher-choosing]: /docs/explore-analyze/dashboards/widgets/switchers#choosing-what-it-switches
-[ref-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls
-[ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls
-[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
-[ref-dynamic-controls-setup]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#setting-up-dynamic-controls
-[ref-dynamic-controls-adding]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control
-[ref-dynamic-controls-promoting]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls
+[ref-control-values-changed]: /docs/explore-analyze/dashboards/widgets/parent-controls#saving-viewer-presets
 [ref-control-values-in-links]: /docs/explore-analyze/dashboards/widgets/control-values-in-links
-[ref-several-filters-on-one-field]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
-[ref-filters-in-different-tabs]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#filters-on-one-field-in-different-tabs
 [ref-controls-and-charts]: /docs/explore-analyze/dashboards/widgets/controls-and-charts
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
-[ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls
-[ref-controls-mapping]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-mapping
-[ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters
-[ref-advanced-queries-charts]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries
-[ref-viewer-parent-controls-appear]: /docs/explore-analyze/dashboards/widgets/parent-controls#where-viewer-parent-controls-appear
-[ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
-[ref-presentation]: /docs/explore-analyze/dashboards/presentation-mode#presentation
+[ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-embedding]: /embedding/iframe/dashboards
-[ref-widget-size]: /docs/explore-analyze/dashboards/widgets#widget-size
+[ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
+[ref-filters]: /docs/explore-analyze/dashboards/widgets/filters
+[ref-filters-data-default]: /docs/explore-analyze/dashboards/widgets/filters#changing-a-value-the-data-picked
+[ref-filters-required]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
+[ref-filters-sql-parameter]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
+[ref-filters-user-attribute]: /docs/explore-analyze/dashboards/widgets/filters#user-attribute-default
+[ref-links-limitations]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations
+[ref-links-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
+[ref-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls
+[ref-presentation]: /docs/explore-analyze/dashboards/presentation-mode#presentation
+[ref-print-version]: /docs/explore-analyze/dashboards/downloads#print-version
+[ref-row-level-security]: /docs/data-modeling/access-control/row-level-security
+[ref-tg-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher
