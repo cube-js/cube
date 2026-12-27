@@ -34,6 +34,7 @@ import {
 import type { Application as ExpressApplication, Response as ExpressResponse, NextFunction as ExpressNextFunction } from 'express';
 
 import { BaseDriver, DriverFactoryByDataSource } from '@cubejs-backend/query-orchestrator';
+import { CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
 import type { Request as ApiGatewayRequest, SubscriptionServer, WebSocketSendMessageFn } from '@cubejs-backend/api-gateway';
 
 import { RefreshScheduler, ScheduledRefreshOptions } from './RefreshScheduler';
@@ -759,6 +760,42 @@ export class CubejsServerCore {
         (await this.orchestratorOptions(context)) || {},
       );
 
+    const externalDriverFactory = this.options.externalDriverFactory && (async () => {
+      if (externalPreAggregationsDriverPromise) {
+        return externalPreAggregationsDriverPromise;
+      }
+
+      // eslint-disable-next-line no-return-assign
+      return externalPreAggregationsDriverPromise = (async () => {
+        let driver: BaseDriver | null = null;
+
+        try {
+          driver = await this.options.externalDriverFactory(context);
+          if (typeof driver === 'object' && driver != null) {
+            if (driver.setLogger) {
+              driver.setLogger(this.logger);
+            }
+
+            await driver.testConnection();
+
+            return driver;
+          }
+
+          throw new Error(
+            `Unexpected return type, externalDriverFactory must return driver, actual: ${getRealType(driver)}`
+          );
+        } catch (e) {
+          externalPreAggregationsDriverPromise = null;
+
+          if (driver) {
+            await driver.release();
+          }
+
+          throw e;
+        }
+      })();
+    });
+
     const orchestratorApi = this.createOrchestratorApi(
       /**
        * Driver factory function `DriverFactoryByDataSource`.
@@ -781,6 +818,7 @@ export class CubejsServerCore {
 
         driverPromise[factoryKey] = (async () => {
           let driver: BaseDriver | null = null;
+          let sharesExternalDriver = false;
 
           try {
             driver = await this.resolveDriver(
@@ -790,7 +828,16 @@ export class CubejsServerCore {
                 preAggregations: usePreAgg || false,
               },
               orchestratorOptions,
+              externalDbType === 'cubestore' && externalDriverFactory ? async () => {
+                sharesExternalDriver = true;
+                return externalDriverFactory();
+              } : undefined,
             );
+
+            if (sharesExternalDriver) {
+              // Has a logger and a tested connection already
+              return driver;
+            }
 
             if (typeof driver === 'object' && driver != null) {
               if (driver.setLogger) {
@@ -828,41 +875,7 @@ export class CubejsServerCore {
         return driverPromise[factoryKey];
       },
       {
-        externalDriverFactory: this.options.externalDriverFactory && (async () => {
-          if (externalPreAggregationsDriverPromise) {
-            return externalPreAggregationsDriverPromise;
-          }
-
-          // eslint-disable-next-line no-return-assign
-          return externalPreAggregationsDriverPromise = (async () => {
-            let driver: BaseDriver | null = null;
-
-            try {
-              driver = await this.options.externalDriverFactory(context);
-              if (typeof driver === 'object' && driver != null) {
-                if (driver.setLogger) {
-                  driver.setLogger(this.logger);
-                }
-
-                await driver.testConnection();
-
-                return driver;
-              }
-
-              throw new Error(
-                `Unexpected return type, externalDriverFactory must return driver, actual: ${getRealType(driver)}`
-              );
-            } catch (e) {
-              externalPreAggregationsDriverPromise = null;
-
-              if (driver) {
-                await driver.release();
-              }
-
-              throw e;
-            }
-          })();
-        }),
+        externalDriverFactory,
         contextToDbType: (dataSource) => {
           let dbType = dbTypeByDataSource.get(dataSource);
           if (!dbType) {
@@ -1053,7 +1066,14 @@ export class CubejsServerCore {
   ): Promise<BaseDriver> {
     // TODO (buntarb): this works fine without multiple data sources.
     if (!this.driver) {
-      const driver = await this.resolveDriver(context, options);
+      const { externalDriverFactory } = this.options;
+      const driver = await this.resolveDriver(
+        context,
+        options,
+        externalDriverFactory && this.contextToExternalDbType(context) === 'cubestore' ?
+          async () => externalDriverFactory(context) :
+          undefined,
+      );
       await driver.testConnection(); // TODO mutex
       this.driver = driver;
     }
@@ -1061,17 +1081,29 @@ export class CubejsServerCore {
   }
 
   /**
-   * Resolve driver by the data source.
+   * Resolve driver by the data source. A Cube Store data source with no connection settings of
+   * its own gets the driver of `cubeStoreDriver`, the one Cube uses for pre-aggregations.
    */
   public async resolveDriver(
     context: DriverContext,
     options?: OrchestratorInitedOptions,
+    cubeStoreDriver?: () => Promise<BaseDriver>,
   ): Promise<BaseDriver> {
     const val = await this.options.driverFactory(context);
     if (isDriver(val)) {
       return <BaseDriver>val;
     } else {
       const { type, ...rest } = <DriverConfig>val;
+      const { url, host, port, user, password } = rest as Record<string, unknown>;
+      const preAggregations = context.preAggregations || false;
+
+      if (
+        type === 'cubestore' && cubeStoreDriver && !(url || host || port || user || password) &&
+        !CubeStoreDriver.hasDataSourceConnection(assertDataSource(context.dataSource), preAggregations)
+      ) {
+        return cubeStoreDriver();
+      }
+
       const opts = Object.keys(rest).length
         ? rest
         : {
@@ -1080,7 +1112,7 @@ export class CubejsServerCore {
           testConnectionTimeout: options?.testConnectionTimeout,
         };
       opts.dataSource = assertDataSource(context.dataSource);
-      opts.preAggregations = context.preAggregations || false;
+      opts.preAggregations = preAggregations;
       return CubejsServerCore.createDriver(type, opts);
     }
   }

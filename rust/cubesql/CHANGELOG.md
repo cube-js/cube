@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.48](https://github.com/cube-js/cube/compare/v1.8.47...v1.8.48) (2026-12-27)
+
+### Bug Fixes
+
+- **cubesql:** Push down timestamp +/- month interval to BigQuery via DATETIME ([#13421](https://github.com/cube-js/cube/issues/13421)) ([c10e891](https://github.com/cube-js/cube/commit/c10e891bc67948e0ba69d889f2846722d93030a3))
+
 ## [1.8.47](https://github.com/cube-js/cube/compare/v1.8.46...v1.8.47) (2026-12-23)
 
 ### Bug Fixes

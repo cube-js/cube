@@ -1,5 +1,6 @@
 use super::hive_server::HiveServer;
 use super::lake::Lake;
+use super::s3_server::S3Server;
 use crate::rows::{rows, NULL};
 use crate::tests::to_rows;
 use crate::SqlClient;
@@ -21,6 +22,7 @@ use iceberg::spec::{
 };
 use iceberg::{MetadataLocation, NamespaceIdent};
 use pretty_assertions::assert_eq;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
@@ -1823,11 +1825,13 @@ pub async fn iceberg_insert_into_partitions(service: Box<dyn SqlClient>) -> Test
     );
     assert_eq!(query(service, &read("by_id")).await, expected);
 
-    // New versions of rows are written in the same way.
-    for table in ["by_city", "by_id"] {
+    // New versions of rows are written in the same way. Each partition of the table has one file.
+    for (table, partitions) in [("by_city", 3), ("by_id", 8)] {
+        assert_eq!(lake.files(table).await.len(), partitions, "{}", table);
         let sql = format!("UPDATE lake.db.{} SET city = city WHERE id >= 0", table);
         assert_eq!(query(service, &sql).await, rows(&[200]));
         assert_eq!(query(service, &read(table)).await, expected);
+        assert_eq!(lake.files(table).await.len(), partitions, "{}", table);
     }
 
     // Partitions that begin and end in the middle of a batch.
@@ -2225,6 +2229,19 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
     );
     let sql = "SELECT count(*) FROM own.sales.\"orders$snapshots\" WHERE manifest_list LIKE '%/sales/orders-%'";
     assert_eq!(query(service, sql).await, rows(&[8]));
+
+    let sql = "CREATE TABLE own.sales.newer WITH (\"format-version\" = 3) AS SELECT id FROM own.sales.orders";
+    service.exec_query(sql).await?;
+    let sql = "INSERT INTO own.sales.newer VALUES (20), (21)";
+    assert_eq!(query(service, sql).await, rows(&[2]));
+    assert_eq!(count_files(warehouse.path(), ".puffin"), 0);
+    let sql = "DELETE FROM own.sales.newer WHERE id = 21";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+    // Only this version has deletion vectors.
+    assert_eq!(count_files(warehouse.path(), ".puffin"), 1);
+    let sql = "SELECT count(*), max(id) FROM own.sales.newer";
+    assert_eq!(query(service, sql).await, rows(&[(7, 20)]));
+    service.exec_query("DROP TABLE own.sales.newer").await?;
 
     // A table that is written by others can be added by its metadata file.
     let lake = Lake::start().await;
@@ -2769,6 +2786,98 @@ pub(super) async fn keep_stages(service: &dyn SqlClient, sql: &str) {
 /// Whether queries run on several nodes.
 pub(super) fn is_cluster(service: &dyn SqlClient) -> bool {
     matches!(service.prefix(), "cluster" | "cloud")
+}
+
+/// Nodes keep what they read from object storage on their disks.
+pub async fn iceberg_file_cache(service: Box<dyn SqlClient>) -> TestResult {
+    const FILES: i64 = 4;
+    const ROWS: i64 = 10_000;
+
+    let service = service.as_ref();
+    let storage = S3Server::start();
+    let create_source = |name: &str| {
+        format!(
+            "CREATE SOURCE OR UPDATE {} AS 'iceberg' VALUES (type = 'cubestore', warehouse = 's3://bucket/lake', {})",
+            name, storage.options()
+        )
+    };
+    service.exec_query(&create_source("remote")).await?;
+    service.exec_query("CREATE SCHEMA remote.db").await?;
+    let create = "CREATE TABLE remote.db.visits (id bigint, page bigint)";
+    service.exec_query(create).await?;
+    let insert = async |file: i64| {
+        let (first, last) = (file * ROWS, (file + 1) * ROWS - 1);
+        let sql = format!(
+            "INSERT INTO remote.db.visits SELECT n, n % 10 FROM generate_series({}, {}) AS t(n)",
+            first, last
+        );
+        query(service, &sql).await;
+    };
+    for file in 0..FILES {
+        insert(file).await;
+    }
+
+    // Results of stages can't be reused, because each query computes something else.
+    let sum =
+        |source: &str, plus: i64| format!("SELECT sum(id + {}) FROM {}.db.visits", plus, source);
+    let expected = |files: i64, plus: i64| {
+        let count = files * ROWS;
+        rows(&[count * (count - 1) / 2 + plus * count])
+    };
+    storage.take_data_reads();
+    assert_eq!(query(service, &sum("remote", 1)).await, expected(FILES, 1));
+    let old = storage.take_data_reads();
+    assert!(old.len() >= FILES as usize, "{:?}", old);
+    // Files get to the disk in the background.
+    let mut read = old.clone();
+    for plus in 100..120 {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let sql = sum("remote", plus);
+        assert_eq!(query(service, &sql).await, expected(FILES, plus));
+        read = storage.take_data_reads();
+        if read.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(read, HashSet::new());
+    let kept = plan(service, &sum("remote", 3)).await;
+    assert!(kept.contains("disk_cache_bytes="), "{}", kept);
+    assert!(!kept.contains("storage_bytes="), "{}", kept);
+
+    // Only new files are read. With them, a node can take over a few from another one.
+    insert(FILES).await;
+    storage.take_data_reads();
+    let all = expected(FILES + 1, 4);
+    assert_eq!(query(service, &sum("remote", 4)).await, all);
+    let new = storage.take_data_reads();
+    assert!(!new.is_empty());
+    let again = new.intersection(&old).count();
+    let allowed = if is_cluster(service) {
+        old.len() / 2
+    } else {
+        0
+    };
+    assert!(again <= allowed, "{:?} {:?}", new, old);
+
+    // The same files with other credentials. They could be of someone who may not read them.
+    let sql = create_source("other").replace("'secret'", "'other'");
+    service.exec_query(&sql).await?;
+    service.exec_query("CREATE SCHEMA other.db").await?;
+    let metadata = "SELECT file FROM remote.db.\"visits$metadata_log_entries\" ORDER BY timestamp DESC LIMIT 1";
+    let metadata = query(service, metadata).await;
+    let TableValue::String(location) = &metadata[0][0] else {
+        panic!("Unexpected {:?}", metadata)
+    };
+    let add = format!(
+        "CREATE TABLE other.db.visits WITH (metadata_location = '{}')",
+        location
+    );
+    service.exec_query(&add).await?;
+    storage.take_data_reads();
+    let all = expected(FILES + 1, 5);
+    assert_eq!(query(service, &sum("other", 5)).await, all);
+    assert_eq!(storage.take_data_reads(), &old | &new);
+    Ok(())
 }
 
 /// On a cluster, results of stages are kept for later queries that read the same files.

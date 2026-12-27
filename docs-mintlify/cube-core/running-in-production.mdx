@@ -76,14 +76,22 @@ Then add `CUBEJS_CUBESTORE_HOST=localhost` to your project's `.env` file.
 A single Cube Store instance is enough for development. In production, run a
 cluster, so you can scale it.
 
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Cube Store cluster with Cube"
-    src="https://static.cube.dev/docs/shared/28747c64.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+```mermaid actions={false}
+flowchart TB
+  accTitle: Cube Store cluster with Cube
+  accDescr: Cube connects to the Cube Store router, which sends queries to the Cube Store workers. The router keeps snapshots of its metadata, and the workers keep pre-aggregations, in the same persistent storage, such as AWS S3 or GCS.
+  C["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b>"]:::hub
+  R["<b>Cube Store router</b>"]:::tile
+  W1["<b>Cube Store worker</b>"]:::tile
+  W2["<b>Cube Store worker</b>"]:::tile
+  S["<b>Persistent storage</b><br/>AWS S3 or GCS"]:::tile
+  C -.->|queries| R
+  R -.-> W1
+  R -.-> W2
+  R -.->|metadata| S
+  W1 -.->|pre-aggregations| S
+  W2 -.->|pre-aggregations| S
+```
 
 A cluster has one router and one or more workers. The router accepts
 connections from Cube, keeps the metadata, and serves simple queries. It sends

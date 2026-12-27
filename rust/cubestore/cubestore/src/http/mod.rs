@@ -9,7 +9,8 @@ use crate::import::LocationHelper;
 use crate::metastore::{Column, ColumnType, ImportFormat};
 use crate::mysql::SqlAuthService;
 use crate::sql::{
-    InlineTable, InlineTables, QueryParameter, QueryParameters, SqlQueryContext, SqlService,
+    InlineTable, InlineTables, QueryParameter, QueryParameters, SqlDialect, SqlQueryContext,
+    SqlService,
 };
 use crate::store::DataFrame;
 use crate::table::{Row, TableValue};
@@ -626,6 +627,7 @@ impl HttpServer {
                                 parameters: None,
                                 trace_obj: None,
                                 process_id,
+                                dialect: SqlDialect::Legacy,
                             }),
                             Err(_) => Err(warp::reject::custom(CubeRejection::NotAuthorized)),
                         }
@@ -1125,13 +1127,22 @@ impl HttpServer {
                 trace_obj,
                 parameters,
                 response_format,
+                dialect,
             } => {
+                let dialect = match dialect {
+                    cubeshared::codegen::SqlDialect::Legacy => SqlDialect::Legacy,
+                    cubeshared::codegen::SqlDialect::Postgres => SqlDialect::Postgres,
+                    other => {
+                        return Err(CubeError::user(format!("Unsupported dialect: {:?}", other)))
+                    }
+                };
                 let query_result = sql_service
                     .exec_query_with_context(
                         sql_query_context
                             .with_trace_obj(trace_obj)
                             .with_inline_tables(&inline_tables)
-                            .with_parameters(&parameters),
+                            .with_parameters(&parameters)
+                            .with_dialect(dialect),
                         &query,
                     )
                     .await?;
@@ -1207,6 +1218,7 @@ pub enum HttpCommand {
         trace_obj: Option<String>,
         parameters: Option<QueryParameters>,
         response_format: QueryResultFormat,
+        dialect: cubeshared::codegen::SqlDialect,
     },
     ResultSet {
         data_frame: Arc<DataFrame>,
@@ -1284,6 +1296,7 @@ impl HttpMessage {
                     trace_obj,
                     parameters,
                     response_format,
+                    dialect,
                 } => {
                     let query_offset = builder.create_string(&query);
                     let trace_obj_offset = trace_obj.as_ref().map(|o| builder.create_string(o));
@@ -1305,6 +1318,7 @@ impl HttpMessage {
                                 trace_obj: trace_obj_offset,
                                 parameters: None,
                                 response_format: *response_format,
+                                dialect: *dialect,
                             },
                         )
                         .as_union_value(),
@@ -1580,6 +1594,7 @@ impl HttpMessage {
                         inline_tables,
                         parameters,
                         response_format: query.response_format(),
+                        dialect: query.dialect(),
                     }
                 }
                 cubeshared::codegen::HttpCommand::HttpResultSet => {
@@ -1878,6 +1893,7 @@ mod tests {
             trace_obj: None,
             parameters: None,
             response_format: QueryResultFormat::Legacy,
+            dialect: cubeshared::codegen::SqlDialect::Legacy,
         };
         let text = format!("{:?}", command);
         assert!(text.contains("CREATE SOURCE lake"), "{}", text);
@@ -1981,6 +1997,7 @@ mod tests {
                 trace_obj: Some("test trace".to_string()),
                 parameters: None,
                 response_format: QueryResultFormat::Legacy,
+                dialect: cubeshared::codegen::SqlDialect::Legacy,
             },
             connection_id: Some("foo".to_string()),
         };
@@ -2052,6 +2069,7 @@ mod tests {
                 trace_obj: None,
                 parameters: None,
                 response_format: QueryResultFormat::Legacy,
+                dialect: cubeshared::codegen::SqlDialect::Legacy,
             },
         );
         let args = HttpMessageArgs {
@@ -2078,6 +2096,7 @@ mod tests {
                     trace_obj: None,
                     parameters: None,
                     response_format: QueryResultFormat::Legacy,
+                    dialect: cubeshared::codegen::SqlDialect::Legacy,
                 },
                 connection_id: Some("foo".to_string()),
             }
@@ -2158,6 +2177,7 @@ mod tests {
                 trace_obj: None,
                 parameters: None,
                 response_format: QueryResultFormat::Arrow,
+                dialect: cubeshared::codegen::SqlDialect::Legacy,
             },
         )
         .await?;
@@ -2222,6 +2242,7 @@ mod tests {
                 trace_obj: None,
                 parameters: None,
                 response_format: QueryResultFormat::Arrow,
+                dialect: cubeshared::codegen::SqlDialect::Legacy,
             },
         )
         .await?;
@@ -2250,6 +2271,96 @@ mod tests {
         );
         assert!(result.data_as_http_query_result_completed().is_some());
 
+        Ok(())
+    }
+
+    /// Replies with the dialect its context carries.
+    struct DialectService;
+    crate::di_service!(DialectService, [SqlService]);
+    #[async_trait]
+    impl SqlService for DialectService {
+        async fn exec_query(&self, _q: &str) -> Result<QueryResult, CubeError> {
+            unimplemented!("Mock")
+        }
+        async fn exec_query_with_context(
+            &self,
+            ctx: SqlQueryContext,
+            _q: &str,
+        ) -> Result<QueryResult, CubeError> {
+            Ok(QueryResult::Frame(Arc::new(DataFrame::new(
+                vec![Column::new("dialect".to_string(), ColumnType::String, 0)],
+                vec![Row::new(vec![TableValue::String(format!(
+                    "{:?}",
+                    ctx.dialect
+                ))])],
+            ))))
+        }
+        async fn plan_query(&self, _q: &str) -> Result<QueryPlans, CubeError> {
+            unimplemented!("Mock")
+        }
+        async fn plan_query_with_context(
+            &self,
+            _ctx: SqlQueryContext,
+            _q: &str,
+        ) -> Result<QueryPlans, CubeError> {
+            unimplemented!("Mock")
+        }
+        async fn upload_temp_file(
+            &self,
+            _ctx: SqlQueryContext,
+            _name: String,
+            _file_path: &Path,
+        ) -> Result<(), CubeError> {
+            unimplemented!("Mock")
+        }
+        async fn temp_uploads_dir(&self, _ctx: SqlQueryContext) -> Result<String, CubeError> {
+            unimplemented!("Mock")
+        }
+    }
+
+    #[tokio::test]
+    async fn dialect_flag_reaches_sql_service() -> Result<(), CubeError> {
+        async fn dialect_of(
+            dialect: cubeshared::codegen::SqlDialect,
+        ) -> Result<TableValue, CubeError> {
+            let wire = HttpMessage {
+                message_id: 1,
+                command: HttpCommand::Query {
+                    query: "select 1".to_string(),
+                    inline_tables: vec![],
+                    trace_obj: None,
+                    parameters: None,
+                    response_format: QueryResultFormat::Legacy,
+                    dialect,
+                },
+                connection_id: None,
+            }
+            .bytes();
+            let message = HttpMessage::read(root_as_http_message(&wire)?).await?;
+            let response = HttpServer::process_command(
+                Arc::new(DialectService),
+                SqlQueryContext::default(),
+                message.command,
+            )
+            .await?;
+            match response {
+                HttpCommand::ResultSet { data_frame } => {
+                    Ok(data_frame.get_rows()[0].values()[0].clone())
+                }
+                other => panic!("expected ResultSet, got: {:?}", other),
+            }
+        }
+
+        use cubeshared::codegen::SqlDialect as WireDialect;
+        assert_eq!(
+            dialect_of(WireDialect::Legacy).await?,
+            TableValue::String("Legacy".to_string())
+        );
+        assert_eq!(
+            dialect_of(WireDialect::Postgres).await?,
+            TableValue::String("Postgres".to_string())
+        );
+        assert!(dialect_of(WireDialect(9)).await.is_err());
         Ok(())
     }
 
@@ -2364,6 +2475,7 @@ mod tests {
                             trace_obj: None,
                             parameters: None,
                             response_format: QueryResultFormat::Legacy,
+                            dialect: cubeshared::codegen::SqlDialect::Legacy,
                         },
                         connection_id,
                     }
@@ -2653,6 +2765,7 @@ mod tests {
                             trace_obj: None,
                             parameters: None,
                             response_format: QueryResultFormat::Legacy,
+                            dialect: cubeshared::codegen::SqlDialect::Legacy,
                         },
                         connection_id: Some(connection_id.to_string()),
                     }
@@ -2910,6 +3023,7 @@ mod tests {
                         trace_obj: None,
                         parameters: None,
                         response_format: QueryResultFormat::Legacy,
+                        dialect: cubeshared::codegen::SqlDialect::Legacy,
                     },
                     connection_id: Some("foo".to_string()),
                 }
@@ -2990,6 +3104,7 @@ mod tests {
                         trace_obj: None,
                         parameters: None,
                         response_format: QueryResultFormat::Legacy,
+                        dialect: cubeshared::codegen::SqlDialect::Legacy,
                     },
                     connection_id: Some("foo".to_string()),
                 }
@@ -3066,6 +3181,7 @@ mod tests {
                         trace_obj: None,
                         parameters: None,
                         response_format: QueryResultFormat::Legacy,
+                        dialect: cubeshared::codegen::SqlDialect::Legacy,
                     },
                     connection_id: Some("foo".to_string()),
                 }
@@ -3106,6 +3222,7 @@ mod tests {
                         trace_obj: None,
                         parameters: None,
                         response_format: QueryResultFormat::Legacy,
+                        dialect: cubeshared::codegen::SqlDialect::Legacy,
                     },
                     connection_id: Some("foo".to_string()),
                 }

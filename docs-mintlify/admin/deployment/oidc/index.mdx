@@ -192,8 +192,8 @@ return `404` while OIDC token issuance is off:
     | GCP   | `GCP_POOL_AUDIENCE`, and `GCP_SERVICE_ACCOUNT_EMAIL` to impersonate a service account |
     | Azure | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`                        |
 
-    On GCP, leave out `GCP_SERVICE_ACCOUNT_EMAIL` for
-    [direct federation][ref-gcp-direct].
+    For [direct federation][ref-gcp-direct] on GCP, the deployment must not
+    have `GCP_SERVICE_ACCOUNT_EMAIL`.
 
     In the console, set the variables under **Settings → Environment
     variables**:
@@ -319,8 +319,10 @@ Trust policies, federated credentials and GCP bindings to a `subject/<sub>`
 member that match the old `sub` stop accepting tokens. Before you change it,
 accept the new `sub` too: add it to each trust policy, your
 [Bedrock role's][ref-oidc-aws-bedrock] included, and add a federated credential
-or GCP binding for it. Then change the format, and keep the old `sub` for an
-hour: tokens issued before the change stay in use until they expire.
+or GCP binding for it. If Cube created a BigQuery dataset with
+[direct federation][ref-gcp-direct], grant access to that dataset too. Then
+change the format, and keep the old `sub` for an hour: tokens issued before the
+change stay in use until they expire.
 
 A Snowflake user has only one `LOGIN_NAME`. So for a Snowflake config, create
 a new user for each deployment that uses it, like the one in
@@ -454,11 +456,14 @@ exclude the one deployment instead:
   `<tenant-name>.cubecloud.dev:sub` to the role's trust policy, with both
   `cube:deployment:<deployment-id>` and `cube:deployment:<deployment-id>:*`.
   The second value matches every component and region of the deployment.
-- **GCP.** Add an attribute condition to the provider. It stops the deployment
-  from using any binding in the pool:
+- **GCP.** Add an attribute condition to the provider. It stops the
+  deployment's own tokens from using any binding in the pool. It doesn't cover
+  [per-user tokens][ref-per-user-tokens], which go through a provider of their
+  own. `<pool-project-id>` is the ID of the project that holds the pool:
 
   ```bash
   gcloud iam workload-identity-pools providers update-oidc cube \
+    --project=<pool-project-id> \
     --location=global \
     --workload-identity-pool=cube-pool \
     --attribute-condition="assertion['cube:deployment_id'] != '<deployment-id>'"
@@ -536,8 +541,8 @@ audience and `sub`. Your cloud records the other side:
 - **AWS CloudTrail:** `AssumeRoleWithWebIdentity` events, with the token's
   `sub`.
 - **GCP Cloud Audit Logs:** token exchange and service account impersonation
-  events, once you turn on Data Access logs for the Security Token Service and
-  IAM Service Account Credentials APIs.
+  events, once you turn on **Admin Read** Data Access logs for the Security
+  Token Service and Identity and Access Management (IAM) APIs.
 - **Microsoft Entra ID:** **Sign-in logs → Service principal sign-ins** for
   the app registration.
 

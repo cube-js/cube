@@ -13,8 +13,10 @@ it.
   your account URL before `.snowflakecomputing.com`, such as `myorg-myaccount`
   or `xy12345.us-east-2.aws`.
 - A Snowflake user for Cube, and a role with `USAGE` on the warehouse, the
-  database and its schemas, and `SELECT` on the tables. Read-only access is
-  enough to run queries and to build pre-aggregations in Cube Store:
+  database and its schemas, and `SELECT` on the tables and views. Read-only
+  access is enough to run queries and to build pre-aggregations in Cube Store.
+  For OIDC workload identity, skip this SQL: [its
+  setup](#oidc-workload-identity) creates the user and the role.
 
   ```sql
   GRANT USAGE ON WAREHOUSE MY_WAREHOUSE TO ROLE CUBE_ROLE;
@@ -23,6 +25,8 @@ it.
   GRANT USAGE ON FUTURE SCHEMAS IN DATABASE MY_DATABASE TO ROLE CUBE_ROLE;
   GRANT SELECT ON ALL TABLES IN DATABASE MY_DATABASE TO ROLE CUBE_ROLE;
   GRANT SELECT ON FUTURE TABLES IN DATABASE MY_DATABASE TO ROLE CUBE_ROLE;
+  GRANT SELECT ON ALL VIEWS IN DATABASE MY_DATABASE TO ROLE CUBE_ROLE;
+  GRANT SELECT ON FUTURE VIEWS IN DATABASE MY_DATABASE TO ROLE CUBE_ROLE;
   GRANT ROLE CUBE_ROLE TO USER CUBE_USER;
   ```
 
@@ -31,7 +35,7 @@ it.
   the pre-aggregations schema and its tables there.
 - A way for the user to sign in: an RSA key pair whose public key is assigned
   to the user ([key-pair authentication][snowflake-docs-key-pair]), or a
-  password. In Cube, you can use [OIDC workload
+  password. In Cube on the Enterprise plan, you can use [OIDC workload
   identity](#oidc-workload-identity) instead.
 - The warehouse and the database to use, unless the user's
   `DEFAULT_WAREHOUSE` and `DEFAULT_NAMESPACE` already name them. Cube needs a
@@ -41,22 +45,24 @@ it.
 
 ### Connection form
 
-In Cube, you connect Snowflake to a deployment with this form. It's the same
-in the deployment wizard's **Set up a database connection** step and on
+In Cube, you connect Snowflake to a deployment with this form. Its fields are
+the same in the deployment wizard's **Set up a database connection** step and on
 **Settings → Data sources**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/snowflake-connection-light.png" alt="Snowflake connection form with Account/Server URL, Database, the authentication options, the key-pair fields, Role and Warehouse" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/snowflake-connection-dark.png" alt="Snowflake connection form with Account/Server URL, Database, the authentication options, the key-pair fields, Role and Warehouse" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3dc5db59-1248-4f02-b04d-5dd2cc608f73/-/format/auto/-/quality/smart/snowflake-connection-light.png" alt="Snowflake connection form with Account identifier, Database, the authentication options, the key-pair fields, Role and Warehouse" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c028aea2-c123-410e-ba55-83b8ce00e64b/-/format/auto/-/quality/smart/snowflake-connection-dark.png" alt="Snowflake connection form with Account identifier, Database, the authentication options, the key-pair fields, Role and Warehouse" />
 </Frame>
-
-{/* TODO: screenshot — retake the Snowflake connection form with an account identifier such as myorg-myaccount in Account/Server URL; the current image shows a value with .snowflakecomputing.com, which fails to connect */}
 
 Fill in:
 
-- **Account/Server URL**: your account identifier, such as `myorg-myaccount`.
-  Leave out `https://` and `.snowflakecomputing.com`: Cube adds the domain
-  itself, so a full URL fails to connect.
+- **Account identifier**: the identifier of your Snowflake account, such as
+  `myorg-myaccount`. You can also paste your account URL, such as
+  `https://myorg-myaccount.snowflakecomputing.com`: Cube keeps only the
+  identifier. The URL in your browser when you use Snowsight, which starts with
+  `https://app.snowflake.com`, doesn't work. To find your account URL, open the
+  account selector in Snowsight, select **View account details** and copy
+  **Account/Server URL**.
 - **Database** (optional): the database Cube queries. If you leave it empty,
   the user's `DEFAULT_NAMESPACE` must name a database, or Cube can't list your
   tables.
@@ -67,6 +73,10 @@ Fill in:
 - **Role** (optional): the role Cube uses. Default: the user's default role.
 - **Warehouse** (optional): the warehouse that runs Cube's queries. Default:
   the user's default warehouse.
+
+To test the connection and save it, click **Apply** in the wizard. In
+**Settings → Data sources**, click **Test & create**, or **Test & save** for an
+existing data source.
 
 If your Snowflake account has a [network policy][snowflake-docs-network-policy]
 that limits which addresses can connect, allow Cube's IP addresses. The wizard
@@ -97,17 +107,26 @@ user first, as [Snowflake describes][snowflake-docs-key-pair].
 
 #### OIDC (Snowflake External OAuth)
 
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
+
 Cube signs in with a short-lived OIDC token for the deployment instead of a
 stored key or password, so there are no user name or password fields:
-Snowflake maps the token to a user. The option shows only when [OIDC is
-enabled for your tenant][ref-oidc-enable].
+Snowflake maps the token to a user. The option shows only to admins,
+and only when [OIDC is enabled for your Cube account][ref-oidc-enable].
 
 When you select it, the form shows the issuer and JWKS URLs to use in
 Snowflake. It also shows which OIDC token config delivers the token, or a
-warning with a link to add one. To set up Snowflake and the token config,
+warning if there's none. To set up Snowflake and the token config,
 follow [Set up OIDC workload identity](#oidc-workload-identity).
 
-{/* TODO: screenshot — Snowflake connection form with OIDC (Snowflake External OAuth) selected, showing the issuer and JWKS URLs and the token config notice */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b71b33ed-4a64-427a-9fbc-22fefd87255f/-/format/auto/-/quality/smart/snowflake-connection-oidc-light.png" alt="Snowflake connection form with OIDC (Snowflake External OAuth) selected: the issuer and JWKS URLs, the OIDC token config that delivers the token, Role and Warehouse" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9c91927d-8ba9-4b84-bed0-fa185dbb1d1b/-/format/auto/-/quality/smart/snowflake-connection-oidc-dark.png" alt="Snowflake connection form with OIDC (Snowflake External OAuth) selected: the issuer and JWKS URLs, the OIDC token config that delivers the token, Role and Warehouse" />
+</Frame>
 
 ### Cube Core
 
@@ -128,7 +147,8 @@ For user/password authentication, replace the last two lines with
 `CUBEJS_DB_PASS=<password>`.
 
 You can set the same variables on a Cube deployment's **Environment
-variables** page.
+variables** page. There, set the key itself in
+`CUBEJS_DB_SNOWFLAKE_PRIVATE_KEY` instead of a path.
 
 ## Environment variables
 
@@ -163,16 +183,22 @@ bucket](#export-bucket).
 
 ## Set up OIDC workload identity {#oidc-workload-identity}
 
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing). Reach out to the
+[Cube support team](/admin/account-billing/support) to make OIDC available for
+your account.
+
+</Note>
+
 With [OIDC workload identity][ref-oidc-overview], a Cube deployment signs in to
 Snowflake without a password or key to store and rotate. Snowflake trusts
 Cube's OIDC issuer through an External OAuth security integration, and Cube
-presents a short-lived token for each connection. Snowflake checks the token
-against your tenant's public JWKS, maps its `sub` claim to a Snowflake user,
-and authorizes the session's role through its `scp` claim.
+presents a short-lived token for each connection.
 
-[Enable OIDC for your tenant][ref-oidc-enable] first. The [OIDC
-overview][ref-oidc-overview] explains issuers, token configs and custom claims.
-Then:
+You need the Admin role in your Cube account. [Enable
+OIDC][ref-oidc-enable] first. The [OIDC overview][ref-oidc-overview] explains
+issuers, token configs and custom claims. Then:
 
 <Steps>
   <Step title="Create the token config">
@@ -181,6 +207,7 @@ Then:
 
     | Field                    | Value |
     | ------------------------ | ----- |
+    | **Token subject**, if shown | `Deployment (workload)` |
     | **Audience type**        | `Custom` |
     | **Name**                 | `snowflake` |
     | **Custom audience**      | `https://<account-identifier>.snowflakecomputing.com` |
@@ -193,20 +220,51 @@ Then:
       <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/snowflake-token-config-dialog-dark.png" alt="Create OIDC token config dialog for Snowflake: Custom audience type, the Snowflake account URL as the custom audience, a Target env var of CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH, and a custom claim scp set to session:role-any." />
     </Frame>
 
-    Snowflake grants session roles only through the `scp` claim: a token
-    without it signs in but fails role authorization. `session:role-any` lets
-    Cube use any role granted to the mapped user. To pin the role in the token
-    instead, use `session:role:<role-name>` here and
-    `EXTERNAL_OAUTH_ANY_ROLE_MODE = 'DISABLE'` in step 2.
+    Snowflake grants session roles only through the `scp` claim: without it, the
+    connection fails. `session:role-any` lets Cube use any role granted to the
+    mapped user. To pin the role in the token instead, use
+    `session:role:<role-name>` here and `EXTERNAL_OAUTH_ANY_ROLE_MODE =
+    'DISABLE'` in step 2.
 
     The **Target env var** tells Cube where to put the token: Cube sets that
     variable to the token file's path wherever the deployment runs, so you
     never write the path yourself. For a data source other than the default,
     use its prefix, such as `CUBEJS_DS_<NAME>_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`
     (see [multiple data sources][ref-multiple-data-sources]).
+
+    You can also create the config from the command line or the API:
+
+    <Tabs>
+      <Tab title="CLI">
+        ```bash
+        cube oidc create --data '{
+          "audienceType": "custom",
+          "name": "snowflake",
+          "customAudience": "https://<account-identifier>.snowflakecomputing.com",
+          "customClaims": {"scp": "session:role-any"},
+          "targetEnvVar": "CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH"
+        }'
+        ```
+
+        See [OIDC token configs][ref-cli-oidc] for the other commands.
+      </Tab>
+      <Tab title="API">
+        Use [Create OIDC token config][ref-api-create-config].
+      </Tab>
+    </Tabs>
   </Step>
   <Step title="Create the External OAuth security integration">
-    In a Snowflake worksheet, as `ACCOUNTADMIN`, run:
+    In **Admin → OIDC**, expand **Issuer and federation setup** and copy the
+    issuer URL under **Issuer & discovery**. It's usually
+    `https://<tenant-name>.cubecloud.dev`. The JWKS URL is the issuer URL
+    followed by `/.well-known/jwks.json`.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c46804ba-5013-4128-9e22-0aa32a629ab3/-/format/auto/-/quality/smart/oidc-issuer-url-light.png" alt="OIDC token configs page with Issuer and federation setup expanded, showing the Issuer URL and the links to the OpenID configuration and JWKS endpoint" />
+      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bb477718-9736-4ab8-83bc-58c66c90a313/-/format/auto/-/quality/smart/oidc-issuer-url-dark.png" alt="OIDC token configs page with Issuer and federation setup expanded, showing the Issuer URL and the links to the OpenID configuration and JWKS endpoint" />
+    </Frame>
+
+    In a Snowflake worksheet, as `ACCOUNTADMIN`, run this with your URLs:
 
     ```sql
     CREATE SECURITY INTEGRATION CUBE_EXTERNAL_OAUTH
@@ -221,16 +279,18 @@ Then:
       EXTERNAL_OAUTH_ANY_ROLE_MODE = 'ENABLE';
     ```
 
-    The issuer and the audience must match the token config exactly. The
-    connection form shows your tenant's issuer and JWKS URLs once you select
-    **OIDC (Snowflake External OAuth)**.
+    `EXTERNAL_OAUTH_ISSUER` must match your issuer URL exactly, and
+    `EXTERNAL_OAUTH_AUDIENCE_LIST` must contain the token config's **Custom
+    audience**.
   </Step>
   <Step title="Create the service user and role">
     The integration maps the token's `sub` claim to a Snowflake user by
     `LOGIN_NAME`. With the default subject claim format, `sub` is
-    `cube:deployment:<deployment-id>`, where the deployment ID is the number in
-    your deployment's URL. With another template, copy the value from the
-    token config dialog's live preview.
+    `cube:deployment:<deployment-id>`, where the deployment ID is the number
+    after `/d/` in your deployment's URL. With another template, copy the
+    **API** value from **Live preview** in the token config dialog, and replace
+    its deployment ID and region with your deployment's: the preview uses a
+    sample deployment.
 
     ```sql
     CREATE ROLE CUBE_ROLE;
@@ -244,21 +304,32 @@ Then:
     GRANT ROLE CUBE_ROLE TO USER CUBE_SVC;
     GRANT USAGE ON WAREHOUSE <warehouse> TO ROLE CUBE_ROLE;
 
-    -- Grant the role read access, as in Prerequisites, e.g.:
+    -- Read access to current and future schemas, tables and views
     GRANT USAGE ON DATABASE <database> TO ROLE CUBE_ROLE;
     GRANT USAGE ON ALL SCHEMAS IN DATABASE <database> TO ROLE CUBE_ROLE;
+    GRANT USAGE ON FUTURE SCHEMAS IN DATABASE <database> TO ROLE CUBE_ROLE;
     GRANT SELECT ON ALL TABLES IN DATABASE <database> TO ROLE CUBE_ROLE;
+    GRANT SELECT ON FUTURE TABLES IN DATABASE <database> TO ROLE CUBE_ROLE;
+    GRANT SELECT ON ALL VIEWS IN DATABASE <database> TO ROLE CUBE_ROLE;
+    GRANT SELECT ON FUTURE VIEWS IN DATABASE <database> TO ROLE CUBE_ROLE;
     ```
 
-    `TYPE = SERVICE` blocks password sign-ins for this user, so it can sign in
-    only through the integration.
+    `TYPE = SERVICE` blocks password sign-ins for this user.
+
+    Each deployment has its own `sub`, so it needs its own user. For another
+    deployment, run only `CREATE USER`, with a new user name and that
+    deployment's `LOGIN_NAME`, and grant `CUBE_ROLE` to that user.
+
+    To store `original_sql` pre-aggregations in Snowflake, also grant the role
+    `CREATE SCHEMA` on the database, as in [Prerequisites](#prerequisites).
   </Step>
   <Step title="Configure the deployment">
     In the [connection form](#connection-form), select **OIDC (Snowflake
-    External OAuth)** and fill in **Account/Server URL**, **Database**,
+    External OAuth)** and fill in **Account identifier**, **Database**,
     **Role** and **Warehouse**. Check that the form names your token config.
     If it shows a warning instead, no enabled deployment token config has the
-    matching **Target env var**: add one in **Admin → OIDC**.
+    matching **Target env var**: in **Admin → OIDC**, add one, or enable or
+    edit the one you have. Then test and save the connection.
 
     To configure it on the **Environment variables** page instead, set the
     `OAUTH` authenticator and leave out `CUBEJS_DB_USER` and `CUBEJS_DB_PASS`:
@@ -271,6 +342,32 @@ Then:
     CUBEJS_DB_SNOWFLAKE_ROLE=CUBE_ROLE
     CUBEJS_DB_SNOWFLAKE_AUTHENTICATOR=OAUTH
     ```
+
+    <Frame>
+      <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+    </Frame>
+
+    You can also set the variables from the command line or the API:
+
+    <Tabs>
+      <Tab title="CLI">
+        ```bash
+        cube variables set <deployment-id> \
+          CUBEJS_DB_TYPE=snowflake \
+          CUBEJS_DB_SNOWFLAKE_ACCOUNT=<account-identifier> \
+          CUBEJS_DB_SNOWFLAKE_WAREHOUSE=<warehouse> \
+          CUBEJS_DB_NAME=<database> \
+          CUBEJS_DB_SNOWFLAKE_ROLE=CUBE_ROLE \
+          CUBEJS_DB_SNOWFLAKE_AUTHENTICATOR=OAUTH
+        ```
+
+        See [`variables set`][ref-cli-variables-set].
+      </Tab>
+      <Tab title="API">
+        Use [Set environment variables][ref-api-set-env-vars].
+      </Tab>
+    </Tabs>
 
     Don't set `CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`: the token config's
     **Target env var** sets it. Cube reads the token file for each new
@@ -298,43 +395,70 @@ OAuth app with the **Snowflake** provider and pass its tokens to the driver in
 OAuth][ref-per-user-oauth]. Per-user OAuth is in preview: reach out to the
 [Cube support team](/admin/account-billing/support) to activate it.
 
+On the [Enterprise plan](https://cube.dev/pricing), you can use [per-user OIDC
+tokens][ref-per-user-tokens] instead. Cube issues the tokens itself, so you
+register no OAuth app and users have nothing to authorize. Per-user tokens build on
+the [OIDC setup](#oidc-workload-identity), and each user needs a Snowflake user
+whose `LOGIN_NAME` matches their token.
+
 ## Query tagging
 
 A [query tag][snowflake-docs-query-tag] labels the queries Cube sends, so you
 can find them in Snowflake's `QUERY_HISTORY`. Without a tag of your own, Cube
-tags each query it runs for an API request with that request's ID, so you can
-match the query to the request.
+tags each query with the ID of the request it runs for, so you can match the
+query to the request. For queries that a scheduled refresh runs, the ID starts
+with `scheduler-`.
 
-To set your own tag, create the driver with `queryTag` in
+To set your own tag, return `queryTag` from
 [`driver_factory`][ref-driver-factory]. There's no environment variable for it.
-A string tag applies to every query on the connection:
+The account, credentials and other options still come from the connection form
+or the environment variables.
 
-```javascript
-const { SnowflakeDriver } = require('@cubejs-backend/snowflake-driver');
+With an object, Cube sends your tags as JSON and adds the request's ID under
+`requestId`, unless the object already has that key:
 
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('driver_factory')
+def driver_factory(ctx: dict) -> dict:
+  return {
+    'type': 'snowflake',
+    'queryTag': {'app': 'cube', 'team': 'analytics'}
+  }
+```
+
+```javascript title="JavaScript"
 module.exports = {
-  driverFactory: () =>
-    new SnowflakeDriver({
-      queryTag: 'cube',
-    }),
+  driverFactory: () => ({
+    type: 'snowflake',
+    queryTag: { app: 'cube', team: 'analytics' }
+  })
 };
 ```
 
-To keep the request's ID next to your own tags, set `queryTag` to an object.
-Cube sends it as JSON and adds the ID under `requestId`, unless the object
-already has that key:
+</CodeGroup>
 
-```javascript
-new SnowflakeDriver({
-  queryTag: { app: 'cube', team: 'analytics' },
-});
-// QUERY_TAG: {"requestId":"3f2e1b8a-…","app":"cube","team":"analytics"}
+For a query that Cube runs for an API request, Snowflake then shows a tag like
+this:
+
+```json
+{"requestId":"3f2e1b8a-…","app":"cube","team":"analytics"}
 ```
 
 The JSON, including the request's ID, must fit into Snowflake's limit of 2,000
-characters; otherwise, Cube fails to create the driver. A tag that Cube sets
-takes precedence over a `QUERY_TAG` set on the Snowflake user or account. To
-tag the query text itself, use [query tracing][ref-query-tracing].
+characters; otherwise, Cube fails to create the driver. To tag every query with
+the same text, without the request's ID, set `queryTag` to a string, such as
+`cube`.
+
+The function serves every data source, so if you have data sources of other
+types, return each one's `type` based on the `dataSource` in the context.
+
+A tag that Cube sets takes precedence over a `QUERY_TAG` set on the Snowflake
+user or account. To tag the query text itself, use [query
+tracing][ref-query-tracing].
 
 ## Pre-aggregation feature support
 
@@ -348,8 +472,7 @@ functions][snowflake-docs-approx-agg-fns].
 ## Pre-aggregation build strategies
 
 Cube builds pre-aggregations from Snowflake with [batching](#batching) by
-default. To
-learn how the strategies differ, see [Pre-aggregation build
+default. To learn how the strategies differ, see [Pre-aggregation build
 strategies][ref-caching-using-preaggs-build-strats].
 
 | Feature       | Works with read-only mode? | Is default? |
@@ -380,11 +503,11 @@ With a [storage integration][snowflake-docs-aws-integration], the role needs
 | [`CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_secret) | The AWS secret access key that goes with the key ID | An AWS secret access key | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_AWS_REGION`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_region) | The AWS region of the bucket | An AWS region, such as `us-east-1` | ✅<sup>2</sup> |
 | [`CUBEJS_DB_EXPORT_GCS_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_export_gcs_credentials) | The Google Cloud service account key that Cube reads the files with, encoded in Base64 | A Base64-encoded JSON key | ✅<sup>3</sup> |
-| [`CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_key) | The storage account access key that Cube reads the files with | An access key | ❌<sup>5</sup> |
-| `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN` | A SAS token that Snowflake writes to the container with when no integration is set | A SAS token | ✅<sup>4</sup> |
+| [`CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_key) | The storage account access key that Cube reads the files with | An access key | ✅<sup>4</sup> |
+| [`CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_sas_token) | A SAS token that Snowflake writes to the container with when no integration is set. Cube also lists the files with it. Give it the Read, List, Write, Add and Create permissions | A SAS token | ✅<sup>5</sup> |
 | [`CUBEJS_DB_EXPORT_BUCKET_AZURE_CLIENT_ID`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_client_id) | The client ID of the Microsoft Entra app that Cube reads the files as, with Kubernetes workload identity | A client ID | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_AZURE_TENANT_ID`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_tenant_id) | The Microsoft Entra tenant ID of that app | A tenant ID | ❌ |
-| `CUBEJS_DB_EXPORT_BUCKET_AZURE_FEDERATED_TOKEN_FILE` | The path to the Kubernetes service account token file for workload identity | A file path | ❌ |
+| [`CUBEJS_DB_EXPORT_BUCKET_AZURE_FEDERATED_TOKEN_FILE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_federated_token_file) | The path to the Kubernetes service account token file for workload identity | A file path | ❌ |
 
 <sup>1</sup> Required for Google Cloud Storage. For S3, set it or
 `CUBEJS_DB_EXPORT_BUCKET_AWS_KEY` and `CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`. For
@@ -394,9 +517,9 @@ Azure, set it or `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`.
 
 <sup>3</sup> Required for Google Cloud Storage.
 
-<sup>4</sup> Required for Azure when `CUBEJS_DB_EXPORT_INTEGRATION` isn't set.
+<sup>4</sup> Required with `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`.
 
-<sup>5</sup> Required with `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`.
+<sup>5</sup> Required for Azure when `CUBEJS_DB_EXPORT_INTEGRATION` isn't set.
 
 #### Amazon S3
 
@@ -471,16 +594,34 @@ Cube connects to Snowflake over HTTPS, so SSL needs no configuration.
 
 ## Troubleshooting
 
-### Network error when connecting
+### Network error or `Invalid account` {#network-error-when-connecting}
 
 Cube builds the host name from the account identifier by adding
-`.snowflakecomputing.com`. If the connection fails with a network error, check
-the identifier:
+`.snowflakecomputing.com`. The error helps you find what's wrong with the
+identifier:
 
-- Leave out `https://` and `.snowflakecomputing.com`.
-- An account locator needs the suffix that [format 2][snowflake-format-2]
-  lists for its region and cloud, such as `xy12345.us-east-2.aws`. Or use the
-  `myorg-myaccount` format.
+- `Invalid account`: the identifier contains `https://`, a slash or another
+  character that isn't allowed.
+- A timeout, or `Hostname/IP does not match certificate's altnames`: the
+  identifier often contains a domain, such as `.snowflakecomputing.com` or
+  `app.snowflake.com`. In the connection form, you see a timeout as a network
+  problem.
+- `Request to Snowflake failed`: usually, Snowflake has no account with this
+  identifier.
+
+To fix it:
+
+- In `CUBEJS_DB_SNOWFLAKE_ACCOUNT`, set only the part of your account URL
+  between `https://` and `.snowflakecomputing.com`, such as `myorg-myaccount`.
+  Don't use the Snowsight URL from your browser.
+- In the [connection form](#connection-form), enter your account identifier or
+  account URL, not the Snowsight URL from your browser.
+- If a saved data source has `.snowflakecomputing.com` in **Account
+  identifier**, open the data source and click **Test & save**. Cube keeps only
+  the identifier.
+- Outside AWS US West (Oregon), an account locator needs the suffix that
+  [format 2][snowflake-format-2] lists for its region and cloud, such as
+  `xy12345.us-east-2.aws`. The `myorg-myaccount` format needs no suffix.
 
 ### This session does not have a current database
 
@@ -492,15 +633,19 @@ make the database the user's `DEFAULT_NAMESPACE`.
 
 | Error | Cause |
 | --- | --- |
-| `Invalid OAuth access token` | The issuer or the audience differs between the token config and the security integration, or the JWKS URL is unreachable. |
-| `The role … is not listed in the Access Token or was filtered` | The token config has no `scp` custom claim, or the role isn't granted to the mapped user. |
-| `User … not found` or another mapping error | The rendered `sub` doesn't match the Snowflake user's `LOGIN_NAME`. Compare it with the token config dialog's live preview. |
-| `File … provided by CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH does not exist` | The token config has no **Target env var**, a path was set by hand, or the deployment is still starting. |
+| `Invalid OAuth access token` | `EXTERNAL_OAUTH_ISSUER` differs from your issuer URL, the integration doesn't accept the token config's **Custom audience**, or the JWKS URL is unreachable. |
+| `The role … is not listed in the Access Token or was filtered` | The token config has no `scp` custom claim, the role isn't granted to the mapped user, or `scp` pins a different role than the one Cube connects with: **Role** in the connection form, `CUBEJS_DB_SNOWFLAKE_ROLE`, or the user's default role. |
+| `User … not found` or another mapping error | No Snowflake user has the token's `sub` as its `LOGIN_NAME`. Check that `LOGIN_NAME` has this deployment's ID and follows the token config's **Subject claim format**. |
+| `File … provided by CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH does not exist` | No enabled deployment token config has the matching **Target env var**, a path was set by hand, or the deployment is still starting. For a data source other than the default, the matching variable has the data source's prefix, though the error names the one without it. |
 
 [azure-bs-docs-get-key]: https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage#view-account-access-keys
 [link-snowflake-quoted-identifiers]: https://docs.snowflake.com/en/sql-reference/identifiers-syntax#double-quoted-identifiers
+[ref-api-create-config]: /api-reference/oidc-token-configs/create-oidc-token-config
+[ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
 [ref-caching-large-preaggs]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-cli-oidc]: /reference/cli/administration#oidc-token-configs
+[ref-cli-variables-set]: /reference/cli/deployments#variables-set
 [ref-cloud-conf-vpc]: /admin/deployment/dedicated
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-dedicated-infra]: /admin/deployment/infrastructure#dedicated-infrastructure
@@ -510,6 +655,7 @@ make the database the user's `DEFAULT_NAMESPACE`.
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-oidc-overview]: /admin/deployment/oidc
 [ref-per-user-oauth]: /admin/connect-to-data/oauth-authentication
+[ref-per-user-tokens]: /admin/deployment/oidc/per-user-tokens
 [ref-preaggs-storage]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregations-storage
 [ref-query-tracing]: /admin/connect-to-data/query-tracing
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
@@ -517,7 +663,7 @@ make the database the user's `DEFAULT_NAMESPACE`.
 [snowflake-docs-account-id]: https://docs.snowflake.com/en/user-guide/admin-account-identifier
 [snowflake-docs-approx-agg-fns]: https://docs.snowflake.com/en/sql-reference/functions/approx_count_distinct
 [snowflake-docs-aws-integration]: https://docs.snowflake.com/en/user-guide/data-load-s3-config-storage-integration
-[snowflake-docs-azure]: https://docs.snowflake.com/en/user-guide/data-load-azure-config#option-1-configuring-a-snowflake-storage-integration
+[snowflake-docs-azure]: https://docs.snowflake.com/en/user-guide/data-load-azure-config#option-1-configure-a-snowflake-storage-integration
 [snowflake-docs-connection-options]: https://docs.snowflake.com/en/developer-guide/node-js/nodejs-driver-options#additional-connection-options
 [snowflake-docs-gcs-integration]: https://docs.snowflake.com/en/user-guide/data-load-gcs-config
 [snowflake-docs-key-pair]: https://docs.snowflake.com/en/user-guide/key-pair-auth

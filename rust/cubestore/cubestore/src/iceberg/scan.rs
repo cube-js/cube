@@ -1,5 +1,6 @@
 //! Reads the files of an Iceberg table.
 
+use crate::iceberg::file_cache::ReadMetrics;
 use crate::iceberg::files::FileReader;
 use crate::iceberg::join_filters::{RunningFilters, ScanFilters};
 use crate::iceberg::splits::IcebergSplits;
@@ -156,13 +157,16 @@ impl DataSource for IcebergScan {
             })
             .try_flatten()
             .boxed();
-        let batches = match filters {
+        let mut batches = match filters {
             Some(filters) => {
                 let batch_size = args.context.session_config().batch_size();
                 filters.filter(args.partition, batches, batch_size)
             }
             None => batches,
         };
+        let reads = ReadMetrics::new(&self.metrics, args.partition);
+        let batches =
+            futures::stream::poll_fn(move |cx| reads.count(|| batches.poll_next_unpin(cx)));
         Ok(Box::pin(LimitStream::new(
             Box::pin(RecordBatchStreamAdapter::new(self.schema.clone(), batches)),
             0,

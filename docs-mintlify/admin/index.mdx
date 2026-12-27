@@ -190,8 +190,7 @@ set. The `CUBEJS_DEV_MODE` entry lists which setting wins when they disagree.
 Development mode does the following:
 
 - Accepts requests to the REST (JSON) and GraphQL APIs with a missing or
-  invalid token, unless a custom
-  [`check_auth`](/reference/configuration/config#check_auth) rejects them.
+  invalid token.
 - Generates an API secret at startup if you don't set one.
 - Lists every cube and member in the data model, including ones hidden with
   `public: false` or by [member-level security][ref-mls].

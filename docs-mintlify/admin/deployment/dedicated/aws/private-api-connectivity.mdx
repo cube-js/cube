@@ -26,8 +26,8 @@ sources privately, see [AWS PrivateLink][ref-private-link].
 
 - A Cube region on single-tenant infrastructure or BYOC in AWS. You find it,
   with its identifier, in [Admin → Regions][ref-regions].
-- A VPC in your AWS account that your applications and your corporate VPN can
-  reach.
+- A VPC in your AWS account, in the same AWS Region as your Cube region, that
+  your applications and your corporate VPN can reach.
 - Control over the DNS that your VPCs and VPN clients use: a
   [Route 53 private hosted zone][aws-route53-phz] or your corporate resolver.
 - The Admin role in Cube, to set the region's hostnames.
@@ -48,8 +48,10 @@ Each region publishes two [VPC endpoint services][aws-endpoint-service], one for
 the HTTP APIs and one for the SQL API. You create an
 [interface VPC endpoint][aws-interface-endpoint] to each one in your VPC, and
 point a hostname in your network at it. Traffic to that hostname then travels
-over [AWS PrivateLink][aws-privatelink]. The diagram names the two hostnames
-`http.cube.internal` and `sql.cube.internal`.
+over [AWS PrivateLink][aws-privatelink]. The diagram shows a region on
+single-tenant infrastructure with your own hostnames
+([option B](#option-b-front-the-endpoint-with-your-own-domain-and-certificate)),
+named `http.cube.internal` and `sql.cube.internal`.
 
 <Frame>
   <img
@@ -87,18 +89,25 @@ in the connection, not by the hostname. Use the user, password and database
 from the SQL API credentials.
 
 Depending on the region, the [Chat API][chat-api] runs in your region or in
-Cube's control plane. To see which, check its URL on the **Chat API** tab under
-**Settings → API credentials**. If the URL starts with the region's HTTP
-hostname followed by `/ai`, such as
+Cube's control plane. To see which, check the agent's
+[**Chat API URL**][chat-api-url] in **Admin → Agents**. If the URL starts with
+the region's HTTP hostname followed by `/ai`, such as
 `https://cube.example.com/ai/api/v1/public/...`, Chat API calls use the same
 VPC endpoint, DNS record and **Domain override** as the other HTTP APIs. If it
 points at a `cubecloud.dev` host, Chat API calls go to Cube's public endpoint
 over the internet and don't use PrivateLink.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2c1c65d1-4a76-4356-bc7f-a4dcf8558806/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-light.png" alt="Agent settings, Chat API section with the Chat API URL field" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9952e190-0141-495b-86c5-3b61c50c82bf/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-dark.png" alt="Agent settings, Chat API section with the Chat API URL field" />
+</Frame>
+
 You can see the REST (JSON) API endpoint of a deployment's environment, with
 the deployment slug, and its SQL API credentials under
 **Settings → API credentials** (see
 [Find an environment's endpoints][ref-endpoints]).
+
+{/* TODO: screenshot — Settings → API credentials in a region with path-based routing: the REST API tab with an endpoint that contains /deployment/<deployment-slug> */}
 
 ## Request the endpoint services
 
@@ -107,19 +116,24 @@ Send these details to your Cube account team or to [Cube support][ref-support]:
 - the **region identifier**, such as `aws-us-east-1-t-12345-prod`;
 - the **AWS account IDs** that will create the VPC endpoints.
 
+Also ask for the zone IDs of the Availability Zones where the region runs, such
+as `use1-az2`. You choose the subnets for the endpoints by these IDs.
+
 Cube allows these accounts on the region's endpoint services and sends you two
 endpoint service names, one for HTTP and one for SQL, such as
 `com.amazonaws.vpce.us-east-1.vpce-svc-0123456789abcdef0`.
 
 ## Create the VPC endpoints
 
-In the AWS console, under **VPC → Endpoints**, create an
-[interface endpoint][aws-interface-endpoint] for each endpoint service:
+In the AWS console, under **VPC → Endpoints**,
+[create an interface endpoint][aws-connect-endpoint-service] for each endpoint
+service:
 
+- For **Type**, choose **Endpoint services that use NLBs and GWLBs**. Enter the
+  service name that Cube sent you, and choose **Verify service**.
 - Place it in subnets that your application workloads and your corporate VPN
-  can reach. At least one subnet must be in an Availability Zone where the
-  Cube region runs (see
-  [The VPC endpoint doesn't attach](#availability-zone-alignment)).
+  can reach, in the Availability Zones whose IDs Cube sent you. One subnet is
+  enough (see [The VPC endpoint doesn't attach](#availability-zone-alignment)).
 - Attach a security group that allows inbound TCP on port 443 (HTTP endpoint)
   or 5432 (SQL endpoint) from those clients.
 
@@ -209,10 +223,10 @@ your certificate, and connect to the endpoint over TLS on port 443.
     **AWS CLI:**
 
     ```bash
-    # Look up the endpoint's private IP addresses (one per Availability Zone)
-    ENIS=$(aws ec2 describe-vpc-endpoints --vpc-endpoint-ids <vpce-id> \
-      --query 'VpcEndpoints[0].NetworkInterfaceIds' --output text)
-    aws ec2 describe-network-interfaces --network-interface-ids $ENIS \
+    # Look up the private IP addresses of the endpoint
+    aws ec2 describe-network-interfaces \
+      --network-interface-ids $(aws ec2 describe-vpc-endpoints --vpc-endpoint-ids <http-vpce-id> \
+        --query 'VpcEndpoints[0].NetworkInterfaceIds' --output text) \
       --query 'NetworkInterfaces[].PrivateIpAddress' --output text
     # → one private IP per Availability Zone, e.g. 10.0.1.15   10.0.2.15
 
@@ -224,8 +238,9 @@ your certificate, and connect to the endpoint over TLS on port 443.
       --health-check-protocol TCP --health-check-port 443 \
       --query 'TargetGroups[0].TargetGroupArn' --output text)
 
+    # Register each IP address from the first command
     aws elbv2 register-targets --target-group-arn "$TG_ARN" \
-      --targets Id=10.0.1.15,Port=443 Id=10.0.2.15,Port=443
+      --targets Id=<ip-az-a>,Port=443 Id=<ip-az-b>,Port=443
     ```
   </Step>
   <Step title="Create the internal NLB with a TLS listener">
@@ -275,7 +290,7 @@ your certificate, and connect to the endpoint over TLS on port 443.
       --ssl-policy ELBSecurityPolicy-TLS13-1-2-2021-06 \
       --default-actions Type=forward,TargetGroupArn="$TG_ARN"
 
-    # Allow traffic from the NLB's security group into the endpoint
+    # Allow traffic from the security group of the NLB into the endpoint
     aws ec2 authorize-security-group-ingress --group-id <endpoint-sg-id> \
       --protocol tcp --port 443 --source-group <nlb-sg-id>
     ```
@@ -332,40 +347,65 @@ These clients connect to your hostnames, and each must resolve and reach them:
 ### Allow local network access in Chrome {#chrome-local-network-access-permission}
 
 Chromium-based browsers block requests from a public website to a host that
-resolves to a private address, unless the site has the **Local network access**
+resolves to a private address, unless the site has the **Local network**
 permission. The Cube UI is served from a public URL, and your hostnames resolve
 to private addresses, so each browser needs this permission to show charts, the
-Semantic Model IDE and other views with data. The same applies to embedded
-analytics on a public site. The browser decides by the resolved address, so
-this applies to both options. Clients other than browsers, such as `curl`,
-`psql` or BI gateways, aren't affected. (Not needed for the
-Cube UI in
-[regions where Cube Network is required](#regions-where-cube-network-is-required).)
+Semantic Model IDE and other views with data. The same applies to a public site
+that calls Cube's APIs, and to any site, public or internal, that embeds Cube in
+an iframe. The browser decides by the resolved address, so this applies to both
+options. Clients other than browsers, such as `curl`, `psql` or BI gateways,
+aren't affected. In
+[regions where Cube Network is required](#regions-where-cube-network-is-required),
+the Cube UI doesn't need the permission.
 
-A blocked call appears in DevTools as a failed request with
-`ERR_BLOCKED_BY_PRIVATE_NETWORK_ACCESS_CHECKS`, or as a console error that names
-a private or local address space. Chrome enforces this as
-[Local Network Access][chrome-lna] from Chrome 142, and as
-[Private Network Access][chrome-pna] before that.
+A blocked call looks like a CORS problem in DevTools: its status on the
+**Network** tab is **CORS error**. The **Console** tab gives the real cause:
+``Permission was denied for this request to access the `local` address space``.
+A blocked WebSocket connection shows
+`ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS` instead. Chrome calls this check
+[Local Network Access][chrome-lna].
 
-**Each user** can accept Chrome's prompt to connect to devices on the local
-network, or set **Local network access** to **Allow** under the padlock icon →
-**Site settings** for the Cube UI URL, or for the site that embeds Cube
-analytics.
+**Each user** can accept Chrome's prompt to access other devices on the local
+network. A user who dismissed or blocked the prompt can open the Cube UI, or the
+site that embeds Cube analytics, click the **View site information** icon next to
+the address, and set **Local network** to **Allow** under **Site settings**.
+Then they reload the page.
 
-**For a managed fleet,** grant the permission with a Chrome Enterprise policy
-that lists your Cube UI URL, such as `https://<your-account>.cubecloud.dev`, and
-the origin of each public site that embeds Cube analytics. Use a policy rather
-than the prompt, which users can dismiss and which comes back for each profile.
+**For a managed fleet,** grant the permission with the Chrome Enterprise policy
+[`LocalNetworkAccessAllowedForUrls`][chrome-policy-lna], which Microsoft Edge
+also [supports][edge-policy-lna]. List the sites that make the calls, not your
+API hostnames: your Cube UI URL and the origin of each site that embeds Cube
+analytics, including internal sites that embed it in an iframe. Use the policy
+rather than the prompt, which users can dismiss and which comes back for each
+profile.
 
-| Chrome version | Policy                                                              |
-| -------------- | ------------------------------------------------------------------- |
-| 142 and later  | [`LocalNetworkAccessAllowedForUrls`][chrome-policy-lna]             |
-| Before 142     | [`InsecurePrivateNetworkRequestsAllowedForUrls`][chrome-policy-pna] |
+The value is a list of URLs, shown here as JSON. In Group Policy, add each URL
+as a separate entry:
 
-If the policy doesn't reach a user, check `chrome://policy` on their machine. A
-missing entry usually means the user is signed in to Chrome with a personal
-profile, which enterprise policies don't reach.
+```json
+[
+  "https://<your-account>.cubecloud.dev",
+  "https://app.example.com"
+]
+```
+
+If the policy doesn't reach a user, check `chrome://policy` on their machine. If
+you set the policy for managed Google accounts, it applies only in the browser
+profile of that account, not in a personal one.
+
+**For iframe embedding,** also add `local-network-access` to the `allow`
+attribute of each iframe that embeds Cube, next to the features it already
+lists:
+
+```html
+<iframe
+  src="<embed-url>"
+  allow="microphone; fullscreen; local-network-access"
+></iframe>
+```
+
+Without it, the browser blocks the calls from the iframe, even when your site
+has the permission.
 
 ### Regions where Cube Network is required
 
@@ -433,8 +473,8 @@ These hostnames apply to every deployment in the region. Cube puts them into:
 The exception is a deployment with a [custom domain][ref-custom-domains]:
 Cube keeps its custom domain in its HTTP API endpoints, so its clients connect
 to the custom domain, not to your HTTP hostname. To keep such a deployment's
-HTTP traffic on PrivateLink, ask [Cube support][ref-support] before you turn off
-the public endpoints.
+HTTP traffic on PrivateLink, talk to [Cube support][ref-support] before you ask
+to turn off the public endpoints.
 
 Cube gives out these hostnames as soon as you save them, so set them only once
 they pass [the checks above](#verifying-connectivity) from your VPCs and your
@@ -463,11 +503,14 @@ If a check fails:
 
 Once every client works over PrivateLink, you can ask
 [Cube support][ref-support] to turn off the public HTTP and SQL API endpoints of
-your region. Every client means your applications, BI tools and SQL clients,
-embedded analytics, the Cube UI unless
-[Cube Network is required](#regions-where-cube-network-is-required), and the
-HTTP clients of any deployment with a
-[custom domain](#configuring-the-private-domain).
+your region. Check each of these first:
+
+- your applications, BI tools and SQL clients;
+- embedded analytics;
+- the Cube UI, unless
+  [Cube Network is required](#regions-where-cube-network-is-required);
+- the HTTP clients of any deployment with a
+  [custom domain](#configuring-the-private-domain).
 
 ## Troubleshooting
 
@@ -491,9 +534,19 @@ If the Cube UI shows this notice there, contact [Cube support][ref-support].
     Click **Show details** under the message. **Endpoint** shows the URL of the
     failed call, such as
     `https://cube.example.com/deployment/<slug>/cubejs-api/v1/load`. You can
-    also find the failed request on the **Network** tab in DevTools. If DevTools
-    shows `ERR_BLOCKED_BY_PRIVATE_NETWORK_ACCESS_CHECKS`, the browser lacks the
-    [local network access permission](#chrome-local-network-access-permission).
+    also find the failed request on the **Network** tab in DevTools.
+
+    The browser is blocking the call if you see either of these signs:
+
+    - The request's status is **CORS error**, and the error on the **Console**
+      tab says that permission was denied to access the `local` address space.
+    - A WebSocket connection shows
+      `ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS`.
+
+    In both cases, grant the
+    [**Local network** permission](#chrome-local-network-access-permission). If
+    the call comes from an iframe, also add `local-network-access` to the
+    iframe's `allow` attribute.
 
     With option B, if the URL has the public Cube hostname instead of yours,
     check **Domain override** on the region and reload the Cube UI with the
@@ -506,7 +559,7 @@ If the Cube UI shows this notice there, contact [Cube support][ref-support].
   <Step title="Open that URL in a new browser tab">
     This shows what the browser sees without the Cube UI:
 
-    - **`ERR_NAME_NOT_RESOLVED`, or the site can't be reached:** the user's
+    - **`DNS_PROBE_FINISHED_NXDOMAIN` or `ERR_NAME_NOT_RESOLVED`:** the user's
       machine can't resolve the hostname. Check that the user is on the VPN,
       that the VPN uses your private DNS zone or corporate resolver, and that
       the record points at the HTTP VPC endpoint or, with option B, at your
@@ -524,10 +577,10 @@ If the Cube UI shows this notice there, contact [Cube support][ref-support].
       **Domain override**, signed by a CA the user's machine trusts.
     - **Cube answers, even with an error such as an authorization error:** the
       network path works, so the browser is most likely blocking the call from
-      the Cube UI. Check for `ERR_BLOCKED_BY_PRIVATE_NETWORK_ACCESS_CHECKS` on
-      the request or a console error that names a private or local address
-      space, and grant the
-      [local network access permission](#chrome-local-network-access-permission).
+      the Cube UI or from the page that embeds Cube. Look in DevTools for the
+      signs of a blocked call that the first step lists. If you see one, apply
+      the fix from that step. If you see neither, contact
+      [Cube support][ref-support].
   </Step>
   <Step title="Check the hostname in Cube">
     If every user fails, check **Domain override** on the region: no `https://`,
@@ -542,11 +595,11 @@ If the Cube UI shows this notice there, contact [Cube support][ref-support].
 
 A Cube region in AWS runs in a fixed set of Availability Zones.
 [AWS PrivateLink requires][aws-privatelink-az] your VPC endpoint to have a
-subnet in at least one of them. If none of your subnets is in one, ask
-[Cube support][ref-support] for the zone IDs of your region, such as
-`use1-az2`. Zone names, such as `us-east-1a`, map to different zones in each
-AWS account, so use the IDs. Then add a subnet in one of these zones to your
-VPC and attach the endpoint to it.
+subnet in at least one of them. To find out which zones your region uses, ask
+[Cube support][ref-support] for their zone IDs, such as `use1-az2`. Zone names,
+such as `us-east-1a`, map to different zones in each AWS account, so use the
+IDs. If your VPC has no subnet in these zones, add one. Then attach the
+endpoint to a subnet in one of them.
 
 ### `curl` from your VPC fails {#curl-from-your-vpc-fails}
 
@@ -587,13 +640,14 @@ tables include the VPC's CIDR. Then check the inbound rules on the path:
 [ref-livez]: /api-reference/data/liveness-check
 [ref-graphql]: /reference/core-data-apis/graphql-api
 [chat-api]: /reference/embed-apis/chat-api
+[chat-api-url]: /reference/embed-apis/chat-api#get-the-endpoint-url
 [aws-privatelink]: https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html
 [aws-endpoint-service]: https://docs.aws.amazon.com/vpc/latest/privatelink/configure-endpoint-service.html
 [aws-interface-endpoint]: https://docs.aws.amazon.com/vpc/latest/privatelink/create-interface-endpoint.html
+[aws-connect-endpoint-service]: https://docs.aws.amazon.com/vpc/latest/privatelink/create-endpoint-service.html#connect-to-endpoint-service
 [aws-acm]: https://docs.aws.amazon.com/acm/latest/userguide/acm-overview.html
-[aws-privatelink-az]: https://docs.aws.amazon.com/vpc/latest/privatelink/configure-endpoint-service.html#endpoint-service-availability-zones
+[aws-privatelink-az]: https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-share-your-services.html#endpoint-service-subnets-zones
 [aws-route53-phz]: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zones-private.html
 [chrome-lna]: https://developer.chrome.com/blog/local-network-access
-[chrome-pna]: https://developer.chrome.com/blog/private-network-access-update
 [chrome-policy-lna]: https://chromeenterprise.google/policies/local-network-access-allowed-for-urls/
-[chrome-policy-pna]: https://chromeenterprise.google/policies/insecure-private-network-requests-allowed-for-urls/
+[edge-policy-lna]: https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/localnetworkaccessallowedforurls

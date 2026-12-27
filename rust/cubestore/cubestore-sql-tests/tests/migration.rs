@@ -44,6 +44,8 @@ fn main() {
         "rolling_window_cast_dimension".to_string(),
         "--skip".to_string(),
         "negative_decimal_scale".to_string(),
+        "--skip".to_string(),
+        "approx_set".to_string(),
     ];
     run_sql_tests("migration", extra_args, move |test_name, test_fn| {
         let r = Builder::new_current_thread()

@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.48](https://github.com/cube-js/cube/compare/v1.8.47...v1.8.48) (2026-12-27)
+
+### Bug Fixes
+
+- **client-core:** Say when a response is too large to read or was interrupted ([#14445](https://github.com/cube-js/cube/issues/14445)) ([4f2ca3e](https://github.com/cube-js/cube/commit/4f2ca3e3d856d05f1521641d219cb066d5c4d27a))
+
 ## [1.8.47](https://github.com/cube-js/cube/compare/v1.8.46...v1.8.47) (2026-12-23)
 
 **Note:** Version bump only for package @cubejs-client/core

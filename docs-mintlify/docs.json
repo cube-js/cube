@@ -56,6 +56,7 @@
                     "root": "docs/explore-analyze/workbooks/querying-data",
                     "pages": [
                       "docs/explore-analyze/workbooks/filtering",
+                      "docs/explore-analyze/workbooks/comparing-periods",
                       "docs/explore-analyze/workbooks/semantic-sql",
                       "docs/explore-analyze/workbooks/downloading-results",
                       "docs/explore-analyze/workbooks/security-context"
@@ -189,7 +190,13 @@
           {
             "group": "Organize content",
             "pages": [
-              "docs/organize-content/folders",
+              {
+                "group": "Folders",
+                "root": "docs/organize-content/folders",
+                "pages": [
+                  "docs/organize-content/finding-content"
+                ]
+              },
               {
                 "group": "Team spaces",
                 "root": "docs/organize-content/team-spaces",
@@ -276,7 +283,13 @@
                   "docs/pre-aggregations/joining-pre-aggregations"
                 ]
               },
-              "docs/pre-aggregations/matching-pre-aggregations",
+              {
+                "group": "Matching queries with pre-aggregations",
+                "root": "docs/pre-aggregations/matching-pre-aggregations",
+                "pages": [
+                  "docs/pre-aggregations/matching-multi-stage-queries"
+                ]
+              },
               "docs/pre-aggregations/refreshing-pre-aggregations",
               "docs/pre-aggregations/refresh-groups",
               "docs/pre-aggregations/lambda-pre-aggregations",
@@ -352,6 +365,7 @@
                   "admin/connect-to-data/data-sources/aws-athena",
                   "admin/connect-to-data/data-sources/aws-redshift",
                   "admin/connect-to-data/data-sources/clickhouse",
+                  "admin/connect-to-data/data-sources/cube-store",
                   "admin/connect-to-data/data-sources/databricks-jdbc",
                   "admin/connect-to-data/data-sources/druid",
                   "admin/connect-to-data/data-sources/duckdb",
@@ -390,7 +404,13 @@
               "admin/users-and-permissions/roles-and-permissions",
               "admin/users-and-permissions/user-attributes",
               "admin/users-and-permissions/user-groups",
-              "admin/users-and-permissions/custom-roles"
+              {
+                "group": "Custom roles",
+                "root": "admin/users-and-permissions/custom-roles",
+                "pages": [
+                  "admin/users-and-permissions/custom-roles/cli-and-api"
+                ]
+              }
             ]
           },
           {
@@ -960,6 +980,7 @@
                   "DELETE /build/api/v1/deployments/{deploymentId}/data-model/files",
                   "POST /build/api/v1/deployments/{deploymentId}/data-model/files/rename",
                   "GET /build/api/v1/deployments/{deploymentId}/data-model/semantic-diff",
+                  "POST /build/api/v1/deployments/{deploymentId}/data-model/test-measures",
                   "GET /build/api/v1/deployments/{deploymentId}/data-model/validate",
                   "POST /build/api/v1/deployments/{deploymentId}/dev-mode",
                   "DELETE /build/api/v1/deployments/{deploymentId}/dev-mode",
@@ -1169,6 +1190,7 @@
                   "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/follow-up",
                   "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result",
                   "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop",
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript",
                   "GET /api/v1/deployments/{deploymentId}/automation-templates",
                   "POST /api/v1/deployments/{deploymentId}/automation-templates/{templateId}/instructions",
                   "GET /api/v1/deployments/{deploymentId}/automation-triggers",
@@ -1941,6 +1963,10 @@
       "destination": "/reference/core-data-apis/dax-api/ntlm"
     },
     {
+      "source": "/api-reference/workbooks/update-workbook-dashboard",
+      "destination": "/api-reference/workbooks/save-the-dashboard-draft"
+    },
+    {
       "source": "/api-reference/env-variables/get-env-variables",
       "destination": "/api-reference/env-variables/list-environment-variables-including-the-database-connection-settings"
     },
@@ -2043,6 +2069,30 @@
     {
       "source": "/embedding/authentication/security-context",
       "destination": "/docs/data-modeling/access-control/context"
+    },
+    {
+      "source": "/admin/deployment/core",
+      "destination": "/cube-core/deployment"
+    },
+    {
+      "source": "/docs/pre-aggregations/overview",
+      "destination": "/docs/pre-aggregations"
+    },
+    {
+      "source": "/admin/deployment/providers",
+      "destination": "/admin/deployment/infrastructure"
+    },
+    {
+      "source": "/admin/deployment/providers/aws",
+      "destination": "/admin/connect-to-data/data-sources"
+    },
+    {
+      "source": "/admin/deployment/providers/gcp",
+      "destination": "/admin/connect-to-data/data-sources"
+    },
+    {
+      "source": "/admin/deployment/providers/azure",
+      "destination": "/admin/connect-to-data/data-sources"
     }
   ]
 }

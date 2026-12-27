@@ -167,7 +167,10 @@ The folder Cube loads data model files from, relative to the working directory.
 | A folder path   | `model` |
 
 The [`schema_path` configuration option][ref-config-schema-path] takes
-precedence over it.
+precedence over it when Cube loads the data model. On the Cube cloud platform,
+the cubes you [generate from your tables][ref-generate-data-model] are saved in
+the folder this variable names, even if `schema_path` names another one. Set both
+to the same folder, so that queries find the generated cubes.
 
 ### `CUBEJS_SERVER_HEADERS_TIMEOUT`
 
@@ -256,9 +259,12 @@ when you run Cube from your own code.
 
 A path to a PEM file with CA certificates that Node.js trusts in addition to its
 built-in ones. Set it when Cube connects to a server whose certificate a private
-CA issued, e.g., a BI tool that [Semantic Layer Sync][ref-sls] syncs to. Node.js
-reads it once at startup, so restart the deployment after you set it.
-`CURL_CA_BUNDLE` and `REQUESTS_CA_BUNDLE` have no effect on such connections.
+CA issued, e.g., a data source, or a BI tool that [Semantic Layer Sync][ref-sls]
+syncs to. On the Cube cloud platform, commit the file to your data model's
+repository, e.g., as `certs/ca.pem`, and set the variable to its absolute path,
+`/cube/conf/certs/ca.pem`. Node.js reads the variable once at startup, so restart
+the deployment after you set it. `CURL_CA_BUNDLE` and `REQUESTS_CA_BUNDLE` have no
+effect on such connections.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -299,8 +305,11 @@ over it, and so does the [`api_secret` configuration option][ref-config-api-secr
 
 A comma-separated list of secrets accepted when verifying API tokens. Use it to
 rotate [`CUBEJS_API_SECRET`](#cubejs_api_secret) without a window in which valid
-tokens are rejected: list the outgoing and incoming secrets together until every
-client has re-signed its tokens, then drop the outgoing one.
+tokens are rejected: list the outgoing and incoming secrets together, and sign new
+tokens with the incoming one. Once the tokens signed with the outgoing secret have
+expired, set `CUBEJS_API_SECRET` to the incoming secret and remove this variable.
+Keep `CUBEJS_API_SECRET` set throughout the rotation (see
+[Limitations](#limitations)).
 
 | Possible values                   | Default |
 | --------------------------------- | ------- |
@@ -346,6 +355,12 @@ are then ignored.
 | -------------------------------- | ------- |
 | A URL of a JSON Web Key Set      | None    |
 
+Two optional fields of a key also decide which tokens Cube accepts:
+
+- `alg`: a token that names this key must be signed with this algorithm.
+- `use`: if it's set to anything other than `sig`, Cube ignores the key and
+  rejects the tokens that name it.
+
 Cube caches the key set for the `max-age` its response sets, or for 5 minutes,
 and fetches it again when a token has an unknown `kid` and the cached copy is
 more than a minute old. It fetches it through
@@ -359,9 +374,12 @@ option][ref-config-jwt] takes precedence over it.
 The algorithms an API token may be signed with. A token signed with another
 algorithm is rejected.
 
-| Possible values                                                                                  | Default                                  |
-| ------------------------------------------------------------------------------------------------ | ---------------------------------------- |
-| A comma-separated list of [algorithms][gh-jsonwebtoken-algs], e.g., `HS256` or `RS256,ES256` | The algorithms that match the key's type |
+| Possible values                                                                                              | Default                                                                                        |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| A comma-separated list of [algorithms][gh-jsonwebtoken-algs], with no spaces, e.g., `HS256` or `RS256,ES256` | The algorithm that the key declares in the key set, or else the algorithms that match its type |
+
+If a key in the [key set](#cubejs_jwk_url) declares an `alg`, include it in the
+list. The list can't allow another algorithm for that key.
 
 The `algorithms` property of the [`jwt` configuration
 option][ref-config-jwt] takes precedence over it.
@@ -754,8 +772,13 @@ that untrusted clients can reach, large results can exhaust it.
 ### `CUBEJS_DB_QUERY_TIMEOUT`
 
 How long a query to a data source, or a pre-aggregation build, may run before
-Cube cancels it. On the Cube cloud platform, set it with **Query timeout** in
-[Model configuration][ref-model-config-query-timeout].
+Cube cancels it. For a streamed query, Cube limits the time without a new row
+instead. On some data sources, the driver's own timeout also limits the whole
+run. See
+[`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`](#cubejs_db_query_stream_idle_timeout).
+
+On the Cube cloud platform, set this variable with **Query timeout** in [Model
+configuration][ref-model-config-query-timeout].
 
 | Possible values                                                                       | Default |
 | ------------------------------------------------------------------------------------- | ------- |
@@ -765,7 +788,7 @@ The `executionTimeout` queue option in the
 [`orchestrator_options`][ref-config-orchestrator-options] configuration option
 takes precedence over this variable. Set it in `queryCacheOptions.queueOptions`
 for queries and in `preAggregationsOptions.queueOptions` for pre-aggregation
-builds.
+builds. It doesn't apply to streamed queries.
 
 Some drivers, such as Postgres, BigQuery and Snowflake, also read this
 variable for their own timeout, even when `executionTimeout` is set. For a
@@ -773,7 +796,9 @@ named data source, they read `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, and for a
 dedicated pre-aggregation connection,
 `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`. Each has its own `10m` default, so
 when you raise `CUBEJS_DB_QUERY_TIMEOUT`, set those forms too (see
-[Model configuration limitations][ref-model-config-limitations]).
+[Model configuration limitations][ref-model-config-limitations]). Microsoft SQL
+Server and Firebolt also use this variable for their own timeout, but they have
+no such forms: each of their data sources uses `CUBEJS_DB_QUERY_TIMEOUT`.
 
 Cube Store has its own limit for loading a pre-aggregation's data: each import
 job may run for [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout),
@@ -819,11 +844,11 @@ variables.
 CUBEJS_DATASOURCES=default,datasource1
 ```
 
-On the Cube cloud platform, **Settings → Data Sources** [maintains this
+On the Cube cloud platform, **Settings → Data sources** [maintains this
 variable][ref-config-multiple-ds-cloud]. Adding the first named data source
 creates it with the data sources your data model uses, later saves keep every
 name it lists, and deleting a data source removes its name. To add a data
-source that **Settings → Data Sources** doesn't know about, such as one
+source that **Settings → Data sources** doesn't know about, such as one
 `driver_factory` serves that no cube uses yet, edit the variable on the
 [Environment variables][ref-env-vars-cloud] page.
 
@@ -863,7 +888,7 @@ Vertica driver always reads it. See [Connection pooling][ref-connection-pooling]
 ### `CUBEJS_DB_MIN_POOL`
 
 The number of connections the driver keeps open in its pool. Postgres, Amazon
-Redshift, Materialize, CrateDB and Microsoft SQL Server read it.
+Redshift, RisingWave, Materialize, CrateDB and Microsoft SQL Server read it.
 
 | Possible values                 | Default |
 | ------------------------------- | ------- |
@@ -931,8 +956,9 @@ columns. It applies to every data source: it has no `CUBEJS_DS_<NAME>_` or
 ### `CUBEJS_DB_QUERY_STREAM_HIGH_WATER_MARK`
 
 The number of rows Cube buffers when it streams a query's result from the data
-source, e.g., for the [SQL API's streaming][ref-sql-api-streaming]. ClickHouse,
-Microsoft SQL Server and Pinot also fetch rows in pages of this size. It applies to every data source: it has no `CUBEJS_DS_<NAME>_` or
+source, e.g., for the [SQL API's streaming][ref-sql-api-streaming]. Some
+drivers, such as Postgres and Pinot, also fetch rows in pages of this size. It
+applies to every data source: it has no `CUBEJS_DS_<NAME>_` or
 `PRE_AGGREGATIONS_` form.
 
 | Possible values | Default |
@@ -943,12 +969,22 @@ Microsoft SQL Server and Pinot also fetch rows in pages of this size. It applies
 
 How long a streamed query's result may go without a new row before Cube closes
 the stream with an error, e.g., for the [SQL API's streaming][ref-sql-api-streaming].
-The time counts from when the query is queued, so it also covers the wait for
-the first rows. It applies to every data source.
+The time counts from when Cube starts running the query, so it also covers the
+wait for the first row. Time in the queue doesn't count. It applies to every
+data source: it has no `CUBEJS_DS_<NAME>_` or `PRE_AGGREGATIONS_` form.
 
-| Possible values                                                           | Default                          |
-| ------------------------------------------------------------------------- | -------------------------------- |
-| A number of seconds, or a number followed by `s`, `m` or `h`, e.g., `20m` | `CUBEJS_DB_QUERY_TIMEOUT` value  |
+| Possible values                                                                       | Default                                                            |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| A whole number of seconds, or a whole number followed by `s`, `m` or `h`, e.g., `20m` | The value of [`CUBEJS_DB_QUERY_TIMEOUT`](#cubejs_db_query_timeout) |
+
+A client that stops reading a large result can also run into this timeout: when
+Cube's buffers are full, it takes no more rows from the data source. If your
+clients pause while they read, set a timeout longer than their pauses.
+
+On some data sources, such as Postgres, the driver's own timeout also cancels a
+streamed query that runs too long, even while rows arrive. To let a stream run
+longer, raise [`CUBEJS_DB_QUERY_TIMEOUT`](#cubejs_db_query_timeout), or
+`CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` for a named data source.
 
 ### `CUBEJS_DB_SCHEMA`
 
@@ -975,19 +1011,31 @@ the host and port.
 If `true`, Cube connects to the data source over TLS. What it does depends on
 the data source:
 
-- Postgres, Amazon Redshift, CrateDB, MySQL, MongoDB, QuestDB, Vertica, Presto
-  and Trino use TLS with the `CUBEJS_DB_SSL_*` variables below.
+- Postgres, Amazon Redshift, RisingWave, CrateDB, MySQL, SingleStore, MongoDB,
+  QuestDB, Presto and Trino use TLS with the `CUBEJS_DB_SSL_*` variables below.
 - Microsoft SQL Server encrypts the connection and ignores the `CUBEJS_DB_SSL_*`
   variables.
-- ClickHouse, Druid, Dremio and Pinot connect over HTTPS.
-- Materialize uses TLS unless this variable is `false`. With `true`, it also
-  verifies the server's certificate.
+- ClickHouse, Druid, Dremio and Pinot connect over HTTPS. If you connect to Druid
+  or Dremio with [`CUBEJS_DB_URL`](#cubejs_db_url), use an `https://` URL instead:
+  this variable has no effect. The same goes for a Pinot
+  [`CUBEJS_DB_HOST`](#cubejs_db_host) that starts with `http://` or `https://`.
+- Materialize uses TLS and verifies the server's certificate unless this variable
+  is `false`.
+- Vertica connects without TLS even with `true`. To encrypt the connection, set
+  [`V_TLS_MODE`][ref-ds-vertica-ssl] instead.
 
 For the data sources in the first item, Cube verifies the server's certificate
 only when
 [`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`](#cubejs_db_ssl_reject_unauthorized) is
-`true`. Data sources not listed here don't read this variable. Any value other
-than `true` or `false` fails the connection.
+`true`. For Microsoft SQL Server, ClickHouse, Druid, Dremio, Pinot and
+Materialize, Cube always verifies it. If a private CA issued it, set
+[`NODE_EXTRA_CA_CERTS`](#node_extra_ca_certs).
+
+Data sources not listed here don't read this variable. Where Cube reads it, any
+value other than `true` or `false` fails the connection. For the setup steps for
+the data sources in the first item, see [Using SSL connections to a data
+source][ref-recipe-ssl]. For the others, see the [data source's
+page][ref-config-db].
 
 | Possible values | Default                                |
 | --------------- | -------------------------------------- |
@@ -1004,7 +1052,10 @@ documentation][nodejs-docs-tls-options].
 | ------------------------------------------------- | ------- |
 | A PEM certificate bundle, or a path to one        | None    |
 
-Cube reads it only while TLS is on (see [`CUBEJS_DB_SSL`](#cubejs_db_ssl)).
+It takes effect only when
+[`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`](#cubejs_db_ssl_reject_unauthorized) is
+`true`, for the data sources in the first item under
+[`CUBEJS_DB_SSL`](#cubejs_db_ssl).
 
 ### `CUBEJS_DB_SSL_CERT`
 
@@ -1025,17 +1076,18 @@ documentation][nodejs-docs-tls-options].
 
 | Possible values                         | Default |
 | --------------------------------------- | ------- |
-| A PEM private key, or a path to one     | None    |
+| A PEM private key, or a path to one (see [Limitations](#limitations) for the accepted formats) | None    |
 
 ### `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`
 
 If `true`, Cube verifies the data source's certificate against
-[`CUBEJS_DB_SSL_CA`](#cubejs_db_ssl_ca), or against the system's CA
-certificates when that's unset, and refuses the connection if it doesn't
+[`CUBEJS_DB_SSL_CA`](#cubejs_db_ssl_ca), or against the CA certificates that
+Node.js trusts when that's unset, and refuses the connection if it doesn't
 verify. Setting it to `true` also turns TLS on for the data sources that use the
 `CUBEJS_DB_SSL_*` variables, listed under [`CUBEJS_DB_SSL`](#cubejs_db_ssl).
-ClickHouse, Druid, Dremio, Pinot, Materialize and Microsoft SQL Server don't
-read it.
+It doesn't turn on TLS or verification for ClickHouse, Druid, Dremio, Pinot,
+Materialize, Microsoft SQL Server or Vertica. To verify Vertica's certificate,
+set [`V_TLS_MODE`][ref-ds-vertica-ssl] to `verify-ca` or `verify-full`.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -1043,9 +1095,9 @@ read it.
 
 ### `CUBEJS_DB_SSL_SERVERNAME`
 
-The server name to use for SNI (Server Name Indication) when establishing the
-TLS connection. For more information, check the `options.servername` property
-for TLS Secure Contexts [in the Node.js documentation][nodejs-docs-tls-options].
+Leave this variable unset: while TLS is on, it fails the connection to most data
+sources (see [Limitations](#limitations)). It's meant to set the server name for
+SNI (Server Name Indication).
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -1060,12 +1112,12 @@ doesn't start without it, unless you set
 
 | Possible values                                                                                                                                                                                                                                                                       | Default |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `athena`, `bigquery`, `clickhouse`, `crate`, [`cubestore`](/docs/pre-aggregations/iceberg-tables#build-a-data-model-on-iceberg-tables), `databricks-jdbc`, `dremio`, `druid`, `duckdb`, `firebolt`, `hive`, `jdbc`, `ksql`, `materialize`, `mongobi`, `mssql`, `mysql`, `mysqlauroraserverless`, `oracle`, `pinot`, `postgres`, `prestodb`, `questdb`, `redshift`, `snowflake`, `sqlite`, `trino`, `vertica`; on the Cube cloud platform, also `microsoftfabric` and `singlestore` | None    |
+| `athena`, `bigquery`, `clickhouse`, `crate`, [`cubestore`](/admin/connect-to-data/data-sources/cube-store), `databricks-jdbc`, `dremio`, `druid`, `duckdb`, `firebolt`, `hive`, `jdbc`, `ksql`, `materialize`, `mongobi`, `mssql`, `mysql`, `mysqlauroraserverless`, `oracle`, `pinot`, `postgres`, `prestodb`, `questdb`, `redshift`, `snowflake`, `sqlite`, `trino`, `vertica`; on the Cube cloud platform, also `microsoftfabric` and `singlestore` | None    |
 
 ### `CUBEJS_DB_URL`
 
-The URL of the data source, for Druid, ksqlDB and Dremio. For Druid, it takes
-precedence over the host and port. For Dremio, set it to connect to Dremio
+The URL of the data source, for Druid, ksqlDB, Dremio and Cube Store. For Druid and
+Cube Store, it takes precedence over the host and port. For Dremio, set it to connect to Dremio
 Cloud, together with
 [`CUBEJS_DB_DREMIO_AUTH_TOKEN`](#cubejs_db_dremio_auth_token).
 
@@ -1077,7 +1129,8 @@ Cloud, together with
 
 If `true`, Cube tests a Presto or Trino connection by running `SELECT 1`
 instead of calling the cluster's REST API. Set it when that API isn't reachable
-from Cube.
+from Cube. For Trino, also set it to make the test check the password or token
+(see [Limitations](/admin/connect-to-data/data-sources/trino#limitations)).
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -1193,7 +1246,8 @@ The AWS access key ID for an `s3` export bucket. Snowflake doesn't need it with
 Redshift doesn't need it with
 [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`](#cubejs_db_export_bucket_redshift_arn).
 Without it, Databricks and ClickHouse use the AWS credentials of their
-environment.
+environment, and for Presto and Trino, Cube reads the bucket with the AWS
+credentials of its own environment.
 
 | Possible values         | Default |
 | ----------------------- | ------- |
@@ -1201,8 +1255,8 @@ environment.
 
 ### `CUBEJS_DB_EXPORT_BUCKET_AWS_REGION`
 
-The AWS region of an `s3` export bucket. Amazon Redshift and ClickHouse require
-it.
+The AWS region of an `s3` export bucket. Snowflake, Amazon Redshift and
+ClickHouse require it.
 
 | Possible values                         | Default |
 | --------------------------------------- | ------- |
@@ -1251,8 +1305,10 @@ Cube uses it to read a Snowflake `azure` export bucket.
 ### `CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`
 
 The access key of the Azure storage account of an `azure` export bucket, for
-Snowflake and Databricks. Without it and without a client ID, Cube uses the
-Azure credentials of its environment.
+Snowflake and Databricks. Snowflake requires it with
+[`CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`](#cubejs_db_export_bucket_azure_sas_token).
+Otherwise, if you set neither this key nor a client ID, Cube uses the Azure
+credentials of its environment.
 
 | Possible values                 | Default |
 | ------------------------------- | ------- |
@@ -1261,9 +1317,12 @@ Azure credentials of its environment.
 ### `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`
 
 A shared access signature (SAS) token for a Snowflake `azure` export bucket.
-Snowflake unloads data with it, and Cube reads the data with it. Set it or
-[`CUBEJS_DB_EXPORT_INTEGRATION`](#cubejs_db_export_integration); the integration
-takes precedence.
+Snowflake unloads data with it, and Cube lists the files with it. Cube reads the
+files with
+[`CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`](#cubejs_db_export_bucket_azure_key), so
+set that too. Set the token or
+[`CUBEJS_DB_EXPORT_INTEGRATION`](#cubejs_db_export_integration). If you set
+both, Snowflake unloads with the integration.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -1402,7 +1461,9 @@ These variables configure [IAM authentication][ref-ds-redshift-iam] for the
 [Amazon Redshift][ref-ds-redshift] data source. Cube uses it when
 [`CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`](#cubejs_db_redshift_cluster_identifier)
 or [`CUBEJS_DB_REDSHIFT_WORKGROUP_NAME`](#cubejs_db_redshift_workgroup_name) is
-set and [`CUBEJS_DB_PASS`](#cubejs_db_pass) isn't.
+set and [`CUBEJS_DB_PASS`](#cubejs_db_pass) isn't. It also requires
+[`CUBEJS_DB_NAME`](#cubejs_db_name) and
+[`CUBEJS_DB_REDSHIFT_AWS_REGION`](#cubejs_db_redshift_aws_region).
 
 ### `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`
 
@@ -1444,7 +1505,8 @@ The identifier of a provisioned Redshift cluster. Set it, and leave
 
 The name of a Redshift Serverless workgroup. Set it instead of
 `CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`, and leave `CUBEJS_DB_PASS` unset, to
-connect with IAM authentication.
+connect with IAM authentication. If you set both and leave `CUBEJS_DB_PASS`
+unset, the connection fails.
 
 | Possible values         | Default |
 | ----------------------- | ------- |
@@ -1765,7 +1827,8 @@ pre-aggregation takes precedence over both.
 
 ## Hive
 
-These variables configure the [Hive][ref-ds-hive] data source.
+These variables configure the [Hive][ref-ds-hive] data source. Its driver is
+deprecated and will be removed in a future release.
 
 ### `CUBEJS_DB_HIVE_CDH_VER`
 
@@ -2113,17 +2176,17 @@ The [Snowflake region][snowflake-docs-regions] of the account.
 
 The [Snowflake role][snowflake-docs-roles] Cube uses.
 
-| Possible values | Default                |
-| --------------- | ---------------------- |
-| A role name     | None                    |
+| Possible values | Default                 |
+| --------------- | ----------------------- |
+| A role name     | The user's default role |
 
 ### `CUBEJS_DB_SNOWFLAKE_WAREHOUSE`
 
 The [Snowflake warehouse][snowflake-docs-warehouse] that runs Cube's queries.
 
-| Possible values   | Default |
-| ----------------- | ------- |
-| A warehouse name  | None    |
+| Possible values   | Default                      |
+| ----------------- | ---------------------------- |
+| A warehouse name  | The user's default warehouse |
 
 ## Pre-aggregations
 
@@ -2410,13 +2473,13 @@ builds pre-aggregations. It still serves the APIs.
 | `true`, `false` | `true`                                     | `false`                                 |
 
 With the `cubejs-server` command that the Docker images run, the default
-follows development mode (see [`NODE_ENV`](#node_env)). The
-[`scheduled_refresh_timer`][ref-config-scheduled-refresh-timer] configuration
-option takes precedence over this variable. The exception is a number in that
-option while
+follows development mode (see [`NODE_ENV`](#node_env)).
+
+The [`scheduled_refresh_timer`][ref-config-scheduled-refresh-timer]
+configuration option takes precedence over this variable. When
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](#cubejs_scheduled_refresh_timer_interval_only)
-is `true`. Then the option only sets the interval, and the instance refreshes
-only when this variable is `true`, whatever `NODE_ENV` is.
+is `true`, a number in that option only sets the interval, and the instance is a
+refresh worker only if you set this variable to `true`.
 
 ### `CUBEJS_REFRESH_WORKER_CONCURRENCY`
 
@@ -2467,9 +2530,10 @@ configuration option takes precedence over it.
 
 If `true`, a numeric [`scheduled_refresh_timer`][ref-config-scheduled-refresh-timer]
 only sets the seconds between the refresh worker's runs and doesn't make the
-instance a refresh worker: the refresh worker then runs only when
-[`CUBEJS_REFRESH_WORKER`](#cubejs_refresh_worker) is `true`. Use it to keep a
-shared configuration file from starting refresh workers on API instances.
+instance a refresh worker: the refresh worker then runs only when you set
+[`CUBEJS_REFRESH_WORKER`](#cubejs_refresh_worker) to `true`, whatever `NODE_ENV`
+is. Use it to keep a shared configuration file from starting refresh workers on
+API instances.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -2629,13 +2693,11 @@ takes precedence over the variable.
 | ------------------------- | --------------------------- | -------------------------------- |
 | A port number, or `false` | `15432`                     | None                             |
 
-The development mode default applies only with `CUBEJS_DEV_MODE=true`, not when
-`dev_server` or `cubejs-server dev-server` turns development mode on (see
+The development mode default needs `CUBEJS_DEV_MODE=true` (see
 [Limitations](#limitations)).
 
-`false` turns the SQL API off.
-On the Cube cloud platform, the SQL API listens on port `5432`; see [SQL
-API][ref-sql-api-cloud].
+`false` turns the SQL API off. On the Cube cloud platform, the SQL API listens
+on port `5432`; see [SQL API][ref-sql-api-cloud].
 
 ### `CUBEJS_SQL_PASSWORD`
 
@@ -2646,8 +2708,7 @@ The password the [SQL API][ref-sql-api] accepts for
 | --------------- | --------------------------- | -------------------------------- |
 | A string        | Any password accepted       | Generated and printed at startup |
 
-The development mode default applies only with `CUBEJS_DEV_MODE=true`, not when
-`dev_server` or `cubejs-server dev-server` turns development mode on (see
+The development mode default needs `CUBEJS_DEV_MODE=true` (see
 [Limitations](#limitations)).
 
 A generated password changes at each restart. These are Cube Core defaults;
@@ -2678,8 +2739,7 @@ The user name the [SQL API][ref-sql-api] accepts.
 | --------------- | --------------------------- | -------------------------------- |
 | A user name     | Any user name accepted      | `cube`                           |
 
-The development mode default applies only with `CUBEJS_DEV_MODE=true`, not when
-`dev_server` or `cubejs-server dev-server` turns development mode on (see
+The development mode default needs `CUBEJS_DEV_MODE=true` (see
 [Limitations](#limitations)).
 
 These are Cube Core defaults; for the Cube cloud platform, see [SQL
@@ -2736,7 +2796,7 @@ Such a Cube query is capped at that limit, without any ordering. Sorting,
 filtering, or joining the capped result outside the data source treats an
 arbitrary slice of the rows as the whole, so the answer is wrong, not just
 short. The SQL API [pushes these queries down][ref-sql-api-pushdown] to the data
-source whenever it can. It has no effect on
+source whenever it can. This variable has no effect on
 [streamed](#cubesql_stream_mode) queries, which aren't capped.
 
 ### `CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`
@@ -2874,15 +2934,25 @@ streamed.
 | `true`, `false` | `false` |
 
 Cube Store can't stream, so a streamed query reads the data source, not
-pre-aggregations in Cube Store. A [pushed down][ref-sql-api-pushdown] query reads
-them only when a `LIMIT` at or below that limit bounds its whole result:
+pre-aggregations in Cube Store. With a [Cube Store data
+source](/admin/connect-to-data/data-sources/cube-store), streamed queries fail,
+so keep this variable set to `false`.
+
+In streaming mode, a [pushed down][ref-sql-api-pushdown] query reads
+pre-aggregations in Cube Store only when a `LIMIT` at or below
+[`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](#cubesql_non_streaming_query_max_row_limit)
+bounds its whole result:
 
 - A `LIMIT` below a join or grouping sets doesn't bound it.
-- In a `UNION`, the rows of each query add up.
+- In a `UNION`, the limits of its queries add up, and their sum must not exceed that
+  value. You can also put one `LIMIT` on the whole `UNION`.
 
-With [`CUBEJS_ROLLUP_ONLY`](#cubejs_rollup_only), a streamed query fails unless a pre-aggregation stored in the
-data source serves it. For clients that can't add such a `LIMIT`, turn off the
-streaming mode, which caps results at that limit.
+For clients that can't add such a `LIMIT`, set `CUBESQL_STREAM_MODE` to `false`.
+Cube then caps their results at
+[`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](#cubesql_non_streaming_query_max_row_limit).
+
+With [`CUBEJS_ROLLUP_ONLY`](#cubejs_rollup_only), a streamed query fails unless
+a pre-aggregation stored in the data source serves it.
 
 ### `CUBESQL_TEMP_TABLE_SESSION_MEM`
 
@@ -3428,8 +3498,11 @@ of them.
 ### `CUBESTORE_DATA_DIR`
 
 The local directory where a node keeps its copies of partition files and of
-[kept results of Iceberg queries][ref-cubestore-iceberg-stages], its metastore or
-cache and queue store, and files being uploaded. Each node needs
+[kept results of Iceberg queries][ref-cubestore-iceberg-stages], the
+[files of Iceberg tables that it read from object storage][ref-cubestore-iceberg-files],
+its metastore or cache and queue store, and files being uploaded. Data that Iceberg
+queries move to disk goes there too, unless you set
+[`CUBESTORE_ICEBERG_SPILL_DIR`](#cubestore_iceberg_spill_dir). Each node needs
 its own directory, separate from
 [`CUBESTORE_REMOTE_DIR`](#cubestore_remote_dir). A relative path is relative to
 the working directory. In the Cube Store Docker image, the default is
@@ -3506,6 +3579,11 @@ creating a table fails. See [storage limits][ref-cubestore-storage-limits].
 The maximum size, in GiB, of the data stored for the partitions of one worker.
 Past it, a build that writes to that worker fails. See [storage
 limits][ref-cubestore-storage-limits]. `0` turns the limit off.
+
+The [files of Iceberg tables that a node keeps on its disk][ref-cubestore-iceberg-files]
+can use what the partitions on that disk leave of this limit. They never make a build
+fail: Cube Store deletes them when partitions need the space. To limit them on the router
+too, set the variable there as well.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -4360,6 +4438,20 @@ router.
 | --------------------------------- | ------- |
 | A size in bytes, or like `128MiB` | `32MiB` |
 
+### `CUBESTORE_ICEBERG_FILE_CACHE`
+
+If `true`, each node [keeps the files of Iceberg tables that it reads from object
+storage][ref-cubestore-iceberg-files] on its local disk, in `iceberg-files` in
+[`CUBESTORE_DATA_DIR`](#cubestore_data_dir). To set how much space they can take, use
+[`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb).
+
+If `false`, a node doesn't keep these files, so it reads them from object storage each time
+a query needs them. When it starts, it deletes the files that it kept before.
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `true`  |
+
 ### `CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`
 
 How many milliseconds the read of a table waits for the smaller side of a join, so that it
@@ -4725,9 +4817,9 @@ starts, and the errors it logs. Without it, Cube Store uses
 [`CUBEJS_TELEMETRY`](#cubejs_telemetry), so `CUBEJS_TELEMETRY=false` turns
 off telemetry from Cube and from the Cube Store it starts in development mode.
 
-| Possible values | Default                            |
-| --------------- | ---------------------------------- |
-| `true`, `false` | `CUBEJS_TELEMETRY`, or `true`      |
+| Possible values | Default                                                                 |
+| --------------- | ----------------------------------------------------------------------- |
+| `true`, `false` | The value of [`CUBEJS_TELEMETRY`](#cubejs_telemetry), `true` by default |
 
 ## Limitations
 
@@ -4762,6 +4854,14 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
   `Bag Attributes` headers.
 - Cube reads a `CUBEJS_DB_SSL_*` value as a file path only when it includes a
   directory. Write `./ca.pem`, not `ca.pem`.
+- While [`CUBEJS_DB_SSL`](#cubejs_db_ssl) or
+  [`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`](#cubejs_db_ssl_reject_unauthorized) is
+  `true`, any value in [`CUBEJS_DB_SSL_SERVERNAME`](#cubejs_db_ssl_servername)
+  fails the connection with `is not a valid SSL servername`. Microsoft SQL
+  Server, ClickHouse, Druid and Dremio ignore the value.
+- Pinot, Materialize and Vertica don't use the `CUBEJS_DB_SSL_*` certificates and
+  key, but an invalid one still fails the connection while `CUBEJS_DB_SSL` or
+  `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. Leave them unset.
 - The SQL API takes its defaults in development mode only with
   `CUBEJS_DEV_MODE=true`:
   - With `CUBEJS_DEV_MODE=true` and the [`dev_server`][ref-config-dev-server]
@@ -4770,8 +4870,9 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
     outside development mode.
   - With development mode turned on only by `dev_server` or the
     `cubejs-server dev-server` command, the SQL API starts only when
-    [`CUBEJS_PG_SQL_PORT`](#cubejs_pg_sql_port) is set, and it accepts only the
-    `cube` user with a generated password. Set `CUBEJS_DEV_MODE=true` as well.
+    [`CUBEJS_PG_SQL_PORT`](#cubejs_pg_sql_port) is set. By default, it accepts
+    only the `cube` user with a generated password. Set `CUBEJS_DEV_MODE=true`
+    as well.
 - With [`CUBEJS_DB_SSL=true`](#cubejs_db_ssl), ClickHouse still connects to port
   `8123`. Set [`CUBEJS_DB_PORT`](#cubejs_db_port) to your server's HTTPS port,
   e.g., `8443`.
@@ -4865,6 +4966,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-cubestore-architecture]: /docs/pre-aggregations/cube-store-architecture
 [ref-cubestore-iceberg]: /docs/pre-aggregations/iceberg-tables
+[ref-cubestore-iceberg-files]: /docs/pre-aggregations/iceberg-query-performance#keep-files-on-local-disks
 [ref-cubestore-iceberg-maintain]: /docs/pre-aggregations/iceberg-table-maintenance
 [ref-cubestore-iceberg-speed]: /docs/pre-aggregations/iceberg-query-performance
 [ref-cubestore-iceberg-stages]: /docs/pre-aggregations/iceberg-query-performance#reuse-results-between-queries
@@ -4909,11 +5011,13 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-ds-redshift]: /admin/connect-to-data/data-sources/aws-redshift
 [ref-ds-redshift-iam]: /admin/connect-to-data/data-sources/aws-redshift#iam-authentication
 [ref-ds-snowflake]: /admin/connect-to-data/data-sources/snowflake
+[ref-ds-vertica-ssl]: /admin/connect-to-data/data-sources/vertica#ssl
 [ref-env-vars-cloud]: /admin#cube-cloud
 [ref-env-vars-core]: /admin#set-environment-variables-in-cube-core
 [ref-environments]: /admin/deployment/environments
 [ref-explore]: /docs/explore-analyze/explore
 [ref-folders]: /reference/data-modeling/view#folders
+[ref-generate-data-model]: /docs/data-modeling/data-model-ide#generating-data-model-files
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
 [ref-mdx-api-date-hierarchies]: /reference/core-data-apis/mdx-api#date-hierarchies
 [ref-mdx-api-locale]: /reference/core-data-apis/mdx-api#measure-format
@@ -4938,6 +5042,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-query-history]: /admin/monitoring/query-history
 [ref-query-tracing]: /admin/connect-to-data/query-tracing
 [ref-queue-concurrency]: /docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once
+[ref-recipe-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
 [ref-ref-cubesql]: /api-reference/data/sql-query
 [ref-refresh-groups]: /docs/pre-aggregations/refresh-groups
 [ref-refresh-groups-latest]: /docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables

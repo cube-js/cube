@@ -1,6 +1,6 @@
 //! An Iceberg REST catalog that keeps its tables in memory, for tests.
 
-use iceberg::spec::{TableMetadata, TableMetadataBuilder, UnboundPartitionSpec};
+use iceberg::spec::{FormatVersion, TableMetadata, TableMetadataBuilder, UnboundPartitionSpec};
 use iceberg::{TableCreation, TableRequirement, TableUpdate};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -303,7 +303,7 @@ impl CatalogServer {
         if state.tables.contains_key(&key) {
             return Err(Failure::table_exists(&key));
         }
-        let properties: HashMap<String, String> = match &request["properties"] {
+        let mut properties: HashMap<String, String> = match &request["properties"] {
             Value::Null => HashMap::new(),
             properties => serde_json::from_value(properties.clone())?,
         };
@@ -323,12 +323,18 @@ impl CatalogServer {
             Some(location) => location.to_string(),
             None => format!("{}/{}/{}", self.warehouse, key.0.join("/"), name),
         };
+        let version = match properties.remove("format-version").as_deref() {
+            Some("2") => FormatVersion::V2,
+            // Catalogs are free to choose another default.
+            _ => FormatVersion::V3,
+        };
         let creation = TableCreation::builder()
             .name(name)
             .location(location)
             .schema(serde_json::from_value(request["schema"].clone())?)
             .partition_spec_opt(spec)
             .properties(properties)
+            .format_version(version)
             .build();
         let metadata = TableMetadataBuilder::from_table_creation(creation)?
             .build()?
