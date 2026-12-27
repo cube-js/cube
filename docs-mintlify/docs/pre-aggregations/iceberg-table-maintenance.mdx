@@ -44,7 +44,7 @@ the table doesn't need anymore.
 
 | Argument | Description |
 | --- | --- |
-| `retention_threshold` | How far back you need to [query the table](/docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table), as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay, except those of branches and tags that [expire because of their age](#limitations). If a branch has its own `max-snapshot-age-ms`, that age applies to it instead, and the statement can [fail because of it](#expire_snapshots-fails-because-of-a-branch). [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
+| `retention_threshold` | How far back you need to [query the table](/docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table), as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay, with [exceptions for branches and tags](#limitations). If a branch has its own `max-snapshot-age-ms`, that age applies to it instead, and the statement can [fail because of it](#expire_snapshots-fails-because-of-a-branch). [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
 | `retain_last` | How many of the latest snapshots of each branch to keep whatever their age. If a branch has its own `min-snapshots-to-keep`, that number applies to it instead. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
 
 The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
@@ -216,6 +216,10 @@ catalog, see [Limitations](#limitations).
   queries may still read them. To delete them,
   [run `remove_orphan_files`](#delete-files-that-no-snapshot-has) once `retention_threshold`
   has passed again.
+- If another engine moves or removes a branch or tag, `expire_snapshots` can remove the snapshot
+  that it pointed to, also if the change was less than `retention_threshold` ago. The files of
+  that snapshot stay if the branch or tag pointed to it at the start of that period. Otherwise,
+  queries that still read the snapshot can fail.
 - If the table property `write.metadata.delete-after-commit.enabled` is `true`, the catalog
   deletes old metadata files. The statements then can't find out about branches and tags that
   were removed before the oldest remaining metadata file was written. Queries that still read
