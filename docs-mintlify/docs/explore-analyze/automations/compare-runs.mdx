@@ -100,6 +100,12 @@ earlier one, and compare the two
    [matching it](/docs/pre-aggregations/matching-pre-aggregations). If it served
    both, look for a notice that one request triggered or waited for a
    pre-aggregation build, which can make it slower.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/83fa6f8b-c554-4f89-826a-e47dee5f6ab5/-/format/auto/-/quality/smart/preagg-pre-aggregation-light.png" alt="Pre-Aggregation tab of a request in Query History showing the pre-aggregation that served the query" />
+     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1cd8b5fc-e126-4cdd-8f95-a77bc6cdba3d/-/format/auto/-/quality/smart/preagg-pre-aggregation-dark.png" alt="Pre-Aggregation tab of a request in Query History showing the pre-aggregation that served the query" />
+   </Frame>
+
 3. If no pre-aggregation served either query, compare the times of each request.
    A **Refresh time** before the **Request time** means that Cube reused an
    earlier result, so the duration doesn't show how long the query takes to run.

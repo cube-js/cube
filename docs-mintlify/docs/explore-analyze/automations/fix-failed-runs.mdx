@@ -28,7 +28,7 @@ the automation is **Done**, you can't edit it:
 | An MCP integration was disconnected or removed. | Reconnect the MCP connector, allow its tools or clear it from the automation, depending on [what happened to it](#mcp-integration-disconnected). |
 | The automation's owner has no AI seat. | None of the owner's roles has a Base role. Give the owner a role with a [Base role](/admin/users-and-permissions/custom-roles#base-role) of Viewer, Explorer or Developer, or [take over](/docs/explore-analyze/automations/monitor-runs#take-over-an-automation) the automation. |
 | The spreadsheet wasn't found. | Pick a spreadsheet that exists. |
-| The results would go past the spreadsheet's cell limit. | Filter the report so it returns fewer rows. |
+| The results would go past the spreadsheet's cell limit. | Delete tabs, rows or columns you don't need: the limit [counts every cell of every tab](/docs/explore-analyze/report-deliveries#limitations), empty ones included. If the report itself is too large, filter it so it returns fewer rows. |
 | The report's query failed, or some of the dashboard's queries failed. | Open the report or dashboard to see which query failed and why. If the dashboard is in the [Trash](/docs/organize-content/trash), restore it. |
 | The run finished, but its results couldn't be sent. | Check that the dashboard is published and that the person whose data access the run used can open it. Then check the recipients and Slack channels. |
 | The results couldn't be written to the spreadsheet, or the agent stopped with an error. | Select **Run now** to try again. If the agent stops again, [ask why the run failed](#ask-the-agent-why-a-run-failed). If that doesn't help, contact the [Cube support team](/admin/account-billing/support). |
@@ -60,6 +60,8 @@ next depends on what the list shows:
   credentials. The admin reconnects a directory connector from its card in the
   directory. For a custom connector, the admin selects **Disconnect** and then
   **Connect** in its row menu, and signs in or enters the credentials again.
+
+{/* TODO: screenshot — MCP connectors page with each connector's status and allowed tools, and a connected connector's row menu open on Disconnect */}
 
 **Connect** allows all of the connector's tools, so the admin then reviews its
 [allowed tools](/admin/ai/mcp-connectors#choosing-which-tools-are-available). For
@@ -150,7 +152,8 @@ Cube stops an automation's automatic runs:
 
 - **After a number of failed runs in a row**, when
   [Pause the automation after](/docs/explore-analyze/automations/monitor-runs#get-notified-when-it-fails)
-  is on. Its form shows **Paused by Cube**.
+  is on. Its form shows **Paused by Cube**. After you fix the cause, select
+  **Unpause** on the automation's page, or **Resume** in the list.
 - **When its owner's account is deactivated.** Runs that its schedule, a webhook
   or an event starts are [skipped](#why-a-run-was-skipped). For **Review
   requested** and **Dashboard published**, there may be no run at all, because
