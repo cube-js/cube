@@ -384,7 +384,9 @@ If a query hits a limit, make the message smaller:
 - For a query result that is too large, make the result smaller: add
   filters or a lower `limit`, drop dimensions, or split the query into
   several queries. This applies whether the error is about the response, the
-  cache entry, or the request that carries the result to Cube Store.
+  cache entry, or the request that carries the result to Cube Store. To get
+  the whole result through the SQL API instead,
+  [stream](/reference/core-data-apis/sql-api#streaming) it.
 - For a query that is too large to send, send less data with it. A
   [lambda pre-aggregation](/docs/pre-aggregations/lambda-pre-aggregations)
   sends the rows it reads from the data source along with each query, as
