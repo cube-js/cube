@@ -93,8 +93,9 @@ Write the SQL of cubes on Cube Store tables in the Postgres dialect:
   reads an unquoted `customerId` as `customerid`. Backticks don't work.
 - Give `TO_CHAR` strftime patterns, such as `'%Y-%m'`. It returns a Postgres pattern, such as
   `'YYYY-MM'`, as is, with no error.
-- Use `DATE_TRUNC('day', created_at)` instead of `created_at::date`. Cube Store can't return
-  values of type `DATE`, and the query fails with `unsupported type Date32`.
+- If the `sql` of a dimension or measure returns a `DATE`, queries and pre-aggregation builds that
+  read it can fail with `unsupported type Date32`, because Cube Store can't return dates. Use
+  `DATE_TRUNC('day', created_at)` instead of `created_at::date` or `CAST(created_at AS DATE)`.
 - To get the time between two timestamps, use `EXTRACT(EPOCH FROM (shipped_at - created_at))`,
   which returns seconds. Cube Store can't return the difference itself.
 - You can't multiply an interval, as in `INTERVAL '1 day' * days`. Calculate with seconds
@@ -279,9 +280,6 @@ smaller, split the pre-aggregation into partitions with
 - Pre-aggregations with [`external: false`][ref-external] don't work, because Cube Store has no
   `CREATE TABLE AS SELECT`. This includes `original_sql` pre-aggregations, which default to
   `external: false`.
-- If the `sql` of a dimension or measure returns a `DATE`, queries or pre-aggregation builds that
-  read it can fail with `unsupported type Date32`. Use `DATE_TRUNC('day', created_at)` instead of
-  `CAST(created_at AS DATE)`.
 - In the SQL API, a cast to text of an expression with a date in it, such as
   `MAX(created_at::date)::text`, includes the time. A cast of the date itself, such as
   `created_at::date::text`, doesn't.
