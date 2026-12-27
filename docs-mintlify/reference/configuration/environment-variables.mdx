@@ -987,7 +987,9 @@ On some data sources, such as Postgres, the driver's own timeout also cancels a
 streamed query that runs too long, even while rows arrive. To let a stream run
 longer, raise [`CUBEJS_DB_QUERY_TIMEOUT`](#cubejs_db_query_timeout), or
 `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` for a named data source. For a Cube Store data source,
-raise [`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout) instead.
+raise [`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout) instead. If a query can take
+longer than `CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT` to return its first row, raise
+`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT` as well.
 
 ### `CUBEJS_DB_SCHEMA`
 

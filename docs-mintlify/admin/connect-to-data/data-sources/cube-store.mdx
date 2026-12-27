@@ -250,7 +250,8 @@ Cube Store stops a streamed query that runs for longer than
 [`CUBESTORE_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubestore_query_timeout),
 120 seconds by default. The time that Cube Store waits for the client to read doesn't count, but
 no single wait can be longer than the timeout either. To let a query run longer, raise
-`CUBESTORE_QUERY_TIMEOUT`. If your clients pause for longer than the timeout, see
+`CUBESTORE_QUERY_TIMEOUT`. If your clients pause for longer than the timeout, or if a
+query needs more than 10 minutes to return its first row, see
 [`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_stream_idle_timeout)
 for the two timeouts to raise.
 
