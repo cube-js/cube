@@ -377,10 +377,9 @@ Downloads, the print version, dashboard deliveries and alerts don't place it.
 ### Why a link value is ignored
 
 When nothing on the dashboard can take a parameter, the dashboard ignores it,
-and the control opens as if the link didn't set it. The exception is a filter
-whose **Allowed values** leave the value out: see [Limitations](#limitations).
-A published dashboard also removes an `f_` from the URL and shows "Unable to
-filter by", followed by the field's title, when:
+and the control opens as if the link didn't set it. A published dashboard also
+removes an `f_` from the URL and shows "Unable to filter by", followed by the
+field's title, when:
 
 - the field has no filter, and the dashboard can't place the value
   [as above](#a-field-with-no-filter-on-it);
@@ -462,9 +461,8 @@ except those [in closed tabs](#filters-on-one-field-in-different-tabs):
   rule the value out. For **Allowed operators**, the `in_…` types count as `is`,
   and the `not_in_…` types as `is not`. With two `is` filters limited to
   `completed` and an `is not` filter, `{"type":"equals","value":"processing"}`
-  gives `is processing` on the third filter. The two `is` filters open
-  [empty](#limitations). A value with `filterIds` that match an enabled filter doesn't
-  move this way.
+  gives `is processing` on the third filter, and the two `is` filters open empty. A
+  value with `filterIds` that match an enabled filter doesn't move this way.
 - **A link with `filterIds`** lands only on the enabled filters it names, and they
   switch to the link's operator:
   `{"type":"starts_with","value":"sh","filterIds":["<filter ID>"]}`. If they can't
@@ -473,6 +471,11 @@ except those [in closed tabs](#filters-on-one-field-in-different-tabs):
   The dashboard adds the IDs after a viewer switches a filter's operator, when a
   reload would otherwise change other filters. In some cases, the value can still
   land on another filter: see [Limitations](#limitations).
+- **A filter that the value lands on opens empty when its Allowed values leave
+  out all of the value and another filter takes it.** Otherwise, its own value
+  could hide the rows the link asks for. A [required
+  filter][ref-required-filters] opens on its default instead. A filter whose
+  **Allowed operators** leave out the link's operator keeps its own value.
 
 The same applies to a value sent with
 [`cube:action:set-filter`][ref-action-set-filter]. A value that the [Dashboard
@@ -581,11 +584,6 @@ With filters in tabs:
     as a PNG or PDF. The file can show the value on the other filter.
   - You duplicate the dashboard. The copy opens with your current values, but its
     filters have new IDs.
-- **A link value that a filter's Allowed values leave out empties the filter.**
-  When none of the value is checked in the [**Allowed
-  values**][ref-allowed-values] of an `is` or `is not` filter that the link lands
-  on, the filter opens with no value instead of its default. A [required
-  filter][ref-required-filters] opens on its default.
 - **When a field has a control in a tab, the link can leave out a value you
   picked or a control you cleared.** The link follows the open tabs, as [Filters
   on one field in different tabs](#filters-on-one-field-in-different-tabs)
