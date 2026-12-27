@@ -509,8 +509,10 @@ export class WebSocketConnection {
 
       if (messages?.isCancelled || messages?.isRead) {
         delete webSocket.sentMessages[Number(key)];
-        sentMessage.reject(webSocket.fatalError || new ConnectionError(
-          'Cube Store connection was lost while the query result was being read'
+        // Not `fatalError` itself: that is most likely about another query on this connection.
+        sentMessage.reject(new ConnectionError(
+          'Cube Store connection was lost while the query result was being read',
+          webSocket.fatalError || undefined
         ));
       } else {
         messages?.restart();

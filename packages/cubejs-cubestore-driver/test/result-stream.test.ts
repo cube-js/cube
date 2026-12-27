@@ -1,7 +1,7 @@
 import { Readable } from 'stream';
 
 import { WebSocketConnection } from '../src/WebSocketConnection';
-import { ConnectionError, QueryError } from '../src/errors';
+import { ConnectionError, MessageTooLargeError, QueryError } from '../src/errors';
 import { QueryResultFormat } from '../codegen';
 import { buildErrorMessage, buildResultMessage, MockConnection, MockCubeStoreServer } from './mock-cubestore-server';
 
@@ -148,6 +148,25 @@ describe('Streamed results', () => {
     await expect(read(stream())).rejects.toThrow(ConnectionError);
     await sleep(1500);
     expect(server.received.length).toBe(1);
+  });
+
+  it('are not blamed for an oversized answer to another query', async () => {
+    process.env.CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE = String(1024 * 1024);
+
+    try {
+      connection = new TestConnection(server.url);
+    } finally {
+      delete process.env.CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE;
+    }
+
+    server.handler = ({ messageId }, client) => {
+      send(client, messageId, [1], false);
+      setTimeout(() => client.ws.send(Buffer.alloc(2 * 1024 * 1024)), 200);
+    };
+
+    const error = await read(stream()).catch(e => e);
+    expect(error.message).toBe('Cube Store connection was lost while the query result was being read');
+    expect(error.cause).toBeInstanceOf(MessageTooLargeError);
   });
 
   it('are read to the end over a connection closed meanwhile', async () => {

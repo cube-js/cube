@@ -359,14 +359,14 @@ sending it, and Cube Store answers a request between 64 and 100 MiB with the
 ```mermaid actions={false}
 flowchart TB
   accTitle: What happens to a message by its size
-  accDescr: Cube refuses to send a message over CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE. Cube Store closes the connection on a message over twice the lower of its two transport limits, and Cube re-sends the other queries on a new one. A message over CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE gets an error and the connection stays up. A cache entry at or over CUBESTORE_CACHE_MAX_ENTRY_SIZE is rejected. Any other message is delivered.
+  accDescr: Cube refuses to send a message over CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE. Cube Store closes the connection on a message over twice the lower of its two transport limits, and Cube re-sends the other queries that haven't returned rows yet on a new one. A message over CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE gets an error and the connection stays up. A cache entry at or over CUBESTORE_CACHE_MAX_ENTRY_SIZE is rejected. Any other message is delivered.
   M(["<b>A message from Cube<br/>to Cube Store</b>"]):::start
   J{{"Is it over<br/><code>CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE</code>?"}}:::ask
   D{{"Is it over twice the lower<br/>of the two transport limits?"}}:::ask
   T{{"Is it over<br/><code>CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE</code>?"}}:::ask
   CE{{"Is it a cache entry at or over<br/><code>CUBESTORE_CACHE_MAX_ENTRY_SIZE</code>?"}}:::ask
   NS["<b>Not sent</b><br/>An error for this query"]:::out
-  CL["<b>The connection is closed</b><br/>Other queries on it are<br/>re-sent on a new one"]:::out
+  CL["<b>The connection is closed</b><br/>Other queries that haven't returned<br/>rows yet are re-sent on a new one"]:::out
   ER["<b>An error for this query</b><br/>The connection stays up"]:::out
   CR["<b>The cache entry is rejected</b>"]:::out
   OK["<b>Delivered</b>"]:::out

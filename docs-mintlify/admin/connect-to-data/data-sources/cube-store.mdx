@@ -237,8 +237,8 @@ cube(`customers`, {
 
 ## Large results
 
-Cube loads the whole result of a query into memory before it returns it, and the result must fit
-in one [message][ref-message-size] from Cube Store, 100 MiB by default. To read larger results
+By default, Cube loads the whole result of a query into memory before it returns it, and the
+result must fit within the [message size limits][ref-message-size]. To read larger results
 through the SQL API, turn on [streaming][ref-sql-api-streaming]. Cube Store then sends the result
 in parts, and only as fast as the client reads them.
 
