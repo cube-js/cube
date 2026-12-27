@@ -415,10 +415,6 @@ fn position_deletes(file: &FileScanTask) -> HashSet<String> {
         .collect()
 }
 
-fn is_useful(bin: &Bin) -> bool {
-    bin.len() > 1 || bin.iter().any(|f| !f.deletes().is_empty())
-}
-
 /// The first bins, with about `count` files in total. There is always something to do in them if
 /// there is in `bins`.
 fn first_files(bins: Vec<Bin>, count: usize) -> Vec<Bin> {
@@ -430,9 +426,7 @@ fn first_files(bins: Vec<Bin>, count: usize) -> Vec<Bin> {
         }
         bin.truncate(left.max(2));
         left = left.saturating_sub(bin.len());
-        if is_useful(&bin) {
-            first.push(bin);
-        }
+        first.push(bin);
     }
     first
 }
@@ -468,6 +462,7 @@ fn bins(mut files: Vec<FileScanTask>, target_size: u64) -> Vec<Bin> {
             full.extend(fullest.map(|i| open.remove(i).1));
         }
     }
+    let is_useful = |bin: &Bin| bin.len() > 1 || bin.iter().any(|f| !f.deletes().is_empty());
     by_partition
         .into_iter()
         .flat_map(|(open, full)| full.into_iter().chain(open.into_iter().map(|(_, bin)| bin)))
