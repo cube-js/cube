@@ -53,7 +53,8 @@ it: the month before for a calendar month, or the 15 days before for a 15-day ra
 range that grows, such as month to date, see [Limitations](#limitations).
 
 Depending on the range's length, longer comparisons are offered too, such as **Same period
-previous year**. Editing the filter removes the comparison, so add it again afterwards.
+previous year**. Editing the date filter removes a comparison that is based on it, so add
+the comparison again afterwards. In results with a time dimension, comparisons stay.
 
 <iframe
   width="100%"
@@ -98,7 +99,8 @@ included:
 - **The first rows, when no date filter sets a start date.** Nothing comes before the
   first period in the data. For example, in a comparison with the previous year, the
   first year of the results has no earlier values. With a start date, these rows follow
-  the rule above.
+  the rule above. If that date is in the middle of a period, such as January 15 in a
+  report by month, that first period stays empty.
 - **Dates that the earlier month doesn't have.** At day granularity, March 31 has no
   match in February.
 - **A granularity that a dashboard viewer picked** and that the comparison doesn't
@@ -108,9 +110,9 @@ included:
 
 ## Fixing an incomplete comparison {#incomplete-comparison}
 
-When rows that a comparison needs are missing, you see *Period comparison may be
-incomplete* in the **Results** tab and in the [drill-down][ref-drilling-down] dialog. What
-to do depends on the cause it names:
+When a row limit or an `OFFSET` cuts off rows that a comparison needs, you see *Period
+comparison may be incomplete* in the **Results** tab and in the
+[drill-down][ref-drilling-down] dialog. What to do depends on the cause it names:
 
 - **The row limit:** [raise it][ref-limiting] in **Order & limit**, in the toolbar of the
   report or of the drill-down dialog.
