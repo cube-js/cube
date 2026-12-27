@@ -1,6 +1,7 @@
 //! What the planner knows about the columns of a table, from its metadata. Sizes of join inputs
 //! are estimated from it, so nothing here has to be exact, and a query runs without it too.
 
+use crate::iceberg::analyze::DISTINCT_COUNT_PROPERTY;
 use datafusion::arrow::datatypes::{DataType, Schema as ArrowSchema};
 use datafusion::common::stats::Precision;
 use datafusion::common::{ColumnStatistics, ScalarValue};
@@ -125,7 +126,7 @@ fn columns_of_manifest(manifest: &Manifest) -> Columns {
     })
 }
 
-/// Numbers of distinct values that other engines computed, by column. Each is taken from the last
+/// Numbers of distinct values that `ANALYZE` of this or another engine counted, by column. Each is taken from the last
 /// snapshot that has it, as most changes add little to them.
 fn distinct_counts(metadata: &TableMetadata, snapshot: &SnapshotRef) -> HashMap<i32, u64> {
     let mut all = HashMap::new();
@@ -138,7 +139,10 @@ fn distinct_counts(metadata: &TableMetadata, snapshot: &SnapshotRef) -> HashMap<
         let Some(current) = snapshot else { break };
         if let Some(file) = metadata.statistics_for_snapshot(current.snapshot_id()) {
             for blob in &file.blob_metadata {
-                let count = blob.properties.get("ndv").and_then(|n| n.parse().ok());
+                let count = blob
+                    .properties
+                    .get(DISTINCT_COUNT_PROPERTY)
+                    .and_then(|n| n.parse().ok());
                 if let ([column], Some(count)) = (blob.fields.as_slice(), count) {
                     all.entry(*column).or_insert(count);
                 }

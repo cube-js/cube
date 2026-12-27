@@ -1,6 +1,7 @@
 use crate::iceberg::distributed::channels::Channels;
 use crate::iceberg::distributed::codec::IcebergCodec;
 use crate::iceberg::distributed::connector::{NodeStream, ServedStream, WorkerConnector};
+use crate::iceberg::register_functions;
 use crate::iceberg::stages::StageStore;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::queryplanner::QueryPlannerImpl;
@@ -44,6 +45,7 @@ impl WorkerServer {
                     .with_distributed_user_codec(codec)
                     .with_distributed_channel_resolver(channels);
                 QueryPlannerImpl::register_functions(&mut builder);
+                register_functions(&mut builder);
                 let config = builder.config().take().unwrap_or_default();
                 Ok::<_, DataFusionError>(
                     builder
