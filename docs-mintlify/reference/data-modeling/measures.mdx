@@ -473,9 +473,9 @@ cube(`orders`, {
 
 Aggregates each data point over a window of time around it, for running totals,
 moving averages and period-to-date values. Cube computes the window over the
-time dimension of the query. Some data sources also need a date range in the
-query, as [Limitations](#limitations) lists. See
-[rolling windows][ref-rolling-window] for examples.
+time dimension of the query. Some queries also need a date range, as
+[Limitations](#limitations) lists. See [rolling windows][ref-rolling-window] for
+examples.
 
 #### `type` and `granularity`
 
@@ -1110,6 +1110,7 @@ cubes:
         sql: date
         type: time
         primary_key: true
+        public: true
         time_shift:
           - name: prior_retail_year
             sql: "{CUBE}.same_day_prior_retail_year"
@@ -1151,6 +1152,7 @@ cube(`retail_calendar`, {
       sql: `date`,
       type: `time`,
       primary_key: true,
+      public: true,
       time_shift: [
         {
           name: `prior_retail_year`,
@@ -1920,6 +1922,11 @@ the primary key. Set `public: true` on those members. Members used only in
   On MySQL older than 8.0, set
   [`CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES`][ref-mysql] to `false` and add a
   date range to the query.
+- When a rollup serves a rolling window or a time shift, more limitations apply.
+  For example, with a rollup in Cube Store, a rolling window by a granularity
+  needs a date range with any data source, and an interval in quarters fails.
+  See the [limitations of matching multi-stage queries][ref-matching-limitations]
+  for all of them and the workarounds.
 - The legacy SQL planner, used with
   [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, generates
   broken SQL for `number_agg` measures, `rank` measures with `grain`, `case`
@@ -1955,7 +1962,8 @@ the primary key. Set `public: true` on those members. Members used only in
 [ref-filtered-measures]: /docs/data-modeling/measures#filtered-measures
 [ref-conditional-measures]: /docs/data-modeling/measures#conditional-measures
 [ref-additivity]: /docs/data-modeling/measures#additivity
-[ref-matching-time-shift]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-shift-measures
+[ref-matching-time-shift]: /docs/pre-aggregations/matching-multi-stage-queries#time-shift-measures
+[ref-matching-limitations]: /docs/pre-aggregations/matching-multi-stage-queries#limitations
 [ref-nested-aggregate]: /docs/data-modeling/measures#nested-aggregates
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
 [ref-switch-dimensions]: /reference/data-modeling/dimensions#type
