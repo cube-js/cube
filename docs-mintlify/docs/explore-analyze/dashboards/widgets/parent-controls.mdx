@@ -46,7 +46,7 @@ Each control on a preset's tab carries a dropdown saying what that preset does t
 
 The value **Reset to default** puts a child on depends on where the child's default comes from:
 
-- **A user attribute:** the viewer's value of that attribute. A [filter](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default), [time granularity switcher](/docs/explore-analyze/dashboards/widgets/switchers#time-granularity-user-attribute-default) or [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-user-attribute-default) can take its default from one.
+- **A user attribute:** the viewer's value of that attribute. A [filter](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default), [time granularity switcher](/docs/explore-analyze/dashboards/widgets/switchers#time-granularity-user-attribute-default) or [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-user-attribute-default) can take its default from one. If the attribute gives this viewer no value, or one a switcher doesn't offer, the child goes by its own settings, as below.
 - **The data:** the value the data resolves to, for a filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data).
 - **The child's own settings:** a filter's [default value](/docs/explore-analyze/dashboards/widgets/filters#default-values), a time granularity switcher's [default granularity](/docs/explore-analyze/dashboards/widgets/switchers#default-granularity) or a field switcher's [default member](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-default-option).
 - **No default:** a filter stops filtering, and a time granularity switcher stops imposing a granularity. A field switcher goes back to the member it replaces.
@@ -130,7 +130,7 @@ Picking in the builder also applies that preset to the children and saves the re
 | **Reset to default** | The child's own default — or the child empty where it has none, which is a clear for a filter or a time granularity switcher, and for a field switcher means no saved member, so it opens on the one it replaces. |
 | **Keep as-is** | Nothing, so that child keeps the default it already had and is not part of the arrangement you picked. |
 
-A reset that resolved its value from *your* [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default) saves the child empty, so your own value is never pinned onto everyone and each viewer re-seeds from their own attribute. That clears the child's saved default too: a viewer whose attribute doesn't resolve then has nothing to fall back on, so re-set that default by hand if you want it kept.
+A reset that resolved its value from *your* [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default) doesn't save that value, so each viewer still opens on their own. The child keeps the default from its own settings, for viewers whose attribute has no value.
 
 If you never pick a preset, the parent opens with nothing selected and the children use their own defaults. [Clearing the parent](/docs/explore-analyze/dashboards/widgets/controls#clearing-and-resetting) later leaves the children where they are, on any defaults a preset saved. If you don't want to publish those defaults, change them in the children before you publish. Deleting the preset that was serving as the default clears it, and the parent goes back to opening on nothing.
 
@@ -287,7 +287,7 @@ For a viewer who can edit the dashboard's workbook, [**Publish for all viewers**
 
 ### Picking, editing and deleting {#using-viewer-parent-controls}
 
-A viewer's parent control works like one you place: picking a preset applies its values to the controls, and **Default** puts every control it drives back on its default, leaving each control the viewer added in place, empty. Saving the controls' values as a preset makes the parent control drive every control on the dashboard that can be a child, the viewer's added controls included.
+A viewer's parent control works like one you place: picking a preset applies its values to the controls, and **Default** puts every control it drives back on its default. A control the viewer added stays in place and resets as one with [no default](#children). Saving the controls' values as a preset makes the parent control drive every control on the dashboard that can be a child, the viewer's added controls included.
 
 A preset saved while an added control held a value also keeps that control's settings. Picking the preset later adds the control back with its value. If the Dynamic controls widget no longer allows the control's field, only the rest of the preset applies.
 
