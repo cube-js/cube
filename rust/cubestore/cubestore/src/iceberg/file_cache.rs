@@ -17,7 +17,7 @@ use std::future::Future;
 use std::io::{ErrorKind as IoErrorKind, Read, Write};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::{OnceCell, Semaphore};
@@ -54,8 +54,12 @@ pub struct FileCache {
     /// Part of the disk that stays free for partitions and for queries that spill.
     free_percent: u64,
     partitions_size: AtomicU64,
-    /// `None` if the directory can't be used.
-    opened: OnceCell<Option<Opened>>,
+    /// Empty while the directory can't be used.
+    opened: OnceCell<Opened>,
+    /// Whether the last attempt to open the directory failed.
+    failed: AtomicBool,
+    /// Whether at least one part could be kept the last time that room was made.
+    has_room: AtomicBool,
     pending: Arc<Semaphore>,
 }
 
@@ -99,38 +103,57 @@ impl FileCache {
             free_percent,
             partitions_size: AtomicU64::new(0),
             opened: OnceCell::new(),
+            failed: AtomicBool::new(false),
+            has_room: AtomicBool::new(true),
             pending: Arc::new(Semaphore::new(MAX_PENDING)),
         }
     }
 
     async fn opened(self: &Arc<Self>) -> Option<&Opened> {
-        if self.opened.get().is_none() {
+        self.open(false).await
+    }
+
+    /// `retry` is for `maintain`, so that queries don't try again and again.
+    async fn open(self: &Arc<Self>, retry: bool) -> Option<&Opened> {
+        if self.opened.get().is_none() && (retry || !self.failed.load(Ordering::Relaxed)) {
             let this = self.clone();
             // Goes on if this query is cancelled: the next one couldn't lock the directory again.
             let opening = tokio::spawn(async move {
-                this.opened.get_or_init(|| this.clone().open()).await;
+                let open = || this.clone().try_open(retry);
+                // The error is in the log.
+                let _ = this.opened.get_or_try_init(open).await;
             });
             if let Err(e) = opening.await {
                 log::error!("Can't open the kept Iceberg files: {}", e);
             }
         }
-        self.opened.get()?.as_ref()
+        self.opened.get()
     }
 
-    async fn open(self: Arc<Self>) -> Option<Opened> {
+    async fn try_open(self: Arc<Self>, retry: bool) -> std::io::Result<Opened> {
+        if !retry && self.failed.load(Ordering::Relaxed) {
+            return Err(std::io::Error::other("another query could not open it"));
+        }
         let this = self.clone();
-        match spawn_blocking(move || this.open_directory()).await {
-            Ok(Ok(opened)) => Some(opened),
-            Ok(Err(e)) => {
-                let directory = self.directory.display();
-                log::warn!("Iceberg files are not kept in {}: {}", directory, e);
-                None
-            }
+        let opened = spawn_blocking(move || this.open_directory()).await;
+        let opened = opened.unwrap_or_else(|e| Err(std::io::Error::other(e)));
+        match &opened {
+            Ok(_) => self.failed.store(false, Ordering::Relaxed),
             Err(e) => {
-                log::error!("Can't open the kept Iceberg files: {}", e);
-                None
+                let level = match self.failed.swap(true, Ordering::Relaxed) {
+                    true => log::Level::Debug,
+                    false => log::Level::Warn,
+                };
+                let directory = self.directory.display();
+                log::log!(level, "Iceberg files are not kept in {}: {}", directory, e);
             }
         }
+        opened
+    }
+
+    /// Whether it makes sense to read whole parts.
+    async fn has_room(self: &Arc<Self>) -> bool {
+        self.opened().await.is_some() && self.has_room.load(Ordering::Relaxed)
     }
 
     fn open_directory(&self) -> std::io::Result<Opened> {
@@ -200,6 +223,8 @@ impl FileCache {
         let fits = {
             let mut entries = opened.entries.lock();
             let budget = self.budget(entries.size);
+            let has_room = budget >= PART_SIZE + CHECKSUM_SIZE as u64;
+            self.has_room.store(has_room, Ordering::Relaxed);
             // Nothing makes room for what can't fit.
             let wanted = if new <= budget { new } else { 0 };
             while entries.size + wanted > budget {
@@ -296,7 +321,7 @@ impl FileCache {
         }
         let this = self.clone();
         let read = spawn_blocking(move || {
-            let opened = this.opened.get().and_then(|opened| opened.as_ref());
+            let opened = this.opened.get();
             let get = |(key, size)| this.get(opened?, &key, size);
             parts.into_iter().map(get).collect()
         });
@@ -322,7 +347,7 @@ impl FileCache {
         let this = self.clone();
         spawn_blocking(move || {
             let _permit = permit;
-            let Some(Some(opened)) = this.opened.get() else {
+            let Some(opened) = this.opened.get() else {
                 return;
             };
             for (key, content) in parts {
@@ -359,11 +384,12 @@ impl FileCache {
     pub async fn maintain(self: &Arc<Self>, stop_token: CancellationToken) {
         loop {
             // Nodes that never read an Iceberg table have no such directory.
-            if self.directory.exists() && self.opened().await.is_some() {
+            let is_used = self.failed.load(Ordering::Relaxed) || self.directory.exists();
+            if is_used && self.open(true).await.is_some() {
                 let this = self.clone();
                 let maintained = spawn_blocking(move || {
                     let measured = this.measure_partitions();
-                    if let Some(Some(opened)) = this.opened.get() {
+                    if let Some(opened) = this.opened.get() {
                         this.make_room(opened, 0);
                     }
                     measured
@@ -398,7 +424,7 @@ impl FileCache {
 
     #[cfg(test)]
     fn size(&self) -> u64 {
-        let opened = self.opened.get().unwrap().as_ref().unwrap();
+        let opened = self.opened.get().unwrap();
         opened.entries.lock().size
     }
 }
@@ -559,6 +585,9 @@ impl FileRead for CachedFile {
     async fn read(&self, range: Range<u64>) -> Result<Bytes> {
         if range.start >= range.end {
             return Ok(Bytes::new());
+        }
+        if !self.cache.has_room().await {
+            return self.fetch(range).await;
         }
         let known_size = self.known_size.fetch_max(range.end, Ordering::Relaxed);
         let known_size = known_size.max(range.end);
@@ -918,6 +947,38 @@ mod tests {
                 .await;
             assert_eq!((second.size(), size_on_disk(&second)), (0, 0));
         }
+        // Nothing can be kept, so nothing more than needed is read.
+        remote.take_reads();
+        remote.check(&remote.open(&second, SCOPE, "c"), 5..10).await;
+        assert_eq!(remote.take_reads(), [5..10]);
+    }
+
+    #[tokio::test]
+    async fn a_directory_in_use_is_opened_later() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(DIRECTORY)).unwrap();
+        let lock = File::create(dir.path().join(DIRECTORY).join(LOCK)).unwrap();
+        lock.lock().unwrap();
+        let cache = cache(dir.path(), None);
+        let remote = Remote::new(100);
+        let file = remote.open(&cache, SCOPE, "f");
+        let maintain = || async {
+            let stop = CancellationToken::new();
+            stop.cancel();
+            cache.maintain(stop).await;
+        };
+        for _ in 0..2 {
+            remote.check(&file, 5..10).await;
+            assert_eq!(remote.take_reads(), [5..10]);
+            maintain().await;
+        }
+
+        drop(lock);
+        maintain().await;
+        remote.check(&file, 5..10).await;
+        assert_eq!(remote.take_reads(), [0..10]);
+        remote.check(&file, 5..10).await;
+        assert!(remote.take_reads().is_empty());
     }
 
     #[tokio::test]
@@ -933,7 +994,7 @@ mod tests {
         let second = cache(dir.path(), None);
         remote.check(&remote.open(&second, SCOPE, "a"), 0..MB).await;
         assert_eq!(remote.take_reads().len(), 1);
-        let opened = first.opened.get().unwrap().as_ref().unwrap();
+        let opened = first.opened.get().unwrap();
         let path = |path: &str| {
             let key = part_key(&SCOPE, path, 0);
             let id = opened.entries.lock().by_use.peek(&key).unwrap().id;

@@ -1,6 +1,7 @@
 //! Tests that need settings of their own.
 
 use super::lake::Lake;
+use super::s3_server::S3Server;
 use super::tests::{
     create_orders, create_sales, first_join, keep_stages, long, longs, plan, query, query_error,
     spilled, stage_splits, stage_tasks, string, TestResult, SALES_OF_A_KIND,
@@ -58,6 +59,47 @@ async fn joins_keep_their_order_without_reordering() {
         Ok(())
     })
     .await;
+}
+
+#[tokio::test]
+async fn files_are_not_kept_if_that_is_off() {
+    let config = Config::test("iceberg_no_file_cache").update_config(|mut c| {
+        c.iceberg.file_cache = false;
+        c
+    });
+    let kept = config.local_dir().join("iceberg-files");
+    let earlier = kept.clone();
+    // Runs before the node starts.
+    let keep = |_| async move {
+        std::fs::create_dir_all(earlier.join("00")).unwrap();
+        std::fs::write(earlier.join("00").join("file"), "rows").unwrap();
+    };
+    let test = |services: CubeServices| async move {
+        let service = client(&services.sql_service);
+        let storage = S3Server::start();
+        let sql = format!(
+            "CREATE SOURCE OR UPDATE remote AS 'iceberg' VALUES (type = 'cubestore', warehouse = 's3://bucket/lake', {})",
+            storage.options()
+        );
+        service.exec_query(&sql).await?;
+        service.exec_query("CREATE SCHEMA remote.db").await?;
+        let sql = "CREATE TABLE remote.db.t AS SELECT n FROM generate_series(1, 9) AS t(n)";
+        service.exec_query(sql).await?;
+        for plus in 0..2 {
+            storage.take_data_reads();
+            let sql = format!("SELECT sum(n + {}) FROM remote.db.t", plus);
+            assert_eq!(query(&service, &sql).await, rows(&[45 + 9 * plus]));
+            assert!(!storage.take_data_reads().is_empty());
+        }
+        for _ in 0..100 {
+            if !kept.exists() {
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("Files that were kept before are still there");
+    };
+    config.start_with_injector_override(keep, test).await;
 }
 
 #[tokio::test]
