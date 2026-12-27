@@ -202,8 +202,7 @@ ID  NAME      USERS  DESCRIPTION
 ```
 
 In an account with [embedding](/embedding), the list includes the [system
-groups](/admin/users-and-permissions/user-groups#system-groups), always with
-[`0` users](#limitations).
+groups](/admin/users-and-permissions/user-groups#system-groups).
 
 | Option | Description |
 | --- | --- |
@@ -678,6 +677,3 @@ cube scim service-provider-config
 - The `displayName` filter of `scim groups list` ignores case and takes `_` and
   `%` as wildcards: `displayName eq "sales_us"` also finds `sales-us`. In a script,
   check the `displayName` of each result before you change or delete the group.
-- `groups list` shows `0` users for every system group. To see how many embedded
-  users it has, go to **Admin → Groups** and pick **System groups** in the filter
-  next to the search field.
