@@ -856,11 +856,15 @@ async fn queries_run_again_when_rows_in_memory_are_gone() {
         let index = store.get_default_index(table.await?.get_id()).await?;
         let partitions = store.get_active_partitions_by_index_id(index.get_id());
         let partition = partitions.await?.remove(0).get_id();
-        let chunk = store.get_chunks_by_partition(partition, false).await?;
-        let chunk = chunk[0].clone();
-        let name = chunk_file_name(chunk.get_id(), chunk.get_row().suffix());
-        let chunks = services.injector.get_service_typed::<dyn ChunkDataStore>();
-        chunks.await.free_memory_chunk(name).await?;
+        let lose_rows = async || {
+            let chunks = store.get_chunks_by_partition(partition, false).await;
+            let chunk = chunks.unwrap().remove(0);
+            let name = chunk_file_name(chunk.get_id(), chunk.get_row().suffix());
+            let chunks = services.injector.get_service_typed::<dyn ChunkDataStore>();
+            chunks.await.free_memory_chunk(name).await.unwrap();
+            chunk.get_id()
+        };
+        let mut chunk = lose_rows().await;
 
         let sql = "SELECT o.id, p.price FROM lake.db.orders o JOIN pre.prices p ON o.city = p.city";
         let message = query_error(&service, sql).await;
@@ -874,14 +878,23 @@ async fn queries_run_again_when_rows_in_memory_are_gone() {
         assert!(message.contains(expected), "{}", message);
 
         // The rows are somewhere else before the last attempt.
-        let moved = async {
-            tokio::time::sleep(Duration::from_millis(200)).await;
-            store.deactivate_chunk(chunk.get_id()).await?;
-            services.sql_service.exec_query(insert).await
-        };
-        let (result, moved) = tokio::join!(query(&service, sql), moved);
-        moved?;
-        assert_eq!(result, rows(&[(3, 8)]));
+        let union = "SELECT 3, 0 UNION ALL SELECT 4, price FROM pre.prices UNION ALL SELECT id, 0 FROM lake.db.orders WHERE id < 0";
+        for (sql, expected) in [
+            (sql, rows(&[(3, 8)])),
+            // Has other rows to return before it misses some.
+            (union, rows(&[(3, 0), (4, 8)])),
+        ] {
+            let moved = async {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                store.deactivate_chunk(chunk).await?;
+                services.sql_service.exec_query(insert).await
+            };
+            let (mut result, moved) = tokio::join!(query(&service, sql), moved);
+            moved?;
+            result.sort_by_key(|row| format!("{:?}", row));
+            assert_eq!(result, expected);
+            chunk = lose_rows().await;
+        }
         Ok(())
     };
     config.start_test(test).await;
