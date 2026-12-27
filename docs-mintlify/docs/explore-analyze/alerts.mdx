@@ -27,7 +27,8 @@ meet the condition, for example when the orders count goes above 1,000, or reven
 drops by 10% or more from the previous month.
 
 A [scheduled task][ref-existing-tasks] can have a condition too. It uses the
-same [rule types](#rule-types) and [notifies the same way](#when-an-alert-notifies).
+same [rule types](#rule-types) and, like an alert, notifies
+[only when its condition starts to hold](#when-an-alert-notifies).
 
 | | What it checks | What happens when the condition starts to hold |
 | --- | --- | --- |
@@ -80,7 +81,7 @@ owner: the person who created it, unless a
 [workbook transfer][ref-transfer-ownership] or an admin
 [handing over that person's content][ref-transfer] moved it to someone else.
 
-## How each rule reads a chart
+## How each rule reads a chart {#how-a-dashboard-alert-reads-its-chart}
 
 On a chart with a time dimension, each rule reads the last complete period:
 
@@ -292,8 +293,9 @@ notifications. The automation differs from the alert:
 - It has no **is equal to** rule, and its percentage rules compare only with the
   previous day, week or month.
 - Its percentage and unusual-value rules need a chart with a time dimension.
-- It uses the published defaults of the dashboard's controls, not the
-  schedule's control values. See
+- It ignores the schedule's [control values][ref-control-values] and
+  [cross-filters][ref-schedule-cross-filters], so its rule can read a different
+  number. The dashboard it sends uses the published defaults of its controls. See
   [Replace a schedule with an automation](/docs/explore-analyze/dashboard-deliveries#replace-a-schedule-with-an-automation).
 
 To stop an alert for everyone, pause it with its switch, or select **Delete**
@@ -376,13 +378,26 @@ Read what came of its [last check](#following-an-alert-in-the-sidebar):
   [list its recipients](/reference/cli/workspace#notifications-recipients-list).
 - **could not check:** hover the line to see [why](#when-a-check-cant-run).
 
-### Last check doesn't update after a run
+### An alert stopped checking
 
-If an alert's scheduled runs still refresh the dashboard, but its **Last
-check** stays at an older check, alerts may be turned off for your account. The
-alert then doesn't check its condition, and sends nothing. Reach out to the
-[Cube support team](/admin/account-billing/support) to turn alerts back on. The
-alert checks again on its next run.
+If an alert's **Last check** is older than its schedule allows, for example two
+days old on a daily alert, look at its card:
+
+- **The next run is "Disabled":** the alert is paused for good, so
+  [replace it](#editing-duplicating-and-deleting).
+- **The status icon shows "Last run failed" when you hover it, or the next run
+  is "Couldn't schedule":** the alert's owner may have lost access:
+  - **They can't edit the workbook anymore:** give them **Can edit** again.
+  - **They were deactivated, and they own the workbook:**
+    [transfer it][ref-transfer-ownership]. The alert moves with it and runs again.
+  - **They were deleted, and the workbook has no owner:**
+    [assign one][ref-assign-owner]. The alert moves with it and runs again.
+  - **They were deactivated or deleted, and someone else owns the workbook:**
+    replace the alert.
+- **The last run succeeded:** alerts may be turned off for your account. Runs
+  then refresh the dashboard, but don't check the condition and send nothing.
+  Reach out to the [Cube support team](/admin/account-billing/support) to turn
+  alerts back on. The alert checks again on its next run.
 
 [ref-existing-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
 [ref-ai-summary]: /docs/explore-analyze/dashboard-deliveries#ai-summary
@@ -397,3 +412,4 @@ alert checks again on its next run.
 [ref-trash]: /docs/organize-content/trash
 [ref-transfer-ownership]: /docs/organize-content/sharing#transferring-ownership
 [ref-transfer]: /admin/users-and-permissions/manage-users#transfer-content
+[ref-assign-owner]: /docs/organize-content/sharing#assigning-an-owner
