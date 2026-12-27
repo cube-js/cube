@@ -11,6 +11,7 @@ mod cooperative_joins;
 mod ddl;
 mod distributed;
 mod estimates;
+mod files;
 mod hive_catalog;
 mod join_order;
 mod metadata_tables;
