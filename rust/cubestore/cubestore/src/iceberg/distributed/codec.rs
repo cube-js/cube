@@ -1,11 +1,11 @@
 use crate::iceberg::changes::ChangeWriteExec;
 use crate::iceberg::scan::IcebergScan;
 use crate::iceberg::spilling_join::SpillingJoinExec;
-use crate::iceberg::splits::{share_schema, IcebergSplits};
+use crate::iceberg::splits::{share_schema, with_partition, IcebergSplits};
 use crate::iceberg::stages::{MaterializeExec, StageStore, StageTask};
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::write::{PartitionValuesExec, WriteInputExec};
-use datafusion::common::DataFusionError;
+use datafusion::common::{internal_err, DataFusionError};
 use datafusion::datasource::source::DataSourceExec;
 use datafusion::error::Result;
 use datafusion::execution::TaskContext;
@@ -15,7 +15,7 @@ use datafusion_proto::protobuf;
 use iceberg::arrow::ArrowReaderBuilder;
 use iceberg::io::{FileIO, FileIOBuilder};
 use iceberg::scan::FileScanTask;
-use iceberg::spec::{PartitionSpec, Schema, TableMetadata};
+use iceberg::spec::{Literal, PartitionSpec, PrimitiveLiteral, Schema, Struct, TableMetadata};
 use iceberg::table::Table;
 use iceberg::TableIdent;
 use iceberg_datafusion::to_datafusion_error;
@@ -75,6 +75,16 @@ struct ScanStep {
     storage: HashMap<String, String>,
     limit: Option<usize>,
     groups: Vec<Vec<FileScanTask>>,
+    decimals: Vec<PartitionDecimal>,
+}
+
+/// A value of the partition of a split. Tasks write decimals in a form that they can't read.
+#[derive(Serialize, Deserialize)]
+struct PartitionDecimal {
+    group: usize,
+    split: usize,
+    field: usize,
+    value: i128,
 }
 
 /// The metadata is JSON because other formats lose the difference between its versions.
@@ -120,12 +130,61 @@ fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
 
 fn encode_scan(source: &IcebergScan, splits: &IcebergSplits) -> Result<ScanStep> {
     let schema = protobuf::Schema::try_from(source.schema().as_ref())?;
+    let mut groups = splits.groups().to_vec();
+    let decimals = take_decimals(&mut groups)?;
     Ok(ScanStep {
         schema: schema.encode_to_vec(),
         storage: source.file_io().config().props().clone(),
         limit: source.limit(),
-        groups: splits.groups().to_vec(),
+        groups,
+        decimals,
     })
+}
+
+/// Leaves null in the place of each decimal.
+fn take_decimals(groups: &mut [Vec<FileScanTask>]) -> Result<Vec<PartitionDecimal>> {
+    let mut decimals = Vec::new();
+    for (group, splits) in groups.iter_mut().enumerate() {
+        for (split, task) in splits.iter_mut().enumerate() {
+            let known = decimals.len();
+            let values = task.partition().into_iter().flat_map(|p| p.fields());
+            let values = values.enumerate().map(|(field, value)| match value {
+                Some(Literal::Primitive(PrimitiveLiteral::Int128(value))) => {
+                    decimals.push(PartitionDecimal {
+                        group,
+                        split,
+                        field,
+                        value: *value,
+                    });
+                    None
+                }
+                other => other.clone(),
+            });
+            let partition = values.collect::<Struct>();
+            if decimals.len() > known {
+                *task = with_partition(task, partition)?;
+            }
+        }
+    }
+    Ok(decimals)
+}
+
+fn put_decimals(groups: &mut [Vec<FileScanTask>], decimals: Vec<PartitionDecimal>) -> Result<()> {
+    for decimal in decimals {
+        let task = groups.get_mut(decimal.group);
+        let task = task.and_then(|splits| splits.get_mut(decimal.split));
+        let Some((task, partition)) = task.and_then(|t| t.partition().cloned().map(|p| (t, p)))
+        else {
+            return internal_err!("A scan has a decimal of an unknown split");
+        };
+        let mut values = partition.into_iter().collect::<Vec<_>>();
+        let Some(value) = values.get_mut(decimal.field) else {
+            return internal_err!("A scan has a decimal of an unknown partition field");
+        };
+        *value = Some(Literal::decimal(decimal.value));
+        *task = with_partition(task, Struct::from_iter(values))?;
+    }
+    Ok(())
 }
 
 fn encode_write(table: &Table) -> Result<WriteStep> {
@@ -138,9 +197,10 @@ fn encode_write(table: &Table) -> Result<WriteStep> {
 }
 
 impl IcebergCodec {
-    fn decode_scan(&self, step: ScanStep, ctx: &TaskContext) -> Result<Arc<dyn ExecutionPlan>> {
+    fn decode_scan(&self, mut step: ScanStep, ctx: &TaskContext) -> Result<Arc<dyn ExecutionPlan>> {
         let schema = protobuf::Schema::decode(step.schema.as_slice()).map_err(encode_error)?;
         let schema = datafusion::arrow::datatypes::Schema::try_from(&schema)?;
+        put_decimals(&mut step.groups, step.decimals)?;
         let shared = step.groups.iter().flatten().next().map(|s| s.schema_ref());
         let groups = match shared {
             Some(shared) => step

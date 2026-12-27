@@ -8,12 +8,15 @@ mod changes;
 mod commit;
 pub mod config;
 mod cooperative_joins;
+mod count_with_distinct;
 mod ddl;
 mod distributed;
 mod estimates;
+mod files;
 mod hive_catalog;
 mod join_order;
 mod maintenance;
+mod memory_pool;
 mod metadata_tables;
 mod metastore_catalog;
 mod output;
@@ -40,6 +43,7 @@ use crate::iceberg::catalog::IcebergCatalogs;
 use crate::iceberg::changes::{changed_table, is_volatile, Change, WrittenChanges, TARGET};
 use crate::iceberg::commit::CommitError;
 use crate::iceberg::cooperative_joins::CooperativeJoins;
+use crate::iceberg::count_with_distinct::CountWithDistinct;
 use crate::iceberg::distributed::{
     is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
 };
@@ -50,6 +54,7 @@ use crate::iceberg::maintenance::{
     check_metadata_directory, check_new_location, delete_new_metadata, metrics_to_dataframe,
     Maintenance, Procedure,
 };
+use crate::iceberg::memory_pool::SharedPool;
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
@@ -82,13 +87,12 @@ use datafusion::common::{Column, TableReference};
 use datafusion::datasource::memory::MemorySourceConfig;
 use datafusion::datasource::{provider_as_source, TableProvider};
 use datafusion::error::DataFusionError;
-use datafusion::execution::memory_pool::{
-    FairSpillPool, MemoryConsumer, MemoryReservation, TrackConsumersPool,
-};
+use datafusion::execution::memory_pool::{MemoryConsumer, MemoryReservation, TrackConsumersPool};
 use datafusion::execution::runtime_env::{RuntimeEnv, RuntimeEnvBuilder};
 use datafusion::execution::{SendableRecordBatchStream, SessionState, TaskContext};
 use datafusion::logical_expr::dml::InsertOp;
 use datafusion::logical_expr::{Expr, ExprSchemable, LogicalPlan, LogicalPlanBuilder};
+use datafusion::optimizer::Optimizer;
 use datafusion::physical_optimizer::optimizer::PhysicalOptimizer;
 use datafusion::physical_plan::display::DisplayableExecutionPlan;
 use datafusion::physical_plan::{
@@ -314,7 +318,7 @@ impl Engine {
             None => SpillDir::create(&config.data_dir().join("iceberg-spill"))?,
         };
         let memory_pool =
-            TrackConsumersPool::new(FairSpillPool::new(settings.memory_limit), TOP_CONSUMERS);
+            TrackConsumersPool::new(SharedPool::new(settings.memory_limit), TOP_CONSUMERS);
         let runtime_env = RuntimeEnvBuilder::new()
             .with_memory_pool(Arc::new(memory_pool))
             .with_temp_file_path(&spill_dir.path)
@@ -390,11 +394,15 @@ impl Engine {
             // Before the rules that choose how joins run.
             rules.insert(0, Arc::new(JoinOrder));
         }
+        let mut logical_rules = Optimizer::new().rules;
+        // Before the rule for DISTINCT.
+        logical_rules.insert(0, Arc::new(CountWithDistinct));
         let mut builder = QueryPlannerImpl::minimal_session_state_from_final_config_with_runtime(
             config,
             self.runtime_env.clone(),
         )
         .with_catalog_list(catalogs)
+        .with_optimizer_rules(logical_rules)
         .with_optimizer_rule(Arc::new(IsNotDistinctFromJoinKeysRule {}))
         .with_statistics_registry(statistics_registry())
         .with_physical_optimizer_rules(rules)

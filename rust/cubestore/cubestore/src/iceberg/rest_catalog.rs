@@ -495,10 +495,11 @@ impl Catalog for CubeRestCatalog {
         let catalog = &self.connection.catalog;
         check_names(namespace.as_ref())?;
         check_names([&creation.name])?;
+        // The service would ignore it.
         if self.is_s3_tables && creation.location.is_some() {
             return Err(Error::new(
                 ErrorKind::FeatureUnsupported,
-                "S3 Tables chooses the location of a table itself. Remove location from the statement.",
+                "S3 Tables chooses the location of a table itself. Remove the option 'location'.",
             ));
         }
         let created = catalog.create_table(namespace, creation).await?;

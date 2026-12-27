@@ -1,5 +1,6 @@
 use crate::files::{serve_file, write_tmp_file};
 use crate::iceberg::change_tests::*;
+use crate::iceberg::format_tests::*;
 use crate::iceberg::maintenance_tests::*;
 use crate::iceberg::tests::*;
 use crate::rows::{rows, NULL};
@@ -416,6 +417,12 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_pruning", iceberg_pruning),
         t("iceberg_large_files", iceberg_large_files),
         t("iceberg_types", iceberg_types),
+        t("iceberg_file_formats", iceberg_file_formats),
+        t("iceberg_file_format_deletes", iceberg_file_format_deletes),
+        t("iceberg_file_format_changes", iceberg_file_format_changes),
+        t("iceberg_widened_columns", iceberg_widened_columns),
+        t("iceberg_default_values", iceberg_default_values),
+        t("iceberg_partitioned_formats", iceberg_partitioned_formats),
         t("iceberg_snapshots", iceberg_snapshots),
         t("iceberg_metadata_tables", iceberg_metadata_tables),
         t("iceberg_time_travel", iceberg_time_travel),
@@ -507,10 +514,14 @@ lazy_static::lazy_static! {
         "iceberg_ddl",
         "iceberg_built_in_catalog",
         "iceberg_changes_after_repartitioning",
+        "iceberg_default_values",
         "iceberg_delete_rows",
         "iceberg_deletes",
         "iceberg_distributed",
         "iceberg_expire_snapshots",
+        "iceberg_file_formats",
+        "iceberg_file_format_deletes",
+        "iceberg_file_format_changes",
         "iceberg_hive_catalog",
         "iceberg_s3_tables",
         "iceberg_distributed_changes",
@@ -522,6 +533,7 @@ lazy_static::lazy_static! {
         "iceberg_merge",
         "iceberg_metadata_tables",
         "iceberg_names",
+        "iceberg_partitioned_formats",
         "iceberg_pruning",
         "iceberg_remove_orphan_files",
         "iceberg_select",
@@ -539,6 +551,7 @@ lazy_static::lazy_static! {
         "iceberg_time_travel",
         "iceberg_types",
         "iceberg_update",
+        "iceberg_widened_columns",
 
         // These are confirmed to fail if you backport migration tests to old cube (thus making
         // it a non-migration test)

@@ -2,17 +2,20 @@
 
 use super::catalog_server::CatalogServer;
 use crate::SqlClient;
+use arrow_avro::writer::AvroWriter;
 use datafusion::arrow::array::{ArrayRef, Int64Array, RecordBatch, StringArray};
 use datafusion::arrow::compute::cast;
 use datafusion::arrow::datatypes::SchemaRef as ArrowSchemaRef;
+use datafusion::parquet::arrow::ArrowWriter;
 use datafusion::parquet::file::properties::WriterProperties;
 use iceberg::arrow::{schema_to_arrow_schema, RecordBatchPartitionSplitter};
 use iceberg::io::LocalFsStorageFactory;
 use iceberg::spec::{
-    BlobMetadata, DataContentType, DataFile, DataFileFormat, FormatVersion, ManifestListWriter,
-    ManifestWriterBuilder, NestedField, Operation, PartitionKey, PartitionStatisticsFile, Schema,
-    SchemaRef, Snapshot, SnapshotReference, SnapshotRetention, StatisticsFile, Summary, Transform,
-    Type, UnboundPartitionField, UnboundPartitionSpec, MAIN_BRANCH,
+    BlobMetadata, DataContentType, DataFile, DataFileBuilder, DataFileFormat, FormatVersion,
+    Literal, ManifestListWriter, ManifestWriterBuilder, NestedField, Operation, PartitionKey,
+    PartitionStatisticsFile, Schema, SchemaRef, Snapshot, SnapshotReference, SnapshotRetention,
+    StatisticsFile, Struct, Summary, Transform, Type, UnboundPartitionField, UnboundPartitionSpec,
+    MAIN_BRANCH,
 };
 use iceberg::table::Table;
 use iceberg::transaction::{ApplyTransactionAction, Transaction};
@@ -31,6 +34,7 @@ use iceberg::writer::file_writer::ParquetWriterBuilder;
 use iceberg::writer::{IcebergWriter, IcebergWriterBuilder};
 use iceberg::{Catalog, CatalogBuilder, NamespaceIdent, TableCreation, TableIdent, TableUpdate};
 use iceberg_catalog_rest::{RestCatalog, RestCatalogBuilder};
+use orc_rust::ArrowWriterBuilder;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -124,6 +128,7 @@ impl Lake {
         let schema = Schema::builder().with_fields(fields).build().unwrap();
         let spec = partition_by.map(|(column, transform)| {
             UnboundPartitionSpec::builder()
+                .with_spec_id(0)
                 .add_partition_field(
                     UnboundPartitionField::builder()
                         .source_ids(vec![schema.field_id_by_name(column).unwrap()])
@@ -144,6 +149,169 @@ impl Lake {
             .create_table(namespace, creation)
             .await
             .unwrap();
+    }
+
+    pub async fn create_table_of(&self, name: &str, schema: Schema) {
+        let creation = TableCreation::builder()
+            .name(name.to_string())
+            .schema(schema.clone())
+            .build();
+        let namespace = NamespaceIdent::new(NAMESPACE.to_string());
+        self.catalog
+            .create_table(&namespace, creation)
+            .await
+            .unwrap();
+        // A new table gets new field ids.
+        self.change_schema(name, schema).await;
+    }
+
+    /// Adds a snapshot with a file that has these bytes. The id is that of the column by which it
+    /// deletes rows, if it does.
+    pub async fn add_file(
+        &self,
+        name: &str,
+        content: DataContentType,
+        format: DataFileFormat,
+        bytes: &[u8],
+        rows: u64,
+        equality_id: Option<i32>,
+    ) -> DataFile {
+        let partition = Struct::empty();
+        self.add_file_to(name, partition, content, format, bytes, rows, equality_id)
+            .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn add_file_to(
+        &self,
+        name: &str,
+        partition: Struct,
+        content: DataContentType,
+        format: DataFileFormat,
+        bytes: &[u8],
+        rows: u64,
+        equality_id: Option<i32>,
+    ) -> DataFile {
+        let table = self.table(name).await;
+        let location = table.metadata().location();
+        let path = format!("{}/data/{}.{}", location, uuid::Uuid::new_v4(), format);
+        let output = table.file_io().new_output(&path).unwrap();
+        output.write(bytes.to_vec().into()).await.unwrap();
+        let file = DataFileBuilder::default()
+            .content(content)
+            .file_path(path)
+            .file_format(format)
+            .file_size_in_bytes(bytes.len() as u64)
+            .record_count(rows)
+            .partition(partition)
+            .partition_spec_id(0)
+            .equality_ids(equality_id.map(|id| vec![id]))
+            .build()
+            .unwrap();
+        match content {
+            DataContentType::Data => self.commit_data(&table, vec![file.clone()]).await,
+            _ => self.commit_deletes(&table, vec![file.clone()]).await,
+        }
+        file
+    }
+
+    /// Like `append`, but the files are not always Parquet. Others have no field ids.
+    pub async fn append_as(
+        &self,
+        name: &str,
+        format: DataFileFormat,
+        columns: Vec<ArrayRef>,
+    ) -> DataFile {
+        if format == DataFileFormat::Parquet {
+            return self.append(name, columns).await.remove(0);
+        }
+        let table = self.table(name).await;
+        let batch = to_batch(&arrow_schema(table.metadata().current_schema()), columns);
+        let (bytes, rows) = (encode(&batch, format), batch.num_rows() as u64);
+        self.add_file(name, DataContentType::Data, format, &bytes, rows, None)
+            .await
+    }
+
+    /// Adds a data file that may lack columns, to a table that is partitioned by one column.
+    pub async fn append_to_partition(
+        &self,
+        name: &str,
+        format: DataFileFormat,
+        partition: Option<Literal>,
+        columns: Vec<(&str, ArrayRef)>,
+    ) {
+        let table = self.table(name).await;
+        let all = arrow_schema(table.metadata().current_schema());
+        // The fields have the ids by which the columns of Parquet files are found.
+        let fields = columns.iter().map(|(name, _)| all.index_of(name).unwrap());
+        let schema = Arc::new(all.project(&fields.collect::<Vec<_>>()).unwrap());
+        let batch = to_batch(&schema, columns.into_iter().map(|(_, c)| c).collect());
+        let (bytes, rows) = (encode(&batch, format), batch.num_rows() as u64);
+        let (partition, content) = (Struct::from_iter([partition]), DataContentType::Data);
+        self.add_file_to(name, partition, content, format, &bytes, rows, None)
+            .await;
+    }
+
+    /// Deletes rows of a partition by the value of a column.
+    pub async fn delete_from_partition(
+        &self,
+        name: &str,
+        partition: Literal,
+        column: &str,
+        values: ArrayRef,
+    ) {
+        let table = self.table(name).await;
+        let all = arrow_schema(table.metadata().current_schema());
+        let schema = Arc::new(all.project(&[all.index_of(column).unwrap()]).unwrap());
+        let id = table.metadata().current_schema().field_id_by_name(column);
+        let batch = to_batch(&schema, vec![values]);
+        let (partition, content) = (
+            Struct::from_iter([Some(partition)]),
+            DataContentType::EqualityDeletes,
+        );
+        let format = DataFileFormat::Parquet;
+        let (bytes, rows) = (encode(&batch, format), batch.num_rows() as u64);
+        self.add_file_to(name, partition, content, format, &bytes, rows, id)
+            .await;
+    }
+
+    pub async fn delete_positions_as(
+        &self,
+        name: &str,
+        format: DataFileFormat,
+        file: &DataFile,
+        positions: Vec<i64>,
+    ) {
+        if format == DataFileFormat::Parquet {
+            return self.delete_positions(name, file, positions).await;
+        }
+        let rows = positions.len() as u64;
+        let paths = StringArray::from(vec![file.file_path(); positions.len()]);
+        let batch = to_batch(
+            &arrow_schema(&position_delete_schema()),
+            vec![Arc::new(paths), Arc::new(Int64Array::from(positions))],
+        );
+        let (content, bytes) = (DataContentType::PositionDeletes, encode(&batch, format));
+        self.add_file(name, content, format, &bytes, rows, None)
+            .await;
+    }
+
+    pub async fn delete_equal_as(
+        &self,
+        name: &str,
+        format: DataFileFormat,
+        column: &str,
+        values: ArrayRef,
+    ) {
+        let table = self.table(name).await;
+        let id = table.metadata().current_schema().field_id_by_name(column);
+        if format == DataFileFormat::Parquet {
+            return self.delete_equal(name, id.unwrap(), values).await;
+        }
+        let batch = RecordBatch::try_from_iter([(column, values)]).unwrap();
+        let (content, bytes) = (DataContentType::EqualityDeletes, encode(&batch, format));
+        self.add_file(name, content, format, &bytes, batch.num_rows() as u64, id)
+            .await;
     }
 
     /// Adds a snapshot with the rows of `columns`: one file per partition value.
@@ -169,16 +337,20 @@ impl Lake {
             writer.write(batch).await.unwrap();
             files.extend(writer.close().await.unwrap());
         }
-        let transaction = Transaction::new(&table);
+        self.commit_data(&table, files.clone()).await;
+        files
+    }
+
+    async fn commit_data(&self, table: &Table, files: Vec<DataFile>) {
+        let transaction = Transaction::new(table);
         transaction
             .fast_append()
-            .add_data_files(files.clone())
+            .add_data_files(files)
             .apply(transaction)
             .unwrap()
             .commit(&self.catalog)
             .await
             .unwrap();
-        files
     }
 
     /// Deletes rows of one data file by their positions.
@@ -258,13 +430,18 @@ impl Lake {
         let snapshot_id = parent.snapshot_id().wrapping_add(1).abs();
         let prefix = format!("{}/metadata/{}", metadata.location(), snapshot_id);
 
-        let mut writer = ManifestWriterBuilder::new(
+        let writer = ManifestWriterBuilder::new(
             io.new_output(format!("{}-deletes.avro", prefix)).unwrap(),
             Some(snapshot_id),
             metadata.current_schema().clone(),
             metadata.default_partition_spec().as_ref().clone(),
-        )
-        .build_v2_deletes();
+        );
+        let has_row_ids = metadata.format_version() == FormatVersion::V3;
+        let mut writer = if has_row_ids {
+            writer.build_v3_deletes()
+        } else {
+            writer.build_v2_deletes()
+        };
         for file in files {
             writer.add_file(file, sequence_number).unwrap();
         }
@@ -272,12 +449,21 @@ impl Lake {
 
         let manifest_list = format!("{}-list.avro", prefix);
         let output = io.new_output(&manifest_list).unwrap();
-        let mut list = ManifestListWriter::v2(
-            output.writer().await.unwrap(),
-            snapshot_id,
-            Some(parent.snapshot_id()),
-            sequence_number,
-        );
+        let output = output.writer().await.unwrap();
+        let parent_id = Some(parent.snapshot_id());
+        let next_row_id = metadata.next_row_id();
+        let mut list = if has_row_ids {
+            let first_row_id = Some(next_row_id);
+            ManifestListWriter::v3(
+                output,
+                snapshot_id,
+                parent_id,
+                sequence_number,
+                first_row_id,
+            )
+        } else {
+            ManifestListWriter::v2(output, snapshot_id, parent_id, sequence_number)
+        };
         let previous = table.manifest_list_reader(parent).load().await.unwrap();
         list.add_manifests(std::iter::once(manifest).chain(previous.consume_entries()))
             .unwrap();
@@ -294,6 +480,7 @@ impl Lake {
                 additional_properties: HashMap::new(),
             })
             .with_schema_id(metadata.current_schema().schema_id())
+            .with_row_range(next_row_id, 0)
             .build();
         let updates = vec![
             TableUpdate::AddSnapshot { snapshot },
@@ -353,6 +540,22 @@ impl Lake {
             .into_iter()
             .map(|(id, name, t)| NestedField::optional(id, name, t).into());
         let schema = Schema::builder().with_fields(fields).build().unwrap();
+        self.change_schema(name, schema).await;
+    }
+
+    /// What expiry of snapshots does to schemas of old ones.
+    pub async fn remove_old_schemas(&self, name: &str) {
+        let table = self.table(name).await;
+        let metadata = table.metadata();
+        let ids = metadata.schemas_iter().map(|s| s.schema_id());
+        let schema_ids = ids.filter(|id| *id != metadata.current_schema_id());
+        let update = TableUpdate::RemoveSchemas {
+            schema_ids: schema_ids.collect(),
+        };
+        self.commit(&ident(name), vec![update]).await;
+    }
+
+    pub async fn change_schema(&self, name: &str, schema: Schema) {
         let updates = vec![
             TableUpdate::AddSchema { schema },
             // The one that was just added.
@@ -491,6 +694,30 @@ async fn statistics_file(table: &Table, file_type: &str) -> String {
     let output = table.file_io().new_output(&path).unwrap();
     output.write(Default::default()).await.unwrap();
     path
+}
+
+fn encode(batch: &RecordBatch, format: DataFileFormat) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    match format {
+        DataFileFormat::Avro => {
+            let mut writer = AvroWriter::new(&mut bytes, batch.schema().as_ref().clone()).unwrap();
+            writer.write(batch).unwrap();
+            writer.finish().unwrap();
+        }
+        DataFileFormat::Orc => {
+            let writer = ArrowWriterBuilder::new(&mut bytes, batch.schema());
+            let mut writer = writer.try_build().unwrap();
+            writer.write(batch).unwrap();
+            writer.close().unwrap();
+        }
+        DataFileFormat::Parquet => {
+            let mut writer = ArrowWriter::try_new(&mut bytes, batch.schema(), None).unwrap();
+            writer.write(batch).unwrap();
+            writer.close().unwrap();
+        }
+        _ => panic!("Can't write {}", format),
+    }
+    bytes
 }
 
 fn ident(name: &str) -> TableIdent {

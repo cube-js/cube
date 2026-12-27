@@ -157,11 +157,13 @@ If a namespace has several levels, put it in quotes:
 such namespaces, and keep names of namespaces and tables in lower case, so write them
 that way. In other catalogs, names are case-sensitive.
 
-A query reads the latest snapshot of each table, unless you
+Data files and delete files can be Parquet, ORC or Avro, also in one table. A query reads
+the latest snapshot of each table, unless you
 [ask for an earlier one](#query-an-earlier-version-of-a-table), and leaves out rows that
-delete files remove. Conditions in `WHERE` on partition columns and on columns with
-statistics let Cube Store skip files. Conditions in `FILTER (WHERE ...)` don't. To see
-how many files a query reads, run it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table:
+delete files or deletion vectors remove. Conditions in `WHERE` on partition columns and on
+columns with statistics let Cube Store skip files. Conditions in `FILTER (WHERE ...)`
+don't. To see how many files a query reads, run it with `EXPLAIN ANALYZE`, and look for
+`files` in the scan of the table:
 
 ```sql
 EXPLAIN ANALYZE
@@ -170,8 +172,8 @@ SELECT count(*) FROM lake.sales.orders WHERE created_at >= '2026-01-01T00:00:00Z
 
 If the query reuses results of earlier ones, see [how to read its plan][ref-reuse]. If
 [workers share the query][ref-workers], add up the `files` of all parts of the scan. The
-sum can be higher than the number of files, because it counts a large file once for every
-worker that reads a part of it.
+sum counts a large file once for every worker that reads a part of it, so it can be higher
+than the number of files.
 
 Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
 structs and maps as JSON.
@@ -236,13 +238,14 @@ SELECT committed_at, snapshot_id, operation FROM lake.sales."orders$snapshots";
 | `$metadata_log_entries` | The current metadata file of the table and those before it that it still lists |
 | `$properties` | Table properties |
 | `$partitions` | Partitions, with the number of rows and files, their size, and ranges of column values |
-| `$files` | Data files and delete files of the current snapshot, with their partition, size and column statistics |
+| `$files` | Data files, delete files and deletion vectors of the current snapshot, with their partition, size and column statistics |
 | `$manifests` | Manifest files of the current snapshot |
 | `$entries` | Files that the manifests of the current snapshot list, including files that were removed |
 | `$all_entries` | The same for the manifests of all snapshots |
 
 To see the columns of a metadata table, select `*` from it. In `$files`, `content` is `0`
-for data files, `1` for position delete files and `2` for equality delete files. In
+for data files, `1` for position delete files and deletion vectors, and `2` for equality
+delete files. In
 `$entries` and `$all_entries`, `status` is `1` if a snapshot added the file, `2` if it
 removed the file, and `0` if it only listed the file again.
 
@@ -250,11 +253,11 @@ In `$partitions`, the `data` column has the range of values of each column, exce
 columns and columns that the table is partitioned by without a function such as `month`.
 For example, `data['amount']['max']` is the highest `amount` of the partition.
 
-`record_count` and the ranges don't take delete files into account. The ranges come from
+`record_count` and the ranges don't take delete files or deletion vectors into account. The ranges come from
 the statistics of the data files. They can be wider than the actual values, because some
 engines shorten long strings there. `min` and `max` are `null` if the data files have
-only `NULL` values in the column, or if one of them has no range for it in its
-statistics.
+only `NULL` values in the column. They are also `null` if the statistics of one data
+file have no range for the column and don't show that all its values are `NULL`.
 
 The `partition` column has the values that the table is partitioned by. For a function,
 that's its result: `year`, `month` and `hour` are counted from the start of 1970, so
@@ -303,8 +306,8 @@ same as `DOUBLE`, and `DECIMAL` on its own means `DECIMAL(18, 5)`. The only cons
 `WITH` sets [table properties][link-properties]. Use `location` there to choose the
 directory for the files of the table. That directory can't have any files yet, and it can't
 be the root of a bucket. Cube Store lists the directory to check this, so the credentials for
-the files have to allow it. On S3, that takes `s3:ListBucket` on the bucket. S3 Tables chooses the
-directory itself, so don't set `location` there.
+the files have to allow it. On S3, that takes `s3:ListBucket` on the bucket. S3 Tables doesn't take a
+`location`, because it chooses one itself.
 
 To partition by more than plain columns, use
 `year`, `month`, `day` or `hour` of a column, `bucket(16, id)` or
@@ -490,6 +493,8 @@ there, use the engine that manages it to make these changes, if you need them:
   [change its rows](#change-and-delete-rows).
 - Set `write.datafusion.fanout.enabled` to `false` on a partitioned table, so that writes to it
   [take less memory](#limitations).
+- Set `write.format.default` to `parquet` if it's `orc` or `avro`, so that you can
+  [insert and update rows](#limitations).
 - Set the [isolation level](#when-others-write-to-the-table) of its changes.
 
 Don't write through two catalogs to a table that you added by its metadata file: neither
@@ -544,6 +549,10 @@ built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenan
   2 with the engine that manages it. For the built-in catalog, do this
   [before you add the table](#add-a-table-that-already-exists). If the table is already in
   that catalog, [copy its rows to a new table](#copy-a-table) instead.
+- `DELETE`, `UPDATE` and `MERGE` can fail on a table of format version 3 that has position
+  delete files in the ORC or Avro format from before its upgrade to that version. Compact
+  the table with another engine first, so that these files go away. If the table is in the
+  built-in catalog, [copy its rows to a new table](#copy-a-table) instead.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
 - In tables of format version 3, updated rows get a new `_row_id`. An engine that tracks
@@ -586,7 +595,12 @@ built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenan
   sets the property for the partitioned tables it creates.
 - A statement can't use Cube Store tables and Iceberg tables together. For example,
   you can't insert rows from a pre-aggregation into an Iceberg table.
-- Data files have to be in the Parquet format.
+- Cube Store writes only Parquet files. `INSERT`, `UPDATE` and `MERGE` fail on a table with the
+  property `write.format.default` set to `orc` or `avro`. To use them, set the property to
+  `parquet` with the engine that manages the table. The files that the table already has
+  can stay as they are. For the built-in catalog, do this
+  [before you add the table](#add-a-table-that-already-exists). If the table is already in
+  that catalog, [copy its rows to a new table](#copy-a-table) without the property instead.
 - A table that you add by its metadata file keeps the location that the file has. If
   that's an `s3://` address, a Hive Metastore that knows only `s3a://` addresses can't
   add the table. Set up the metastore for `s3://` addresses first.

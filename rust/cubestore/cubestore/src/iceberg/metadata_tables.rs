@@ -4,10 +4,12 @@
 use crate::iceberg::statistics::{to_scalar, Bounds};
 use async_trait::async_trait;
 use datafusion::arrow::array::{
-    new_empty_array, ArrayRef, Int32Array, Int64Array, Int64Builder, ListArray, MapBuilder,
-    RecordBatch, RecordBatchOptions, StringArray, StringBuilder, StructArray,
+    new_empty_array, ArrayRef, AsArray, Int32Array, Int64Array, Int64Builder, ListArray,
+    MapBuilder, RecordBatch, RecordBatchOptions, StringArray, StringBuilder, StructArray,
     TimestampMillisecondArray,
 };
+use datafusion::arrow::compute::kernels::cmp::eq;
+use datafusion::arrow::compute::kernels::zip::zip;
 use datafusion::arrow::datatypes::{DataType, Field, Int32Type, Int64Type, Schema, SchemaRef};
 use datafusion::catalog::Session;
 use datafusion::common::{plan_err, ScalarValue};
@@ -20,11 +22,11 @@ use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::streaming::{PartitionStream, StreamingTableExec};
 use datafusion::physical_plan::ExecutionPlan;
 use futures::{Stream, StreamExt, TryStreamExt};
-use iceberg::arrow::type_to_arrow_type;
+use iceberg::arrow::{schema_to_arrow_schema, type_to_arrow_type};
 use iceberg::spec::{
-    DataContentType, DataFile, Datum, Literal, ManifestEntryRef, ManifestFile, NestedFieldRef,
-    PrimitiveLiteral, PrimitiveType, Schema as IcebergSchema, SnapshotRef, SnapshotReference,
-    SnapshotRetention, TableMetadata, Transform, Type, MAIN_BRANCH,
+    DataContentType, DataFile, Datum, Literal, ManifestContentType, ManifestEntryRef, ManifestFile,
+    NestedFieldRef, PrimitiveLiteral, PrimitiveType, Schema as IcebergSchema, SnapshotRef,
+    SnapshotReference, SnapshotRetention, TableMetadata, Transform, Type, MAIN_BRANCH,
 };
 use iceberg::table::Table;
 use iceberg::util::snapshot::snapshot_id_as_of_time;
@@ -94,6 +96,7 @@ pub enum MetadataTableKind {
     Refs,
     Properties,
     MetadataLogEntries,
+    Manifests,
 }
 
 impl MetadataTableKind {
@@ -106,6 +109,7 @@ impl MetadataTableKind {
             "refs" => Self::Refs,
             "properties" => Self::Properties,
             "metadata_log_entries" => Self::MetadataLogEntries,
+            "manifests" => Self::Manifests,
             _ => return None,
         })
     }
@@ -168,6 +172,14 @@ impl MetadataTable {
             MetadataTableKind::Refs => refs(table.metadata())?,
             MetadataTableKind::Properties => properties(table.metadata()),
             MetadataTableKind::MetadataLogEntries => metadata_log(&table),
+            MetadataTableKind::Manifests => {
+                let schema = table.inspect().manifests().schema();
+                let schema = schema_to_arrow_schema(&schema).map_err(to_datafusion_error)?;
+                let fields = schema.fields().iter();
+                fields
+                    .map(|field| (field.name().clone(), new_empty_array(field.data_type())))
+                    .collect()
+            }
         };
         let fields = columns
             .iter()
@@ -273,6 +285,19 @@ impl PartitionStream for MetadataRows {
                 };
                 futures::stream::once(batch).boxed()
             }
+            MetadataTableKind::Manifests => {
+                let batches = async move { table.inspect().manifests().scan().await };
+                futures::stream::once(batches)
+                    .try_flatten()
+                    .map_err(to_datafusion_error)
+                    .and_then(move |batch| {
+                        let columns = manifest_columns(&batch);
+                        let batch = columns
+                            .and_then(|columns| to_batch(&schema, batch.num_rows(), columns));
+                        futures::future::ready(batch)
+                    })
+                    .boxed()
+            }
             MetadataTableKind::Refs
             | MetadataTableKind::Properties
             | MetadataTableKind::MetadataLogEntries => {
@@ -290,6 +315,31 @@ impl PartitionStream for MetadataRows {
         };
         Box::pin(RecordBatchStreamAdapter::new(self.schema.clone(), batches))
     }
+}
+
+/// The library counts the files of each manifest as both data files and delete files, but a
+/// manifest has only one of them.
+fn manifest_columns(batch: &RecordBatch) -> Result<Vec<(String, ArrayRef)>> {
+    let content = batch.column_by_name("content").ok_or_else(|| {
+        DataFusionError::Internal("Manifests of an Iceberg table lack their content".to_string())
+    })?;
+    let content = content.as_primitive::<Int32Type>();
+    let none = Int32Array::new_scalar(0);
+    let schema = batch.schema();
+    let columns = schema.fields().iter().zip(batch.columns());
+    let columns = columns.map(|(field, column)| {
+        let name = field.name();
+        let counted = if name.ends_with("_data_files_count") {
+            ManifestContentType::Data
+        } else if name.ends_with("_delete_files_count") {
+            ManifestContentType::Deletes
+        } else {
+            return Ok((name.clone(), column.clone()));
+        };
+        let has_them = eq(content, &Int32Array::new_scalar(counted as i32))?;
+        Ok((name.clone(), zip(&has_them, column, &none)?))
+    });
+    columns.collect()
 }
 
 /// Takes the columns of `schema` from `columns`, which can have more.
