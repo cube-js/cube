@@ -157,6 +157,26 @@ often, split it between two rollups. In this example, `batch` holds the older
 data and is rebuilt daily, and `hot` holds the last 16 days and is rebuilt every
 10 minutes:
 
+```mermaid actions={false}
+flowchart TB
+  accTitle: Lambda pre-aggregation with batch and recent data
+  accDescr: The data source feeds the batch rollup, rebuilt daily with the older data, and the hot rollup, rebuilt every 10 minutes with the last 16 days. Cube unions both during query processing and serves embedded analytics, BI tools, and data apps and notebooks.
+  DS["<img src='https://static.cube.dev/icons/bigquery.svg' /><img src='https://static.cube.dev/icons/snowflake.svg' /><img src='https://static.cube.dev/icons/redshift.svg' /><br/><b>Data source</b>"]:::tile
+  B["<b>batch</b><br/>older data"]:::tile
+  H["<b>hot</b><br/>last 16 days"]:::tile
+  U["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b><br/>unions both during<br/>query processing"]:::hub
+  DS -->|rebuilt daily| B
+  DS -->|rebuilt every 10 minutes| H
+  B --> U
+  H --> U
+  E["<b>Embedded analytics</b>"]:::tile
+  BI["<b>BI tools</b>"]:::tile
+  DA["<b>Data apps & notebooks</b>"]:::tile
+  U --> E
+  U --> BI
+  U --> DA
+```
+
 <CodeGroup>
 
 ```yaml title="YAML"

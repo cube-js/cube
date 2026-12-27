@@ -60,9 +60,12 @@ Turn the mode on only when Query History shows no **No cache** requests that
 your users rely on: once it's on, those queries fail.
 
 In Cube, turn on **Rollup Only mode** in **Settings → Configuration**, under
-**Configuration flags**:
+**Configuration flags**, and click **Apply**:
 
-{/* TODO: screenshot — Configuration flags in Settings → Configuration with the Rollup Only mode toggle turned on */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/94837f08-9093-4172-bd64-3faeb7548060/-/format/auto/-/quality/smart/rollup-only-mode-light.png" alt="Configuration flags in Settings → Configuration with the Rollup Only mode toggle turned on and the Apply button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/60ff1997-8f3f-448a-a735-4eeaeacfb2c2/-/format/auto/-/quality/smart/rollup-only-mode-dark.png" alt="Configuration flags in Settings → Configuration with the Rollup Only mode toggle turned on and the Apply button" />
+</Frame>
 
 In Cube Core, set [`CUBEJS_ROLLUP_ONLY`][ref-env-rollup-only] to `true`.
 

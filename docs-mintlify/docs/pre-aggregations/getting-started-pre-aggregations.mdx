@@ -277,7 +277,10 @@ that each rebuild covers only recent data.
 A query fails with this error when it matches a pre-aggregation that isn't built
 yet, and the Cube instance that got the query doesn't build pre-aggregations.
 Cube picks the pre-aggregation when it plans the query, without checking whether
-it's built, so it doesn't fall back to your data source.
+it's built, so it doesn't fall back to your data source. The exception is a
+pre-aggregation that sets
+[`fallback_to_source_outside_build_range`][ref-fallback-to-source]: a query
+with a date range then runs on the data source.
 
 It usually happens when a query works in development mode and fails in a Cube
 Core production deployment. To fix it:
@@ -296,6 +299,7 @@ Core production deployment. To fix it:
 [ref-deploy-refresh-worker]: /cube-core/deployment#set-up-refresh-worker
 [ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
+[ref-fallback-to-source]: /reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range
 [ref-inspecting-queries]: /docs/pre-aggregations#inspecting-queries
 [ref-matching]: /docs/pre-aggregations/matching-pre-aggregations
 [ref-overview]: /docs/pre-aggregations
