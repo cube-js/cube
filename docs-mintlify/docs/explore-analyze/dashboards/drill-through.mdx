@@ -51,7 +51,7 @@ The dialog's **Cancel** and **Esc** change nothing on the target. **Save** chang
 
 Once a chart has a drill-through, the item in its **⋮** menu reads **Edit drill-through**, and the chart's header shows the drill-through icon: click it to open the same dialog. Its tooltip reads "Drill-through enabled" while the drill-through works. When the drill-through is [unavailable][ref-troubleshooting], the icon is in the warning color and its tooltip says why, as on the published dashboard. Once **Save** publishes the filters on the target, the icon reads "Drill-through enabled" again without a reload. The dialog opens on the stored target: pick another dashboard and press **Save** to replace it, or press **Remove** to delete the drill-through. **Cancel** or **Esc** closes the dialog and changes nothing; with text in the search field, the first **Esc** clears the search and the next closes the dialog. Storing, replacing and removing the drill-through are each one step that **Undo** reverts. Viewers get the change once you publish the dashboard.
 
-When no dashboard holds the stored slug any more (its slug was changed or cleared, or it was deleted), the **Edit drill-through** dialog says so above the list and selects nothing. When the target still exists, pick it again and press **Save** to store its current slug. A target whose slug was cleared needs one first: on a target you can edit, the dialog makes one; on one you can only view, or one that requires review, the dialog names the owner to ask. Otherwise, pick another dashboard, or remove the drill-through. When the stored slug is now the slug of the dashboard you are editing, for example after it [took over the slug](#changing-the-target-slug), the dialog says that a chart can't drill through to the dashboard it is on, and **Save** stays disabled until you pick another dashboard.
+When the stored slug leads to no dashboard in the list (its slug was changed or cleared, it was deleted, or its workbook is in the [Trash][ref-trash]), the **Edit drill-through** dialog says so above the list and selects nothing. When the slug was changed or cleared, pick the target again and press **Save** to store its current slug. A target whose slug was cleared needs one first: on a target you can edit, the dialog makes one; on one you can only view, or one that requires review, the dialog names the owner to ask. When the target's workbook is in the Trash, [restore the workbook][ref-restoring]: it keeps its slug, so the drill-through needs no change. When the target was deleted, pick another dashboard, or remove the drill-through. When the stored slug is now the slug of the dashboard you are editing, for example after it [took over the slug](#changing-the-target-slug), the dialog says that a chart can't drill through to the dashboard it is on, and **Save** stays disabled until you pick another dashboard.
 
 Bar, line, area, scatter, pie and composite charts, maps and tables can have a drill-through: the chart types that can start a [cross-filter][ref-cross-filtering]. On a heatmap, box plot, funnel, KPI, Sankey or HTML chart the item is disabled, with the tooltip "This chart type doesn't support drill-through".
 
@@ -79,7 +79,7 @@ On the published dashboard, a chart with a drill-through shows the drill-through
   />
 </Frame>
 
-Clicking a data point opens the chart's [value menu][ref-value-menu]; on a table, open the cell's [menu][ref-cell-menu] instead. On a chart with a drill-through whose target can take it, the menu lists **Open in** followed by the target dashboard's title in its first section, under the menu's title. **Drill down**, **Break out by**, **Copy value**, the [cross-filter][ref-cross-filtering] items and the comment items (**Comment on this point** and **Comment on whole chart**) follow it. The **Open in** item appears even on a dashboard with cross-filtering off. Choose **Open in** to open the target in the same tab; **Cmd**+click (macOS) or **Ctrl**+click (Windows and Linux) on it opens the target in a new tab. The browser's **Back** button returns to the dashboard you came from, with its controls and cross-filters as you left them.
+Clicking a data point opens the chart's [value menu][ref-value-menu]; on a table, open the cell's [menu][ref-cell-menu] instead. On a chart with a drill-through whose target can take it, the menu offers **Open in** and the target dashboard's title. The item appears even on a dashboard with cross-filtering off. Choose **Open in** to open the target in the same tab; **Cmd**+click (macOS) or **Ctrl**+click (Windows and Linux) on it opens the target in a new tab. The browser's **Back** button returns to the dashboard you came from, with its controls and cross-filters as you left them.
 
 <Frame>
   <img
@@ -143,12 +143,12 @@ The dashboard drops a value from the URL and shows the message "Unable to filter
   <img
     className="block dark:hidden"
     src="https://lgo0ecceic.ucarecd.net/d09b2dd3-f9b1-49e7-a8a5-87498fbd5f6d/-/format/auto/-/quality/smart/unable-to-filter-light.png"
-    alt="Order details dashboard opened from a drill-through, with the message Unable to filter by Status above its City filter and Orders by city table"
+    alt="Order details dashboard with the message Unable to filter by Status above its City filter and Orders by city table"
   />
   <img
     className="hidden dark:block"
     src="https://lgo0ecceic.ucarecd.net/675fd539-4e1d-4e81-ac63-f0df38d9de48/-/format/auto/-/quality/smart/unable-to-filter-dark.png"
-    alt="Order details dashboard opened from a drill-through, with the message Unable to filter by Status above its City filter and Orders by city table"
+    alt="Order details dashboard with the message Unable to filter by Status above its City filter and Orders by city table"
   />
 </Frame>
 
@@ -198,6 +198,8 @@ When you take over a slug another dashboard holds, the dialog says that the char
 [ref-allowed-values]: /docs/explore-analyze/dashboards/widgets/filters#allowed-values
 [ref-troubleshooting]: /docs/explore-analyze/dashboards/drill-through/troubleshooting
 [ref-certification]: /docs/organize-content/certification
+[ref-trash]: /docs/organize-content/trash
+[ref-restoring]: /docs/organize-content/trash#restoring-items
 [ref-apps]: /docs/explore-analyze/apps
 [ref-app-host-filters]: /docs/explore-analyze/apps/components#filters-from-the-embedding-page
 [ref-downloads]: /docs/explore-analyze/dashboards/downloads#download-as-png-or-pdf
