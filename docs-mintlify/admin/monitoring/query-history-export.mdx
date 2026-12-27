@@ -7,9 +7,9 @@ description: Export Query History to Amazon S3 with Vector and analyze it in Cub
 ## Use case
 
 [Query History][ref-query-history] keeps requests for as long as the deployment's
-tier allows, and shows them one by one or as top queries. To keep them longer, or
-to build your own reports, export them with [Query History
-export][ref-query-history-export] and query the files in Cube. For example, you
+[Query History tier][ref-query-history-tiers] allows, and shows them one by one or
+as top queries. To keep them longer, or to build your own reports, export them
+with [Query History export][ref-query-history-export] and query the files in Cube. For example, you
 can report the share of requests that pre-aggregations served, errors by API, or
 usage per user.
 
@@ -20,7 +20,7 @@ with DuckDB.
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/6Xf2ayeQZC8"
-  title="YouTube video"
+  title="Query History export"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
@@ -28,6 +28,7 @@ with DuckDB.
 
 ## Prerequisites
 
+- A deployment of the Cluster or Multi-cluster [type][ref-deployment-types].
 - [Monitoring Integrations][ref-monitoring-integrations], available on the
   [Enterprise plan](https://cube.dev/pricing), turned on with **Enable Vector**
   under **Settings → Monitoring integrations** of the deployment.
@@ -45,11 +46,12 @@ with DuckDB.
 ## Configuration
 
 Add a sink with the `query-history` input to the [`vector.toml`
-file][ref-vector-configuration] and commit it to the main branch of the
+file][ref-vector-configuration] and commit it to the production branch of the
 deployment. The `aws_s3` sink below writes gzipped JSON files to the
-`cube-query-history-export-demo` bucket. The `my_console` sink prints each record
-to the Vector agent's standard output, so you can check the export before files
-arrive. Any other storage that Vector supports works too.
+`cube-query-history-export-demo` bucket. The `my_console` sink writes each record
+to the [Vector agent's logs][ref-vector-agent-logs], so you can check the export
+before files arrive. You can use other storage if Vector can write to it and
+DuckDB can read from it.
 
 ```toml
 [sinks.aws_s3]
@@ -94,6 +96,11 @@ CUBEJS_DB_DUCKDB_S3_SECRET_ACCESS_KEY=your-secret-access-key
 CUBEJS_DB_DUCKDB_S3_REGION=us-east-2
 ```
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
 If DuckDB isn't the deployment's data source, add it as [another data
 source][ref-multiple-data-sources], name its variables
 `CUBEJS_DS_<NAME>_DB_DUCKDB_S3_ACCESS_KEY_ID` and so on, and add
@@ -104,19 +111,35 @@ Vector can also write with the deployment's OIDC identity instead of the
 authentication][ref-keyless-auth]). DuckDB still needs its own variables.
 
 To keep filter values out of the exported queries, turn on **Redact filter
-values in Query History Export** under **Settings → Monitoring integrations**.
-Some values are still exported, such as numbers in SQL API queries, the
-`security_context` field, and filter values quoted in `error_message`. For the
-full list, see [Query History export][ref-query-history-export].
+values in Query History Export** under **Settings → Monitoring integrations** and
+click **Apply**. Some values are still exported, such as numbers in SQL API
+queries, the `security_context` field, and filter values quoted in
+`error_message`. For the full list, see [Query History
+export][ref-query-history-export].
 
 ## Data modeling
 
 The `requests` cube reads every exported file from the bucket. Each row is one
-API request that read data and got a response. Durations are converted to seconds, and timestamps
-to `time` dimensions. `user_email` is the email of the Cube user who made the
-request. It is `NULL` for requests made with an API key or a custom token.
+API request that read data and got a response. Durations are converted to
+seconds, and timestamps to `time` dimensions.
 
-```yaml
+`user_email` tells you who made the request:
+
+- For a Cube user, it is their email.
+- For [signed embedding][ref-signed-embedding], it is the email of the embedded
+  user. If Cube has no email for that user, it is a generated address ending in
+  `@cubecloud.dev`.
+- For a request with an API key or a custom token, it is `NULL`, unless your
+  token sets `cubeCloud.userAttributes.email` in the [security
+  context][ref-security-context]. Set it to see usage per user of your own app.
+
+The export covers every [environment][ref-environments] of the deployment, and
+`environment_name` is `NULL` for production. To report on production only, use
+the `production_environment` segment.
+
+<CodeGroup>
+
+```yaml title="YAML"
 cubes:
   - name: requests
     sql: |
@@ -138,7 +161,7 @@ cubes:
         type: number
 
       - name: environment_name
-        sql: environment_name
+        sql: "environment_name::VARCHAR"
         type: string
 
       - name: api_type
@@ -196,12 +219,6 @@ cubes:
       - name: count
         type: count
 
-      - name: count_non_production
-        description: Requests to environments other than production
-        type: count
-        filters:
-          - sql: "{environment_name} IS NOT NULL"
-
       - name: total_duration
         type: sum
         sql: "{duration}"
@@ -231,6 +248,7 @@ cubes:
           - total_duration
         dimensions:
           - status
+          - environment_name
         time_dimension: start_time
         granularity: hour
         refresh_key:
@@ -238,15 +256,160 @@ cubes:
           every: 10 minutes
 ```
 
-The pre-aggregation keeps counts and durations by status and hour, so charts of
-errors and response times over time don't scan the bucket. Its refresh key
-rebuilds it when new records arrive, checking every 10 minutes.
+```javascript title="JavaScript"
+cube(`requests`, {
+  sql: `
+    SELECT
+      *,
+      api_response_duration_ms / 1000 AS api_response_duration,
+      EPOCH_MS(start_time_unix_ms) AS start_time,
+      EPOCH_MS(end_time_unix_ms) AS end_time
+    FROM read_json_auto('s3://cube-query-history-export-demo/**/*.log.gz')
+  `,
+
+  dimensions: {
+    trace_id: {
+      sql: `trace_id`,
+      type: `string`,
+      primary_key: true
+    },
+
+    deployment_id: {
+      sql: `deployment_id`,
+      type: `number`
+    },
+
+    environment_name: {
+      sql: `environment_name::VARCHAR`,
+      type: `string`
+    },
+
+    api_type: {
+      sql: `api_type`,
+      type: `string`
+    },
+
+    request_source: {
+      sql: `request_source`,
+      type: `string`
+    },
+
+    api_query: {
+      sql: `api_query`,
+      type: `string`
+    },
+
+    security_context: {
+      sql: `security_context::JSON::VARCHAR`,
+      type: `string`
+    },
+
+    user_email: {
+      sql: `json_extract_string(security_context::JSON, '$.cubeCloud.userAttributes.email')`,
+      type: `string`
+    },
+
+    cache_type: {
+      sql: `cache_type`,
+      type: `string`
+    },
+
+    start_time: {
+      sql: `start_time`,
+      type: `time`
+    },
+
+    end_time: {
+      sql: `end_time`,
+      type: `time`
+    },
+
+    duration: {
+      sql: `api_response_duration`,
+      type: `number`
+    },
+
+    status: {
+      sql: `status`,
+      type: `string`
+    },
+
+    error_message: {
+      sql: `error_message`,
+      type: `string`
+    }
+  },
+
+  segments: {
+    production_environment: {
+      sql: `${environment_name} IS NULL`
+    },
+
+    errors: {
+      sql: `${status} <> 'success'`
+    }
+  },
+
+  measures: {
+    count: {
+      type: `count`
+    },
+
+    total_duration: {
+      type: `sum`,
+      sql: `${duration}`
+    },
+
+    avg_duration: {
+      type: `number`,
+      sql: `${total_duration} / ${count}`
+    },
+
+    median_duration: {
+      type: `number`,
+      sql: `MEDIAN(${duration})`
+    },
+
+    min_duration: {
+      type: `min`,
+      sql: `${duration}`
+    },
+
+    max_duration: {
+      type: `max`,
+      sql: `${duration}`
+    }
+  },
+
+  pre_aggregations: {
+    count_and_durations_by_status_and_start_date: {
+      measures: [count, min_duration, max_duration, total_duration],
+      dimensions: [status, environment_name],
+      time_dimension: start_time,
+      granularity: `hour`,
+      refresh_key: {
+        sql: `SELECT MAX(end_time) FROM ${requests.sql()}`,
+        every: `10 minutes`
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+The pre-aggregation keeps counts and durations by status, environment and hour.
+Charts by hour, day or longer of request counts, errors, and average, minimum and
+maximum durations read it instead of the bucket. Charts of `median_duration`,
+charts by minute or second, and charts that group or filter by any other dimension
+still scan the bucket. The refresh key rebuilds the pre-aggregation when new
+records arrive, checking every 10 minutes.
 
 ## Query
 
 Query the `requests` cube like any other, in [Explore][ref-explore] or through
-the [SQL API][ref-sql-api]. This query counts requests and their average
-duration by API, cache type and status:
+the [SQL API][ref-sql-api]. This query returns the number of production requests
+and their average duration in seconds by API, cache type and status:
 
 ```sql
 SELECT
@@ -256,17 +419,32 @@ SELECT
   MEASURE(requests.count) AS count,
   MEASURE(requests.avg_duration) AS avg_duration
 FROM requests
+WHERE requests.production_environment IS TRUE
 GROUP BY 1, 2, 3
 ORDER BY 5 DESC;
 ```
 
 ## Result
 
-The query returns one row per API, cache type and status, slowest first. A high
-count in a `no_cache` row means many requests reached your data source. To see
-which queries they were, filter on `cache_type = 'no_cache'` and group by
-`api_query`, then add [pre-aggregations][ref-preaggs] for the most frequent ones.
-Group by `user_email` or `request_source` instead to see who sends the requests.
+The slowest groups come first:
+
+| api_type | cache_type | status | count | avg_duration |
+| --- | --- | --- | --- | --- |
+| `sql` | `no_cache` | `success` | 212 | 4.16 |
+| `rest` | `no_cache` | `success` | 318 | 2.59 |
+| `sql` | `no_cache` | `error` | 41 | 0.93 |
+| `rest` | `pre_aggregations_in_cube_store` | `success` | 5240 | 0.18 |
+| `rest` | `in_memory_cache` | `success` | 1873 | 0.03 |
+
+Look at the `no_cache` rows with the `success` status: here, 530 requests went to
+the data source, and they were the slowest. To see which queries they were, filter
+on `cache_type = 'no_cache'` and `status = 'success'`, and group by `api_query`.
+Then add [pre-aggregations][ref-preaggs] for the most frequent ones. To see who
+sends these requests, group by `user_email` or `request_source`.
+
+Failed requests can have the `no_cache` type even if they never reached the data
+source. To see why they failed, use the `errors` segment and group by
+`error_message`.
 
 To join an exported request to your data source's own query history, turn on
 [query tracing][ref-query-tracing]: Cube then attaches the request's `trace_id`
@@ -277,10 +455,16 @@ to the queries it sends to the data source.
 [ref-query-tracing]: /admin/connect-to-data/query-tracing
 [ref-explore]: /docs/explore-analyze/explore
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
+[ref-environments]: /admin/deployment/environments
 [ref-query-history]: /admin/monitoring/query-history
 [ref-vector-configuration]: /admin/monitoring/monitoring-integrations#configuration
+[ref-vector-agent-logs]: /admin/monitoring/monitoring-integrations#vector-agent-logs
 [ref-keyless-auth]: /admin/monitoring/monitoring-integrations/cloudwatch#keyless-authentication
 [ref-duckdb]: /admin/connect-to-data/data-sources/duckdb
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-security-context]: /docs/data-modeling/access-control/context
+[ref-signed-embedding]: /embedding/iframe/auth/signed
+[ref-deployment-types]: /admin/deployment/deployment-types
 [ref-support]: /admin/account-billing/support
 [ref-preaggs]: /docs/pre-aggregations/getting-started-pre-aggregations
