@@ -396,12 +396,11 @@ impl CubeRestCatalog {
         loaded: &LoadTableResult,
     ) -> Result<(FileIO, Option<SystemTime>)> {
         let resolved = self.connection.resolved().await?;
-        let (properties, good_until) =
-            table_storage(&self.properties, &resolved.properties, table, loaded)?;
+        let storage = table_storage(&self.properties, &resolved.properties, table, loaded)?;
         let file_io = FileIOBuilder::new(self.storage.clone())
-            .with_props(properties)
+            .with_props(storage.properties)
             .build();
-        Ok((file_io, good_until))
+        Ok((file_io, storage.good_until))
     }
 
     /// The same table with access to its files, which the library's client leaves without the

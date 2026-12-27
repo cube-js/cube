@@ -392,7 +392,16 @@ impl Metastore {
         }
         let lock_id = self.lock(database, name).await?;
         let altered = self.alter_locked(database, name, base, true, change).await;
-        self.unlock(lock_id).await;
+        match &altered {
+            // If the change is still under way, it would undo the next one. The metastore releases
+            // a lock that nobody renews.
+            Err(Refused::Unknown(_)) => log::warn!(
+                "Table {}.{} stays locked in Hive Metastore, because it's not known if a change was made",
+                database,
+                name
+            ),
+            _ => self.unlock(lock_id).await,
+        }
         altered
     }
 

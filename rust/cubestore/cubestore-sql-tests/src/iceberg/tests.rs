@@ -1317,6 +1317,21 @@ fn metadata_files(directory: &Path) -> usize {
     paths.map(count).sum()
 }
 
+/// Writes the metadata file of a commit that is based on `current` and changes nothing.
+fn following_metadata(current: &str) -> String {
+    let path = Path::new(current.trim_start_matches("file://"));
+    let mut metadata: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let entry = serde_json::json!({
+        "metadata-file": current,
+        "timestamp-ms": metadata["last-updated-ms"],
+    });
+    metadata["metadata-log"].as_array_mut().unwrap().push(entry);
+    let name = format!("00099-{}.metadata.json", uuid::Uuid::new_v4());
+    std::fs::write(path.with_file_name(&name), metadata.to_string()).unwrap();
+    format!("{}/{}", current.rsplit_once('/').unwrap().0, name)
+}
+
 pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
     let service = service.as_ref();
     for version in [3, 4] {
@@ -1386,9 +1401,26 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
         query_error(service, "INSERT INTO hive.sales.kept VALUES (6)").await;
         assert_eq!(query(service, count).await, rows(&[5]));
         assert_eq!(metadata_files(warehouse.path()), files + 1);
+        // The next change has to wait until the lost one can't come any more.
+        assert_eq!(server.held_locks(), 1);
+        server.expire_locks();
         server.lose_next("create_table", false);
         query_error(service, "CREATE TABLE hive.sales.lost (id bigint)").await;
         assert_eq!(metadata_files(warehouse.path()), files + 2);
+        assert_eq!(server.held_locks(), 0);
+
+        // A change is also found if another engine has already made the next one.
+        let create = "CREATE TABLE hive.sales.followed AS SELECT 1 AS id";
+        service.exec_query(create).await?;
+        server.follow_next(following_metadata);
+        server.lose_next(alter, true);
+        query(service, "INSERT INTO hive.sales.followed VALUES (2)").await;
+        let followed = "SELECT count(*) FROM hive.sales.followed";
+        assert_eq!(query(service, followed).await, rows(&[2]));
+        let location = |name| server.table_parameter("sales", "followed", name).unwrap();
+        assert!(location("metadata_location").contains("/00099-"));
+        let own = location("previous_metadata_location");
+        assert!(Path::new(own.trim_start_matches("file://")).exists());
         assert_eq!(server.held_locks(), 0);
 
         // Hive 4 can tell on its own if another commit was faster.

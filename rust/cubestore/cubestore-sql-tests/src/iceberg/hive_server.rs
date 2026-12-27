@@ -172,6 +172,13 @@ fn parameter(table: &Struct, name: &str) -> Option<String> {
     }
 }
 
+fn set_parameter(table: &mut Struct, name: &str, value: &str) {
+    take_parameter(table, name);
+    if let Some(Value::Map(_, _, parameters)) = table.get_mut(&9) {
+        parameters.push((string(name), string(value)));
+    }
+}
+
 fn take_parameter(table: &mut Struct, name: &str) -> Option<String> {
     let value = parameter(table, name);
     if let Some(Value::Map(_, _, parameters)) = table.get_mut(&9) {
@@ -198,6 +205,8 @@ struct State {
     waits: usize,
     unlocked_changes: usize,
     is_overtaken: bool,
+    /// Makes the metadata file of another commit that is based on the given one.
+    follow: Option<Box<dyn FnOnce(&str) -> String + Send>>,
     /// What the holders of locks have said about themselves.
     agents: BTreeMap<i64, String>,
     /// Methods whose next call loses the connection, and if it does its work before.
@@ -246,6 +255,12 @@ impl HiveServer {
         self.state.lock().unwrap().is_overtaken = true;
     }
 
+    /// Right after the next change another engine makes one, with the metadata file that `follow`
+    /// returns for the current one.
+    pub fn follow_next(&self, follow: impl FnOnce(&str) -> String + Send + 'static) {
+        self.state.lock().unwrap().follow = Some(Box::new(follow));
+    }
+
     /// The next call of a method gets no answer, whether `is_done` or not.
     pub fn lose_next(&self, method: &str, is_done: bool) {
         let mut state = self.state.lock().unwrap();
@@ -260,6 +275,11 @@ impl HiveServer {
 
     pub fn held_locks(&self) -> usize {
         self.state.lock().unwrap().locks.len()
+    }
+
+    /// Releases the locks that nobody renews.
+    pub fn expire_locks(&self) {
+        self.state.lock().unwrap().locks.clear();
     }
 
     pub fn table_parameter(&self, database: &str, table: &str, name: &str) -> Option<String> {
@@ -519,7 +539,7 @@ impl State {
     fn alter(
         &mut self,
         key: TableKey,
-        table: Struct,
+        mut table: Struct,
         expected: Option<(String, String)>,
     ) -> Result<Option<Value>, Failure> {
         if !self.locks.iter().any(|(_, locked)| *locked == key) {
@@ -545,6 +565,11 @@ impl State {
             text(&table, 2).to_lowercase(),
             text(&table, 1).to_lowercase(),
         );
+        if let Some(follow) = self.follow.take() {
+            let current = parameter(&table, "metadata_location").unwrap();
+            set_parameter(&mut table, "metadata_location", &follow(&current));
+            set_parameter(&mut table, "previous_metadata_location", &current);
+        }
         self.tables.remove(&key);
         self.tables.insert(new_key, table);
         Ok(None)

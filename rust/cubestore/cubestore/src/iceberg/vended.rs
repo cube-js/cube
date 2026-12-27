@@ -47,6 +47,8 @@ const STORAGE_KINDS: &[StorageKind] = &[
             "s3.secret-access-key",
             "s3.session-token",
             "s3.session-token-expires-at-ms",
+            // The node can assume the role, but the user of the catalog's credentials can't.
+            "client.assume-role.arn",
         ],
         temporary: ("s3.session-token", "s3.session-token-expires-at-ms"),
         refresh_endpoint: "client.refresh-credentials-endpoint",
@@ -224,16 +226,20 @@ struct VendedAccess {
     issued_at: SystemTime,
 }
 
-/// Properties to open the files of a table with, and until when they are good for more queries.
-/// There is no such time without credentials that expire. Workers get the credentials as the catalog
-/// has sent them, so each of them would have to replace old ones.
+/// What the files of a table are opened with.
+pub struct TableStorage {
+    pub properties: HashMap<String, String>,
+    /// For new queries, because each worker would have to replace older credentials.
+    pub good_until: Option<SystemTime>,
+}
+
 /// Properties of the source win over those of the table, and these over those of the catalog.
 pub fn table_storage(
     source: &BTreeMap<String, String>,
     catalog: &HashMap<String, String>,
     table: &TableIdent,
     loaded: &LoadTableResult,
-) -> Result<(HashMap<String, String>, Option<SystemTime>)> {
+) -> Result<TableStorage> {
     let mut properties = catalog.clone();
     properties.extend(loaded.config.clone());
     properties.retain(|name, _| {
@@ -245,7 +251,10 @@ pub fn table_storage(
         StorageCredentials::from_response(&loaded.config, loaded.storage_credentials.clone())
             .without_own(source);
     if credentials.0.is_empty() {
-        return Ok((properties, None));
+        return Ok(TableStorage {
+            properties,
+            good_until: None,
+        });
     }
     let property = |name: &str| {
         let sent = credentials.0.iter().find_map(|c| c.config.get(name));
@@ -273,7 +282,10 @@ pub fn table_storage(
         true => lifetime.refresh_at,
         false => access.issued_at,
     });
-    Ok((properties, good_until))
+    Ok(TableStorage {
+        properties,
+        good_until,
+    })
 }
 
 /// For the library's client, which passes on everything that a catalog sends. With an access of its
@@ -917,20 +929,25 @@ mod tests {
         };
         let catalog = map([(VENDED_ACCESS, "{}")]);
         let own = [("s3.access-key-id".to_string(), "own".to_string())];
-        let (properties, good_until) =
-            table_storage(&own.into(), &catalog, &table(), &loaded).unwrap();
-        assert!(good_until.is_none());
+        let storage = table_storage(&own.into(), &catalog, &table(), &loaded).unwrap();
+        assert!(storage.good_until.is_none());
+        let role = "client.assume-role.arn".to_string();
+        let own = BTreeMap::from([(role, "arn:aws:iam::1:role/r".to_string())]);
+        assert!(StorageCredentials::has_any(&own));
+        let with_role = table_storage(&own, &catalog, &table(), &loaded).unwrap();
+        assert!(!with_role.properties.contains_key(VENDED_ACCESS));
+        assert!(!with_role.properties.contains_key("s3.session-token"));
         assert_eq!(
-            properties,
+            storage.properties,
             map([
                 ("s3.access-key-id", "own"),
                 ("s3.endpoint", "https://storage.example.com"),
             ])
         );
-        let (properties, good_until) =
-            table_storage(&BTreeMap::new(), &catalog, &table(), &loaded).unwrap();
-        assert!(good_until.unwrap() > SystemTime::now());
-        let access: VendedAccess = serde_json::from_str(&properties[VENDED_ACCESS]).unwrap();
+        let storage = table_storage(&BTreeMap::new(), &catalog, &table(), &loaded).unwrap();
+        assert!(storage.good_until.unwrap() > SystemTime::now());
+        let access: VendedAccess =
+            serde_json::from_str(&storage.properties[VENDED_ACCESS]).unwrap();
         assert_eq!(access.credentials.0[0].config.len(), 2);
     }
 
