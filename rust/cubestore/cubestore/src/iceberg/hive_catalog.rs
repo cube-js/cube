@@ -300,11 +300,15 @@ fn metadata_location(table: &HiveTable) -> Option<&String> {
     table.parameters.get(METADATA_LOCATION)
 }
 
+fn is_iceberg_view(table: &HiveTable) -> bool {
+    let table_type = table.parameters.get(TABLE_TYPE);
+    table_type.is_some_and(|t| t.eq_ignore_ascii_case(ICEBERG_VIEW))
+}
+
 /// Refuses everything but Iceberg tables, or Iceberg views if `is_view`.
 fn check_kind(table: &HiveTable, is_view: bool) -> Result<()> {
     let (database, name) = (&table.db_name, &table.table_name);
-    let table_type = table.parameters.get(TABLE_TYPE);
-    if table_type.is_some_and(|t| t.eq_ignore_ascii_case(ICEBERG_VIEW)) != is_view {
+    if is_iceberg_view(table) != is_view {
         let kind = if is_view {
             "not an Iceberg view"
         } else {
@@ -429,6 +433,10 @@ impl Metastore {
         let base = changed.parameters.get(PREVIOUS_METADATA_LOCATION);
         if current == new || Some(current) == base {
             return Ok(current == new);
+        }
+        if is_iceberg_view(&table) {
+            // The metadata of views has no log. This finds only the change right before the current.
+            return Ok(table.parameters.get(PREVIOUS_METADATA_LOCATION) == Some(new));
         }
         let metadata = TableMetadata::read_from(&self.file_io, current).await?;
         let mut log = metadata.metadata_log().iter();
@@ -886,7 +894,7 @@ impl Catalog for HiveCatalog {
         let ident = TableIdent::new(namespace.clone(), creation.name.clone());
         let parent = self.get_namespace(namespace).await?;
         // Known before the file is written in most cases. The metastore checks it again.
-        if self.table_exists(&ident).await? {
+        if self.table_exists(&ident).await? || self.view_exists(&ident).await? {
             return Err(Error::new(
                 ErrorKind::TableAlreadyExists,
                 format!("Table {} already exists", ident),
@@ -936,10 +944,7 @@ impl Catalog for HiveCatalog {
         match self.metastore.client.get_table(database, name).await {
             Err(e) if e.is_not_found() => Ok(false),
             Err(e) => Err(hive_error(e)),
-            Ok(table) => {
-                let table_type = table.parameters.get(TABLE_TYPE);
-                Ok(table_type.is_none_or(|t| !t.eq_ignore_ascii_case(ICEBERG_VIEW)))
-            }
+            Ok(table) => Ok(!is_iceberg_view(&table)),
         }
     }
 
@@ -1008,6 +1013,16 @@ impl ViewCatalog for HiveCatalog {
         let location =
             metadata_location(&found).ok_or_else(|| no_metadata_location(database, name))?;
         read_metadata(&self.file_io, location).await.map(Some)
+    }
+
+    async fn view_exists(&self, view: &TableIdent) -> Result<bool> {
+        let Ok((database, name)) = names(view) else {
+            return Ok(false);
+        };
+        match self.metastore.find(database, name, true).await {
+            Err(e) if e.kind() == ErrorKind::TableNotFound => Ok(false),
+            found => found.map(|_| true),
+        }
     }
 
     async fn create_view(&self, view: &TableIdent, new: &NewView) -> Result<()> {

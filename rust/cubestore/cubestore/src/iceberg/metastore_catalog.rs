@@ -437,6 +437,13 @@ impl ViewCatalog for MetastoreCatalog {
         }
     }
 
+    async fn view_exists(&self, view: &TableIdent) -> Result<bool> {
+        match self.row(view, true).await {
+            Err(e) if is_missing(e.kind()) => Ok(false),
+            row => row.map(|_| true),
+        }
+    }
+
     async fn create_view(&self, view: &TableIdent, new: &NewView) -> Result<()> {
         let parent = self.get_namespace(view.namespace()).await?;
         let metadata = new.create(view, self.new_table_location(&parent, view.name()))?;

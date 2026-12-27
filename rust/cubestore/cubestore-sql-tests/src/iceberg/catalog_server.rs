@@ -169,6 +169,15 @@ impl CatalogServer {
         self.state.lock().unwrap().views.insert(key, metadata);
     }
 
+    pub fn set_view_property(&self, namespace: &str, name: &str, property: (&str, &str)) {
+        let key = (vec![namespace.to_string()], name.to_string());
+        let mut state = self.state.lock().unwrap();
+        let mut metadata = serde_json::to_value(&state.views[&key]).unwrap();
+        metadata["properties"][property.0] = json!(property.1);
+        let metadata = serde_json::from_value(metadata).unwrap();
+        state.views.insert(key, metadata);
+    }
+
     pub fn view(&self, namespace: &str, name: &str) -> Option<ViewMetadata> {
         let key = (vec![namespace.to_string()], name.to_string());
         self.state.lock().unwrap().views.get(&key).cloned()

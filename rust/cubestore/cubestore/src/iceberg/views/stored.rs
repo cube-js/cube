@@ -10,10 +10,12 @@ use datafusion::config::ConfigOptions;
 use datafusion::logical_expr::LogicalPlan;
 use datafusion::optimizer::analyzer::type_coercion::TypeCoercion;
 use datafusion::optimizer::AnalyzerRule;
-use iceberg::spec::{SchemaRef, ViewMetadata};
+use iceberg::spec::{Schema, SchemaRef, ViewMetadata};
 use iceberg::NamespaceIdent;
 use itertools::Itertools;
 use sqlparser::ast::{Query, SelectItem, SetExpr};
+
+const SPARK_QUERY_COLUMN_NAMES: &str = "spark.query-column-names";
 
 /// The dialects that are understood, from the best to the worst.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,6 +44,8 @@ pub struct StoredView {
     dialect: ViewDialect,
     /// `None` if the view is new and takes the columns of the query.
     columns: Option<SchemaRef>,
+    /// What the query calls the columns, if they come from `*`.
+    names: Option<Vec<String>>,
 }
 
 impl StoredView {
@@ -72,11 +76,13 @@ impl StoredView {
                 read_foreign(dialect, sql, &names)?
             }
         };
+        let columns = metadata.current_schema().clone();
         Ok(Self {
             sql: sql.to_string(),
+            names: has_wildcard(&query).then(|| names_in_query(metadata, dialect, &columns)),
             query,
             dialect,
-            columns: Some(metadata.current_schema().clone()),
+            columns: Some(columns),
         })
     }
 
@@ -87,6 +93,7 @@ impl StoredView {
             sql,
             dialect: ViewDialect::CubeStore,
             columns: None,
+            names: None,
         })
     }
 
@@ -102,8 +109,20 @@ impl StoredView {
         // Before that, the types of the results are not final.
         let plan = TypeCoercion::new().analyze(plan, options)?;
         match &self.columns {
-            Some(columns) => with_stored_columns(plan, columns, has_wildcard(&self.query)),
+            Some(columns) => with_stored_columns(plan, columns, self.names.as_deref()),
             None => Ok(plan),
+        }
+    }
+}
+
+/// Spark takes a list of columns for `*` too, and keeps the names from before it in a property.
+fn names_in_query(metadata: &ViewMetadata, dialect: ViewDialect, columns: &Schema) -> Vec<String> {
+    let names = metadata.properties().get(SPARK_QUERY_COLUMN_NAMES);
+    match names.filter(|_| dialect == ViewDialect::Spark) {
+        Some(names) => names.split(',').map(str::to_string).collect(),
+        None => {
+            let fields = columns.as_struct().fields().iter();
+            fields.map(|field| field.name.clone()).collect()
         }
     }
 }

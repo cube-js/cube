@@ -37,6 +37,12 @@ pub trait ViewCatalog: Send + Sync {
     /// `None` if there is no view with the name.
     async fn load_view(&self, view: &TableIdent) -> Result<Option<ViewMetadata>>;
 
+    /// Doesn't need the metadata file where the catalog knows a view without it: the file can be
+    /// gone after a drop that failed, and the view has to be found to drop it again.
+    async fn view_exists(&self, view: &TableIdent) -> Result<bool> {
+        Ok(self.load_view(view).await?.is_some())
+    }
+
     async fn create_view(&self, view: &TableIdent, new: &NewView) -> Result<()>;
 
     /// Fails with `CatalogCommitConflicts` if another statement changes the view meanwhile, and
@@ -50,7 +56,7 @@ pub trait ViewCatalog: Send + Sync {
 /// Whether there is a view with the name. For messages only: false if the catalog doesn't answer.
 pub async fn is_view(catalog: &OpenedCatalog, ident: &TableIdent) -> bool {
     match &catalog.views {
-        Some(views) => matches!(views.load_view(ident).await, Ok(Some(_))),
+        Some(views) => views.view_exists(ident).await.unwrap_or(false),
         None => false,
     }
 }

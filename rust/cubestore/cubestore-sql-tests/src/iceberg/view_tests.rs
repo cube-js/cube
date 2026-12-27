@@ -1,5 +1,6 @@
 //! Views of Iceberg catalogs.
 
+use super::cleanup_tests::files;
 use super::hive_server::HiveServer;
 use super::lake::Lake;
 use super::tests::{create_orders, is_cluster, query, query_error, TestResult};
@@ -151,6 +152,14 @@ pub async fn iceberg_views(service: Box<dyn SqlClient>) -> TestResult {
     assert!(error.contains("CREATE SCHEMA"), "{}", error);
     let error = query_error(service, "CREATE VIEW v AS SELECT 1 AS x").await;
     assert!(error.contains("CREATE VIEW v"), "{}", error);
+    // The parser changes how a time series this long is grouped.
+    let days =
+        (0..100).map(|i| format!("SELECT to_timestamp('2024-01-01 00:00:{:02}') AS t", i % 60));
+    let days = days.collect::<Vec<_>>().join(" UNION ALL ");
+    query(service, &format!("CREATE VIEW other.series AS {}", days)).await;
+    let sql = "SELECT count(t) FROM other.series";
+    assert_eq!(query(service, sql).await, rows(&[100]));
+    query(service, "DROP VIEW other.series").await;
     query(service, "CREATE VIEW other.v AS SELECT 1 AS x").await;
     assert_eq!(query(service, "SELECT v.x FROM other.v").await, rows(&[1]));
     let error = query_error(service, "DROP SCHEMA other").await;
@@ -169,6 +178,12 @@ pub async fn iceberg_views(service: Box<dyn SqlClient>) -> TestResult {
     query(service, &source).await;
     query(service, "CREATE SCHEMA own.sales").await;
     Box::pin(views_work(service, "own.sales")).await;
+    // A drop can fail when the files are gone already, and has to work the next time.
+    query(service, "CREATE VIEW own.sales.half_gone AS SELECT 1 AS x").await;
+    for entry in std::fs::read_dir(warehouse.path())? {
+        std::fs::remove_dir_all(entry?.path())?;
+    }
+    query(service, "DROP VIEW own.sales.half_gone").await;
     query(service, "DROP SCHEMA own.sales").await;
     Ok(())
 }
@@ -267,6 +282,13 @@ pub async fn iceberg_views_in_hive(service: Box<dyn SqlClient>) -> TestResult {
         let sql = "SELECT table_name FROM hive.information_schema.views";
         assert_eq!(query(service, sql).await, rows(&["v"]));
 
+        // Nothing is left of a table that can't be created.
+        let count = files(warehouse.path()).len();
+        let create = "CREATE TABLE hive.sales.v (id int)";
+        let error = query_error(service, create).await;
+        assert!(error.contains("already exists"), "{}", error);
+        assert_eq!(files(warehouse.path()).len(), count);
+
         // Views of Hive itself aren't Iceberg views.
         server.add_other_table("sales", "other");
         query_error(service, "SELECT * FROM hive.sales.other").await;
@@ -318,6 +340,17 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
     );
     let sql = "SELECT count(*), count(city) FROM lake.db.spark";
     assert_eq!(query(service, sql).await, rows(&[(4, 3)]));
+    // Spark can give the columns of `*` other names, also those of each other.
+    let swapped = [("amount", "long"), ("place", "string"), ("id", "long")];
+    add("swapped", "spark", "SELECT * FROM orders", &swapped);
+    let names = ("spark.query-column-names", "id,city,amount");
+    lake.server.set_view_property("db", "swapped", names);
+    let sql = "SELECT amount, place, id FROM lake.db.swapped WHERE place = 'Rome'";
+    assert_eq!(query(service, sql).await, rows(&[(4, "Rome", 40)]));
+    let names = ("spark.query-column-names", "id,city");
+    lake.server.set_view_property("db", "swapped", names);
+    let message = query_error(service, sql).await;
+    assert!(message.contains("names 2 columns"), "{}", message);
     // The best of several dialects is read, and views read each other.
     let both = [
         ("hive", "SELECT nonsense"),

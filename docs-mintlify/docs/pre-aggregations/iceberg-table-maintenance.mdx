@@ -247,13 +247,13 @@ also check the tables of the source `cubestore`, which `system.sources` doesn't 
 
 ### Tables of the built-in catalog are gone
 
-`SYS METASTORE TRUNCATE` erases the sources, and the namespaces and tables of the
+`SYS METASTORE TRUNCATE` erases the sources, and the namespaces, tables and views of the
 built-in catalog. They are also gone if Cube Store starts without its local data
 directory and can't restore the metastore from
 [persistent storage](/cube-core/running-in-production#persistent-storage), for example
 because none is set up, or because Cube Store now uses another bucket.
-[`SYS METASTORE SET_CURRENT`][ref-metastore] removes the sources, namespaces and tables that
-were created after the state it restores. Older tables stay, but go back to the rows they
+[`SYS METASTORE SET_CURRENT`][ref-metastore] removes the sources, namespaces, tables and views
+that were created after the state it restores. Older tables stay, but go back to the rows they
 had in that state: later inserts, updates and deletes are undone. Neither statement deletes the files of the tables.
 
 `SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that

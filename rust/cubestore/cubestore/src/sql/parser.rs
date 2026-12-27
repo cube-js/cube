@@ -1322,7 +1322,7 @@ impl<'a> CubeStoreParser<'a> {
             options => CreateTableOptions::With(options),
         };
         self.parser.expect_keyword(Keyword::AS)?;
-        let query = self.parser.parse_query()?;
+        let query = self.parse_sql_query()?;
         Ok(Statement::Statement(SQLStatement::CreateView(CreateView {
             or_alter: false,
             or_replace,

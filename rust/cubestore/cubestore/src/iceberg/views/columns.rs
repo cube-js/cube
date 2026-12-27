@@ -9,17 +9,24 @@ use iceberg::arrow::type_to_arrow_type;
 use iceberg::spec::{PrimitiveType, Schema, Type};
 use itertools::Itertools;
 
-/// `by_name` is for queries that take all columns of a table: those can have changed since, so the
-/// place of a column says nothing.
+/// `names` are for queries that take all columns of a table: those can have changed since, so the
+/// place of a column says nothing. They are what the query calls each of the stored columns.
 pub fn with_stored_columns(
     plan: LogicalPlan,
     stored: &Schema,
-    by_name: bool,
+    names: Option<&[String]>,
 ) -> Result<LogicalPlan, CubeError> {
     let schema = plan.schema().clone();
     let found = schema.iter().collect_vec();
     let stored = stored.as_struct().fields();
-    if !by_name && found.len() != stored.len() {
+    if let Some(names) = names.filter(|names| names.len() != stored.len()) {
+        return Err(CubeError::user(format!(
+            "It has {} columns, and names {} columns of its query",
+            stored.len(),
+            names.len()
+        )));
+    }
+    if names.is_none() && found.len() != stored.len() {
         return Err(changed(format!(
             "it has {} columns and its query returns {}",
             stored.len(),
@@ -28,20 +35,20 @@ pub fn with_stored_columns(
     }
     let mut columns = Vec::with_capacity(stored.len());
     for (i, field) in stored.iter().enumerate() {
-        let (qualifier, from) = if by_name {
-            let same_name = found.iter().filter(|(_, from)| *from.name() == field.name);
+        let (qualifier, from) = if let Some(name) = names.map(|names| &names[i]) {
+            let same_name = found.iter().filter(|(_, from)| from.name() == name);
             match same_name.collect_vec().as_slice() {
                 [column] => **column,
                 [] => {
                     return Err(changed(format!(
                         "its query doesn't return the column '{}'",
-                        field.name
+                        name
                     )))
                 }
                 _ => {
                     return Err(changed(format!(
                         "its query returns several columns '{}'",
-                        field.name
+                        name
                     )))
                 }
             }
@@ -69,7 +76,7 @@ pub fn with_stored_columns(
 
 fn changed(what: String) -> CubeError {
     CubeError::user(format!(
-        "Its columns have changed: {}. Create the view again with CREATE OR REPLACE VIEW.",
+        "Its columns have changed: {}. Create the view again with CREATE OR REPLACE VIEW, in the engine that created it.",
         what
     ))
 }
@@ -134,7 +141,9 @@ mod tests {
         to: &[(&str, PrimitiveType)],
         by_name: bool,
     ) -> Result<Vec<(String, DataType)>, String> {
-        let plan = with_stored_columns(found(columns), &stored(to), by_name);
+        let names = to.iter().map(|(name, _)| name.to_string()).collect_vec();
+        let names = by_name.then_some(names.as_slice());
+        let plan = with_stored_columns(found(columns), &stored(to), names);
         let plan = plan.map_err(|e| e.message)?;
         let fields = plan.schema().fields().iter();
         Ok(fields

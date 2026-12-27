@@ -161,8 +161,7 @@ impl IcebergServiceImpl {
 }
 
 async fn find(views: &dyn ViewCatalog, ident: &TableIdent) -> Result<bool, CubeError> {
-    let found = views.load_view(ident).await.map_err(catalog_error)?;
-    Ok(found.is_some())
+    views.view_exists(ident).await.map_err(catalog_error)
 }
 
 /// Refuses clauses that aren't supported.

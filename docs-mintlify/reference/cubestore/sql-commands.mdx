@@ -458,11 +458,12 @@ To roll the metastore back to a snapshot:
 4. Start the router.
 
 The sources of Iceberg tables, whatever catalog they use, and the built-in Iceberg catalog
-go back to the same state, which includes the replayed changes. Sources, namespaces and
-tables created after that state are gone, and older ones are as they were then.
+go back to the same state, which includes the replayed changes. Sources, namespaces,
+tables and views created after that state are gone, and older ones are as they were then.
 [Create later sources again](/docs/pre-aggregations/iceberg-tables#connect-a-catalog). To
 recover later tables and rows of the built-in catalog, see
 [Tables of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone).
+Create later views again once the tables that they read are back.
 
 `SYS METASTORE TRUNCATE` deletes the keys of the store as one range, without
 reading them, so it works even when the metastore is too damaged to read.
