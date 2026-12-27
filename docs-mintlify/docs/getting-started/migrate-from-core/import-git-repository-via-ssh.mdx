@@ -208,6 +208,10 @@ and change `CUBEJS_SCHEMA_PATH` from `model` to `schema`. The import sets it to
 `model`. The build still succeeds, but queries fail with **Model files not
 found** until you change the variable.
 
+If your configuration file sets `schema_path`, queries work, but change the
+variable anyway: it sets where Cube saves the cubes it generates (see
+[`CUBEJS_SCHEMA_PATH`][ref-env-schema-path]).
+
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
@@ -274,6 +278,7 @@ with their outcome and response code.
 [ref-rebuild]: /admin/deployment#rebuild-a-deployment
 [ref-env-vars]: /admin/deployment/settings#environment-variables
 [ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-env-schema-path]: /reference/configuration/environment-variables#cubejs_schema_path
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-egress-ips]: /admin/deployment/infrastructure#deployments
 [ref-control-plane-ips]: /admin/deployment/infrastructure#control-plane

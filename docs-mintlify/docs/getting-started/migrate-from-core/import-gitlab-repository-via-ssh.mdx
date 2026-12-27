@@ -14,7 +14,8 @@ project.
 
 - A Cube account. If you don't have one, [sign up][cube-signup].
 - A Cube Core project in a GitLab repository, with the data model in a `model`
-  or `schema` folder.
+  or `schema` folder. If it's `schema`, you change a variable when you [check
+  the deployment](#check-the-deployment).
 - The Maintainer or Owner role in the GitLab project, to add the deploy key or
   access token, the branch rule and the webhook.
 - The credentials of the database your data model queries.
@@ -184,8 +185,7 @@ up a connection in Cube][ref-connection-form]).
 Cube starts the first build when you connect the repository, and starts your
 deployment when you finish the wizard. This can take several minutes. Until you
 add your variables, the deployment can fail to start if your configuration file
-reads variables from your `.env` file. If your data model is in `schema`, Cube
-finds no data model, because a new deployment reads it from `model`.
+reads variables from your `.env` file.
 
 If the build or the deployment fails, the wizard's last screen shows two
 buttons: **Check logs** shows why, and **Update environment variables** opens
@@ -199,9 +199,16 @@ applications sign tokens with it. Add the other variables from your `.env`
 file, except the database ones you entered when you [connected your
 database](#connect-your-database) and the [self-hosting
 ones](#what-carries-over-from-cube-core) (see [Environment
-variables][ref-env-vars]). If your data model is in `schema`, click **Show
-variables** under **General variables** and change `CUBEJS_SCHEMA_PATH` from
-`model` to `schema`:
+variables][ref-env-vars]).
+
+If your data model is in `schema`, click **Show variables** under **General
+variables** and change `CUBEJS_SCHEMA_PATH` from `model` to `schema`. The import
+sets it to `model`, and queries fail with **Model files not found** until you
+change it.
+
+If your configuration file sets `schema_path`, queries work, but change the
+variable anyway: it sets where Cube saves the cubes it generates (see
+[`CUBEJS_SCHEMA_PATH`][ref-env-schema-path]).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
@@ -234,6 +241,7 @@ your application through the [Core Data APIs][ref-core-data-apis].
 [ref-env-vars]: /admin/deployment/settings#environment-variables
 [ref-webhook-format]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#webhook-format
 [ref-webhook-history]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#check-the-webhook-history
+[ref-env-schema-path]: /reference/configuration/environment-variables#cubejs_schema_path
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
 [ref-connection-form]: /admin/connect-to-data/data-sources#connection-form
