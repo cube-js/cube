@@ -27,6 +27,9 @@ ask the agent to change the data model.
 - To use **Ask about these changes** or **Resolve conflicts**, you need the
   same access as to [ask about a run](/docs/explore-analyze/automations/monitor-runs#ask-about-a-run).
   **Resolve conflicts** also needs **Edit data model**.
+- To use **Test measures**, you need **Edit data model** or **Edit data model
+  on dev branches**. To use **Open in Explore**, you need
+  [access to Explore](/docs/explore-analyze/explore).
 - To change an automation's instructions, or its **Fix merge conflicts** or
   **Open change requests** setting, you need to own the automation.
 
@@ -69,8 +72,6 @@ branch in the IDE or in your Git repository.
 
 {/* TODO: screenshot — Overview tab with the summary card, the compile check, the No conflicts row, and the files changed row with Review changes */}
 
-The request has three tabs.
-
 **Overview** starts with the latest commit's message, leaving out the merges
 that runs make to [resolve conflicts](#resolve-conflicts). When the agent
 made that commit, the message is its summary of the changes. Below it, see
@@ -86,14 +87,19 @@ shows [how the run resolved them](#resolve-conflicts) instead.
 
 {/* TODO: screenshot — Commits tab with the commit list, each commit's compile check, and View changes */}
 
+**Model changes** lists the cubes, views, measures, dimensions and segments
+that the request adds, changes or removes. Use it to
+[see what changes in the data model](#see-what-changes-in-the-data-model) before
+you read the diff.
+
 **Files changed** shows the diff. Use **Show changes from** above it to pick
 **All commits**, which is everything since the deploy branch, or a single
 commit under **Commits**. The diff works like the
 [Changes view in the IDE](/docs/data-modeling/data-model-ide#reviewing-changes).
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/904913df-94a3-4b49-a943-d1a0bca619fc/-/format/auto/-/quality/smart/change-request-files-changed-light.png" alt="Change request on the Files changed tab, with Copy branch name, a side-by-side model diff, and the Merge button" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a328f549-3cd1-4634-8ece-7f3a3f35f60a/-/format/auto/-/quality/smart/change-request-files-changed-dark.png" alt="Change request on the Files changed tab, with Copy branch name, a side-by-side model diff, and the Merge button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/95e70d53-df03-4935-a3be-222063e1cb9d/-/format/auto/-/quality/smart/change-request-files-changed-light.png" alt="Change request on the Files changed tab, with Copy branch name, a side-by-side model diff, and the Merge button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/881dcc5c-f660-4a1c-8ecd-3486f9d0cf39/-/format/auto/-/quality/smart/change-request-files-changed-dark.png" alt="Change request on the Files changed tab, with Copy branch name, a side-by-side model diff, and the Merge button" />
 </Frame>
 
 To ask the agent about a change, or to have it change the proposal, use
@@ -104,6 +110,96 @@ To change the proposal yourself, use **Open in IDE**. It opens the request's
 branch in the [IDE](/docs/data-modeling/data-model-ide#development-mode).
 Each commit you make on the branch becomes a commit of the request, and Cube
 compiles the data model again.
+
+### See what changes in the data model
+
+Use the list on the **Model changes** tab to find the measures to
+[test](#test-the-changed-measures) or to query in Explore.
+
+{/* TODO: video — a change request's Model changes tab and Test measures (GTM-342) */}
+
+The comparison needs the change request's branch to be running. If it isn't,
+select **Switch to branch**. This switches you to the branch everywhere in the
+deployment, until you pick another one in the
+[branch picker](/docs/data-modeling/data-model-ide#git-integration). The
+comparison can take a few minutes while the branch starts.
+
+When you read the list, keep in mind what it compares:
+
+- **The branch with production as it is now.** Newer changes in the deploy
+  branch show in reverse, although the change request doesn't touch them: a
+  measure added there shows as **Removed**, and one deleted there as **Added**.
+  To take them off the list,
+  [pull them into the branch](/docs/data-modeling/dev-mode#updating-the-branch).
+- **SQL changes only where you make them.** If a measure's SQL or filters change,
+  the list has that measure, but not the view measures that include it or the
+  measures calculated from it.
+- **Some other changes in more than one place.** For example, a new title of a
+  cube's measure can also show for the views that include the measure (see
+  [Limitations](/reference/cli/data-model#limitations) of the same comparison in
+  the CLI).
+- **Not every setting.** The list misses changes to access policies, data
+  sources, a cube's `sql_table` and some other parameters, such as a measure's
+  `time_shift`. The same [Limitations](/reference/cli/data-model#limitations)
+  list them. Check **Files changed** for them.
+
+To query the changed measures, select **Open in Explore**. It switches you to the
+change request's branch and opens [Explore](/docs/explore-analyze/explore)
+there. A measure shows in Explore only if a view includes it. Otherwise,
+[query it from a script](/admin/deployment/environments#query-an-environment-from-a-script).
+
+### Test the changed measures
+
+A measure can compile and still fail when someone queries it, for example because
+its SQL has a wrong column name. To find such a measure before you merge, select
+**Test measures** on the **Model changes** tab. Cube runs a query on your data
+source for each measure that the change request adds or changes, up to 100 in one
+run.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/21104003-d33c-4146-b8ba-74e7f3878e57/-/format/auto/-/quality/smart/change-request-model-changes-light.png" alt="Change request on the Model changes tab after a measure test, with Open in Explore, Test measures, two measures that passed and one that failed with the data source's error" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/45c7dda5-5855-4364-b735-d6f000227437/-/format/auto/-/quality/smart/change-request-model-changes-dark.png" alt="Change request on the Model changes tab after a measure test, with Open in Explore, Test measures, two measures that passed and one that failed with the data source's error" />
+</Frame>
+
+The queries take up to 4 minutes in total. You can leave the page and come back
+within 30 minutes, but reloading it in the browser loses the results.
+
+The queries skip the cache and pre-aggregations, so each test adds load to your
+data source. If the measure's cube has a time dimension, the query reads the last
+7 days. For a measure in a view, the view has to include that dimension. Without
+such a dimension, the query reads all the data. The test also reads all the data
+if the query on the last 7 days returns no rows or fails.
+
+**Passed** means that the query ran, not that the measure's value is right. If a
+measure **Failed**, fix it with **Open in IDE** or **Ask about these changes**,
+then test again once the fix is committed. In
+[rollup-only mode](/docs/pre-aggregations/using-pre-aggregations#rollup-only-mode),
+a measure can fail the test even though it works: see
+[Limitations](/reference/cli/data-model#limitations) of the same test in the CLI.
+
+The test covers only the measures in the list. Query the ones that
+[the list leaves out](#see-what-changes-in-the-data-model) yourself, such as a
+measure calculated from a changed one.
+
+Cube never starts the test by itself. After a new commit, you see the old
+results with a warning until you select **Test measures** again.
+
+If a measure is **Not tested**, what to do depends on the reason under its
+result. To query the measure, use **Open in Explore**, so that you query the
+change request's branch. If no view includes the measure,
+[query it from a script](/admin/deployment/environments#query-an-environment-from-a-script)
+instead.
+
+| Reason | What to do |
+| --- | --- |
+| Its cube needs a filter or a security context value | Query the measure in Explore, with that filter or [under a security context](/docs/explore-analyze/explore#checking-a-query-against-the-data-model) that has the value. |
+| Your access policies don't let you query it | Ask an admin who can query the measure to run the test. |
+| It could only be read from a pre-aggregation | Query the measure in Explore. If the change request changes the measure's SQL or the pre-aggregation, this builds the pre-aggregation. The build fails if the measure's SQL does. |
+| Time ran out | Test again. If time runs out again, query the measure in Explore. |
+| One run tests up to 100 measures | [Test the rest from the CLI or the API](/reference/cli/data-model#test-the-measures-a-branch-changes). A run here always takes the first 100 measures by name. |
+
+If a pre-aggregation is large, build it in a separate deployment: a build from a
+branch [can remove older production tables](/admin/deployment/environments#pre-aggregations).
 
 ## Merge a change request
 
@@ -299,6 +395,12 @@ waits for and how to follow it. To stop a merge that still waits,
 To resolve conflicts, [read them](/api-reference/change-request-merging/read-a-change-requests-merge-conflicts),
 then [update the branch](/api-reference/change-request-merging/update-a-change-request-branch)
 with the deploy branch and your resolutions.
+
+To list and test the measures that a branch changes in a CI job, for example on
+a pull request that no automation opened, use the same
+[comparison](/reference/cli/data-model#compare-a-branch-with-production) and
+[measure test](/reference/cli/data-model#test-the-measures-a-branch-changes)
+from the CLI or the API.
 
 ## Limitations
 
