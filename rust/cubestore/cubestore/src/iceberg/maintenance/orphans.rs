@@ -4,6 +4,7 @@ use crate::iceberg::maintenance::files::{
 use crate::iceberg::maintenance::listing::list_files;
 use crate::iceberg::maintenance::options::OrphanOptions;
 use crate::iceberg::maintenance::{cutoff, delete_files, is_in_directory, Maintenance, Metrics};
+use crate::iceberg::storage::is_exact;
 use futures::TryStreamExt;
 use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
@@ -158,8 +159,8 @@ fn is_iceberg_file(location: &str, path: &str) -> bool {
         return false;
     };
     let is_in_place = DIRECTORIES.iter().any(|dir| inside.starts_with(dir));
-    // Storage clients take two slashes for one, and would delete another file.
-    let is_ambiguous = inside.trim_start_matches('/').contains("//");
+    // Storage clients take two slashes for one, for example, and would delete another file.
+    let is_ambiguous = inside.trim_start_matches('/').contains("//") || !is_exact(path);
     // By convention, other names than those of partitions start like this if they are hidden.
     let is_hidden = inside
         .split('/')

@@ -51,6 +51,15 @@ impl IcebergStorageFactory {
         let Some(endpoint) = azure_endpoint(path) else {
             return Ok(());
         };
+        if !is_exact(path) {
+            return Err(Error::new(
+                ErrorKind::FeatureUnsupported,
+                format!(
+                    "Can't use '{}': Azure Storage would open another file",
+                    path
+                ),
+            ));
+        }
         let filter = self.filter()?;
         check_endpoints(&filter, [(&"endpoint".to_string(), &endpoint)]).map_err(denied)?;
         check_token_host(&filter, "location", &endpoint).map_err(denied)
@@ -89,6 +98,19 @@ pub fn azure_endpoint(path: &str) -> Option<String> {
         scheme,
         host.replacen(".blob.", ".dfs.", 1)
     ))
+}
+
+/// Whether the storage client opens the file that the path names. For Azure, it parses the path as a
+/// URL and takes as many characters from the end of the original as the parsed path has. These are
+/// of another file if parsing changes the path, like `%2e%2e`, `?` and spaces do.
+pub fn is_exact(path: &str) -> bool {
+    if azure_endpoint(path).is_none() {
+        return true;
+    }
+    let written = path
+        .split_once("://")
+        .and_then(|(_, rest)| rest.find('/').map(|start| &rest[start..]));
+    url::Url::parse(path).is_ok_and(|url| Some(url.path()) == written)
 }
 
 fn denied(error: CubeError) -> Error {
@@ -320,6 +342,35 @@ mod tests {
         listed
             .check_path("abfss://fs@a.dfs.example.com/f")
             .unwrap_err();
+    }
+
+    #[test]
+    fn azure_paths_that_name_another_file() {
+        let hosts = vec!["account.dfs.core.windows.net".to_string()];
+        let factory = IcebergStorageFactory::new(false, hosts, false);
+        let start = "abfss://fs@account.dfs.core.windows.net";
+        for path in ["/t/data/1.parquet", "/t/data/a=%20b%2F..c/1.parquet", "/f"] {
+            factory.check_path(&format!("{}{}", start, path)).unwrap();
+        }
+        for path in [
+            "/t/data/%2e%2e/%2E%2E/other/1.parquet",
+            "/t/data/../../other/1.parquet",
+            "/t/data/./1.parquet",
+            "/t/data/a?/other/1.parquet",
+            "/t/data/a#/other/1.parquet",
+            "/t/data/a b.parquet",
+            "/t/data/a\tb.parquet",
+            "/t/data/1.parquet ",
+            "?/t/data/1.parquet",
+            "",
+        ] {
+            let path = format!("{}{}", start, path);
+            let error = factory.check_path(&path).unwrap_err().to_string();
+            assert!(error.contains("another file"), "{}: {}", path, error);
+        }
+        // Others take the path as it is.
+        assert!(is_exact("s3://b/t/data/a?b#c d.parquet"));
+        assert!(is_exact("/t/data/a?b.parquet"));
     }
 
     #[test]
