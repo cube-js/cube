@@ -466,8 +466,9 @@ so check the table before you repeat it.
 `DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
 its files in storage. Add `PURGE` to delete them too. A REST catalog deletes
 them itself. In the built-in catalog, AWS Glue and Hive Metastores, Cube Store deletes
-them, with its own access to storage, but only in the location of the table. In Azure Data
-Lake Storage, [some files can stay](#limitations). For some tables, Cube Store
+them, but only in the location of the table. The [credentials for table files](#storage) have
+to allow deleting them, which takes `s3:DeleteObject` on S3. Otherwise, the statement drops the
+table and fails, and the files stay in storage. In Azure Data Lake Storage, [some files can stay](#limitations). For some tables, Cube Store
 [refuses `PURGE`](#limitations). S3 Tables always deletes the files, so `PURGE` is required
 there. For external tables, see [Drop a table](/docs/pre-aggregations/iceberg-external-tables#drop-a-table).
 
