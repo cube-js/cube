@@ -788,13 +788,14 @@ dimensions][ref-recipe-string-time-dimensions].
   and `{warehouses.country.name}` in the two dimensions,
   `orders.warehouses.country` in a view, and `warehouses.country.name` in a
   pre-aggregation.
-- Cube doesn't always add parentheses around a compound member before a `::` cast
-  or `AT TIME ZONE`, or next to a `DIV`, `MOD` or `XOR` operator, which MySQL has.
-  For example, `{price_with_tax}::int` and `ABS({price_with_tax}::int)` cast only
-  `tax`, and `{price_with_tax} DIV 2` divides only `tax`. Add them yourself, as in
-  `({price_with_tax})::int`.
+- Cube doesn't always add parentheses around a compound member next to `::`,
+  `AT TIME ZONE`, DuckDB's `//`, or an operator that only some databases have,
+  such as `DIV`, `MOD` or `XOR`. For example, `{price_with_tax}::int` and
+  `ABS({price_with_tax}::int)` cast only `tax`, and `{price_with_tax} DIV 2`
+  divides only `tax`. Add them yourself, as in `({price_with_tax})::int`.
 - Cube doesn't always add parentheses around a member whose own `sql` uses
-  `AT TIME ZONE`, `DIV`, `MOD` or `XOR`. For example, if `unit_price` is
+  `AT TIME ZONE`, DuckDB's `//`, or an operator that only some databases have,
+  such as `DIV`, `MOD`, `XOR` or `REGEXP`. For example, if `unit_price` is
   `{price} DIV {quantity}`, then `100 / {unit_price}` divides 100 by `price`
   first. Put the member's whole `sql` in parentheses, as in
   `({price} DIV {quantity})`.
