@@ -49,7 +49,9 @@ offer follow its granularity, so that periods line up:
 | Day | 1 day earlier | week, month, year |
 
 With only a date filter, **Previous period** is the range of the same length right before
-it: the month before for a calendar month, or the 15 days before for a 15-day range.
+it: the month before for a calendar month, or the 15 days before for a 15-day range. For a
+range that grows, such as month to date, see [Limitations](#limitations).
+
 Depending on the range's length, longer comparisons are offered too, such as **Same period
 previous year**. Editing the filter removes the comparison, so add it again afterwards.
 
@@ -66,8 +68,8 @@ previous year**. Editing the filter removes the comparison, so add it again afte
 ### Choosing the columns
 
 Once you pick a comparison, the same menu shows **Comparison columns**: **Previous value**
-(on by default), **Difference** and **% change**. Pick the ones you need. When the earlier
-value is `0`, **% change** shows 100% for an increase and −100% for a decrease.
+(on by default), **Difference** and **% change**. When the earlier value is `0`, **% change**
+shows 100% for an increase and −100% for a decrease.
 
 To remove one column, pick **Remove column** in its menu. To remove a comparison with all
 its columns, pick it under **Compare periods** again.
@@ -93,7 +95,7 @@ and sums from the data model, and empty for other measures.
 In these cases, the comparison columns are empty for every measure, counts and sums
 included:
 
-- **The first rows, when the date filter has no start date.** Nothing comes before the
+- **The first rows, when no date filter sets a start date.** Nothing comes before the
   first period in the data. For example, in a comparison with the previous year, the
   first year of the results has no earlier values. With a start date, these rows follow
   the rule above.
@@ -120,8 +122,8 @@ to do depends on the cause it names:
 
 Cube gets the earlier values with a second query, whose date filters are shifted back. The
 same limits apply to it, so with a row limit of 10, the 10 rows of the previous month may
-not match this month's 10. A row that lost its match has empty comparison columns, and the
-other rows are correct.
+not match this month's 10. A row that lost its match in a comparison has empty columns for
+that comparison. Every value that does show is correct.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2036ce9b-6f52-403e-b5ed-64b820760890/-/format/auto/-/quality/smart/period-comparison-incomplete-light.png" alt="Results tab with the Period comparison may be incomplete notice naming the 6-row limit, above orders by state, where one state has an empty Count (1 month earlier) cell" />
