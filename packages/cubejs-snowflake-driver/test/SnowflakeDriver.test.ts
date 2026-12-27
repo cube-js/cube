@@ -19,7 +19,7 @@ const createDriver = () => {
 // These tests keep a SYSTEM$WAIT running for a while, which bills Snowflake cloud services,
 // so CI runs them only for master and lts/* builds, not for every pull request push.
 const testRunningStatementCancel = test.runIf(
-  !process.env.CI || /./.test(process.env.GITHUB_REF_NAME || ''),
+  !process.env.CI || /^(master|lts\/.+)$/.test(process.env.GITHUB_REF_NAME || ''),
 );
 
 const pause = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
