@@ -328,7 +328,7 @@ cube dbt history DEPLOYMENT_ID --status FAILED --trigger webhook --first 20
 | Option | Description |
 | --- | --- |
 | `--status STATUS` | Only syncs with this status: `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED` or `UNKNOWN`. Case-sensitive. |
-| `--trigger TRIGGER` | Only syncs started this way: `manual`, `api`, `webhook`, `agent` or `unknown`. Case-sensitive. `api` includes syncs the agent starts in Analytics Chat, a spreadsheet add-in or an automation. `agent` is any other sync the agent started, including some from Analytics Chat, so check both to find every sync from chat. |
+| `--trigger TRIGGER` | Only syncs started this way: `manual`, `api`, `webhook`, `agent` or `unknown`. Case-sensitive. `api` includes syncs the agent starts in a spreadsheet add-in or an automation. `agent` is any other sync the agent started. A sync from Analytics Chat has either trigger, so check both to find every sync from chat. |
 | [`--first`, `--after`](/reference/cli#pagination) | Page through the syncs, at most 100 per page. |
 
 ### `dbt cancel`
