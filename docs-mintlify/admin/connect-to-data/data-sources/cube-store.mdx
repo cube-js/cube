@@ -115,8 +115,11 @@ dimensions: {
 </CodeGroup>
 
 You can call only the functions that Cube Store supports, and some Postgres functions aren't
-among them. Statements that you run through a MySQL client, such as the ones in
-[Join tables](#join-tables), use a different dialect, with backticks around names.
+among them.
+
+Statements that you run through a MySQL client, such as the ones in [Join tables](#join-tables),
+use a different dialect. It keeps the case of unquoted names, so a column that you create there
+as `customerId` needs double quotes in your cubes.
 
 ## Environment variables
 
