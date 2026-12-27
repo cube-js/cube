@@ -11,6 +11,7 @@ use cubestore::table::TableValue;
 use cubestore::CubeErrorCauseType;
 use iceberg::spec::{DataContentType, DataFile, DataFileFormat, FormatVersion, Transform};
 use pretty_assertions::assert_eq;
+use std::collections::HashSet;
 use std::time::Duration;
 
 const ORDERS: &str = "SELECT id, city, amount FROM lake.db.orders ORDER BY id";
@@ -384,6 +385,114 @@ pub async fn iceberg_merge(service: Box<dyn SqlClient>) -> TestResult {
     assert_eq!(lake.stored_files("moved"), stored);
     let sql = "SELECT id, part FROM lake.db.moved";
     assert_eq!(query(service, sql).await, rows(&[(1, 0)]));
+    Ok(())
+}
+
+/// Engines that track the changes of a table of version 3 know a row by its id.
+pub async fn iceberg_row_ids(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    create_orders(&lake).await;
+    // From before there were ids.
+    let sql = "UPDATE lake.db.orders SET amount = 0 WHERE id = 1";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+    lake.upgrade("orders", FormatVersion::V3).await;
+    let without = lake.row_lineage("orders").await;
+    assert!(without.iter().all(|(_, id, _)| id.is_none()));
+
+    // The first commit gives an id to each row, also to those that it moves to another file.
+    let sql = "UPDATE lake.db.orders SET amount = 1 WHERE id = 1";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+    let sql = "INSERT INTO lake.db.orders VALUES (5, 'Rome', 50), (6, 'Rome', 60), (7, NULL, 70)";
+    assert_eq!(query(service, sql).await, rows(&[3]));
+    let before = lake.row_lineage("orders").await;
+    let ids = before.iter().map(|(_, id, _)| id.unwrap());
+    let ids = ids.collect::<HashSet<_>>();
+    assert_eq!((before.len(), ids.len()), (7, 7));
+
+    let merge = "MERGE INTO lake.db.orders o USING (VALUES (2, 'Rome'), (6, 'Oslo'), (8, 'Rome'), (9, 'Bern')) AS s (id, city) ON o.id = s.id
+        WHEN MATCHED THEN UPDATE SET city = s.city
+        WHEN NOT MATCHED THEN INSERT (id, city) VALUES (s.id, s.city)";
+    let mut last = before;
+    for (sql, changed) in [
+        (
+            "UPDATE lake.db.orders SET amount = amount + 1 WHERE id IN (3, 5)",
+            vec![3, 5],
+        ),
+        // To another partition, and once more.
+        (
+            "UPDATE lake.db.orders SET city = 'Bern' WHERE id IN (1, 5, 7)",
+            vec![1, 5, 7],
+        ),
+        (merge, vec![2, 6, 8, 9]),
+        ("DELETE FROM lake.db.orders WHERE id = 6", vec![6]),
+        (
+            "UPDATE lake.db.orders SET amount = 0",
+            vec![1, 2, 3, 4, 5, 7, 8, 9],
+        ),
+    ] {
+        let count = changed.len() as i64;
+        assert_eq!(query(service, sql).await, rows(&[count]), "{}", sql);
+        let now = lake.row_lineage("orders").await;
+        let newest = last.iter().filter_map(|(_, _, changed)| *changed).max();
+        let known = last.iter().map(|(_, id, _)| id.unwrap());
+        let known = known.collect::<HashSet<_>>();
+        for (id, row_id, changed_by) in &now {
+            let row_id = row_id.unwrap();
+            match last.iter().find(|(old, _, _)| old == id) {
+                Some((_, old, _)) => assert_eq!(Some(row_id), *old, "row {} after {}", id, sql),
+                None => assert!(!known.contains(&row_id), "row {} after {}", id, sql),
+            }
+            assert_eq!(
+                *changed_by > newest,
+                changed.contains(id),
+                "row {} after {}",
+                id,
+                sql
+            );
+        }
+        let ids = now.iter().map(|(_, id, _)| *id).collect::<HashSet<_>>();
+        assert_eq!(ids.len(), now.len(), "{}", sql);
+        last = now;
+    }
+    let sql = "SELECT * FROM lake.db.orders WHERE id < 3 ORDER BY id";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[(1, "Bern", 0), (2, "Rome", 0)])
+    );
+
+    // Tables of version 2 can have a column with this name, which would be mixed up with the ids.
+    let columns = vec![("id", long()), ("_row_id", long())];
+    lake.create_table("own", columns, None).await;
+    lake.append("own", vec![longs([1, 2]), longs([10, 20])])
+        .await;
+    for sql in [
+        "SELECT _row_id FROM lake.db.own",
+        "UPDATE lake.db.own SET id = 3 WHERE id = 2",
+    ] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains("name is reserved"), "{}", message);
+    }
+    let sql = "MERGE INTO lake.db.own o USING (VALUES (3)) AS s (id) ON o.id = s.id WHEN NOT MATCHED THEN INSERT (id, _row_id) VALUES (s.id, 30)";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+    let sql = "DELETE FROM lake.db.own WHERE id = 1";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+    let sql = "SELECT id FROM lake.db.own ORDER BY id";
+    assert_eq!(query(service, sql).await, rows(&[2, 3]));
+    lake.upgrade("own", FormatVersion::V3).await;
+    let update = "UPDATE lake.db.own SET id = 4 WHERE id = 3";
+    let message = query_error(service, update).await;
+    assert!(message.contains("reserved name '_row_id'"), "{}", message);
+    let delete = "DELETE FROM lake.db.own WHERE id = 2";
+    assert_eq!(query(service, delete).await, rows(&[1]));
+    assert_eq!(query(service, sql).await, rows(&[3]));
+    for sql in [
+        "CREATE TABLE lake.db.refused (id bigint, _row_id bigint)",
+        "CREATE TABLE lake.db.refused AS SELECT 1 AS _pos",
+    ] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains("name is reserved"), "{}", message);
+    }
     Ok(())
 }
 

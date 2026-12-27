@@ -112,7 +112,7 @@ For all options, see [Options of a source](#options-of-a-source).
 
 If the source has no keys for storage, Cube Store asks a REST catalog for credentials
 to the files of each table. Shortly before they expire, it gets new ones, so a query
-can run longer than the credentials last. Inserts have [a limitation](#limitations).
+can run longer than the credentials last. Writes have [a limitation](#limitations).
 
 When Cube Store takes credentials from its environment, it ignores the
 `CUBESTORE_AWS_*` and `CUBESTORE_GCP_*` variables. If your keys are in those
@@ -528,8 +528,8 @@ or, if it has format version 1, to get a table whose rows you can change:
 
    If the file lists several schemas or partition specs, `current-schema-id` and
    `default-spec-id` tell which ones the table uses.
-3. [Create a new table](#create-tables-and-insert-rows) with the same columns and partitioning,
-   and with the table properties that you want.
+3. [Create a new table](#create-tables-and-insert-rows) with the same partitioning and columns,
+   except columns that [can't be read](#limitations), and with the table properties that you want.
 4. Copy the rows with `INSERT INTO ... SELECT`.
 5. Use the name of the new table in your queries and writes. Cube Store can't rename a table.
 
@@ -573,6 +573,7 @@ there, use the engine that manages it to make these changes, if you need them:
 - Set `write.format.default` to `parquet` if it's `orc` or `avro`, so that you can
   [insert and update rows](#limitations).
 - Set the [isolation level](#when-others-write-to-the-table) of its changes.
+- Rename columns that have the [name of a metadata column](#limitations), such as `_row_id`.
 
 Don't write through two catalogs to a table that you added by its metadata file: neither
 of them sees the commits of the other. While another catalog still has the table, drop it without
@@ -742,10 +743,15 @@ another file with the same number.
   delete files in the ORC or Avro format from before its upgrade to that version. Compact
   the table with another engine first, so that these files go away. If the table is in the
   built-in catalog, [copy its rows to a new table](#copy-a-table) instead.
+- You can't read a column that has the name of an Iceberg metadata column: `_file`, `_pos`,
+  `_deleted`, `_spec_id`, `_partition`, `_row_id` or `_last_updated_sequence_number`.
+  `SELECT *` fails too, so list the other columns instead. Changes of rows can also fail in
+  such a table. To avoid this, rename the column with the engine that manages the table. For
+  the built-in catalog, do this [before you add the table](#add-a-table-that-already-exists).
+  If the table is already in that catalog, [copy its other columns to a new
+  table](#copy-a-table) instead. `CREATE TABLE` refuses these names.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
-- In tables of format version 3, updated rows get a new `_row_id`. An engine that tracks
-  changes by row ID sees a deleted and an added row instead of an update.
 - `FILTER (WHERE ...)` works for Iceberg tables only. In queries of pre-aggregations and
   other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
   `count(CASE WHEN amount > 1000 THEN 1 END)` instead of
@@ -774,8 +780,8 @@ another file with the same number.
   repeat the statement. To know where they are, set `location` in the `WITH` of the
   statement. In the built-in catalog, you can also look for the
   [directory of the table](#files-of-the-built-in-catalog).
-- An insert or a change of rows can fail if Cube Store takes more than about 5 minutes to write a single file
-  with credentials that a REST catalog sent. They can expire in that time, and Cube Store
+- An insert, a `CREATE TABLE ... AS` or a change of rows can fail if Cube Store takes more
+  than about 5 minutes to write a single file with credentials that a REST catalog sent. They can expire in that time, and Cube Store
   doesn't renew them for a file that it's writing. To avoid this, set your own
   [keys for the storage](#storage) in the source.
 - An `INSERT`, `UPDATE` or `MERGE` on a partitioned table that Cube Store didn't create takes more
