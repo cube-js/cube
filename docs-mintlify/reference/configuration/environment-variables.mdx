@@ -2796,7 +2796,7 @@ Such a Cube query is capped at that limit, without any ordering. Sorting,
 filtering, or joining the capped result outside the data source treats an
 arbitrary slice of the rows as the whole, so the answer is wrong, not just
 short. The SQL API [pushes these queries down][ref-sql-api-pushdown] to the data
-source whenever it can. It has no effect on
+source whenever it can. This variable has no effect on
 [streamed](#cubesql_stream_mode) queries, which aren't capped.
 
 ### `CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`
@@ -2934,17 +2934,25 @@ streamed.
 | `true`, `false` | `false` |
 
 Cube Store can't stream, so a streamed query reads the data source, not
-pre-aggregations in Cube Store. If the data source is Cube Store too, see its
-[limitations](/admin/connect-to-data/data-sources/cube-store#limitations). A
-[pushed down][ref-sql-api-pushdown] query reads pre-aggregations only when a `LIMIT` at or below that limit bounds its whole result:
+pre-aggregations in Cube Store. With a [Cube Store data
+source](/admin/connect-to-data/data-sources/cube-store), streamed queries fail,
+so keep this variable set to `false`.
+
+In streaming mode, a [pushed down][ref-sql-api-pushdown] query reads
+pre-aggregations in Cube Store only when a `LIMIT` at or below
+[`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](#cubesql_non_streaming_query_max_row_limit)
+bounds its whole result:
 
 - A `LIMIT` below a join or grouping sets doesn't bound it.
-- In a `UNION`, the rows of each query add up.
+- In a `UNION`, the limits of its queries add up, and their sum must not exceed that
+  value. You can also put one `LIMIT` on the whole `UNION`.
 
-With [`CUBEJS_ROLLUP_ONLY`](#cubejs_rollup_only), a streamed query fails unless a pre-aggregation stored in the
-data source serves it. For clients that can't add such a `LIMIT`, set `CUBESQL_STREAM_MODE` to `false`. Cube then caps
-their results at
+For clients that can't add such a `LIMIT`, set `CUBESQL_STREAM_MODE` to `false`.
+Cube then caps their results at
 [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](#cubesql_non_streaming_query_max_row_limit).
+
+With [`CUBEJS_ROLLUP_ONLY`](#cubejs_rollup_only), a streamed query fails unless
+a pre-aggregation stored in the data source serves it.
 
 ### `CUBESQL_TEMP_TABLE_SESSION_MEM`
 
