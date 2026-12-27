@@ -1,3 +1,4 @@
+use crate::iceberg::information_schema::{InformationSchema, INFORMATION_SCHEMA};
 use crate::iceberg::metadata_tables::{MetadataTable, MetadataTableKind};
 use crate::iceberg::table::IcebergTable;
 use crate::CubeError;
@@ -15,7 +16,7 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 /// Separates the levels of a namespace: `lake."sales.eu".orders`.
-const NAMESPACE_SEPARATOR: char = '.';
+pub const NAMESPACE_SEPARATOR: char = '.';
 
 /// Shows an Iceberg catalog to the planner of one query.
 pub struct QueryCatalog {
@@ -50,6 +51,12 @@ impl CatalogProvider for QueryCatalog {
     }
 
     fn schema(&self, name: &str) -> Option<Arc<dyn SchemaProvider>> {
+        if name == INFORMATION_SCHEMA {
+            return Some(Arc::new(InformationSchema::new(
+                self.source.clone(),
+                self.catalog.clone(),
+            )));
+        }
         Some(Arc::new(QueryNamespace {
             source: self.source.clone(),
             source_key: self.source_key.clone(),
@@ -113,6 +120,17 @@ impl Debug for QueryNamespace {
             .field("namespace", &self.namespace)
             .finish_non_exhaustive()
     }
+}
+
+/// Refuses to create anything in a namespace that queries can't read.
+pub fn check_not_reserved(namespace: &NamespaceIdent) -> std::result::Result<(), CubeError> {
+    if matches!(namespace.as_ref().as_slice(), [name] if name == INFORMATION_SCHEMA) {
+        return Err(CubeError::user(format!(
+            "The namespace '{}' is reserved for the list of tables",
+            INFORMATION_SCHEMA
+        )));
+    }
+    Ok(())
 }
 
 pub fn is_metadata_table(name: &str) -> bool {

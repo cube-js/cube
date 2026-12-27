@@ -117,13 +117,21 @@ export abstract class BaseSchemaFormatter {
     return this.driver.quoteIdentifier(name);
   }
 
+  /**
+   * Drivers whose tables are in several catalogs return schemas as `catalog.schema`, and know how to split them.
+   */
+  protected escapeSchemaName(name: string) {
+    const parts: string[] = this.driver?.schemaNameParts?.(name) ?? [name];
+    return parts.map(part => this.escapeName(part)).join('.');
+  }
+
   protected eligibleIdentifier(name: string) {
     return !!name.match(/^[a-z_][a-z0-9_]*$/);
   }
 
   protected schemaDescriptorForTable(tableSchema: TableSchema, schemaContext: SchemaContext = {}) {
     let table = `${
-      tableSchema.schema?.length ? `${this.escapeName(tableSchema.schema)}.` : ''
+      tableSchema.schema?.length ? `${this.escapeSchemaName(tableSchema.schema)}.` : ''
     }${this.escapeName(tableSchema.table)}`;
 
     if (this.options.catalog) {
