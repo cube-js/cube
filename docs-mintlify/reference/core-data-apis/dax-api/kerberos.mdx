@@ -21,9 +21,9 @@ methods, see [Choose an authentication method][ref-choose-method].
 ## Authentication flow
 
 On the diagram below, Power BI Desktop gets a Kerberos ticket (arrows 1 and 2) and sends it
-to the DAX API (arrow 3). The domain in this example is hosted in Microsoft Entra, so the
-ticket comes from there. Arrows 4 to 6 show Power BI Service, which connects through a gateway: see
-[NTLM authentication][ref-ntlm].
+to the DAX API (arrow 3). The domain in this example is hosted in Microsoft Entra Domain
+Services, so the ticket comes from there. Arrows 4 to 6 show Power BI Service, which
+connects through a gateway: see [NTLM authentication][ref-ntlm].
 
 <Frame>
   <img src="https://static.cube.dev/docs/shared/a1928cd7.png" alt="Diagram of a Power BI request reaching the Cube DAX API: from Power BI Desktop with a Kerberos ticket, or from Power BI Service through the on-premises data gateway" />
@@ -49,6 +49,12 @@ In detail:
   size][ref-deployment-tiers].
 - Check that **Enable Cloud Auth Integration** is on in the same flags. It's on by default only
   for new deployments. Without it, Cube doesn't match Windows accounts to Cube users.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f775ad23-aff4-4209-9000-5b82607037eb/-/format/auto/-/quality/smart/configuration-flags-cluster-light.png" alt="Configuration flags section in Settings → Configuration with the Enable SQL API, Enable DAX API and MDX API, and Enable Cloud Auth Integration toggles, and the Deployment Size drop-down" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6bfef0c4-58c7-48fe-9164-c26d6f59a21d/-/format/auto/-/quality/smart/configuration-flags-cluster-dark.png" alt="Configuration flags section in Settings → Configuration with the Enable SQL API, Enable DAX API and MDX API, and Enable Cloud Auth Integration toggles, and the Deployment Size drop-down" />
+  </Frame>
+
 - Have a Windows domain that your users sign in to. If you don't run Active Directory
   yourself, you can host the domain in [Microsoft Entra Domain
   Services](#setting-up-with-microsoft-entra-domain-services).
@@ -146,8 +152,8 @@ the logs](#check-which-method-a-connection-used).
 Register a [service principal name][link-spn] (SPN) for your deployment, so that Windows can
 issue tickets for it. Without an SPN, clients fall back to [NTLM][ref-ntlm].
 
-First, copy your deployment’s domain from **Cube API domain** on the **Settings → Power BI**
-page.
+First, copy your deployment’s generated domain from **Cube API domain** on the **Settings →
+Power BI** page. The field shows this domain even if the deployment has a custom one.
 
 Then, use the [`setspn` command][link-setspn] to register the SPN on the keytab account.
 
@@ -164,15 +170,15 @@ part of your Windows domain. If that isn't your domain's NetBIOS name, replace i
 command.
 
 If clients connect through a [custom domain][ref-custom-domains], register the SPN for the
-custom domain on the same account too, and keep the one for the deployment’s domain. A custom
+custom domain on the same account too, and keep the one for the generated domain. A custom
 domain is a CNAME record, and Windows can request the ticket for the name it points to.
 
 #### Load balancer SPN on AWS
 
-On AWS, the deployment’s domain is a CNAME record pointing to the DNS name of an AWS
+On AWS, the deployment’s generated domain is a CNAME record pointing to the DNS name of an AWS
 load balancer. When connecting directly (without an HTTP proxy), Windows resolves the
 CNAME and requests a Kerberos ticket for the load balancer hostname, so a second SPN
-must be registered on the same account. Deployments’ domains on GCP and Azure resolve to an A
+must be registered on the same account. Generated domains on GCP and Azure resolve to an A
 record and don’t need this.
 
 Find the load balancer hostname and register the second SPN:
@@ -230,6 +236,10 @@ You need:
 
 * A Windows Server machine [joined to the managed domain](#obtaining-a-windows-machine).
 * A Cube [API key][ref-api-keys] scoped to the deployment.
+
+Users who exist only in Microsoft Entra ID must change their password once after you enable
+Entra Domain Services. Until then, they can't get Kerberos tickets. The same applies to an
+XMLA service account that exists only in Microsoft Entra ID.
 
 Sign in to the machine and open PowerShell as Administrator. Run all steps in the same
 window, since later steps use variables set by earlier ones.
@@ -321,7 +331,7 @@ in the managed domain's security settings.
 setspn -S $Spn "$($Domain.NetBIOSName)\$KeytabAccount"
 ```
 
-With a [custom domain][ref-custom-domains], also register the deployment's own domain:
+With a [custom domain][ref-custom-domains], also register the deployment's generated domain:
 
 ```powershell
 setspn -S "HTTP/$($Deployment.autoDomain)" "$($Domain.NetBIOSName)\$KeytabAccount"
@@ -381,10 +391,6 @@ use a synced Entra user, and [set it](#setting-the-xmla-service-account). If the
 users' Kerberos tickets differs from their email in Cube, [sync alternate
 usernames](#provisioning-users-with-scim). Finally, [connect Power BI
 Desktop](#connecting-power-bi-desktop) on a machine joined to the managed domain.
-
-Users who exist only in Microsoft Entra ID must change their password once after you enable
-Entra Domain Services. Until then, they can't get Kerberos tickets. The same applies to an
-XMLA service account that exists only in Microsoft Entra ID.
 
 ## Provisioning users with SCIM
 
@@ -460,17 +466,23 @@ which fields to fill in.
 clients can request](#registering-the-spn). If Kerberos works through an HTTP proxy (e.g.,
 Fiddler) but not on a direct connection to a deployment on AWS, the [load balancer
 SPN](#load-balancer-spn-on-aws) is missing.
-* **`Access Denied` or `Unable to fetch Cloud context for XMLA user`.** The name that Cube
-received matches neither a Cube user nor the XMLA service account. [Find that
-name](#check-which-method-a-connection-used) in the logs:
-  * If it's a user's name, check that the user has it as an [alternate
+* **`Access Denied` or `Unable to fetch Cloud context for XMLA user`.** Cube refused the
+sign-in. [Find the method and the name](#check-which-method-a-connection-used) in the logs:
+  * If it's a user's name with `method=ntlm`, the connection didn't use Kerberos. Fix the
+    fallback to NTLM first, as described above.
+  * If it's a user's name with `method=kerberos`, check that the user has it as an [alternate
     username](#provisioning-users-with-scim). If the user was provisioned before the SCIM
     mapping was added, force a re-sync.
   * If it's the name of your XMLA service account, [set the
-    account](#setting-the-xmla-service-account) to exactly that name, including letter case.
+    account](#setting-the-xmla-service-account) to exactly that name, including letter case. With
+    `method=ntlm`, the password must match too.
 * **`... is not allowed to switch to '<user>'`.** The connection signed in as a Cube user, not as
-the XMLA service account. [Set the account](#setting-the-xmla-service-account) to exactly the
-[name that Cube received](#check-which-method-a-connection-used).
+the XMLA service account. [Find the name that Cube
+received](#check-which-method-a-connection-used) in the logs:
+  * If it's the name of your XMLA service account, [set the
+    account](#setting-the-xmla-service-account) to exactly that name, including letter case.
+  * If it's any other account, e.g., an administrator's own, change the gateway's data source to
+    sign in with the XMLA service account.
 * **Errors when connecting as the keytab account.** `ktpass` rewrites the keytab
 account’s UPN, so it can no longer sign in. Connect with a
 [separate XMLA service account](#creating-the-service-accounts).
@@ -484,7 +496,14 @@ name that has to match a Cube user or the XMLA service account.
 Cube logs these lines only when [`CUBEJS_LOG_LEVEL`][ref-log-level] is `trace`, which makes the
 logs very noisy. Set it while testing, then set it back to `info`, the default. Each change
 redeploys the deployment. Change it in [**Settings → Environment
-variables**][ref-env-vars-page] or with the [Cube CLI][ref-cli]:
+variables**][ref-env-vars-page]:
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables list and the row that adds a variable" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables list and the row that adds a variable" />
+</Frame>
+
+Or use the [Cube CLI][ref-cli]:
 
 ```bash
 cube variables set DEPLOYMENT_ID CUBEJS_LOG_LEVEL=trace
