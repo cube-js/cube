@@ -2368,6 +2368,23 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
         more
     );
 
+    // Metadata can go to another place, and back.
+    query(service, "CREATE TABLE own.sales.moved (id bigint)").await;
+    let elsewhere = format!("'file://{}/elsewhere'", warehouse.path().display());
+    for (value, id) in [(elsewhere.as_str(), 30), ("DEFAULT", 31)] {
+        let sql = format!(
+            "ALTER TABLE own.sales.moved SET PROPERTIES \"write.metadata.path\" = {}",
+            value
+        );
+        query(service, &sql).await;
+        let sql = format!("INSERT INTO own.sales.moved VALUES ({})", id);
+        assert_eq!(query(service, &sql).await, rows(&[1]));
+        let sql = "SELECT max(id) FROM own.sales.moved";
+        assert_eq!(query(service, sql).await, rows(&[id]));
+    }
+    assert_eq!(metadata_files(&warehouse.path().join("elsewhere")), 2);
+    query(service, "DROP TABLE own.sales.moved PURGE").await;
+
     // Tables without a catalog have other names for these files.
     let path = metadata_location.trim_start_matches("file://");
     let without_catalog = Path::new(path).with_file_name("v3.metadata.json");
@@ -2478,6 +2495,16 @@ pub async fn iceberg_s3_tables(service: Box<dyn SqlClient>) -> TestResult {
     let create = "CREATE TABLE buckets.db.parts (id bigint, city text) PARTITION BY (city)";
     service.exec_query(create).await?;
     query(service, "INSERT INTO buckets.db.parts VALUES (1, 'Oslo')").await;
+    for alter in ["ADD COLUMN n int", "SET PARTITION BY (bucket(4, id))"] {
+        query(service, &format!("ALTER TABLE buckets.db.parts {alter}")).await;
+    }
+    query(
+        service,
+        "INSERT INTO buckets.db.parts VALUES (2, 'Oslo', 3)",
+    )
+    .await;
+    let sum = "SELECT sum(id), sum(n) FROM buckets.db.parts";
+    assert_eq!(query(service, sum).await, rows(&[(3, 3)]));
 
     // A failed statement leaves no table, though it can't be dropped without its files.
     let failing =
@@ -2570,6 +2597,14 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
         server.remove_columns("sales", "typed");
         query(service, "INSERT INTO hive.sales.typed (price) VALUES (1)").await;
         assert_eq!(server.columns("sales", "typed"), expected);
+
+        let alter = "ALTER TABLE hive.sales.typed ADD COLUMN note varchar FIRST";
+        query(service, alter).await;
+        let note = ("note".to_string(), "string".to_string());
+        assert_eq!(
+            server.columns("sales", "typed"),
+            [&[note][..], &expected[..]].concat()
+        );
 
         // Another engine that changes the table is waited for.
         let before = server.waits();
@@ -2756,7 +2791,11 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
         let columns = "SELECT column_name, data_type FROM hive.information_schema.columns WHERE table_schema = 'sales' AND table_name = 'typed'";
         assert_eq!(
             query(service, columns).await,
-            rows(&[("at", "timestamp"), ("price", "decimal(10, 2)")])
+            rows(&[
+                ("note", "text"),
+                ("at", "timestamp"),
+                ("price", "decimal(10, 2)")
+            ])
         );
     }
 

@@ -19,6 +19,8 @@ use std::fmt;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
+pub mod metadata;
+
 /// Manifests that are read at a time.
 const MANIFEST_READERS: usize = 16;
 /// Tells `ManifestWriter::add_file` to use the sequence number of the new snapshot.

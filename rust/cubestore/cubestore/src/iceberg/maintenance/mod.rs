@@ -4,7 +4,7 @@
 
 mod expire;
 mod files;
-mod listing;
+pub mod listing;
 mod manifests;
 mod optimize;
 mod options;

@@ -97,6 +97,23 @@ pub async fn iceberg_external_tables(service: Box<dyn SqlClient>) -> TestResult 
     let sql = "SELECT table_name FROM cubestore.information_schema.tables WHERE table_schema = 'sales' AND table_name = 'cities'";
     assert_eq!(query(service, sql).await, rows(&["cities"]));
 
+    for sql in [
+        "ALTER TABLE sales.cities ADD COLUMN country text",
+        "ALTER TABLE cubestore.sales.cities SET PARTITION BY (city)",
+        "ALTER TABLE sales.cities SET PROPERTIES \"format-version\" = 3",
+        "INSERT INTO sales.cities VALUES ('Lima', 1, 'Peru')",
+    ] {
+        query(service, sql).await;
+    }
+    let sql = "SELECT city, country FROM sales.cities ORDER BY 1 LIMIT 2";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[("Bergen", None), ("Lima", Some("Peru"))])
+    );
+    let sql = "ALTER TABLE sales.cities SET PROPERTIES \"write.data.path\" = 'file:///tmp'";
+    let error = query_error(service, sql).await;
+    assert!(error.contains("Cube Store chooses"), "{}", error);
+
     // Tables of both kinds in one schema. They share their names.
     query(service, "CREATE TABLE sales.local (id int)").await;
     query(service, "INSERT INTO sales.local (id) VALUES (7)").await;
@@ -108,6 +125,14 @@ pub async fn iceberg_external_tables(service: Box<dyn SqlClient>) -> TestResult 
             "already has a table 'sales.local'",
         ),
         ("CREATE TABLE sales.orders (id int)", "already exists"),
+        (
+            "ALTER TABLE sales.local ADD COLUMN a int",
+            "Only iceberg tables can be changed",
+        ),
+        (
+            "ALTER TABLE sales.missing ADD COLUMN a int",
+            "Table 'sales.missing' does not exist",
+        ),
         (
             "CREATE EXTERNAL TABLE sales.orders (id int)",
             "already exists",

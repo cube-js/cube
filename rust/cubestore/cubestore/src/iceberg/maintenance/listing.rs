@@ -1,6 +1,8 @@
 //! Lists files in storage, which the `Storage` of iceberg-rust can't do.
 
+use crate::iceberg::client_storage::ClientStorage;
 use crate::iceberg::storage::{azure_endpoint, IcebergStorageFactory};
+use crate::remotefs::IcebergAccess;
 use futures::stream::{BoxStream, StreamExt};
 use iceberg::io::{StorageConfig, StorageFactory};
 use iceberg::{Error, ErrorKind, Result};
@@ -26,8 +28,8 @@ pub async fn list_files(
 ) -> Result<BoxStream<'static, Result<ListedFile>>> {
     // Credentials can be for all that starts with the directory and its slash.
     let directory = format!("{}/", location.trim_end_matches('/'));
-    let config = &storage.settings_for(config, &directory).await?;
-    let (operator, root) = open(config, location)?;
+    let access = storage.access_for(config, &directory).await?;
+    let root = root_of(location);
     let directory = location[root.len()..].trim_matches('/');
     if directory.is_empty() {
         return Err(Error::new(
@@ -38,6 +40,12 @@ pub async fn list_files(
             ),
         ));
     }
+    let operator = match access {
+        IcebergAccess::Properties(properties) => {
+            open(&StorageConfig::from_props(properties), location)?
+        }
+        IcebergAccess::Client(client) => return ClientStorage::new(client).list(root, directory),
+    };
     // Ends with a slash, or it would also match other names that start with the same letters.
     let directory = format!("{}/", directory);
     let entries = match operator.lister_with(&directory).recursive(true).await {
@@ -67,10 +75,14 @@ pub async fn modified_at(
     config: &StorageConfig,
     path: &str,
 ) -> Result<Option<i64>> {
-    let config = &storage.settings_for(config, path).await?;
-    let (operator, root) = open(config, path)?;
-    let metadata = operator.stat(&path[root.len()..]).await;
-    Ok(time_of(&metadata.map_err(storage_error)?))
+    match storage.access_for(config, path).await? {
+        IcebergAccess::Properties(properties) => {
+            let operator = open(&StorageConfig::from_props(properties), path)?;
+            let metadata = operator.stat(&path[root_of(path).len()..]).await;
+            Ok(time_of(&metadata.map_err(storage_error)?))
+        }
+        IcebergAccess::Client(client) => ClientStorage::new(client).modified_at(path).await,
+    }
 }
 
 fn time_of(metadata: &Metadata) -> Option<i64> {
@@ -78,20 +90,27 @@ fn time_of(metadata: &Metadata) -> Option<i64> {
     Some(time.into_inner().as_millisecond())
 }
 
-/// Opens the storage of `location`. Returns the part of `location` that names it, with the slash
-/// after it.
-fn open<'a>(config: &StorageConfig, location: &'a str) -> Result<(Operator, &'a str)> {
+/// The part of `location` that names its storage, with the slash after it.
+fn root_of(location: &str) -> &str {
+    if location.starts_with("file:") {
+        let root = ["file:///", "file:/"]
+            .iter()
+            .find(|root| location.starts_with(**root));
+        return &location[..root.map_or(0, |root| root.len())];
+    }
+    let authority = location.find("://").map_or(0, |i| i + "://".len());
+    let root = location[authority..].find('/');
+    &location[..root.map_or(location.len(), |i| authority + i + 1)]
+}
+
+/// Opens the storage of `location`.
+fn open(config: &StorageConfig, location: &str) -> Result<Operator> {
     let url = Url::parse(location)?;
     let factory = match url.scheme() {
         "file" => {
             let mut config = FsConfig::default();
             config.root = Some("/".to_string());
-            let operator = Operator::from_config(config);
-            let root = ["file:///", "file:/"]
-                .iter()
-                .find(|root| location.starts_with(**root));
-            let root = root.map_or(0, |root| root.len());
-            return Ok((operator.map_err(storage_error)?, &location[..root]));
+            return Operator::from_config(config).map_err(storage_error);
         }
         "s3" | "s3a" | "s3n" => OpenDalStorageFactory::S3 {
             customized_credential_load: None,
@@ -129,14 +148,10 @@ fn open<'a>(config: &StorageConfig, location: &'a str) -> Result<(Operator, &'a 
             ))
         }
     };
-    let operator = operator
+    Ok(operator
         .map_err(storage_error)?
         .layer(TimeoutLayer::new())
-        .layer(RetryLayer::new());
-    let authority = location.find("://").map_or(0, |i| i + "://".len());
-    let root = location[authority..].find('/');
-    let root = root.map_or(location.len(), |i| authority + i + 1);
-    Ok((operator, &location[..root]))
+        .layer(RetryLayer::new()))
 }
 
 /// The settings of the storage client that iceberg-rust reads from `config`. It gives them out in
@@ -157,7 +172,13 @@ fn storage_error(error: opendal::Error) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::own_storage::{OwnStorage, OWN_STORAGE};
+    use crate::remotefs::IcebergLocation;
     use futures::TryStreamExt;
+    use object_store::memory::InMemory;
+    use object_store::ObjectStore;
+    use parking_lot::Mutex;
+    use std::sync::Arc;
 
     fn config(properties: &[(&str, &str)]) -> StorageConfig {
         let properties = properties
@@ -200,6 +221,57 @@ mod tests {
             let config = config(&[("s3.region", "us-east-1")]);
             assert!(list_files(&remote, &config, location).await.is_err());
         }
+    }
+
+    #[tokio::test]
+    async fn own_storage_with_a_client() {
+        let new_client = || -> Arc<dyn ObjectStore> { Arc::new(InMemory::new()) };
+        let client = Arc::new(Mutex::new(new_client()));
+        let current = client.clone();
+        let own = OwnStorage::with_location(Box::new(move || {
+            Ok(IcebergLocation::with_client(
+                "abfss",
+                "fs@account.dfs.core.windows.net",
+                "tenant//iceberg-tables",
+                current.lock().clone(),
+            ))
+        }));
+        let factory =
+            IcebergStorageFactory::new(false, vec![], false).with_own_storage(own.clone());
+        let config = config(&[(OWN_STORAGE, "true")]);
+        let storage = factory.build(&config).unwrap();
+
+        let root = "abfss://fs@account.dfs.core.windows.net/tenant";
+        let table = format!("{}/iceberg-tables/t", root);
+        let files = ["1.avro", "city=a b%2F/2.parquet"].map(|name| format!("{}/{}", table, name));
+        let other = format!("{}-other/3", table);
+        for path in files.iter().chain([&other]) {
+            storage.write(path, "data".into()).await.unwrap();
+        }
+        for location in [table.clone(), format!("{}/", table)] {
+            let listed = list_files(&factory, &config, &location).await.unwrap();
+            let mut listed: Vec<_> = listed.map_ok(|file| file.path).try_collect().await.unwrap();
+            listed.sort();
+            assert_eq!(listed, files);
+        }
+        let modified = modified_at(&factory, &config, &files[1]).await;
+        assert!(modified.unwrap().unwrap() > 0);
+
+        let outside = format!("{}/metastore/1", root);
+        assert!(storage.read(&outside).await.is_err());
+        assert!(list_files(&factory, &config, &outside).await.is_err());
+        assert!(modified_at(&factory, &config, &outside).await.is_err());
+
+        let paths = futures::stream::iter(files.clone()).boxed();
+        storage.delete_stream(paths).await.unwrap();
+        assert!(!storage.exists(&files[0]).await.unwrap());
+        assert!(storage.exists(&other).await.unwrap());
+
+        let opened = own.for_path(&other).unwrap();
+        assert!(Arc::ptr_eq(&opened, &own.for_path(&other).unwrap()));
+        *client.lock() = new_client();
+        assert!(!Arc::ptr_eq(&opened, &own.for_path(&other).unwrap()));
+        assert!(!storage.exists(&other).await.unwrap());
     }
 
     #[test]
@@ -254,8 +326,9 @@ mod tests {
                 "fs",
             ),
         ] {
-            let (operator, found) = open(&config, location).unwrap();
-            assert_eq!((found, operator.info().name().as_str()), (root, name));
+            let operator = open(&config, location).unwrap();
+            assert_eq!(operator.info().name(), name);
+            assert_eq!(root_of(location), root);
         }
     }
 }

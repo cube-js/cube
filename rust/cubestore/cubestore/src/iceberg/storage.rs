@@ -3,6 +3,7 @@ use crate::iceberg::file_cache::{CachedFile, FileCache, Key, OpenFile};
 use crate::iceberg::own_storage::{OwnStorage, OWN_STORAGE};
 use crate::iceberg::vended::{current_settings, VendedStorage, VENDED_ACCESS};
 use crate::import::host_filter::LocationHostFilter;
+use crate::remotefs::IcebergAccess;
 use crate::CubeError;
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -51,16 +52,16 @@ impl IcebergStorageFactory {
         self
     }
 
-    /// The settings that open `path` now, for clients that can't replace credentials. Refuses a path
-    /// or settings that the node doesn't allow.
-    pub async fn settings_for(&self, config: &StorageConfig, path: &str) -> Result<StorageConfig> {
+    /// What opens `path` now, for clients that can't replace credentials. Refuses a path or settings
+    /// that the node doesn't allow.
+    pub async fn access_for(&self, config: &StorageConfig, path: &str) -> Result<IcebergAccess> {
         if config.props().contains_key(OWN_STORAGE) {
-            return self.own_storage()?.settings_for(path);
+            return self.own_storage()?.access_for(path);
         }
         let config = current_settings(self, config, path).await?;
         check_endpoints(&self.filter()?, config.props()).map_err(denied)?;
         self.check_path(path)?;
-        Ok(config)
+        Ok(IcebergAccess::Properties(config.props().clone()))
     }
 
     pub fn with_own_storage(mut self, own: Arc<OwnStorage>) -> Self {
