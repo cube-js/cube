@@ -247,34 +247,28 @@ The columns of a pre-aggregation are named after the cube and the member, such a
 `orders__country`. The column of a time dimension also has the granularity, such as
 `orders__created_at_day`.
 
-Every build of a pre-aggregation is a new table, and older builds can still be there. Use the
-latest one that is ready:
+Every build of a pre-aggregation is a new table, and older builds can still be there. Each
+partition, time zone and security context can have tables of its own too. To find the current
+ones, send a [pre-aggregation jobs](/api-reference/data/pre-aggregation-jobs) request with
+`"dryRun": true`, which builds nothing:
 
-```sql
-SELECT table_schema, table_name, created_at
-FROM system.tables
-WHERE is_ready
-  AND table_schema = 'prod_pre_aggregations'
-  AND table_name LIKE 'orders_revenue_by_country%'
-ORDER BY created_at DESC;
+```json
+{
+  "action": "post",
+  "selector": {
+    "contexts": [{ "securityContext": {} }],
+    "timezones": ["UTC"],
+    "preAggregations": ["orders.revenue_by_country"],
+    "dryRun": true
+  }
+}
 ```
 
-In a table name, only the version of the build follows the name of the pre-aggregation, as in
-`orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r`. Ignore tables with anything else there,
-because they belong to other pre-aggregations.
-
-If the pre-aggregation has a `partition_granularity`, each partition is a table of its own. The
-start of the partition then comes before the version, as in
-`orders_revenue_by_country20260101_o32v4dvq_vbyemtl2_1h5hs8r`. To read the whole
-pre-aggregation, combine the latest table of every partition with `UNION ALL`.
-
-A pre-aggregation can also have several current tables with different rows, for example one for
-each time zone or security context. The second part of the version, `vbyemtl2` above, tells them
-apart. Only compare and combine tables where it's the same. To find the tables for a time zone
-and security context, run a query that uses the pre-aggregation with them in the
-[REST (JSON) API](/api-reference/data/json-query), with Cube in
-[development mode](/reference/configuration/environment-variables#cubejs_dev_mode). In the response,
-`targetTableName` in `usedPreAggregations` has their names.
+The response has an entry for each partition. If its `status` is `done`, `table` is the name of
+the current table, such as
+`prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r`. With any other
+`status`, the current version isn't built yet. If the pre-aggregation has a
+`partition_granularity`, combine the tables of all partitions with `UNION ALL` to read all of it.
 
 You can use Cube Store tables wherever a statement reads rows: in joins, unions and subqueries,
 in `INSERT` and `CREATE TABLE ... AS`, as the source of a [`MERGE`](#change-and-delete-rows), and

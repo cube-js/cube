@@ -1,9 +1,6 @@
-//! Reads Cube Store's own tables in queries that use Iceberg tables too.
-//!
-//! A scan is divided into pieces, one for each partition, or for each node if the table has a unique
-//! key. Cube Store's own planner reads a piece, as in a query on its tables alone, and only on the
-//! node that the partitions belong to: files are on its disk, and no other node has the rows of a
-//! streaming table that are only in memory.
+//! Reads Cube Store's own tables in queries that use Iceberg tables too. Each piece of a table is
+//! read by the node that owns its partitions, because only that node has the rows of a streaming
+//! table that are only in memory.
 
 use crate::cluster::{Cluster, WorkerPlanningParams, ROWS_MOVED};
 use crate::iceberg::distributed::Workers;
