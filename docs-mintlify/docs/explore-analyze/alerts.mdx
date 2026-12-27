@@ -112,11 +112,10 @@ alerts, and alerts on a chart with a time dimension, remember no values.
 values and adds its own, so the next scheduled run compares with it.
 
 A check remembers the value it read even when it can't compare it, for example
-when an **is unusual** rule doesn't have enough earlier values yet. It remembers
-nothing in two cases: when it can't read a number, for example because the chart
-returned no rows, and when its notification
-[reached no one](#when-an-alert-notifies). The next check then compares with the
-same earlier values.
+when an **is unusual** rule doesn't have enough earlier values yet. The
+remembered values stay the same in two cases: when the check can't read a
+number, for example because the chart returned no rows, and when its notification
+[reached no one](#when-an-alert-notifies).
 
 ## After you republish the dashboard
 
@@ -158,8 +157,8 @@ refreshes the dashboard: it makes no screenshot or
 
 To test an alert, or to send its dashboard without waiting for a run, use
 **Send now** or **Check condition**. They are on an alert's sidebar card and its
-row menu on the **Refreshes, deliveries and alerts** tab, and on a task's page
-and its row menu on the **Tasks** tab:
+row menu on the **Refreshes, deliveries and alerts** tab, and on a
+[task's page][ref-existing-tasks] and its row menu on the **Tasks** tab:
 
 - **Send now** sends to everyone now, without checking the condition. An alert
   sends its dashboard with no alert details, and a task runs the
@@ -337,13 +336,8 @@ with `{"isEnabled": false}`, or
   </Tab>
 </Tabs>
 
-A scheduled task's switch is in its row on the **Tasks** tab, and its creator,
-admins, and users with **Manage all scheduled tasks** can turn it off. To
-delete a task, select **Delete** on its page or in its row menu. With the
-Platform API,
-[pause a task](/api-reference/scheduled-tasks/update-a-scheduled-task) with
-`{"isEnabled": false}`, or
-[delete it](/api-reference/scheduled-tasks/delete-a-scheduled-task).
+To pause or delete a scheduled task with a condition, see
+[Where to find existing tasks][ref-existing-tasks].
 
 To stop only your own emails,
 [unsubscribe](/docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications).
@@ -387,7 +381,9 @@ days old on a daily alert, look at its card:
   [replace it](#editing-duplicating-and-deleting).
 - **The status icon shows "Last run failed" when you hover it, or the next run
   is "Couldn't schedule":** the alert's owner may have lost access:
-  - **They can't edit the workbook anymore:** give them **Can edit** again.
+  - **They can't edit the workbook anymore:** give them **Can edit** again. If
+    their [role][ref-roles] can't edit workbooks, an admin also has to give them
+    one that can.
   - **They were deactivated, and they own the workbook:**
     [transfer it][ref-transfer-ownership]. The alert moves with it and runs again.
   - **They were deleted, and the workbook has no owner:**
@@ -413,3 +409,4 @@ days old on a daily alert, look at its card:
 [ref-transfer-ownership]: /docs/organize-content/sharing#transferring-ownership
 [ref-transfer]: /admin/users-and-permissions/manage-users#transfer-content
 [ref-assign-owner]: /docs/organize-content/sharing#assigning-an-owner
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
