@@ -1,8 +1,6 @@
-//! Statements that maintain an Iceberg table: `ALTER TABLE ... EXECUTE procedure(...)`.
-//!
-//! They delete files for good, so a file goes only if it can't be needed: by a snapshot that
-//! stays, by a query or a write that may still run, or by another table or catalog whose metadata
-//! is in the same place. Queries of snapshots that are older than the retention can fail.
+//! Deletes files of Iceberg tables for good, so a file goes only if it can't be needed: by a
+//! snapshot that stays, by a query or a write that may still run, or by another table or catalog
+//! whose metadata is in the same place.
 
 mod expire;
 mod files;
@@ -239,6 +237,15 @@ pub mod tests {
             None => changed,
         };
         changed.build().unwrap()
+    }
+
+    pub fn maintenance(catalog: Arc<dyn Catalog>, table: &Table) -> Maintenance {
+        Maintenance {
+            catalog,
+            ident: table.identifier().clone(),
+            storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
+            runtime: Runtime::current(),
+        }
     }
 
     /// An empty table in a catalog that has its files in `directory`.

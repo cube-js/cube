@@ -303,12 +303,11 @@ impl Expired {
 mod tests {
     use super::*;
     use crate::iceberg::maintenance::options::OrphanOptions;
-    use crate::iceberg::maintenance::tests::{append, new_table, table, with_metadata};
-    use crate::iceberg::storage::IcebergStorageFactory;
-    use async_trait::async_trait;
-    use iceberg::{
-        Catalog, Namespace, NamespaceIdent, Runtime, TableCommit, TableCreation, TableIdent,
+    use crate::iceberg::maintenance::tests::{
+        append, maintenance, new_table, table, with_metadata,
     };
+    use async_trait::async_trait;
+    use iceberg::{Catalog, Namespace, NamespaceIdent, TableCommit, TableCreation, TableIdent};
     use serde_json::json;
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -422,12 +421,7 @@ mod tests {
             is_loaded: AtomicBool::new(false),
             hides_snapshots: false,
         };
-        let maintenance = Maintenance {
-            catalog: Arc::new(catalog),
-            ident: table.identifier().clone(),
-            storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
-            runtime: Runtime::current(),
-        };
+        let maintenance = maintenance(Arc::new(catalog), &table);
         tokio::time::sleep(Duration::from_millis(5)).await;
         let options = ExpireOptions {
             retention: Duration::ZERO,
@@ -444,16 +438,12 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let (inner, table) = new_table(directory.path()).await;
         append(inner.as_ref(), table.identifier(), "1").await;
-        let maintenance = Maintenance {
-            catalog: Arc::new(BusyCatalog {
-                inner,
-                is_loaded: AtomicBool::new(false),
-                hides_snapshots: false,
-            }),
-            ident: table.identifier().clone(),
-            storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
-            runtime: Runtime::current(),
+        let catalog = BusyCatalog {
+            inner,
+            is_loaded: AtomicBool::new(false),
+            hides_snapshots: false,
         };
+        let maintenance = maintenance(Arc::new(catalog), &table);
         let options = OrphanOptions {
             retention: Duration::ZERO,
             dry_run: true,
@@ -471,16 +461,12 @@ mod tests {
         for name in ["1", "2"] {
             append(inner.as_ref(), table.identifier(), name).await;
         }
-        let maintenance = Maintenance {
-            catalog: Arc::new(BusyCatalog {
-                inner,
-                is_loaded: AtomicBool::new(true),
-                hides_snapshots: true,
-            }),
-            ident: table.identifier().clone(),
-            storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
-            runtime: Runtime::current(),
+        let catalog = BusyCatalog {
+            inner,
+            is_loaded: AtomicBool::new(true),
+            hides_snapshots: true,
         };
+        let maintenance = maintenance(Arc::new(catalog), &table);
         let sent = maintenance.catalog.load_table(&maintenance.ident).await;
         assert_eq!(sent.unwrap().metadata().snapshots().len(), 0);
         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -505,12 +491,7 @@ mod tests {
         let mut metadata = serde_json::to_value(table.metadata()).unwrap();
         metadata["properties"]["write.metadata.path"] = json!("file:///elsewhere");
         let changed = with_metadata(&table, metadata.to_string());
-        let maintenance = Maintenance {
-            catalog,
-            ident: table.identifier().clone(),
-            storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
-            runtime: Runtime::current(),
-        };
+        let maintenance = maintenance(catalog, &table);
         check_location(&changed).unwrap();
         let found = maintenance.list_metadata_files(&changed).await.unwrap();
         assert_eq!(found.len(), 1);

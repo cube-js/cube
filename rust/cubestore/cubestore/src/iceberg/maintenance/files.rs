@@ -5,6 +5,7 @@ use crate::iceberg::maintenance::orphans::metadata_directory;
 use crate::iceberg::maintenance::{Maintenance, CONCURRENCY};
 use futures::stream::{self, StreamExt, TryStreamExt};
 use futures::FutureExt;
+use iceberg::io::FileIO;
 use iceberg::spec::{Manifest, ManifestFile, MetadataLog, SnapshotRef, TableMetadata};
 use iceberg::table::Table;
 use iceberg::{Error, ErrorKind, Result};
@@ -79,10 +80,9 @@ impl<'a> Snapshots<'a> {
     async fn unless_missing<T>(&self, path: &str, read: Result<T>) -> Result<Option<T>> {
         match read {
             Ok(read) => Ok(Some(read)),
-            Err(e) if self.may_lack_files => match self.table.file_io().exists(path).await? {
-                true => Err(e),
-                false => Ok(None),
-            },
+            Err(_) if self.may_lack_files && is_missing(self.table.file_io(), path).await => {
+                Ok(None)
+            }
             Err(e) => Err(e),
         }
     }
@@ -268,7 +268,8 @@ impl Maintenance {
 
     /// Adds the files of snapshots that were the latest of a branch or tag at `cutoff`, also if they
     /// were expired since then. Queries that started later may still read them. Doesn't find those
-    /// that got a branch or tag after `cutoff` and lost it again.
+    /// that got a branch or tag after `cutoff` and lost it again, or whose branch or tag was removed
+    /// before the oldest version that the catalog hasn't deleted.
     pub async fn add_files_at(
         &self,
         table: &Table,
@@ -354,11 +355,16 @@ pub async fn read_metadata(table: &Table, path: &str) -> Result<Option<TableMeta
         Ok(metadata) => return Ok(Some(metadata)),
         Err(e) => e,
     };
-    if !file_io.exists(path).await? {
+    if is_missing(file_io, path).await {
         return Ok(None);
     }
     let message = format!("Unable to read {}, which may need files of the table", path);
     Err(Error::new(error.kind(), message).with_source(error))
+}
+
+/// Whether the storage says that the file is gone. If it can't tell, the error of the read counts.
+async fn is_missing(file_io: &FileIO, path: &str) -> bool {
+    matches!(file_io.exists(path).await, Ok(false))
 }
 
 fn vanished(path: &str) -> Error {
@@ -376,10 +382,11 @@ pub fn unsafe_to_delete(message: String) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::iceberg::maintenance::tests::{table, with_metadata};
+    use crate::iceberg::maintenance::tests::{maintenance, table, with_metadata};
     use crate::iceberg::storage::IcebergStorageFactory;
+    use iceberg::io::FileIOBuilder;
     use iceberg::memory::{MemoryCatalogBuilder, MEMORY_CATALOG_WAREHOUSE};
-    use iceberg::{CatalogBuilder, Runtime};
+    use iceberg::{CatalogBuilder, Runtime, TableIdent};
     use serde_json::json;
     use std::collections::HashMap;
     use std::sync::Arc;
@@ -413,12 +420,7 @@ mod tests {
         let warehouse = (MEMORY_CATALOG_WAREHOUSE.to_string(), "memory:/".to_string());
         let catalog = MemoryCatalogBuilder::default().load("lake", HashMap::from([warehouse]));
         let table = table(&[1], &[(1, 1)]);
-        let maintenance = Maintenance {
-            catalog: Arc::new(catalog.await.unwrap()),
-            ident: table.identifier().clone(),
-            storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
-            runtime: Runtime::current(),
-        };
+        let maintenance = maintenance(Arc::new(catalog.await.unwrap()), &table);
         let find = async |path: &str, known: &str| {
             let mut files = FileSet::default();
             files.insert(known);
@@ -436,6 +438,23 @@ mod tests {
         // Old versions of the table itself are not needed.
         assert_eq!(find(own, "").await, Ok(0));
         assert_eq!(find(other, other).await, Ok(0));
+    }
+
+    #[tokio::test]
+    async fn storage_that_cannot_tell_if_a_file_exists() {
+        // Refuses local files, also when asked if one exists.
+        let storage = Arc::new(IcebergStorageFactory::new(false, Vec::new(), false));
+        let table = Table::builder()
+            .file_io(FileIOBuilder::new(storage).build())
+            .metadata(table(&[1], &[(1, 1)]).metadata().clone())
+            .identifier(TableIdent::from_strs(["db", "t"]).unwrap())
+            .runtime(Runtime::current())
+            .build()
+            .unwrap();
+        let path = "file:///t/metadata/1.metadata.json";
+        assert!(table.file_io().exists(path).await.is_err());
+        let error = read_metadata(&table, path).await.unwrap_err().to_string();
+        assert!(error.contains("which may need files"), "{}", error);
     }
 
     #[tokio::test]

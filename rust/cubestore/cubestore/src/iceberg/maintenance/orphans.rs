@@ -165,9 +165,7 @@ fn is_iceberg_file(location: &str, path: &str) -> bool {
 mod tests {
     use super::*;
     use crate::iceberg::maintenance::options::ExpireOptions;
-    use crate::iceberg::maintenance::tests::{append, new_table, table};
-    use crate::iceberg::storage::IcebergStorageFactory;
-    use iceberg::Runtime;
+    use crate::iceberg::maintenance::tests::{append, maintenance, new_table, table};
     use serde_json::json;
     use std::sync::Arc;
     use std::time::Duration;
@@ -188,12 +186,7 @@ mod tests {
         for name in ["1", "2"] {
             append(catalog.as_ref(), table.identifier(), name).await;
         }
-        let maintenance = Maintenance {
-            catalog: catalog.clone(),
-            ident: table.identifier().clone(),
-            storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
-            runtime: Runtime::current(),
-        };
+        let maintenance = maintenance(catalog.clone(), &table);
         let set_refs = |table: &Table, refs: serde_json::Value| {
             let mut metadata = serde_json::to_value(table.metadata()).unwrap();
             metadata["refs"] = refs;

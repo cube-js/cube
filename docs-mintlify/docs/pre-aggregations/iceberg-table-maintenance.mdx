@@ -215,6 +215,11 @@ catalog, see [Limitations](#limitations).
   queries may still read them. To delete them,
   [run `remove_orphan_files`](#delete-files-that-no-snapshot-has) once `retention_threshold`
   has passed again.
+- If the table property `write.metadata.delete-after-commit.enabled` is `true`, the catalog
+  deletes old metadata files, and the statements can't find out about branches and tags that
+  were removed before the oldest one that is left. Queries that still read such a branch or tag
+  can then fail. The other data of the table isn't affected. To avoid this, raise
+  `write.metadata.previous-versions-max` above the number of commits in `retention_threshold`.
 - Nothing can change the settings of a branch while its table is in the built-in catalog. If a
   branch there has its own `max-snapshot-age-ms`, `expire_snapshots` can
   [fail every time](#expire_snapshots-fails-because-of-a-branch). Remove the setting before you
