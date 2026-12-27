@@ -20,8 +20,8 @@ use crate::{
     sql::{AuthContextRef, SessionState},
     transport::{
         AliasedColumn, DataSource, LoadRequestMeta, MetaContext, SpanId, SqlGenerator, SqlResponse,
-        SqlTemplates, TransportLoadRequestQuery, TransportService, V1CubeMetaExt,
-        CUBE_STORE_DATA_SOURCE,
+        SqlTemplates, TransportLoadRequestQuery, TransportService, V1CubeMetaDimensionExt,
+        V1CubeMetaExt, CUBE_STORE_DATA_SOURCE,
     },
     CubeError,
 };
@@ -2497,8 +2497,12 @@ impl WrappedSelectNode {
             schema.clone(),
             Self::rewrite_sql_generation_markers(
                 // One segment per conjunct lets the planner match each one to its members
-                if push_to_cube_context.is_some() {
-                    self.filter_expr.iter().flat_map(split_predicates).collect()
+                if let Some(context) = push_to_cube_context {
+                    self.filter_expr
+                        .iter()
+                        .flat_map(split_predicates)
+                        .map(|expr| Self::cover_last_day(expr, context, subqueries_sql))
+                        .collect()
                 } else {
                     self.filter_expr.clone()
                 },
@@ -2728,6 +2732,98 @@ impl WrappedSelectNode {
         let alias = next_remapper.add_expr(&schema, original_expr, &expr)?;
 
         Ok((expr, alias))
+    }
+
+    /// Makes the date ranges of a filter left in SQL cover the days they cover as date ranges of
+    /// a regular query. There, `BETWEEN` on a time dimension includes all of a last day given
+    /// without a time, while the data source would compare with midnight at the start of it
+    fn cover_last_day(
+        expr: Expr,
+        context: &PushToCubeContext<'_>,
+        subqueries: &HashMap<String, String>,
+    ) -> Expr {
+        let next_day = match &expr {
+            Expr::Between { expr, high, .. }
+                if Self::is_time_dimension(expr, context, subqueries) =>
+            {
+                Self::day_after(high)
+            }
+            _ => None,
+        };
+        let cover = |expr: Box<Expr>| Box::new(Self::cover_last_day(*expr, context, subqueries));
+        match (expr, next_day) {
+            (
+                Expr::BinaryExpr {
+                    left,
+                    op: op @ (Operator::And | Operator::Or),
+                    right,
+                },
+                _,
+            ) => Expr::BinaryExpr {
+                left: cover(left),
+                op,
+                right: cover(right),
+            },
+            (Expr::Not(expr), _) => Expr::Not(cover(expr)),
+            (
+                Expr::Between {
+                    expr, negated, low, ..
+                },
+                Some(next_day),
+            ) => {
+                let expr = *expr;
+                if negated {
+                    expr.clone().lt(*low).or(expr.gt_eq(next_day))
+                } else {
+                    expr.clone().gt_eq(*low).and(expr.lt(next_day))
+                }
+            }
+            (expr, _) => expr,
+        }
+    }
+
+    /// The day after a date literal without a time
+    fn day_after(date: &Expr) -> Option<Expr> {
+        const FORMAT: &str = "%Y-%m-%d";
+
+        let Expr::Literal(ScalarValue::Utf8(Some(date))) = date else {
+            return None;
+        };
+        let next_day = NaiveDate::parse_from_str(date, FORMAT)
+            .ok()
+            // `2025-9-5` parses too, but only a zero-padded date is a whole day in a date range
+            .filter(|parsed| parsed.format(FORMAT).to_string() == *date)?
+            .checked_add_days(Days::new(1))?
+            .format(FORMAT)
+            .to_string();
+        // The day after `9999-12-31` has a five-digit year, which data sources don't read
+        (next_day.len() == date.len()).then(|| Expr::Literal(ScalarValue::Utf8(Some(next_day))))
+    }
+
+    /// Whether `expr` is a time dimension of the scan pushed to Cube
+    fn is_time_dimension(
+        expr: &Expr,
+        context: &PushToCubeContext<'_>,
+        subqueries: &HashMap<String, String>,
+    ) -> bool {
+        let Expr::Column(column) = expr else {
+            return false;
+        };
+        if subqueries.contains_key(&column.flat_name())
+            || column
+                .relation
+                .as_ref()
+                .is_some_and(|relation| context.known_join_subqueries.contains(relation))
+        {
+            return false;
+        }
+        match Self::find_member_in_ungrouped_scan(context.ungrouped_scan_node, column) {
+            Ok(MemberField::Member(member)) => context
+                .meta
+                .find_dimension_with_name(&member.member)
+                .is_some_and(|dimension| dimension.is_time()),
+            _ => false,
+        }
     }
 
     async fn generate_column_expr(
