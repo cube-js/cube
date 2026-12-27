@@ -200,6 +200,8 @@ source have no access to. A query that asks only for such namespaces
 Store can't read, such as tables in AWS Glue that aren't Iceberg tables, but `tables`
 still lists them. Both list Iceberg tables with data files in a format that Cube Store
 [can't query](#limitations).
+If Cube Store can't read any of the tables that a query on `columns` asks for, the query
+can [fail](#tables-cant-be-listed) instead.
 The tables of some namespaces are never listed because of the name of the namespace: see
 [Limitations](#limitations).
 
@@ -652,6 +654,10 @@ options.
 The error also appears if the credentials of the source have no access to any namespace
 that the query asks for, for example when you filter by a single one. In the catalog, give
 the credentials access to the namespaces you need, or ask for other namespaces.
+
+The error also appears if the catalog lists tables, but doesn't let the credentials of the
+source read any of those that Cube Store looks up. In the catalog, give the credentials
+permission to read the tables.
 
 The credentials also need permission to list the namespaces of the catalog. Without it,
 generating cubes fails, even if the credentials have access to every table. Until you give
