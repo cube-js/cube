@@ -87,10 +87,36 @@ from it too.
 
 ## Write SQL for your cubes
 
-Write the SQL of cubes on Cube Store tables in the Postgres dialect:
+Write the SQL of cubes on Cube Store tables in the Postgres dialect. Put a name in double quotes
+if it has uppercase letters, because Cube Store reads an unquoted `customerId` as `customerid`.
+Backticks don't work.
 
-- Put a name in double quotes if it has uppercase letters, as in `"customerId"`. Cube Store
-  reads an unquoted `customerId` as `customerid`. Backticks don't work.
+<CodeGroup>
+
+```yaml title="YAML"
+dimensions:
+  - name: customer
+    sql: '{CUBE}."customerId"'
+    type: string
+```
+
+```javascript title="JavaScript"
+dimensions: {
+  customer: {
+    sql: `${CUBE}."customerId"`,
+    type: `string`
+  }
+}
+```
+
+</CodeGroup>
+
+Statements that you run through a MySQL client, such as the ones in [Join tables](#join-tables),
+use a different dialect. It keeps the case of unquoted names, so a column that you create there
+as `customerId` needs double quotes in your cubes.
+
+Cube Store differs from Postgres in these ways:
+
 - Give `TO_CHAR` strftime patterns, such as `'%Y-%m'`. It returns a Postgres pattern, such as
   `'YYYY-MM'`, as is, with no error.
 - If the `sql` of a dimension or measure returns a `DATE`, queries and pre-aggregation builds that
@@ -102,30 +128,6 @@ Write the SQL of cubes on Cube Store tables in the Postgres dialect:
   instead: `TO_TIMESTAMP(EXTRACT(EPOCH FROM created_at) + days * 86400)`.
 - Cube Store doesn't have some functions of Postgres, such as `MOD` (use `%`), `AGE` and
   `PERCENTILE_DISC`. A query that calls one fails with an error such as `Invalid function 'mod'`.
-
-<CodeGroup>
-
-```yaml title="YAML"
-dimensions:
-  - name: customer
-    sql: '{CUBE}."customerId"::text'
-    type: string
-```
-
-```javascript title="JavaScript"
-dimensions: {
-  customer: {
-    sql: `${CUBE}."customerId"::text`,
-    type: `string`
-  }
-}
-```
-
-</CodeGroup>
-
-Statements that you run through a MySQL client, such as the ones in [Join tables](#join-tables),
-use a different dialect. It keeps the case of unquoted names, so a column that you create there
-as `customerId` needs double quotes in your cubes.
 
 ## Environment variables
 
