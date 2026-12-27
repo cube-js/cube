@@ -24,7 +24,7 @@ use serde_derive::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::str::FromStr;
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 const HEADER_PREFIX: &str = "header.";
 /// Asks the catalog for credentials that open the files of a table.
@@ -322,10 +322,18 @@ pub struct CubeRestCatalog {
     storage: Arc<dyn StorageFactory>,
     runtime: Runtime,
     drop_needs_purge: bool,
-    /// Tables that the catalog can confirm to be current, with the tags for that.
-    tables: Cache<TableIdent, (String, Table)>,
+    /// Tables that the catalog can confirm to be current.
+    tables: Cache<TableIdent, CachedTable>,
     /// Access to the files of loaded tables.
     file_ios: Cache<TableIdent, FileIO>,
+}
+
+#[derive(Debug, Clone)]
+struct CachedTable {
+    etag: String,
+    table: Table,
+    /// When its storage credentials have to be replaced. A confirmation comes without new ones.
+    good_until: Option<SystemTime>,
 }
 
 impl CubeRestCatalog {
@@ -386,14 +394,14 @@ impl CubeRestCatalog {
         &self,
         table: &TableIdent,
         loaded: &LoadTableResult,
-    ) -> Result<(FileIO, bool)> {
+    ) -> Result<(FileIO, Option<SystemTime>)> {
         let resolved = self.connection.resolved().await?;
-        let (properties, has_credentials) =
+        let (properties, good_until) =
             table_storage(&self.properties, &resolved.properties, table, loaded)?;
         let file_io = FileIOBuilder::new(self.storage.clone())
             .with_props(properties)
             .build();
-        Ok((file_io, has_credentials))
+        Ok((file_io, good_until))
     }
 
     /// The same table with access to its files, which the library's client leaves without the
@@ -493,11 +501,12 @@ impl Catalog for CubeRestCatalog {
     }
 
     async fn load_table(&self, table: &TableIdent) -> Result<Table> {
-        let cached = self.tables.get(table);
-        let etag = cached.as_ref().map(|(etag, _)| etag.as_str());
+        let is_good = |until: Option<SystemTime>| until.is_none_or(|at| SystemTime::now() < at);
+        let cached = self.tables.get(table).filter(|c| is_good(c.good_until));
+        let etag = cached.as_ref().map(|cached| cached.etag.as_str());
         let (loaded, etag) = match (self.connection.load(table, etag).await?, cached) {
             (Some(loaded), _) => loaded,
-            (None, Some((_, table))) => return Ok(table),
+            (None, Some(cached)) => return Ok(cached.table),
             (None, None) => {
                 return Err(Error::new(
                     ErrorKind::Unexpected,
@@ -505,7 +514,7 @@ impl Catalog for CubeRestCatalog {
                 ))
             }
         };
-        let (file_io, has_credentials) = self.file_io(table, &loaded).await?;
+        let (file_io, good_until) = self.file_io(table, &loaded).await?;
         self.file_ios.insert(table.clone(), file_io.clone()).await;
         let result = self.table(
             table,
@@ -513,9 +522,12 @@ impl Catalog for CubeRestCatalog {
             Arc::new(loaded.metadata),
             loaded.metadata_location,
         )?;
-        // A confirmation would come without new credentials.
-        if let Some(etag) = etag.filter(|_| !has_credentials) {
-            let cached = (etag, result.clone());
+        if let Some(etag) = etag.filter(|_| is_good(good_until)) {
+            let cached = CachedTable {
+                etag,
+                table: result.clone(),
+                good_until,
+            };
             self.tables.insert(table.clone(), cached).await;
         }
         Ok(result)

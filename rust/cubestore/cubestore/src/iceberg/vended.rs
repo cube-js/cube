@@ -224,14 +224,16 @@ struct VendedAccess {
     issued_at: SystemTime,
 }
 
-/// Properties to open the files of a table with, and whether the catalog sent credentials.
+/// Properties to open the files of a table with, and until when they are good for more queries.
+/// There is no such time without credentials that expire. Workers get the credentials as the catalog
+/// has sent them, so each of them would have to replace old ones.
 /// Properties of the source win over those of the table, and these over those of the catalog.
 pub fn table_storage(
     source: &BTreeMap<String, String>,
     catalog: &HashMap<String, String>,
     table: &TableIdent,
     loaded: &LoadTableResult,
-) -> Result<(HashMap<String, String>, bool)> {
+) -> Result<(HashMap<String, String>, Option<SystemTime>)> {
     let mut properties = catalog.clone();
     properties.extend(loaded.config.clone());
     properties.retain(|name, _| {
@@ -243,7 +245,7 @@ pub fn table_storage(
         StorageCredentials::from_response(&loaded.config, loaded.storage_credentials.clone())
             .without_own(source);
     if credentials.0.is_empty() {
-        return Ok((properties, false));
+        return Ok((properties, None));
     }
     let property = |name: &str| {
         let sent = credentials.0.iter().find_map(|c| c.config.get(name));
@@ -266,7 +268,12 @@ pub fn table_storage(
         issued_at: SystemTime::now(),
     };
     properties.insert(VENDED_ACCESS.to_string(), serde_json::to_string(&access)?);
-    Ok((properties, true))
+    let lifetime = access.credentials.lifetime(access.issued_at);
+    let good_until = lifetime.map(|lifetime| match access.can_refresh {
+        true => lifetime.refresh_at,
+        false => access.issued_at,
+    });
+    Ok((properties, good_until))
 }
 
 /// For the library's client, which passes on everything that a catalog sends. With an access of its
@@ -837,12 +844,30 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tables_with_credentials_are_loaded_anew() {
-        let (server, url) = Server::start(true, Duration::from_secs(3600));
+    async fn tables_are_kept_while_their_credentials_are_new() {
+        let (server, url) = Server::start(true, Duration::from_secs(4));
         let catalog = open(&url, HashMap::new()).await;
+        let file = format!("{}/data/a", LOCATION);
+        for loads in 1..3 {
+            for _ in 0..2 {
+                let loaded = catalog.load_table(&table()).await.unwrap();
+                let content = loaded.file_io().new_input(&file).unwrap().read().await;
+                assert_eq!(content.unwrap(), CONTENT);
+                assert_eq!(server.loads.load(Ordering::SeqCst), loads);
+            }
+            tokio::time::sleep(Duration::from_millis(2100)).await;
+        }
+        assert_eq!(server.refreshes.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn tables_are_not_kept_if_their_credentials_can_not_be_replaced() {
+        let (server, url) = Server::start(true, Duration::from_secs(3600));
+        let disabled = map([("client.refresh-credentials-enabled", "false")]);
+        let catalog = open(&url, disabled).await;
         catalog.load_table(&table()).await.unwrap();
         catalog.load_table(&table()).await.unwrap();
-        assert_eq!(server.issued.load(Ordering::SeqCst), 2);
+        assert_eq!(server.loads.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]
@@ -892,9 +917,9 @@ mod tests {
         };
         let catalog = map([(VENDED_ACCESS, "{}")]);
         let own = [("s3.access-key-id".to_string(), "own".to_string())];
-        let (properties, has_credentials) =
+        let (properties, good_until) =
             table_storage(&own.into(), &catalog, &table(), &loaded).unwrap();
-        assert!(!has_credentials);
+        assert!(good_until.is_none());
         assert_eq!(
             properties,
             map([
@@ -902,9 +927,9 @@ mod tests {
                 ("s3.endpoint", "https://storage.example.com"),
             ])
         );
-        let (properties, has_credentials) =
+        let (properties, good_until) =
             table_storage(&BTreeMap::new(), &catalog, &table(), &loaded).unwrap();
-        assert!(has_credentials);
+        assert!(good_until.unwrap() > SystemTime::now());
         let access: VendedAccess = serde_json::from_str(&properties[VENDED_ACCESS]).unwrap();
         assert_eq!(access.credentials.0[0].config.len(), 2);
     }
