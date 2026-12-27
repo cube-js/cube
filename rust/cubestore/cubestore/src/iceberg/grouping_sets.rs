@@ -49,9 +49,8 @@ fn rewrite(group: &mut Expr, projection: &[SelectItem]) -> Result<(), CubeError>
             *key = selected.clone();
         }
     }
-    // DataFusion takes no elements of several columns, and no column twice.
-    let is_simple =
-        elements.iter().all(|element| element.len() == 1) && elements.iter().all_unique();
+    // DataFusion takes no elements of several columns in these two, and no column twice, also if it
+    // has two names. As grouping sets, it takes all of them.
     match group {
         Expr::Cube(elements) if elements.len() > MAX_CUBE_ELEMENTS => {
             return Err(CubeError::user(format!(
@@ -59,11 +58,11 @@ fn rewrite(group: &mut Expr, projection: &[SelectItem]) -> Result<(), CubeError>
                 MAX_CUBE_ELEMENTS
             )));
         }
-        Expr::Rollup(elements) if !is_simple => {
+        Expr::Rollup(elements) => {
             let sets = (0..=elements.len()).rev();
             *group = Expr::GroupingSets(sets.map(|n| columns(&elements[..n])).collect());
         }
-        Expr::Cube(elements) if !is_simple => {
+        Expr::Cube(elements) => {
             let sets = (0..1_usize << elements.len()).map(|left_out| {
                 let elements = elements.iter().enumerate();
                 let elements = elements.filter(|(i, _)| left_out & (1 << i) == 0);
@@ -114,6 +113,7 @@ fn selected_by_position<'a>(
 /// Gives the columns of all sets of an aggregation the same order. DataFusion numbers the sets that
 /// are there several times, to keep their rows apart. It chooses the type of these numbers by sets
 /// that are equal with their order, but counts them without it, so the numbers could be too large.
+/// The analyzer brings the types in the steps above up to date.
 pub fn order_grouping_sets(plan: LogicalPlan) -> Result<LogicalPlan, DataFusionError> {
     let plan = plan.transform_up_with_subqueries(|plan| match plan {
         LogicalPlan::Aggregate(aggregate) => {
@@ -131,8 +131,6 @@ pub fn order_grouping_sets(plan: LogicalPlan) -> Result<LogicalPlan, DataFusionE
             let aggregate = Aggregate::try_new(aggregate.input, vec![sets], aggregate.aggr_expr)?;
             Ok(Transformed::yes(LogicalPlan::Aggregate(aggregate)))
         }
-        // The only step between an aggregation and its projection that has a copy of the types.
-        LogicalPlan::Window(_) => plan.recompute_schema().map(Transformed::yes),
         _ => Ok(Transformed::no(plan)),
     });
     plan.data()
@@ -156,10 +154,10 @@ mod tests {
     fn grouping_sets_are_rewritten() {
         let sql = |group: &str| format!("SELECT a, b + 1 AS c, sum(d) FROM s.n.t GROUP BY {group}");
         for (group, expected) in [
-            ("ROLLUP (a, b)", "ROLLUP (a, b)"),
-            ("ROLLUP (1, 2)", "ROLLUP (a, b + 1)"),
+            ("ROLLUP (a, b)", "GROUPING SETS ((a, b), (a), ())"),
+            ("ROLLUP (1, 2)", "GROUPING SETS ((a, b + 1), (a), ())"),
             ("ROLLUP (a, 1)", "GROUPING SETS ((a), (a), ())"),
-            ("a, CUBE (2)", "a, CUBE (b + 1)"),
+            ("a, CUBE (2)", "a, GROUPING SETS ((b + 1), ())"),
             (
                 "GROUPING SETS ((1, 2), 1, ())",
                 "GROUPING SETS ((a, b + 1), (a), ())",
@@ -173,7 +171,10 @@ mod tests {
             assert_eq!(rewritten(&sql(group)).unwrap(), sql(expected));
         }
         let nested = |group: &str| format!("SELECT * FROM ({}) AS t", sql(group));
-        assert_eq!(rewritten(&nested("CUBE (1)")).unwrap(), nested("CUBE (a)"));
+        assert_eq!(
+            rewritten(&nested("CUBE (1)")).unwrap(),
+            nested("GROUPING SETS ((a), ())")
+        );
 
         let error = |sql: &str| rewritten(sql).unwrap_err().message;
         for position in ["0", "4", "1.5"] {

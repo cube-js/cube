@@ -1623,6 +1623,19 @@ pub async fn iceberg_grouping_sets(service: Box<dyn SqlClient>) -> TestResult {
             format!("{sales} GROUPING SETS ({}(city, year), (city))", "(year, city), ".repeat(64)),
             union(sums, &[[both; 65].as_slice(), &[city]].concat()),
         ),
+        (
+            format!("SELECT year, city, count(*), grouping(year), CAST(rank() OVER (PARTITION BY grouping(year) ORDER BY count(*)) AS BIGINT) FROM lake.db.sales GROUP BY GROUPING SETS ({}(city, year), (city))", "(year, city), ".repeat(64)),
+            format!(
+                "SELECT t.* FROM ({}) t CROSS JOIN (SELECT DISTINCT amount % 65 FROM lake.db.sales) copies UNION ALL {}",
+                union("count(*), 0, CAST(65 * rank() OVER (ORDER BY count(*)) - 64 AS BIGINT)", &[both]),
+                union("count(*), 1, CAST(rank() OVER (ORDER BY count(*)) AS BIGINT)", &[city]),
+            ),
+        ),
+        // One column by two names.
+        (
+            format!("SELECT s.year AS y, city, {sums} FROM lake.db.sales s GROUP BY city, ROLLUP (s.year, y, 1)"),
+            union(sums, &[both, both, both, city]),
+        ),
         // `year` is the same in all rows, but it isn't in every set.
         (
             format!("SELECT year, city, amount, count(*) FROM lake.db.sales {of_2024} GROUP BY GROUPING SETS ((year, city, amount), (year, city, amount), (city, amount), (city, amount))"),
