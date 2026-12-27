@@ -637,9 +637,10 @@ impl<'a> CubeStoreParser<'a> {
     }
 
     pub fn parse_statement(&mut self) -> Result<Statement, ParserError> {
-        let statement = self.parse_any_statement()?;
+        let statement = self.parse_any_statement();
         let rest = self.parser.peek_token();
-        // A reader could count on a version that is skipped.
+        // A reader could count on a version that is skipped. In a query, the parser stops at it
+        // with an error about locks.
         let version = [Keyword::VERSION, Keyword::TIMESTAMP, Keyword::SYSTEM_TIME];
         self.parser.parse_keyword(Keyword::FOR);
         self.parser.parse_one_of_keywords(&version);
@@ -648,6 +649,7 @@ impl<'a> CubeStoreParser<'a> {
                 "A version has to follow the name of an Iceberg table and come before the alias, as in 'source.namespace.table FOR VERSION AS OF 1 AS alias'".to_string(),
             ));
         }
+        let statement = statement?;
         match &statement {
             Statement::Statement(statement)
             | Statement::CreateTable {
@@ -1941,6 +1943,14 @@ mod tests {
             "DROP TABLE a.b FOR TIMESTAMP AS OF now()",
         ] {
             assert!(parse(sql).is_err(), "{}", sql);
+        }
+        for sql in [
+            "SELECT * FROM a.b.c x FOR VERSION AS OF 5",
+            "SELECT * FROM a.b.c AS x FOR TIMESTAMP AS OF now()",
+            "SELECT * FROM a.b FOR VERSION AS OF 5",
+        ] {
+            let error = parse(sql).unwrap_err().to_string();
+            assert!(error.contains("A version has to follow"), "{}", error);
         }
         Ok(())
     }

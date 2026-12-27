@@ -13,6 +13,9 @@ use sqlparser::ast::{
 };
 use std::collections::HashMap;
 
+/// Where the Iceberg format starts to count partition fields.
+const FIRST_PARTITION_FIELD_ID: i32 = 1000;
+
 /// Option of `WITH (...)` that is not a table property.
 const LOCATION_OPTION: &str = "location";
 
@@ -301,8 +304,10 @@ fn partition_spec(expr: &Expr, schema: &Schema) -> Result<UnboundPartitionSpec, 
         Expr::Nested(item) => vec![item.as_ref()],
         item => vec![item],
     };
-    let mut spec = UnboundPartitionSpec::builder();
-    for item in items {
+    // Optional for the library, but other catalogs are free to refuse a spec without ids, as
+    // Iceberg's Java code does.
+    let mut spec = UnboundPartitionSpec::builder().with_spec_id(0);
+    for (field_id, item) in (FIRST_PARTITION_FIELD_ID..).zip(items) {
         let (column, transform, suffix) = partition_field(item).ok_or_else(|| {
             CubeError::user(format!(
                 "Unsupported partitioning '{}'. Use a column, or year, month, day or hour of it, bucket(count, column) or truncate(width, column).",
@@ -314,6 +319,7 @@ fn partition_spec(expr: &Expr, schema: &Schema) -> Result<UnboundPartitionSpec, 
         })?;
         let field = UnboundPartitionField::builder()
             .source_ids(vec![source])
+            .field_id(field_id)
             .name(match suffix {
                 Some(suffix) => format!("{}_{}", column, suffix),
                 None => column.to_string(),
@@ -538,6 +544,9 @@ mod tests {
         assert!(!table.properties.contains_key("location"));
         assert_eq!(table.properties[fanout], "false");
         let spec = table.partition_spec.unwrap();
+        assert_eq!(spec.spec_id(), Some(0));
+        let ids = spec.fields().iter().map(|f| f.field_id());
+        assert_eq!(ids.collect::<Vec<_>>(), [1000, 1001, 1002, 1003].map(Some));
         let fields = spec.fields().iter();
         assert_eq!(
             fields
