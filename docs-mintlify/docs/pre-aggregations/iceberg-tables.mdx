@@ -680,8 +680,9 @@ another file with the same number.
   sets the property for the partitioned tables it creates.
 - A statement can't use Cube Store tables and Iceberg tables together. For example,
   you can't insert rows from a pre-aggregation into an Iceberg table.
-- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in queries of Iceberg tables, not in
-  queries of pre-aggregations or other Cube Store tables.
+- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in queries of Iceberg tables. For
+  pre-aggregations and other Cube Store tables, compute each level of grouping in a
+  separate query with a plain `GROUP BY`.
 - Cube Store writes only Parquet files. `INSERT`, `UPDATE` and `MERGE` fail on a table with the
   property `write.format.default` set to `orc` or `avro`. To use them, set the property to
   `parquet` with the engine that manages the table. The files that the table already has
