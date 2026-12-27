@@ -17,6 +17,7 @@ use crate::queryplanner::query_executor::CubeTable;
 use crate::queryplanner::serialized_plan::{
     IndexSnapshot, PartitionSnapshot, PreSerializedPlan, RowFilter, RowRange, SerializedPlan,
 };
+use crate::queryplanner::StateTables;
 use async_trait::async_trait;
 use datafusion::arrow::array::{RecordBatch, RecordBatchOptions};
 use datafusion::arrow::datatypes::{Field, Schema, SchemaRef};
@@ -54,8 +55,6 @@ use tokio::sync::Semaphore;
 use tokio_util::task::AbortOnDropHandle;
 use url::Url;
 
-/// Schemas of Cube Store that show its state. They have no partitions to read.
-const STATE_SCHEMAS: [&str; 2] = ["information_schema", "system"];
 /// Pieces that a scan opens together. Their files may have to be downloaded.
 const OPENED_AT_ONCE: usize = 8;
 const PARAMS: WorkerPlanningParams = WorkerPlanningParams {
@@ -108,11 +107,17 @@ impl CubeStoreTables {
 }
 
 /// Names of one and two parts: inline tables and Cube Store's own tables.
-#[derive(Debug)]
 pub struct LocalCatalog {
     inline_name: &'static str,
     inline: Arc<MemorySchemaProvider>,
     tables: CubeStoreTables,
+    state: StateTables,
+}
+
+impl Debug for LocalCatalog {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "LocalCatalog")
+    }
 }
 
 impl LocalCatalog {
@@ -121,11 +126,13 @@ impl LocalCatalog {
         inline_name: &'static str,
         inline: Arc<MemorySchemaProvider>,
         tables: CubeStoreTables,
+        state: StateTables,
     ) -> Self {
         Self {
             inline_name,
             inline,
             tables,
+            state,
         }
     }
 }
@@ -143,14 +150,21 @@ impl CatalogProvider for LocalCatalog {
         Some(Arc::new(CubeStoreSchema {
             name: name.to_string(),
             tables: self.tables.clone(),
+            state: self.state.clone(),
         }))
     }
 }
 
-#[derive(Debug)]
 struct CubeStoreSchema {
     name: String,
     tables: CubeStoreTables,
+    state: StateTables,
+}
+
+impl Debug for CubeStoreSchema {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "CubeStoreSchema: {}", self.name)
+    }
 }
 
 #[async_trait]
@@ -166,12 +180,9 @@ impl SchemaProvider for CubeStoreSchema {
                 self.tables.clone(),
             ))));
         }
-        if STATE_SCHEMAS.contains(&self.name.to_lowercase().as_str()) {
-            return plan_err!(
-                "Table '{}.{}' can't be used in one query with iceberg tables",
-                self.name,
-                name
-            );
+        let state = self.state.table(&self.name, name);
+        if state.is_some() {
+            return Ok(state);
         }
         plan_err!("Table '{}.{}' is not found", self.name, name)
     }

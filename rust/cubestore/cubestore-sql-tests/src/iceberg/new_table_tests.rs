@@ -53,6 +53,15 @@ pub async fn create_table_as_select(service: Box<dyn SqlClient>) -> TestResult {
         columns(service, "types").await
     );
 
+    // Of the state of Cube Store.
+    run(
+        service,
+        &["CREATE TABLE pre.state AS SELECT t.id, t.table_name, t.created_at, i.table_schema, p.active FROM system.tables t JOIN information_schema.tables i ON i.table_name = t.table_name JOIN system.indexes x ON x.table_id = t.id JOIN system.partitions p ON p.index_id = x.id WHERE t.table_name = 'types'"],
+    )
+    .await;
+    let sql = "SELECT table_name, table_schema, active FROM pre.state";
+    assert_eq!(query(service, sql).await, rows(&[("types", "pre", true)]));
+
     // Of both kinds, with everything that a pre-aggregation has.
     run(
         service,

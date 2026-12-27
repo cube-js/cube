@@ -222,7 +222,7 @@ export a pre-aggregation to a catalog where Spark or Trino can read it, name bot
 tables in one statement. Iceberg tables have names of three parts, `source.namespace.table`,
 and Cube Store tables of two, `schema.table`.
 [External tables](/docs/pre-aggregations/iceberg-external-tables) are Iceberg tables too, but
-their names have two parts:
+their names have two parts. This query joins a pre-aggregation with an Iceberg table:
 
 ```sql
 SELECT r.orders__country, r.orders__revenue, count(o.id) AS open_orders
@@ -899,8 +899,6 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   [before you add the table](#add-a-table-that-already-exists). If the table is already in
   that catalog, [copy its rows to a new table](#copy-a-table) instead. Cube Store
   sets the property for the partitioned tables it creates.
-- A statement that uses Iceberg tables can't read the `information_schema` or `system` tables of
-  Cube Store, which are those without the name of a source. Query them in a statement of their own.
 - `ROLLUP`, `CUBE` and `GROUPING SETS` work only in statements that use an Iceberg table. In
   queries that read only pre-aggregations and other Cube Store tables, compute each level of grouping in a
   separate query with a plain `GROUP BY`.

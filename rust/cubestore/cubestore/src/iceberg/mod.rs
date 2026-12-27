@@ -103,7 +103,7 @@ use crate::metastore::source::{IcebergCatalogSettings, SourceCredentials};
 use crate::metastore::MetaStore;
 use crate::queryplanner::optimizations::is_not_distinct_from_join_keys::IsNotDistinctFromJoinKeysRule;
 use crate::queryplanner::query_executor::{batches_to_dataframe, InlineTableProvider};
-use crate::queryplanner::QueryPlannerImpl;
+use crate::queryplanner::{QueryPlannerImpl, StateTables};
 use crate::remotefs::{ExtendedRemoteFs, RemoteFs};
 use crate::sql::parser::TwoPartNames;
 use crate::sql::{InlineTables, QueryResult};
@@ -311,6 +311,7 @@ pub struct IcebergServiceImpl {
     config: Arc<dyn ConfigObj>,
     connector: Arc<dyn WorkerConnector>,
     tables: CubeStoreTables,
+    state: StateTables,
     own: Arc<OwnStorage>,
     stages: Arc<StageStore>,
     files: Option<Arc<FileCache>>,
@@ -595,6 +596,7 @@ impl IcebergServiceImpl {
         cluster: Arc<dyn Cluster>,
         chunk_store: Arc<dyn ChunkDataStore>,
         limits: Arc<ConcurrencyLimits>,
+        state: StateTables,
     ) -> Arc<Self> {
         let settings = config.iceberg_config();
         // Without uploads, the metastore would name files that are nowhere.
@@ -614,6 +616,7 @@ impl IcebergServiceImpl {
         let writer = ChunkWriter::new(chunk_store, limits, config.as_ref());
         Arc::new(Self {
             tables: CubeStoreTables::new(meta_store.clone(), cluster, writer),
+            state,
             files,
             stages: StageStore::new(
                 meta_store.clone(),
@@ -751,7 +754,8 @@ impl IcebergServiceImpl {
             inline.register_table(TARGET.to_string(), Arc::new(target))?;
         }
         let tables = self.tables.clone();
-        let catalog = LocalCatalog::new(DEFAULT_SCHEMA, Arc::new(inline), tables);
+        let catalog =
+            LocalCatalog::new(DEFAULT_SCHEMA, Arc::new(inline), tables, self.state.clone());
         Ok(Arc::new(catalog))
     }
 
@@ -1614,10 +1618,11 @@ fn source_names(statement: &Statement) -> Result<BTreeSet<String>, CubeError> {
     }
 }
 
-/// Metadata tables are read by this node only.
+/// Metadata tables and those with the state of Cube Store are read by this node only.
 fn reads_metadata_tables(statement: &Statement) -> bool {
     visit_relations(statement, |relation| {
         let is_metadata = match relation.0.as_slice() {
+            [schema, _] if is_state_schema(schema) => true,
             [.., namespace, table] => {
                 namespace
                     .as_ident()
@@ -1635,6 +1640,11 @@ fn reads_metadata_tables(statement: &Statement) -> bool {
         }
     })
     .is_break()
+}
+
+fn is_state_schema(name: &ObjectNamePart) -> bool {
+    let name = name.as_ident();
+    name.is_some_and(|n| StateTables::SCHEMAS.contains(&n.value.as_str()))
 }
 
 fn source_name(relation: &ObjectName) -> Result<Option<String>, CubeError> {

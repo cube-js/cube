@@ -136,6 +136,9 @@ pub async fn iceberg_cube_store_tables(service: Box<dyn SqlClient>) -> TestResul
     let result = service.exec_query_with_context(context, sql).await?;
     assert_eq!(to_rows(&result), rows(&["Oslo"]));
 
+    let sql = "SELECT count(*) FROM lake.db.orders o JOIN information_schema.tables t ON t.table_name = 'Cities'";
+    assert_eq!(query(service, sql).await, rows(&[4]));
+
     for (sql, expected) in [
         (
             "SELECT * FROM lake.db.orders JOIN pre.gone ON true",
@@ -146,8 +149,8 @@ pub async fn iceberg_cube_store_tables(service: Box<dyn SqlClient>) -> TestResul
             "Table 'gone.cities' is not found",
         ),
         (
-            "SELECT * FROM lake.db.orders JOIN information_schema.tables ON true",
-            "Table 'information_schema.tables' can't be used in one query with iceberg tables",
+            "SELECT * FROM lake.db.orders JOIN system.gone ON true",
+            "Table 'system.gone' is not found",
         ),
         (
             "SELECT c.gone FROM lake.db.orders o JOIN pre.cities c ON o.city = c.city",

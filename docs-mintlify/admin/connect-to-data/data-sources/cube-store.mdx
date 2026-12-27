@@ -276,8 +276,10 @@ router, together with [`CUBEJS_DB_QUERY_TIMEOUT`][ref-query-timeout] in Cube, wh
 default.
 
 In Cube Store, these builds share the memory and disk limits of Iceberg queries, even if they
-read no Iceberg table. If you run Cube Store yourself and a build fails at the memory limit, raise
+read no Iceberg table. If you run Cube Store yourself and a build reaches the memory limit, raise
 [`CUBESTORE_ICEBERG_MEMORY_LIMIT`](/reference/configuration/environment-variables#cubestore_iceberg_memory_limit).
+If it reaches the disk limit, raise
+[`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](/reference/configuration/environment-variables#cubestore_iceberg_max_spill_size).
 
 ### Builds that load rows into Cube
 
@@ -303,8 +305,10 @@ Otherwise, the build fails with
   default, a column keeps up to 27 digits, 10 of them after the decimal point if the type has more
   than 5 there. To keep up to 38 digits, set
   [`CUBESTORE_ALLOW_DECIMAL128`](/reference/configuration/environment-variables#cubestore_allow_decimal128)
-  to `true` on every node if you run Cube Store yourself. Otherwise, cast the value to a smaller
-  type or to `DOUBLE` in the `sql` of the dimension or measure.
+  to `true` on every node if you run Cube Store yourself. Otherwise, cast the value to a decimal type
+  with fewer digits after the decimal point. If it has more than 27 digits before the point, cast it
+  to `DOUBLE`. For a pre-aggregation, add the cast to the `sql` of the dimension or measure. For a
+  `CREATE TABLE ... AS`, add it to the query.
 - If the `sql` of a dimension or measure returns a `DATE`, queries that read it can fail with
   `unsupported type Date32`, and so can
   [builds that load rows into Cube](#builds-that-load-rows-into-cube). Use `DATE_TRUNC('day', created_at)` instead of

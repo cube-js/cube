@@ -2397,7 +2397,7 @@ mod tests {
     use crate::import::MockImportService;
     use crate::metastore::{BaseRocksStoreFs, RocksMetaStore, RowKey, TableId};
     use crate::queryplanner::query_executor::MockQueryExecutor;
-    use crate::queryplanner::MockQueryPlanner;
+    use crate::queryplanner::{MockQueryPlanner, StateTables};
     use crate::remotefs::{ExtendedRemoteFs, LocalDirRemoteFs, RemoteFile, RemoteFs};
     use crate::store::ChunkStore;
 
@@ -2599,6 +2599,13 @@ mod tests {
                 rows_per_chunk,
             );
             let limits = Arc::new(ConcurrencyLimits::new(4));
+            let cache = Arc::new(SqlResultCache::new(
+                config.config_obj().query_cache_max_capacity_bytes(),
+                config.config_obj().query_cache_time_to_idle_secs(),
+                1000,
+                None,
+            ));
+            let state = StateTables::new(meta_store.clone(), cache_store.clone(), cache.clone());
             let service = SqlServiceImpl::new(
                 meta_store.clone(),
                 cache_store,
@@ -2614,12 +2621,7 @@ mod tests {
                 rows_per_chunk,
                 query_timeout,
                 query_timeout,
-                Arc::new(SqlResultCache::new(
-                    config.config_obj().query_cache_max_capacity_bytes(),
-                    config.config_obj().query_cache_time_to_idle_secs(),
-                    1000,
-                    None,
-                )),
+                cache,
                 BasicProcessRateLimiter::new(),
                 crate::iceberg::IcebergServiceImpl::new(
                     meta_store.clone(),
@@ -2630,6 +2632,7 @@ mod tests {
                     Arc::new(MockCluster::new()),
                     store,
                     limits,
+                    state,
                 ),
             );
             let i = service
@@ -2694,6 +2697,13 @@ mod tests {
                 rows_per_chunk,
             );
             let limits = Arc::new(ConcurrencyLimits::new(4));
+            let cache = Arc::new(SqlResultCache::new(
+                config.config_obj().query_cache_max_capacity_bytes(),
+                config.config_obj().query_cache_time_to_idle_secs(),
+                1000,
+                None,
+            ));
+            let state = StateTables::new(meta_store.clone(), cache_store.clone(), cache.clone());
             let service = SqlServiceImpl::new(
                 meta_store.clone(),
                 cache_store,
@@ -2709,12 +2719,7 @@ mod tests {
                 rows_per_chunk,
                 query_timeout,
                 query_timeout,
-                Arc::new(SqlResultCache::new(
-                    config.config_obj().query_cache_max_capacity_bytes(),
-                    config.config_obj().query_cache_time_to_idle_secs(),
-                    1000,
-                    None,
-                )),
+                cache,
                 BasicProcessRateLimiter::new(),
                 crate::iceberg::IcebergServiceImpl::new(
                     meta_store.clone(),
@@ -2725,6 +2730,7 @@ mod tests {
                     Arc::new(MockCluster::new()),
                     chunk_store,
                     limits,
+                    state,
                 ),
             );
             let i = service
@@ -2824,6 +2830,13 @@ mod tests {
                 rows_per_chunk,
             );
             let limits = Arc::new(ConcurrencyLimits::new(4));
+            let cache = Arc::new(SqlResultCache::new(
+                config.config_obj().query_cache_max_capacity_bytes(),
+                config.config_obj().query_cache_time_to_idle_secs(),
+                1000,
+                None,
+            ));
+            let state = StateTables::new(meta_store.clone(), cache_store.clone(), cache.clone());
             let service = SqlServiceImpl::new(
                 meta_store.clone(),
                 cache_store,
@@ -2839,12 +2852,7 @@ mod tests {
                 rows_per_chunk,
                 query_timeout,
                 query_timeout,
-                Arc::new(SqlResultCache::new(
-                    config.config_obj().query_cache_max_capacity_bytes(),
-                    config.config_obj().query_cache_time_to_idle_secs(),
-                    1000,
-                    None,
-                )),
+                cache,
                 BasicProcessRateLimiter::new(),
                 crate::iceberg::IcebergServiceImpl::new(
                     meta_store.clone(),
@@ -2855,6 +2863,7 @@ mod tests {
                     Arc::new(MockCluster::new()),
                     chunk_store,
                     limits,
+                    state,
                 ),
             );
             let i = service
