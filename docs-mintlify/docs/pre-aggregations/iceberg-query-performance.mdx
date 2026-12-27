@@ -150,8 +150,9 @@ drops many rows, write it before the outer join, as long as the query still retu
 rows.
 
 The estimates are better if the tables have the number of distinct values of the columns
-you join by and filter on. Text columns gain the most, because Cube Store has no other way
-to tell how many rows have the same text. To count the values, run `ANALYZE`. In a
+you join by and filter on. Text columns and ids with large gaps between them gain
+the most, because the other statistics of a table don't tell how many distinct values they
+have. To count the values, run `ANALYZE`. In a
 [Source SQL tab][ref-source-sql], turn on **Enable DDL operations in SQL** first:
 
 ```sql
@@ -289,7 +290,9 @@ sure that each worker can connect to every other worker at its address in
   removed from the table, for example by `expire_snapshots` of Spark or Trino. Run `ANALYZE`
   again after that.
 - Cube Store on Windows returns an error for `ANALYZE`. If another engine can write to the
-  table, run the `ANALYZE` of Trino or the `compute_table_stats` of Spark there instead.
+  table, run the `ANALYZE` of Trino or the `compute_table_stats` of Spark there instead. For
+  the built-in catalog, do this
+  [before you add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists).
 
 [link-table-stats]: https://iceberg.apache.org/docs/latest/spark-procedures/#compute_table_stats
 [ref-target-partitions]: /reference/configuration/environment-variables#cubestore_iceberg_target_partitions
