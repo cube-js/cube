@@ -54,7 +54,9 @@ The statement returns what it did as rows with a `metric_name` and a `metric_val
 `rewritten_data_files_count`, `added_data_files_count` and `removed_delete_files_count`. If
 all of them are `0`, there was nothing to merge.
 
-Queries and writes can go on meanwhile. The statement commits its work in steps, and
+Queries and inserts can go on meanwhile. `UPDATE`, `DELETE` and `MERGE` can
+[conflict with the statement](/docs/pre-aggregations/iceberg-tables#when-others-write-to-the-table),
+so run it when few rows change. The statement commits its work in steps, and
 stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. If it
 fails or runs out of time, the table keeps the files merged so far. Run it again to go on.
 
@@ -66,7 +68,9 @@ after `optimize`:
 ALTER TABLE lake.reports.orders EXECUTE optimize_manifests;
 ```
 
-It returns `rewritten_manifests_count` and `added_manifests_count` in the same way.
+The statement merges manifests that are smaller than the table property
+`commit.manifest.target-size-bytes` says, 8 MB by default. It returns
+`rewritten_manifests_count` and `added_manifests_count` in the same way as `optimize`.
 
 The old files stay in storage until you [delete the snapshots](#delete-old-snapshots) that
 have them, so both statements need more storage at first.

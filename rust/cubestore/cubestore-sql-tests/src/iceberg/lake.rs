@@ -155,6 +155,26 @@ impl Lake {
             .unwrap();
     }
 
+    pub async fn create_table_of_version_1(&self, name: &str, columns: Vec<(&str, Type)>) {
+        let fields = columns.into_iter().enumerate();
+        let fields = fields.map(|(i, (name, t))| NestedField::optional(i as i32 + 1, name, t));
+        let creation = TableCreation::builder()
+            .name(name.to_string())
+            .schema(
+                Schema::builder()
+                    .with_fields(fields.map(Into::into))
+                    .build()
+                    .unwrap(),
+            )
+            .format_version(FormatVersion::V1)
+            .build();
+        let namespace = NamespaceIdent::new(NAMESPACE.to_string());
+        self.catalog
+            .create_table(&namespace, creation)
+            .await
+            .unwrap();
+    }
+
     pub async fn create_table_of(&self, name: &str, schema: Schema) {
         let creation = TableCreation::builder()
             .name(name.to_string())

@@ -52,9 +52,9 @@ type Bin = Vec<FileScanTask>;
 
 /// What is done, and what is left to later statements.
 struct Progress {
-    /// Data that was added after the statement started has larger numbers.
-    last_sequence_number: i64,
-    written: FileSet,
+    /// Files that the table had when the statement started. It ends because it takes no others,
+    /// also if someone keeps inserting. Sequence numbers can't tell in format version 1.
+    first_files: FileSet,
     rewritten_files: usize,
     added_files: usize,
     removed_delete_files: usize,
@@ -90,10 +90,10 @@ impl IcebergServiceImpl {
             let planning = engine.runtime.spawn(async move {
                 let table = from.load_table(&name).await.map_err(maintenance_error)?;
                 check_table(&table).map_err(maintenance_error)?;
-                let progress = progress.unwrap_or_else(|| Progress::new(&table));
                 let files = IcebergTable::try_new(from, table.clone())?
                     .all_files()
                     .await?;
+                let progress = progress.unwrap_or_else(|| Progress::new(&files));
                 let rewrite = Rewrite::plan(table, files, &options, &progress, lanes).await;
                 Ok::<_, CubeError>((rewrite.map_err(maintenance_error)?, progress))
             })?;
@@ -177,10 +177,13 @@ pub fn check_table(table: &Table) -> iceberg::Result<()> {
 }
 
 impl Progress {
-    fn new(table: &Table) -> Self {
+    fn new(files: &[FileScanTask]) -> Self {
+        let mut first_files = FileSet::default();
+        for file in files {
+            first_files.insert(file.data_file_path());
+        }
         Self {
-            last_sequence_number: table.metadata().last_sequence_number(),
-            written: FileSet::default(),
+            first_files,
             rewritten_files: 0,
             added_files: 0,
             removed_delete_files: 0,
@@ -220,8 +223,7 @@ impl Rewrite {
         }
         let candidates = files.into_iter().filter(|file| {
             (file.length() < options.file_size_threshold || !file.deletes().is_empty())
-                && !progress.written.contains(file.data_file_path())
-                && file.data_sequence_number().unwrap_or(0) <= progress.last_sequence_number
+                && progress.first_files.contains(file.data_file_path())
         });
         let mut lanes = lanes(bins(candidates.collect(), target_size), target_size);
         lanes.truncate(max_lanes.max(1));
@@ -313,9 +315,6 @@ impl Rewrite {
                 progress.rewritten_files += rewritten;
                 progress.removed_delete_files += removed;
                 progress.added_files += paths.len();
-                for path in &paths {
-                    progress.written.insert(path);
-                }
                 Ok(())
             }
             // They may be in the table.
@@ -540,6 +539,16 @@ mod tests {
             let bins = bins(files(&files_to_merge), TARGET_SIZE);
             assert_eq!(sizes(&bins), expected, "{:?}", files_to_merge);
         }
+    }
+
+    #[test]
+    fn errors_tell_what_is_kept() {
+        let conflict = || CommitError::Conflict("it removed a.parquet".to_string());
+        let first = step_error(conflict(), 0).message;
+        assert!(first.contains("it removed a.parquet"), "{}", first);
+        assert!(!first.contains("are kept"), "{}", first);
+        let later = step_error(conflict(), 2).message;
+        assert!(later.contains("merged so far are kept"), "{}", later);
     }
 
     #[test]

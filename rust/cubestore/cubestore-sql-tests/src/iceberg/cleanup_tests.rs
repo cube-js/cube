@@ -5,8 +5,11 @@ use super::tests::{create_orders, long, longs, query, query_error, string, strin
 use crate::rows::rows;
 use crate::SqlClient;
 use cubestore::table::TableValue;
-use iceberg::spec::{DataContentType, DataFile, DataFileFormat, ManifestContentType, Transform};
+use iceberg::spec::{
+    DataContentType, DataFile, DataFileFormat, FormatVersion, ManifestContentType, Transform,
+};
 use pretty_assertions::assert_eq;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -908,6 +911,25 @@ pub async fn iceberg_optimize(service: Box<dyn SqlClient>) -> TestResult {
     Ok(())
 }
 
+/// Lets others change the table between the first step's plan and its commit.
+async fn optimize_while(
+    service: &dyn SqlClient,
+    lake: &Lake,
+    table: &str,
+    others: impl Future<Output = ()>,
+) -> Vec<(String, i64)> {
+    let commits = lake.server.delayed_commits();
+    lake.server.delay_commits(Duration::from_secs(3));
+    let others = async {
+        while lake.server.delayed_commits() == commits {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        lake.server.delay_commits(Duration::ZERO);
+        others.await;
+    };
+    tokio::join!(execute(service, table, "optimize"), others).0
+}
+
 pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestResult {
     let service = service.as_ref();
     let lake = Lake::connect(service).await;
@@ -1012,21 +1034,42 @@ pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestR
     let message = query_error(service, sql).await;
     assert!(message.contains("its name is reserved"), "{}", message);
 
+    // Tables of version 1 have no sequence numbers that tell which files came later.
+    lake.create_table_of_version_1("old", vec![("n", long())])
+        .await;
+    for n in [1, 2] {
+        lake.append("old", vec![longs([n])]).await;
+    }
+    let merged = optimize_while(service, &lake, "lake.db.old", async {
+        for n in [3, 4] {
+            lake.append("old", vec![longs([n])]).await;
+        }
+    })
+    .await;
+    assert_eq!(merged, optimized(2, 1, 0));
+    let sql = "SELECT n FROM lake.db.old ORDER BY n";
+    assert_eq!(query(service, sql).await, rows(&[1, 2, 3, 4]));
+    assert_eq!(count_files(&lake, "old").await, (3, 0));
+
+    // Rows of version 3 would lose their ids.
+    lake.upgrade("old", FormatVersion::V3).await;
+    let snapshot = lake.snapshot("old").await;
+    for statement in ["optimize", "optimize_manifests"] {
+        let sql = format!("ALTER TABLE lake.db.old EXECUTE {}", statement);
+        let message = query_error(service, &sql).await;
+        assert!(message.contains("can't be merged"), "{}", message);
+    }
+    assert_eq!(lake.snapshot("old").await, snapshot);
+
     // Someone deletes a row while the files are merged.
     let table = "lake.db.numbers";
     let file = lake.append("numbers", vec![longs([1, 2])]).await;
     lake.append("numbers", vec![longs([3])]).await;
-    let commits = lake.server.delayed_commits();
-    lake.server.delay_commits(Duration::from_secs(3));
-    let others = async {
-        while lake.server.delayed_commits() == commits {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        lake.server.delay_commits(Duration::ZERO);
+    let merged = optimize_while(service, &lake, table, async {
         lake.delete_positions("numbers", &file[0], vec![0]).await;
         lake.append("numbers", vec![longs([4])]).await;
-    };
-    let (merged, _) = tokio::join!(execute(service, table, "optimize"), others);
+    })
+    .await;
     // The next one takes the rows that were added after it started.
     assert_eq!(merged, optimized(2, 1, 1));
     let sql = "SELECT n FROM lake.db.numbers ORDER BY n";
