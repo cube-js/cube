@@ -242,7 +242,8 @@ and select **Generate data model**. On the deploy branch, enter development mode
 In the **Generate data model** dialog, go through the steps:
 
 1. **Cubes:** select the tables to generate cubes from, up to 100. If the deployment
-   has several data sources, pick one first.
+   has several data sources, pick one first. If the data source is Cube Store, the list
+   includes the [tables of Iceberg sources][ref-iceberg-model].
 2. **Dimensions:** for each table, choose the columns to include as members, and set
    their titles and types.
 3. **Primary keys:** pick the primary key of each cube.
@@ -294,3 +295,4 @@ result in the [**Changes** view](#reviewing-changes):
 [ref-staging-environments]: /admin/deployment/environments#keep-a-staging-environment-available
 [ref-cli-deploy]: /admin/deployment/continuous-deployment#deploy-with-cli
 [ref-creating-deployment]: /admin/deployment#creating-a-new-deployment
+[ref-iceberg-model]: /docs/pre-aggregations/iceberg-tables#build-a-data-model-on-iceberg-tables

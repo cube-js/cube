@@ -12,6 +12,7 @@ mod ddl;
 mod distributed;
 mod estimates;
 mod hive_catalog;
+mod information_schema;
 mod join_order;
 mod metadata_tables;
 mod metastore_catalog;
@@ -44,9 +45,12 @@ use crate::iceberg::distributed::{
 };
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
 use crate::iceberg::estimates::statistics_registry;
+use crate::iceberg::information_schema::INFORMATION_SCHEMA;
 use crate::iceberg::join_order::JoinOrder;
 use crate::iceberg::output::OutputTypes;
-use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
+use crate::iceberg::schema::{
+    check_not_reserved, is_metadata_table, is_missing, parse_namespace, QueryCatalog,
+};
 use crate::iceberg::spill_dir::SpillDir;
 use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpace, StageStore};
 use crate::iceberg::statistics::StatisticsCache;
@@ -840,6 +844,7 @@ impl IcebergServiceImpl {
                 ident.name()
             )));
         }
+        check_not_reserved(ident.namespace())?;
         if statement.if_not_exists && catalog.table_exists(&ident).await.map_err(catalog_error)? {
             return Ok(None);
         }
@@ -1094,8 +1099,18 @@ fn source_names(statement: &Statement) -> Result<BTreeSet<String>, CubeError> {
 /// Metadata tables are read by this node only.
 fn reads_metadata_tables(statement: &Statement) -> bool {
     visit_relations(statement, |relation| {
-        let name = relation.0.last().and_then(|part| part.as_ident());
-        if name.is_some_and(|name| is_metadata_table(&name.value)) {
+        let is_metadata = match relation.0.as_slice() {
+            [.., namespace, table] => {
+                namespace
+                    .as_ident()
+                    .is_some_and(|n| n.value == INFORMATION_SCHEMA)
+                    || table
+                        .as_ident()
+                        .is_some_and(|t| is_metadata_table(&t.value))
+            }
+            _ => false,
+        };
+        if is_metadata {
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())
@@ -1420,6 +1435,7 @@ impl IcebergService for IcebergServiceImpl {
             let Some((catalog, namespace)) = self.open_namespace(name).await? else {
                 return Ok(false);
             };
+            check_not_reserved(&namespace)?;
             match catalog.create_namespace(&namespace, HashMap::new()).await {
                 Err(e) if if_not_exists && e.kind() == ErrorKind::NamespaceAlreadyExists => {}
                 created => {
