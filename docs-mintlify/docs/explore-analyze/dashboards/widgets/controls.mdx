@@ -1,6 +1,6 @@
 ---
 title: Controls
-description: Add controls that let dashboard viewers filter the data, switch granularities and fields, and pick presets, and choose which controls viewers see.
+description: Add controls that let dashboard viewers filter the data, switch granularities and fields, and pick presets. Choose which controls viewers can see and change.
 ---
 
 Controls let viewers change what a dashboard shows without editing it. They can narrow the data to one region, switch a chart from months to weeks, or break it down by another field.
@@ -84,7 +84,7 @@ When some controls don't fit, the ones that are set come first. A filter or pare
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/eb1e1257-ab7a-405a-b639-63bd2d023fb8/-/format/auto/-/quality/smart/controls-bar-phone-tray-dark.png" alt="Phone-width published dashboard with the set City filter in the controls bar beside the +7 controls button, and the Controls tray open below it listing all eight controls" />
 </Frame>
 
-The bar leaves out **Hidden** controls and those in a [tab][ref-controls-in-a-tab] that isn't open. It also shows in [embedded dashboards][ref-embedding], but never in downloads, dashboard deliveries or presentation slides.
+The bar leaves out **Hidden** controls and those in a [tab][ref-controls-in-a-tab] that isn't open. It also shows in [embedded dashboards][ref-embedding] and on **Pause** in [presentation mode][ref-presentation], but never in downloads, dashboard deliveries or presentation slides.
 
 The dashboard builder has the bar too, with **Hidden** controls included. You can pick values in it, but to edit a control, use the one on the canvas.
 
@@ -118,7 +118,7 @@ Two kinds of filter reset to another value:
 
 On a control that defaults to a [user attribute][ref-filters-user-attribute], **Reset to default** (↩) brings back the value saved in the control, not the viewer's own attribute value. With no saved value, the control doesn't show ↩.
 
-To bring back the attribute value, viewers can reset the control and reload the dashboard. Or they can choose **Reset to published defaults** in the [**Control values changed**][ref-control-values-changed] menu in the dashboard header, which also resets other controls. Embedded dashboards don't have this menu.
+To bring back the attribute value, viewers can choose **Reset to published defaults** in the [**Control values changed**][ref-control-values-changed] menu in the dashboard header, which also resets other controls. Embedded dashboards don't have this menu. If the control shows ↩, viewers can click it and reload the dashboard instead.
 
 A filter or time granularity switcher that a viewer clears stays cleared after a reload, because the [link][ref-control-values-in-links] records it. See [Limitations][ref-links-limitations] for one exception.
 
@@ -132,7 +132,7 @@ On a published dashboard, the link keeps the values a viewer picks, so whoever o
 
 A filter applies to every [chart][ref-charts] built on the same semantic view as its member. A filter that fills a SQL parameter applies to every chart whose SQL uses the parameter. A switcher applies only to charts whose query has a member it can change. A control placed in a [tab][ref-controls-in-a-tab] applies only to the charts in that tab.
 
-You can turn a control off for one chart, or map it to another member. See [Controls and charts][ref-controls-and-charts], which also covers charts that skip a control.
+You can turn a control off for one chart, or map it to another member. See [Controls and charts][ref-controls-and-charts], which also covers charts that skip a control or show an error.
 
 ### Charts on advanced queries {#advanced-queries}
 
@@ -156,6 +156,7 @@ A chart on an advanced semantic query takes filters on members only when its que
 [ref-links-limitations]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations
 [ref-links-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
 [ref-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls
+[ref-presentation]: /docs/explore-analyze/dashboards/presentation-mode#presentation
 [ref-print-version]: /docs/explore-analyze/dashboards/downloads#print-version
 [ref-row-level-security]: /docs/data-modeling/access-control/row-level-security
 [ref-tg-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher
