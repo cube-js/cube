@@ -1,7 +1,10 @@
 use crate::iceberg::distributed::QueryWorkers;
+use crate::iceberg::join_filters::{JoinFilterWait, ScanFilters};
 use crate::iceberg::output::mark_fixed;
 use crate::iceberg::scan::IcebergScan;
-use crate::iceberg::splits::{is_partition_value, with_predicate, with_schema, IcebergSplits};
+use crate::iceberg::splits::{
+    is_partition_value, retyped_columns, with_predicate, with_schema, IcebergSplits,
+};
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::write::{nullable_columns, PartitionValuesExec, WriteInputExec};
 use async_trait::async_trait;
@@ -37,6 +40,7 @@ use parking_lot::Mutex;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// One snapshot of an Iceberg table, the current one unless `at` picked another. The table's
 /// metadata is not loaded again, so every scan of a query sees the same snapshot.
@@ -275,18 +279,9 @@ impl IcebergTable {
     ) -> Result<Vec<FileScanTask>> {
         let metadata = self.table.metadata();
         let schema = self.version_schema()?;
-        // Expiry of snapshots can remove schemas whose files are still in the table.
-        let is_history_complete = metadata.schemas_iter().map(|s| s.schema_id()).max()
-            == i32::try_from(metadata.schemas_iter().len() - 1).ok();
-        let is_changed = |field: &NestedFieldRef| {
-            let mut before = metadata.schemas_iter();
-            field.initial_default.is_some()
-                || !is_history_complete && can_be_widened(&field.field_type)
-                || before.any(|s| {
-                    s.field_by_id(field.id)
-                        .is_some_and(|f| f.field_type != field.field_type)
-                })
-        };
+        let retyped = retyped_columns(metadata);
+        let is_changed =
+            |field: &NestedFieldRef| field.initial_default.is_some() || retyped.contains(&field.id);
         // The filters that are safe for files of a partition spec. None if all are.
         let safe_filters = |spec: Option<&PartitionSpecRef>| {
             let is_safe = |filter: &&Expr| {
@@ -319,21 +314,6 @@ impl IcebergTable {
             }
         }
         Ok(files)
-    }
-}
-
-/// Whether a column of this type can have had another one before.
-fn can_be_widened(field_type: &Type) -> bool {
-    match field_type {
-        Type::Primitive(t) => matches!(
-            t,
-            PrimitiveType::Long
-                | PrimitiveType::Double
-                | PrimitiveType::Decimal { .. }
-                | PrimitiveType::Timestamp
-                | PrimitiveType::TimestampNs
-        ),
-        _ => true,
     }
 }
 
@@ -396,9 +376,10 @@ impl TableProvider for IcebergTable {
         }
         let config = state.config();
         let cache = config.get_extension::<StatisticsCache>();
+        let current = self.table.metadata().current_snapshot();
+        let snapshot = self.version.as_ref().or(current);
         let statistics = async {
-            let current = self.table.metadata().current_snapshot();
-            match cache.zip(self.version.as_ref().or(current)) {
+            match cache.zip(snapshot) {
                 Some((cache, snapshot)) => cache.load(&self.table, snapshot).await,
                 None => Default::default(),
             }
@@ -413,6 +394,8 @@ impl TableProvider for IcebergTable {
         let splits = splits
             .with_statistics(columns, statistics.rows())
             .with_source(self.source.clone());
+        let wait = config.get_extension::<JoinFilterWait>();
+        let wait = wait.map_or(Duration::ZERO, |wait| wait.0);
         let source = IcebergScan::new(
             config,
             Arc::new(read_schema(&schema)),
@@ -420,7 +403,12 @@ impl TableProvider for IcebergTable {
             self.table.reader_builder(),
             Arc::new(splits),
         )
-        .with_limit(limit);
+        .with_limit(limit)
+        .with_filters(ScanFilters::of_table(
+            self.table.clone(),
+            snapshot.cloned(),
+            wait,
+        ));
         let scan = DataSourceExec::from_data_source(source);
         if scan.schema() == schema {
             return Ok(scan);

@@ -2,6 +2,7 @@
 //! of those that a stage reads are enough to know their rows.
 
 use crate::iceberg::distributed::iceberg_scan;
+use crate::iceberg::join_filters::filters_set_by;
 use crate::iceberg::spilling_join::SpillingJoinExec;
 use crate::iceberg::splits::IcebergSplits;
 use datafusion::arrow::datatypes::Schema;
@@ -31,11 +32,20 @@ use std::sync::Arc;
 pub struct Steps {
     bytes: Vec<u8>,
     scans: Vec<Scan>,
+    /// Filters of the scans that joins in other stages set.
+    filters: Vec<ScanFilter>,
+}
+
+struct ScanFilter {
+    id: u64,
+    /// The scan and the columns that it reads.
+    place: String,
 }
 
 /// A scan with the splits of each task.
 struct Scan {
     source: Vec<u8>,
+    filters: Vec<Arc<dyn PhysicalExpr>>,
     tasks: Vec<IcebergSplits>,
     /// Keys of these splits, computed on first use.
     keys: OnceCell<Vec<Vec<String>>>,
@@ -79,6 +89,13 @@ impl Steps {
                 ))
             })
             .data()?;
+        let mut filters = Vec::new();
+        for (index, scan) in scans.iter().flatten().enumerate() {
+            filters.extend(scan_filters(index, &scan.filters)?);
+        }
+        let own = filters_set_by(plan)?;
+        // The rows that these skip don't get out of this stage either way.
+        filters.retain(|filter| !own.contains(&filter.id));
         let scans = scans.into_iter().map(|scan| {
             is_known &= scan.is_some();
             scan
@@ -92,7 +109,39 @@ impl Steps {
         };
         let mut bytes = read.join("\n").into_bytes();
         steps.try_encode(&mut bytes)?;
-        Ok(Some(Self { bytes, scans }))
+        Ok(Some(Self {
+            bytes,
+            scans,
+            filters,
+        }))
+    }
+
+    /// Filters that others set change what the steps return. `key_of` identifies the values of
+    /// each. `None` if it can't tell.
+    pub fn with_filters(
+        mut self,
+        mut key_of: impl FnMut(u64) -> Result<Option<String>>,
+    ) -> Result<Option<Self>> {
+        for filter in std::mem::take(&mut self.filters) {
+            let Some(key) = key_of(filter.id)? else {
+                return Ok(None);
+            };
+            self.bytes = hash(&[&self.bytes, key.as_bytes(), filter.place.as_bytes()]).into();
+        }
+        Ok(Some(self))
+    }
+
+    /// Identifies what all tasks return together.
+    pub fn whole_key(&self, inputs: &[String]) -> Result<String> {
+        let mut parts = vec![self.bytes.clone()];
+        parts.extend(inputs.iter().map(|input| input.clone().into_bytes()));
+        for scan in &self.scans {
+            let mut keys = scan.keys()?.concat();
+            keys.sort();
+            parts.push(scan.source.clone());
+            parts.push(keys.concat().into_bytes());
+        }
+        Ok(hash(&parts))
     }
 
     pub fn steps_key(&self) -> String {
@@ -196,6 +245,9 @@ impl Scan {
         }
         Ok(Some(Self {
             source: settings,
+            filters: scans
+                .first()
+                .map_or(vec![], |(s, _)| s.filters().exprs().to_vec()),
             tasks: scans.into_iter().map(|(_, s)| s.clone()).collect(),
             keys: OnceCell::new(),
         }))
@@ -215,6 +267,24 @@ impl Scan {
     }
 }
 
+fn scan_filters(scan: usize, filters: &[Arc<dyn PhysicalExpr>]) -> Result<Vec<ScanFilter>> {
+    let mut found = Vec::new();
+    for filter in filters {
+        filter.apply(|expr| {
+            let id = expr.expression_id();
+            if let Some(id) = id.filter(|_| expr.is::<DynamicFilterPhysicalExpr>()) {
+                let columns = expr.children().into_iter().map(|c| c.to_string());
+                let columns = columns.collect::<Vec<_>>().join(", ");
+                let place = format!("{}: {}", scan, columns);
+                found.push(ScanFilter { id, place });
+                return Ok(TreeNodeRecursion::Jump);
+            }
+            Ok(TreeNodeRecursion::Continue)
+        })?;
+    }
+    Ok(found)
+}
+
 /// Whether the expressions of all steps give the same for the same row in every query.
 fn is_repeatable(plan: &Arc<dyn ExecutionPlan>) -> Result<bool> {
     let mut all = true;
@@ -222,6 +292,10 @@ fn is_repeatable(plan: &Arc<dyn ExecutionPlan>) -> Result<bool> {
         if plan.is_network_boundary() {
             // The stage that it reads has a key of its own.
             return Ok(TreeNodeRecursion::Jump);
+        }
+        if plan.is::<DistributedLeafExec>() || iceberg_scan(plan.as_ref()).is_some() {
+            // Their filters are part of the key.
+            return Ok(TreeNodeRecursion::Continue);
         }
         // A step can set a filter for the steps below it, to skip rows that it doesn't need. What
         // it returns stays the same. Steps that read such a filter are not repeatable.
@@ -304,10 +378,24 @@ pub fn hash(parts: &[impl AsRef<[u8]>]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use datafusion::error::DataFusionError;
+    use datafusion::physical_expr::expressions::Column;
 
     #[test]
     fn parts_of_keys_do_not_run_together() {
         assert_ne!(hash(&["ab", "c"]), hash(&["a", "bc"]));
         assert_eq!(hash(&["ab", "c"]), hash(&["ab", "c"]));
+    }
+
+    #[test]
+    fn the_same_filter_differs_by_scan() -> Result<()> {
+        let column = Arc::new(Column::new("id", 0)) as Arc<dyn PhysicalExpr>;
+        let filter = DynamicFilterPhysicalExpr::new(vec![column], lit(true));
+        let filters = [Arc::new(filter) as Arc<dyn PhysicalExpr>];
+        let of_scan = |scan| Ok::<_, DataFusionError>(scan_filters(scan, &filters)?.remove(0));
+        let (first, second) = (of_scan(0)?, of_scan(1)?);
+        assert_eq!(first.id, second.id);
+        assert_ne!(first.place, second.place);
+        Ok(())
     }
 }

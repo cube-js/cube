@@ -93,14 +93,15 @@ only compute `min` or `max` without `GROUP BY`. If one of these files is new or 
 worker reads all of them again. A query that joins tables before it aggregates them can
 read all of their files again.
 
-A stage that uses the exact value of `now()` can't reuse results of earlier queries, and
-neither can a stage that reads from it, because that value is different in each query. To
-reuse results, round the value. For example, `created_at >= date_trunc('day', now())`
-stays the same for a day. You don't need to round the time in
+A stage that uses the exact value of `now()` can't reuse results of earlier queries, because
+that value is different in each query. The same goes for a stage that reads the rows of
+such a stage, or that [skips rows of a join](#limitations) based on them. To reuse results, round the value. For example,
+`created_at >= date_trunc('day', now())` stays the same for a day. You don't need to round
+the time in
 [`FOR TIMESTAMP AS OF`](/docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table),
 because it only selects the version of the table to read.
 
-Cube Store does this on its own. To control what it keeps, set these variables to the
+Cube Store keeps and reuses results on its own. To control what it keeps, set these variables to the
 same values on the router and every worker:
 
 - [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] sets the size of all kept
@@ -214,6 +215,88 @@ run before it. If that stays so after you ran `ANALYZE`, set
 turns the reordering off for all queries over Iceberg tables, so write the joins of each
 query in the order that you want them to run.
 
+### Skip rows that a join drops
+
+If a join needs only a few rows of a large table, such as the items of the ten largest
+orders, Cube Store doesn't have to read all of that table. It first reads the side of the
+join that it estimates to be smaller. The values of its join columns tell which files, and
+which parts of them, can't have a match. Cube Store skips those, with [some exceptions](#limitations). It can also drop other rows
+without a match right after it reads them, if that saves more time than it takes.
+Cube Store skips and drops rows this way for equality conditions of inner joins, and of outer joins and subqueries such
+as `IN` that drop rows of the large table.
+
+To benefit most, keep nearby values of the join column in the same files, so that each file
+has a small range of values and more files can be skipped. Sort the large table by the join
+column, or [partition it](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows)
+by ranges: `truncate(1000000, order_id)`, or `month(created_at)` if order IDs grow with the
+creation date. Don't use `bucket` for this, because each bucket has values from the whole range.
+
+How Cube Store compares files with the smaller side depends on the join:
+
+- If the join has one column and each node that runs it gets at most 1,000 different values of
+  the smaller side, Cube Store compares each file with every value. Long texts, or many rows with
+  the same values, lower this limit.
+- Otherwise, it compares each file only with the range of the values. It skips a file if, for one
+  of the join columns, all values in the file are lower or all are higher than those of the
+  smaller side. So a join with 5,000 orders from the whole range of IDs may skip no files, even
+  if the large table is sorted.
+
+Cube Store can't sort or partition rows that are already in a table. Use another engine for
+that, for example the `rewrite_data_files` procedure of Spark with its `sort` strategy. Other
+engines can't connect to the built-in catalog, so sort an existing table before you add it there.
+If the table is already in that catalog, [copy it](/docs/pre-aggregations/iceberg-tables#copy-a-table)
+to a table that is partitioned by ranges.
+
+A join can skip files by a column only if all of these are true:
+
+- The column is a `BOOLEAN`, `INT`, `BIGINT`, `DECIMAL`, `VARCHAR`, `DATE`, `TIMESTAMP` or
+  `TIMESTAMP WITH TIME ZONE`.
+- The column on the other side of the join has the same type. `INT` and `BIGINT` also work
+  together. For `DECIMAL`, use the same precision and scale on both sides.
+- The metadata of the table has the lowest and highest value of the column in each file. Without
+  them, Cube Store opens the file, even if the table is partitioned by that column.
+
+To see what a query skipped, run it with `EXPLAIN ANALYZE` and look at the
+`DataSourceExec` step of the large table. If the query [reuses results](#reuse-results-between-queries),
+the plan can lack this step or count only a part of the table. To see all of it, set
+[`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on every node while you compare.
+This also removes the results that Cube Store kept before.
+
+- `join_filters` lists the join columns by which the scan can skip rows, with
+  [an exception](#limitations). They are listed even if their values came too late to skip any.
+  If it's missing, the usual reasons are:
+  - The join needs all rows of this table, as a `LEFT JOIN` does for its left table.
+  - Cube Store doesn't estimate the other side to be smaller.
+  - The other side has no condition and probably matches every row.
+  - An equality condition of the join uses an expression on this table, such as `lower(email)`,
+    instead of a column. The join then doesn't skip rows by its other columns either. Store the
+    result as a column of the table and join by that column.
+  - The two columns of a condition have different types, so Cube Store has to convert the column
+    of this table. Use the same type on both sides. `INT` and `BIGINT` work together.
+  - [Workers share the query](#run-queries-on-workers), but the router runs the join itself, as
+    it does for some joins of `NOT IN`.
+- `skipped_splits` is the number of files, or ranges of large files, that the scan didn't
+  read. The `files` of the step still include them.
+- `filtered_rows` is the number of rows that the scan dropped after it read them. Neither this
+  number nor `skipped_splits` includes rows that were skipped inside a file. To see the effect
+  of all skipping, compare `output_rows` of the step with its value when
+  [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] is `0` on the router, which
+  turns the skipping off.
+
+If [workers share the query](#run-queries-on-workers), add up the numbers of all parts of the scan.
+
+By default, the scan of the large table waits up to one second for the values. If the smaller
+side takes longer, the scan starts without them. Once the values arrive, it skips the remaining files
+that can't have a match.
+
+If `skipped_splits` is lower than you expect, find out whether the wait is the reason:
+
+1. Set [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on every node, run the
+   query and note the number.
+2. Raise [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] on the router and run the
+   query again. If the number doesn't grow, the wait wasn't the reason, so set this variable back.
+3. Set `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` back on every node.
+
 ## Set memory, disk and time limits
 
 Queries and writes on Iceberg tables share a memory limit on each node. When a sort, a join or an
@@ -269,6 +352,8 @@ sure that each worker can connect to every other worker at its address in
   the tables into Parquet ones with [`CREATE TABLE ... AS`][ref-create]. Cube Store can
   skip parts of Parquet and ORC files, but not with every filter. For example, comparing a
   `DOUBLE` or `DECIMAL` column doesn't let it skip parts of an ORC file.
+- A join by a `DECIMAL` column doesn't let Cube Store skip parts of a file in any format, but it
+  can still skip whole files.
 - Cube Store can't divide an Avro data file between workers if position deletes or a
   deletion vector apply to it, or if a `DELETE`, `UPDATE` or `MERGE` changes its table. A
   statement that reads only one such file runs on the router with any value of
@@ -282,6 +367,22 @@ sure that each worker can connect to every other worker at its address in
 - A repeated query reads a data file again if a new delete file applies to it, even if the
   data file lost no rows. For example, an equality delete file applies to all older data
   files of its partition, or of the whole table if the delete file isn't partitioned.
+- A join with `mode=Partitioned` [skips no rows](#skip-rows-that-a-join-drops) if one of its
+  columns is `REAL`, `DOUBLE` or `TIME`, even if it also joins by other columns. The plan still
+  lists the columns of such a join in `join_filters`.
+- If a join [skips rows](#skip-rows-that-a-join-drops) of a table, the results that Cube Store
+  keeps for that table also depend on the other side of the join. A later query can read the
+  table again if rows were added to or deleted from the other side, or if the query has a
+  different condition on it. Every query can read the table again if the other side has one of
+  these:
+  - A `LIMIT`, a window function, or a join on something other than equal values.
+  - The exact value of `now()`, `random()`, or the value of a subquery.
+  - An aggregate function other than `count`, `min`, `max`, `sum` and `avg`.
+  - A `sum` or `avg` that returns a floating-point number, such as `avg` of an integer column.
+
+  If reusing these results saves more time than skipping rows, set
+  [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] to `0` on the router. This
+  turns the skipping off for all queries.
 - Cube Store keeps only one result for all files of a worker's part of a query if the part
   has more than 4,096 files and ranges of a table, if the result of one file or range
   takes more than 1 MiB, or if the results take more than 64 MiB together. After you add
@@ -301,6 +402,7 @@ sure that each worker can connect to every other worker at its address in
 [ref-private-ips]: /reference/configuration/environment-variables#cubestore_location_deny_private_ips
 [ref-memory-limit]: /reference/configuration/environment-variables#cubestore_iceberg_memory_limit
 [ref-broadcast-size]: /reference/configuration/environment-variables#cubestore_iceberg_broadcast_size
+[ref-join-filter-wait]: /reference/configuration/environment-variables#cubestore_iceberg_join_filter_wait_ms
 [ref-join-reordering]: /reference/configuration/environment-variables#cubestore_iceberg_join_reordering
 [ref-task-size]: /reference/configuration/environment-variables#cubestore_iceberg_task_size
 [ref-explain-analyze]: /reference/cubestore/sql-commands#explain-analyze

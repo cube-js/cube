@@ -162,18 +162,18 @@ the latest snapshot of each table, unless you
 [ask for an earlier one](#query-an-earlier-version-of-a-table), and leaves out rows that
 delete files or deletion vectors remove. Conditions in `WHERE` on partition columns and on
 columns with statistics let Cube Store skip files. Conditions in `FILTER (WHERE ...)`
-don't. To see how many files a query reads, run it with `EXPLAIN ANALYZE`, and look for
-`files` in the scan of the table:
+don't. To see how many files a query reads, run it with `EXPLAIN ANALYZE`:
 
 ```sql
 EXPLAIN ANALYZE
 SELECT count(*) FROM lake.sales.orders WHERE created_at >= '2026-01-01T00:00:00Z';
 ```
 
-If the query reuses results of earlier ones, see [how to read its plan][ref-reuse]. If
-[workers share the query][ref-workers], add up the `files` of all parts of the scan. The
-sum counts a large file once for every worker that reads a part of it, so it can be higher
-than the number of files.
+Look for `files` in the scan of the table. The number includes files that a join
+[skips][ref-join-skips] while the query runs. If the query reuses results of earlier ones,
+see [how to read its plan][ref-reuse]. If [workers share the query][ref-workers], add up the
+`files` of all parts of the scan. The sum counts a large file once for every worker that reads
+a part of it, so it can be higher than the number of files.
 
 Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
 structs and maps as JSON.
@@ -545,8 +545,9 @@ Cube Store ignores the table properties `write.delete.mode`, `write.update.mode`
 
 ### Copy a table
 
-Copy a table of the built-in catalog to get rid of its delete files, to change its properties,
-or, if it has format version 1, to get a table whose rows you can change:
+Copy a table of the built-in catalog to get rid of its delete files, to partition it in another
+way, to change its properties, or, if it has format version 1, to get a table whose rows you can
+change:
 
 1. Stop all writes to the table, inserts included. The copy lacks rows that are written after
    it starts.
@@ -561,8 +562,8 @@ or, if it has format version 1, to get a table whose rows you can change:
 
    If the file lists several schemas or partition specs, `current-schema-id` and
    `default-spec-id` tell which ones the table uses.
-3. [Create a new table](#create-tables-and-insert-rows) with the same partitioning and columns,
-   except columns that [can't be read](#limitations), and with the table properties that you want.
+3. [Create a new table](#create-tables-and-insert-rows) with the same columns, except those that
+   [can't be read](#limitations), and with the partitioning and table properties that you want.
 4. Copy the rows with `INSERT INTO ... SELECT`.
 5. Use the name of the new table in your queries and writes. Cube Store can't rename a table.
 
@@ -607,6 +608,8 @@ there, use the engine that manages it to make these changes, if you need them:
   [insert and update rows](#limitations).
 - Set the [isolation level](#when-others-write-to-the-table) of its changes.
 - Rename columns that have the [name of a metadata column](#limitations), such as `_row_id`.
+- Sort the rows by a column that you join by, so that joins can
+  [skip more files][ref-join-skips].
 
 Don't write through two catalogs to a table that you added by its metadata file: neither
 of them sees the commits of the other. While another catalog still has the table, drop it without
@@ -857,4 +860,5 @@ another file with the same number.
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
 [ref-performance]: /docs/pre-aggregations/iceberg-query-performance
 [ref-reuse]: /docs/pre-aggregations/iceberg-query-performance#reuse-results-between-queries
+[ref-join-skips]: /docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops
 [ref-workers]: /docs/pre-aggregations/iceberg-query-performance#run-queries-on-workers

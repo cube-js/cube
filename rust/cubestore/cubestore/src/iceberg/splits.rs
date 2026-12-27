@@ -4,16 +4,17 @@ use datafusion::common::{ColumnStatistics, Statistics};
 use datafusion::error::{DataFusionError, Result};
 use datafusion::physical_plan::Partitioning;
 use futures::StreamExt;
-use iceberg::expr::BoundPredicate;
+use iceberg::expr::{Bind, BoundPredicate, Predicate};
 use iceberg::metadata_columns::{RESERVED_FIELD_ID_POS, RESERVED_FIELD_ID_ROW_ID};
 use iceberg::scan::{FileScanTask, FileScanTaskDeleteFile, FileScanTaskStream};
 use iceberg::spec::{
-    DataContentType, DataFileFormat, PartitionSpecRef, SchemaRef, Struct, Transform,
+    DataContentType, DataFileFormat, PartitionSpecRef, PrimitiveType, SchemaRef, Struct,
+    TableMetadata, Transform, Type,
 };
 use iceberg_datafusion::read::{FileScanTaskProvider, FileScanTaskProviderContext};
 use iceberg_datafusion::to_datafusion_error;
 use std::cmp::Reverse;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Formatter;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
@@ -216,6 +217,56 @@ fn file_range(file: &FileScanTask, start: u64, length: u64) -> Result<FileScanTa
     let mut parts = TaskParts::of(file);
     (parts.start, parts.length, parts.record_count) = (start, length, None);
     parts.build(file)
+}
+
+/// Ids of columns whose type was another one before, such as `int` for a `long`, or may have been.
+/// The reader compares the old type of a file with values of the new one, and drops rows that match.
+pub fn retyped_columns(metadata: &TableMetadata) -> BTreeSet<i32> {
+    // The ids of schemas count up from 0. The files of a schema that was removed can still be there,
+    // and nothing else surely tells their types: engines that rewrite manifests put the current
+    // schema into them.
+    let ids = metadata.schemas_iter().map(|schema| schema.schema_id());
+    let has_all_schemas = (0..)
+        .zip(ids.collect::<BTreeSet<_>>())
+        .all(|(n, id)| n == id);
+    // Not only of the current schema, as a query can read an earlier version of the table.
+    let mut types = HashMap::new();
+    let schemas = metadata.schemas_iter();
+    let fields = schemas.flat_map(|schema| schema.as_struct().fields());
+    let retyped = fields.filter(|field| {
+        let first = types.entry(field.id).or_insert(&field.field_type);
+        *first != &field.field_type || (!has_all_schemas && may_be_widened(&field.field_type))
+    });
+    retyped.map(|field| field.id).collect()
+}
+
+/// Whether a column of another type can become one of this type.
+fn may_be_widened(field_type: &Type) -> bool {
+    use PrimitiveType::*;
+    matches!(
+        field_type,
+        Type::Primitive(
+            Long | Double | Decimal { .. } | Timestamp | Timestamptz | TimestampNs | TimestamptzNs
+        )
+    )
+}
+
+/// Lets a task skip rows by one more predicate, unless its own is nested too deep to add one.
+pub fn and_predicate(task: &FileScanTask, predicate: Predicate) -> Result<FileScanTask> {
+    let schema = task.schema_ref();
+    let bound = predicate.bind(schema.clone(), task.case_sensitive());
+    let mut bound = bound.map_err(to_datafusion_error)?;
+    if let Some(planned) = task.predicate() {
+        // The library can't join predicates that are bound to a table, but it can read them.
+        let external = |e: Box<dyn std::error::Error + Send + Sync>| DataFusionError::External(e);
+        let both = rmp_serde::to_vec_named(&[planned, &bound]).map_err(|e| external(e.into()))?;
+        let both = match rmp_serde::from_slice(&both) {
+            Err(rmp_serde::decode::Error::DepthLimitExceeded) => return Ok(task.clone()),
+            both => both.map_err(|e| external(e.into()))?,
+        };
+        bound = BoundPredicate::And(both);
+    }
+    with_predicate(task, Some(bound))
 }
 
 /// Makes a task use a schema it is equal to, so that tasks which came one by one share it.
@@ -445,7 +496,8 @@ impl FileScanTaskProvider for IcebergSplits {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use iceberg::spec::Schema as IcebergSchema;
+    use iceberg::expr::Reference;
+    use iceberg::spec::{Datum, NestedField, PartitionSpec, Schema as IcebergSchema};
 
     const MB: u64 = 1 << 20;
 
@@ -510,6 +562,70 @@ mod tests {
 
     fn ranges(splits: &[FileScanTask]) -> Vec<(u64, u64)> {
         splits.iter().map(|s| (s.start(), s.length())).collect()
+    }
+
+    #[test]
+    fn only_values_of_identity_partitions_can_be_missing() {
+        let id = NestedField::optional(1, "id", Type::Primitive(PrimitiveType::Long));
+        let schema = IcebergSchema::builder().with_fields([Arc::new(id)]);
+        let schema = Arc::new(schema.build().unwrap());
+        for (transform, is_missing) in [
+            (Transform::Identity, true),
+            (Transform::Bucket(4), false),
+            (Transform::Truncate(10), false),
+        ] {
+            let spec = PartitionSpec::builder(schema.clone());
+            let spec = spec.add_partition_field("id", "part", transform).unwrap();
+            let spec = Some(Arc::new(spec.build().unwrap()));
+            assert_eq!(is_partition_value(spec.as_ref(), 1), is_missing);
+            assert!(!is_partition_value(spec.as_ref(), 2));
+        }
+    }
+
+    #[test]
+    fn predicates_are_joined() {
+        let fields = [
+            NestedField::optional(1, "id", Type::Primitive(PrimitiveType::Long)),
+            NestedField::optional(2, "name", Type::Primitive(PrimitiveType::String)),
+            NestedField::optional(3, "at", Type::Primitive(PrimitiveType::Timestamptz)),
+        ];
+        let schema = IcebergSchema::builder().with_fields(fields.map(Arc::new));
+        let schema = Arc::new(schema.build().unwrap());
+        let column = Reference::new;
+        let name = column("name").starts_with(Datum::string("a"));
+        let time = column("at").less_than(Datum::timestamptz_micros(5));
+        let planned = [
+            column("id").not_equal_to(Datum::long(3)),
+            column("id").is_null().or(name.clone()),
+            column("id").is_not_in([1, 2].map(Datum::long)).and(time),
+            !name,
+        ];
+        let needed = column("id").is_in([4, 5].map(Datum::long));
+        for planned in planned {
+            let bind = |predicate: &Predicate| predicate.bind(schema.clone(), true).unwrap();
+            let task = file("a", 1, Some(1));
+            let task = with_schema(&task, schema.clone()).unwrap();
+            let task = with_predicate(&task, Some(bind(&planned))).unwrap();
+            let both = and_predicate(&task, needed.clone()).unwrap();
+            assert_eq!(both.predicate(), Some(&bind(&planned.and(needed.clone()))));
+        }
+    }
+
+    #[test]
+    fn predicate_that_is_nested_too_deep_stays() {
+        let check = || {
+            let field = NestedField::optional(1, "id", Type::Primitive(PrimitiveType::Long));
+            let schema = IcebergSchema::builder().with_fields([Arc::new(field)]);
+            let task = with_schema(&file("a", 1, None), Arc::new(schema.build().unwrap())).unwrap();
+            let equal = |value| Reference::new("id").equal_to(Datum::long(value));
+            let long = (0..2000).map(equal).reduce(Predicate::or).unwrap();
+            let task = and_predicate(&task, long).unwrap();
+            let same = and_predicate(&task, equal(1)).unwrap();
+            assert!(same.predicate() == task.predicate());
+        };
+        // The library recurses over predicates.
+        let thread = std::thread::Builder::new().stack_size(256 << 20);
+        thread.spawn(check).unwrap().join().unwrap();
     }
 
     #[test]

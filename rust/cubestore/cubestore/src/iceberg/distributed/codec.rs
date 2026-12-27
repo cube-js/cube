@@ -1,4 +1,5 @@
 use crate::iceberg::changes::ChangeWriteExec;
+use crate::iceberg::join_filters::{FileBounds, ScanFilters};
 use crate::iceberg::scan::IcebergScan;
 use crate::iceberg::spilling_join::SpillingJoinExec;
 use crate::iceberg::splits::{share_schema, with_partition, IcebergSplits};
@@ -10,8 +11,10 @@ use datafusion::datasource::source::DataSourceExec;
 use datafusion::error::Result;
 use datafusion::execution::TaskContext;
 use datafusion::physical_plan::ExecutionPlan;
-use datafusion_proto::physical_plan::{PhysicalExtensionCodec, PhysicalProtoConverterExtension};
-use datafusion_proto::protobuf;
+use datafusion_proto::physical_plan::{
+    PhysicalExtensionCodec, PhysicalPlanDecodeContext, PhysicalProtoConverterExtension,
+};
+use datafusion_proto::protobuf::{self, PhysicalExprNode};
 use iceberg::arrow::ArrowReaderBuilder;
 use iceberg::io::{FileIO, FileIOBuilder};
 use iceberg::scan::FileScanTask;
@@ -23,9 +26,11 @@ use iceberg_datafusion::write::{IcebergWriteExec, PartitionExpr};
 use prost::Message;
 use serde::de::DeserializeOwned;
 use serde::ser::Serialize as SerializeTrait;
+use serde_bytes::ByteBuf;
 use serde_derive::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// Sends the Iceberg steps of a plan to workers. A worker opens files with storage settings from
 /// the plan and the rules on allowed locations of its own.
@@ -76,6 +81,11 @@ struct ScanStep {
     limit: Option<usize>,
     groups: Vec<Vec<FileScanTask>>,
     decimals: Vec<PartitionDecimal>,
+    /// Those that joins set, and what they need.
+    filters: Vec<ByteBuf>,
+    filter_wait: Duration,
+    retyped: BTreeSet<i32>,
+    bounds: FileBounds,
 }
 
 /// A value of the partition of a split. Tasks write decimals in a form that they can't read.
@@ -128,7 +138,11 @@ fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     rmp_serde::from_read(decoder).map_err(encode_error)
 }
 
-fn encode_scan(source: &IcebergScan, splits: &IcebergSplits) -> Result<ScanStep> {
+fn encode_scan(
+    source: &IcebergScan,
+    splits: &IcebergSplits,
+    filters: Vec<ByteBuf>,
+) -> Result<ScanStep> {
     let schema = protobuf::Schema::try_from(source.schema().as_ref())?;
     let mut groups = splits.groups().to_vec();
     let decimals = take_decimals(&mut groups)?;
@@ -138,6 +152,10 @@ fn encode_scan(source: &IcebergScan, splits: &IcebergSplits) -> Result<ScanStep>
         limit: source.limit(),
         groups,
         decimals,
+        filters,
+        filter_wait: source.filters().wait(),
+        retyped: source.filters().retyped().clone(),
+        bounds: source.filters().bounds_of(splits.groups().iter().flatten()),
     })
 }
 
@@ -197,7 +215,12 @@ fn encode_write(table: &Table) -> Result<WriteStep> {
 }
 
 impl IcebergCodec {
-    fn decode_scan(&self, mut step: ScanStep, ctx: &TaskContext) -> Result<Arc<dyn ExecutionPlan>> {
+    fn decode_scan(
+        &self,
+        mut step: ScanStep,
+        ctx: &TaskContext,
+        converter: &dyn PhysicalProtoConverterExtension,
+    ) -> Result<Arc<dyn ExecutionPlan>> {
         let schema = protobuf::Schema::decode(step.schema.as_slice()).map_err(encode_error)?;
         let schema = datafusion::arrow::datatypes::Schema::try_from(&schema)?;
         put_decimals(&mut step.groups, step.decimals)?;
@@ -216,6 +239,13 @@ impl IcebergCodec {
             None => step.groups,
         };
         let file_io = self.file_io(step.storage);
+        // The converter gives a join in the same plan and its scans the same filter.
+        let filters = step.filters.iter().map(|filter| {
+            let filter = PhysicalExprNode::decode(filter.as_slice()).map_err(encode_error)?;
+            let ctx = PhysicalPlanDecodeContext::new(ctx, self);
+            converter.proto_to_physical_expr(&filter, &schema, &ctx)
+        });
+        let filters = filters.collect::<Result<Vec<_>>>()?;
         let source = IcebergScan::new(
             ctx.session_config(),
             Arc::new(schema),
@@ -223,7 +253,13 @@ impl IcebergCodec {
             ArrowReaderBuilder::new(file_io, self.runtime.clone()),
             Arc::new(IcebergSplits::from_groups(groups)),
         )
-        .with_limit(step.limit);
+        .with_limit(step.limit)
+        .with_filters(ScanFilters::received(
+            filters,
+            step.filter_wait,
+            step.retyped,
+            step.bounds,
+        ));
         Ok(DataSourceExec::from_data_source(source))
     }
 
@@ -291,16 +327,23 @@ pub fn iceberg_scan(plan: &dyn ExecutionPlan) -> Option<(&IcebergScan, &IcebergS
     Some((source, source.splits()?))
 }
 
+/// The scan of a stage that was prepared for a worker is sent as it was before, and prepared again.
+fn scan_to_send(plan: &dyn ExecutionPlan) -> Option<(&IcebergScan, &IcebergSplits)> {
+    let source = plan.downcast_ref::<DataSourceExec>()?.data_source();
+    let source = source.downcast_ref::<IcebergScan>()?;
+    Some((source, source.planned_splits()?))
+}
+
 impl PhysicalExtensionCodec for IcebergCodec {
     fn try_decode(
         &self,
         buf: &[u8],
         inputs: &[Arc<dyn ExecutionPlan>],
         ctx: &TaskContext,
-        _proto_converter: &dyn PhysicalProtoConverterExtension,
+        proto_converter: &dyn PhysicalProtoConverterExtension,
     ) -> Result<Arc<dyn ExecutionPlan>> {
         match decode(buf)? {
-            Step::Scan(step) => self.decode_scan(step, ctx),
+            Step::Scan(step) => self.decode_scan(step, ctx, proto_converter),
             Step::Write(step) => {
                 let table = self.decode_table(step)?;
                 Ok(Arc::new(IcebergWriteExec::new(table, only_input(inputs)?)))
@@ -326,10 +369,14 @@ impl PhysicalExtensionCodec for IcebergCodec {
         &self,
         node: Arc<dyn ExecutionPlan>,
         buf: &mut Vec<u8>,
-        _proto_converter: &dyn PhysicalProtoConverterExtension,
+        proto_converter: &dyn PhysicalProtoConverterExtension,
     ) -> Result<()> {
-        let step = if let Some((source, splits)) = iceberg_scan(node.as_ref()) {
-            Step::Scan(encode_scan(source, splits)?)
+        let step = if let Some((scan, splits)) = scan_to_send(node.as_ref()) {
+            let filters = scan.filters().exprs().iter().map(|filter| {
+                let filter = proto_converter.physical_expr_to_proto(filter, self)?;
+                Ok(ByteBuf::from(filter.encode_to_vec()))
+            });
+            Step::Scan(encode_scan(scan, splits, filters.collect::<Result<_>>()?)?)
         } else if let Some(write) = node.downcast_ref::<IcebergWriteExec>() {
             Step::Write(encode_write(write.table())?)
         } else if let Some(write) = node.downcast_ref::<ChangeWriteExec>() {
@@ -353,5 +400,38 @@ impl PhysicalExtensionCodec for IcebergCodec {
         };
         buf.extend(encode(&step)?);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::iceberg::statistics::ColumnBounds;
+    use iceberg::spec::{Datum, PrimitiveType};
+
+    #[test]
+    fn bounds_of_all_types_can_be_sent() {
+        let values = [
+            Datum::bool(true),
+            Datum::int(-1),
+            Datum::long(i64::MIN),
+            Datum::float(f32::INFINITY),
+            Datum::double(-0.5),
+            Datum::date(-3),
+            Datum::timestamp_micros(1),
+            Datum::timestamp_nanos(2),
+            Datum::timestamptz_micros(3),
+            Datum::timestamptz_nanos(4),
+            Datum::string("a"),
+            Datum::try_from_bytes(&[5; 16], PrimitiveType::Uuid).unwrap(),
+            Datum::fixed([0, 255]),
+            Datum::binary([0, 255]),
+            Datum::decimal_from_str("-123.45").unwrap(),
+        ];
+        for value in values {
+            let bounds = ColumnBounds::between(value.clone(), value, true);
+            let sent = encode(&bounds).unwrap();
+            assert_eq!(decode::<ColumnBounds>(&sent).unwrap(), bounds);
+        }
     }
 }
