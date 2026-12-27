@@ -299,7 +299,9 @@ read.
 
 If a join needs only a few rows of a large table, such as the items of the ten largest
 orders, Cube Store doesn't have to read all of that table. It first reads the side of the
-join that it estimates to be smaller. The values of its join columns tell which files, and
+join that it estimates to be smaller. If that side is a `GROUP BY` on the join columns over a
+large table, and a filter keeps few rows of the other side, it reads the other side first, so that
+it only groups the rows that the join needs. The values of its join columns tell which files, and
 which parts of them, can't have a match. Cube Store skips those, with
 [some exceptions](#limitations). It can also drop other rows
 without a match right after it reads them, if that saves more time than it takes.
