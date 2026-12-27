@@ -546,13 +546,23 @@ transcript.
 
 A transcript leaves out the rows that queries returned, the output of other tools, and
 anything written in the run's chat after the run. The agent's messages can still quote
-query results. Long texts are cut and end in `…`. Cube masks the credentials it
-recognizes, but it can miss some.
+query results. Long texts are cut and end in `…`.
 
-If the deployment [redacts exported chats][ref-redact-chats], Cube redacts the task, the
-final answer, and the SQL and errors of queries in a transcript by the same rules. It
-leaves out the text of the agent's other messages, and the arguments and errors of other
-tools. The `result` view isn't redacted.
+Cube always masks the credentials it recognizes in a result or a transcript, but it can
+miss some. If the deployment [redacts exported chats][ref-redact-chats], Cube also redacts
+personal information in both by the rules for exported chats, which adds up to 45 seconds
+to a read:
+
+- In a result, Cube redacts the final answer and the summary.
+- In a transcript, Cube redacts the task, the final answer, and the SQL and errors of
+  queries. It leaves out the text of the agent's other messages, and the arguments and
+  errors of other tools.
+
+When Cube can't redact a text, for example because the redaction model isn't approved or
+doesn't answer in time, it returns `[REDACTED]` instead or leaves the text out.
+
+Cube doesn't mask or redact the `details` view, which includes the run's instructions. The
+run's page in Cube shows the original answer and summary.
 
 ### Who can read a run
 

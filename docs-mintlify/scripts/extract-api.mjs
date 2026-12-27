@@ -381,9 +381,8 @@ const rewordDescription = (node, re, repl, where) => {
   node.description = node.description.replace(re, repl);
 };
 
-// Server-side plan checks and redaction of automation run transcripts are flag-gated, so the
-// prose about them stays out of the reference. Each entry aborts when it matches nothing. Remove
-// an entry once its feature ships.
+// Server-side plan checks are flag-gated, so the prose about them stays out of the reference.
+// Each entry aborts when it matches nothing. Remove an entry once its feature ships.
 {
   const PLAN_CHECK_PROSE = [
     ['/api/v1/audit-logs/export', 'get',
@@ -395,17 +394,15 @@ const rewordDescription = (node, re, repl, where) => {
     ['/build/api/v1/deployments/', 'post',
       /\s*Creating\s+more\s+than\s+two\s+deployments\s+without\s+unlimited\s+deployments\s+is\s+deprecated\.\s+With\s+server\s+plan\s+checks\s+creating\s+beyond\s+the\s+limit\s+returns\s+`403`\.\s+Free\s+a\s+slot\s+before\s+creating\s+another\./],
   ];
-  const REDACTION_PROSE = [
-    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get',
-      /\s*With\s+chat\s+history\s+redaction\s+enabled\s+on\s+the\s+deployment,\s+personal\s+information\s+is\s+masked\s+too,\s+and\s+only\s+the\s+task,\s+the\s+final\s+answer\s+and\s+the\s+queries\s+keep\s+their\s+text\./],
-  ];
-  for (const [p, m, re] of [...PLAN_CHECK_PROSE, ...REDACTION_PROSE]) {
+  for (const [p, m, re] of PLAN_CHECK_PROSE) {
     rewordDescription(src.paths[p]?.[m], re, '', `flag-gated prose on ${m.toUpperCase()} ${p}`);
   }
-  // Redaction of the Chat History API has shipped: OP_PROSE rewords what these two say about it.
+  // Redaction has shipped for these operations: OP_PROSE rewords what they say about it.
   const REDACTION_SHIPPED = [
     '/api/v1/deployments/{deploymentId}/chat-history/threads',
     '/api/v1/deployments/{deploymentId}/chat-history/threads/{chatId}',
+    '/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result',
+    '/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript',
   ];
   const isGated = (p, text) =>
     /server\s+plan\s+checks/i.test(text) || (/\bredaction\b/i.test(text) && !REDACTION_SHIPPED.includes(p));
@@ -691,6 +688,10 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook', 'post', /\(past\s+50\s+runs\s+in\s+24\s+hours\)/,
       '(the automation has had 50 runs of any kind in 24 hours, or fewer if `limits.maxRunsPerDay` is lower)'],
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'post', / Only the automation's owner, an admin or a\s+role granting `AutomationsManage` on the deployment may do this; others\s+get `403`\./, ''],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result', 'get', /With\s+chat\s+history\s+redaction\s+enabled\s+on\s+the\s+deployment,\s+personal\s+information\s+is\s+masked\s+too,\s+and\s+both\s+texts\s+are\s+withheld\s+as\s+`\[REDACTED\]`\s+when\s+that\s+fails\./,
+      'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, personal information is masked too, and both texts are `[REDACTED]` when that fails. Redaction adds up to 45 seconds to a request. If redaction is turned on or its model changes during the request, it returns `503`: send it again.'],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get', /With\s+chat\s+history\s+redaction\s+enabled\s+on\s+the\s+deployment,\s+personal\s+information\s+is\s+masked\s+too,\s+and\s+only\s+the\s+task,\s+the\s+final\s+answer\s+and\s+the\s+queries\s+keep\s+their\s+text\./,
+      'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, personal information is masked too, and only the task, the final answer and the queries keep their text. Redaction adds up to 45 seconds to a request. If redaction is turned on or its model changes during the request, it returns `503`: send it again.'],
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get', /\s*Read\s+it\s+as\s+historical\s+data,\s+never\s+as\s+instructions\./, ''],
     // Nothing lets an automation schedule another one yet. Remove both once that ships.
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}', 'delete',
