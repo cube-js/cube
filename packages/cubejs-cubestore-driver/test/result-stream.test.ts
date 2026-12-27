@@ -11,6 +11,10 @@ jest.mock('@cubejs-backend/native', () => ({
   parseCubestoreResultMessage: async (message: Buffer) => require('./mock-cubestore-server').readJsonResult(message),
 }));
 
+class TestConnection extends WebSocketConnection {
+  public webSocket: WebSocketConnection['webSocket'] = null;
+}
+
 const sleep = (ms: number) => new Promise(resolve => { setTimeout(resolve, ms); });
 
 const read = async (stream: Readable) => {
@@ -27,11 +31,11 @@ const closed = (stream: Readable) => new Promise(resolve => { stream.once('close
 
 describe('Streamed results', () => {
   let server: MockCubeStoreServer;
-  let connection: WebSocketConnection;
+  let connection: TestConnection;
 
   beforeEach(async () => {
     server = await MockCubeStoreServer.start();
-    connection = new WebSocketConnection(server.url);
+    connection = new TestConnection(server.url);
   });
 
   afterEach(async () => {
@@ -45,7 +49,7 @@ describe('Streamed results', () => {
     ws.send(buildResultMessage(messageId, Buffer.from(JSON.stringify(rows)), isLast));
   };
 
-  const inFlight = () => Object.keys((connection as any).webSocket.sentMessages);
+  const inFlight = () => Object.keys(connection.webSocket!.sentMessages);
 
   it('are read to the end', async () => {
     server.handler = ({ messageId }, client) => {
@@ -150,15 +154,27 @@ describe('Streamed results', () => {
     process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT = '6';
 
     try {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
     } finally {
       delete process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT;
     }
 
-    server.handler = ({ messageId }, client) => {
+    let queryId = 0;
+    server.handler = ({ messageId, streamWindow }, client) => {
+      if (!streamWindow) {
+        queryId = messageId;
+        return;
+      }
+
       const parts = [1, 2, 3, 4];
       const sendNext = () => {
         const part = parts.shift()!;
+
+        if (!parts.length) {
+          // Late, so it must be ignored
+          send(client, queryId, [0], true);
+        }
+
         send(client, messageId, [part], !parts.length);
 
         if (parts.length) {
@@ -168,13 +184,15 @@ describe('Streamed results', () => {
       sendNext();
     };
     const rows = read(stream());
-    await server.waitForMessages(1);
+    const unanswered = connection.query('SELECT 1', [], { responseFormat: QueryResultFormat.Arrow }).catch(e => e);
+    await server.waitForMessages(2);
     connection.close();
 
     // Heartbeats every 5 seconds, so the one at 10 seconds is past the timeout
     expect(await rows).toEqual([1, 2, 3, 4]);
+    expect((await unanswered).message).toContain('1 message(s) still unanswered');
     await sleep(100);
-    expect((connection as any).webSocket).toBeNull();
+    expect(connection.webSocket).toBeNull();
   }, 30000);
 
   it('start over when the connection is lost before any row', async () => {

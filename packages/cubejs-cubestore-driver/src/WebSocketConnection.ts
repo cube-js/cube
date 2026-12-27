@@ -422,6 +422,11 @@ export class WebSocketConnection {
 
           const resolver = webSocket.sentMessages[httpMessage.messageId()];
           if (!resolver) {
+            if (this.closed) {
+              // Answers a message that `abandonUnanswered` gave up on.
+              return;
+            }
+
             throw new QueryError(`Cube Store missed message id: ${httpMessage.messageId()}`);
           }
 
@@ -838,10 +843,8 @@ export class WebSocketConnection {
   }
 
   /**
-   * Gives up on the messages a closed connection was waiting for, so that one
-   * Cube Store never answers costs a query rather than a permanently open
-   * socket. A streamed result takes as long as its reader does, so its wait
-   * counts from the last time it was up to Cube Store to go on.
+   * Gives up on messages that Cube Store left unanswered since the connection was closed.
+   * A stream takes as long as its reader, so its wait starts when it's Cube Store's turn.
    */
   private abandonUnanswered(socket: CubeStoreWebSocket) {
     const { closedAt } = this;

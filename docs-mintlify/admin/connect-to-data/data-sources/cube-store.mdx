@@ -288,18 +288,20 @@ smaller, split the pre-aggregation into partitions with
   `created_at::date::text`, doesn't.
 - In the SQL API, Cube always runs a `RIGHT` or `FULL` join of two subqueries itself, as
   [post-processing][ref-post-processing], and not in Cube Store. It can do the same with a
-  `LEFT` or `INNER` join if the cube in the right subquery has pre-aggregations. Cube then reads
-  each subquery only up to the [row limit][ref-row-limit], 50,000 rows by default, so the result
-  can be wrong, with no error.
+  `LEFT` or `INNER` join if the cube in the right subquery has pre-aggregations. Without
+  [streaming][ref-sql-api-streaming], Cube then reads each subquery only up to the
+  [row limit][ref-row-limit], 50,000 rows by default, so the result can be wrong, with no error.
+
+  To make Cube read every row of the subqueries, turn on streaming. This is the only way to get
+  a correct result from a `FULL` join if a subquery returns more rows than the row limit.
 
   To run a `RIGHT` join in Cube Store, swap the subqueries and use a `LEFT` join. If
   pre-aggregations keep a `LEFT` or `INNER` join out of Cube Store, set
   [`CUBESQL_SQL_PUSH_DOWN_PRE_AGGREGATIONS`](/reference/configuration/environment-variables#cubesql_sql_push_down_pre_aggregations)
   to `false`. All [queries with pushdown][ref-pushdown] then read your tables, not
-  pre-aggregations. A `FULL` join can't run in Cube Store, so its result is correct only if each
-  subquery returns no more rows than the row limit.
+  pre-aggregations.
 
-  To get an error instead of a wrong result, set
+  If you don't turn on streaming, you can get an error instead of a wrong result. Set
   [`CUBESQL_FAIL_ON_LIMITLESS_POST_PROCESSING`](/reference/configuration/environment-variables#cubesql_fail_on_limitless_post_processing)
   to `true`. Such a join then fails unless each subquery has a `LIMIT` within the row limit. The
   variable applies to all SQL API queries, so it can also reject others with post-processing,
