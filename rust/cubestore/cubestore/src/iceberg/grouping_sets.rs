@@ -27,6 +27,15 @@ impl VisitorMut for Rewrite {
     type Break = CubeError;
 
     fn pre_visit_select(&mut self, select: &mut Select) -> ControlFlow<CubeError> {
+        let (GroupByExpr::All(modifiers) | GroupByExpr::Expressions(_, modifiers)) =
+            &select.group_by;
+        // DataFusion ignores them.
+        if !modifiers.is_empty() {
+            return ControlFlow::Break(CubeError::user(
+                "Columns before GROUPING SETS are not supported. Write GROUP BY GROUPING SETS (...), or put a comma before GROUPING SETS to add the columns to every set"
+                    .to_string(),
+            ));
+        }
         let GroupByExpr::Expressions(groups, _) = &mut select.group_by else {
             return ControlFlow::Continue(());
         };

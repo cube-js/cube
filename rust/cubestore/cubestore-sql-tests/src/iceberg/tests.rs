@@ -2606,6 +2606,13 @@ pub async fn iceberg_grouping_sets(service: Box<dyn SqlClient>) -> TestResult {
     let sql = "SELECT year, city, n FROM lake.db.totals ORDER BY 1, 2";
     let expected = "SELECT year, city, 2 * count(*) FROM lake.db.sales WHERE city IS NOT NULL GROUP BY year, city ORDER BY 1, 2";
     assert_eq!(query(service, sql).await, query(service, expected).await);
+    let sql = "SELECT year, city FROM lake.db.sales GROUP BY year, city GROUPING SETS ((year, city), (year))";
+    let message = query_error(service, sql).await;
+    assert!(
+        message.contains("Columns before GROUPING SETS"),
+        "{}",
+        message
+    );
     let sql = "SELECT year, city FROM lake.db.sales GROUP BY ROLLUP (year, city) LIMIT 5";
     assert_eq!(query(service, sql).await.len(), 5);
 
