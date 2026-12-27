@@ -558,15 +558,13 @@ pipeline after a release is approved.
 [Development mode][ref-dev-mode] works on CLI deployments: developers can enter
 it, switch branches, save, commit, and merge branches into the production branch
 from Cube. None of this builds or redeploys the
-[production environment][ref-environments-prod]:
+[production environment][ref-environments-prod]. Saving or committing updates only
+the developer's [development environment][ref-environments-dev] and the branch in
+Cube.
 
-- Saving or committing in development mode updates only the developer's
-  [development environment][ref-environments-dev] and the branch in Cube.
-- Merging into the production branch updates that branch in Cube.
-
-`cube deploy` doesn't read that branch or update it. It [uploads the project it
-runs in][ref-cli-deploy] and builds production from those files, so copy changes
-made in Cube into that project before you deploy.
+`cube deploy` doesn't read or update the production branch in Cube. It [uploads the
+project it runs in][ref-cli-deploy] and builds production from those files, so copy
+changes made in Cube into that project before you deploy.
 
 If a repository is connected, pull the changes from it. Otherwise, copy them with
 [`cube api`][ref-cli-api]:
@@ -594,8 +592,10 @@ If a repository is connected, pull the changes from it. Otherwise, copy them wit
    This saves the file outside the project, so that `cube deploy` doesn't upload it.
 
    If `diffTruncated` is `true` or `diffOmittedReason` is set, the change is too large
-   to get at once. Add `-q toCommit=COMMIT_SHA` to stop at an earlier commit, and apply
-   that part as in step 3. Then repeat this step with that commit as `fromCommit`.
+   to get at once, so copy it in parts. Add `-q toCommit=PART_SHA`, where `PART_SHA` is
+   the `sha` of a commit from step 1 that's newer than `COMMIT_SHA`. Apply that part as
+   in step 3. Then repeat this step with `PART_SHA` as `fromCommit` and without
+   `toCommit`.
 
    If `diff` is empty and `diffOmittedReason` isn't set, there's nothing to copy: skip
    step 3.
