@@ -296,8 +296,11 @@ If `skipped_splits` is lower than you expect, find out whether the wait is the r
    the query. Note the number and how long the query took.
 2. Raise [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] on the router to more
    milliseconds than the query took, and run the query again. If the number grows, the wait was the
-   reason, so keep the higher value. If it doesn't, set this variable back.
-3. Set `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` back on every node.
+   reason.
+3. Keep the higher value only if the query also got faster, because the scan starts later when it
+   waits longer. Otherwise, set `CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS` back. The value applies to
+   all queries over Iceberg tables.
+4. Set `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` back on every node.
 
 ## Set memory, disk and time limits
 
