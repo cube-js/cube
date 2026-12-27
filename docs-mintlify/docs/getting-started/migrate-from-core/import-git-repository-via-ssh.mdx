@@ -14,6 +14,8 @@ SSH key and webhook settings, see the [GitLab][ref-import-gitlab] or
 ## Prerequisites
 
 - A Cube account. If you don't have one, [sign up][cube-signup].
+- A role that can create deployments, such as Developer or Admin (see [Create a
+  deployment][ref-create-deployment]).
 - A Cube Core project in a Git repository, with the data model in a `model`
   or `schema` folder. If it's `schema`, you change a variable when you [check
   the deployment](#step-6-try-out-cube-cloud).
@@ -33,8 +35,7 @@ SSH key and webhook settings, see the [GitLab][ref-import-gitlab] or
   the rest when you [check the deployment](#step-6-try-out-cube-cloud), except
   those that set up self-hosting, such as `CUBEJS_DEV_MODE`,
   `CUBEJS_CUBESTORE_HOST` and `CUBEJS_REFRESH_WORKER`. Cube generates a new
-  `CUBEJS_API_SECRET`: if your applications sign tokens with the old one, set it
-  to that value.
+  `CUBEJS_API_SECRET`.
 - **Scheduled refresh of pre-aggregations** doesn't run by default. A new
   deployment is [Single-instance][ref-single-instance]: it has one API instance
   and no refresh worker, and builds a pre-aggregation when a query needs it.
@@ -44,8 +45,24 @@ SSH key and webhook settings, see the [GitLab][ref-import-gitlab] or
 
 ## Create a deployment
 
-Click **Create deployment**, and give the deployment a name. Then select the
-cloud platform and the region to run it in.
+While your account has no finished deployment, click **Create deployment** on
+the **Get started with Cube** page, which opens when you sign in:
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0d5ba57d-bce8-4517-bfc7-1ac485028ca5/-/format/auto/-/quality/smart/get-started-light.png" alt="Get started with Cube page with the Create deployment button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dc3e95cc-9366-4502-91e7-40d0f2221fb3/-/format/auto/-/quality/smart/get-started-dark.png" alt="Get started with Cube page with the Create deployment button" />
+</Frame>
+
+Once your account has a finished deployment, click **Create new** in the
+[deployment switcher][ref-switch-deployments] at the top of the sidebar instead:
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cce292d3-5a29-4a3a-b8da-c738676cd04d/-/format/auto/-/quality/smart/introduction-switcher-light.png" alt="Deployment switcher open with a search box, a list of deployments with the current one checked, and the Create new and View all buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5e6be460-7e35-4893-b38b-f5731643a941/-/format/auto/-/quality/smart/introduction-switcher-dark.png" alt="Deployment switcher open with a search box, a list of deployments with the current one checked, and the Create new and View all buttons" />
+</Frame>
+
+Give the deployment a name, and select the cloud platform and the region to run
+it in. Then click **Next**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-light.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
@@ -101,6 +118,11 @@ repository.
 
 1. On your Git host, create a personal access token with read and write access
    to the repository.
+
+   If the token expires, Cube can't fetch or push after that date, and stops
+   rebuilding on push. Before then, create a new token, click **Update access
+   token** in the deployment's **Git repository** card, and paste the new token
+   (see [Manage the connected repository][ref-manage-repo]).
 2. On the **HTTP** tab, enter the token in **Personal access token**, and the
    name of the account it belongs to in **Username**. For a Bitbucket
    repository access token, enter `x-token-auth` as the user name.
@@ -189,44 +211,57 @@ data source to start, unless your configuration file sets
 ## Check the deployment {#step-6-try-out-cube-cloud}
 
 Cube starts the first build when you connect the repository, and starts your
-deployment when you finish the wizard. This can take several minutes. If the
-build or the deployment fails, click **Check logs** on the wizard's last screen
-to see why. The deployment can fail to start if your configuration file reads a
-variable that you haven't added yet, or if you clicked **Set up later** and
-haven't [added the database](#connect-your-database).
+deployment when you finish the wizard. This can take several minutes. Once the
+deployment is running, Cube opens it. If the build or the deployment fails,
+click **Check logs** on the wizard's last screen to see why.
+
+The deployment can fail to start if your configuration file reads a variable
+that you haven't added yet. To add it, click **Update environment variables** on
+the same screen, then select **Environment variables** in **Settings**. The
+deployment can also fail to start if you clicked **Set up later** and haven't
+[added the database](#connect-your-database).
 
 {/* TODO: screenshot — the wizard's last screen after a failed first build, with the Check logs and Update environment variables buttons */}
 
-If a variable is missing, add it in **Settings → Environment variables**. Each
-time you save a variable, Cube redeploys the deployment with the new value. If
-the build failed, also start a new one: on **Settings → General**, find
-**Trigger build & deploy** in the **Danger zone** section and click **Build &
-deploy** (see [Rebuild a deployment][ref-rebuild]).
-
-{/* TODO: screenshot — Settings → General, Danger zone section with Trigger build & deploy and its Build & deploy button */}
-
-Once the deployment is running, Cube opens it. Follow its later builds on the
-deployment's **Status** page:
-
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1cb2fea4-76f6-4633-845a-4e9c65046a3c/-/format/auto/-/quality/smart/imported-deployment-status-page-light.png" alt="Status page of a deployment with its integrations, resources and an activity log that lists builds and variable changes" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/41510d8f-77db-4a66-9de2-e2b474abb0a7/-/format/auto/-/quality/smart/imported-deployment-status-page-dark.png" alt="Status page of a deployment with its integrations, resources and an activity log that lists builds and variable changes" />
-</Frame>
-
 Go to **Settings → [Environment variables][ref-env-vars]**, click **Show
-variables** under **General variables**, and add the [variables from your Cube
-Core project](#what-carries-over-from-cube-core). Leave out the ones that you set
-in **Settings → Configuration** (listed below). Add the remaining `CUBEJS_DB_*`
-variables, such as the export bucket ones, under **Data source configuration**.
+variables** under **General variables**, and add the variables from your `.env`
+file. Leave out:
 
-If your data model is in the `schema` folder, also change `CUBEJS_SCHEMA_PATH`
-under **General variables** from `model` to `schema`. The import sets it to
-`model`. The build still succeeds, but queries fail with **Model files not
-found** until you change the variable.
+- the `CUBEJS_DB_*`, `CUBEJS_DS_*` and `CUBEJS_DATASOURCES` variables, which go
+  in another section (see below);
+- the [self-hosting variables](#what-carries-over-from-cube-core);
+- `CUBEJS_PG_SQL_PORT`: clients connect to the SQL API on port `5432`, and can't
+  reach it if you set another port here or in the
+  [`pg_sql_port`][ref-config-pg-sql-port] option of your configuration file;
+- the variables that you set in **Settings → Configuration** (listed below);
+- the variables this section already has: `CUBEJS_API_SECRET`,
+  `CUBEJS_SCHEMA_PATH`, `CUBEJS_SQL_USER`, `CUBEJS_SQL_PASSWORD`,
+  `CUBESQL_SQL_PUSH_DOWN` and, for some databases, connection details you
+  entered, such as `CUBEJS_AWS_KEY` for Amazon Athena.
 
-If your configuration file sets `schema_path`, queries work, but change the
-variable anyway: it sets where Cube saves the cubes it generates (see
+In the same section, change:
+
+- `CUBEJS_API_SECRET` to the secret of your Cube Core project, if your
+  applications sign tokens with it;
+- `CUBEJS_SQL_USER` and `CUBEJS_SQL_PASSWORD` to the user name and password of
+  your Cube Core project, if BI tools or other SQL API clients connect with
+  them;
+- `CUBESQL_SQL_PUSH_DOWN` to `false`, if your Cube Core project turns it off;
+- `CUBEJS_SCHEMA_PATH` from `model` to `schema`, if your data model is in the
+  `schema` folder.
+
+With a `schema` folder, the build succeeds, but queries fail with **Model files
+not found** until you change `CUBEJS_SCHEMA_PATH`. If your configuration file
+sets `schema_path`, queries work, but change the variable anyway: it sets where
+Cube saves the cubes it generates (see
 [`CUBEJS_SCHEMA_PATH`][ref-env-schema-path]).
+
+Under **Data source configuration**, click **Show variables** and add the
+`CUBEJS_DB_*`, `CUBEJS_DS_*` and `CUBEJS_DATASOURCES` variables, such as the
+export bucket ones. Leave out those that the connection form set when you
+[connected your database](#connect-your-database) and those that you set in **Settings →
+Configuration**. If you clicked **Set up later**, connect the database first:
+the page shows this section once the deployment has a data source.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
@@ -243,15 +278,29 @@ variables** page:
 - `CUBEJS_ROLLUP_ONLY`: if it's `true`, turn on the **Rollup Only mode**
   [configuration flag][ref-configuration-flags].
 
-Click **Apply** in each section you change.
+On the **Configuration** page, click **Apply** in each section you change.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/configuration/configuration-page-light.png" alt="Deployment Configuration page with the Model configuration section: Default time zone, Default row limit, Maximum row limit, Query timeout and Auto-run queries" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/configuration/configuration-page-dark.png" alt="Deployment Configuration page with the Model configuration section: Default time zone, Default row limit, Maximum row limit, Query timeout and Auto-run queries" />
 </Frame>
 
-Once the deployment is up, query the data model in [Playground][ref-playground],
-or connect your application through the [Core Data APIs][ref-core-data-apis].
+Each time you save, Cube redeploys the deployment with the new values. If the
+first build failed, also start a new one: on **Settings → General**, find
+**Trigger build & deploy** in the **Danger zone** section and click **Build &
+deploy** (see [Rebuild a deployment][ref-rebuild]).
+
+{/* TODO: screenshot — Settings → General, Danger zone section with Trigger build & deploy and its Build & deploy button */}
+
+Once the deployment is running, follow its builds on **Monitoring → Status**:
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1cb2fea4-76f6-4633-845a-4e9c65046a3c/-/format/auto/-/quality/smart/imported-deployment-status-page-light.png" alt="Status page of a deployment with its integrations, resources and an activity log that lists builds and variable changes" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/41510d8f-77db-4a66-9de2-e2b474abb0a7/-/format/auto/-/quality/smart/imported-deployment-status-page-dark.png" alt="Status page of a deployment with its integrations, resources and an activity log that lists builds and variable changes" />
+</Frame>
+
+Then query the data model in [Playground][ref-playground], or connect your
+application through the [Core Data APIs][ref-core-data-apis].
 
 ## Start builds from a pipeline or another Git host {#webhook-format}
 
@@ -309,17 +358,21 @@ with their outcome and response code.
 [ref-single-instance]: /admin/deployment/deployment-types#shared
 [ref-cluster]: /admin/deployment/deployment-types#dedicated
 [ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types
+[ref-create-deployment]: /admin/deployment#creating-a-new-deployment
+[ref-switch-deployments]: /docs/introduction#switch-deployments
 [ref-rebuild]: /admin/deployment#rebuild-a-deployment
 [ref-env-vars]: /admin/deployment/settings#environment-variables
 [ref-model-configuration]: /docs/data-modeling/configuration
 [ref-configuration-flags]: /admin/deployment/settings#configuration-flags
 [ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-config-pg-sql-port]: /reference/configuration/config#pg_sql_port
 [ref-env-schema-path]: /reference/configuration/environment-variables#cubejs_schema_path
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-add-data-source]: /admin/connect-to-data/multiple-data-sources#add-a-data-source
 [ref-driver-factory]: /reference/configuration/config#driver_factory
 [ref-egress-ips]: /admin/deployment/infrastructure#deployments
 [ref-control-plane-ips]: /admin/deployment/infrastructure#control-plane
+[ref-manage-repo]: /admin/deployment/continuous-deployment#manage-the-connected-repository
 [ref-change-repo]: /admin/deployment/continuous-deployment#change-the-connected-repository
 [ref-cd-branches]: /admin/deployment/continuous-deployment#keeping-your-repository-in-sync
 [ref-cd-deploy-mode]: /admin/deployment/continuous-deployment#deploy-with-git
