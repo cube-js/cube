@@ -25,4 +25,4 @@ mod imp;
 mod imp;
 
 pub use error::DataSketchesError;
-pub use imp::{HLLDataSketch, HLLUnionDataSketch};
+pub use imp::{HLLDataSketch, HLLUnionDataSketch, ThetaDataSketch};

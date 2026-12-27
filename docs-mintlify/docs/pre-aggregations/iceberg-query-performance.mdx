@@ -150,11 +150,39 @@ drops many rows, write it before the outer join, as long as the query still retu
 rows.
 
 The estimates are better if the tables have the number of distinct values of the columns
-you join by and filter on. In Trino, the `ANALYZE` statement adds it. In Spark, the
-[`compute_table_stats`][link-table-stats] procedure does. Run it again after a table has
-changed a lot. Other engines can't connect to the built-in catalog, so they can't add the
-number to its tables. If you [add an existing table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to
-that catalog, add the number with the other engine first.
+you join by and filter on. Text columns and ids with large gaps between them gain
+the most, because the other statistics of a table don't tell how many distinct values they
+have. To count the values, run `ANALYZE`. In a
+[Source SQL tab][ref-source-sql], turn on **Enable DDL operations in SQL** first:
+
+```sql
+ANALYZE lake.sales.orders;
+```
+
+It reads the table once and returns the number that it adds for each column. The numbers
+are estimates that are usually within 4 percent:
+
+| column_name | distinct_values |
+| ----------- | --------------- |
+| id          | 1500000         |
+| status      | 3               |
+| country     | 25              |
+
+To read less of a large table with many columns, name those that you need:
+
+```sql
+ANALYZE lake.sales.orders (status, country);
+```
+
+Later queries keep using the numbers after you add rows, so run it again only when a table
+has changed a lot or [its old snapshots expired](#limitations). Cube Store stores the numbers
+in the table, as Trino does with its `ANALYZE` and Spark with
+[`compute_table_stats`][link-table-stats]. If other engines can
+connect to the catalog of the table, the engines can use each other's numbers.
+
+To run `ANALYZE`, Cube Store needs write access to the storage of the table and to its
+catalog. Columns with lists, structs or maps are left out, and naming one is an error. Cube Store on Windows
+[can't run `ANALYZE`](#limitations).
 
 To check the order that Cube Store picked for a slow query, run it with `EXPLAIN ANALYZE`
 and find the `HashJoinExec` steps. This is a part of the plan of a query on two workers that
@@ -181,7 +209,7 @@ stage. So the join with the parts runs first here, and the join with `orders` se
 from the `SpillingJoinExec` above.
 
 The order is slow if an early join leaves many more rows than a later join that could have
-run before it. If that stays so after you add the numbers of distinct values, set
+run before it. If that stays so after you ran `ANALYZE`, set
 [`CUBESTORE_ICEBERG_JOIN_REORDERING`][ref-join-reordering] to `false` on the router. This
 turns the reordering off for all queries over Iceberg tables, so write the joins of each
 query in the order that you want them to run.
@@ -212,7 +240,7 @@ more than 120 seconds, the default. Cube Store stops a query that runs longer. T
 same limit applies to queries over pre-aggregations.
 
 Raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the router if an insert, a change of
-rows or a `CREATE TABLE ... AS` needs more than 10 minutes, the default. The same limit applies to
+rows, a `CREATE TABLE ... AS` or an `ANALYZE` needs more than 10 minutes, the default. The same limit applies to
 jobs such as imports and compactions. Before you repeat an
 [insert](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows) or a
 [change of rows](/docs/pre-aggregations/iceberg-tables#when-others-write-to-the-table) that timed
@@ -258,6 +286,13 @@ sure that each worker can connect to every other worker at its address in
   has more than 4,096 files and ranges of a table, if the result of one file or range
   takes more than 1 MiB, or if the results take more than 64 MiB together. After you add
   or delete rows, the worker can read all of these files again.
+- Cube Store stops using the numbers that `ANALYZE` added once the snapshot that it read is
+  removed from the table, for example by `expire_snapshots` of Spark or Trino. Run `ANALYZE`
+  again after that.
+- Cube Store on Windows returns an error for `ANALYZE`. If another engine can write to the
+  table, run the `ANALYZE` of Trino or the `compute_table_stats` of Spark there instead. For
+  the built-in catalog, do this
+  [before you add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists).
 
 [link-table-stats]: https://iceberg.apache.org/docs/latest/spark-procedures/#compute_table_stats
 [ref-target-partitions]: /reference/configuration/environment-variables#cubestore_iceberg_target_partitions
@@ -278,3 +313,4 @@ sure that each worker can connect to every other worker at its address in
 [ref-stage-cache-ttl]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_ttl_secs
 [ref-spill-dir]: /reference/configuration/environment-variables#cubestore_iceberg_spill_dir
 [ref-spill-size]: /reference/configuration/environment-variables#cubestore_iceberg_max_spill_size
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries

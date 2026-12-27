@@ -410,6 +410,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("join_multi_partition_large", join_multi_partition_large),
         t("iceberg_select", iceberg_select),
         t("iceberg_changed_schema", iceberg_changed_schema),
+        t("iceberg_analyze", iceberg_analyze),
         t("iceberg_joins", iceberg_joins),
         t("iceberg_join_order", iceberg_join_order),
         t("iceberg_deletes", iceberg_deletes),
@@ -451,6 +452,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_delete_rows", iceberg_delete_rows),
         t("iceberg_distributed_changes", iceberg_distributed_changes),
         t("iceberg_merge", iceberg_merge),
+        t("iceberg_row_ids", iceberg_row_ids),
         t("iceberg_update", iceberg_update),
         t(
             "iceberg_changes_after_repartitioning",
@@ -496,6 +498,7 @@ lazy_static::lazy_static! {
         "dump",
         "panic_worker",
         // The catalog of these lives only as long as the test.
+        "iceberg_analyze",
         "iceberg_changed_schema",
         "iceberg_concurrent_changes",
         "iceberg_create_table_as",
@@ -521,6 +524,7 @@ lazy_static::lazy_static! {
         "iceberg_joins",
         "iceberg_large_files",
         "iceberg_merge",
+        "iceberg_row_ids",
         "iceberg_metadata_tables",
         "iceberg_names",
         "iceberg_partitioned_formats",

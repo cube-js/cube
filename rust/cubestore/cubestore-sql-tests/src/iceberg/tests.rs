@@ -14,6 +14,7 @@ use datafusion::arrow::array::{
 };
 use datafusion::arrow::datatypes::Int32Type;
 use datafusion::parquet::file::properties::WriterProperties;
+use iceberg::puffin::{PuffinReader, APACHE_DATASKETCHES_THETA_V1};
 use iceberg::spec::{
     ListType, NestedField, PrimitiveType, SnapshotReference, SnapshotRetention, Transform, Type,
 };
@@ -407,6 +408,134 @@ pub async fn iceberg_statistics(service: Box<dyn SqlClient>) -> TestResult {
     let plan = plan(service, sql).await;
     assert!(plan.contains("mode=Partitioned"), "{}", plan);
     assert_eq!(query(service, sql).await, rows(&[2 * ROWS + 1]));
+    Ok(())
+}
+
+pub async fn iceberg_analyze(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let warehouse = tempfile::tempdir()?;
+    let source = format!(
+        "CREATE SOURCE OR UPDATE own AS 'iceberg' VALUES (type = 'cubestore', warehouse = 'file://{}')",
+        warehouse.path().display()
+    );
+    service.exec_query(&source).await?;
+    service.exec_query("CREATE SCHEMA own.shop").await?;
+    service
+        .exec_query("CREATE TABLE own.shop.sales (id bigint, \"my city\" text, price decimal(10, 2), nothing text)")
+        .await?;
+    // There is no snapshot to add the numbers to.
+    let analyze = "ANALYZE own.shop.sales";
+    assert!(query(service, analyze).await.is_empty());
+
+    // The rows are in several files.
+    for from in [0, 40] {
+        let values = (from..from + 60).map(|n| {
+            let city = (n % 3 != 0).then(|| format!("'city {}'", n % 7));
+            let city = city.unwrap_or("NULL".to_string());
+            format!("({}, {}, {}.50, NULL)", n, city, n % 10)
+        });
+        let values = values.collect::<Vec<_>>().join(", ");
+        let insert = format!("INSERT INTO own.shop.sales VALUES {}", values);
+        query(service, &insert).await;
+    }
+    let expected = rows(&[("id", 100), ("my city", 7), ("price", 10), ("nothing", 0)]);
+    assert_eq!(query(service, analyze).await, expected);
+    assert_eq!(
+        query(service, "ANALYZE TABLE own.shop.sales").await,
+        expected
+    );
+
+    // The planner takes the numbers, also after the table has got more rows.
+    query(
+        service,
+        "INSERT INTO own.shop.sales VALUES (100, 'Oslo', 1, NULL)",
+    )
+    .await;
+    let join = |column: &str| {
+        format!(
+            "SELECT a.{0} FROM own.shop.sales a JOIN own.shop.sales b ON a.{0} = b.{0}",
+            column
+        )
+    };
+    let distinct = async |column: &str, count: &str| {
+        let plan = plan(service, &join(column)).await;
+        // Plans with workers show no statistics.
+        let count = format!("Distinct=Inexact({})", count);
+        assert!(
+            plan.contains("DistributedExec") || plan.contains(&count),
+            "{}",
+            plan
+        );
+    };
+    distinct("price", "10").await;
+    distinct("\"my city\"", "7").await;
+    let sql =
+        "SELECT count(*) FROM own.shop.sales a JOIN own.shop.sales b ON a.nothing = b.nothing";
+    assert_eq!(query(service, sql).await, rows(&[0]));
+
+    // The numbers of other columns stay when some are counted again.
+    let sql = "ANALYZE own.shop.sales (id, \"my city\")";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[("id", 101), ("my city", 8)])
+    );
+    let sql = "ANALYZE own.shop.sales FOR COLUMNS price";
+    assert_eq!(query(service, sql).await, rows(&[("price", 11)]));
+    distinct("\"my city\"", "8").await;
+    distinct("price", "11").await;
+    assert_eq!(
+        query(service, "SELECT count(*) FROM own.shop.sales").await,
+        rows(&[121])
+    );
+
+    for (sql, expected) in [
+        ("ANALYZE own.shop.sales (missing)", "no column 'missing'"),
+        ("ANALYZE own.shop.sales NOSCAN", "NOSCAN"),
+        ("ANALYZE own.shop.\"sales$snapshots\"", "metadata"),
+        ("ANALYZE own.shop.missing", "missing"),
+        (
+            "ANALYZE other.shop.sales",
+            "Iceberg source 'other' is not found",
+        ),
+    ] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains(expected), "{}: {}", sql, message);
+    }
+
+    // Columns with nested values are left out, and catalogs of others take the numbers too.
+    let lake = Lake::connect(service).await;
+    let list = Type::List(ListType::new(
+        NestedField::list_element(3, long(), false).into(),
+    ));
+    lake.create_table("visits", vec![("id", long()), ("pages", list)], None)
+        .await;
+    query(
+        service,
+        "INSERT INTO lake.db.visits (id) VALUES (1), (2), (2)",
+    )
+    .await;
+    assert_eq!(
+        query(service, "ANALYZE lake.db.visits").await,
+        rows(&[("id", 2)])
+    );
+    let message = query_error(service, "ANALYZE lake.db.visits (pages)").await;
+    assert!(message.contains("nested"), "{}", message);
+    let table = lake.table("visits").await;
+    let snapshot = table.metadata().current_snapshot().unwrap().snapshot_id();
+    let saved = table.metadata().statistics_for_snapshot(snapshot).unwrap();
+    let file = table.file_io().new_input(&saved.statistics_path).unwrap();
+    let size = file.metadata().await.unwrap().size;
+    assert_eq!(saved.file_size_in_bytes, size as i64);
+    let reader = PuffinReader::new(file).await.unwrap();
+    let blobs = reader.file_metadata().await.unwrap().blobs();
+    assert_eq!(blobs.len(), 1);
+    assert_eq!(blobs[0].blob_type(), APACHE_DATASKETCHES_THETA_V1);
+    assert_eq!(blobs[0].fields(), [1]);
+    assert_eq!(blobs[0].snapshot_id(), snapshot);
+    assert_eq!(blobs[0].properties()["ndv"], "2");
+    // The footer starts where the last sketch ends.
+    let footer = blobs[0].offset() + blobs[0].length();
+    assert_eq!(saved.file_footer_size_in_bytes, (size - footer) as i64);
     Ok(())
 }
 
