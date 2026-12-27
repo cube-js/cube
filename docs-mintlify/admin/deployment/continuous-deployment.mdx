@@ -37,7 +37,9 @@ Select a deploy mode in the **Deploy with** card and click **Apply**:
 - **Deploy with Git:** Cube builds production from a branch of a Git
   repository. Each push to that branch that changes the Cube project, and
   each merge into it from [development mode][ref-dev-mode], starts a build.
-  Use it when your Git repository is the source of truth for the data model.
+  Use it when your Git repository is the source of truth for the data model. If
+  the repository is connected over SSH or HTTP, a push [less than 30 seconds
+  after the branch's last sync](#limitations) doesn't start a build.
 - **Deploy with CLI:** Cube builds production only from the project that someone
   uploads with `cube deploy`. Use it when a CI/CD pipeline or a release step
   should decide when your changes reach production. See [Deploy with
@@ -255,8 +257,19 @@ webhook](#set-up-the-webhook).
 ## Push to the Cube Git remote {#push-to-the-cube-git-remote}
 
 A deployment in **Deploy with Git** mode without a connected repository deploys
-from a Git repository that Cube hosts. Push to it from your own clone. The
-**Deploy manually with Git** card shows the commands with the remote's URL:
+from a Git repository that Cube hosts. Push to it from your own clone.
+
+First, click **Generate Git credentials** in the **Deploy manually with Git**
+card and save the **Git password**, because you can't view it later. Git asks for
+the **Git user** and **Git password** the first time you push. If you lose the
+password, click **Regenerate Git credentials** to replace it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f7176b93-a6db-4042-bf65-1a0cef6d19d6/-/format/auto/-/quality/smart/deploy-manually-with-git-light.png" alt="Deploy manually with Git card with the commands that add the Cube remote and push to it, and the Generate Git credentials button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f620b944-af85-4bb4-be70-bf4012360dc1/-/format/auto/-/quality/smart/deploy-manually-with-git-dark.png" alt="Deploy manually with Git card with the commands that add the Cube remote and push to it, and the Generate Git credentials button" />
+</Frame>
+
+Then run the commands from the same card, which have the remote's URL filled in:
 
 ```bash
 git config credential.helper store
@@ -264,14 +277,30 @@ git remote add cubecloud <YOUR-CUBE-GIT-URL>
 git push cubecloud master
 ```
 
-To authenticate the push, click **Generate Git credentials** in the same card
-and use the **Git user** and **Git password** it shows. Click **Regenerate Git
-credentials** to get a new password.
+The last command pushes your local `master` branch to `master` in Cube. If your
+local branch or the production branch has another name, name both:
 
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f7176b93-a6db-4042-bf65-1a0cef6d19d6/-/format/auto/-/quality/smart/deploy-manually-with-git-light.png" alt="Deploy manually with Git card with the commands that add the Cube remote and push to it, and the Generate Git credentials button" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f620b944-af85-4bb4-be70-bf4012360dc1/-/format/auto/-/quality/smart/deploy-manually-with-git-dark.png" alt="Deploy manually with Git card with the commands that add the Cube remote and push to it, and the Generate Git credentials button" />
-</Frame>
+```bash
+git push cubecloud <LOCAL-BRANCH>:<PRODUCTION-BRANCH>
+```
+
+Pushes to other branches don't start a build. You can see the production branch
+under **Branch** in the **Git branch for the production environment** card. If the
+card has no **Branch** field, the production branch is `master`.
+
+If Git rejects the push because the remote contains work that you don't have, pull
+it and push again:
+
+```bash
+git pull --no-rebase cubecloud <PRODUCTION-BRANCH>
+```
+
+If Git refuses to merge unrelated histories, your repository didn't start from the
+project in Cube. Clone the project and make your changes in that clone:
+
+```bash
+git clone -o cubecloud <YOUR-CUBE-GIT-URL>
+```
 
 After you connect an external repository, Cube rejects pushes to the
 production branch of this remote. Push to the connected repository instead.
@@ -324,7 +353,7 @@ directory** starts a production build.
 
 | Setting | What it does |
 | --- | --- |
-| **Branch** | The production branch. In **Deploy with Git** mode, Cube deploys each push that changes the Cube project. |
+| **Branch** | The production branch. In **Deploy with Git** mode, Cube deploys each push that changes the Cube project, except [some pushes to a repository connected over SSH or HTTP](#limitations). |
 | **Git URL** | The URL of a repository connected over SSH or HTTP. You can't edit it: [change the repository](#change-the-connected-repository) instead. |
 | **Project directory** | The folder of the Cube project inside the repository, for monorepos (see [Project directory](#project-directory)). Cube checks that it holds a data model before saving. |
 | **SSH key** | For a repository connected over SSH, the public key to add to the Git host with read and write access. **Regenerate key** replaces it: give the new key the same access as the old one on the Git host, including any [GitLab protected-branch rule][ref-import-gitlab-step], then remove the old one. |
@@ -403,6 +432,11 @@ reconnect it with the `git@ssh.bitbucket.org:` URL.
   <Step title="Disconnect the repository">
     Click **Change repository** in the **Git repository** card and confirm with
     **Disconnect this repository**.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3d40f307-eeb1-4648-90b5-bd71b3ba87f3/-/format/auto/-/quality/smart/disconnect-repository-light.png" alt="Disconnect the repository dialog with the Cancel and Disconnect this repository buttons" />
+      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5681d538-04b9-45ca-9f4f-224cf74a49f6/-/format/auto/-/quality/smart/disconnect-repository-dark.png" alt="Disconnect the repository dialog with the Cancel and Disconnect this repository buttons" />
+    </Frame>
   </Step>
   <Step title="Connect the repository again">
     Click **Connect to GitHub** or **Connect to other GIT repo** and enter the
@@ -435,7 +469,7 @@ What reconnecting keeps and what it resets:
   don't need to add it again.
 - **HTTP credentials:** enter the username and personal access token again.
 - **Branches:** Cube keeps only the production branch. Add the others again
-  from the [branch switcher][ref-ide-branches].
+  from the [branch picker][ref-ide-branches].
 - **Build:** in **Deploy with Git** mode, Cube starts a production build after
   you connect.
 
@@ -443,7 +477,7 @@ What reconnecting keeps and what it resets:
 
 Cube syncs each branch already added to it when the Git host's webhook reports
 a push. Users who can edit the data model can add another branch of the
-repository by selecting it in the [branch switcher][ref-ide-branches] in the top bar of
+repository by selecting it in the [branch picker][ref-ide-branches] in the top bar of
 the IDE; no new push is needed. In development mode, use [pull from
 remote][ref-dev-mode-pull] to bring changes pushed to the repository into your
 personal working copy. Syncing a branch doesn't activate its environment: see
@@ -570,11 +604,9 @@ ways to authenticate.
 ### Connect a repository to a CLI deployment {#connecting-github-on-a-cli-deployment}
 
 You can [connect a GitHub repository](#deploy-with-github) or [another Git
-repository](#connect-another-git-repository) to a CLI deployment. Pushes to
-any branch already added to Cube sync automatically, including the production
-branch. Pushes to the production branch don't deploy: Cube builds production
-only from what someone uploads with `cube deploy`, for example from your CI/CD
-pipeline after a release is approved.
+repository](#connect-another-git-repository) to a CLI deployment, so that pushes
+to the branches already added to Cube sync automatically. Pushes to the production
+branch don't deploy.
 
 ### Development mode with CLI deployments
 
