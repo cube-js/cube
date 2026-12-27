@@ -142,11 +142,10 @@ looks. The switch next to the section's name hides or shows the whole axis.
 
 A reference line marks a value on an axis, such as a launch month. To add one,
 expand **Reference lines** in the axis section and click **Add reference line**.
-In the line's row, set the value: a date on a time axis, or a category's name,
-exactly as the axis shows it, on a text axis. On an axis of numbers, a value you
-enter [puts the line in the wrong place](#limitations). You can also change the
-line's color, label and **Line style**. To remove the line, choose **Remove
-reference line** in the **⋮** menu of its row.
+In the line's row, set the value: a date on a time axis, a number on an axis of
+numbers, or a category's name, exactly as the axis shows it, on a text axis. You
+can also change the line's color, label and **Line style**. To remove the line,
+choose **Remove reference line** in the **⋮** menu of its row.
 
 On an **Ordinal** axis, turn off **Grid**, so that a grid line doesn't
 [cover the reference line](#limitations). While the chart has a reference line,
@@ -193,11 +192,6 @@ chart has [data labels or reference lines](#limitations). See
 - With **Data labels** on or a reference line on an axis, the value menu of a
   cell doesn't offer **Drill down** or **Break out by**. Turn off **Data
   labels** and remove the reference lines to use them.
-- On an axis of numbers, a reference line moves to the edge of the chart when you
-  enter its value. To put it in place, enter the value, click **Edit Vega Spec**
-  at the bottom of the **Style** tab, and remove the quotes around the value of
-  `_refValue`: change `"40"` to `40`. See
-  [Custom visualizations][ref-custom].
 - With the default color scale, data labels are hard to read on most cells in
   the dark theme, and on the darkest cells in the light theme. Hover a cell to
   see its value.
@@ -213,4 +207,3 @@ chart has [data labels or reference lines](#limitations). See
 [ref-tooltips]: /docs/explore-analyze/charts/configuration/tooltips
 [ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value
 [ref-drilling-down]: /docs/explore-analyze/charts/drilling-down
-[ref-custom]: /docs/explore-analyze/charts/custom
