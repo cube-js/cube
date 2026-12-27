@@ -1,7 +1,9 @@
-use datafusion::arrow::array::{Array, RecordBatch, RecordBatchOptions};
-use datafusion::arrow::datatypes::{Schema, SchemaRef};
+use crate::iceberg::changes::ChangeWriteExec;
+use datafusion::arrow::array::{Array, ArrayRef, RecordBatch, RecordBatchOptions, UInt64Array};
+use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
+use datafusion::common::hash_utils::{create_hashes, RandomState};
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode, TreeNodeRecursion};
-use datafusion::common::Statistics;
+use datafusion::common::{ColumnStatistics, Statistics};
 use datafusion::config::ConfigOptions;
 use datafusion::error::{DataFusionError, Result};
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
@@ -10,16 +12,22 @@ use datafusion::physical_expr::{
     EquivalenceProperties, LexOrdering, PhysicalExpr, PhysicalSortExpr,
 };
 use datafusion::physical_optimizer::PhysicalOptimizerRule;
+use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
 use datafusion::physical_plan::projection::ProjectionExec;
+use datafusion::physical_plan::repartition::RepartitionExec;
 use datafusion::physical_plan::sorts::sort::SortExec;
+use datafusion::physical_plan::sorts::sort_preserving_merge::SortPreservingMergeExec;
 use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::{
-    DisplayAs, DisplayFormatType, ExecutionPlan, ExecutionPlanProperties, PlanProperties,
+    DisplayAs, DisplayFormatType, ExecutionPlan, ExecutionPlanProperties, Partitioning,
+    PlanProperties,
 };
+use datafusion_distributed::DistributedTaskContext;
 use futures::StreamExt;
 use iceberg::arrow::PROJECTED_PARTITION_VALUE_COLUMN;
 use iceberg_datafusion::to_datafusion_error;
 use iceberg_datafusion::write::{IcebergWriteExec, PartitionExpr};
+use std::collections::HashMap;
 use std::fmt::Formatter;
 use std::sync::Arc;
 
@@ -128,44 +136,200 @@ impl ExecutionPlan for PartitionValuesExec {
     }
 }
 
-/// Sorts the input of writes that have one file open at a time. `IcebergWriteExec` doesn't tell the
-/// optimizer that it needs this, so the sort that a write is planned with is lost.
-#[derive(Debug)]
-pub struct SortPartitionedWrites;
+/// The number of the writer that a row goes to, among those of its partition of the table.
+const SHARE_COLUMN: &str = "(share)";
 
-impl PhysicalOptimizerRule for SortPartitionedWrites {
+/// What a writer gets of a partition of the table, in memory, before another one takes over. Files
+/// are smaller.
+const SHARE_SIZE: usize = 256 << 20;
+/// Many streams send rows, and none knows how much the others have. They take turns after this much
+/// at least, so that rows that are in one stream only don't end up in many files.
+const MIN_SHARE_SIZE: usize = 4 << 20;
+
+/// Adds a column that is 0 until a partition of the table gets large, and then counts up. Rows are
+/// divided by it and by the partition, so that small partitions have one file, and large ones have
+/// several writers.
+#[derive(Debug)]
+pub struct PartitionSharesExec {
+    input: Arc<dyn ExecutionPlan>,
+    schema: SchemaRef,
+    properties: Arc<PlanProperties>,
+}
+
+impl PartitionSharesExec {
+    pub fn new(input: Arc<dyn ExecutionPlan>) -> Self {
+        let share = Arc::new(Field::new(SHARE_COLUMN, DataType::UInt64, false));
+        let schema = input.schema();
+        let fields = schema.fields().iter().cloned().chain([share]);
+        let schema = Arc::new(Schema::new(fields.collect::<Vec<_>>()));
+        let partitions = input.output_partitioning().partition_count();
+        let properties = PlanProperties::new(
+            EquivalenceProperties::new(schema.clone()),
+            Partitioning::UnknownPartitioning(partitions),
+            input.properties().emission_type,
+            input.properties().boundedness,
+        );
+        Self {
+            input,
+            schema,
+            properties: Arc::new(properties),
+        }
+    }
+}
+
+impl DisplayAs for PartitionSharesExec {
+    fn fmt_as(&self, _t: DisplayFormatType, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "PartitionSharesExec")
+    }
+}
+
+impl ExecutionPlan for PartitionSharesExec {
     fn name(&self) -> &str {
-        "SortPartitionedWrites"
+        "PartitionSharesExec"
+    }
+
+    fn properties(&self) -> &Arc<PlanProperties> {
+        &self.properties
+    }
+
+    fn maintains_input_order(&self) -> Vec<bool> {
+        vec![true]
+    }
+
+    fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {
+        vec![&self.input]
+    }
+
+    fn apply_expressions(
+        &self,
+        _f: &mut dyn FnMut(&Arc<dyn PhysicalExpr>) -> Result<TreeNodeRecursion>,
+    ) -> Result<TreeNodeRecursion> {
+        Ok(TreeNodeRecursion::Continue)
+    }
+
+    fn with_new_children(
+        self: Arc<Self>,
+        mut children: Vec<Arc<dyn ExecutionPlan>>,
+    ) -> Result<Arc<dyn ExecutionPlan>> {
+        match (children.pop(), children.is_empty()) {
+            (Some(input), true) => Ok(Arc::new(Self::new(input))),
+            _ => Err(DataFusionError::Internal(
+                "PartitionSharesExec needs exactly one child".to_string(),
+            )),
+        }
+    }
+
+    fn execute(
+        &self,
+        partition: usize,
+        context: Arc<TaskContext>,
+    ) -> Result<SendableRecordBatchStream> {
+        let tasks = DistributedTaskContext::from_ctx(&context).task_count;
+        let streams = tasks * self.input.output_partitioning().partition_count();
+        let mut shares = PartitionShares::new(SHARE_SIZE / streams.max(1));
+        let schema = self.schema.clone();
+        let rows = self.input.execute(partition, context)?.map(move |batch| {
+            let batch = batch?;
+            let values = batch
+                .column_by_name(PROJECTED_PARTITION_VALUE_COLUMN)
+                .ok_or_else(|| DataFusionError::Internal("Rows without a partition".to_string()))?;
+            let share = shares.of_rows(values, size_of(&batch))?;
+            let columns = batch.columns().iter().cloned().chain([share]);
+            Ok(RecordBatch::try_new(schema.clone(), columns.collect())?)
+        });
+        Ok(Box::pin(RecordBatchStreamAdapter::new(
+            self.schema.clone(),
+            rows,
+        )))
+    }
+
+    fn partition_statistics(&self, partition: Option<usize>) -> Result<Arc<Statistics>> {
+        let statistics = self.input.partition_statistics(partition)?;
+        let mut statistics = Arc::unwrap_or_clone(statistics);
+        statistics
+            .column_statistics
+            .push(ColumnStatistics::new_unknown());
+        Ok(Arc::new(statistics))
+    }
+}
+
+/// Memory of the rows of a batch, which can be a small part of the buffers behind it.
+fn size_of(batch: &RecordBatch) -> usize {
+    let sizes = batch.columns().iter().map(|column| {
+        let size = column.to_data().get_slice_memory_size();
+        size.unwrap_or_else(|_| column.get_array_memory_size())
+    });
+    sizes.sum()
+}
+
+struct PartitionShares {
+    share_size: usize,
+    /// Sizes of the partitions so far, by hash. Those with the same hash only change writers sooner.
+    sizes: HashMap<u64, usize>,
+    random_state: RandomState,
+}
+
+impl PartitionShares {
+    fn new(share_size: usize) -> Self {
+        Self {
+            share_size: share_size.max(MIN_SHARE_SIZE),
+            sizes: HashMap::new(),
+            random_state: RandomState::default(),
+        }
+    }
+
+    fn of_rows(&mut self, partitions: &ArrayRef, size: usize) -> Result<ArrayRef> {
+        let mut hashes = vec![0; partitions.len()];
+        create_hashes([partitions], &self.random_state, &mut hashes)?;
+        let row_size = size / partitions.len().max(1);
+        let shares = hashes.chunk_by(|a, b| a == b).flat_map(|rows| {
+            let sent = self.sizes.entry(rows[0]).or_default();
+            let (before, share_size) = (*sent, self.share_size);
+            *sent += rows.len() * row_size;
+            (0..rows.len()).map(move |i| ((before + i * row_size) / share_size) as u64)
+        });
+        Ok(Arc::new(shares.collect::<UInt64Array>()))
+    }
+}
+
+/// Divides the rows of writes to partitioned tables between the writers, and sorts them for writers
+/// that have one file open at a time. Only the last rule can do this: `IcebergWriteExec` doesn't tell
+/// the optimizer what it needs, so other rules would undo it.
+#[derive(Debug)]
+pub struct DividePartitionedWrites;
+
+impl PhysicalOptimizerRule for DividePartitionedWrites {
+    fn name(&self) -> &str {
+        "DividePartitionedWrites"
     }
 
     fn optimize(
         &self,
         plan: Arc<dyn ExecutionPlan>,
-        _config: &ConfigOptions,
+        config: &ConfigOptions,
     ) -> Result<Arc<dyn ExecutionPlan>> {
         plan.transform_up(|plan| {
-            let Some(write) = plan.downcast_ref::<IcebergWriteExec>() else {
+            let table = if let Some(write) = plan.downcast_ref::<IcebergWriteExec>() {
+                write.table()
+            } else if let Some(write) = plan.downcast_ref::<ChangeWriteExec>() {
+                write.table()
+            } else {
                 return Ok(Transformed::no(plan));
             };
-            let metadata = write.table().metadata();
-            let properties = metadata.table_properties();
+            let Some(rows) = rows_with_partitions(plan.children()[0]) else {
+                return Ok(Transformed::no(plan));
+            };
+            let properties = table.metadata().table_properties();
             let keeps_files_open = properties
                 .write_datafusion_fanout_enabled()
                 .map_err(to_datafusion_error)?;
-            let input = write.children()[0].clone();
-            if metadata.default_partition_spec().is_unpartitioned() || keeps_files_open {
-                return Ok(Transformed::no(plan));
+            let mut input = divide(rows, config.execution.target_partitions)?;
+            if !keeps_files_open {
+                let partition =
+                    Column::new_with_schema(PROJECTED_PARTITION_VALUE_COLUMN, &input.schema())?;
+                let order = LexOrdering::from([PhysicalSortExpr::new_default(Arc::new(partition))]);
+                input = Arc::new(SortExec::new(order, input).with_preserve_partitioning(true));
             }
-            let partition =
-                Column::new_with_schema(PROJECTED_PARTITION_VALUE_COLUMN, &input.schema())?;
-            let order = LexOrdering::from([PhysicalSortExpr::new_default(Arc::new(partition))]);
-            if input
-                .equivalence_properties()
-                .ordering_satisfy(order.clone())?
-            {
-                return Ok(Transformed::no(plan));
-            }
-            let input = Arc::new(SortExec::new(order, input).with_preserve_partitioning(true));
             Ok(Transformed::yes(plan.with_new_children(vec![input])?))
         })
         .data()
@@ -174,6 +338,41 @@ impl PhysicalOptimizerRule for SortPartitionedWrites {
     fn schema_check(&self) -> bool {
         true
     }
+}
+
+/// The input of a write before other steps divided and sorted it.
+fn rows_with_partitions(input: &Arc<dyn ExecutionPlan>) -> Option<Arc<dyn ExecutionPlan>> {
+    if input.is::<PartitionValuesExec>() {
+        return Some(input.clone());
+    }
+    let is_arrangement = input.is::<SortExec>()
+        || input.is::<RepartitionExec>()
+        || input.is::<CoalescePartitionsExec>()
+        || input.is::<SortPreservingMergeExec>();
+    if is_arrangement {
+        rows_with_partitions(input.children().first()?)
+    } else {
+        None
+    }
+}
+
+fn divide(rows: Arc<dyn ExecutionPlan>, writers: usize) -> Result<Arc<dyn ExecutionPlan>> {
+    let columns = rows.schema().fields().len();
+    let shares = Arc::new(PartitionSharesExec::new(rows));
+    let schema = shares.schema();
+    let column =
+        |i: usize| Arc::new(Column::new(schema.field(i).name(), i)) as Arc<dyn PhysicalExpr>;
+    let by = [
+        column(schema.index_of(PROJECTED_PARTITION_VALUE_COLUMN)?),
+        column(columns),
+    ];
+    let divided = RepartitionExec::try_new(shares, Partitioning::Hash(by.to_vec(), writers))?;
+    let columns = (0..columns).map(|i| (column(i), schema.field(i).name().clone()));
+    let columns = columns.collect::<Vec<_>>();
+    Ok(Arc::new(ProjectionExec::try_new(
+        columns,
+        Arc::new(divided),
+    )?))
 }
 
 #[derive(Debug)]
@@ -298,4 +497,26 @@ pub fn with_schema(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordBatch
 
 pub fn nullable_columns(schema: &Schema) -> Vec<bool> {
     schema.fields().iter().map(|f| f.is_nullable()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use datafusion::arrow::array::{AsArray, StringArray};
+    use datafusion::arrow::datatypes::UInt64Type;
+
+    #[test]
+    fn large_partitions_get_more_writers() {
+        let mut shares = PartitionShares::new(MIN_SHARE_SIZE);
+        let mut shares_of = |partitions: &[&str], size: usize| {
+            let partitions: ArrayRef = Arc::new(StringArray::from(partitions.to_vec()));
+            let shares = shares.of_rows(&partitions, size).unwrap();
+            shares.as_primitive::<UInt64Type>().values().to_vec()
+        };
+        // Four rows, each half a share.
+        let size = 2 * MIN_SHARE_SIZE;
+        assert_eq!(shares_of(&["a", "b", "a", "a"], size), [0, 0, 0, 1]);
+        assert_eq!(shares_of(&["a", "a", "b", "c"], size), [1, 2, 0, 0]);
+        assert_eq!(shares_of(&[], 0), [0u64; 0]);
+    }
 }

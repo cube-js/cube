@@ -1823,11 +1823,13 @@ pub async fn iceberg_insert_into_partitions(service: Box<dyn SqlClient>) -> Test
     );
     assert_eq!(query(service, &read("by_id")).await, expected);
 
-    // New versions of rows are written in the same way.
-    for table in ["by_city", "by_id"] {
+    // New versions of rows are written in the same way. Each partition of the table has one file.
+    for (table, partitions) in [("by_city", 3), ("by_id", 8)] {
+        assert_eq!(lake.files(table).await.len(), partitions, "{}", table);
         let sql = format!("UPDATE lake.db.{} SET city = city WHERE id >= 0", table);
         assert_eq!(query(service, &sql).await, rows(&[200]));
         assert_eq!(query(service, &read(table)).await, expected);
+        assert_eq!(lake.files(table).await.len(), partitions, "{}", table);
     }
 
     // Partitions that begin and end in the middle of a batch.
@@ -2225,6 +2227,19 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
     );
     let sql = "SELECT count(*) FROM own.sales.\"orders$snapshots\" WHERE manifest_list LIKE '%/sales/orders-%'";
     assert_eq!(query(service, sql).await, rows(&[8]));
+
+    let sql = "CREATE TABLE own.sales.newer WITH (\"format-version\" = 3) AS SELECT id FROM own.sales.orders";
+    service.exec_query(sql).await?;
+    let sql = "INSERT INTO own.sales.newer VALUES (20), (21)";
+    assert_eq!(query(service, sql).await, rows(&[2]));
+    assert_eq!(count_files(warehouse.path(), ".puffin"), 0);
+    let sql = "DELETE FROM own.sales.newer WHERE id = 21";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+    // Only this version has deletion vectors.
+    assert_eq!(count_files(warehouse.path(), ".puffin"), 1);
+    let sql = "SELECT count(*), max(id) FROM own.sales.newer";
+    assert_eq!(query(service, sql).await, rows(&[(7, 20)]));
+    service.exec_query("DROP TABLE own.sales.newer").await?;
 
     // A table that is written by others can be added by its metadata file.
     let lake = Lake::start().await;

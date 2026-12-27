@@ -2,10 +2,12 @@ use crate::iceberg::changes::ChangeWriteExec;
 use crate::iceberg::join_filters::{FileBounds, ScanFilters};
 use crate::iceberg::scan::IcebergScan;
 use crate::iceberg::spilling_join::SpillingJoinExec;
-use crate::iceberg::splits::{share_schema, with_partition, IcebergSplits};
+use crate::iceberg::splits::{
+    share_schema, with_partition, without_dropped_partitions, IcebergSplits,
+};
 use crate::iceberg::stages::{MaterializeExec, StageStore, StageTask};
 use crate::iceberg::storage::IcebergStorageFactory;
-use crate::iceberg::write::{PartitionValuesExec, WriteInputExec};
+use crate::iceberg::write::{PartitionSharesExec, PartitionValuesExec, WriteInputExec};
 use datafusion::common::{internal_err, DataFusionError};
 use datafusion::datasource::source::DataSourceExec;
 use datafusion::error::Result;
@@ -67,6 +69,7 @@ enum Step {
     Scan(ScanStep),
     Write(WriteStep),
     PartitionValues(PartitionStep),
+    PartitionShares,
     WriteInput(WriteInputStep),
     WriteChanges(ChangeStep),
     SpillingJoin,
@@ -144,7 +147,9 @@ fn encode_scan(
     filters: Vec<ByteBuf>,
 ) -> Result<ScanStep> {
     let schema = protobuf::Schema::try_from(source.schema().as_ref())?;
-    let mut groups = splits.groups().to_vec();
+    let groups = splits.groups().iter();
+    let groups = groups.map(|splits| splits.iter().map(without_dropped_partitions).collect());
+    let mut groups = groups.collect::<Result<Vec<_>>>()?;
     let decimals = take_decimals(&mut groups)?;
     Ok(ScanStep {
         schema: schema.encode_to_vec(),
@@ -355,6 +360,7 @@ impl PhysicalExtensionCodec for IcebergCodec {
                 Ok(Arc::new(write))
             }
             Step::PartitionValues(step) => decode_partition_values(step, only_input(inputs)?),
+            Step::PartitionShares => Ok(Arc::new(PartitionSharesExec::new(only_input(inputs)?))),
             Step::WriteInput(step) => decode_write_input(step, only_input(inputs)?),
             Step::Materialize(tasks) => {
                 let input = only_input(inputs)?;
@@ -386,6 +392,8 @@ impl PhysicalExtensionCodec for IcebergCodec {
             })
         } else if let Some(values) = node.downcast_ref::<PartitionValuesExec>() {
             Step::PartitionValues(encode_partition_values(values)?)
+        } else if node.is::<PartitionSharesExec>() {
+            Step::PartitionShares
         } else if let Some(input) = node.downcast_ref::<WriteInputExec>() {
             Step::WriteInput(encode_write_input(input))
         } else if let Some(stage) = node.downcast_ref::<MaterializeExec>() {

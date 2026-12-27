@@ -493,6 +493,20 @@ pub async fn iceberg_row_ids(service: Box<dyn SqlClient>) -> TestResult {
         let message = query_error(service, sql).await;
         assert!(message.contains("name is reserved"), "{}", message);
     }
+
+    let sql = "CREATE TABLE lake.db.new WITH (\"format-version\" = 3) PARTITION BY (city) AS SELECT * FROM lake.db.orders";
+    service.exec_query(sql).await?;
+    let before = lake.row_lineage("new").await;
+    assert!(!before.is_empty() && before.iter().all(|(_, id, _)| id.is_some()));
+    let sql = "UPDATE lake.db.new SET amount = 1 WHERE id = 3";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+    let now = lake.row_lineage("new").await;
+    let ids = |rows: &[(i64, Option<i64>, Option<i64>)]| {
+        rows.iter()
+            .map(|(id, row, _)| (*id, *row))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&now), ids(&before));
     Ok(())
 }
 

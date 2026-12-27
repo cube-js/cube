@@ -429,6 +429,11 @@ To partition by more than plain columns, use
 `year`, `month`, `day` or `hour` of a column, `bucket(16, id)` or
 `truncate(2, country)`.
 
+New tables have format version 2. For version 3, add `"format-version" = '3'` to `WITH`, if all
+engines that use the table can read this version. In such tables, a changed row keeps its row
+ID, and [deletion vectors](#how-changes-are-stored) replace delete files. You can't create
+tables of version 1.
+
 Insert values or the result of a query. The statement returns the number of
 rows it added:
 

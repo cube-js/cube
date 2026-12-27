@@ -4,8 +4,8 @@ use datafusion::arrow::datatypes::{DataType as ArrowType, Field, Schema as Arrow
 use iceberg::arrow::arrow_schema_to_schema_auto_assign_ids;
 use iceberg::metadata_columns::is_metadata_column_name;
 use iceberg::spec::{
-    NestedField, PrimitiveType, Schema, TableProperties, Transform, Type, UnboundPartitionField,
-    UnboundPartitionSpec,
+    FormatVersion, NestedField, PrimitiveType, Schema, TableProperties, Transform, Type,
+    UnboundPartitionField, UnboundPartitionSpec,
 };
 use iceberg::TableCreation;
 use sqlparser::ast::{
@@ -87,6 +87,17 @@ pub fn table_creation(
         .transpose()?;
     let mut properties = table_properties(&statement.table_options)?;
     let location = properties.remove(LOCATION_OPTION);
+    let format_version = properties.remove(TableProperties::PROPERTY_FORMAT_VERSION);
+    let format_version = match format_version.as_deref() {
+        None | Some("2") => FormatVersion::V2,
+        Some("3") => FormatVersion::V3,
+        Some(version) => {
+            return Err(CubeError::user(format!(
+                "Iceberg tables can't be created with format version {}, only with 2 or 3",
+                version
+            )))
+        }
+    };
     if partition_spec.is_some() {
         // Otherwise a write keeps a file open for every partition it meets, all in memory.
         // Sorting by partition first can spill to disk.
@@ -100,6 +111,7 @@ pub fn table_creation(
         .schema(schema)
         .partition_spec_opt(partition_spec)
         .properties(properties)
+        .format_version(format_version)
         .build())
 }
 
@@ -254,7 +266,11 @@ fn table_properties(options: &CreateTableOptions) -> Result<HashMap<String, Stri
     let options = options.iter().map(|option| {
         let (name, value) = property(option)?;
         // Options of the statement, unlike table properties, can be in any case.
-        let options = [LOCATION_OPTION, METADATA_LOCATION_OPTION];
+        let options = [
+            LOCATION_OPTION,
+            METADATA_LOCATION_OPTION,
+            TableProperties::PROPERTY_FORMAT_VERSION,
+        ];
         let option = options.iter().find(|o| name.eq_ignore_ascii_case(o));
         Ok((option.map_or(name.clone(), |o| o.to_string()), value))
     });
@@ -408,6 +424,24 @@ mod tests {
                 ..
             } => table_creation(&statement, "t".to_string(), query),
             s => panic!("Expected CREATE TABLE, got {:?}", s),
+        }
+    }
+
+    #[test]
+    fn format_version() {
+        let version = |options: &str| {
+            let table = create(&format!("CREATE TABLE lake.db.t (a INT) {}", options))?;
+            assert!(table.properties.is_empty());
+            Ok::<_, CubeError>(table.format_version)
+        };
+        assert_eq!(version("").unwrap(), FormatVersion::V2);
+        for (value, expected) in [("2", FormatVersion::V2), ("'3'", FormatVersion::V3)] {
+            let options = format!("WITH (\"format-version\" = {})", value);
+            assert_eq!(version(&options).unwrap(), expected);
+        }
+        for value in ["1", "4", "'v3'"] {
+            let error = version(&format!("WITH (\"format-version\" = {})", value)).unwrap_err();
+            assert!(error.message.contains("only with 2 or 3"));
         }
     }
 

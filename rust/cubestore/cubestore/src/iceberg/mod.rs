@@ -76,7 +76,7 @@ use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::table::IcebergTable;
 use crate::iceberg::versions::TableVersions;
-use crate::iceberg::write::SortPartitionedWrites;
+use crate::iceberg::write::DividePartitionedWrites;
 use crate::import::host_filter::LocationHostFilter;
 use crate::metastore::source::{IcebergCatalogSettings, SourceCredentials};
 use crate::metastore::MetaStore;
@@ -439,7 +439,7 @@ impl Engine {
         .with_physical_optimizer_rules(rules)
         .with_physical_optimizer_rule(Arc::new(UsefulFilters))
         .with_physical_optimizer_rule(Arc::new(CooperativeJoins))
-        .with_physical_optimizer_rule(Arc::new(SortPartitionedWrites));
+        .with_physical_optimizer_rule(Arc::new(DividePartitionedWrites));
         register_functions(&mut builder);
         if let Some(workers) = workers {
             let runtime = iceberg::Runtime::new(self.runtime.get()?);
