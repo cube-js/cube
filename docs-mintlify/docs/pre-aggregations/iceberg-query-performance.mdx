@@ -70,7 +70,7 @@ Each node keeps the parts of table files that it reads from object storage on it
 disk, so later queries that need the same columns of the same files read them from there.
 This also helps queries that filter or aggregate the data in another way, which can't
 [reuse results](#reuse-results-between-queries). Workers get the same files in every query
-where possible. Queries never see outdated rows, because the files of an Iceberg table
+where possible (see [Limitations](#limitations)). Queries never see outdated rows, because the files of an Iceberg table
 don't change: a write adds new ones.
 
 To set how much space the files can take, set
@@ -83,8 +83,9 @@ together:
 - When Iceberg files reach what is left of the limit, Cube Store deletes those that no
   query used for the longest time.
 
-Without a limit, Iceberg files can fill the disk until 10% of it is free. Cube Store also
-leaves these 10% free if the limit is larger than the disk.
+With or without a limit, Cube Store deletes Iceberg files when less than 10% of the disk is
+free, starting with those that no query used for the longest time. This also applies when
+other data fills the disk.
 
 The files stay on the disk when a node restarts. Keep
 [`CUBESTORE_DATA_DIR`][ref-data-dir] on a volume that outlives the node to use them after
@@ -92,13 +93,17 @@ an update too, and choose a fast one, such as a local SSD.
 
 To see whether a query read its files from the disk, run it with `EXPLAIN ANALYZE`. The
 steps that scan a table show `disk_cache_bytes`, which came from the disk, and
-`storage_bytes`, which came from object storage. File footers and delete files don't count
-there. A repeated query that still shows many `storage_bytes` can mean that the limit is too
-low for the tables that you query.
+`storage_bytes`, which came from object storage. If a scan read all of its data from the
+disk, the plan leaves out `storage_bytes`. File footers and delete files don't count there.
+A repeated query that still shows many `storage_bytes` can mean that
+[other workers ran it](#limitations), or that the limit is too low for the tables that you
+query.
 
-If rows of Iceberg tables must not be stored on the nodes, set
-[`CUBESTORE_ICEBERG_FILE_CACHE`][ref-file-cache] to `false` on the router and every worker,
-and turn off the reuse of results too.
+To stop Cube Store from keeping rows of Iceberg tables on the nodes, set
+[`CUBESTORE_ICEBERG_FILE_CACHE`][ref-file-cache] to `false` and
+[`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on the router and every
+worker. Queries and writes that reach the memory limit still
+[move rows to the disk](#set-memory-disk-and-time-limits) while they run.
 
 ## Reuse results between queries
 

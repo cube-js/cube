@@ -3428,8 +3428,9 @@ of them.
 ### `CUBESTORE_DATA_DIR`
 
 The local directory where a node keeps its copies of partition files and of
-[kept results of Iceberg queries][ref-cubestore-iceberg-stages], its metastore or
-cache and queue store, and files being uploaded. Each node needs
+[kept results of Iceberg queries][ref-cubestore-iceberg-stages], the
+[files of Iceberg tables that it read from object storage][ref-cubestore-iceberg-files],
+its metastore or cache and queue store, and files being uploaded. Each node needs
 its own directory, separate from
 [`CUBESTORE_REMOTE_DIR`](#cubestore_remote_dir). A relative path is relative to
 the working directory. In the Cube Store Docker image, the default is

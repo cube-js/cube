@@ -967,6 +967,42 @@ mod tests {
     }
 
     #[test]
+    fn identity_is_of_the_sign_in_and_the_table() {
+        let identity = |sign_in: &str, namespace: &str, name: &str, token: &str| {
+            let creation = TableCreation::builder()
+                .name(name.to_string())
+                .location(LOCATION.to_string())
+                .schema(Schema::builder().build().unwrap())
+                .build();
+            let metadata = TableMetadataBuilder::from_table_creation(creation);
+            let loaded = LoadTableResult {
+                metadata_location: None,
+                metadata: metadata.unwrap().build().unwrap().metadata,
+                config: map([
+                    ("s3.access-key-id", token),
+                    ("s3.secret-access-key", token),
+                    ("s3.session-token", token),
+                    ("s3.session-token-expires-at-ms", token),
+                    ("s3.region", "us-east-1"),
+                ]),
+                storage_credentials: None,
+            };
+            let source = BTreeMap::from([("credential".to_string(), sign_in.to_string())]);
+            let table = TableIdent::from_strs([namespace, name]).unwrap();
+            let opened = table_storage(&source, &HashMap::new(), &table, &loaded).unwrap();
+            let factory = IcebergStorageFactory::new(false, Default::default(), false);
+            let access = opened.properties[VENDED_ACCESS].clone();
+            let storage = VendedStorage::new(factory, opened.properties, &access).unwrap();
+            storage.identity().unwrap()
+        };
+        let own = identity("me", "db", "t", "1");
+        assert_eq!(own, identity("me", "db", "t", "2"));
+        assert_ne!(own, identity("other", "db", "t", "1"));
+        assert_ne!(own, identity("me", "other", "t", "1"));
+        assert_ne!(own, identity("me", "db", "other", "1"));
+    }
+
+    #[test]
     fn credentials_are_chosen_by_prefix() {
         let credentials = StorageCredentials(vec![
             credential("s3", HashMap::new()),

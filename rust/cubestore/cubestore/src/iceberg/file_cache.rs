@@ -1,7 +1,6 @@
-//! Parts of the files of Iceberg tables on the local disk, so that later queries don't read them
-//! from object storage again. Files of a table never change, so a part is good for as long as it is
-//! kept. Those that no query used for the longest time make room for new ones, and for partitions of
-//! Cube Store, which share the disk space limit of the node and are never removed for it.
+//! Parts of the files of Iceberg tables on the local disk. Files of a table never change, so a part
+//! is good for as long as it is kept. Partitions of Cube Store share the disk space limit of the
+//! node and are never removed for these.
 
 use crate::app_metrics;
 use bytes::{Bytes, BytesMut};
@@ -201,16 +200,20 @@ impl FileCache {
         let fits = {
             let mut entries = opened.entries.lock();
             let budget = self.budget(entries.size);
-            let fits = new <= budget;
-            let new = if fits { new } else { 0 };
-            while entries.size + new > budget {
+            // Nothing makes room for what can't fit.
+            let wanted = if new <= budget { new } else { 0 };
+            while entries.size + wanted > budget {
                 let Some((key, entry)) = entries.by_use.pop_lru() else {
                     break;
                 };
                 entries.size -= entry.size;
                 removed.push(self.path(&key, entry.id));
             }
-            entries.size += new;
+            // Parts that are being written count, but can't be removed yet.
+            let fits = entries.size + new <= budget;
+            if fits {
+                entries.size += new;
+            }
             app_metrics::ICEBERG_FILE_CACHE_SIZE.report(entries.size as i64);
             fits
         };
@@ -877,6 +880,44 @@ mod tests {
         assert!(read("c").await);
         assert_eq!((cache.size(), size_on_disk(&cache)), (0, 0));
         assert!(partition.exists() && chunk.exists());
+    }
+
+    #[tokio::test]
+    async fn parts_being_written_take_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = cache(dir.path(), Some(5 * MB));
+        let opened = cache.opened().await.unwrap();
+        for fits in [true, true, false] {
+            assert_eq!(cache.make_room(opened, 2 * MB), fits);
+        }
+        assert_eq!(cache.size(), 4 * MB);
+    }
+
+    #[tokio::test]
+    async fn a_part_of_the_disk_stays_free() {
+        let dir = tempfile::tempdir().unwrap();
+        let remote = Remote::new(MB);
+        let open = |free_percent| {
+            let files = dir.path().join(DIRECTORY);
+            let partitions = dir.path().to_path_buf();
+            Arc::new(FileCache::new(files, partitions, None, free_percent))
+        };
+        let first = open(0);
+        remote.check(&remote.open(&first, SCOPE, "a"), 0..MB).await;
+        assert_eq!(size_on_disk(&first), MB + CHECKSUM_SIZE as u64);
+        while Arc::strong_count(&first) > 1 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        drop(first);
+
+        // The whole disk has to be free.
+        let second = open(100);
+        for path in ["a", "b"] {
+            remote
+                .check(&remote.open(&second, SCOPE, path), 0..MB)
+                .await;
+            assert_eq!((second.size(), size_on_disk(&second)), (0, 0));
+        }
     }
 
     #[tokio::test]
