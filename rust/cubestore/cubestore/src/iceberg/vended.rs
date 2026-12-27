@@ -538,9 +538,10 @@ impl VendedStorage {
     /// Tells who may read the files. Not by the credentials, because each query can have new ones:
     /// the catalog gives them to those who sign in like this source, and for this table.
     pub fn identity(&self) -> Result<Vec<u8>> {
-        let properties = self.properties.iter().filter(|(name, _)| {
-            is_storage_property(name) && !STORAGE_KINDS.iter().any(|kind| kind.is_credential(name))
-        });
+        let properties = self
+            .properties
+            .iter()
+            .filter(|(name, _)| is_storage_property(name) && !is_credential(name));
         let access = &self.access;
         Ok(serde_json::to_vec(&(
             properties.collect::<BTreeMap<_, _>>(),
