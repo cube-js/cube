@@ -74,9 +74,10 @@ impl SnapshotChange for MergeManifests {
         let empty = all - manifests.len();
 
         // Others may have replaced some of the manifests since the last attempt.
-        let paths = manifests.iter().map(|m| m.manifest_path.as_str());
-        let paths = paths.collect::<HashSet<_>>();
-        let is_there = |m: &ManifestFile| paths.contains(m.manifest_path.as_str());
+        // Or given ids to their rows, which are not in the new ones then.
+        let version = |m: &ManifestFile| (m.manifest_path.clone(), m.first_row_id);
+        let versions = manifests.iter().map(version).collect::<HashSet<_>>();
+        let is_there = |m: &ManifestFile| versions.contains(&version(m));
         self.merged.retain(|merged| merged.old.iter().all(is_there));
         if self.merged.is_empty() {
             for group in groups(manifests.clone(), target_size(table)) {

@@ -26,7 +26,7 @@ use iceberg::arrow::{schema_to_arrow_schema, PROJECTED_PARTITION_VALUE_COLUMN};
 use iceberg::metadata_columns::{
     row_id_field, RESERVED_COL_NAME_FILE, RESERVED_COL_NAME_POS, RESERVED_COL_NAME_ROW_ID,
 };
-use iceberg::spec::FormatVersion;
+use iceberg::spec::{FormatVersion, NestedFieldRef};
 use iceberg::table::Table;
 use iceberg::Runtime;
 use iceberg_datafusion::to_datafusion_error;
@@ -278,15 +278,15 @@ fn column<'a>(batch: &'a RecordBatch, name: &str) -> Result<&'a ArrayRef> {
         .ok_or_else(|| DataFusionError::Internal(format!("Changed rows have no column {}", name)))
 }
 
-/// The table for a writer that stores the ids of rows too. Rows with null there are new and get
-/// their id from the place in the file. This schema is never committed.
-fn with_row_ids(table: &Table) -> iceberg::Result<Table> {
+/// The table for a writer that stores metadata of rows too, such as their ids. Rows with null there
+/// get their id from the place in the file. This schema is never committed.
+pub fn with_stored_metadata(
+    table: &Table,
+    fields: impl IntoIterator<Item = NestedFieldRef>,
+) -> iceberg::Result<Table> {
     let metadata = table.metadata().clone();
     let schema = metadata.current_schema().as_ref().clone();
-    let schema = schema
-        .into_builder()
-        .with_fields([row_id_field().clone()])
-        .build()?;
+    let schema = schema.into_builder().with_fields(fields).build()?;
     let metadata = metadata
         .into_builder(None)
         .add_current_schema(schema)?
@@ -438,7 +438,8 @@ impl ExecutionPlan for ChangeWriteExec {
                 .index_of(RESERVED_COL_NAME_ROW_ID)
                 .is_ok();
         let table = if has_row_ids {
-            with_row_ids(&self.table).map_err(to_datafusion_error)?
+            with_stored_metadata(&self.table, [row_id_field().clone()])
+                .map_err(to_datafusion_error)?
         } else {
             self.table.clone()
         };

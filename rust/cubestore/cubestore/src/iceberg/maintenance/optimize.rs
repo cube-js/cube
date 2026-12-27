@@ -2,6 +2,7 @@
 //! commit of its own, so a statement that stops early keeps what it has merged.
 
 use crate::config::jittered;
+use crate::iceberg::changes::with_stored_metadata;
 use crate::iceberg::commit::{current_manifests, read_manifests, CommitError, TableChange};
 use crate::iceberg::maintenance::files::FileSet;
 use crate::iceberg::maintenance::options::OptimizeOptions;
@@ -25,12 +26,14 @@ use datafusion::logical_expr::{Expr, LogicalPlan, LogicalPlanBuilder};
 use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
 use datafusion::physical_plan::ExecutionPlan;
 use futures::TryStreamExt;
+use iceberg::metadata_columns::{last_updated_sequence_number_field, row_id_field};
 use iceberg::scan::{FileScanTask, FileScanTaskDeleteFile};
 use iceberg::spec::{
     DataContentType, DataFile, FormatVersion, ManifestContentType, Operation, Struct,
 };
 use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, TableIdent};
+use iceberg_datafusion::to_datafusion_error;
 use iceberg_datafusion::write::{IcebergCommitExec, IcebergWriteExec, PartitionExpr};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -115,6 +118,7 @@ impl IcebergServiceImpl {
                 let table = from.load_table(&name).await.map_err(maintenance_error)?;
                 check_table(&table).map_err(maintenance_error)?;
                 let files = IcebergTable::try_new(from, table.clone())?
+                    .with_lineage()?
                     .all_files()
                     .await?;
                 let mut progress = progress.unwrap_or_else(|| Progress::new(&files));
@@ -206,9 +210,6 @@ pub fn check_table(table: &Table) -> iceberg::Result<()> {
         );
         Err(Error::new(ErrorKind::FeatureUnsupported, message))
     };
-    if table.metadata().format_version() > FormatVersion::V2 {
-        return refuse("the table has format version 3, whose rows have ids that would be lost");
-    }
     if table.encryption_manager().is_some() {
         return refuse("the table is encrypted");
     }
@@ -333,7 +334,7 @@ impl Rewrite {
     /// An insert of the rows of the files in the same table.
     fn logical_plan(&self, catalog: Arc<dyn Catalog>) -> Result<LogicalPlan> {
         let name = self.table.identifier().to_string();
-        let table = IcebergTable::try_new(catalog.clone(), self.table.clone())?;
+        let table = IcebergTable::try_new(catalog.clone(), self.table.clone())?.with_lineage()?;
         let provider = provider_as_source(Arc::new(RewriteTable {
             schema: table.schema(),
             table,
@@ -377,8 +378,7 @@ impl Rewrite {
                 progress.step_files = progress.step_files.saturating_mul(2);
                 Ok(())
             }
-            // They may be in the table.
-            Err(e @ CommitError::Unknown(_)) => Err(e),
+            Err(e) if !e.leaves_table_unchanged() => Err(e),
             Err(e) => {
                 progress.failed_step = Some(step);
                 // What stays is found by a later cleanup, and the log has the reason.
@@ -503,7 +503,10 @@ async fn entries(
         let entries = manifest.entries().iter().filter(|e| e.is_alive());
         for entry in entries {
             if file.content == ManifestContentType::Deletes {
-                if !needed.contains_key(entry.file_path()) {
+                // A file can have the deletion vectors of several data files.
+                let data_file = entry.data_file().referenced_data_file();
+                let is_for_merged = data_file.is_some_and(|path| paths.contains(path.as_str()));
+                if is_for_merged || !needed.contains_key(entry.file_path()) {
                     delete_files.push(entry.data_file().clone());
                 }
             } else if paths.contains(entry.file_path()) {
@@ -581,7 +584,14 @@ impl TableProvider for RewriteTable {
             let values = PartitionValuesExec::try_new(partition, input)?;
             input = Arc::new(values.with_clustered_rows(self.is_clustered));
         }
-        let write = Arc::new(IcebergWriteExec::new(self.base.clone(), input));
+        let table = if self.table.has_row_ids() {
+            let fields = [row_id_field(), last_updated_sequence_number_field()];
+            with_stored_metadata(&self.base, fields.map(Clone::clone))
+                .map_err(to_datafusion_error)?
+        } else {
+            self.base.clone()
+        };
+        let write = Arc::new(IcebergWriteExec::new(table, input));
         Ok(Arc::new(IcebergCommitExec::new(
             self.base.clone(),
             self.catalog.clone(),

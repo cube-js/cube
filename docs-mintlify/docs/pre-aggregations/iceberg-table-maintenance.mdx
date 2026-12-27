@@ -303,9 +303,7 @@ catalog, see [Limitations](#limitations).
 
 ## Limitations
 
-- `optimize` and `optimize_manifests` don't work on encrypted tables and on tables with format
-  version 3. For what to do with a table of format version 3, see
-  [How changes are stored](/docs/pre-aggregations/iceberg-tables#how-changes-are-stored).
+- `optimize` and `optimize_manifests` don't work on encrypted tables.
 - `optimize` fails on a table with the property `write.format.default` set to `orc` or `avro`,
   because Cube Store writes only Parquet files. To use it,
   [change the property](/docs/pre-aggregations/iceberg-tables#limitations) to `parquet`. Small

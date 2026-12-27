@@ -25,6 +25,8 @@ enum Trouble {
     LateConflictAndDown,
     /// The request is lost.
     LostRequest,
+    /// Another commit came first.
+    Conflict,
     /// The catalog refuses the commit before it is sent.
     Refused,
 }
@@ -146,11 +148,17 @@ impl Catalog for TestCatalog {
                 Err(conflict.with_retryable(true))
             }
             Some(Trouble::LostRequest) => Err(lost),
-            Some(Trouble::Refused) => {
+            Some(trouble @ (Trouble::Refused | Trouble::Conflict)) => {
                 let change = commit.apply(self.table().await)?;
                 let snapshot = change.metadata().current_snapshot().unwrap();
                 *self.refused.lock().unwrap() = Some(snapshot.manifest_list().to_string());
-                Err(Error::new(ErrorKind::PreconditionFailed, "refused"))
+                Err(match trouble {
+                    Trouble::Conflict => {
+                        let conflict = Error::new(ErrorKind::CatalogCommitConflicts, "conflict");
+                        conflict.with_retryable(true)
+                    }
+                    _ => Error::new(ErrorKind::PreconditionFailed, "refused"),
+                })
             }
         }
     }
@@ -720,6 +728,21 @@ async fn lost_answers_are_looked_up() {
     let error = replace(base, &data("a", 0), data("a2", 0)).commit(&catalog);
     let error = error.await.unwrap_err();
     assert!(matches!(error, CommitError::Unknown(_)), "{:?}", error);
+}
+
+#[tokio::test]
+async fn earlier_attempts_leave_no_files() {
+    let catalog = TestCatalog::new().await;
+    catalog.create(FormatVersion::V2).await;
+    let base = catalog.append([data("a", 0)]).await;
+    let file_io = base.file_io().clone();
+    // The last one comes first.
+    catalog.make_trouble([Trouble::LateConflict, Trouble::Conflict]);
+    let change = TableChange::new(base, Operation::Append).add_data_files([data("b", 0)]);
+    let table = change.commit(&catalog).await.unwrap();
+    assert_eq!(files(&table).await, named(&[("a", 1), ("b", 2)]));
+    let refused = catalog.refused.lock().unwrap().take().unwrap();
+    assert!(!file_io.exists(&refused).await.unwrap());
 }
 
 #[tokio::test]
