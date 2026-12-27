@@ -125,7 +125,7 @@ pub async fn iceberg_select(service: Box<dyn SqlClient>) -> TestResult {
     let int = TableValue::Int;
     let float = |n: f64| TableValue::Float(n.into());
     let counts = |from: &str| {
-        let n = "SELECT *, CASE WHEN id IN (1, 2, 5) THEN 20 END n FROM lake.db.orders";
+        let n = "SELECT *, amount averaged_0, CASE WHEN id IN (1, 2, 5) THEN 20 END n FROM lake.db.orders";
         format!("SELECT count(*), count(n), avg(n), sum(n), count(DISTINCT n), avg(id) FROM ({n}) t {from}")
     };
     assert_eq!(

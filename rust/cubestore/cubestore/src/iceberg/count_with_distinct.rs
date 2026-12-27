@@ -14,10 +14,9 @@ use datafusion::optimizer::{ApplyOrder, OptimizerConfig, OptimizerRule};
 use std::collections::HashSet;
 use std::sync::Arc;
 
-/// DataFusion's `SingleDistinctToGroupBy` first groups by the distinct values too, which divides
-/// them among partitions and lets them go to disk. Otherwise each group holds all of its values.
-/// It only knows sums, minimums and maximums next to the DISTINCT, so this turns counts and
-/// averages into sums. It has to run before that rule.
+/// DataFusion's `SingleDistinctToGroupBy` groups by the distinct values first, so that no group holds
+/// all of its values. It only knows sums, minimums and maximums next to the DISTINCT. This turns
+/// counts and averages into sums.
 #[derive(Debug)]
 pub struct CountWithDistinct;
 
@@ -66,6 +65,9 @@ fn with_sums(aggregate: &Aggregate) -> Result<Option<LogicalPlan>> {
     let mut sums = Vec::new();
     // Get names of their own, as `sum(n)` stands for sums of `n` with and without a cast.
     let mut averaged = Vec::new();
+    let mut names = (0..)
+        .map(|n| format!("averaged_{}", n))
+        .filter(|name| !input.has_column_with_unqualified_name(name));
     let mut outputs = Vec::new();
     for expr in &aggregate.aggr_expr {
         let Expr::AggregateFunction(AggregateFunction { func, params }) = expr else {
@@ -90,7 +92,9 @@ fn with_sums(aggregate: &Aggregate) -> Result<Option<LogicalPlan>> {
             "count" => Output::Count(position(&mut sums, count(argument, aggregate)?)),
             // Averages of decimals have their own rounding.
             "avg" if argument.get_type(input)? == DataType::Float64 => {
-                let name = format!("averaged_{}", averaged.len());
+                let Some(name) = names.next() else {
+                    return Ok(None);
+                };
                 averaged.push(argument.clone().alias(name.clone()));
                 Output::Average {
                     sum: position(&mut sums, sum(ident(name))),
