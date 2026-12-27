@@ -1494,12 +1494,19 @@ mod tests {
     #[test]
     fn filters_of_aggregates() {
         let filtered = "SELECT count(*) FILTER (WHERE a > 1) FROM";
-        let Statement::Statement(statement) =
-            parse_stmt(&format!("{} lake.db.t", filtered)).unwrap()
-        else {
-            panic!("Expected a query")
-        };
-        assert_eq!(statement.to_string(), format!("{} lake.db.t", filtered));
+        for (table, parsed) in [
+            ("lake.db.t", "lake.db.t"),
+            (
+                "lake.db.t FOR VERSION AS OF 1",
+                "lake.db.t FOR SYSTEM_TIME AS OF 1",
+            ),
+        ] {
+            let sql = format!("{} {}", filtered, table);
+            let Statement::Statement(statement) = parse_stmt(&sql).unwrap() else {
+                panic!("Expected a query")
+            };
+            assert_eq!(statement.to_string(), format!("{} {}", filtered, parsed));
+        }
         for sql in [
             format!("{} s.t", filtered),
             format!("EXPLAIN {} s.t", filtered),
