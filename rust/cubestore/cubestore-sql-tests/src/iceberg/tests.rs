@@ -124,6 +124,38 @@ pub async fn iceberg_select(service: Box<dyn SqlClient>) -> TestResult {
         query(service, "SELECT count(*), count(*) FILTER (WHERE city = 'Oslo'), sum(amount) FILTER (WHERE id < 3), max(id) FILTER (WHERE id > 9) FROM lake.db.orders").await,
         vec![vec![TableValue::Int(5), TableValue::Int(2), TableValue::Int(30), TableValue::Null]]
     );
+    let int = TableValue::Int;
+    let float = |n: f64| TableValue::Float(n.into());
+    let counts = |from: &str| {
+        let n = "SELECT *, amount averaged_0, CASE WHEN id IN (1, 2, 5) THEN 20 END n FROM lake.db.orders";
+        format!("SELECT count(*), count(n), avg(n), sum(n), count(DISTINCT n), avg(id) FROM ({n}) t {from}")
+    };
+    assert_eq!(
+        query(service, &counts("GROUP BY city ORDER BY city DESC")).await,
+        [
+            [
+                int(1),
+                int(0),
+                TableValue::Null,
+                TableValue::Null,
+                int(0),
+                float(4.0)
+            ],
+            [int(2), int(2), float(20.0), int(40), int(1), float(1.5)],
+            [int(2), int(1), float(20.0), int(20), int(1), float(4.0)],
+        ]
+    );
+    assert_eq!(
+        query(service, &counts("WHERE id > 100")).await,
+        [[
+            int(0),
+            int(0),
+            TableValue::Null,
+            TableValue::Null,
+            int(0),
+            TableValue::Null
+        ]]
+    );
     let message = query_error(service, "SELECT id FROM lake.db.orders LIMIT 1 more text").await;
     assert!(message.contains("end of statement"), "{}", message);
     // No rows still have columns.
@@ -1763,6 +1795,17 @@ pub async fn iceberg_s3_tables(service: Box<dyn SqlClient>) -> TestResult {
         .await?;
     assert_eq!(lake.server.purges(), 1);
 
+    let create = "CREATE TABLE buckets.db.placed (id bigint) WITH (location = 's3://b/t')";
+    let message = query_error(service, create).await;
+    assert!(
+        message.contains("Remove the option 'location'"),
+        "{}",
+        message
+    );
+    let create = "CREATE TABLE buckets.db.parts (id bigint, city text) PARTITION BY (city)";
+    service.exec_query(create).await?;
+    query(service, "INSERT INTO buckets.db.parts VALUES (1, 'Oslo')").await;
+
     // A failed statement leaves no table, though it can't be dropped without its files.
     let failing =
         "CREATE TABLE buckets.db.failed AS SELECT CAST(city AS bigint) AS n FROM buckets.db.orders";
@@ -2401,6 +2444,19 @@ pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
     assert_eq!(scanned(&distributed, "files"), FILES as usize);
     let first = rows(&[(0, count, sum(0)), (1, count, sum(1))]);
     assert_eq!(query(service, &sql).await, first);
+
+    // Groups by the ids too, instead of holding all of them for each group.
+    let sql = "SELECT client % 2, count(*), sum(id), count(DISTINCT id) FROM lake.db.sales GROUP BY 1 ORDER BY 1";
+    let distinct = plan(service, sql).await;
+    let mut steps = distinct.lines().filter(|l| l.contains("AggregateExec"));
+    assert!(
+        steps.any(|l| l.contains("aggr=[sum(alias2), sum(alias3), count(alias1)]")),
+        "{}",
+        distinct
+    );
+    let half = total / 2;
+    let row = |odd| (odd, half, half * (half - 1) + odd * half, half);
+    assert_eq!(query(service, sql).await, rows(&[row(0), row(1)]));
 
     let table = lake.table("sales").await;
     let latest = table.metadata().current_snapshot().unwrap();

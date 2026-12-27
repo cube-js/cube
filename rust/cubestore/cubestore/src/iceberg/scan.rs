@@ -1,8 +1,8 @@
 //! Reads the files of an Iceberg table.
 
 use crate::iceberg::file_cache::ReadMetrics;
+use crate::iceberg::files::FileReader;
 use crate::iceberg::splits::IcebergSplits;
-use datafusion::arrow::array::RecordBatch;
 use datafusion::arrow::datatypes::SchemaRef;
 use datafusion::common::stats::Precision;
 use datafusion::common::tree_node::TreeNodeRecursion;
@@ -17,18 +17,14 @@ use datafusion::physical_plan::metrics::{BaselineMetrics, ExecutionPlanMetricsSe
 use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::{DisplayFormatType, Partitioning, PhysicalExpr};
 use datafusion::prelude::SessionConfig;
-use futures::stream::BoxStream;
 use futures::{StreamExt, TryStreamExt};
-use iceberg::arrow::{ArrowReader, ArrowReaderBuilder};
+use iceberg::arrow::ArrowReaderBuilder;
 use iceberg::io::FileIO;
-use iceberg::scan::FileScanTask;
 use iceberg_datafusion::read::{FileScanTaskProvider, FileScanTaskProviderContext};
 use iceberg_datafusion::to_datafusion_error;
 use std::any::Any;
 use std::fmt::Formatter;
 use std::sync::Arc;
-
-type BatchStream = BoxStream<'static, Result<RecordBatch>>;
 
 /// Reads the splits of a table.
 #[derive(Clone, Debug)]
@@ -82,7 +78,7 @@ impl IcebergScan {
     }
 
     pub fn file_io(&self) -> &FileIO {
-        &self.files.file_io
+        self.files.file_io()
     }
 
     /// The splits, unless they are read in another way than planned.
@@ -98,17 +94,18 @@ impl DataSource for IcebergScan {
         partition: usize,
         context: Arc<TaskContext>,
     ) -> Result<SendableRecordBatchStream> {
+        let memory = context.memory_pool().clone();
         let context = FileScanTaskProviderContext {
             task_context: &context,
         };
         let splits = self.splits.clone().open(partition, context)?;
-        let files = self.files.clone();
+        let (files, schema) = (self.files.clone(), self.schema.clone());
         // Takes the next split only after the one before it is read.
         let mut batches = splits
             .map_err(to_datafusion_error)
             .and_then(move |split| {
-                let files = files.clone();
-                async move { files.open(split) }
+                let (files, schema, memory) = (files.clone(), schema.clone(), memory.clone());
+                async move { files.open(split, &schema, &memory).await }
             })
             .try_flatten()
             .boxed();
@@ -188,36 +185,53 @@ impl DataSource for IcebergScan {
     }
 }
 
-/// Reads single splits. Shared by the partitions of a scan, as are the delete files that it has
-/// loaded.
-#[derive(Clone)]
-struct FileReader {
-    file_io: FileIO,
-    parquet: ArrowReader,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use datafusion::arrow::datatypes::Schema;
+    use iceberg::scan::FileScanTask;
+    use iceberg::spec::{DataFileFormat, Schema as TableSchema};
 
-impl std::fmt::Debug for FileReader {
-    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        f.debug_struct("FileReader").finish_non_exhaustive()
-    }
-}
-
-impl FileReader {
-    fn new(config: &SessionConfig, file_io: FileIO, parquet: ArrowReaderBuilder) -> Self {
-        let parquet = parquet
-            .with_batch_size(config.batch_size())
-            .with_row_selection_enabled(config.options().execution.parquet.enable_page_index)
-            // Partitions already read at the same time.
-            .with_data_file_concurrency_limit(1)
-            .build();
-        Self { file_io, parquet }
+    fn file(rows: u64) -> FileScanTask {
+        FileScanTask::builder()
+            .with_file_size_in_bytes(1)
+            .with_start(0)
+            .with_length(1)
+            .with_record_count(Some(rows))
+            .with_data_file_path(format!("memory:/{}", rows))
+            .with_data_file_format(DataFileFormat::Parquet)
+            .with_schema(Arc::new(TableSchema::builder().build().unwrap()))
+            .with_project_field_ids(vec![])
+            .with_case_sensitive(true)
+            .build()
+            .unwrap()
     }
 
-    /// The rows of a split that are not deleted, with the columns it asks for.
-    fn open(&self, split: FileScanTask) -> Result<BatchStream> {
-        let split = futures::stream::iter([Ok(split)]).boxed();
-        let result = self.parquet.clone().read(split);
-        let batches = result.map_err(to_datafusion_error)?.stream();
-        Ok(batches.map_err(to_datafusion_error).boxed())
+    #[tokio::test]
+    async fn row_counts_of_limited_scans() {
+        let splits = IcebergSplits::from_groups(vec![vec![file(1)], vec![file(2)], vec![file(10)]]);
+        let io = FileIO::new_with_memory();
+        let runtime = iceberg::Runtime::try_current().unwrap();
+        let scan = IcebergScan::new(
+            &SessionConfig::new(),
+            Arc::new(Schema::empty()),
+            io.clone(),
+            ArrowReaderBuilder::new(io, runtime),
+            Arc::new(splits),
+        );
+        let rows = |scan: &IcebergScan, partition| {
+            let statistics = scan.partition_statistics(partition);
+            statistics.map(|s| s.num_rows)
+        };
+        assert_eq!(rows(&scan, None).unwrap(), Precision::Exact(13));
+
+        // Returns 1 + 2 + 5 rows, which the planner can't know.
+        let limited = scan.with_limit(Some(5));
+        assert_eq!(rows(&limited, None).unwrap(), Precision::Inexact(13));
+        let limited = limited.with_limit(Some(4));
+        assert_eq!(rows(&limited, None).unwrap(), Precision::Inexact(12));
+        let of_partition = rows(&limited, Some(2)).unwrap();
+        assert!(of_partition.get_value().is_none_or(|rows| *rows <= 4));
+        assert!(rows(&limited, Some(3)).is_err());
     }
 }

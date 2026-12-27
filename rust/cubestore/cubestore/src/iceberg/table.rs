@@ -1,14 +1,14 @@
 use crate::iceberg::distributed::QueryWorkers;
 use crate::iceberg::output::mark_fixed;
 use crate::iceberg::scan::IcebergScan;
-use crate::iceberg::splits::IcebergSplits;
+use crate::iceberg::splits::{is_partition_value, with_predicate, with_schema, IcebergSplits};
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::write::{nullable_columns, PartitionValuesExec, WriteInputExec};
 use async_trait::async_trait;
 use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
 use datafusion::catalog::Session;
-use datafusion::common::plan_err;
 use datafusion::common::utils::project_schema;
+use datafusion::common::{not_impl_err, plan_err};
 use datafusion::datasource::source::DataSourceExec;
 use datafusion::datasource::{TableProvider, TableType};
 use datafusion::error::{DataFusionError, Result};
@@ -24,12 +24,17 @@ use iceberg::metadata_columns::{
     get_metadata_field_id, is_metadata_column_name, RESERVED_COL_NAME_FILE, RESERVED_COL_NAME_POS,
 };
 use iceberg::scan::FileScanTask;
-use iceberg::spec::{Datum, PrimitiveType, Schema as IcebergSchema, SnapshotRef, Type};
+use iceberg::spec::{
+    DataFileFormat, Datum, NestedFieldRef, PartitionSpecRef, PrimitiveType,
+    Schema as IcebergSchema, SchemaRef as IcebergSchemaRef, SnapshotRef, Type,
+};
 use iceberg::table::Table;
-use iceberg::Catalog;
+use iceberg::{expr::Bind, Catalog};
 use iceberg_datafusion::read::convert_filters_to_predicate;
 use iceberg_datafusion::{to_datafusion_error, IcebergCatalogTableProvider};
 use parking_lot::Mutex;
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// One snapshot of an Iceberg table, the current one unless `at` picked another. The table's
@@ -139,12 +144,17 @@ impl IcebergTable {
         self
     }
 
-    fn field_ids(&self, projected: &Schema) -> Result<Vec<i32>> {
+    /// The columns that the table has in this version.
+    fn version_schema(&self) -> Result<IcebergSchemaRef> {
         let metadata = self.table.metadata();
-        let schema = match &self.version {
-            Some(snapshot) => snapshot.schema(metadata).map_err(to_datafusion_error)?,
-            None => metadata.current_schema().clone(),
-        };
+        match &self.version {
+            Some(snapshot) => snapshot.schema(metadata).map_err(to_datafusion_error),
+            None => Ok(metadata.current_schema().clone()),
+        }
+    }
+
+    fn field_ids(&self, projected: &Schema) -> Result<Vec<i32>> {
+        let schema = self.version_schema()?;
         let ids = projected.fields().iter().map(|field| {
             if self.scanned.is_some() && is_metadata_column_name(field.name()) {
                 return get_metadata_field_id(field.name()).map_err(to_datafusion_error);
@@ -165,14 +175,137 @@ impl IcebergTable {
         if let Some(predicate) = convert_filters_to_predicate(filters) {
             scan = scan.with_filter(predicate);
         }
-        scan.build()
+        let files = scan
+            .build()
             .map_err(to_datafusion_error)?
             .plan_files()
             .await
             .map_err(to_datafusion_error)?
-            .try_collect()
+            .try_collect::<Vec<_>>()
             .await
-            .map_err(to_datafusion_error)
+            .map_err(to_datafusion_error)?;
+        let files = self.keep_columns_of_deletes(files)?;
+        self.keep_safe_filters(files, filters)
+    }
+
+    /// Deletes can compare a column that was dropped after them. This adds such columns to the
+    /// schemas of files, as they were in the last schema that had them.
+    fn keep_columns_of_deletes(&self, mut files: Vec<FileScanTask>) -> Result<Vec<FileScanTask>> {
+        let metadata = self.table.metadata();
+        let schema = self.version_schema()?;
+        let deletes = files.iter().flat_map(|f| f.deletes());
+        let dropped = deletes
+            .flat_map(|d| d.equality_ids().unwrap_or_default())
+            .filter(|id| schema.field_by_id(**id).is_none())
+            .copied()
+            .collect::<BTreeSet<_>>();
+        if dropped.is_empty() {
+            return Ok(files);
+        }
+        let mut fields = schema.as_struct().fields().to_vec();
+        for id in dropped {
+            let before = metadata.schemas_iter().filter_map(|s| {
+                let mut fields = s.as_struct().fields().iter();
+                Some((s.schema_id(), fields.find(|f| f.id == id)?))
+            });
+            let Some((_, field)) = before.max_by_key(|(schema_id, _)| *schema_id) else {
+                return not_impl_err!(
+                    "Can't apply deletes by the dropped column with the id {}: the table has no \
+                     schema with it at the top level",
+                    id
+                );
+            };
+            let mut field = field.as_ref().clone();
+            // Files from after the drop lack it.
+            field.required = false;
+            // Another column can have the name now.
+            if fields.iter().any(|f| f.name == field.name) {
+                field.name = format!("{} (dropped, id {})", field.name, id);
+            }
+            fields.push(field.into());
+        }
+        let schema = iceberg::spec::Schema::builder()
+            .with_schema_id(schema.schema_id())
+            .with_fields(fields)
+            .with_identifier_field_ids(schema.identifier_field_ids())
+            .build()
+            .map_err(to_datafusion_error)?;
+        let schema = Arc::new(schema);
+        for file in &mut files {
+            *file = with_schema(file, schema.clone())?;
+        }
+        Ok(files)
+    }
+
+    /// Takes filters away from the Parquet reader that it would lose rows by. It compares the page
+    /// statistics of a file by the type that the column has in the query. And it takes a column that the
+    /// file lacks for null, even if the value is the default or that of the partition.
+    fn keep_safe_filters(
+        &self,
+        mut files: Vec<FileScanTask>,
+        filters: &[Expr],
+    ) -> Result<Vec<FileScanTask>> {
+        let metadata = self.table.metadata();
+        let schema = self.version_schema()?;
+        // Expiry of snapshots can remove schemas whose files are still in the table.
+        let is_history_complete = metadata.schemas_iter().map(|s| s.schema_id()).max()
+            == i32::try_from(metadata.schemas_iter().len() - 1).ok();
+        let is_changed = |field: &NestedFieldRef| {
+            let mut before = metadata.schemas_iter();
+            field.initial_default.is_some()
+                || !is_history_complete && can_be_widened(&field.field_type)
+                || before.any(|s| {
+                    s.field_by_id(field.id)
+                        .is_some_and(|f| f.field_type != field.field_type)
+                })
+        };
+        // The filters that are safe for files of a partition spec. None if all are.
+        let safe_filters = |spec: Option<&PartitionSpecRef>| {
+            let is_safe = |filter: &&Expr| {
+                filter.column_refs().iter().all(|c| {
+                    let field = schema.field_by_name(&c.name);
+                    field.is_some_and(|f| !is_changed(f) && !is_partition_value(spec, f.id))
+                })
+            };
+            let safe = filters.iter().filter(is_safe).cloned().collect::<Vec<_>>();
+            if safe.len() == filters.len() {
+                return Ok(None);
+            }
+            let predicate = convert_filters_to_predicate(&safe)
+                .map(|p| p.rewrite_not().bind(schema.clone(), true))
+                .transpose();
+            predicate.map(Some).map_err(to_datafusion_error)
+        };
+        let mut by_spec = HashMap::new();
+        for file in &mut files {
+            if file.data_file_format() != DataFileFormat::Parquet {
+                continue;
+            }
+            let spec = file.partition_spec();
+            let predicate = match by_spec.entry(spec.map(|s| s.spec_id())) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(new) => new.insert(safe_filters(spec)?),
+            };
+            if let Some(predicate) = predicate {
+                *file = with_predicate(file, predicate.clone())?;
+            }
+        }
+        Ok(files)
+    }
+}
+
+/// Whether a column of this type can have had another one before.
+fn can_be_widened(field_type: &Type) -> bool {
+    match field_type {
+        Type::Primitive(t) => matches!(
+            t,
+            PrimitiveType::Long
+                | PrimitiveType::Double
+                | PrimitiveType::Decimal { .. }
+                | PrimitiveType::Timestamp
+                | PrimitiveType::TimestampNs
+        ),
+        _ => true,
     }
 }
 

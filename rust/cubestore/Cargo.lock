@@ -382,7 +382,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "futures",
- "prost",
+ "prost 0.14.6",
  "prost-types",
  "tonic",
  "tonic-prost",
@@ -2203,6 +2203,7 @@ dependencies = [
  "actix-rt",
  "anyhow",
  "arc-swap",
+ "arrow-avro",
  "async-compression 0.3.8",
  "async-stream",
  "async-trait",
@@ -2270,9 +2271,10 @@ dependencies = [
  "moka 0.10.1",
  "msql-srv",
  "nanoid",
- "num",
+ "num 0.3.1",
  "object_store",
  "opentelemetry",
+ "orc-rust",
  "parking_lot",
  "parquet-format",
  "parse-size",
@@ -2280,7 +2282,8 @@ dependencies = [
  "pin-project",
  "pin-project-lite",
  "pretty_assertions",
- "prost",
+ "prost 0.13.5",
+ "prost 0.14.6",
  "rand 0.8.6",
  "regex",
  "reqsign-core",
@@ -2322,6 +2325,7 @@ dependencies = [
 name = "cubestore-sql-tests"
 version = "0.1.0"
 dependencies = [
+ "arrow-avro",
  "async-compression 0.3.8",
  "async-trait",
  "base64 0.13.0",
@@ -2338,6 +2342,7 @@ dependencies = [
  "itertools 0.14.0",
  "lazy_static",
  "log",
+ "orc-rust",
  "pretty_assertions",
  "reqwest 0.12.5",
  "scopeguard",
@@ -2826,7 +2831,7 @@ dependencies = [
  "num-traits 0.2.19",
  "pin-project",
  "postcard",
- "prost",
+ "prost 0.14.6",
  "rand 0.9.5",
  "sketches-ddsketch",
  "tokio",
@@ -3198,7 +3203,7 @@ dependencies = [
  "datafusion-proto-common",
  "datafusion-proto-models",
  "object_store",
- "prost",
+ "prost 0.14.6",
 ]
 
 [[package]]
@@ -3208,7 +3213,7 @@ source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=df-55.2.0#a
 dependencies = [
  "arrow",
  "datafusion-common",
- "prost",
+ "prost 0.14.6",
 ]
 
 [[package]]
@@ -3218,7 +3223,7 @@ source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=df-55.2.0#a
 dependencies = [
  "datafusion-common",
  "datafusion-proto-common",
- "prost",
+ "prost 0.14.6",
 ]
 
 [[package]]
@@ -3600,6 +3605,12 @@ dependencies = [
  "event-listener 5.4.2",
  "pin-project-lite",
 ]
+
+[[package]]
+name = "fallible-streaming-iterator"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a"
 
 [[package]]
 name = "fastnum"
@@ -5321,6 +5332,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lzokay-native"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96ab312376eec4f900987620048ff27d8bdc7a8095b717963cafb80ffc873905"
+dependencies = [
+ "byteorder",
+ "thiserror 1.0.38",
+]
+
+[[package]]
 name = "mach"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5629,7 +5650,21 @@ dependencies = [
  "num-complex 0.3.1",
  "num-integer",
  "num-iter",
- "num-rational",
+ "num-rational 0.3.2",
+ "num-traits 0.2.19",
+]
+
+[[package]]
+name = "num"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35bd024e8b2ff75562e5f34e7f4905839deb4b22955ef5e73d2fea1b9813cb23"
+dependencies = [
+ "num-bigint 0.4.8",
+ "num-complex 0.4.6",
+ "num-integer",
+ "num-iter",
+ "num-rational 0.4.2",
  "num-traits 0.2.19",
 ]
 
@@ -5744,6 +5779,17 @@ checksum = "12ac428b1cb17fce6f731001d307d351ec70a6d202fc2e60f7d4c5e42d8f4f07"
 dependencies = [
  "autocfg 1.4.0",
  "num-bigint 0.3.3",
+ "num-integer",
+ "num-traits 0.2.19",
+]
+
+[[package]]
+name = "num-rational"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f83d14da390562dca69fc84082e73e548e1ad308d24accdedd2720017cb37824"
+dependencies = [
+ "num-bigint 0.4.8",
  "num-integer",
  "num-traits 0.2.19",
 ]
@@ -6124,6 +6170,29 @@ dependencies = [
  "pin-project-lite",
  "thiserror 2.0.20",
  "tracing",
+]
+
+[[package]]
+name = "orc-rust"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e54c163f843c4f0fcfca65b9b73ca6f93c37c8e86736d5a1e578c6e843eed0a0"
+dependencies = [
+ "arrow",
+ "bytemuck",
+ "bytes",
+ "chrono",
+ "chrono-tz",
+ "fallible-streaming-iterator",
+ "flate2",
+ "log",
+ "lz4_flex 0.11.6",
+ "lzokay-native",
+ "num 0.4.3",
+ "prost 0.13.5",
+ "snafu",
+ "snap",
+ "zstd",
 ]
 
 [[package]]
@@ -6652,12 +6721,35 @@ dependencies = [
 
 [[package]]
 name = "prost"
+version = "0.13.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2796faa41db3ec313a31f7624d9286acf277b52de526150b7e69f3debf891ee5"
+dependencies = [
+ "bytes",
+ "prost-derive 0.13.5",
+]
+
+[[package]]
+name = "prost"
 version = "0.14.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ef0b569d1d907ab3a28596aee62cf1f61dacb0529a4bedcd8e7460e2d5228b4"
 dependencies = [
  "bytes",
- "prost-derive",
+ "prost-derive 0.14.6",
+]
+
+[[package]]
+name = "prost-derive"
+version = "0.13.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8a56d757972c98b346a9b766e3f02746cde6dd1cd1d1d563472929fdd74bec4d"
+dependencies = [
+ "anyhow",
+ "itertools 0.14.0",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -6679,7 +6771,7 @@ version = "0.14.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f29a7c4c7a84cef41a53d338a2d10d4f1b043ea5c3dde26db22ee2c9c1b1c75b"
 dependencies = [
- "prost",
+ "prost 0.14.6",
 ]
 
 [[package]]
@@ -8167,6 +8259,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3c5e1a9a646d36c3599cd173a41282daf47c44583ad367b8e6837255952e5c67"
 
 [[package]]
+name = "snafu"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6e84b3f4eacbf3a1ce05eac6763b4d629d60cbc94d632e4092c54ade71f1e1a2"
+dependencies = [
+ "snafu-derive",
+]
+
+[[package]]
+name = "snafu-derive"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1c97747dbf44bb1ca44a561ece23508e99cb592e862f22222dcf42f51d1e451"
+dependencies = [
+ "heck 0.5.0",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "snap"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8787,7 +8900,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eba464054e2226f182a34489b8b079bf4c6e3e7ab5fd7fc30e024f24aa92a484"
 dependencies = [
  "bytes",
- "prost",
+ "prost 0.14.6",
  "tonic",
 ]
 

@@ -4,8 +4,12 @@ use datafusion::common::{ColumnStatistics, Statistics};
 use datafusion::error::{DataFusionError, Result};
 use datafusion::physical_plan::Partitioning;
 use futures::StreamExt;
-use iceberg::scan::{FileScanTask, FileScanTaskStream};
-use iceberg::spec::{DataFileFormat, SchemaRef};
+use iceberg::expr::BoundPredicate;
+use iceberg::metadata_columns::{RESERVED_FIELD_ID_POS, RESERVED_FIELD_ID_ROW_ID};
+use iceberg::scan::{FileScanTask, FileScanTaskDeleteFile, FileScanTaskStream};
+use iceberg::spec::{
+    DataContentType, DataFileFormat, PartitionSpecRef, SchemaRef, Struct, Transform,
+};
 use iceberg_datafusion::read::{FileScanTaskProvider, FileScanTaskProviderContext};
 use iceberg_datafusion::to_datafusion_error;
 use std::cmp::Reverse;
@@ -162,13 +166,33 @@ fn count_rows<'a>(files: impl Iterator<Item = &'a FileScanTask> + Clone) -> Prec
     }
 }
 
+/// Whether the column has one value in all rows of a file. The file may lack it then.
+pub fn is_partition_value(spec: Option<&PartitionSpecRef>, field_id: i32) -> bool {
+    let mut fields = spec.iter().flat_map(|s| s.fields());
+    fields.any(|f| f.source_id == field_id && f.transform == Transform::Identity)
+}
+
+/// Whether parts of the file can be read on their own.
+pub fn can_split(file: &FileScanTask) -> bool {
+    match file.data_file_format() {
+        DataFileFormat::Parquet | DataFileFormat::Orc => true,
+        // Only reading all of the file before a row tells the position of the row.
+        DataFileFormat::Avro => {
+            let mut columns = file.project_field_ids().iter();
+            let mut deletes = file.deletes().iter();
+            !columns.any(|id| matches!(*id, RESERVED_FIELD_ID_POS | RESERVED_FIELD_ID_ROW_ID))
+                && deletes.all(|d| d.file_type() == DataContentType::EqualityDeletes)
+        }
+        DataFileFormat::Puffin => false,
+    }
+}
+
 /// Cuts a file into consecutive byte ranges. The reader takes a row group in the range that
-/// holds its middle, so each one is read exactly once.
+/// holds its middle, and a stripe or block in the one that holds its start, so each is read
+/// exactly once.
 fn split_file(file: FileScanTask, split_size: u64, splits: &mut Vec<FileScanTask>) -> Result<()> {
     // A last range of up to half a split more is better than an extra tiny one.
-    if file.data_file_format() != DataFileFormat::Parquet
-        || file.length() <= split_size + split_size / 2
-    {
+    if !can_split(&file) || file.length() <= split_size + split_size / 2 {
         splits.push(file);
         return Ok(());
     }
@@ -189,7 +213,9 @@ fn split_file(file: FileScanTask, split_size: u64, splits: &mut Vec<FileScanTask
 
 fn file_range(file: &FileScanTask, start: u64, length: u64) -> Result<FileScanTask> {
     // The record count is of the whole file, which this is not.
-    rebuild(file, start, length, None, file.schema_ref())
+    let mut parts = TaskParts::of(file);
+    (parts.start, parts.length, parts.record_count) = (start, length, None);
+    parts.build(file)
 }
 
 /// Makes a task use a schema it is equal to, so that tasks which came one by one share it.
@@ -197,45 +223,93 @@ pub fn share_schema(task: FileScanTask, schema: &SchemaRef) -> Result<FileScanTa
     if task.schema() != schema.as_ref() {
         return Ok(task);
     }
-    rebuild(
-        &task,
-        task.start(),
-        task.length(),
-        task.record_count(),
-        schema.clone(),
-    )
+    with_schema(&task, schema.clone())
 }
 
-fn rebuild(
-    file: &FileScanTask,
+pub fn with_schema(task: &FileScanTask, schema: SchemaRef) -> Result<FileScanTask> {
+    let mut parts = TaskParts::of(task);
+    parts.schema = schema;
+    parts.build(task)
+}
+
+/// Makes a task that reads other columns, and applies other deletes.
+pub fn with_columns_and_deletes(
+    task: &FileScanTask,
+    field_ids: Vec<i32>,
+    deletes: Vec<FileScanTaskDeleteFile>,
+) -> Result<FileScanTask> {
+    let mut parts = TaskParts::of(task);
+    (parts.field_ids, parts.deletes) = (field_ids, deletes);
+    parts.build(task)
+}
+
+pub fn with_predicate(
+    task: &FileScanTask,
+    predicate: Option<BoundPredicate>,
+) -> Result<FileScanTask> {
+    let mut parts = TaskParts::of(task);
+    parts.predicate = predicate;
+    parts.build(task)
+}
+
+/// Makes a task with other values of the partition.
+pub fn with_partition(task: &FileScanTask, partition: Struct) -> Result<FileScanTask> {
+    let mut parts = TaskParts::of(task);
+    parts.partition = Some(partition);
+    parts.build(task)
+}
+
+/// What can change in a task, which can only be made as a whole.
+struct TaskParts {
     start: u64,
     length: u64,
     record_count: Option<u64>,
     schema: SchemaRef,
-) -> Result<FileScanTask> {
-    FileScanTask::builder()
-        .with_file_size_in_bytes(file.file_size_in_bytes())
-        .with_start(start)
-        .with_length(length)
-        .with_record_count(record_count)
-        .with_first_row_id(file.first_row_id())
-        .with_data_sequence_number(file.data_sequence_number())
-        .with_data_file_path(file.data_file_path().to_string())
-        .with_data_file_format(file.data_file_format())
-        .with_schema(schema)
-        .with_project_field_ids(file.project_field_ids().to_vec())
-        .with_predicate(file.predicate().cloned())
-        .with_deletes(file.deletes().to_vec())
-        .with_partition(file.partition().cloned())
-        .with_partition_spec(file.partition_spec().cloned())
-        .with_name_mapping(file.name_mapping().cloned())
-        .with_unified_partition_type(file.unified_partition_type().cloned())
-        .with_sort_order_id(file.sort_order_id())
-        .with_sort_order(file.sort_order().cloned())
-        .with_case_sensitive(file.case_sensitive())
-        .with_key_metadata(file.key_metadata().map(Box::from))
-        .build()
-        .map_err(to_datafusion_error)
+    field_ids: Vec<i32>,
+    predicate: Option<BoundPredicate>,
+    deletes: Vec<FileScanTaskDeleteFile>,
+    partition: Option<Struct>,
+}
+
+impl TaskParts {
+    fn of(task: &FileScanTask) -> Self {
+        Self {
+            start: task.start(),
+            length: task.length(),
+            record_count: task.record_count(),
+            schema: task.schema_ref(),
+            field_ids: task.project_field_ids().to_vec(),
+            predicate: task.predicate().cloned(),
+            deletes: task.deletes().to_vec(),
+            partition: task.partition().cloned(),
+        }
+    }
+
+    fn build(self, file: &FileScanTask) -> Result<FileScanTask> {
+        FileScanTask::builder()
+            .with_file_size_in_bytes(file.file_size_in_bytes())
+            .with_start(self.start)
+            .with_length(self.length)
+            .with_record_count(self.record_count)
+            .with_first_row_id(file.first_row_id())
+            .with_data_sequence_number(file.data_sequence_number())
+            .with_data_file_path(file.data_file_path().to_string())
+            .with_data_file_format(file.data_file_format())
+            .with_schema(self.schema)
+            .with_project_field_ids(self.field_ids)
+            .with_predicate(self.predicate)
+            .with_deletes(self.deletes)
+            .with_partition(self.partition)
+            .with_partition_spec(file.partition_spec().cloned())
+            .with_name_mapping(file.name_mapping().cloned())
+            .with_unified_partition_type(file.unified_partition_type().cloned())
+            .with_sort_order_id(file.sort_order_id())
+            .with_sort_order(file.sort_order().cloned())
+            .with_case_sensitive(file.case_sensitive())
+            .with_key_metadata(file.key_metadata().map(Box::from))
+            .build()
+            .map_err(to_datafusion_error)
+    }
 }
 
 /// Puts the largest first. Planning yields files in no fixed order, the path and offset make the
@@ -388,6 +462,50 @@ mod tests {
             .with_case_sensitive(true)
             .build()
             .unwrap()
+    }
+
+    fn with_format(file: &FileScanTask, format: DataFileFormat) -> FileScanTask {
+        let mut json = serde_json::to_value(file).unwrap();
+        json["data_file_format"] = serde_json::to_value(format).unwrap();
+        serde_json::from_value(json).unwrap()
+    }
+
+    #[test]
+    fn avro_files_are_whole_if_positions_matter() {
+        let delete = |file_type, ids| {
+            FileScanTaskDeleteFile::builder()
+                .with_file_path("d".to_string())
+                .with_file_size_in_bytes(1)
+                .with_file_type(file_type)
+                .with_file_format(DataFileFormat::Avro)
+                .with_partition_spec_id(0)
+                .with_equality_ids(ids)
+                .build()
+                .unwrap()
+        };
+        let by_position = delete(DataContentType::PositionDeletes, None);
+        let by_value = delete(DataContentType::EqualityDeletes, Some(vec![1]));
+        let can_split = |format, columns, deletes| {
+            let file = with_format(&file("a", 1, None), format);
+            can_split(&with_columns_and_deletes(&file, columns, deletes).unwrap())
+        };
+        assert!(can_split(
+            DataFileFormat::Avro,
+            vec![1],
+            vec![by_value.clone()]
+        ));
+        for (columns, deletes) in [
+            (vec![RESERVED_FIELD_ID_POS], vec![]),
+            (vec![RESERVED_FIELD_ID_ROW_ID], vec![]),
+            (vec![1], vec![by_value, by_position]),
+        ] {
+            assert!(!can_split(
+                DataFileFormat::Avro,
+                columns.clone(),
+                deletes.clone()
+            ));
+            assert!(can_split(DataFileFormat::Orc, columns, deletes));
+        }
     }
 
     fn ranges(splits: &[FileScanTask]) -> Vec<(u64, u64)> {
