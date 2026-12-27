@@ -1269,11 +1269,15 @@ impl IcebergServiceImpl {
 }
 
 /// The part of the memory limit that a query result takes.
-pub struct ResultMemory(Arc<MemoryReservation>);
+pub struct ResultMemory(pub(crate) Arc<MemoryReservation>);
 
 impl ResultMemory {
     pub fn try_grow(&self, bytes: usize) -> Result<(), CubeError> {
         self.0.try_grow(bytes).map_err(query_error)
+    }
+
+    pub fn shrink(&self, bytes: usize) {
+        self.0.shrink(bytes.min(self.0.size()));
     }
 }
 
@@ -1780,7 +1784,7 @@ impl IcebergService for IcebergServiceImpl {
         let output = OutputTypes::new(&started.batches.schema());
         let schema = output.schema().clone();
         let (sender, receiver) = mpsc::channel(RESULT_BUFFER);
-        // Consumers gather the results before they answer, so batches count until they're converted.
+        // Batches count until the consumer has converted them.
         let held = MemoryConsumer::new("query result").register(started.context.memory_pool());
         let held = Arc::new(held);
         let memory = ResultMemory(held.clone());
@@ -1789,23 +1793,31 @@ impl IcebergService for IcebergServiceImpl {
             let run = async {
                 let first = futures::stream::iter(started.first.into_iter().map(Ok));
                 let mut batches = first.chain(started.batches);
-                while let Some(batch) = batches.next().await {
+                let mut deadline = deadline;
+                loop {
+                    let batch = tokio::select! {
+                        _ = sender.closed() => break,
+                        batch = tokio::time::timeout_at(deadline, batches.next()) => batch?,
+                    };
+                    let Some(batch) = batch else {
+                        break;
+                    };
                     let batch = batch.map_err(query_error)?;
                     // Counted again below. Later batches find nothing left here.
                     let gathered = started.held.size().min(batch_size(&batch));
                     started.held.shrink(gathered);
                     let batch = output.convert(&batch)?;
                     held.try_grow(batch_size(&batch)).map_err(query_error)?;
+                    // The query isn't slower because its reader is.
+                    let sent_at = Instant::now();
                     if sender.send(Ok(batch)).await.is_err() {
                         break;
                     }
+                    deadline += sent_at.elapsed();
                 }
                 Ok::<_, CubeError>(())
             };
-            let result = match tokio::time::timeout_at(deadline, run).await {
-                Ok(result) => result,
-                Err(elapsed) => Err(elapsed.into()),
-            };
+            let result = run.await;
             if let Err(e) = result {
                 // Fails only when nobody reads the results anymore.
                 let _ = sender.send(Err(e)).await;

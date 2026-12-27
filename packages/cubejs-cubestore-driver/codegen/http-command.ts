@@ -5,6 +5,7 @@
 import { HttpError } from './http-error.js';
 import { HttpQuery } from './http-query.js';
 import { HttpQueryResult } from './http-query-result.js';
+import { HttpResultControl } from './http-result-control.js';
 import { HttpResultSet } from './http-result-set.js';
 
 
@@ -13,34 +14,37 @@ export enum HttpCommand {
   HttpQuery = 1,
   HttpResultSet = 2,
   HttpError = 3,
-  HttpQueryResult = 4
+  HttpQueryResult = 4,
+  HttpResultControl = 5
 }
 
 export function unionToHttpCommand(
   type: HttpCommand,
-  accessor: (obj:HttpError|HttpQuery|HttpQueryResult|HttpResultSet) => HttpError|HttpQuery|HttpQueryResult|HttpResultSet|null
-): HttpError|HttpQuery|HttpQueryResult|HttpResultSet|null {
+  accessor: (obj:HttpError|HttpQuery|HttpQueryResult|HttpResultControl|HttpResultSet) => HttpError|HttpQuery|HttpQueryResult|HttpResultControl|HttpResultSet|null
+): HttpError|HttpQuery|HttpQueryResult|HttpResultControl|HttpResultSet|null {
   switch(HttpCommand[type]) {
     case 'NONE': return null; 
     case 'HttpQuery': return accessor(new HttpQuery())! as HttpQuery;
     case 'HttpResultSet': return accessor(new HttpResultSet())! as HttpResultSet;
     case 'HttpError': return accessor(new HttpError())! as HttpError;
     case 'HttpQueryResult': return accessor(new HttpQueryResult())! as HttpQueryResult;
+    case 'HttpResultControl': return accessor(new HttpResultControl())! as HttpResultControl;
     default: return null;
   }
 }
 
 export function unionListToHttpCommand(
   type: HttpCommand, 
-  accessor: (index: number, obj:HttpError|HttpQuery|HttpQueryResult|HttpResultSet) => HttpError|HttpQuery|HttpQueryResult|HttpResultSet|null, 
+  accessor: (index: number, obj:HttpError|HttpQuery|HttpQueryResult|HttpResultControl|HttpResultSet) => HttpError|HttpQuery|HttpQueryResult|HttpResultControl|HttpResultSet|null, 
   index: number
-): HttpError|HttpQuery|HttpQueryResult|HttpResultSet|null {
+): HttpError|HttpQuery|HttpQueryResult|HttpResultControl|HttpResultSet|null {
   switch(HttpCommand[type]) {
     case 'NONE': return null; 
     case 'HttpQuery': return accessor(index, new HttpQuery())! as HttpQuery;
     case 'HttpResultSet': return accessor(index, new HttpResultSet())! as HttpResultSet;
     case 'HttpError': return accessor(index, new HttpError())! as HttpError;
     case 'HttpQueryResult': return accessor(index, new HttpQueryResult())! as HttpQueryResult;
+    case 'HttpResultControl': return accessor(index, new HttpResultControl())! as HttpResultControl;
     default: return null;
   }
 }
