@@ -157,10 +157,12 @@ connection takes. For example, this is the **PostgreSQL** form:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form with the Hostname, Port, Database, Username and Password fields and the SSL checkbox" />
 </Frame>
 
-Cube tests the connection before it saves the form. If the test fails, Cube
-shows the error, so you can fix the fields and try again. In **Settings → Data
-sources**, you can also [save without testing][ref-save-without-testing], for
-example while your database doesn't accept connections from Cube yet.
+To test and save the connection, click **Apply** in the wizard. In **Settings →
+Data sources**, click **Test & create** for a new data source, or **Test &
+save** for an existing one. If the test fails, Cube shows the error and saves
+nothing, so you can fix the fields and try again. On an existing deployment, you
+can also [save without testing][ref-save-without-testing], for example while
+your database doesn't accept connections from Cube yet.
 
 Cube saves the form as environment variables, which you can see on the
 deployment's **Settings → Environment variables** page. To connect a data
@@ -176,6 +178,11 @@ Some drivers don't read the prefix: see
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
 </Frame>
+
+You can't open **Settings** until you finish or leave the deployment wizard. If
+the wizard's connection step has a **Set up later** button, click it to leave the
+wizard, then add the variables. If there's no such button, or you have no
+deployment yet, [create one from a script][ref-create-from-script].
 
 If your database accepts connections only from allowed IP addresses, add your
 deployment's [egress IP addresses][ref-egress-ips] to its allowlist. In
@@ -225,23 +232,28 @@ Cube ships drivers for a few data sources that have no page in these docs.
 The CrateDB and Dremio drivers are community-supported.
 
 - **CrateDB.** In Cube, select **CrateDB** in the connection form and fill in
-  **Hostname**, **Port**, **Database**, **Username** and **Password**; check
-  **SSL** if your server requires it. In Cube Core, set
-  `CUBEJS_DB_TYPE=crate`; the driver takes the same variables as the
-  [Postgres driver][ref-postgres-env].
-
-  {/* TODO: screenshot — CrateDB connection form with Hostname, Port, Database, Username, Password and SSL */}
-- **Dremio.** In Cube, select **Dremio** in the connection form; it takes the
-  same fields as CrateDB. In Cube Core, set `CUBEJS_DB_TYPE=dremio` and:
+  **Hostname**, **Port**, **Database**, **Username** and **Password**, as in the
+  [PostgreSQL form][ref-postgres-form]. Check **SSL** if your server requires
+  it. In Cube Core, set `CUBEJS_DB_TYPE=crate`; the driver takes the same
+  variables as the [Postgres driver][ref-postgres-env], but the
+  [query timeout](#limitations) works differently.
+- **Dremio.** In Cube, select **Dremio** in the connection form. It has the same
+  fields as the CrateDB form. Change **Port** to the port of Dremio's
+  REST API, `9047` by default. In Cube Core, set `CUBEJS_DB_TYPE=dremio` and:
   - `CUBEJS_DB_HOST` (default: `localhost`) and `CUBEJS_DB_PORT` (default:
     `9047`);
   - `CUBEJS_DB_USER`, `CUBEJS_DB_PASS` and `CUBEJS_DB_NAME`;
   - `CUBEJS_DB_SSL=true` to connect over HTTPS.
 
-  To connect with a personal access token instead of a username and
-  password, set `CUBEJS_DB_DREMIO_AUTH_TOKEN`. For Dremio Cloud, also set
-  `CUBEJS_DB_URL` to `https://api.dremio.cloud/v0/projects/<PROJECT_ID>`; it
-  replaces `CUBEJS_DB_HOST`, `CUBEJS_DB_PORT` and `CUBEJS_DB_SSL`.
+  To connect with a personal access token, set `CUBEJS_DB_DREMIO_AUTH_TOKEN`
+  instead of `CUBEJS_DB_USER` and `CUBEJS_DB_PASS`. The connection form has no
+  field for the token. In Cube, set `CUBEJS_DB_TYPE=dremio`, the token and the
+  other variables in **Settings → Environment variables** instead. If you're
+  still in the deployment wizard, [leave it first](#connection-form).
+
+  For Dremio Cloud, use a personal access token and also set `CUBEJS_DB_URL` to
+  `https://api.dremio.cloud/v0/projects/<PROJECT_ID>`. The URL replaces
+  `CUBEJS_DB_HOST`, `CUBEJS_DB_PORT` and `CUBEJS_DB_SSL`.
 - **Elasticsearch and OpenSearch.** Available in Cube only: select
   **Elasticsearch** or **OpenSearch** in the connection form and fill in
   **URL**, **Username** and **Password**.
@@ -290,13 +302,31 @@ You can also write a new driver or improve an
 [existing one](https://github.com/cube-js/cube/tree/master/packages): see
 [Contributing database drivers](https://github.com/cube-js/cube/blob/master/CONTRIBUTING.md#contributing-database-drivers).
 
+## Limitations
+
+- The CrateDB, Dremio, Druid, DuckDB, Hive, Materialize, MongoDB, MySQL, Oracle,
+  QuestDB, SingleStore, SQLite and Vertica drivers don't stop a query at the
+  query timeout. When a query runs longer than
+  [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout], Cube returns an error, but
+  the query keeps running.
+- The Databricks, Microsoft Fabric and generic JDBC (`jdbc`) drivers stop a query
+  after 10 minutes, whatever the value of `CUBEJS_DB_QUERY_TIMEOUT`. With a lower
+  value, Cube returns an error at the timeout, but the query keeps running until
+  it finishes or the 10 minutes are up. A higher value doesn't let the query run
+  longer. The 10-minute limit doesn't apply to streamed queries, such as
+  Databricks pre-aggregation builds into Cube Store when no
+  [export bucket][ref-export-bucket] is set.
 
 [ref-config-multi-data-src]: /admin/connect-to-data/multiple-data-sources
 [ref-save-without-testing]: /admin/connect-to-data/multiple-data-sources#save-without-testing
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-sources
 [ref-byoc]: /admin/deployment/infrastructure#deployments
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-create-from-script]: /admin/deployment#create-a-deployment-from-a-script
 [ref-env-db-type]: /reference/configuration/environment-variables#cubejs_db_type
+[ref-env-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
+[ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-dependencies]: /admin#runtimes-and-dependencies
+[ref-postgres-form]: /admin/connect-to-data/data-sources/postgres#connection-form
 [ref-postgres-env]: /admin/connect-to-data/data-sources/postgres#environment-variables
 [link-github-packages]: https://github.com/cube-js/cube/tree/master/packages
