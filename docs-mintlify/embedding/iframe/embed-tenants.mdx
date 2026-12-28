@@ -18,10 +18,12 @@ or a user, and preview an embed as one of a customer's users sees it. Only
 admins see **Admin → Embed**.
 
 Cube creates an embed tenant the first time your backend generates a session
-with its `embedTenantName`, and an embed user on each user's first session. An
-`externalId` session without `embedTenantName` goes into the default embed
-tenant, which is named after your account. Creator Mode uses one embed tenant
-per customer to [keep each customer's content apart][ref-embed-tenant-scoping].
+with its `embedTenantName` or calls the Chat API with a [Cube
+token][ref-chat-api-cube-token] that names it. It creates an embed user on each
+user's first session or Chat API request. An `externalId` session without
+`embedTenantName` goes into the default embed tenant, which is named after your
+account. Creator Mode uses one embed tenant per customer to [keep each customer's
+content apart][ref-embed-tenant-scoping].
 
 <iframe
   width="100%"
@@ -66,8 +68,9 @@ session][ref-generate-session-api]) replaces the display name you set here.
 ## Create an embed tenant before its first session {#create-an-embed-tenant}
 
 You don't have to create embed tenants yourself: Cube creates each one on its
-first session. Create a customer's embed tenant ahead of time to [preview an
-embed](#preview) as one of their users before you launch it for them.
+first session or Chat API request. Create a customer's embed tenant ahead of time
+to [preview an embed](#preview) as one of their users, or to [give it its own AI
+token budget][ref-own-ai-budget], before you launch.
 
 If the customer will use [Creator Mode][ref-creator-mode], you can also create
 their [tenant groups](#groups), and [share starter

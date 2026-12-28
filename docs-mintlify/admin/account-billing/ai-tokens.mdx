@@ -217,7 +217,8 @@ embedded user still apply.
 
 Admins set it from the CLI or the API, by the embed tenant's name: the
 `embedTenantName` or tenant claim that you [pass for that customer](#cap-ai-spend).
-The examples use `acme-corp`.
+A tenant claim works here only if it's a [valid embed tenant
+name][ref-chat-api-tenant-claim]. The examples use `acme-corp`.
 
 The embed tenant must already exist. Cube creates it on the first session or Chat
 API request with that name. To set the budget before that, [create the embed
