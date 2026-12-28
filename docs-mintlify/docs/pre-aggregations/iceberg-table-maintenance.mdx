@@ -245,7 +245,9 @@ the built-in catalog and Hive Metastores, a view has a directory of the same for
 every directory that starts with the name of a view. In a Hive Metastore, the list also has
 [Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables). For these, the query fails
 with an error that says that the table is a Hive table. Keep their directories, which
-`DESCRIBE FORMATTED` shows in Hive. Also keep every directory whose table you can't identify.
+`DESCRIBE FORMATTED` shows in Hive. In AWS Glue, the list also has tables and views in other formats,
+and the query fails for them too. Keep the directories of these tables, which AWS Glue shows as their
+location. Also keep every directory whose table you can't identify.
 
 The directory `iceberg-tables` in the storage of Cube Store has the files of
 [external tables](/docs/pre-aggregations/iceberg-external-tables) and of the views in their schemas.

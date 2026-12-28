@@ -1229,10 +1229,12 @@ but `columns` and `views` leave out the others.
 `SELECT table_schema, table_name, table_type FROM lake.information_schema.tables` still lists them
 all, with the `table_type` `VIEW` for views.
 
-The tables and views to drop are among those that `tables` lists and `columns` leaves out. `columns`
-also leaves out those whose files the credentials can't read, and those aren't broken. So before you
-drop one, query it, and check in storage that the metadata file named in the error is gone. Then drop
-a table with `DROP TABLE` without `PURGE`, and a view with `DROP VIEW`.
+If a query on `columns` works, the tables and views to drop are among those that `tables` lists and
+`columns` leaves out. If it fails with this error, check every table and view that `tables` lists.
+Tables and views whose files the credentials can't read cause the same error or are left out too, but
+they aren't broken. So before you drop one, query it, and check in storage that the metadata file
+named in the error is gone. Then drop a table with `DROP TABLE` without `PURGE`, and a view with
+`DROP VIEW`.
 
 You can't remove a source. If its catalog is gone for good, change the source to the
 built-in catalog, which has no tables under that name yet:
