@@ -91,10 +91,11 @@ have them, so both statements need more storage at first.
 
 Every insert and every change of rows adds a snapshot, and storage keeps the files of all snapshots until you
 delete them. Expire old snapshots regularly to keep the metadata of the table small. The
-statement also deletes the files that only these snapshots used. Inserts only add data files,
-so on a table that only gets inserts, these are metadata files. If data files or
-delete files were replaced or removed, for example because you merged small files or another
-engine compacted the table, expiring the old snapshots frees their storage too.
+statement also deletes the files that only these snapshots used. Inserts into the main branch
+only add data files, so on a table that gets nothing else, these are metadata files. Expiring old
+snapshots also frees the storage of data files and delete files that were replaced or removed, for
+example because you merged small files or another engine compacted the table. The same goes for the
+files of a [branch](/docs/pre-aggregations/iceberg-branches) that you dropped or started over without publishing it.
 
 If you ran `ANALYZE` on the table, expiring snapshots can remove
 [the numbers that it added](/docs/pre-aggregations/iceberg-query-performance#limitations). Run
@@ -309,6 +310,9 @@ its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspe
 
 ## Limitations
 
+- `optimize` and `optimize_manifests` merge only files of the main branch. To merge the files of
+  another branch, [publish the branch](/docs/pre-aggregations/iceberg-branches#check-changes-on-a-branch-before-you-publish-them)
+  first, then run the statement.
 - `optimize` fails on a table with the property `write.format.default` set to `orc` or `avro`,
   because Cube Store writes only Parquet files. To use it,
   [change the property](/docs/pre-aggregations/iceberg-tables#change-table-properties) to `parquet`. Small

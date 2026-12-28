@@ -14,8 +14,8 @@ to activate them for your account.
 Use a branch to check changes before anyone else sees them, and a tag to keep a version of a
 table under a name, such as the state at the end of a year. Both share the data files of the
 table, so creating one copies no rows. The table has to have format version 2 or
-later, as new tables do. For tables of version 1, see the
-[limitations of Iceberg tables](/docs/pre-aggregations/iceberg-tables#limitations).
+later, as new tables do.
+[Upgrade a table of version 1](/docs/pre-aggregations/iceberg-tables#change-table-properties) first.
 
 To connect a catalog, or to create and fill tables, start with
 [Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
@@ -71,6 +71,10 @@ to be on.
    ```sql
    DROP BRANCH audit IN TABLE lake.reports.orders;
    ```
+
+   If you drop a branch without publishing it, or start it over, the files of its changes stay in
+   storage until you
+   [delete old snapshots](/docs/pre-aggregations/iceberg-table-maintenance#delete-old-snapshots).
 
 Writes use the columns that the table has now, also if the branch is older. Put the name of a
 branch in double quotes if it has characters such as `-`.
