@@ -23,10 +23,12 @@ many rows per category:
 3. On the **Fields** tab, check the fields Cube picked. The **X-axis** holds the
    dimension to compare, with one box per value. If it holds the dimension that
    splits the categories, pick the other one. The **Y-axis** holds the measure.
-4. If **Type** under the **X-axis** field isn't **Ordinal**, set it to
-   **Ordinal**, so that each value gets its own place and label. A time
-   dimension with a granularity, such as `Created at` by month, starts as
-   **Temporal**.
+4. Set **Type** under the **X-axis** field to **Ordinal**, so that each value
+   gets its own place on the axis. A time dimension with a granularity, such as
+   `Created at` by month, starts as **Temporal** when Cube picks it. Switching
+   its **Type** to **Ordinal** [turns its labels vertical](#limitations). For a
+   custom granularity, such as a fiscal year, use **Temporal** instead (see
+   [Limitations](#limitations)).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a509d0f7-7885-4bb9-ae8c-86e91043e7a7/-/format/auto/-/quality/smart/boxplot-light.png" alt="Boxplot of average line item price, one box per order status, with whiskers and outlier points, beside the Fields tab" />
@@ -52,13 +54,14 @@ many rows per category:
 Under the **X-axis** field on the **Fields** tab, you can set how the chart
 reads it:
 
-- **Type** sets the scale. **Ordinal** gives each value its own place and label
-  on the axis, and is what a boxplot needs. **Temporal** places dates on a time
-  scale. **Quantitative** places numbers on a continuous scale, and is what
-  **Type** changes to when you replace the field with a number dimension.
-- **Time unit** groups the dates of a time dimension by a period, from **Year**
-  down to seconds. It's there only for a time dimension queried without a
-  granularity.
+- **Type** sets the scale. **Ordinal** gives each value its own place on the
+  axis, and suits most boxplots. **Temporal** places dates on a time scale. Use
+  it only for a custom granularity (see [Limitations](#limitations)).
+  **Quantitative** places numbers on a continuous scale, and is what **Type**
+  changes to when you replace the field with a number dimension.
+- **Time unit** is there only for a time dimension queried without a granularity.
+  It groups the dates by a period, from **Year** down to seconds, and **Month** is
+  the default.
 - **Sort** orders the boxes. **Ascending**, the default, and **Descending** go by
   the **X-axis** field, and **Y-axis ascending** and **Y-axis descending** by the
   boxes' medians. **None** keeps the order of the query results. It's the default
@@ -67,7 +70,7 @@ reads it:
   On these fields, **Ascending** and **Descending** go by the text of the labels,
   so **Ascending** puts `Under 30` after `70 or more`. **Sort** is there only when
   **Type** is **Ordinal**. A time dimension with a granularity never has it: its
-  periods are always in date order.
+  periods are in date order.
 
 ## Color
 
@@ -78,26 +81,31 @@ All boxes share one color. To change it, click the **Color** swatch in the
 
 The **X-axis** and **Y-axis** sections of the **Style** tab set how each axis
 looks. The switch next to the section's name hides or shows the whole axis.
+Hiding an axis resets its title, grid and labels, but keeps its reference lines.
+When you show it again, its labels can [look different](#limitations), such as
+`1.0k` instead of `1,000`.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/25c54540-38b0-4808-84bc-8a2ca87ec22e/-/format/auto/-/quality/smart/boxplot-style-light.png" alt="Boxplot of average line item price by order status, beside the Style tab with the Boxplot color and the X-axis and Y-axis sections" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b5a12712-381b-4551-80c1-c601b551c37b/-/format/auto/-/quality/smart/boxplot-style-dark.png" alt="Boxplot of average line item price by order status, beside the Style tab with the Boxplot color and the X-axis and Y-axis sections" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/25c54540-38b0-4808-84bc-8a2ca87ec22e/-/format/auto/-/quality/smart/boxplot-style-light.png" alt="Boxplot of average line item price by order status, beside the Style tab with the Boxplot color and, in the X-axis and Y-axis sections, Title, Grid, and Labels with Label angle, Format and Label overlap" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b5a12712-381b-4551-80c1-c601b551c37b/-/format/auto/-/quality/smart/boxplot-style-dark.png" alt="Boxplot of average line item price by order status, beside the Style tab with the Boxplot color and, in the X-axis and Y-axis sections, Title, Grid, and Labels with Label angle, Format and Label overlap" />
 </Frame>
 
 - **Title** replaces the axis title, which is the field's name by default.
 - **Grid** draws grid lines from the axis ticks. It's on by default.
 - **Labels** hides or shows the tick labels. Under it:
-  - **Label angle** rotates the labels, in degrees. Category labels start at
-    [`-45`](#limitations).
-  - **Format** sets how numbers or dates read on the axis. Text
-    dimensions, and number dimensions set to **Ordinal**, have no **Format**.
-    See [Number formatting][ref-number-formatting].
+  - **Label angle** rotates the labels, in degrees. On a new boxplot, the
+    **X-axis** labels start at [`-45`](#limitations), except for a time dimension
+    with a granularity.
+  - **Format** sets how numbers or dates read on the axis. Date labels can
+    [differ from the format it shows](#limitations). Text dimensions, and number
+    dimensions set to **Ordinal**, have no **Format**. See
+    [Number formatting][ref-number-formatting].
   - **Label overlap** decides what happens when labels would collide. **Auto**
     and **Parity** hide every other label until the rest fit, **Greedy** shows as
-    many as fit, and **None** shows them all. **None** is the default for text.
-    When **Type** is **Ordinal**, **None** is also the default for numbers, and
-    for dates with a [custom granularity][ref-custom-granularity]. Otherwise, the
-    default is **Auto**.
+    many as fit, and **None** shows them all. On an **Ordinal** axis, **None** is
+    the default for text, for numbers, and for dates with a [custom
+    granularity][ref-custom-granularity] or sorted by the **Y-axis**. Otherwise,
+    the default is **Auto**.
 - **Reference lines** marks fixed values. For a target price, expand it in the
   **Y-axis** section and click **Add reference line**. In the line's row, set its
   color, label and value. Click the **Line style** button to make the line solid,
@@ -135,8 +143,21 @@ Click a box or a point to open the [value menu][ref-value-menu], where you can
   the minimum instead.
 - Hovering an outlier doesn't show its value, even with the measure checked in
   **Tooltips**. Click the point to see it.
-- When you pick another **X-axis** field, category labels turn vertical. To
-  slant them again, set **Label angle** to `-45`.
+- The labels of an **Ordinal** **X-axis** turn vertical when you pick another
+  field, set a time dimension with a granularity to **Ordinal**, or hide the axis
+  and show it again. To slant them, set **Label angle** to `-45`.
+- Hiding the **Y-axis** and showing it again drops its number format, so `1,000`
+  can turn into `1.0k`. To go back to the field's format, open **Format** and
+  click **Reset**.
+- **Format** can show **Year and month** while the labels read `2025` or `March`.
+  This happens to a time dimension queried without a granularity, to one you pick
+  for the **X-axis** yourself, and to any dates after you hide their axis and
+  show it again. Pick the format you want. To get **Year and month**, pick
+  another format first.
+- With a [custom granularity][ref-custom-granularity], such as a fiscal year, an
+  **Ordinal** axis can leave the chart blank or show raw timestamps as labels.
+  Set **Type** to **Temporal**. The labels then mark regular calendar dates,
+  which may not be the start of each period.
 
 [ref-custom-granularity]: /docs/data-modeling/dimensions#custom-granularities
 [ref-number-formatting]: /docs/explore-analyze/charts/configuration/number-formatting
