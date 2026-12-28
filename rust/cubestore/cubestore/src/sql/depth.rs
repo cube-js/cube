@@ -86,7 +86,8 @@ struct Level {
     /// Of what is before the last comma.
     deepest: usize,
     deepest_joins: usize,
-    has_type: bool,
+    /// Open `<` of types, such as `ARRAY<INT>`.
+    types: usize,
 }
 
 impl Level {
@@ -109,7 +110,7 @@ impl Level {
         self.deepest = self.deepest.max(self.ors + self.deepest_and);
         self.ors = 0;
         self.deepest_and = 0;
-        self.has_type = false;
+        self.types = 0;
     }
 
     fn end_select(&mut self) {
@@ -231,7 +232,7 @@ impl Level {
     fn add_symbol(&mut self, token: &Token) {
         self.operand = match token {
             // Can be the end of a type.
-            Token::Gt | Token::ShiftRight if self.has_type => Operand::Maybe,
+            Token::Gt | Token::ShiftRight if self.types > 0 => Operand::Maybe,
             // The columns, or the rows in `count(*)`
             Token::Mul if self.operand == Operand::No => Operand::Yes,
             // Comes after its operand in Postgres.
@@ -239,6 +240,12 @@ impl Level {
             token if is_symbol_of_operator(token) => Operand::No,
             _ => Operand::Yes,
         };
+        let closed = match token {
+            Token::Gt => 1,
+            Token::ShiftRight => 2,
+            _ => 0,
+        };
+        self.types = self.types.saturating_sub(closed);
         self.operators += usize::from(is_symbol_of_operator(token));
     }
 }
@@ -306,7 +313,7 @@ impl Depth {
                     close(&mut level, &mut outer)
                 }
                 // The comma of `x::STRUCT<a INT, b INT> + y` doesn't end the expression.
-                Token::Comma if !level.has_type => {
+                Token::Comma if level.types == 0 => {
                     level.end_expression();
                     level.joins += usize::from(level.is_in_from);
                     level.operand = Operand::No;
@@ -320,7 +327,7 @@ impl Depth {
                 }
                 Token::Period => {}
                 token => {
-                    level.has_type |= *token == Token::Lt && takes_types(before);
+                    level.types += usize::from(*token == Token::Lt && takes_types(before));
                     level.add_symbol(token);
                 }
             }
@@ -597,6 +604,10 @@ mod tests {
             chain("1", ",", 5000)
         );
         assert!(is_accepted(&sql));
+        let columns = chain("b + 1", ", ", 5000);
+        for column in ["a::ARRAY<INT>", "a::MAP<INT, STRUCT<x INT, y ARRAY<INT>>>"] {
+            assert!(is_accepted(&format!("SELECT {column}, {columns} FROM t")));
+        }
         let chain_of_cases = chain("CASE WHEN a = 1 THEN b + 1 ELSE 2 END", " + ", 990);
         assert!(is_accepted(&chain_of_cases));
         let cases = chain("WHEN a = 1 AND b = 2 THEN b + 1", " ", 5000);
