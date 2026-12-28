@@ -361,6 +361,10 @@ impl Ownership {
             return Ok(Confirmation::Confirmed);
         }
         if !state.confirms_changes {
+            // A refused change must not keep this node from making snapshots.
+            if !self.check(&mut state, snapshot).await?.0 {
+                return Ok(Confirmation::Overtaken);
+            }
             self.fs.write_owner_file(CONFIRMS_CHANGES).await?;
             state.confirms_changes = true;
         }

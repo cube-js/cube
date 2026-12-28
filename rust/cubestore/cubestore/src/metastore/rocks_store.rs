@@ -2927,8 +2927,11 @@ mod tests {
         nodes.claim("other").await;
         write_test_data(&old, "second".to_string()).await;
         old.upload_check_point().await?;
-        // From here on, a snapshot can have changes that a client knows to be saved.
         assert!(!old.persist_changes().await?);
+        old.upload_check_point().await?;
+        // From here on, a snapshot can have changes that a client knows to be saved.
+        let fs = nodes.metastore_fs("other");
+        fs.write_owner_file("confirms-changes").await?;
         assert!(old.upload_check_point().await.is_err());
         Ok(())
     }
@@ -3080,7 +3083,7 @@ mod tests {
         write_test_data(&store, "second".to_string()).await;
         assert!(!store.persist_changes().await?);
         assert_eq!(store.confirm_later().await?, Confirmation::Overtaken);
-        assert!(store.upload_check_point().await.is_err());
+        store.upload_check_point().await?;
         Ok(())
     }
 
@@ -3212,12 +3215,15 @@ mod tests {
                 .await?
                 .unwrap();
             assert!(store.persist_changes().await.is_err());
+            // Accepted, but not saved yet.
+            let saved = meta_store.check_iceberg_changes_are_saved().await;
+            assert!(saved.unwrap_err().message.contains("can't save"));
         }
         assert_eq!(remote_fs.snapshot_attempts(), 1);
 
         remote_fs.set_fault(Fault::None);
         tokio::time::sleep(Duration::from_millis(1100)).await;
-        store.persist_changes().await?;
+        meta_store.check_iceberg_changes_are_saved().await?;
         drop(meta_store);
         drop(store);
 

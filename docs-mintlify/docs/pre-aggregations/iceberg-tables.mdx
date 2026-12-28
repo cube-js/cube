@@ -1269,7 +1269,7 @@ call the router the main node. Once the new one has started, every change to nam
 views of the built-in catalog, inserts included, fails on the old router with the error
 `Another main node of Cube Store has taken over`.
 
-A router that refused a change still shows it, although it isn't saved. To find out whether a change
+A router that refused a change still shows it, although the change may be lost. To find out whether a change
 was made:
 
 1. Wait until only one router is left.
@@ -1292,8 +1292,8 @@ contact support. Then follow all steps, because another router can have taken ov
 
 The error `Cube Store can't save its metastore` gives the reason in parentheses. After
 [`SYS METASTORE SET_CURRENT`][ref-metastore], changes fail with it until you finish the steps to roll
-the metastore back. Otherwise, restore the access to the persistent storage, or contact support, and
-follow the steps from step 2.
+the metastore back. For any other reason, follow all steps. If the reason is an error of the persistent
+storage, first restore the access to it, or contact support.
 
 ## Limitations
 

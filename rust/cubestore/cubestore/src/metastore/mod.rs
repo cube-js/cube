@@ -1728,9 +1728,10 @@ impl RocksMetaStore {
 
     fn new_from_store(store: Arc<RocksStore>) -> Arc<Self> {
         Arc::new(Self {
-            store,
-            iceberg_change_seq: Arc::new(AtomicU64::new(0)),
+            // The metastore on the local disk can have changes that aren't saved.
+            iceberg_change_seq: Arc::new(AtomicU64::new(store.last_seq())),
             saved_seq: Arc::new(AtomicU64::new(0)),
+            store,
             cached_tables: Arc::new(CachedTables::new()),
             disk_space_cache: Arc::new(RwLock::new(None)),
             disk_space_compute_lock: Arc::new(tokio::sync::Mutex::new(())),
@@ -1998,13 +1999,18 @@ impl RocksMetaStore {
         if result.is_ok() {
             self.iceberg_change_seq
                 .fetch_max(self.store.last_seq(), Ordering::AcqRel);
-            self.save_iceberg_changes(op_name).await?;
+            self.save_iceberg_changes(op_name, true).await?;
         }
         Ok(result)
     }
 
     /// Fails if the changes made so far may be lost, also if the client was told so before.
-    async fn save_iceberg_changes(&self, op_name: &str) -> Result<(), CubeError> {
+    /// If `can_be_late`, it's enough that the upload loop will save them.
+    async fn save_iceberg_changes(
+        &self,
+        op_name: &str,
+        can_be_late: bool,
+    ) -> Result<(), CubeError> {
         let seq = self.store.last_seq();
         let store = self.store.clone();
         // A task of its own, because an upload must not stop halfway when the client leaves.
@@ -2030,9 +2036,9 @@ impl RocksMetaStore {
         let reason = match confirmation.map_err(CubeError::from).flatten() {
             // The change is made, so an error would only make the client repeat it. The upload loop
             // tries again.
-            Ok(Confirmation::Confirmed) => return Ok(()),
+            Ok(Confirmation::Confirmed) if can_be_late => return Ok(()),
             Ok(Confirmation::Overtaken) => OVERTAKEN.to_string(),
-            Ok(Confirmation::NeedsSnapshot) => {
+            Ok(Confirmation::Confirmed | Confirmation::NeedsSnapshot) => {
                 format!("Cube Store can't save its metastore ({})", error)
             }
             Err(e) => format!(
@@ -5026,7 +5032,7 @@ impl MetaStore for RocksMetaStore {
         if last_change <= self.saved_seq.load(Ordering::Acquire) {
             return Ok(());
         }
-        self.save_iceberg_changes("an earlier one").await
+        self.save_iceberg_changes("an earlier one", false).await
     }
 
     #[tracing::instrument(level = "trace", skip_all)]
@@ -7743,6 +7749,7 @@ mod tests {
                 .create_iceberg_namespace("lake".to_string(), levels(name), BTreeMap::new())
                 .await
         };
+        old.check_iceberg_changes_are_saved().await?;
         create(&old, "first").await?.unwrap();
         drop(old);
         let old = start("old").await?;
