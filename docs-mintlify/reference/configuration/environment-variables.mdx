@@ -3172,7 +3172,9 @@ stack holds the query nesting that
 [`CUBESTORE_SQL_PARSER_RECURSION_LIMIT`](#cubestore_sql_parser_recursion_limit)
 and [`CUBESTORE_MAX_QUERY_PLAN_DEPTH`](#cubestore_max_query_plan_depth) allow,
 so when you raise either limit, raise this value too. Cube Store raises a value
-below 2 MiB to 2 MiB.
+below 2 MiB to 2 MiB. With less than the default, a statement with thousands of operators
+in a row can end the process, although it's below the
+[limit on them](/docs/pre-aggregations/iceberg-tables#limitations).
 
 | Possible values   | Default             |
 | ----------------- | ------------------- |

@@ -21,7 +21,7 @@ use datafusion::physical_plan::ExecutionPlan;
 use futures::{stream, FutureExt, StreamExt, TryStreamExt};
 use iceberg::spec::{NestedFieldRef, PrimitiveType, Schema as IcebergSchema, Type};
 use iceberg::{ErrorKind, NamespaceIdent, TableIdent};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt::{Debug, Formatter};
 use std::future::Future;
@@ -97,7 +97,7 @@ impl Listing {
     fn schema(self) -> SchemaRef {
         let names: &[&str] = match self {
             Self::Schemata => &["schema_name"],
-            Self::Tables => &["table_schema", "table_name"],
+            Self::Tables => &["table_schema", "table_name", "table_type"],
             Self::Views => &["table_schema", "table_name", "view_definition"],
             Self::Columns => &["table_schema", "table_name", "column_name", "data_type"],
         };
@@ -181,9 +181,14 @@ impl ListingTable {
         tables.retain(is_asked_for);
         views.retain(is_asked_for);
         if let Listing::Tables = self.listing {
-            // Some catalogs list views as tables too.
-            let names: BTreeSet<_> = tables.iter().chain(&views).map(names_of).collect();
-            return Ok(names.into_iter().map(Vec::from).collect());
+            // Some catalogs list views as tables too, so the views replace those.
+            let mut types = BTreeMap::new();
+            types.extend(tables.iter().map(|t| (names_of(t), "BASE TABLE")));
+            types.extend(views.iter().map(|v| (names_of(v), "VIEW")));
+            let row = |([schema, name], table_type): ([String; 2], &str)| {
+                vec![schema, name, table_type.to_string()]
+            };
+            return Ok(types.into_iter().map(row).collect());
         }
 
         // Catalogs also list what isn't readable, such as tables of other formats in Glue.
@@ -460,7 +465,8 @@ fn is_outage(error: &iceberg::Error) -> bool {
         // Object storage
         "RateLimited (",
         "(temporary) at ",
-        "(persistent) at ",
+        // Every error after the retries is persistent, also a file that isn't there.
+        "Unexpected (persistent) at ",
     ]
     .iter()
     .any(|reason| text.contains(reason))
@@ -551,6 +557,28 @@ mod tests {
 
     fn set(values: &[&str]) -> Option<BTreeSet<String>> {
         Some(values.iter().map(|v| v.to_string()).collect())
+    }
+
+    #[test]
+    fn storage_outages() {
+        use opendal::ErrorKind as Kind;
+        let is_outage = |source: opendal::Error| {
+            let message = "Failure in doing io operation";
+            let error = iceberg::Error::new(ErrorKind::Unexpected, message);
+            super::is_outage(&error.with_source(source))
+        };
+        for (kind, expected) in [
+            (Kind::Unexpected, true),
+            (Kind::RateLimited, true),
+            (Kind::NotFound, false),
+            (Kind::PermissionDenied, false),
+        ] {
+            // As the retries leave it
+            let error = opendal::Error::new(kind, "failed").with_operation("read");
+            assert_eq!(is_outage(error.set_persistent()), expected, "{:?}", kind);
+        }
+        let error = opendal::Error::new(Kind::Unexpected, "failed").with_operation("read");
+        assert!(is_outage(error.set_temporary()));
     }
 
     #[test]

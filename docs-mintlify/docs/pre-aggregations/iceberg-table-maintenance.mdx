@@ -238,15 +238,21 @@ SELECT file FROM lake.sales."orders$metadata_log_entries" ORDER BY "timestamp" D
 Before you delete a directory, make sure that no table uses it. Sources with the same
 `warehouse` put their tables next to each other, so check the tables of every such
 source. To [list the tables](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns) of a
-source, run `SELECT table_schema, table_name FROM lake.information_schema.tables` with the name of
-that source instead of `lake`. Then run the query above for each table. The list
-has [views](/docs/pre-aggregations/iceberg-views) too, and the query fails for them. In the built-in
-catalog and Hive Metastores, a view has a directory of the same form as a table. To see which names
-belong to views, query `information_schema.views` of the source, and keep every directory that
-starts with the name of a view. In a Hive Metastore, the list also has
-[Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables). For these, the query fails
-with an error that says that the table is a Hive table. Keep their directories, which
-`DESCRIBE FORMATTED` shows in Hive. Also keep every directory whose table you can't identify.
+source, run `SELECT table_schema, table_name, table_type FROM lake.information_schema.tables` with
+the name of that source instead of `lake`. Then run the query above for each row with the
+`table_type` `BASE TABLE`. The rows with `VIEW` are [views](/docs/pre-aggregations/iceberg-views). In
+the built-in catalog and Hive Metastores, a view has a directory of the same form as a table, so keep
+every directory that starts with the name of a view. In a Hive Metastore, the list also has the
+[Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables) that Cube Store can read. For
+these, the query fails with an error that says that the table is a Hive table. Keep their directories,
+which `DESCRIBE FORMATTED` shows in Hive. In AWS Glue, the list also has tables and views in other
+formats, and the query fails for them too. Keep the directories of these tables, which AWS Glue shows
+as their location.
+
+The list [leaves out some tables](/docs/pre-aggregations/iceberg-tables#limitations), such as ORC
+tables in a Hive Metastore and tables that the credentials of the source have no access to. If no
+table in the list uses a directory, check in the catalog itself that no other table does. Also keep
+every directory whose table you can't identify.
 
 The directory `iceberg-tables` in the storage of Cube Store has the files of
 [external tables](/docs/pre-aggregations/iceberg-external-tables) and of the views in their schemas.

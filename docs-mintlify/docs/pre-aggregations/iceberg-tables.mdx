@@ -488,7 +488,7 @@ To find out what a source has, query its `information_schema`. It has the tables
 `schemata`, `tables`, `views` and `columns`:
 
 ```sql
-SELECT table_schema, table_name FROM lake.information_schema.tables;
+SELECT table_schema, table_name, table_type FROM lake.information_schema.tables;
 ```
 
 ```sql
@@ -496,8 +496,10 @@ SELECT column_name, data_type FROM lake.information_schema.columns
 WHERE table_schema = 'sales' AND table_name = 'orders';
 ```
 
-`tables` and `columns` have [views][ref-views] too, and `views` has their SQL in the
-column `view_definition`. If Cube Store created the view, a table name without a source there, such
+`tables` and `columns` have [views][ref-views] too. The column `table_type` of `tables` is `VIEW` for
+Iceberg views and `BASE TABLE` for tables. Views in other formats, such as those in AWS Glue, can be
+listed as `BASE TABLE`. `views` has the SQL of views in the column `view_definition`. If Cube Store
+created the view, a table name without a source there, such
 as `sales.orders`, belongs to the source of the view. Before you use the SQL in a statement, add the
 source, as in `lake.sales.orders`, and double every backslash, as in `'^\\d+$'` for `'^\d+$'`. In the
 listing, a backslash is a plain character, but in a statement it escapes the next one.
@@ -1224,8 +1226,15 @@ only views, so a single view without its file causes the error there if the sour
 views. For example, [`SYS METASTORE SET_CURRENT`][ref-metastore] can bring back tables whose files
 `PURGE` had deleted, and views that were dropped. If the files of some are left, there is no error,
 but `columns` and `views` leave out the others.
-`SELECT table_schema, table_name FROM lake.information_schema.tables` still lists them.
-Drop the tables without `PURGE`, and the views with `DROP VIEW`.
+`SELECT table_schema, table_name, table_type FROM lake.information_schema.tables` still lists them
+all, with the `table_type` `VIEW` for views.
+
+If a query on `columns` works, the tables and views to drop are among those that `tables` lists and
+`columns` leaves out. If it fails with this error, check every table and view that `tables` lists.
+Tables and views whose files the credentials can't read cause the same error or are left out too, but
+they aren't broken. So before you drop one, query it, and check in storage that the metadata file
+named in the error is gone. Then drop a table with `DROP TABLE` without `PURGE`, and a view with
+`DROP VIEW`.
 
 You can't remove a source. If its catalog is gone for good, change the source to the
 built-in catalog, which has no tables under that name yet:
@@ -1245,8 +1254,8 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   - To compare a column with many values, use `IN` with a list instead of a chain of `OR`. Divide other
     statements that reach the limit into several.
   - A `UNION ALL` of 1,000 to 100,000 tables, such as the partitions of a pre-aggregation, doesn't count
-    if it's in parentheses and each of its queries is only `SELECT * FROM` and the name of a table. Put
-    conditions, `ORDER BY` and `LIMIT` after the parentheses, as in
+    if each of its queries is only `SELECT * FROM` and the name of a table. To add conditions,
+    `ORDER BY` or `LIMIT`, put the `UNION ALL` in parentheses and add them after it, as in
     `SELECT * FROM (SELECT * FROM s.a UNION ALL SELECT * FROM s.b) AS t WHERE amount > 0`.
   - Cube Store can also refuse a statement whose parts are each below the limit, because its subqueries,
     `WITH` queries and views add up. Divide such a statement into several too.
