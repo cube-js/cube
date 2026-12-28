@@ -6,6 +6,7 @@ on:
       - '.github/actions/smoke.sh'
       - '.github/actions/integration/**'
       - '.github/actions/attest-image/**'
+      - '.github/actions/find-artifact/**'
       - '.github/workflows/push.yml'
       - '.github/workflows/master.yml'
       - 'packages/**'
@@ -26,6 +27,7 @@ on:
       - '.github/actions/smoke.sh'
       - '.github/actions/integration/**'
       - '.github/actions/attest-image/**'
+      - '.github/actions/find-artifact/**'
       - '.github/workflows/push.yml'
       - '.github/workflows/master.yml'
       - 'packages/**'
@@ -98,7 +100,7 @@ jobs:
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
-          name: "native-linux-x64-glibc-${{ matrix.python-version }}.node"
+          name: ${{ needs.build-native-linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
@@ -269,31 +271,9 @@ jobs:
         id: find
         continue-on-error: true
         timeout-minutes: 2
-        uses: actions/github-script@v9
-        env:
-          ARTIFACT: ${{ steps.sources.outputs.artifact }}
+        uses: ./.github/actions/find-artifact
         with:
-          script: |
-            const { repository, pull_request: pr } = context.payload;
-            // Same trust as actions/cache: only runs of the default branch and of this branch.
-            const trusted = [{ repo: repository.id, branch: repository.default_branch }];
-            if (pr?.head.repo) {
-              trusted.push({ repo: pr.head.repo.id, branch: pr.head.ref });
-            }
-            const pages = github.paginate.iterator(github.rest.actions.listArtifactsForRepo, {
-              ...context.repo, name: process.env.ARTIFACT, per_page: 100,
-            });
-            for await (const { data } of pages) {
-              const found = data.find(({ expired, workflow_run: run }) => !expired && trusted.some(
-                (t) => run?.head_repository_id === t.repo && run.head_branch === t.branch
-              ));
-              if (found) {
-                core.info(`Found in run ${found.workflow_run.id} of ${found.workflow_run.head_branch}`);
-                core.setOutput('run-id', found.workflow_run.id);
-                return;
-              }
-            }
-            core.info(`No ${process.env.ARTIFACT} to reuse`);
+          name: ${{ steps.sources.outputs.artifact }}
       - name: Download cubestored
         id: reuse
         if: steps.find.outputs.run-id != ''
@@ -342,12 +322,50 @@ jobs:
         # Don't forget to align with PYTHON_VERSION_CURRENT
         python-version: [ 3.13 ]
       fail-fast: false
+    permissions:
+      contents: read
+      actions: read # find and download the native module from earlier runs
+    outputs:
+      artifact: ${{ steps.sources.outputs.artifact }}
     container:
       image: cubejs/rust-cross:x86_64-unknown-linux-gnu-08092026-python-${{ matrix.python-version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      # Everything the module is built from. This workflow is included for the image, toolchain and build command.
+      - name: Hash native sources
+        id: sources
+        shell: bash
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+        run: |
+          NATIVE=HEAD:packages/cubejs-backend-native
+          TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cube HEAD:rust/cubesql \
+            "$NATIVE/src" "$NATIVE/python" "$NATIVE/.cargo" "$NATIVE/Cargo.toml" "$NATIVE/Cargo.lock" \
+            "$NATIVE/rust-toolchain.toml" "$NATIVE/package.json" HEAD:.github/workflows/push.yml)"
+          echo "$TREES"
+          echo "artifact=native-linux-x64-glibc-${PYTHON_VERSION}-$(sha256sum <<< "$TREES" | cut -c1-16).node" >> "$GITHUB_OUTPUT"
+      # If the lookup or the download fails, the job builds the module.
+      - name: Find native module built from the same sources
+        id: find
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.github/actions/find-artifact
+        with:
+          name: ${{ steps.sources.outputs.artifact }}
+      - name: Download native module
+        id: reuse
+        if: steps.find.outputs.run-id != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.sources.outputs.artifact }}
+          path: ./packages/cubejs-backend-native/
+          run-id: ${{ steps.find.outputs.run-id }}
+          github-token: ${{ github.token }}
       - name: Install Rust
+        if: steps.reuse.outcome != 'success'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: 1.100.0
@@ -357,18 +375,22 @@ jobs:
           target: x86_64-unknown-linux-gnu
           cache: false
       - uses: Swatinem/rust-cache@v2
+        if: steps.reuse.outcome != 'success'
         with:
           workspaces: ./packages/cubejs-backend-native
           key: native-${{ runner.OS }}-x86_64-unknown-linux-gnu
           shared-key: native-${{ runner.OS }}-x86_64-unknown-linux-gnu
       - name: Install Node.js 24
+        if: steps.reuse.outcome != 'success'
         uses: actions/setup-node@v7
         with:
           node-version: 24
         # We don't need to install all yarn deps to build native
       - name: Install cargo-cp-artifact
+        if: steps.reuse.outcome != 'success'
         run: npm install -g cargo-cp-artifact@0.1
       - name: Build native (with Python)
+        if: steps.reuse.outcome != 'success'
         env:
           PYO3_PYTHON: python${{ env.PYTHON_VERSION_CURRENT }}
           CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
@@ -377,8 +399,9 @@ jobs:
       - name: Store build artifact for dev image
         uses: actions/upload-artifact@v7
         with:
-          name: "native-linux-x64-glibc-${{ env.PYTHON_VERSION_CURRENT }}.node"
+          name: ${{ steps.sources.outputs.artifact }}
           path: ./packages/cubejs-backend-native/index.node
+          retention-days: 5
           overwrite: true
 
   integration-cubestore:
@@ -395,8 +418,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Maximize build space
-        uses: ./.github/actions/maximize-build-space
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
         with:
@@ -431,7 +452,7 @@ jobs:
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
-          name: "native-linux-x64-glibc-${{ env.PYTHON_VERSION_CURRENT }}.node"
+          name: ${{ needs.build-native-linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
       - name: Download cubestored artifact
         uses: actions/download-artifact@v8
@@ -508,7 +529,7 @@ jobs:
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
-          name: "native-linux-x64-glibc-${{ env.PYTHON_VERSION_CURRENT }}.node"
+          name: ${{ needs.build-native-linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -621,12 +642,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Maximize build space
-        uses: ./.github/actions/maximize-build-space
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
-          name: "native-linux-x64-glibc-${{ matrix.python-version }}.node"
+          name: ${{ needs.build-native-linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
@@ -722,12 +741,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Maximize build space
-        uses: ./.github/actions/maximize-build-space
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
-          name: "native-linux-x64-glibc-${{ env.PYTHON_VERSION_CURRENT }}.node"
+          name: ${{ needs.build-native-linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
