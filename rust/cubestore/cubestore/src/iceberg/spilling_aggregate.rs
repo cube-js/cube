@@ -6,7 +6,7 @@ use crate::iceberg::spilling_join::{
 use async_stream::try_stream;
 use datafusion::arrow::array::{ArrayRef, AsArray, RecordBatch, UInt32Array};
 use datafusion::arrow::compute::take_record_batch;
-use datafusion::arrow::datatypes::{Schema, SchemaRef};
+use datafusion::arrow::datatypes::{DataType, Schema, SchemaRef};
 use datafusion::common::hash_utils::RandomState;
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode, TreeNodeRecursion};
 use datafusion::common::Statistics;
@@ -535,7 +535,17 @@ impl Grouping {
 /// Rows that don't share memory with others, which steps after this one would count for each batch.
 fn copy_rows(chunk: &RecordBatch, rows: Range<usize>) -> Result<RecordBatch> {
     let rows = UInt32Array::from_iter_values(rows.start as u32..rows.end as u32);
-    Ok(take_record_batch(chunk, &rows)?)
+    let rows = take_record_batch(chunk, &rows)?;
+    // Copies of views still refer to all text of the chunk.
+    let columns = rows
+        .columns()
+        .iter()
+        .map(|column| match column.data_type() {
+            DataType::Utf8View => Arc::new(column.as_string_view().gc()) as ArrayRef,
+            DataType::BinaryView => Arc::new(column.as_binary_view().gc()),
+            _ => column.clone(),
+        });
+    Ok(RecordBatch::try_new(rows.schema(), columns.collect())?)
 }
 
 /// Appends rows to a file, or finishes it. DataFusion doesn't export the type of an open file.
@@ -580,7 +590,7 @@ impl Parts {
 mod tests {
     use super::*;
     use crate::iceberg::memory_pool::SharedPool;
-    use datafusion::arrow::array::{Float64Array, Int64Array, StringArray};
+    use datafusion::arrow::array::{Float64Array, Int64Array, StringArray, StringViewArray};
     use datafusion::arrow::util::pretty::pretty_format_batches;
     use datafusion::common::stats::Precision;
     use datafusion::datasource::memory::MemorySourceConfig;
@@ -608,7 +618,9 @@ mod tests {
         let batches = batches.chunks(1000).map(|rows| {
             let n = rows.iter().map(|n| n % (ROWS / 2));
             let texts = n.clone().map(|n| format!("{:0>200}", n));
+            let views = StringViewArray::from_iter_values(texts.clone());
             let columns = [
+                ("view", Arc::new(views) as ArrayRef),
                 ("one", Arc::new(Int64Array::from(vec![1; 1000])) as ArrayRef),
                 (
                     "n",
@@ -718,7 +730,7 @@ mod tests {
             (AggregateMode::Single, true),
             (AggregateMode::FinalPartitioned, true),
         ] {
-            for keys in [&["n"][..], &["text"], &["text", "n"]] {
+            for keys in [&["n"][..], &["text"], &["view", "n"]] {
                 for functions in [&functions[..], &[]] {
                     let name = format!("{:?} {:?} {}", mode, keys, functions.len());
                     let plan = || aggregate(mode, keys, functions, is_filtered);
@@ -770,12 +782,13 @@ mod tests {
 
     #[tokio::test]
     async fn results_do_not_share_memory() {
-        let functions = [(max_udaf(), "text")];
-        let plan = spilling(aggregate(AggregateMode::Single, &["n"], &functions, false));
-        let batches = run(&plan, UNLIMITED).await.unwrap();
-        assert!(batches.len() > 1);
-        for batch in batches {
-            assert!(batch.get_array_memory_size() < 1000 * 300);
+        for (key, function) in [("n", (max_udaf(), "text")), ("view", (count_udaf(), "row"))] {
+            let plan = spilling(aggregate(AggregateMode::Single, &[key], &[function], false));
+            let batches = run(&plan, UNLIMITED).await.unwrap();
+            assert!(batches.len() > 1);
+            for batch in batches {
+                assert!(batch.get_array_memory_size() < 1000 * 300, "{}", key);
+            }
         }
     }
 
