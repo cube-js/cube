@@ -461,8 +461,7 @@ except those [in closed tabs](#filters-on-one-field-in-different-tabs):
   rule the value out. For **Allowed operators**, the `in_…` types count as `is`,
   and the `not_in_…` types as `is not`. With two `is` filters limited to
   `completed` and an `is not` filter, `{"type":"equals","value":"processing"}`
-  gives `is processing` on the third filter, and the two `is` filters open empty. A
-  value with `filterIds` that match an enabled filter doesn't move this way.
+  gives `is processing` on the third filter, and the two `is` filters open empty.
 - **A link with `filterIds`** lands only on the enabled filters it names, and they
   switch to the link's operator:
   `{"type":"starts_with","value":"sh","filterIds":["<filter ID>"]}`. If they can't
@@ -472,8 +471,8 @@ except those [in closed tabs](#filters-on-one-field-in-different-tabs):
   reload would otherwise change other filters. In some cases, the value can still
   land on another filter: see [Limitations](#limitations).
 - **A filter that the value lands on opens empty when its Allowed values leave
-  out all of the value and another filter takes it.** Otherwise, its own value
-  could hide the rows the link asks for. A [required
+  out all of the value and another filter takes it.** If the filter kept its own
+  value, that value could hide the rows the link asks for. A [required
   filter][ref-required-filters] opens on its default instead. A filter whose
   **Allowed operators** leave out the link's operator keeps its own value.
 
