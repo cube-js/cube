@@ -459,9 +459,8 @@ in the **Closed** status menu. You can't reopen a change request whose
 branch was deleted, or one whose branch already has another open change request.
 
 Cube also closes a request for you when its branch is deleted in Cube or in a
-connected GitHub repository before its changes are merged (see
-[Limitations](#limitations) for an exception), and when a run finishes and
-leaves the request with no changes.
+connected GitHub repository before its changes are merged, and when a run
+finishes and leaves the request with no changes.
 
 ## Keep one change request up to date
 
@@ -592,8 +591,3 @@ from the CLI or the API.
   automation over its limit. Close the requests you don't need.
 - On a repository connected over SSH or HTTP, a squash or rebase merge of the
   pull request leaves the change request **Open**. Close it in Cube yourself.
-- If you publish to the deploy branch from [development
-  mode](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request) on a change
-  request's branch, the change request can show as **Closed**, although its
-  changes are merged. To have it show as **Merged**, keep its branch: before you
-  publish, clear the **Delete … after publishing** checkbox that names it.
