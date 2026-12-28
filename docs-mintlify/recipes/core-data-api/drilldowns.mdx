@@ -278,9 +278,11 @@ For a click on March 2025, `drillDown()` returns this query:
 The query lists the drill members and selects the rows behind the clicked
 value:
 
-- The `measureFilter` filter applies the measure's own
+- The [`measureFilter`][ref-measure-filter] filter applies the measure's own
   [`filters`][ref-measure-filters], so the drilldown shows only the rows the
-  measure counts.
+  measure counts. For a measure of a view or a calculated measure, it can show
+  more rows: see the [limitations of `measureFilter`][ref-query-format-limitations]
+  for what to change in the query.
 - The chart's filters and segments carry over as they are.
 - The clicked time value replaces the chart's time dimension with the date
   range of its period, here March 2025, without a granularity. The range
@@ -325,6 +327,8 @@ date range is the same too.
 [ref-drill-members]: /reference/data-modeling/measures#drill_members
 [ref-drill-queries]: /reference/data-modeling/measures#drill_queries
 [ref-measure-filters]: /reference/data-modeling/measures#filters
+[ref-measure-filter]: /reference/core-data-apis/rest-api/query-format#measurefilter
+[ref-query-format-limitations]: /reference/core-data-apis/rest-api/query-format#limitations
 [ref-public]: /reference/data-modeling/dimensions#public
 [ref-clicking-a-value]: /docs/explore-analyze/charts#clicking-a-value
 [ref-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
