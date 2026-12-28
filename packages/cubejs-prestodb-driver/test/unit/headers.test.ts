@@ -243,4 +243,50 @@ describe('PrestoDriver custom headers', () => {
       expect(post!.headers['X-Trino-Trace-Token']).toBeUndefined();
     });
   });
+
+  describe('CUBEJS_DB_PRESTO_HEADERS', () => {
+    const config = {
+      host: 'coordinator.local',
+      port: '8080',
+      catalog: 'test',
+      dataSource: 'default',
+      checkInterval: 1,
+    } as any;
+
+    afterEach(() => {
+      delete process.env.CUBEJS_DB_PRESTO_HEADERS;
+      delete process.env.CUBEJS_PRE_AGGREGATIONS_DB_PRESTO_HEADERS;
+    });
+
+    it('sends the headers on the POST and the nextUri polls', async () => {
+      process.env.CUBEJS_DB_PRESTO_HEADERS = '{"X-Presto-Client-Tags": "team=analytics,app=cube"}';
+
+      await new PrestoDriver(config).query('SELECT 1', []);
+
+      expect(mockRecorded.map((r) => [r.method, r.headers['X-Presto-Client-Tags']])).toEqual([
+        ['POST', 'team=analytics,app=cube'],
+        ['GET', 'team=analytics,app=cube'],
+      ]);
+    });
+
+    it('is replaced by the headers option', async () => {
+      process.env.CUBEJS_DB_PRESTO_HEADERS = '{"X-From-Env": "1"}';
+
+      await new PrestoDriver({ ...config, headers: { 'X-From-Option': '1' } }).query('SELECT 1', []);
+
+      for (const { headers } of mockRecorded) {
+        expect(headers['X-From-Option']).toBe('1');
+        expect(headers['X-From-Env']).toBeUndefined();
+      }
+    });
+
+    it('reads the pre-aggregations variant for the pre-aggregations driver', async () => {
+      process.env.CUBEJS_DB_PRESTO_HEADERS = '{"X-Env": "queries"}';
+      process.env.CUBEJS_PRE_AGGREGATIONS_DB_PRESTO_HEADERS = '{"X-Env": "pre-aggregations"}';
+
+      await new PrestoDriver({ ...config, preAggregations: true }).query('SELECT 1', []);
+
+      expect(mockRecorded[0].headers['X-Env']).toBe('pre-aggregations');
+    });
+  });
 });

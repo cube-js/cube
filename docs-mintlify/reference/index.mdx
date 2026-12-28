@@ -1,19 +1,26 @@
 ---
-title: API Reference
-description: "Explore Cube's Embed APIs, Core Data APIs, and management APIs for powering data applications."
+title: API reference
+description: Choose the Cube API for querying data, embedding analytics, or managing your account and pre-aggregations from code.
 hidden: true
 ---
 
-Cube provides three types of APIs:
+Cube has three groups of APIs. Pick one by what you want to do:
 
-- **[Embed APIs][ref-embed-apis]** are used to support embedding analytics use cases, including AI-powered chat and signed iframe embedding
-- **[Core Data APIs][ref-core-data-apis]** are used to query data from the semantic layer using various protocols
-- **Management APIs** - the [Platform API][ref-platform-api] manages deployments, environments and the rest of your account, and the [Orchestration API][ref-orchestration-api] controls pre-aggregation refreshes
+| To do this | Use |
+| --- | --- |
+| Query the semantic layer from a BI tool or a notebook | [Core Data APIs][ref-core-data-apis]: the SQL, DAX and MDX APIs |
+| Query the semantic layer from your application | [Core Data APIs][ref-core-data-apis]: the REST (JSON) and GraphQL APIs. In front-end code, use the [JavaScript SDK][ref-js-sdk] |
+| Sign your users in to embedded Cube content, build your own chat or comment UI, or manage embed users | [Embed APIs][ref-embed-apis] |
+| Manage deployments, users, workbooks and the rest of your account | Management APIs: the [Platform API][ref-platform-api] |
+| Rebuild pre-aggregations from a data pipeline, such as Airflow | Management APIs: the [Orchestration API][ref-orchestration-api] |
 
+For each HTTP endpoint's parameters and responses, see the [API
+introduction][ref-platform-api]. To manage Cube from a terminal or a CI pipeline,
+use the [Cube CLI][ref-cli].
 
 [ref-embed-apis]: /reference/embed-apis
 [ref-core-data-apis]: /reference/core-data-apis
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-platform-api]: /api-reference/introduction
-[ref-chat-api]: /reference/embed-apis/chat-api
-[ref-generate-session]: /reference/embed-apis/generate-session
+[ref-cli]: /reference/cli
+[ref-js-sdk]: /reference/javascript-sdk

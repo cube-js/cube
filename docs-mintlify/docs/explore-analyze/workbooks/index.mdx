@@ -6,7 +6,9 @@ title: Workbooks
 A workbook holds one analysis: a set of tabs, each with its own query and chart,
 and one [dashboard][ref-dashboards] built from them. Use a workbook to explore a
 question from several angles, with the agent or by hand, and to turn the
-results into a dashboard that you share with your team.
+results into a dashboard that you share with your team. When the data model lacks
+a measure or dimension you need, add a [calculated
+field](/docs/explore-analyze/workbooks/calculated-fields) to a tab.
 
 A tab inside a workbook and a standalone
 [exploration](/docs/explore-analyze/explore#saving-explorations) are the same
@@ -41,8 +43,7 @@ switch between its tabs and its dashboard.
   [read-only](#read-only-workbooks) to lands on its published dashboard
   instead, when it has one. Both buttons are shown only with **Full access**.
   They're disabled until a tab has a query or the dashboard has a widget or an
-  app, except that **Share** is enabled whenever someone's request for access
-  waits.
+  app. While someone's request for access waits, **Share** is always enabled.
 - **Security context.** The padlock lets developers and admins
   [run queries under a security context][ref-security-context].
 - **Download.** In the builder, downloads the dashboard; see
@@ -70,8 +71,7 @@ tab.
 Rename a workbook to keep its name: Cube never changes a name that you gave it.
 To rename it, double-click its name, or the title of its published dashboard, or
 choose **Rename** from the [workbook menu][ref-workbook-menu]. [Duplicated
-workbooks](#duplicating-workbooks) and workbooks created before Cube started
-naming workbooks also keep their names.
+workbooks](#duplicating-workbooks) also keep their names.
 
 ## Empty workbooks
 
@@ -104,7 +104,8 @@ side. The tab bar runs along the bottom of the workbook.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/tab-menu-inspect-dark.png" alt="Tab options menu in the workbook footer with Rename, Duplicate, Copy to clipboard, Inspect and Delete" />
 </Frame>
 
-The tab menu has these items:
+The tab menu is there only for people who can edit the workbook. It has these
+items:
 
 - **Rename** gives the tab a [name](#tab-names) of your own.
 - **Duplicate** adds a copy of the tab named **Copy of …** and opens it.
@@ -112,7 +113,8 @@ The tab menu has these items:
   [paste it into another workbook](#copying-and-pasting-tabs).
 - **Inspect** opens the tab's query and its lineage; see
   [Inspecting queries][ref-inspecting-queries]. It's offered on a tab with a
-  semantic query.
+  semantic query, unless the tab has a [Python analysis][ref-python] or the
+  workbook is embedded.
 - **Delete** deletes the tab after you confirm. A workbook keeps at least one tab,
   so the last tab can't be deleted. You can also delete the selected tab with
   **Delete** or **Backspace**.
@@ -127,8 +129,8 @@ account is out of [AI tokens][ref-ai-tokens], the name lists the query's measure
 and dimensions, for example **Orders by Status**.
 
 Rename a tab to keep its name: Cube never changes a name that you gave it. Tabs in
-a [duplicated workbook](#duplicating-workbooks), [pasted tabs](#copying-and-pasting-tabs) and
-tabs created before Cube started naming tabs also keep their names.
+a [duplicated workbook](#duplicating-workbooks) and
+[pasted tabs](#copying-and-pasting-tabs) also keep their names.
 
 ### Undoing changes
 
@@ -224,7 +226,7 @@ resets the query, after you confirm.
 ### Semantic query
 
 A [semantic query](/docs/explore-analyze/workbooks/querying-data) runs against
-your data model, with its metrics, access control policies and pre-aggregations.
+your data model, with its metrics, access policies and pre-aggregations.
 Build it by picking measures and dimensions, by asking the agent, or by writing
 semantic SQL.
 
@@ -241,7 +243,7 @@ agent. The type is offered only to roles with the **Query data sources with SQL*
 You can copy a tab from one workbook and paste it into another, with its query,
 chart configuration and settings.
 
-Choose **Copy to clipboard** from the tab's menu, open the target workbook, and
+Choose **Copy to clipboard** from the [tab menu](#tabs), open the target workbook, and
 press **⌘V** (macOS) or **Ctrl+V** (Windows and Linux) with the focus outside any
 text field. Cube adds the tab from the clipboard as a new tab.
 
@@ -275,7 +277,8 @@ the workbook itself, with a **Read only** lock in its header, after the
 
 With **Can view**, you can switch tabs, and change and run a tab's query to
 explore its data, but Cube saves none of your changes. Reloading the page brings
-back the shared version. You can't add, rename, reorder, delete or paste tabs.
+back the shared version. You can't add, reorder or paste tabs. You also don't have
+the [tab menu](#tabs), so you can't rename, duplicate, copy, inspect or delete a tab.
 You can't change a chart's settings, a [Python analysis][ref-python] or
 [SQL parameters][ref-sql-parameters], or open the generated SQL in a new tab.
 
@@ -436,7 +439,9 @@ widget. On a field that got a control this way, the widget no longer offers
 another control of the same type.
 
 The copy opens with the values you had picked on its controls, carried in its
-link.
+link. If you switched a filter's operator, its value can land on another filter on the
+same field: see [Limitations of control values in
+links][ref-control-values-limitations].
 
 <Info>
 The values you had picked are not saved to the copy. Opening its own link later
@@ -534,6 +539,7 @@ Work in the workbook that you haven't published is lost.
   [keeps the switcher](#duplicating-with-added-controls) then offers them too. On a
   copy you already made, change them in its dashboard builder and publish.
 
+[ref-control-values-limitations]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-favorites]: /docs/organize-content/finding-content#favorites
 [ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions

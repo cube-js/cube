@@ -1,4 +1,5 @@
 /* eslint-disable no-restricted-syntax */
+import { validateHeaderName, validateHeaderValue } from 'http';
 import { get } from 'env-var';
 import { displayCLIWarning, displayCLIWarningOnce } from './cli';
 import { isNativeSupported } from './platform';
@@ -209,6 +210,45 @@ function asBoolOrTime(input: string, envName: string): number | boolean {
     envName,
     'Should be boolean or number (in seconds) or string in time format (1s, 1m, 1h)'
   );
+}
+
+/**
+ * Parses HTTP headers set as a JSON object. Header values often carry credentials,
+ * so the errors name the variable and the header, but never print the input.
+ */
+function asHttpHeaders(input: string, envName: string): Record<string, string> {
+  let headers: unknown;
+
+  try {
+    headers = JSON.parse(input);
+  } catch {
+    // `JSON.parse` errors quote the input
+    throw new Error(`The ${envName} environment variable is not valid JSON.`);
+  }
+
+  if (typeof headers !== 'object' || headers === null || Array.isArray(headers)) {
+    throw new Error(`The ${envName} environment variable must be a JSON object of header names and values.`);
+  }
+
+  for (const [name, value] of Object.entries(headers)) {
+    try {
+      validateHeaderName(name);
+    } catch {
+      throw new Error(`The ${envName} environment variable has an invalid header name.`);
+    }
+
+    if (typeof value !== 'string') {
+      throw new Error(`The ${envName} environment variable must set the "${name}" header to a string.`);
+    }
+
+    try {
+      validateHeaderValue(name, value);
+    } catch {
+      throw new Error(`The ${envName} environment variable has an invalid character in the "${name}" header value.`);
+    }
+  }
+
+  return headers as Record<string, string>;
 }
 
 let devModeResolvedByCaller = false;
@@ -2141,6 +2181,18 @@ const variables: Record<string, (...args: any) => any> = {
   }: DataSourceOpts) => (
     get(keyByDataSource('CUBEJS_DB_PRESTO_AUTH_TOKEN', dataSource, preAggregations)).asString()
   ),
+
+  /**
+   * Custom HTTP headers for every Presto/Trino request, as a JSON object.
+   */
+  prestoHeaders: ({
+    dataSource,
+    preAggregations,
+  }: DataSourceOpts) => {
+    const key = keyByDataSource('CUBEJS_DB_PRESTO_HEADERS', dataSource, preAggregations);
+    const headers = get(key).asString();
+    return headers ? asHttpHeaders(headers, key) : undefined;
+  },
 
   /** ***************************************************************
    * Pinot Driver                                                  *

@@ -202,8 +202,7 @@ ID  NAME      USERS  DESCRIPTION
 ```
 
 In an account with [embedding](/embedding), the list includes the [system
-groups](/admin/users-and-permissions/user-groups#system-groups), always with
-[`0` users](#limitations).
+groups](/admin/users-and-permissions/user-groups#system-groups).
 
 | Option | Description |
 | --- | --- |
@@ -525,7 +524,7 @@ cube scim groups list --start-index 101 --count 100
 
 | Option | Description |
 | --- | --- |
-| `--filter EXPRESSION` | Show only the matching users or groups. For users, use `userName eq "alice@example.com"` or `emails.value eq "alice@example.com"`; for groups, `displayName eq "Analysts"`. Any other filter is [ignored](#limitations). |
+| `--filter EXPRESSION` | Show only the matching users or groups. For users, use `userName eq "alice@example.com"` or `emails.value eq "alice@example.com"`; for groups, `displayName eq "Analysts"`. The group filter ignores case, so it also finds a group named `analysts`: take the `id` of the group whose `displayName` matches exactly. Any other filter is [ignored](#limitations). |
 | `--start-index N` | The 1-based position of the first result. Defaults to `1`. |
 | `--count N` | The most results to return, up to `100`. Defaults to `100`. |
 
@@ -673,11 +672,5 @@ cube scim service-provider-config
 
 - `scim users list` and `scim groups list` ignore a `--filter` they don't
   support, such as `active eq false`, and list every user or group. In a script,
-  use only the filters in [their options](#scim-users-list-scim-groups-list), so
-  that you don't act on the wrong users.
-- The `displayName` filter of `scim groups list` ignores case and takes `_` and
-  `%` as wildcards: `displayName eq "sales_us"` also finds `sales-us`. In a script,
-  check the `displayName` of each result before you change or delete the group.
-- `groups list` shows `0` users for every system group. To see how many embedded
-  users it has, go to **Admin → Groups** and pick **System groups** in the filter
-  next to the search field.
+  use only the filters in [their options](#scim-users-list-scim-groups-list): with
+  any other filter, the script would act on every user or group.

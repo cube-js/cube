@@ -291,9 +291,11 @@ use them. Send Cognito ID tokens to Cube. Cognito access tokens have no `aud`
 claim, so Cube rejects them when `CUBEJS_JWT_AUDIENCE` is set.
 
 If your provider puts your custom claims under a single claim, set
-`CUBEJS_JWT_CLAIMS_NAMESPACE` to that claim's name. Cube then uses only that
-claim's value as the security context. The [environment variables
-reference][ref-env-vars] lists every `CUBEJS_JWK_*` and `CUBEJS_JWT_*`
+[`CUBEJS_JWT_CLAIMS_NAMESPACE`][ref-env-claims-namespace] to that claim's name.
+The `SECURITY_CONTEXT` variable of the data model then reads only that claim's
+value. Access policies, `query_rewrite` and `COMPILE_CONTEXT` still get the whole
+token payload. To move the claims to its top level, see [Use claims from a
+namespace][ref-claims-namespace]. The [environment variables reference][ref-env-vars] lists every `CUBEJS_JWK_*` and `CUBEJS_JWT_*`
 variable. To set the same options in `cube.py` or `cube.js`, use the [`jwt`
 option][ref-config-jwt].
 
@@ -546,6 +548,8 @@ self-hosted to Cube][blog-migrate-to-cube-cloud].
 [ref-caching-cubestore]: /cube-core/running-in-production
 [ref-conf-preaggs-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-distribution]: /admin/account-billing/distribution
+[ref-claims-namespace]: /embedding/authentication/jwt#use-claims-from-a-namespace
+[ref-env-claims-namespace]: /reference/configuration/environment-variables#cubejs_jwt_claims_namespace
 [ref-env-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-env-vars]: /reference/configuration/environment-variables
 [ref-env-web-sockets]: /reference/configuration/environment-variables#cubejs_web_sockets

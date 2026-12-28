@@ -77,6 +77,7 @@ dimension. Its value is a JSON object:
 | `startInclusive`, `endInclusive` | For `between`. `false` excludes that bound. Both default to `true`, except the end of a [whole-period range](#ranges). |
 | `caseSensitive` | For `contains`, `starts with`, `ends with` and their `not` forms. `true` matches case. Defaults to `false`. |
 | `rankMeasure` | For `top_n` and `bottom_n`. The measure to rank by, without the view prefix, such as `count`. See [Ranking](#ranking). |
+| `filterIds` | The IDs of the filters that the value is for. The dashboard adds them to its own links when they're needed, so leave them out of links you write. See [Several filters on one field](#several-filters-on-one-field). |
 
 Without `type`, each filter keeps its own operator.
 `f_orders.status={"value":"shipped"}` gives `is shipped` on a filter set to
@@ -361,11 +362,13 @@ recipient picks a preset afterwards, it applies as usual.
 
 ### A field with no filter on it
 
-When an `f_` names a field that has no filter, a published dashboard places the
-value the way a [drill-through][ref-drill-through-landing] does:
+When an `f_` names a field that has no filter, not even in a closed tab, a
+published dashboard places the value the way a
+[drill-through][ref-drill-through-landing] does:
 
 1. On a filter on the same dimension of the underlying cube in another
-   semantic view, when that view includes the dimension once.
+   semantic view, when that view includes the dimension once. A filter in a closed
+   tab doesn't count.
 2. Otherwise, on a new filter in the Dynamic controls widget, when the widget
    allows filters on that field or, failing that, on the same dimension of the
    underlying cube in another semantic view. The dashboard adds a `dc_`
@@ -376,24 +379,25 @@ Downloads, the print version, dashboard deliveries and alerts don't place it.
 ### Why a link value is ignored
 
 When nothing on the dashboard can take a parameter, the dashboard ignores it,
-and the control opens as if the link didn't set it. The exception is a filter
-whose **Allowed values** leave the value out: see [Limitations](#limitations).
-A published dashboard also removes an `f_` from the URL and shows "Unable to
-filter by", followed by the field's title, when:
+and the control opens as if the link didn't set it. A published dashboard also
+removes an `f_` from the URL and shows "Unable to filter by", followed by the
+field's title, when:
 
 - the field has no filter, and the dashboard can't place the value
   [as above](#a-field-with-no-filter-on-it);
 - every filter on the field has its [visibility][ref-visibility] set to
   **Disabled**;
-- no enabled filter on the field keeps the value: their [**Allowed
-  values**][ref-allowed-values] leave it out, their [**Allowed
+- every enabled filter on the field is in a closed [tab][ref-tabs], even if the
+  Dynamic controls widget allows filters on the field;
+- no enabled filter on the field outside closed tabs keeps the value: their
+  [**Allowed values**][ref-allowed-values] leave it out, their [**Allowed
   operators**][ref-allowed-operators] leave out its operator, or the operator is
   `top_n` or `bottom_n` and they filter on a [calculated
   dimension][ref-calculated-dimensions];
-- the link gives no `type`, and no enabled filter on the field can take the value
-  under its own operator. For example, the link gives [a list](#several-values)
-  and the filter is set to `contains`, or it gives one date and the filter is set
-  to `between`.
+- the link gives no `type`, and no enabled filter on the field outside closed
+  tabs can take the value under its own operator. For example, the link gives [a
+  list](#several-values) and the filter is set to `contains`, or it gives one date
+  and the filter is set to `between`.
 
 The dashboard ignores these parameters with no message:
 
@@ -404,14 +408,13 @@ The dashboard ignores these parameters with no message:
   that takes [one value](#several-values);
 - a `tg_` with a granularity the switcher doesn't allow, or an `ms_` with a
   member it doesn't offer;
-- a `tg_` or `ms_` on a field with no switcher;
-- an `f_` when all the filters it would land on are in closed tabs, as [Filters on
-  one field in different tabs](#filters-on-one-field-in-different-tabs)
-  describes.
+- a `tg_` or `ms_` on a field with no switcher or, on a published dashboard, with
+  switchers only in closed tabs.
 
 A **Disabled** filter next to an enabled one on the same field doesn't stop the
-link: the value lands on the enabled filter. A time granularity switcher or
-field switcher set to **Disabled** still takes its value.
+link: the value lands on the enabled filter, unless the dashboard is published and
+that filter is [in a closed tab](#filters-on-one-field-in-different-tabs). A time
+granularity switcher or field switcher set to **Disabled** still takes its value.
 
 ## Several filters on one field {#several-filters-on-one-field}
 
@@ -437,8 +440,9 @@ On a time dimension, `is` counts as a different operator for a date and for each
 `is not`. For example, picking a month in one filter doesn't change another that's
 set to a date.
 
-When a published dashboard opens from a link, the value lands on these filters,
-except those [in closed tabs](#filters-on-one-field-in-different-tabs):
+When a published dashboard opens from a link, the value lands on the filters
+below. Filters [in closed tabs](#filters-on-one-field-in-different-tabs) don't
+count, even if only they have the link's operator:
 
 - **A link without a `type`** lands on every enabled filter whose own operator
   can take the value. `{"value":"processing"}` gives `is processing` on the two
@@ -446,22 +450,34 @@ except those [in closed tabs](#filters-on-one-field-in-different-tabs):
   operator can't take the value keeps its own. For example, a list of two or more
   lands only on the filters [that take a list](#several-values), and one date
   doesn't land on a `between` filter.
-- **A link with a `type`** lands on the enabled filters with that operator.
+- **A link with a `type`** and no `filterIds` lands on the enabled filters with that
+  operator.
   When a dashboard opens or reloads, the link's `type` is compared with the
   operators the filters were published with, not ones a viewer switched to
   earlier. When no enabled filter has the link's operator, the value lands on the
   first enabled filter on the field, and that filter switches to the link's
-  operator. When all the filters it would land on are in closed tabs, the link is
-  [ignored](#why-a-link-value-is-ignored).
-- **When those filters can't keep any of a typed link's value,** it also lands on
-  the first other enabled filter on the field that can keep some of it, and that
-  filter switches to the link's operator. This happens, for example, when their [**Allowed
-  values**][ref-allowed-values] or [**Allowed operators**][ref-allowed-operators]
+  operator.
+- **When the filters that a link with a `type` would land on can't keep any of its
+  value,** the value also lands on the first other enabled filter on the field that
+  can keep some of it. That filter switches to the link's operator. This
+  happens, for example, when their [**Allowed values**][ref-allowed-values] or [**Allowed operators**][ref-allowed-operators]
   rule the value out. For **Allowed operators**, the `in_…` types count as `is`,
   and the `not_in_…` types as `is not`. With two `is` filters limited to
   `completed` and an `is not` filter, `{"type":"equals","value":"processing"}`
-  gives `is processing` on the third filter. The two `is` filters open
-  [empty](#limitations).
+  gives `is processing` on the third filter, and the two `is` filters open empty.
+- **A link with `filterIds`** lands only on the enabled filters it names, and they
+  switch to the link's operator:
+  `{"type":"starts_with","value":"sh","filterIds":["<filter ID>"]}`. If they can't
+  keep the value, it doesn't land on another filter. If no enabled filter has one of
+  those IDs, the value lands as if the link had no `filterIds`.
+  The dashboard adds the IDs after a viewer switches a filter's operator, when a
+  reload would otherwise change other filters. In some cases, the value can still
+  land on another filter: see [Limitations](#limitations).
+- **A filter that the value lands on opens empty when its Allowed values leave
+  out all of the value and another filter takes it.** If the filter kept its own
+  value, that value could hide the rows the link asks for. A [required
+  filter][ref-required-filters] opens on its default instead. A filter whose
+  **Allowed operators** leave out the link's operator keeps its own value.
 
 The same applies to a value sent with
 [`cube:action:set-filter`][ref-action-set-filter]. A value that the [Dashboard
@@ -472,14 +488,18 @@ operator each filter has at that moment, including one the viewer picked. A valu
 without a `type` applies under the operator each filter was published with, even
 if the viewer switched it.
 
-When a viewer clears one filter while another enabled filter on the field
-still holds its default value, the link records the operator the filter had when
-it was cleared: `{"type":"equals","value":[]}`, or
-`{"type":"between","value":["",""]}` for a range. For an operator that takes no
-value, such as `is null`, it records the one the filter was published with. A
-reload then follows the rules above: it empties the filters published with the
-recorded operator or, if there are none, the first enabled filter on the field.
-When no other filter on the field has a value, the link records `{"value":[]}`.
+What the link records when a viewer clears a filter depends on the other filters
+on the field. Filters [in closed tabs](#filters-on-one-field-in-different-tabs)
+don't count.
+
+- **No other filter has a value:** the link records `{"value":[]}`.
+- **Another enabled filter still holds its default value:** the link records the
+  operator the filter had when it was cleared: `{"type":"equals","value":[]}`, or
+  `{"type":"between","value":["",""]}` for a range. For an operator that takes no
+  value, such as `is null`, it records the one the filter was published with. When a
+  reload would otherwise empty other filters, the link also has
+  [`filterIds`](#filters), so the reload empties only the filters that were cleared.
+
 For the cases where a reload can bring a cleared filter back, see
 [Limitations](#limitations).
 
@@ -526,47 +546,56 @@ With filters in tabs:
     [required][ref-required-filters].
   - If their operators differ, the filter on the dashboard itself keeps its value
     on screen, and the link leaves that value out.
+- **Clearing a filter ignores the values in closed tabs.** Suppose a viewer clears a
+  filter, and no other filter on the field outside closed tabs has a value. The link
+  then records `{"value":[]}`, even if a filter in a closed tab has a value. After a
+  reload, the cleared filter is still empty.
 - **A link lands on the tabs it opens.** Each tabs container opens on the tab
-  its [`tab_` parameter][ref-embed-url-filters] names, or on its default tab.
-  The dashboard picks the filters for a link's value by the [rules
-  above](#several-filters-on-one-field), from all the filters on the field,
-  including those in closed tabs. Only the ones in open tabs then take the value.
-  When there are none, the link is [ignored](#why-a-link-value-is-ignored). A
-  filter in a closed tab opens on its own default.
+  its [`tab_` parameter][ref-embed-url-filters] names, or on its default tab,
+  and the link's `f_` values land on the filters in those tabs and on the dashboard
+  itself, [by the same rules](#several-filters-on-one-field) as on a dashboard
+  without tabs. A filter in a closed tab opens on its own default.
 - **Switchers differ in one way.** Time granularity switchers and field
   switchers in different tabs also keep their own values, and a `tg_` or `ms_`
-  lands on the switchers in the open tabs. But when a viewer changes only the
-  switcher on the dashboard itself, the link carries that switcher's value. The
-  switcher in the open tab takes the value too, if it offers it.
+  lands on the switchers in the open tabs and on the dashboard itself. But when a
+  viewer changes only the switcher on the dashboard itself, the link carries that
+  switcher's value. The switcher in the open tab takes the value too, if it
+  offers it.
 
 ## Limitations
 
 - **A link carries one value per field.** If you pick values under different
   operators in several filters on a field, the link has only one of them, and it
-  may not be the latest. If you clear several filters while another keeps its
-  value, the link records at most one of these changes. If you clear a filter
-  while one with a different operator has a value that was picked or came from a
-  link, the link has only that value.
-  After a reload, that value lands by the [rules
+  may not be the latest. When you clear a filter, the other filters on the field
+  can keep the change out of the link, except those in [closed
+  tabs](#filters-on-one-field-in-different-tabs). If you clear several filters
+  with different operators while another keeps its value, the link records at most
+  one of these changes. If you clear a filter while one with a different operator
+  has a value that was picked or came from a link, the link has only that value.
+  After a reload, the value in the link lands by the [rules
   above](#several-filters-on-one-field), and the other filters open on their
   defaults.
 - **Clearing a filter that was published with `is null` may not be kept on reload
-  when another filter on the field has a value.** The same goes for `is not null`,
-  `is empty` and `is not empty`. These operators have no empty form, so the link
-  can't always record that the filter was cleared. After a reload, the filter can be
-  back on the operator it was published with.
-- **After you switch a filter's operator, a reload can apply your change to another
-  filter on the field.** The link has the new operator, but a reload goes by the
-  operators the filters were published with, as the [rules
-  above](#several-filters-on-one-field) describe. Your filter can then open on its
-  default. Another filter takes the value you picked, or opens empty if you cleared
-  yours. If that filter is in a closed tab, your change is lost. Changing between a
-  date and a whole period, such as a month, also switches the operator.
-- **A link value that a filter's Allowed values leave out empties the filter.**
-  When none of the value is checked in the [**Allowed
-  values**][ref-allowed-values] of an `is` or `is not` filter that the link lands
-  on, the filter opens with no value instead of its default. A [required
-  filter][ref-required-filters] opens on its default.
+  when another filter on the field, outside closed tabs, has a value.** The same
+  goes for `is not null`, `is empty` and `is not empty`. These operators have no
+  empty form, so the link can't always record that the filter was cleared. After a
+  reload, the filter can be back on the operator it was published with.
+- **If you switch several filters to `is null` and then clear them, only one may stay
+  cleared after a reload.** This happens when the filters were published with
+  different operators, and another filter on the field, outside closed tabs, has a
+  value. The other cleared filters open on their defaults. The same goes for
+  `is not null`, `is empty` and `is not empty`.
+- **After you switch a filter's operator, its value can still land on another filter
+  on the field.** Your filter can then open on its default. If you cleared your
+  filter, the other one can open empty. Changing between a date and a whole period,
+  such as a month, also switches the operator. The value can land on another filter in
+  these cases:
+  - The [Dashboard Agent][ref-dashboard-agent] set the value, and you reload the
+    dashboard or someone opens its link.
+  - You [download][ref-downloads] the dashboard with its current values, or one chart
+    as a PNG or PDF. The file can show the value on the other filter.
+  - You duplicate the dashboard. The copy opens with your current values, but its
+    filters have new IDs.
 - **When a field has a control in a tab, the link can leave out a value you
   picked or a control you cleared.** The link follows the open tabs, as [Filters
   on one field in different tabs](#filters-on-one-field-in-different-tabs)
@@ -595,6 +624,7 @@ With filters in tabs:
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
 [ref-default-granularity]: /docs/explore-analyze/dashboards/widgets/switchers#default-granularity
 [ref-defaults-from-data]: /docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data
+[ref-downloads]: /docs/explore-analyze/dashboards/downloads
 [ref-drill-through-landing]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
 [ref-embed-url-filters]: /embedding/iframe/dashboards#pre-set-dashboard-filters-via-url
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher

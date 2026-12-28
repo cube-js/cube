@@ -572,7 +572,7 @@ claims that your data model reads from the
 [security context](/docs/data-modeling/access-control/context), such as `tenant_id`.
 
 The token keeps your own groups and user attributes, because Cube ignores a `cubeCloud` key in the
-context. So, [data access policies](/docs/data-modeling/data-access-policies) that match groups
+context. So, [access policies](/docs/data-modeling/data-access-policies) that match groups
 apply to the token as they do to you, unless your configuration maps other claims to groups with
 [`context_to_groups`](/docs/data-modeling/data-access-policies#custom-mapping).
 
@@ -616,7 +616,7 @@ pre-aggregation isn't built. It gives the token more access than your users have
   they aren't in the API reference and can change without notice. To build pre-aggregations from a
   pipeline, use the [Orchestration API](/reference/orchestration-api).
 - As in the Playground, [`/v1/meta`](/api-reference/data/load-metadata) also lists private members,
-  and the members that [data access policies](/docs/data-modeling/data-access-policies) hide. So,
+  and the members that [access policies](/docs/data-modeling/data-access-policies) hide. So,
   don't use this token to check what a user can see.
 - As in the Playground, [`/v1/load`](/api-reference/data/json-query) runs queries that select private
   members, and its responses include refresh key values.

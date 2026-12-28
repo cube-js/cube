@@ -122,6 +122,8 @@
                 "pages": [
                   "docs/explore-analyze/automations/create",
                   "docs/explore-analyze/automations/monitor-runs",
+                  "docs/explore-analyze/automations/compare-runs",
+                  "docs/explore-analyze/automations/fix-failed-runs",
                   "docs/explore-analyze/automations/review-changes"
                 ]
               },
@@ -1545,6 +1547,15 @@
                   "PATCH /scim/v2/Groups/{id}",
                   "DELETE /scim/v2/Groups/{id}"
                 ]
+              },
+              {
+                "group": "Discovery (SCIM)",
+                "openapi": "/api-reference/scim.yaml",
+                "pages": [
+                  "GET /scim/v2/ServiceProviderConfig",
+                  "GET /scim/v2/ResourceTypes",
+                  "GET /scim/v2/Schemas"
+                ]
               }
             ]
           }
@@ -1973,6 +1984,10 @@
     {
       "source": "/api-reference/env-variables/set-env-variables",
       "destination": "/api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database"
+    },
+    {
+      "source": "/api-reference/data-model/commit-and-push-the-active-branchs-pending-changes",
+      "destination": "/api-reference/data-model/commit-and-push-a-dev-branchs-pending-changes-to-its-parent-branch"
     },
     {
       "source": "/admin/connect-to-data/hive-sparksql",

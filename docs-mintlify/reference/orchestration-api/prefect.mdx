@@ -1,165 +1,156 @@
 ---
 title: Integration with Prefect
-description: Trigger Cube queries and pre-aggregation builds from Prefect workflows with `prefect-cubejs`.
+description: Build Cube pre-aggregations and run Cube queries from Prefect flows.
 ---
 
-[Prefect][prefect] is an open-source orchestrator for data-intensive
-workflows. [Prefect Cloud][prefect-cloud] is a fully managed service for
-Prefect.
-
-Set up Cube and Prefect so that Prefect can push changes from upstream data
-sources to Cube through the [Orchestration API][ref-orchestration-api].
-
-## Tasks
-
-Integration between Cube and Prefect is enabled by the
-[`prefect-cubejs`][github-prefect-cubejs] package.
+[Prefect][prefect] is an open-source workflow orchestrator, and [Prefect
+Cloud][prefect-cloud] is a managed service for it. With the
+[`prefect-cubejs`][github-prefect-cubejs] package, the last task of a flow that loads data
+can rebuild the [pre-aggregations][ref-pre-aggs] that depend on it, through the
+[Orchestration API][ref-orchestration-api]. A flow can also query Cube, for example to
+send a daily report.
 
 <Info>
 
-Cube and Prefect integration package was originally contributed by
-[Alessandro Lollo](https://github.com/AlessandroLollo), Data Engineering Manager
-at Cloud Academy
-([case study](https://cube.dev/case-studies/cloud-academy-and-cube)), for which
-we're very grateful.
+The package is a community project by [Alessandro
+Lollo](https://github.com/AlessandroLollo).
 
 </Info>
 
-The package provides the following tasks:
+## Install the package
 
-- `run_query` for querying Cube via the [`/v1/load`][ref-load-endpoint] endpoint
-  of the [REST (JSON) API][ref-rest-api].
-- `build_pre_aggregations` for triggering pre-aggregation builds via the
-  [`/v1/pre-aggregations/jobs`][ref-ref-jobs-endpoint] endpoint of the
-  [Orchestration API][ref-orchestration-api].
-
-See the [package documentation][github-prefect-cubejs-docs] for all options.
-
-## Installation
-
-Install [Prefect][prefect-docs-install].
-
-Create a new directory:
-
-```bash
-mkdir cube-prefect
-cd cube-prefect
-```
-
-Install the integration package:
+The package works with Prefect 2 and 3, and installs Prefect if you don't have it:
 
 ```bash
 pip install prefect-cubejs
 ```
 
-## Configuration
+## Connect Prefect to Cube {#configuration}
 
-Pre-aggregation builds need the `jobs` API scope, which no request has by
-default. Grant it only to your orchestrator: put a marker, such as
-`"orchestrator": true`, in the security context of the orchestrator's token,
-and return `jobs` for it from
-[`context_to_api_scopes`][ref-context-to-api-scopes] in the configuration file
-of your Cube deployment:
+To build pre-aggregations, first [let your orchestrator start
+builds][ref-orchestration-config] in the configuration of your Cube deployment. The
+flow below sends the marker `"orchestrator": True` from that example.
 
-<CodeGroup>
+The tasks sign their tokens with your deployment's
+[`CUBEJS_API_SECRET`][ref-api-secret]. On your machine, set it in the environment, where
+the tasks find it:
 
-```python title="Python"
-from cube import config
-
-@config('context_to_api_scopes')
-def context_to_api_scopes(context: dict, default_scopes: list[str]) -> list[str]:
-  if context.get('orchestrator'):
-    return [*default_scopes, 'jobs']
-  return default_scopes
+```bash
+export CUBEJS_API_SECRET=SECRET
 ```
 
-```javascript title="JavaScript"
-module.exports = {
-  contextToApiScopes: (securityContext, defaultScopes) => {
-    return securityContext.orchestrator
-      ? [...defaultScopes, 'jobs']
-      : defaultScopes
-  }
-}
+For flows that run elsewhere, such as in Prefect Cloud, save it once as a Prefect
+[Secret block][prefect-secrets]:
+
+```python
+from prefect.blocks.system import Secret
+
+Secret(value="SECRET").save("cubejs-api-secret")
 ```
 
-</CodeGroup>
+Then import `Secret` in both flow files below, and add
+`api_secret=Secret.load("cubejs-api-secret").get()` to the arguments of their tasks.
 
-Don't add `jobs` to [`CUBEJS_DEFAULT_API_SCOPES`][ref-env-api-scopes]. That
-grants it to every token, including the ones in browsers, and lets any holder
-start builds that query your data source.
+## Build pre-aggregations
 
-The build workflow below sends the marker in `security_context`. The marker goes
-in the token, not in `contexts` of the selector, which sets the security context
-of each build.
+`build_pre_aggregations` starts the builds through
+[`/v1/pre-aggregations/jobs`][ref-jobs-endpoint]. With
+`wait_for_job_run_completion=True`, the task waits until every build is done, and fails
+when a build fails, so the tasks after it run on fresh data (see
+[Limitations](#limitations)). If a pre-aggregation has partitions, reads `WATERMARKS` or is
+built from an `original_sql` pre-aggregation, first check the [limitations of build
+jobs][ref-orchestration-limitations], or a build can miss rows that were just loaded.
 
-Create a new workflow named `cube_query.py` with the following contents:
+This flow rebuilds the pre-aggregations of the `orders` cube. Save it as `cube_build.py`:
 
 ```python
 from prefect import flow
-from prefect_cubejs.tasks import (
-  run_query
-)
-
-@flow
-def cube_query_workflow():
-  run_query(
-    url="https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api",
-    api_secret="SECRET",
-    query="""{
-      "measures": ["Orders.count"],
-      "dimensions": ["Orders.status"]
-    }"""
-  )
-
-cube_query_workflow()
-```
-
-Create a new workflow named `cube_build.py` with the following contents:
-
-```python
-from prefect import flow
-from prefect_cubejs.tasks import (
-  build_pre_aggregations
-)
+from prefect_cubejs.tasks import build_pre_aggregations
 
 @flow
 def cube_build_workflow():
-  build_pre_aggregations(
+  build_pre_aggregations.with_options(retries=2, retry_delay_seconds=10)(
     url="https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api",
-    api_secret="SECRET",
     security_context={"orchestrator": True},
     selector={
-      "contexts": [
-        {"securityContext": {}}
-      ],
-      "timezones": ["UTC"]
+      "contexts": [{"securityContext": {}}],
+      "timezones": ["UTC"],
+      "cubes": ["orders"]
     },
     wait_for_job_run_completion=True
   )
 
-cube_build_workflow()
+if __name__ == "__main__":
+  cube_build_workflow()
 ```
 
-## Running workflows
+`url` is the [URL of your Cube deployment][ref-endpoints], with `/cubejs-api` and without
+`/v1`. `selector` says what to build: see [Choose what to build][ref-selector].
 
-Run the workflows:
+To build after your pipeline loads new data, call `build_pre_aggregations` in the flow that
+loads it, once the load task has finished.
+
+## Run a query
+
+`run_query` runs a query in the [REST (JSON) API query format][ref-query-format] and
+returns the response of [`/v1/load`][ref-load-endpoint], with the rows in `data`. This flow
+prints the number of orders by status. Save it as `cube_query.py`:
+
+```python
+from prefect import flow
+from prefect_cubejs.tasks import run_query
+
+@flow
+def cube_query_workflow():
+  result = run_query(
+    url="https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api",
+    query={
+      "measures": ["orders.count"],
+      "dimensions": ["orders.status"]
+    }
+  )
+  print(result["data"])
+
+if __name__ == "__main__":
+  cube_query_workflow()
+```
+
+See the [package documentation][github-prefect-cubejs-docs] for every option of both
+tasks.
+
+## Try the flows
+
+Run each flow once:
 
 ```bash
-python cube_query.py
 python cube_build.py
+python cube_query.py
 ```
 
+## Limitations
+
+- When Cube needs more than about 10 seconds to queue the builds, for example because a
+  refresh key query is slow, `build_pre_aggregations` mistakes the `Continue wait` response
+  for job tokens. Without `wait_for_job_run_completion=True`, the task succeeds although
+  the builds may not have started. Keep `wait_for_job_run_completion` and `retries` as in
+  the example: the task then fails and tries again. Raise `retries` if the query takes
+  longer than a minute.
+- If a build stops before it finishes, for example because its Cube instance restarts, a
+  task with `wait_for_job_run_completion=True` can wait forever. Add `timeout_seconds` to
+  `with_options`, with a time that your builds never need.
+
 [prefect]: https://www.prefect.io
-[prefect-cloud]: https://www.prefect.io/cloud/
-[prefect-docs-install]:
-  https://docs.prefect.io/2.10.13/getting-started/installation/#install-prefect
+[prefect-cloud]: https://www.prefect.io/cloud
+[prefect-secrets]: https://docs.prefect.io/v3/how-to-guides/configuration/store-secrets
 [github-prefect-cubejs]: https://github.com/AlessandroLollo/prefect-cubejs
-[github-prefect-cubejs-docs]:
-  https://alessandrolollo.github.io/prefect-cubejs/tasks/
-[ref-load-endpoint]: /api-reference/data/json-query
-[ref-ref-jobs-endpoint]: /api-reference/data/pre-aggregation-jobs
-[ref-rest-api]: /reference/core-data-apis/rest-api
+[github-prefect-cubejs-docs]: https://alessandrolollo.github.io/prefect-cubejs/tasks/
+[ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-orchestration-api]: /reference/orchestration-api
-[ref-env-api-scopes]: /reference/configuration/environment-variables#cubejs_default_api_scopes
-[ref-context-to-api-scopes]: /reference/configuration/config#context_to_api_scopes
+[ref-orchestration-config]: /reference/orchestration-api#configuration
+[ref-orchestration-limitations]: /reference/orchestration-api#limitations
+[ref-api-secret]: /reference/orchestration-api#api-secret
+[ref-selector]: /reference/orchestration-api#choose-what-to-build
+[ref-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-jobs-endpoint]: /api-reference/data/pre-aggregation-jobs
+[ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-load-endpoint]: /api-reference/data/json-query

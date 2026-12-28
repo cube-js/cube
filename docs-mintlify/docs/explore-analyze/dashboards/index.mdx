@@ -5,7 +5,8 @@ description: Publish a curated view of a workbook's charts, share it with stakeh
 
 A dashboard is the published face of a [workbook][ref-workbooks]. In the
 dashboard builder, you arrange charts from the workbook's reports alongside
-text, controls and other [widgets][ref-widgets], then publish. Viewers see the
+text, [controls][ref-controls] and other [widgets][ref-widgets],
+[style the dashboard][ref-styling] to match your brand, then publish. Viewers see the
 published version, with the filters, cross-filtering and drill-throughs you set
 up, while you keep working on your draft.
 
@@ -17,7 +18,8 @@ Once it's published, you can:
 - [Download or print it](#download-as-png-or-pdf) as PNG or PDF, or download
   one chart's data as CSV.
 - [Send it on a schedule](#send-on-a-schedule) by email or Slack, or when a
-  metric changes.
+  metric changes. You can also send a report's rows to Google Sheets (preview).
+- Ask the [Dashboard Agent][ref-dashboard-agent] about its data.
 - Discuss it in [comments][ref-comments] on the dashboard or on one chart.
 - Turn it into an [app][ref-apps] with its own code.
 
@@ -151,7 +153,7 @@ workspace items][ref-list-workspace-items], with `types` set to `WORKBOOK` and
 </Tab>
 </Tabs>
 
-To keep a dashboard's definition in Git and apply it to several deployments,
+To keep a dashboard's definition in Git and apply it from a CI/CD pipeline,
 see [Dashboards as code][ref-as-code].
 
 ## Share a dashboard {#share}
@@ -221,13 +223,17 @@ To send a dashboard to people regularly, create an
   its charts and sends the dashboard when the metric meets your rule.
 - **Refresh a dashboard** re-runs its queries every day and sends nothing, so
   it opens with current data.
+- [**Deliver a report to Google Sheets**][ref-sheets-delivery] (preview) writes the rows of one report to
+  a spreadsheet instead of sending the dashboard.
 
 A dashboard that an automation delivers shows the published defaults of its
 controls. To send it filtered to other values, change those defaults or make a
 copy of the dashboard with its own.
 
 A dashboard's existing refreshes, deliveries and alerts are listed on
-[Refreshes, deliveries and alerts][ref-schedules].
+[Refreshes, deliveries and alerts][ref-schedules]. Google Sheets deliveries that
+were set up without an automation are on [Report
+deliveries][ref-report-deliveries].
 
 ## Rename, transfer, unpublish or delete a dashboard {#workbook-menu}
 
@@ -491,3 +497,8 @@ link.
 [ref-dimension-links]: /docs/data-modeling/dimensions#links
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
 [ref-creator-mode]: /embedding/iframe/creator-mode#slugs-and-drill-throughs
+[ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
+[ref-styling]: /docs/explore-analyze/dashboards/styling
+[ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
+[ref-report-deliveries]: /docs/explore-analyze/report-deliveries
+[ref-sheets-delivery]: /docs/explore-analyze/automations/create#deliver-a-report-to-google-sheets
