@@ -494,9 +494,9 @@ differently. They stay in the Cube Store that has the tables, which builds them 
   so it can also reject others with post-processing, such as a sort or a filter that Cube runs
   itself.
 - In the SQL API, `GROUP BY ROLLUP` and `GROUP BY CUBE` over a subquery that has its own `GROUP BY`
-  fail if the query reads only tables of Cube Store itself, which include pre-aggregations. In other
-  queries, such as one directly on a cube, `GROUP BY ROLLUP` and `GROUP BY CUBE` can return no
-  subtotals, with no error. In both cases, get the subtotals with separate queries instead.
+  fail if the query reads only tables of Cube Store itself, which include pre-aggregations.
+  Without such a subquery, as in a query directly on a cube, they can return no subtotals, with no
+  error. In both cases, get the subtotals with separate queries instead.
 
   If a query fails because it reads a pre-aggregation of a cube on Iceberg or Hive tables, you can
   also set
