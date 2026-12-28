@@ -20,10 +20,8 @@ two dimensions at once, such as which months and statuses have the most orders.
 4. Under a time dimension with a granularity, such as `Created at (Month)`, set
    **Type** to **Ordinal**. This centers the labels on the cells. Keep
    **Temporal** to show a gap for a period with no data.
-5. To show the numbers in the cells, turn on **Data labels**. Then, on the
-   **Style** tab, turn off **Grid** for both axes, so that the grid lines don't
-   cross out the numbers. If readers need to [drill down](#drill-down) from the
-   cells, leave **Data labels** off.
+5. To show the numbers in the cells, turn on **Data labels**. If readers need to
+   [drill down](#drill-down) from the cells, leave **Data labels** off.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3eb04a57-8fd2-460f-a5cf-f4a8fd7a2fef/-/format/auto/-/quality/smart/heatmap-fields-light.png" alt="Heatmap of monthly order count by status with a value centered in each cell, beside the Fields tab with Type set to Ordinal on both axes, Color, Tooltips and Data labels" />
@@ -148,9 +146,8 @@ enter [puts the line in the wrong place](#limitations). You can also change the
 line's color, label and **Line style**. To remove the line, choose **Remove
 reference line** in the **⋮** menu of its row.
 
-On an **Ordinal** axis, turn off **Grid**, so that a grid line doesn't
-[cover the reference line](#limitations). While the chart has a reference line,
-its cells [don't offer **Drill down** or **Break out by**](#limitations).
+While the chart has a reference line, its cells
+[don't offer **Drill down** or **Break out by**](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1ad7d837-4eb3-4daa-a396-464ff19a1e2a/-/format/auto/-/quality/smart/heatmap-reference-lines-light.png" alt="Heatmap of monthly order count by status with a dashed line labeled Launch at 2025-07, beside the Style tab with Reference lines expanded to the line's color, style, label and date, and Add reference line" />
@@ -183,10 +180,9 @@ chart has [data labels or reference lines](#limitations). See
 
 ## Limitations
 
-- With **Grid** on, the grid lines of an **Ordinal** axis run through the middle
-  of each cell. They cross out the data labels and can hide a reference line.
-  Turn off **Grid** in the **X-axis** and **Y-axis** sections of the **Style**
-  tab.
+- On a **Temporal** axis, data labels sit on the edges of the cells, where the
+  grid lines cross them out. Set the axis's **Type** to **Ordinal** to center
+  them.
 - If you change the **Color** field when several rows fall in one cell, the
   chart stops adding up their values. Query only the two dimensions on the axes,
   and pick a granularity for a time dimension.
