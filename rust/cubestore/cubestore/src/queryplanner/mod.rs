@@ -43,6 +43,7 @@ pub mod udfs;
 use crate::cachestore::CacheStore;
 use crate::config::injection::DIService;
 use crate::config::ConfigObj;
+use crate::iceberg::views::limits::check_statement_plan;
 use crate::metastore::multi_index::MultiPartition;
 use crate::metastore::table::{Table, TablePath};
 use crate::metastore::{IdRow, MetaStore};
@@ -182,6 +183,7 @@ impl QueryPlanner for QueryPlannerImpl {
         let pre_statement_to_plan_time = SystemTime::now();
         let stp_guard = OpGuard::start(OpKind::Planning, "plan.statement_to_plan");
         let mut logical_plan = query_planner.statement_to_plan(statement)?;
+        check_statement_plan(&logical_plan)?;
         drop(stp_guard);
         let post_statement_to_plan_time = SystemTime::now();
         app_metrics::DATA_QUERY_LOGICAL_PLAN_QUERY_PLANNER_SETUP_TIME_US.report(
