@@ -2927,8 +2927,11 @@ mod tests {
         nodes.claim("other").await;
         write_test_data(&old, "second".to_string()).await;
         old.upload_check_point().await?;
-        // From here on, a snapshot can have changes that a client knows to be saved.
         assert!(!old.persist_changes().await?);
+        old.upload_check_point().await?;
+        // From here on, a snapshot can have changes that a client knows to be saved.
+        let fs = nodes.metastore_fs("other");
+        fs.write_owner_file("confirms-changes").await?;
         assert!(old.upload_check_point().await.is_err());
         Ok(())
     }
@@ -2994,6 +2997,27 @@ mod tests {
         // Claims don't pile up.
         let files = nodes.metastore_fs("any").list_owner_files().await?;
         assert_eq!(files.len(), 1);
+        Ok(())
+    }
+
+    /// The upload loop saves the change later without another look at the claims.
+    #[tokio::test]
+    async fn late_change_counts_as_confirmed() -> Result<(), CubeError> {
+        let config = Config::test("late_change");
+        let dirs = UploadTestDirs::new("late_change");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::SnapshotFile);
+        let metastore_fs =
+            BaseRocksStoreFs::new_for_metastore(remote_fs.clone(), config.config_obj());
+        let timing = OwnershipTiming::default();
+        let ownership = Ownership::claim(metastore_fs.clone(), timing, "").await;
+        let store = dirs.start_on_new_node(&config, remote_fs).await;
+        store.set_ownership(ownership);
+        write_test_data(&store, "late".to_string()).await;
+        assert!(store.persist_changes().await.is_err());
+        assert_eq!(store.confirm_later().await?, Confirmation::Confirmed);
+        let files = metastore_fs.list_owner_files().await?;
+        let mut names = files.iter().map(|f| f.remote_path());
+        assert!(names.any(|name| name.ends_with("/confirms-changes")));
         Ok(())
     }
 
@@ -3080,7 +3104,7 @@ mod tests {
         write_test_data(&store, "second".to_string()).await;
         assert!(!store.persist_changes().await?);
         assert_eq!(store.confirm_later().await?, Confirmation::Overtaken);
-        assert!(store.upload_check_point().await.is_err());
+        store.upload_check_point().await?;
         Ok(())
     }
 
@@ -3212,12 +3236,15 @@ mod tests {
                 .await?
                 .unwrap();
             assert!(store.persist_changes().await.is_err());
+            // Accepted, but not saved yet.
+            let saved = meta_store.check_iceberg_changes_are_saved().await;
+            assert!(saved.unwrap_err().message.contains("can't save"));
         }
         assert_eq!(remote_fs.snapshot_attempts(), 1);
 
         remote_fs.set_fault(Fault::None);
         tokio::time::sleep(Duration::from_millis(1100)).await;
-        store.persist_changes().await?;
+        meta_store.check_iceberg_changes_are_saved().await?;
         drop(meta_store);
         drop(store);
 

@@ -1269,7 +1269,7 @@ call the router the main node. Once the new one has started, every change to nam
 views of the built-in catalog, inserts included, fails on the old router with the error
 `Another main node of Cube Store has taken over`.
 
-A router that refused a change still shows it, although it isn't saved. To find out whether a change
+A router that refused a change still shows it, although the change may be lost. To find out whether a change
 was made:
 
 1. Wait until only one router is left.
@@ -1281,10 +1281,11 @@ was made:
    [contact support](/admin/account-billing/support) if Cube runs Cube Store for you. Then repeat step 2.
 4. Check whether your change was made, and repeat it if not.
 
-The same error appears without an update if the router couldn't list or write files in the
-[persistent storage](/cube-core/running-in-production#persistent-storage) of Cube Store when it
-started. The log of the router then has the error `Unable to own the metastore`. Make sure that the
-router can list and write files there, or contact support, and follow the steps from step 3.
+The error `Another main node of Cube Store has taken over` also appears without an update if the router
+couldn't list or write files in the [persistent storage](/cube-core/running-in-production#persistent-storage)
+of Cube Store when it started. The log of the router then has the error `Unable to own the metastore`.
+Make sure that the router can list and write files there, then restart it. If Cube runs Cube Store for
+you, [contact support](/admin/account-billing/support) instead. Then follow the steps from step 2.
 
 The error `Cube Store can't find out which main node is in charge` means that the router can't read
 the persistent storage of Cube Store, or that this storage answers too slowly. Restore the access, or
@@ -1292,8 +1293,8 @@ contact support. Then follow all steps, because another router can have taken ov
 
 The error `Cube Store can't save its metastore` gives the reason in parentheses. After
 [`SYS METASTORE SET_CURRENT`][ref-metastore], changes fail with it until you finish the steps to roll
-the metastore back. Otherwise, restore the access to the persistent storage, or contact support, and
-follow the steps from step 2.
+the metastore back. For any other reason, follow all steps. If the reason is an error of the persistent
+storage, first restore the access to it, or contact support.
 
 ## Limitations
 
