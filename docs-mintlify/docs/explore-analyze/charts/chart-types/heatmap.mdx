@@ -39,11 +39,10 @@ both axes:
 - **Color** is the field that colors each cell, usually a measure. A cell with
   no row in the query results stays blank. Several rows can fall in one cell, for
   example when the query has a third dimension:
-  - If **Color** is a measure, the chart adds up their values. A number dimension
-    checked in **Tooltips** can [change that](#limitations). The total is correct
-    only for a count or a sum. For any other measure, such as a distinct count,
-    an average or a ratio, query only the two dimensions on the axes, and pick a
-    [built-in granularity](#limitations) for a time dimension.
+  - If **Color** is a measure, the chart adds up their values. The total is
+    correct only for a count or a sum. For any other measure, such as a distinct
+    count, an average or a ratio, query only the two dimensions on the axes, and
+    pick a [built-in granularity](#limitations) for a time dimension.
   - If **Color** is a dimension, the rows draw on top of each other, and you see
     only one of them. Color by a dimension only when each cell has a single value
     of it.
@@ -167,9 +166,9 @@ On an **Ordinal** axis, turn off **Grid**, so that a grid line doesn't
 ## Tooltips
 
 Hovering a cell shows the fields checked in **Tooltips** on the **Fields** tab.
-The two axis fields and the **Color** field are checked by default. Checking
-another number dimension can [change the colors of the cells](#limitations), and
-another text dimension can read `undefined`. See [Tooltips][ref-tooltips].
+The two axis fields and the **Color** field are checked by default. When
+**Color** is a measure, you can also check another dimension to
+[list its values][ref-tooltip-values] in the cell. See [Tooltips][ref-tooltips].
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/fd480ba8-c8fc-4004-a713-1afc656f38e0/-/format/auto/-/quality/smart/heatmap-tooltip-light.png" alt="Heatmap of monthly order count by status, with the tooltip of one cell showing Created at (Month), Status and Count" />
@@ -197,14 +196,6 @@ by** to split its value by another dimension. See
 - With the default color scale, data labels are hard to read on most cells in
   the dark theme, and on the darkest cells in the light theme. Hover a cell to
   see its value.
-- Checking a number dimension in **Tooltips** can change the colors of the cells.
-  This happens when **Color** is a measure and the dimension isn't on an axis. A
-  cell with several values of that dimension shows the color and the tooltip of
-  only one of them. Data labels still show the total of the whole cell. Uncheck
-  the dimension to color the cell by that total.
-- A text dimension checked in **Tooltips** reads `undefined` when **Color** is a
-  measure. Uncheck it, or put it on an axis: a dimension on an axis shows its
-  value.
 - Text and number labels on the **X-axis** turn vertical when you pick another
   field, or hide the axis and show it again. To slant them, set **Label angle**
   to `-45`.
@@ -225,5 +216,6 @@ by** to split its value by another dimension. See
 [ref-color]: /docs/explore-analyze/charts/configuration/color-and-stacking#color-scale
 [ref-palettes]: /docs/explore-analyze/charts/configuration/color-and-stacking#palettes
 [ref-tooltips]: /docs/explore-analyze/charts/configuration/tooltips
+[ref-tooltip-values]: /docs/explore-analyze/charts/configuration/tooltips#choose-the-fields
 [ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value
 [ref-drilling-down]: /docs/explore-analyze/charts/drilling-down
