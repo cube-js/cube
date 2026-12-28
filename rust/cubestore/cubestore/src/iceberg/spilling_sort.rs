@@ -4,9 +4,10 @@
 use crate::iceberg::spilling_aggregate::compact_views;
 use crate::iceberg::step_wrapper::{child_statistics, WrappedStep};
 use async_stream::try_stream;
-use datafusion::arrow::array::{ArrayRef, AsArray, OffsetSizeTrait, RecordBatch};
-use datafusion::arrow::compute::concat_batches;
+use datafusion::arrow::array::{ArrayRef, AsArray, BooleanArray, OffsetSizeTrait, RecordBatch};
+use datafusion::arrow::compute::{concat_batches, filter_record_batch};
 use datafusion::arrow::datatypes::{DataType, Schema, SchemaRef};
+use datafusion::arrow::row::{OwnedRow, RowConverter, SortField};
 use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::common::Statistics;
 use datafusion::config::ConfigOptions;
@@ -35,9 +36,9 @@ use datafusion::physical_plan::{
 use futures::stream::BoxStream;
 use futures::{stream, Stream, StreamExt, TryStreamExt};
 use std::collections::VecDeque;
-use std::fmt::Formatter;
+use std::fmt::{Debug, Formatter};
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Files that are merged at once, if there is memory for that many.
 const MAX_FILES: usize = 128;
@@ -47,6 +48,9 @@ const COPIES_OF_BATCH: usize = 3;
 
 /// Merging fewer rows at once is slow.
 const MIN_ROWS: usize = 64;
+
+/// Sorts with a smaller limit always keep their rows in memory.
+const MAX_ROWS_IN_MEMORY: usize = 1000;
 
 #[derive(Debug, Clone, Copy)]
 struct Sizes {
@@ -114,10 +118,10 @@ pub struct SpillingSortExec {
 impl WrappedStep for SpillingSortExec {
     const NAME: &'static str = "SpillingSortExec";
 
-    /// A sort with a limit only keeps the rows that it returns. Rows of numbers are never long.
+    /// Rows of numbers are never long.
     fn supports(plan: &dyn ExecutionPlan) -> bool {
         let is_supported = if let Some(sort) = plan.downcast_ref::<SortExec>() {
-            sort.fetch().is_none()
+            sort.fetch().is_none_or(|rows| rows > MAX_ROWS_IN_MEMORY)
         } else if let Some(merge) = plan.downcast_ref::<SortPreservingMergeExec>() {
             merge.input().output_partitioning().partition_count() > 1
         } else {
@@ -149,7 +153,7 @@ impl SpillingSortExec {
         context: Arc<TaskContext>,
     ) -> Result<BoxStream<'static, Result<RecordBatch>>> {
         let sizes = self.sizes(&context);
-        let input = sort.input().execute(partition, context.clone())?;
+        let mut input = sort.input().execute(partition, context.clone())?;
         let spills = SpillMetrics::new(&self.metrics, partition);
         let spills = SpillManager::new(context.runtime_env(), spills, self.schema())
             .with_compression_type(context.session_config().spill_compression())
@@ -158,7 +162,7 @@ impl SpillingSortExec {
             merge: Merge {
                 order: sort.expr().clone(),
                 schema: self.schema(),
-                fetch: None,
+                fetch: sort.fetch(),
                 batch_size: context.session_config().batch_size(),
                 result_size: sizes.result_batch,
             },
@@ -168,8 +172,41 @@ impl SpillingSortExec {
                 .with_can_spill(true)
                 .register(context.memory_pool()),
             spills,
+            cutoff: None,
         };
-        Ok(sorting.run(input))
+        let Some(fetch) = sort.fetch() else {
+            return Ok(sorting.run(input));
+        };
+        let sort = self.sort.clone();
+        let source = sort.children()[0].clone();
+        let results = try_stream! {
+            let mut start = None;
+            while let Some(batch) = input.try_next().await? {
+                if batch.num_rows() > 0 {
+                    start = Some(batch);
+                    break;
+                }
+            }
+            let row = start.as_ref().map_or(0, |rows| RowSizes::of(rows).total() / rows.num_rows());
+            let input = stream::iter(start.map(Ok)).chain(input);
+            let input = Box::pin(RecordBatchStreamAdapter::new(source.schema(), input));
+            // DataFusion's sort with a limit is faster, and tells scans which rows they can skip. But
+            // it needs memory for all rows that it returns, and for some that it no longer needs.
+            let mut results = if fetch.saturating_mul(row) <= sizes.read / 2 {
+                let input = StartedExec {
+                    source,
+                    stream: Mutex::new(Some(input)),
+                };
+                let sort = sort.with_new_children(vec![Arc::new(input)])?;
+                sort.execute(partition, context)?.boxed()
+            } else {
+                sorting.run(input)
+            };
+            while let Some(batch) = results.try_next().await? {
+                yield batch;
+            }
+        };
+        Ok(results.boxed())
     }
 
     fn merge(
@@ -309,6 +346,65 @@ impl ExecutionPlan for SpillingSortExec {
         _args: &StatisticsArgs,
     ) -> Result<Arc<Statistics>> {
         Ok(child_statistics(input_stats, &self.schema()))
+    }
+}
+
+/// Stands for a step of which one partition already runs.
+struct StartedExec {
+    source: Arc<dyn ExecutionPlan>,
+    stream: Mutex<Option<SendableRecordBatchStream>>,
+}
+
+impl Debug for StartedExec {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "StartedExec({:?})", self.source)
+    }
+}
+
+impl DisplayAs for StartedExec {
+    fn fmt_as(&self, _t: DisplayFormatType, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "StartedExec")
+    }
+}
+
+impl ExecutionPlan for StartedExec {
+    fn name(&self) -> &str {
+        "StartedExec"
+    }
+
+    /// The same as those of the step. Otherwise a sort forgets what it shares with its other
+    /// partitions when this becomes its input.
+    fn properties(&self) -> &Arc<PlanProperties> {
+        self.source.properties()
+    }
+
+    fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {
+        vec![]
+    }
+
+    fn apply_expressions(
+        &self,
+        _f: &mut dyn FnMut(&Arc<dyn PhysicalExpr>) -> Result<TreeNodeRecursion>,
+    ) -> Result<TreeNodeRecursion> {
+        Ok(TreeNodeRecursion::Continue)
+    }
+
+    fn with_new_children(
+        self: Arc<Self>,
+        _children: Vec<Arc<dyn ExecutionPlan>>,
+    ) -> Result<Arc<dyn ExecutionPlan>> {
+        Ok(self)
+    }
+
+    fn execute(
+        &self,
+        _partition: usize,
+        _context: Arc<TaskContext>,
+    ) -> Result<SendableRecordBatchStream> {
+        let mut stream = self.stream.lock().unwrap_or_else(PoisonError::into_inner);
+        stream
+            .take()
+            .ok_or_else(|| DataFusionError::Internal("StartedExec runs only once".to_string()))
     }
 }
 
@@ -615,8 +711,53 @@ impl Rows {
 /// Sorted rows on disk.
 struct File {
     file: Arc<dyn SpillFile>,
+    rows: usize,
     lengths: RowLengths,
     largest_batch: usize,
+}
+
+/// A row that has enough others before it to reach the limit.
+struct Cutoff {
+    order: LexOrdering,
+    converter: RowConverter,
+    row: OwnedRow,
+}
+
+impl Cutoff {
+    fn new(order: LexOrdering, row: &RecordBatch) -> Result<Self> {
+        let schema = row.schema();
+        let fields = order.iter().map(|key| {
+            let data_type = key.expr.data_type(&schema)?;
+            Ok(SortField::new_with_options(data_type, key.options))
+        });
+        let converter = RowConverter::new(fields.collect::<Result<_>>()?)?;
+        let row = converter
+            .convert_columns(&keys(&order, row)?)?
+            .row(0)
+            .owned();
+        Ok(Self {
+            order,
+            converter,
+            row,
+        })
+    }
+
+    /// The rows that come before it.
+    fn filter(&self, batch: &RecordBatch) -> Result<RecordBatch> {
+        let keys = keys(&self.order, batch)?;
+        let keys = self.converter.convert_columns(&keys)?;
+        let is_before = keys.iter().map(|row| Some(row < self.row.row()));
+        let is_before = is_before.collect::<BooleanArray>();
+        Ok(filter_record_batch(batch, &is_before)?)
+    }
+}
+
+fn keys(order: &LexOrdering, batch: &RecordBatch) -> Result<Vec<ArrayRef>> {
+    let keys = order.iter().map(|key| {
+        let key = key.expr.evaluate(batch)?;
+        key.into_array(batch.num_rows())
+    });
+    keys.collect()
 }
 
 /// Sorts one partition.
@@ -626,21 +767,29 @@ struct Sorting {
     metrics: BaselineMetrics,
     reservation: MemoryReservation,
     spills: SpillManager,
+    /// Known once a file has as many rows as the limit.
+    cutoff: Option<Cutoff>,
 }
 
 impl Sorting {
-    fn run(self, mut input: SendableRecordBatchStream) -> BoxStream<'static, Result<RecordBatch>> {
+    fn run(
+        mut self,
+        mut input: SendableRecordBatchStream,
+    ) -> BoxStream<'static, Result<RecordBatch>> {
         let results = try_stream! {
             let compute = self.metrics.elapsed_compute().clone();
             let mut unsorted = Rows::default();
             // Every batch is sorted.
             let mut runs = Rows::default();
             let mut files = VecDeque::new();
-            while let Some(batch) = input.try_next().await? {
+            while let Some(mut batch) = input.try_next().await? {
+                let timer = compute.timer();
+                if let Some(cutoff) = &self.cutoff {
+                    batch = cutoff.filter(&batch)?;
+                }
                 if batch.num_rows() == 0 {
                     continue;
                 }
-                let timer = compute.timer();
                 let sizes = RowSizes::of(&batch);
                 unsorted.add(batch, sizes.total(), &sizes.lengths());
                 // More but smaller runs are faster to sort by several columns, but not by one.
@@ -652,6 +801,7 @@ impl Sorting {
                 drop(timer);
                 if !self.fits(runs.size)? {
                     files.extend(self.write_runs(std::mem::take(&mut runs)).await?);
+                    self.keep_first(&mut files).await?;
                     self.reservation.free();
                 }
             }
@@ -716,8 +866,8 @@ impl Sorting {
             }
         }
         let mut keys = RowSizes::empty(batch.num_rows());
-        for key in &self.merge.order {
-            keys.add(&key.expr.evaluate(batch)?.into_array(batch.num_rows())?);
+        for key in self::keys(&self.merge.order, batch)? {
+            keys.add(&key);
         }
         Ok(keys.total())
     }
@@ -752,7 +902,7 @@ impl Sorting {
         Ok((files.collect::<Result<_>>()?, lengths))
     }
 
-    async fn write_runs(&self, runs: Rows) -> Result<Option<File>> {
+    async fn write_runs(&mut self, runs: Rows) -> Result<Option<File>> {
         if runs.batches.is_empty() {
             return Ok(None);
         }
@@ -761,7 +911,7 @@ impl Sorting {
     }
 
     async fn write(
-        &self,
+        &mut self,
         inputs: Vec<SendableRecordBatchStream>,
         lengths: RowLengths,
     ) -> Result<Option<File>> {
@@ -770,23 +920,54 @@ impl Sorting {
             .run(inputs, &lengths, self.metrics.intermediate())?;
         let mut file = self.spills.create_in_progress_file("sort")?;
         let mut largest_batch = 0;
+        let mut row_count = 0;
+        let mut last = None;
+        // Those of the rows that a limit leaves.
+        let mut lengths = RowLengths::default();
         let rows = join_batches(rows, self.sizes.file_batch, self.merge.batch_size);
         let mut rows = std::pin::pin!(rows);
         while let Some(batch) = rows.try_next().await? {
-            for rows in RowSizes::of(&batch).ranges(self.sizes.file_batch) {
+            let sizes = RowSizes::of(&batch);
+            lengths.add_all(&sizes.lengths());
+            row_count += batch.num_rows();
+            last = batch
+                .num_rows()
+                .checked_sub(1)
+                .map(|row| batch.slice(row, 1));
+            for rows in sizes.ranges(self.sizes.file_batch) {
                 let size = file.append_batch(&batch.slice(rows.start, rows.len()))?;
                 largest_batch = largest_batch.max(size);
             }
         }
+        if let (Some(fetch), Some(last)) = (self.merge.fetch, last) {
+            if row_count >= fetch {
+                self.cutoff = Some(Cutoff::new(self.merge.order.clone(), &last)?);
+            }
+        }
         Ok(file.finish()?.map(|file| File {
             file,
+            rows: row_count,
             lengths,
             largest_batch,
         }))
     }
 
+    /// Drops rows after the limit when there are many, so that the disk only has to have space for
+    /// a few times as many rows as the limit, and later rows can be compared with the last one.
+    async fn keep_first(&mut self, files: &mut VecDeque<File>) -> Result<()> {
+        let rows = files.iter().map(|file| file.rows).sum::<usize>();
+        let is_enough = |fetch: usize| rows >= fetch.saturating_mul(2);
+        if !self.merge.fetch.is_some_and(is_enough) {
+            return Ok(());
+        }
+        self.merge_files(files).await?;
+        let (inputs, lengths) = self.read(files.drain(..))?;
+        files.extend(self.write(inputs, lengths).await?);
+        Ok(())
+    }
+
     /// Merges files until there is memory to read all that are left at once.
-    async fn merge_files(&self, files: &mut VecDeque<File>) -> Result<()> {
+    async fn merge_files(&mut self, files: &mut VecDeque<File>) -> Result<()> {
         loop {
             let count = self.count_readable(files)?;
             if count == files.len() {
@@ -827,6 +1008,7 @@ mod tests {
     use datafusion::datasource::memory::{DataSourceExec, MemorySourceConfig};
     use datafusion::physical_expr::expressions::col;
     use datafusion::physical_expr::PhysicalSortExpr;
+    use datafusion::physical_plan::displayable;
 
     const ROWS: i64 = 10_000;
     const PARTITIONS: i64 = 2;
@@ -936,6 +1118,67 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[tokio::test]
+    async fn first_rows_can_be_larger_than_memory() {
+        for keys in [&["n"][..], &["text", "n"], &["view", "n"]] {
+            for (is_descending, fetch) in [(false, 1001), (true, 1500), (false, 4500), (true, 9000)]
+            {
+                let sort = SortExec::new(order(keys, is_descending), rows())
+                    .with_preserve_partitioning(true);
+                let mut expected = numbers(&run(&sort, UNLIMITED).await.unwrap());
+                expected.truncate(fetch);
+                let sort = Arc::new(sort.with_fetch(Some(fetch)));
+                let rows = fetch.min(ROWS as usize / PARTITIONS as usize);
+                assert_eq!(expected.len(), rows);
+                for memory in [UNLIMITED, 50 << 10, 1] {
+                    let sizes = Sizes { read: 0, ..SMALL };
+                    let plan = with_sizes(sort.clone(), sizes);
+                    assert_eq!(plan.fetch(), Some(fetch));
+                    let sorted = run(&plan, memory).await.unwrap();
+                    assert_small(&sorted);
+                    assert!(
+                        numbers(&sorted) == expected,
+                        "{:?} {} {}",
+                        keys,
+                        fetch,
+                        memory
+                    );
+                    assert_eq!(spilled_files(&plan) > 0, memory < UNLIMITED);
+                }
+                // The filter that this sort shares with scans is only updated by DataFusion.
+                let plan = with_sizes(sort.clone(), SMALL);
+                assert!(numbers(&run(&plan, UNLIMITED).await.unwrap()) == expected);
+                assert_eq!(plan.metrics().unwrap().output_rows(), Some(0));
+                let filter = format!("{}", displayable(sort.as_ref()).one_line());
+                assert_eq!(filter.contains("filter=["), fetch < 5000, "{}", filter);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn rows_after_the_limit_are_not_kept_on_disk() {
+        // Of 40 MB, the first 2000 rows have 2 MB.
+        let batches = (0..40).map(|batch| {
+            let numbers = (0..1000).map(|row| (batch * 1000 + row) * 7919 % 40_000);
+            let numbers = numbers.collect::<Vec<i64>>();
+            let texts = numbers.iter().map(|n| format!("{:0>1000}", n));
+            let columns = [
+                ("n", Arc::new(Int64Array::from(numbers.clone())) as ArrayRef),
+                ("text", Arc::new(StringViewArray::from_iter_values(texts))),
+            ];
+            RecordBatch::try_from_iter(columns).unwrap()
+        });
+        let batches = batches.collect::<Vec<_>>();
+        let input = MemorySourceConfig::try_new_exec(&[batches.clone()], batches[0].schema(), None);
+        let sort = SortExec::new(order(&["n"], false), input.unwrap()).with_fetch(Some(2000));
+        let sizes = Sizes { read: 0, ..SMALL };
+        let plan = with_sizes(Arc::new(sort), sizes);
+        let sorted = run(&plan, 1 << 20).await.unwrap();
+        assert_eq!(numbers(&sorted), (0..2000).collect::<Vec<_>>());
+        let written = plan.metrics().unwrap().spilled_rows().unwrap();
+        assert!(written < 40_000, "{}", written);
     }
 
     #[tokio::test]
@@ -1161,6 +1404,7 @@ mod tests {
         let sort = SortExec::new(order(&["n"], false), rows()).with_preserve_partitioning(true);
         assert!(SpillingSortExec::supports(&sort));
         assert!(!SpillingSortExec::supports(&sort.with_fetch(Some(10))));
+        assert!(SpillingSortExec::supports(&sort.with_fetch(Some(5000))));
         let schema = |data_type| {
             let field = Field::new("a", data_type, true);
             Schema::new(vec![field])
