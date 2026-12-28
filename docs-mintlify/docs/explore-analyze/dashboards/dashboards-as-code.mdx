@@ -216,7 +216,7 @@ can react correctly:
 | --- | --- | --- | --- |
 | workbook & report | `upsert_branch_changed` | Another pipeline run created or deleted the asset at the same time. | **Retry.** |
 | report | _(none)_ | The `publicId` already belongs to a report in a **different** deployment. `publicId` is unique across the account. | **Permanent.** Use a different `publicId`. |
-| report | `ambiguous_legacy_id` | The id matches more than one legacy report (see below), so it can't identify one. | **Permanent.** Give the intended report a `publicId` of your own (see below), then key on that. |
+| report | `ambiguous_legacy_id` | The id is a [placeholder](#reports-created-before-stable-ids) that several reports share, so it can't identify one. | **Permanent.** [Assign the report a `publicId`](#choosing-and-adopting-publicids), then key on that. |
 
 ## Choosing and adopting `publicId`s
 
@@ -230,19 +230,18 @@ because clients may already have stored it. You can supply a `publicId`:
   [`PUT /reports/{reportId}`][ref-update-report]. This is how you bring a report
   that was authored in the UI under as-code management.
 
-Pick any distinct 12-character `[0-9A-Za-z]` id. The auto-generated placeholder
-ids shown for reports that don't have a stable id yet are a reserved, non-unique
-shape and are rejected with `400` — you must choose your own.
+Pick any distinct 12-character `[0-9A-Za-z]` id. You can't assign a [placeholder
+id](#reports-created-before-stable-ids): `POST /reports` and `PUT /reports/{reportId}`
+reject it with `400`.
 
 ### Reports created before stable ids
 
-Reports created before `publicId` existed don't store one; the API **synthesizes**
-one from the report's internal id so every report has an id on the wire. These
-synthesized ids are **not unique** — several reports can share one. The upsert
-endpoint resolves a synthesized id only when it is unambiguous, adopting it as the
-report's real `publicId` at that point; if it matches more than one report it
-returns the `ambiguous_legacy_id` conflict above. For anything you manage as code,
-don't rely on a synthesized id — assign a `publicId` you chose and key on that.
+Reports created before `publicId` existed don't store one. For each of them, the API
+shows a placeholder id made from the report's internal id, and several reports can
+share one placeholder. If only one report has the placeholder, the upsert endpoint
+updates that report and saves the placeholder as its `publicId`. If several reports
+have it, the upsert fails with `ambiguous_legacy_id`. So before you manage such a
+report as code, assign it a `publicId` of your own.
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-workbooks]: /docs/explore-analyze/workbooks
