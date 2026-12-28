@@ -214,7 +214,13 @@ impl IcebergServiceImpl {
             }
             return Ok(Found::Planned(planned));
         }
-        let found = catalog.find_view(&ident).await.map_err(query_error)?;
+        // On the threads of queries, because metadata can take long to parse.
+        let look = {
+            let (catalog, ident) = (catalog.clone(), ident.clone());
+            async move { catalog.find_view(&ident).await }
+        };
+        let look = self.engine().await?.runtime.spawn(look)?;
+        let found = look.await?.map_err(query_error)?;
         if found.is_some() && reading.target == Some(plain(name)) {
             return Err(is_not_a_table(name));
         }
