@@ -388,10 +388,11 @@ embed tenant on its first session. An `externalId` session without `embedTenantN
 the default embed tenant, named after your account. Pass a distinct `embedTenantName` for
 each customer, so their users and content stay apart.
 
-To review or clean up an embed tenant, use the [Embed Tenants API][ref-api-embed-tenants]
+To manage an embed tenant from a script, use the [Embed Tenants API][ref-api-embed-tenants]
 with an admin's API key. It lists, creates, updates and deletes the embed tenant's
-groups and their members, provisions users before their first session, and deletes an
-embed tenant with everything in it. The CLI covers three of these requests: [list the
+groups and their members, provisions users before their first session, [gives one embed
+tenant its own AI token budget][ref-own-ai-budget], and deletes an embed tenant with
+everything in it. The CLI has commands for three of these requests: [list the
 groups][ref-api-list-embed-groups], [delete a group][ref-api-delete-embed-group] and
 [delete the embed tenant][ref-api-delete-embed-tenant]:
 
@@ -460,6 +461,7 @@ data-API access.
 [ref-api-generate-session]: /api-reference/embed/generate-an-embed-session
 [ref-pagination]: /api-reference/introduction#pagination
 [ref-api-session-token]: /api-reference/embed/exchange-a-session-for-an-embed-token
+[ref-own-ai-budget]: /admin/account-billing/ai-tokens#embed-tenant-own-budget
 [ref-api-embed-tenants]: /api-reference/embed-tenants/list-embed-tenants
 [ref-api-list-embed-groups]: /api-reference/embed-tenants/list-embed-groups
 [ref-api-delete-embed-group]: /api-reference/embed-tenants/delete-an-embed-group

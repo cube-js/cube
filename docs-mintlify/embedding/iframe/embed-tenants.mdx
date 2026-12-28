@@ -18,10 +18,12 @@ or a user, and preview an embed as one of a customer's users sees it. Only
 admins see **Admin → Embed**.
 
 Cube creates an embed tenant the first time your backend generates a session
-with its `embedTenantName`, and an embed user on each user's first session. An
-`externalId` session without `embedTenantName` goes into the default embed
-tenant, which is named after your account. Creator Mode uses one embed tenant
-per customer to [keep each customer's content apart][ref-embed-tenant-scoping].
+with its `embedTenantName` or calls the Chat API with a [Cube
+token][ref-chat-api-cube-token] that names it. It creates an embed user on each
+user's first session or Chat API request. An `externalId` session without
+`embedTenantName` goes into the default embed tenant, which is named after your
+account. Creator Mode uses one embed tenant per customer to [keep each customer's
+content apart][ref-embed-tenant-scoping].
 
 <iframe
   width="100%"
@@ -34,7 +36,8 @@ per customer to [keep each customer's content apart][ref-embed-tenant-scoping].
 />
 
 To keep any one customer from running up your AI costs, set an [AI token budget
-per embed tenant][ref-cap-ai-spend].
+per embed tenant][ref-cap-ai-spend]. To allow one customer more or less than the
+others, [give their embed tenant its own budget][ref-own-ai-budget].
 
 ## See your embed tenants
 
@@ -65,8 +68,9 @@ session][ref-generate-session-api]) replaces the display name you set here.
 ## Create an embed tenant before its first session {#create-an-embed-tenant}
 
 You don't have to create embed tenants yourself: Cube creates each one on its
-first session. Create a customer's embed tenant ahead of time to [preview an
-embed](#preview) as one of their users before you launch it for them.
+first session or Chat API request. Create a customer's embed tenant ahead of time
+to [preview an embed](#preview) as one of their users, or to [give it its own AI
+token budget][ref-own-ai-budget], before you launch.
 
 If the customer will use [Creator Mode][ref-creator-mode], you can also create
 their [tenant groups](#groups), and [share starter
@@ -115,7 +119,7 @@ select them on the list and click **Delete**. Type `delete` to confirm.
 Deleting an embed tenant deletes everything in it: its users, tenant groups,
 group memberships, user attribute values, sharing policies and content, such as
 the workbooks and dashboards its users built. It also deletes the tenant's system
-group. It can't be undone.
+group and its [own AI token budget][ref-own-ai-budget]. It can't be undone.
 
 </Warning>
 
@@ -377,6 +381,7 @@ shows the same download controls only if its URL passes that parameter too (see
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-cap-ai-spend]: /admin/account-billing/ai-tokens#cap-ai-spend
+[ref-own-ai-budget]: /admin/account-billing/ai-tokens#embed-tenant-own-budget
 [ref-cli-tenant-delete]: /reference/cli/administration#embed-tenant-delete
 [ref-cli-delete-group]: /reference/cli/administration#embed-tenant-delete-group
 [ref-api-list-tenants]: /api-reference/embed-tenants/list-embed-tenants
