@@ -12,6 +12,7 @@ use datafusion::physical_optimizer::{
     ConfigOnlyContext, PhysicalOptimizerContext, PhysicalOptimizerRule,
 };
 use datafusion::physical_plan::aggregates::AggregateExec;
+use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
 use datafusion::physical_plan::filter::FilterExec;
 use datafusion::physical_plan::joins::{HashJoinExec, PartitionMode};
 use datafusion::physical_plan::operator_statistics::StatisticsRegistry;
@@ -86,9 +87,12 @@ fn computes_unneeded_groups(join: &HashJoinExec, registry: &StatisticsRegistry) 
     let Some(input) = grouped_input(join.left()) else {
         return Ok(false);
     };
-    let index = |key: &Arc<dyn PhysicalExpr>| key.downcast_ref::<Column>().map(|c| c.index());
-    let (left, right) = join.on().iter().map(|(l, r)| (index(l), index(r))).unzip();
-    let (left, right): (Vec<_>, Vec<_>) = (left, right);
+    let keys = join.on().iter();
+    let keys = keys.map(|(left, right)| (column_index(left), column_index(right)));
+    let (left, right) = keys.unzip::<_, _, Vec<_>, Vec<_>>();
+    if !left.iter().all(|key| is_read_column(join.left(), *key)) {
+        return Ok(false);
+    }
     let groups = registry.compute(join.left().as_ref())?;
     let other = registry.compute(join.right().as_ref())?;
     let estimates = (
@@ -123,6 +127,38 @@ fn grouped_input(plan: &Arc<dyn ExecutionPlan>) -> Option<&Arc<dyn ExecutionPlan
     }
 }
 
+fn column_index(expr: &Arc<dyn PhysicalExpr>) -> Option<usize> {
+    expr.downcast_ref::<Column>().map(|column| column.index())
+}
+
+/// Whether a filter by a column of `plan` can go down to the scan that reads it. No filter goes
+/// below a limit, and scans don't filter by values that are computed from their columns.
+fn is_read_column(plan: &Arc<dyn ExecutionPlan>, column: Option<usize>) -> bool {
+    let Some(column) = column.filter(|_| plan.fetch().is_none()) else {
+        return false;
+    };
+    let below = if let Some(aggregate) = plan.downcast_ref::<AggregateExec>() {
+        let expr = aggregate.group_expr().expr().get(column);
+        expr.and_then(|(expr, _)| column_index(expr))
+    } else if let Some(projection) = plan.downcast_ref::<ProjectionExec>() {
+        let expr = projection.expr().get(column);
+        expr.and_then(|expr| column_index(&expr.expr))
+    } else if let Some(filter) = plan.downcast_ref::<FilterExec>() {
+        match filter.projection() {
+            Some(projection) => projection.get(column).copied(),
+            None => Some(column),
+        }
+    } else {
+        let returns_same = plan.is::<RepartitionExec>() || plan.is::<CoalescePartitionsExec>();
+        (returns_same || plan.children().is_empty()).then_some(column)
+    };
+    match plan.children()[..] {
+        [] => below.is_some(),
+        [input] => is_read_column(input, below),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,11 +171,17 @@ mod tests {
     use datafusion::physical_expr::expressions::{binary, cast, col, lit};
     use datafusion::physical_plan::aggregates::{AggregateMode, PhysicalGroupBy};
     use datafusion::physical_plan::joins::HashJoinExecBuilder;
+    use datafusion::physical_plan::limit::GlobalLimitExec;
 
     fn table(rows: i64, keys: i64) -> Arc<dyn ExecutionPlan> {
-        let keys = Arc::new(Int64Array::from_iter_values((0..rows).map(|n| n % keys)));
+        table_of(rows, keys, &DataType::Int64)
+    }
+
+    fn table_of(rows: i64, keys: i64, key_type: &DataType) -> Arc<dyn ExecutionPlan> {
+        let keys = Int64Array::from_iter_values((0..rows).map(|n| n % keys));
+        let keys = datafusion::arrow::compute::cast(&keys, key_type).unwrap();
         let values = Arc::new(Int64Array::from_iter_values(0..rows));
-        let columns = [("key", keys as ArrayRef), ("value", values as ArrayRef)];
+        let columns = [("key", keys), ("value", values as ArrayRef)];
         let batch = RecordBatch::try_from_iter(columns).unwrap();
         MemorySourceConfig::try_new_exec(&[vec![batch.clone()]], batch.schema(), None).unwrap()
     }
@@ -213,10 +255,24 @@ mod tests {
             let columns = vec![(key, "key".to_string()), (value, "value".to_string())];
             Arc::new(ProjectionExec::try_new(columns, plan).unwrap()) as Arc<dyn ExecutionPlan>
         };
+        let all = || table(10_000, 1_000);
+        let few = || filter(table(1_000, 1_000));
+        // A key that is computed below the GROUP BY.
+        let computed = with_keys(all(), DataType::Int32);
+        let of_same_type = with_keys(few(), DataType::Int32);
+        assert!(!moves(
+            grouped(computed),
+            "key",
+            of_same_type,
+            JoinType::Inner
+        ));
+        // Other groups would be left after a limit.
+        let limited: Arc<dyn ExecutionPlan> = Arc::new(GlobalLimitExec::new(all(), 0, Some(9_000)));
+        assert!(!moves(grouped(limited), "key", few(), JoinType::Inner));
         // Zeros of floats have two forms.
-        for (data_type, is_moved) in [(DataType::Int32, true), (DataType::Float64, false)] {
-            let all = with_keys(table(10_000, 1_000), data_type.clone());
-            let few = with_keys(filter(table(1_000, 1_000)), data_type);
+        for (data_type, is_moved) in [(DataType::Int64, true), (DataType::Float64, false)] {
+            let all = table_of(10_000, 1_000, &data_type);
+            let few = filter(table_of(1_000, 1_000, &data_type));
             assert_eq!(moves(grouped(all), "key", few, JoinType::Inner), is_moved);
         }
     }
