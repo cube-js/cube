@@ -93,7 +93,7 @@ To combine measures over time from queries with different filters or cubes, send
 an array of queries and set `queryType` to `multi` in the
 [`/v1/load`][ref-load] request. Each query needs a time dimension with a
 granularity. The time dimensions can differ, but the granularity has to be the
-same. The JavaScript SDK sets `queryType` for you, and calls this a data blending
+same, spelled the same way: `Week` and `week` don't match here. The JavaScript SDK sets `queryType` for you, and calls this a data blending
 query.
 
 ## Filters Format
