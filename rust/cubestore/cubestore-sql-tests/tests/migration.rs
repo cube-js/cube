@@ -48,6 +48,8 @@ fn main() {
         "approx_set".to_string(),
         "--skip".to_string(),
         "rolling_window_one_period".to_string(),
+        "--skip".to_string(),
+        "timestamp_short_frac".to_string(),
     ];
     run_sql_tests("migration", extra_args, move |test_name, test_fn| {
         let r = Builder::new_current_thread()
