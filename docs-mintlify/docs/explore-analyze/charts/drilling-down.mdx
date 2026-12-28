@@ -98,8 +98,10 @@ and dimensions that a filter holds to one value.
 The dialog shows the query's measures grouped by the dimension you picked, sorted by the
 measure you clicked, from the largest. It keeps the clicked value's dimension values, the
 query's filters and, on a dashboard, the dashboard's filters and
-[cross-filters](/docs/explore-analyze/dashboards/cross-filtering). If the query filters on a
-measure, [some rows can be missing](#limitations).
+[cross-filters](/docs/explore-analyze/dashboards/cross-filtering).
+
+A drill-down or a break-out leaves out filters on a measure, such as **Count > 100**. The
+value you clicked already passed them, and its rows or parts might not.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a609f383-4eec-4c91-877e-98d55964caf6/-/format/auto/-/quality/smart/drill-down-dialog-results-light.png" alt="Break out: Count by Status dialog with the Results and Chart tabs, SQL, Order &amp; limit, Download and Explore in its toolbar, the Created at filter, and four statuses sorted by Count" />
@@ -203,9 +205,9 @@ In an [embed](/embedding/iframe/dashboards):
 - When you drill down or break out a measure value for a year, quarter, month or week,
   the dialog's filter names only the first day of that period, such as **Created at is Jan 1,
   2028** for all of 2028. The result still covers the whole period.
-- A filter on a measure, such as **Count > 100**, applies again to each row of the result, so
-  rows can be missing or the result can be empty. If your role is Explorer or above, click
-  **Explore** in the dialog and clear that filter to see them.
+- If a chart adds up several rows of the query into one value, such as days into a month, and
+  the query filters on a measure, the dialog can also count rows that the filter hid. Its
+  total can then be higher than the value you clicked.
 - After you drill again in the dialog, you can't go back to the previous result. Close the
   dialog and drill down from the report again.
 - On a row at a custom granularity, if the data source can't say which rows the row's
