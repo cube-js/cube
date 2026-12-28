@@ -483,14 +483,18 @@ operator each filter has at that moment, including one the viewer picked. A valu
 without a `type` applies under the operator each filter was published with, even
 if the viewer switched it.
 
-When a viewer clears one filter while another enabled filter on the field
-still holds its default value, the link records the operator the filter had when
-it was cleared: `{"type":"equals","value":[]}`, or
-`{"type":"between","value":["",""]}` for a range. For an operator that takes no
-value, such as `is null`, it records the one the filter was published with.
-When a reload would otherwise empty other filters, the link also has
-[`filterIds`](#filters), so the reload empties only the filters that were cleared.
-When no other filter on the field has a value, the link records `{"value":[]}`.
+What the link records when a viewer clears a filter depends on the other filters
+on the field. Filters [in closed tabs](#filters-on-one-field-in-different-tabs)
+don't count.
+
+- **No other filter has a value:** the link records `{"value":[]}`.
+- **Another enabled filter still holds its default value:** the link records the
+  operator the filter had when it was cleared: `{"type":"equals","value":[]}`, or
+  `{"type":"between","value":["",""]}` for a range. For an operator that takes no
+  value, such as `is null`, it records the one the filter was published with. When a
+  reload would otherwise empty other filters, the link also has
+  [`filterIds`](#filters), so the reload empties only the filters that were cleared.
+
 For the cases where a reload can bring a cleared filter back, see
 [Limitations](#limitations).
 
@@ -537,6 +541,10 @@ With filters in tabs:
     [required][ref-required-filters].
   - If their operators differ, the filter on the dashboard itself keeps its value
     on screen, and the link leaves that value out.
+- **Clearing a filter ignores the values in closed tabs.** Suppose a viewer clears a
+  filter, and no other filter on the field outside closed tabs has a value. The link
+  then records `{"value":[]}`, even if a filter in a closed tab has a value. After a
+  reload, the cleared filter is still empty.
 - **A link lands on the tabs it opens.** Each tabs container opens on the tab
   its [`tab_` parameter][ref-embed-url-filters] names, or on its default tab.
   The dashboard picks the filters for a link's value by the [rules
@@ -554,22 +562,25 @@ With filters in tabs:
 
 - **A link carries one value per field.** If you pick values under different
   operators in several filters on a field, the link has only one of them, and it
-  may not be the latest. If you clear several filters with different operators
-  while another keeps its value, the link records at most one of these changes. If you clear a filter
-  while one with a different operator has a value that was picked or came from a
-  link, the link has only that value.
-  After a reload, that value lands by the [rules
+  may not be the latest. When you clear a filter, the other filters on the field
+  can keep the change out of the link, except those in [closed
+  tabs](#filters-on-one-field-in-different-tabs). If you clear several filters
+  with different operators while another keeps its value, the link records at most
+  one of these changes. If you clear a filter while one with a different operator
+  has a value that was picked or came from a link, the link has only that value.
+  After a reload, the value in the link lands by the [rules
   above](#several-filters-on-one-field), and the other filters open on their
   defaults.
 - **Clearing a filter that was published with `is null` may not be kept on reload
-  when another filter on the field has a value.** The same goes for `is not null`,
-  `is empty` and `is not empty`. These operators have no empty form, so the link
-  can't always record that the filter was cleared. After a reload, the filter can be
-  back on the operator it was published with.
+  when another filter on the field, outside closed tabs, has a value.** The same
+  goes for `is not null`, `is empty` and `is not empty`. These operators have no
+  empty form, so the link can't always record that the filter was cleared. After a
+  reload, the filter can be back on the operator it was published with.
 - **If you switch several filters to `is null` and then clear them, only one may stay
   cleared after a reload.** This happens when the filters were published with
-  different operators, and another filter on the field has a value. The other
-  cleared filters open on their defaults. The same goes for `is not null`, `is empty` and `is not empty`.
+  different operators, and another filter on the field, outside closed tabs, has a
+  value. The other cleared filters open on their defaults. The same goes for
+  `is not null`, `is empty` and `is not empty`.
 - **After you switch a filter's operator, its value can still land on another filter
   on the field.** Your filter can then open on its default. If you cleared your
   filter, the other one can open empty. If the other filter is in a closed tab, your
