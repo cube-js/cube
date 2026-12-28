@@ -3494,6 +3494,7 @@ impl Config {
                     i.get_service("original_remote_fs").await,
                     i.get_service_typed().await,
                     i.get_service_typed().await,
+                    i.get_service_typed().await,
                 )
             })
             .await;

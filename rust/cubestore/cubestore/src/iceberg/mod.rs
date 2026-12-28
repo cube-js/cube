@@ -14,6 +14,7 @@ mod commit;
 pub mod config;
 mod cooperative_joins;
 mod count_with_distinct;
+mod cube_store;
 mod ddl;
 mod distinct_sketch;
 mod distributed;
@@ -52,6 +53,7 @@ mod vended;
 mod versions;
 mod write;
 
+use crate::cluster::Cluster;
 use crate::config::injection::DIService;
 use crate::config::{jittered, ConfigObj};
 use crate::iceberg::admission::{Admission, Admitted};
@@ -65,6 +67,9 @@ use crate::iceberg::commit::metadata::commit_metadata;
 use crate::iceberg::commit::{CommitError, TableChange};
 use crate::iceberg::cooperative_joins::CooperativeJoins;
 use crate::iceberg::count_with_distinct::CountWithDistinct;
+use crate::iceberg::cube_store::{
+    is_moved, open_tables, reads_tables, CubeStoreTables, LocalCatalog,
+};
 use crate::iceberg::distinct_sketch::distinct_sketch;
 use crate::iceberg::distributed::{
     is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
@@ -115,8 +120,8 @@ use chrono::Utc;
 use datafusion::arrow::array::LargeBinaryArray;
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::catalog::{
-    CatalogProvider, CatalogProviderList, MemoryCatalogProvider, MemoryCatalogProviderList,
-    MemorySchemaProvider, SchemaProvider,
+    CatalogProvider, CatalogProviderList, MemoryCatalogProviderList, MemorySchemaProvider,
+    SchemaProvider,
 };
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
 use datafusion::common::{Column, TableReference};
@@ -161,14 +166,15 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 use tracing::Instrument;
 
-/// Holds inline tables. Not a name that anyone would give to a source.
+/// Holds inline tables and Cube Store's own ones. Not a name that anyone would give to a source.
 const DEFAULT_CATALOG: &str = "(inline)";
-const DEFAULT_SCHEMA: &str = "inline";
+const DEFAULT_SCHEMA: &str = "(inline)";
 
 /// Batches that wait for the consumer before a query stops producing more.
 const RESULT_BUFFER: usize = 2;
 const BATCH_SIZE: usize = 8192;
-/// Rows of workers to gather before anyone sees them, because until then a query can run again.
+/// Rows to gather before anyone sees them, because until then a query can run again. Only for those
+/// that can lose a worker, or rows of a Cube Store table.
 const GATHERED_SIZE: usize = 16 << 20;
 /// Planning and expression evaluation recurse over deep queries.
 const THREAD_STACK_SIZE: usize = 8 << 20;
@@ -182,6 +188,9 @@ const MAX_ATTEMPTS: usize = 3;
 const MAX_CHANGE_ATTEMPTS: usize = 5;
 /// Before the second attempt, and as long again before each later one.
 const RETRY_INTERVAL: Duration = Duration::from_millis(500);
+/// How long a plan that reads Cube Store tables can wait for its turn. Their rows in memory can be gone
+/// 30 seconds after compaction.
+const MAX_PLAN_AGE: Duration = Duration::from_secs(5);
 const TOP_CONSUMERS: NonZeroUsize = NonZeroUsize::new(5).unwrap();
 
 #[async_trait]
@@ -299,6 +308,8 @@ pub struct IcebergServiceImpl {
     meta_store: Arc<dyn MetaStore>,
     config: Arc<dyn ConfigObj>,
     connector: Arc<dyn WorkerConnector>,
+    workers: Workers,
+    tables: CubeStoreTables,
     own: Arc<OwnStorage>,
     stages: Arc<StageStore>,
     files: Option<Arc<FileCache>>,
@@ -325,6 +336,7 @@ struct Engine {
     statistics: Arc<StatisticsCache>,
     admission: Admission,
     stages: Option<Arc<StageStore>>,
+    tables: CubeStoreTables,
 }
 
 /// Why a query has to run again.
@@ -336,6 +348,8 @@ enum Lost {
     Connection,
     /// The file with the kept result of a stage isn't there.
     KeptResult,
+    /// Compaction replaced files or chunks of a Cube Store table before they were read.
+    Rows,
 }
 
 /// Threads of Iceberg queries. They are apart from those of the metastore and the cluster, which
@@ -387,6 +401,8 @@ impl Engine {
         own: Arc<OwnStorage>,
         stages: Option<Arc<StageStore>>,
         files: Option<Arc<FileCache>>,
+        tables: CubeStoreTables,
+        workers: Workers,
     ) -> Result<Self, CubeError> {
         let settings = config.iceberg_config();
         let spill_dir = match &settings.spill_dir {
@@ -419,7 +435,7 @@ impl Engine {
             _spill_dir: spill_dir,
             runtime,
             storage,
-            workers: Workers::new(config.select_workers(), connector.clone()),
+            workers,
             connector,
             server: OnceLock::new(),
             target_partitions: settings.target_partitions.max(1),
@@ -430,6 +446,7 @@ impl Engine {
             statistics: Default::default(),
             admission: Admission::new(settings.memory_limit),
             stages,
+            tables,
         })
     }
 
@@ -442,6 +459,7 @@ impl Engine {
                 self.storage.clone(),
                 iceberg::Runtime::new(runtime),
                 self.stages.clone(),
+                self.tables.clone(),
                 BATCH_SIZE,
                 self.connector.clone(),
             )
@@ -502,7 +520,12 @@ impl Engine {
         register_functions(&mut builder);
         if let Some(workers) = workers {
             let runtime = iceberg::Runtime::new(self.runtime.get()?);
-            let codec = IcebergCodec::new(self.storage.clone(), runtime, self.stages.clone());
+            let codec = IcebergCodec::new(
+                self.storage.clone(),
+                runtime,
+                self.stages.clone(),
+                self.tables.clone(),
+            );
             builder = self
                 .workers
                 .configure(builder, workers, codec, self.task_size)?;
@@ -557,6 +580,7 @@ impl IcebergServiceImpl {
         original_remote_fs: Arc<dyn ExtendedRemoteFs>,
         config: Arc<dyn ConfigObj>,
         connector: Arc<dyn WorkerConnector>,
+        cluster: Arc<dyn Cluster>,
     ) -> Arc<Self> {
         let settings = config.iceberg_config();
         // Without uploads, the metastore would name files that are nowhere.
@@ -573,7 +597,10 @@ impl IcebergServiceImpl {
                 settings.file_cache_free_percent,
             ))
         });
+        let workers = Workers::new(config.select_workers(), connector.clone());
         Arc::new(Self {
+            tables: CubeStoreTables::new(meta_store.clone(), cluster, workers.clone()),
+            workers,
             files,
             stages: StageStore::new(
                 meta_store.clone(),
@@ -602,6 +629,8 @@ impl IcebergServiceImpl {
                     self.own.clone(),
                     stages,
                     self.files.clone(),
+                    self.tables.clone(),
+                    self.workers.clone(),
                 )
             })
             .await
@@ -690,8 +719,28 @@ impl IcebergServiceImpl {
         inline_tables: &InlineTables,
     ) -> Result<PlannedQuery, CubeError> {
         let catalogs = self.open_catalogs(source_names(&statement)?).await?;
-        catalogs.register_catalog(DEFAULT_CATALOG.to_string(), inline_catalog(inline_tables)?);
+        let local = self.local_catalog(inline_tables, None)?;
+        catalogs.register_catalog(DEFAULT_CATALOG.to_string(), local);
         self.plan_with(statement, Arc::new(catalogs)).await
+    }
+
+    /// The tables of names without a source. `target` is the table that the statement changes.
+    fn local_catalog(
+        &self,
+        inline_tables: &InlineTables,
+        target: Option<IcebergTable>,
+    ) -> Result<Arc<dyn CatalogProvider>, CubeError> {
+        let inline = MemorySchemaProvider::new();
+        for table in inline_tables {
+            let provider = InlineTableProvider::new(table.id, table.data.clone(), vec![table.id]);
+            inline.register_table(table.name.clone(), Arc::new(provider))?;
+        }
+        if let Some(target) = target {
+            inline.register_table(TARGET.to_string(), Arc::new(target))?;
+        }
+        let tables = self.tables.clone();
+        let catalog = LocalCatalog::new(DEFAULT_SCHEMA, Arc::new(inline), tables);
+        Ok(Arc::new(catalog))
     }
 
     async fn open_catalogs(
@@ -770,6 +819,7 @@ impl IcebergServiceImpl {
         let engine = self.engine().await?;
         let mut attempt = 1;
         let mut reuse = true;
+        let mut place = None;
         loop {
             let planned = query.clone();
             let statistics = engine.statistics.clone();
@@ -786,12 +836,29 @@ impl IcebergServiceImpl {
                 plan = engine.runtime.spawn(lookup)?.await??;
             }
             let workers = query.workers().filter(|_| plan.is::<DistributedExec>());
-            let admitted = engine.admission.admit(&plan, query.is_write).await?;
-            let error = match engine.runtime.spawn(start(plan, context))?.await? {
+            let admitted = match place.take() {
+                Some(admitted) => admitted,
+                None => {
+                    let arrived = Instant::now();
+                    let admitted = engine.admission.admit(&plan, query.is_write).await?;
+                    if arrived.elapsed() > MAX_PLAN_AGE && reads_tables(plan.as_ref()) {
+                        // Compaction may have moved the rows that the plan reads.
+                        place = Some(admitted);
+                        continue;
+                    }
+                    admitted
+                }
+            };
+            let started = async move {
+                open_tables(plan.as_ref());
+                start(plan, context).await
+            };
+            let error = match engine.runtime.spawn(started)?.await? {
                 Ok(started) => return Ok((started, admitted)),
                 Err(error) => error,
             };
             let lost = match workers {
+                _ if attempt < MAX_ATTEMPTS && is_moved(&error) => Some(Lost::Rows),
                 Some(_) if reuse && is_missing_file(&error) => Some(Lost::KeptResult),
                 Some(workers) if attempt < MAX_ATTEMPTS => self.lost(&error, workers).await?,
                 _ => None,
@@ -800,11 +867,15 @@ impl IcebergServiceImpl {
                 return Err(query_error(error));
             };
             log::warn!(
-                "Running an Iceberg query again, it lost a worker or a kept result: {}",
+                "Running an Iceberg query again, it lost a worker, a kept result or rows: {}",
                 error
             );
-            // Others can run while this one waits.
-            drop(admitted);
+            if lost == Lost::Rows {
+                place = Some(admitted);
+            } else {
+                // Others can run while this one waits.
+                drop(admitted);
+            }
             if lost == Lost::KeptResult {
                 // Others may be gone too.
                 reuse = false;
@@ -813,7 +884,8 @@ impl IcebergServiceImpl {
                 attempt += 1;
             }
             // Workers that all answer but lose each other would lose each other again.
-            let workers = if lost == Lost::Connection && attempt == MAX_ATTEMPTS {
+            let had_workers = query.workers().is_some();
+            let workers = if !had_workers || lost == Lost::Connection && attempt == MAX_ATTEMPTS {
                 None
             } else {
                 self.query_workers(&query.text, query.workers()).await?
@@ -905,11 +977,8 @@ impl IcebergServiceImpl {
             .await?
             .session(Arc::new(MemoryCatalogProviderList::new()), None)?;
         let (change, query) = Change::new(statement, target, |name| is_volatile(&state, name))?;
-        let inline = inline_catalog(inline_tables)?;
-        if let Some(schema) = inline.schema(DEFAULT_SCHEMA) {
-            schema.register_table(TARGET.to_string(), Arc::new(change.target().clone()))?;
-        }
-        catalogs.register_catalog(DEFAULT_CATALOG.to_string(), inline);
+        let local = self.local_catalog(inline_tables, Some(change.target().clone()))?;
+        catalogs.register_catalog(DEFAULT_CATALOG.to_string(), local);
         let planned = self
             .plan_with(Statement::Query(query), Arc::new(catalogs))
             .await?;
@@ -1597,7 +1666,8 @@ fn reads_metadata_tables(statement: &Statement) -> bool {
 
 fn source_name(relation: &ObjectName) -> Result<Option<String>, CubeError> {
     match relation.0.as_slice() {
-        [_] => Ok(None),
+        // An inline table, or one of Cube Store's own.
+        [_] | [_, _] => Ok(None),
         [source, _, _] => match source.as_ident() {
             Some(ident) if ident.value != DEFAULT_CATALOG => Ok(Some(ident.value.clone())),
             _ => Err(CubeError::user(format!(
@@ -1605,32 +1675,11 @@ fn source_name(relation: &ObjectName) -> Result<Option<String>, CubeError> {
                 relation
             ))),
         },
-        [_, _] => Err(CubeError::user(format!(
-            "Table '{}' can't be used in one query with iceberg tables. Cube Store tables are not supported there yet.",
-            relation
-        ))),
         _ => Err(CubeError::user(format!(
             "Invalid table name '{}'. Iceberg tables are named source.namespace.table; quote a namespace of several levels: source.\"a.b\".table",
             relation
         ))),
     }
-}
-
-fn inline_catalog(inline_tables: &InlineTables) -> Result<Arc<dyn CatalogProvider>, CubeError> {
-    let schema = MemorySchemaProvider::new();
-    for table in inline_tables {
-        schema.register_table(
-            table.name.clone(),
-            Arc::new(InlineTableProvider::new(
-                table.id,
-                table.data.clone(),
-                vec![table.id],
-            )),
-        )?;
-    }
-    let catalog = MemoryCatalogProvider::new();
-    catalog.register_schema(DEFAULT_SCHEMA, Arc::new(schema))?;
-    Ok(Arc::new(catalog))
 }
 
 /// Tells the errors a user can act on from those of the engine.
@@ -1664,7 +1713,7 @@ impl StartedQuery {
         plan: Arc<dyn ExecutionPlan>,
         context: Arc<TaskContext>,
     ) -> datafusion::error::Result<Self> {
-        let limit = if plan.is::<DistributedExec>() {
+        let limit = if plan.is::<DistributedExec>() || reads_tables(plan.as_ref()) {
             GATHERED_SIZE
         } else {
             0

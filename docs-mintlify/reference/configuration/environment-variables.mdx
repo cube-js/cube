@@ -4488,7 +4488,8 @@ the tables. Some joins and filters can stay after the joins written before them:
   columns. Without these numbers, Cube Store often can't tell that the filter drops rows. To
   let it move,
   [run `ANALYZE`](/docs/pre-aggregations/iceberg-query-performance#improve-the-estimates-with-analyze)
-  on both the table that you filter and the table in the subquery.
+  on both the table that you filter and the table in the subquery. `ANALYZE` works only on
+  [Iceberg tables][ref-iceberg-reuse-limits].
 - In a query that joins more than 64 tables, the joins and filters after the first 64
   tables. The subquery of a filter counts as a table.
 
@@ -4496,7 +4497,7 @@ Write joins that drop many rows before such a join. If it joins a subquery, writ
 inside the subquery. If such a filter drops many rows, put it in a subquery that the joins
 read. For a filter on columns whose number of distinct values Cube Store doesn't know, run
 `ANALYZE` instead, because Cube Store can move that filter out of the subquery and after the
-joins.
+joins. `ANALYZE` works only on [Iceberg tables][ref-iceberg-reuse-limits].
 
 If `false`, joins run in the order of the query, and these filters run after the joins of
 their `SELECT`. See
@@ -4566,6 +4567,9 @@ Raise the limit that the query reached, or make the query read or return less.
 Set the limit well below the memory available to the node. Sorts, aggregations and joins
 that start while others hold all of it still get some memory, so the total can go over
 the limit.
+
+Some rows of Cube Store tables, such as pre-aggregations,
+[don't count towards the limit][ref-iceberg-reuse-limits].
 
 The router also uses its own value to decide how many Iceberg queries and writes run at
 the same time. Each takes a share of the limit, by an estimate of the memory it needs on
@@ -4640,6 +4644,8 @@ Cube Store doesn't keep:
   [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) leaves for them.
 - Results of stages that use `random()` or the value of a subquery, as in
   `WHERE id < (SELECT max(id) FROM ...)`, and of stages that read from them.
+- Results of stages that read Cube Store tables, such as pre-aggregations, and of stages that
+  read from them.
 - Results of stages that [skip rows of a join][ref-iceberg-reuse-limits] by values that can
   differ in the next query.
 
@@ -4658,8 +4664,10 @@ query uses.
 
 ### `CUBESTORE_ICEBERG_TASK_SIZE`
 
-The size of the data files that Cube Store gives to one worker before it uses
-another one for the same Iceberg query. A query that reads less than this from each of its
+The size of the data that Cube Store gives to one worker before it uses another one for the
+same Iceberg query. For an Iceberg table, this is the size of the data files. For a Cube Store
+table, such as a pre-aggregation, Cube Store estimates the size of the columns that the query
+reads, and only the workers that own its partitions share the read. A query that reads less than this from each of its
 tables runs on the router alone.
 Lower the value to spread smaller queries over more workers.
 Cube Store never divides a data file of 24 MiB or less, so a query that reads only one

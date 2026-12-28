@@ -9,7 +9,10 @@ use super::tests::{
 use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
 use cubestore::config::{Config, ConfigObjImpl, CubeServices, FileStoreProvider};
+use cubestore::metastore::chunks::chunk_file_name;
+use cubestore::metastore::Partition;
 use cubestore::sql::{QueryResult, SqlService};
+use cubestore::store::ChunkDataStore;
 use cubestore::table::{Row, TableValue};
 use cubestore::CubeError;
 use datafusion::arrow::array::{Int64Array, StringArray};
@@ -771,6 +774,157 @@ async fn is_shared(name: &str, port: u16, task_size: usize) -> bool {
 async fn small_scans_stay_on_the_router() {
     assert!(!is_shared("iceberg_small_scan", 52421, 1 << 20).await);
     assert!(is_shared("iceberg_shared_scan", 52431, 100).await);
+}
+
+#[tokio::test]
+async fn the_router_reads_cube_store_tables_from_workers() {
+    let addresses = vec!["localhost:52492".to_string(); 2];
+    let test = |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        create_orders(&lake).await;
+        for sql in [
+            "CREATE SCHEMA pre",
+            "CREATE TABLE pre.cities (city text, people int)",
+            "INSERT INTO pre.cities (city, people) VALUES ('Oslo', 700), ('Rome', 2800)",
+            // The rows of tables with a unique key are only in the memory of the worker.
+            "CREATE TABLE pre.prices (city text, price int) UNIQUE KEY (city)",
+            "INSERT INTO pre.prices (city, price, __seq) VALUES ('Rome', 6, 1), ('Oslo', 8, 2)",
+            "INSERT INTO pre.prices (city, price, __seq) VALUES ('Rome', 7, 3)",
+        ] {
+            query(&service, sql).await;
+        }
+        let sql = "SELECT o.id, c.people, p.price FROM lake.db.orders o JOIN pre.cities c ON o.city = c.city JOIN pre.prices p ON o.city = p.city ORDER BY 1";
+        let expected = rows(&[(3, 700, 8), (4, 2800, 7)]);
+        assert_eq!(query(&service, sql).await, expected);
+        let plan = plan(&service, sql).await;
+        assert!(!plan.contains("DistributedExec"), "{}", plan);
+        let sql = "SELECT count(*) FROM lake.db.orders CROSS JOIN pre.prices";
+        assert_eq!(query(&service, sql).await, rows(&[8]));
+        Ok(())
+    };
+    let config = |c: &mut ConfigObjImpl| c.iceberg.task_size = 1 << 30;
+    let name = "iceberg_with_tables_of_workers";
+    with_worker(name, 52491, addresses, config, |_| {}, test).await;
+}
+
+#[tokio::test]
+async fn a_split_leaves_one_version_of_each_row() {
+    // Without jobs, the chunk that is there before the split stays with the old partition.
+    let config = Config::test("iceberg_with_a_split_table").update_config(|mut c| {
+        c.job_runners_count = 0;
+        c.long_term_job_runners_count = 0;
+        c
+    });
+    let test = |services: CubeServices| async move {
+        let service = client(&services.sql_service);
+        let lake = Lake::connect(&service).await;
+        create_orders(&lake).await;
+        for sql in [
+            "CREATE SCHEMA pre",
+            "CREATE TABLE pre.prices (city text, price int) UNIQUE KEY (city)",
+            "INSERT INTO pre.prices (city, price, __seq) VALUES ('Oslo', 8, 1), ('Rome', 6, 2)",
+        ] {
+            query(&service, sql).await;
+        }
+
+        let store = &services.meta_store;
+        let table = store.get_table("pre".to_string(), "prices".to_string());
+        let index = store.get_default_index(table.await?.get_id()).await?;
+        let partitions = store.get_active_partitions_by_index_id(index.get_id());
+        let old = partitions.await?.remove(0);
+        let children = vec![Partition::new_child(&old, None); 2];
+        let children = store.create_partitions(children).await?;
+        let children = children.into_iter().map(|child| (child, 1)).collect();
+        let bound = Some(Row::new(vec![TableValue::String("P".to_string())]));
+        let bounds = vec![
+            (0, (None, bound.clone()), (None, None)),
+            (0, (bound, None), (None, None)),
+        ];
+        store
+            .swap_active_partitions(vec![(old.clone(), Vec::new())], children, bounds)
+            .await?;
+        let sql = "INSERT INTO pre.prices (city, price, __seq) VALUES ('Rome', 7, 3)";
+        query(&service, sql).await;
+        let left = store.get_chunks_by_partition(old.get_id(), false).await?;
+        assert_eq!(left.len(), 1);
+
+        let own = "SELECT city, price FROM pre.prices ORDER BY 1, 2";
+        let expected = rows(&[("Oslo", 8), ("Rome", 7)]);
+        assert_eq!(query(&service, own).await, expected);
+        let joined = "SELECT p.city, p.price FROM lake.db.orders o JOIN pre.prices p ON o.city = p.city ORDER BY 1, 2";
+        assert_eq!(query(&service, joined).await, expected);
+        Ok(())
+    };
+    config.start_test(test).await;
+}
+
+#[tokio::test]
+async fn queries_run_again_when_rows_in_memory_are_gone() {
+    let config = Config::test("iceberg_with_lost_chunks").update_config(|mut c| {
+        c.job_runners_count = 0;
+        c.long_term_job_runners_count = 0;
+        c
+    });
+    let test = |services: CubeServices| async move {
+        let service = client(&services.sql_service);
+        let lake = Lake::connect(&service).await;
+        create_orders(&lake).await;
+        let insert = "INSERT INTO pre.prices (city, price, __seq) VALUES ('Oslo', 8, 1)";
+        for sql in [
+            "CREATE SCHEMA pre",
+            "CREATE TABLE pre.prices (city text, price int) UNIQUE KEY (city)",
+            insert,
+        ] {
+            query(&service, sql).await;
+        }
+        let store = &services.meta_store;
+        let table = store.get_table("pre".to_string(), "prices".to_string());
+        let index = store.get_default_index(table.await?.get_id()).await?;
+        let partitions = store.get_active_partitions_by_index_id(index.get_id());
+        let partition = partitions.await?.remove(0).get_id();
+        let lose_rows = async || {
+            let chunks = store.get_chunks_by_partition(partition, false).await;
+            let chunk = chunks.unwrap().remove(0);
+            let name = chunk_file_name(chunk.get_id(), chunk.get_row().suffix());
+            let chunks = services.injector.get_service_typed::<dyn ChunkDataStore>();
+            chunks.await.free_memory_chunk(name).await.unwrap();
+            chunk.get_id()
+        };
+        let mut chunk = lose_rows().await;
+
+        let sql = "SELECT o.id, p.price FROM lake.db.orders o JOIN pre.prices p ON o.city = p.city";
+        let message = query_error(&service, sql).await;
+        let expected = "Rows of a Cube Store table were moved";
+        assert!(message.contains(expected), "{}", message);
+        let message = query_error(
+            &service,
+            "CREATE TABLE lake.db.prices AS SELECT * FROM pre.prices",
+        );
+        let message = message.await;
+        assert!(message.contains(expected), "{}", message);
+
+        // The rows are somewhere else before the last attempt.
+        let union = "SELECT 3, 0 UNION ALL SELECT 4, price FROM pre.prices UNION ALL SELECT id, 0 FROM lake.db.orders WHERE id < 0";
+        for (sql, expected) in [
+            (sql, rows(&[(3, 8)])),
+            // Has other rows to return before it misses some.
+            (union, rows(&[(3, 0), (4, 8)])),
+        ] {
+            let moved = async {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                store.deactivate_chunk(chunk).await?;
+                services.sql_service.exec_query(insert).await
+            };
+            let (mut result, moved) = tokio::join!(query(&service, sql), moved);
+            moved?;
+            result.sort_by_key(|row| format!("{:?}", row));
+            assert_eq!(result, expected);
+            chunk = lose_rows().await;
+        }
+        Ok(())
+    };
+    config.start_test(test).await;
 }
 
 #[tokio::test]

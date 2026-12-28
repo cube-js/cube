@@ -1692,6 +1692,7 @@ impl ClusterSendExec {
             // Or, self.partitions.len().
             worker_partition_count: self.properties().output_partitioning().partition_count(),
             flags: Some(self.planning_flags),
+            requires_all_rows: false,
         }
     }
 

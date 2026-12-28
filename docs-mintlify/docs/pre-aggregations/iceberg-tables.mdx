@@ -310,6 +310,78 @@ column adds 1, the one before it adds 2, the one before that adds 4, and so on. 
 `level` is `0` for a city, `1` for a country and `3` for the grand total. With `CUBE`,
 it's also `2` for the total of a city name in all countries.
 
+### Join with pre-aggregations and other Cube Store tables {#join-with-cube-store-tables}
+
+To add detail from your data lake to results that Cube already keeps in Cube Store, or to
+export a pre-aggregation to a catalog where Spark or Trino can read it, name both kinds of
+tables in one statement. Iceberg tables have names of three parts, `source.namespace.table`,
+and Cube Store tables of two, `schema.table`. The exception is
+[external tables](/docs/pre-aggregations/iceberg-external-tables), which are Iceberg tables with
+names of two parts.
+
+This query adds the number of open orders in the data lake to the revenue of each country in a
+pre-aggregation:
+
+```sql
+SELECT r.orders__country, r.orders__revenue, count(o.id) AS open_orders
+FROM prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r AS r
+LEFT JOIN lake.sales.orders AS o
+  ON o.country = r.orders__country AND o.status = 'open'
+GROUP BY 1, 2;
+```
+
+This statement exports the pre-aggregation to an Iceberg table. If the namespace `lake.reports`
+doesn't exist, [create it](#create-tables-and-insert-rows) first:
+
+```sql
+CREATE TABLE lake.reports.revenue_by_country AS
+SELECT orders__country AS country, orders__revenue AS revenue
+FROM prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r;
+```
+
+The columns of a pre-aggregation are named after the cube and the member, such as
+`orders__country`. The column of a time dimension also has the granularity, such as
+`orders__created_at_day`.
+
+Every build of a pre-aggregation is a new table, and older builds can still be there. Each
+partition, time zone and security context can have tables of its own too. To find the current
+ones, send a [pre-aggregation jobs](/api-reference/data/pre-aggregation-jobs) request with
+`"dryRun": true`, which builds nothing. The request needs the `jobs`
+[API scope](/reference/core-data-apis/rest-api#api-scopes), which isn't granted by default. In
+`contexts` and `timezones`, list the security contexts and time zones whose tables you want to
+read:
+
+```json
+{
+  "action": "post",
+  "selector": {
+    "contexts": [{ "securityContext": {} }],
+    "timezones": ["UTC"],
+    "preAggregations": ["orders.revenue_by_country"],
+    "dryRun": true
+  }
+}
+```
+
+The response has an entry for each partition, in each time zone and security context that you
+listed. If the pre-aggregation uses
+[`use_original_sql_pre_aggregations`](/reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations),
+there are also entries for the `original_sql` pre-aggregation that it's built from. The `selector`
+of an entry names its pre-aggregation, time zone and security context. Use only the entries of the
+pre-aggregation that you want to read. If the `status` is `done`, `table` is the name of the
+current table, such as
+`prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r`. With any other
+`status`, the current version isn't built yet. If the pre-aggregation has a
+`partition_granularity`, combine the tables of all partitions with `UNION ALL` to read all of it.
+Combine only entries with the same time zone and security context, because others can have the
+same data again.
+
+You can use Cube Store tables wherever a statement reads rows: in joins, unions and subqueries,
+in `INSERT` and `CREATE TABLE ... AS`, as the source of a [`MERGE`](#change-and-delete-rows), and
+in the subqueries of an `UPDATE` or `DELETE`. The table that the statement writes to has to be an
+Iceberg table. `INSERT INTO ... SELECT`, `CREATE TABLE ... AS`, `MERGE`, `UPDATE` and `DELETE`
+can't write to a Cube Store table.
+
 ### List tables and columns
 
 To find out what a source has, query its `information_schema`. It has the tables
@@ -994,8 +1066,8 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 - `ALTER TABLE` can't rename a table, move a column that exists, or change the sort order.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
-- `FILTER (WHERE ...)` works for Iceberg tables only. In queries of pre-aggregations and
-  other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
+- `FILTER (WHERE ...)` works only in statements that use an Iceberg table. In queries that read
+  only pre-aggregations and other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
   `count(CASE WHEN amount > 1000 THEN 1 END)` instead of
   `count(*) FILTER (WHERE amount > 1000)`.
 - Cube Store can't list or query the tables of a top-level namespace named
@@ -1069,10 +1141,10 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   this, [set the table property](#change-table-properties) `write.datafusion.fanout.enabled` to
   `false`. Cube Store does so for the partitioned tables it creates, and when you change the
   partitioning of a table that doesn't have the property.
-- A statement can't use Cube Store tables and Iceberg tables together. For example,
-  you can't insert rows from a pre-aggregation into an Iceberg table.
-- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in queries of Iceberg tables. For
-  pre-aggregations and other Cube Store tables, compute each level of grouping in a
+- A statement that uses Iceberg tables can't read the `information_schema` or `system` tables of
+  Cube Store, which are those without the name of a source. Query them in a statement of their own.
+- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in statements that use an Iceberg table. In
+  queries that read only pre-aggregations and other Cube Store tables, compute each level of grouping in a
   separate query with a plain `GROUP BY`.
 - Cube Store writes only Parquet files. `INSERT`, `UPDATE`, `MERGE` and `optimize` fail on a table with the
   property `write.format.default` set to `orc` or `avro`. To use them,

@@ -281,6 +281,53 @@ pub async fn choose_index_ext(
     ))
 }
 
+/// Chooses the index and the partitions for reading a table in a query that Cube Store's own planner
+/// doesn't plan. `filters` don't name the table. Their columns have to be in `projection`.
+pub async fn choose_index_for_scan(
+    table: &TablePath,
+    projection: Vec<usize>,
+    filters: Vec<Expr>,
+    metastore: &dyn PlanIndexStore,
+) -> Result<IndexSnapshot, DataFusionError> {
+    let name = (
+        table.schema.get_row().get_name().clone(),
+        table.table.get_row().get_table_name().clone(),
+    );
+    let tables = metastore.get_tables_with_indexes(vec![name]).await?;
+    let Some((schema, current, mut indices)) = tables.into_iter().next() else {
+        return Err(DataFusionError::Internal(format!(
+            "No indexes of table {}",
+            table.table_name()
+        )));
+    };
+    if current.get_id() != table.table.get_id() {
+        return Err(DataFusionError::Execution(format!(
+            "Table {} was replaced while the query was planned. Run it again.",
+            table.table_name()
+        )));
+    }
+    // Partitions of a partitioned index can have rows of others, and an aggregate index doesn't
+    // have the rows of the table.
+    indices.retain(|index| {
+        let index = index.get_row();
+        index.multi_index_id().is_none() && !matches!(index.get_type(), IndexType::Aggregate)
+    });
+    let constraints = IndexConstraints {
+        sort_on: None,
+        table: table.clone(),
+        projection: Some(projection),
+        filters,
+        aggregates: Vec::new(),
+    };
+    let mut snapshot = pick_index(&constraints, schema, current, indices)?.ordinary_index?;
+    let partitions = metastore
+        .get_active_partitions_and_chunks_by_index_id_for_select(vec![snapshot.index.get_id()])
+        .await?;
+    let partitions = partitions.into_iter().flatten().collect();
+    snapshot.partitions = pick_partitions(&snapshot, &constraints, partitions)?;
+    Ok(snapshot)
+}
+
 #[allow(dead_code)]
 ///Checks that indexex is not intersects.
 ///TODO unused yet but may be required for limit pushdown when order by consist aggregate functions
