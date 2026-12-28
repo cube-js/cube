@@ -36,6 +36,11 @@ use url::Url;
 
 /// How long a worker is trusted to stay as it was when it last answered, or did not.
 const CHECK_INTERVAL: Duration = Duration::from_secs(10);
+/// Bytes a query buffers of what workers send to this node, however slow its reader is. It takes more
+/// only if one message of each partition is more than that, as a merge needs one of each.
+const RESULT_BUFFER: usize = 64 << 20;
+/// Slow readers that together may take up the memory limit with these buffers.
+const SLOW_READERS: usize = 32;
 
 /// Workers this node sends parts of queries to.
 #[derive(Clone)]
@@ -60,17 +65,25 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Workers {
-    /// `addresses` are those of the select workers, `host:port`.
-    pub fn new(addresses: &[String], connector: Arc<dyn WorkerConnector>) -> Self {
+    /// `addresses` are those of the select workers, `host:port`. A task of a query has up to
+    /// `target_partitions`, and `memory_limit` is that of this node.
+    pub fn new(
+        addresses: &[String],
+        connector: Arc<dyn WorkerConnector>,
+        memory_limit: usize,
+        target_partitions: usize,
+    ) -> Self {
         let urls = addresses.iter().filter_map(|address| {
             worker_url(address)
                 .inspect_err(|e| log::error!("Invalid worker address '{}': {}", address, e))
                 .ok()
         });
+        let urls = urls.collect::<Vec<_>>();
+        let buffer = RESULT_BUFFER.min(memory_limit / SLOW_READERS) / urls.len().max(1);
         Self {
-            urls: urls.collect(),
+            urls,
             check_timeout: connector.answer_timeout(),
-            channels: Channels::new(connector),
+            channels: Channels::new(connector).with_result_buffer(buffer, target_partitions),
             checks: Default::default(),
             running: Default::default(),
         }
@@ -457,14 +470,14 @@ mod tests {
                 answer_timeout: Duration::from_secs(answer_timeout),
                 connected: Default::default(),
             });
-            let workers = Workers::new(&["worker:80".to_string()], connector.clone());
+            let workers = Workers::new(&["worker:80".to_string()], connector.clone(), 1 << 30, 4);
             assert_eq!(workers.for_query("q", None).await.is_some(), found);
             assert_eq!(*lock(&connector.connected), ["worker:80"]);
         }
     }
 
     fn connect_to(addresses: &[String]) -> Workers {
-        Workers::new(addresses, TcpWorkerConnector::new())
+        Workers::new(addresses, TcpWorkerConnector::new(), 1 << 30, 4)
     }
 
     #[test]

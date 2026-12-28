@@ -984,7 +984,7 @@ mod tests {
             let tables = CubeStoreTables::new(
                 store.clone(),
                 services.cluster.clone(),
-                Workers::new(&[], TcpWorkerConnector::new()),
+                Workers::new(&[], TcpWorkerConnector::new(), 1 << 30, 4),
                 writer,
             );
             let chunk_of = async |name: &str| {

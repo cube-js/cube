@@ -9,6 +9,7 @@ use super::tests::{
 use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
 use cubestore::config::{Config, ConfigObjImpl, CubeServices, FileStoreProvider};
+use cubestore::iceberg::batch_size;
 use cubestore::metastore::chunks::chunk_file_name;
 use cubestore::metastore::Partition;
 use cubestore::sql::{QueryResult, SqlService};
@@ -405,7 +406,8 @@ async fn breaking_proxy(
     (tasks, broken)
 }
 
-/// Creates `lake.db.wide` of `files` files with 40,000 texts of 200 bytes that don't compress.
+/// Creates `lake.db.wide` of `files` files with 40,000 texts of 200 bytes that don't compress. Those
+/// of a file sort after those of the files before it.
 async fn create_wide(lake: &Lake, files: u64) {
     lake.create_table("wide", vec![("text", string())], None)
         .await;
@@ -414,8 +416,11 @@ async fn create_wide(lake: &Lake, files: u64) {
         state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
         format!("{:0>20}", state)
     };
-    for _ in 0..files {
-        let text = (0..40_000).map(|_| (0..10).map(|_| word()).collect::<String>());
+    for file in 0..files {
+        let text = (0..40_000).map(|_| {
+            let words = (0..10).map(|_| word()).collect::<String>();
+            format!("{:0>3}{}", file, &words[3..])
+        });
         let text = Arc::new(StringArray::from_iter_values(text));
         lake.append("wide", vec![text]).await;
     }
@@ -903,6 +908,91 @@ async fn results_are_not_cut_short_by_a_lost_worker() {
         Ok(())
     };
     with_worker("iceberg_cut_result", 52471, addresses, |_| {}, |_| {}, test).await;
+}
+
+#[tokio::test]
+async fn slow_readers_leave_memory_to_others() {
+    const FILES: u64 = 8;
+    const PROXIES: [&str; 2] = ["localhost:52523", "localhost:52524"];
+    let addresses = PROXIES.map(|p| p.to_string()).to_vec();
+    let test = |service: Arc<dyn SqlService>| async move {
+        let client = client(&service);
+        let lake = Lake::connect(&client).await;
+        create_wide(&lake, FILES).await;
+        create_orders(&lake).await;
+        let _first = proxy(PROXIES[0], "localhost:52522").await;
+        let _second = proxy(PROXIES[1], "localhost:52522").await;
+        let cities = query(&client, CITIES).await;
+        // Together, the results are larger than the memory of the router.
+        let mut readers = Vec::new();
+        for _ in 0..10 {
+            let result = service.exec_query("SELECT text FROM lake.db.wide").await?;
+            let QueryResult::Stream {
+                mut batches,
+                memory: Some(memory),
+                ..
+            } = result
+            else {
+                panic!("Expected a stream that counts its memory");
+            };
+            let rows = batches.next().await.unwrap()?.num_rows();
+            readers.push((rows, batches, memory));
+        }
+        // Enough for the workers to send all that the router takes.
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let others = tokio::time::timeout(Duration::from_secs(20), query(&client, CITIES)).await;
+        assert_eq!(others.expect("slow readers hold up others"), cities);
+        for (mut rows, mut batches, memory) in readers {
+            while let Some(batch) = batches.next().await {
+                let batch = batch?;
+                rows += batch.num_rows();
+                // Servers do the same with batches they have sent.
+                memory.shrink(batch_size(&batch));
+            }
+            assert_eq!(rows as u64, FILES * 40_000);
+        }
+        Ok(())
+    };
+    let limit = |c: &mut ConfigObjImpl| c.iceberg.memory_limit = 320 << 20;
+    let name = "iceberg_slow_result_readers";
+    with_worker(name, 52521, addresses, limit, |_| {}, test).await;
+}
+
+#[tokio::test]
+async fn large_sorted_results_do_not_hang() {
+    const FILES: u64 = 8;
+    let addresses = vec!["localhost:52532".to_string(); 2];
+    let test = |service: Arc<dyn SqlService>| async move {
+        let client = client(&service);
+        let lake = Lake::connect(&client).await;
+        // The merge needs all rows of a file before it takes the second batch of the next one.
+        create_wide(&lake, FILES).await;
+        let sql = "SELECT text FROM lake.db.wide ORDER BY text";
+        let read = async {
+            let result = service.exec_query(sql).await?;
+            let QueryResult::Stream { mut batches, .. } = result else {
+                panic!("Expected a stream");
+            };
+            let mut rows = 0;
+            while let Some(batch) = batches.next().await {
+                rows += batch?.num_rows();
+            }
+            Ok::<_, CubeError>(rows)
+        };
+        let rows = tokio::time::timeout(Duration::from_secs(60), read).await;
+        assert_eq!(rows.expect("the query hangs")? as u64, FILES * 40_000);
+        Ok(())
+    };
+    let limit = |c: &mut ConfigObjImpl| c.iceberg.memory_limit = 256 << 20;
+    with_worker(
+        "iceberg_sorted_result",
+        52531,
+        addresses,
+        limit,
+        |_| {},
+        test,
+    )
+    .await;
 }
 
 #[tokio::test]
