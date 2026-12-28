@@ -24,9 +24,11 @@ Both are in preview: reach out to the
 
 ## Setup
 
-In Cube, set `CUBEJS_DB_TYPE=cubestore` in the deployment's
-**Settings → Environment variables**. Don't add the `CUBEJS_CUBESTORE_*` variables from the
-examples below, because the deployment is already connected to its Cube Store.
+In Cube, if Cube Store is your only data source, set `CUBEJS_DB_TYPE=cubestore` in the
+deployment's **Settings → Environment variables**. If you have a data warehouse or another
+database too, set the variables from [Next to another data source](#next-to-another-data-source)
+there instead. In both cases, don't add the `CUBEJS_CUBESTORE_*` variables from the examples
+below, because the deployment is already connected to its Cube Store.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
@@ -481,13 +483,14 @@ differently. They stay in the Cube Store that has the tables, which builds them 
   so it can also reject others with post-processing, such as a sort or a filter that Cube runs
   itself.
 - In the SQL API, `GROUP BY ROLLUP` and `GROUP BY CUBE` over a subquery that has its own `GROUP BY`
-  fail if the query reads only tables of Cube Store itself. This includes pre-aggregations of cubes
-  on Iceberg or Hive tables. For such cubes, set
+  fail if the query reads only tables of Cube Store itself, which include pre-aggregations. In other
+  queries, such as one directly on a cube, `GROUP BY ROLLUP` and `GROUP BY CUBE` can return no
+  subtotals, with no error. In both cases, get the subtotals with separate queries instead.
+
+  If a query fails because it reads a pre-aggregation of a cube on Iceberg or Hive tables, you can
+  also set
   [`CUBESQL_SQL_PUSH_DOWN_PRE_AGGREGATIONS`](/reference/configuration/environment-variables#cubesql_sql_push_down_pre_aggregations)
-  to `false`. All [queries with pushdown][ref-pushdown] then read your tables, not
-  pre-aggregations. In other queries, such as one directly on a cube, `GROUP BY ROLLUP` and
-  `GROUP BY CUBE` can return no subtotals, with no error. Get the subtotals with separate queries
-  instead.
+  to `false`. All [queries with pushdown][ref-pushdown] then read your tables, not pre-aggregations.
 - A [custom granularity][ref-custom-granularities] can't have an `interval` that mixes years,
   quarters or months with weeks, days or smaller units, such as `1 month 2 days`.
 
