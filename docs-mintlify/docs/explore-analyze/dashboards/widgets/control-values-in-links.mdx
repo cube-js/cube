@@ -267,7 +267,7 @@ parameters with the same key add one control, from the first.
 A link can open a control cleared, so it shows no value instead of its
 default:
 
-- **A filter:** an empty `value` and no `type`, such as
+- **A filter:** an empty `value` with no `type` or `filterIds`, such as
   `f_orders.status={"value":[]}`. Every enabled filter on the field opens
   cleared, except those [in closed tabs](#filters-on-one-field-in-different-tabs).
 - **A time granularity switcher:** an empty value, such as
@@ -440,8 +440,8 @@ set to a date.
 When a published dashboard opens from a link, the value lands on these filters,
 except those [in closed tabs](#filters-on-one-field-in-different-tabs):
 
-- **A link without a `type`** lands on every enabled filter whose own operator
-  can take the value. `{"value":"processing"}` gives `is processing` on the two
+- **A link without a `type` or `filterIds`** lands on every enabled filter whose own
+  operator can take the value. `{"value":"processing"}` gives `is processing` on the two
   `is` filters and `contains processing` on the `contains` one. A filter whose
   operator can't take the value keeps its own. For example, a list of two or more
   lands only on the filters [that take a list](#several-values), and one date
@@ -462,8 +462,8 @@ except those [in closed tabs](#filters-on-one-field-in-different-tabs):
   and the `not_in_…` types as `is not`. With two `is` filters limited to
   `completed` and an `is not` filter, `{"type":"equals","value":"processing"}`
   gives `is processing` on the third filter, and the two `is` filters open empty.
-- **A link with `filterIds`** lands only on the enabled filters it names, and they
-  switch to the link's operator:
+- **A link with `filterIds`** lands only on the enabled filters it names. If the link
+  also has a `type`, those filters switch to its operator:
   `{"type":"starts_with","value":"sh","filterIds":["<filter ID>"]}`. If they can't
   keep the value, it doesn't land on another filter. If no enabled filter has one of
   those IDs, the value lands as if the link had no `filterIds`.
@@ -495,10 +495,9 @@ don't count.
   `{"type":"between","value":["",""]}` for a range. When a reload would otherwise
   empty other filters, the link also has [`filterIds`](#filters), so the reload
   empties only the filters that were cleared.
-- **The viewer had switched the filter to an operator that takes no value, such as
-  `is null`,** and another enabled filter still holds its default value: the link has
-  the IDs of the cleared filters and no operator,
-  `{"value":[],"filterIds":["<filter ID>"]}`.
+  - **If the viewer had switched the filter to an operator that takes no value, such
+    as `is null`,** the link records the IDs of the cleared filters instead of an
+    operator: `{"value":[],"filterIds":["<filter ID>"]}`.
 
 For the cases where a reload can bring a cleared filter back, see
 [Limitations](#limitations).
