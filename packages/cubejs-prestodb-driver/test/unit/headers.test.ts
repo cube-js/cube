@@ -28,6 +28,9 @@ type RecordedRequest = {
 
 const mockRecorded: RecordedRequest[] = [];
 
+// The number of upcoming POST requests to answer with 503, which `presto-client` retries.
+let mockPostFailures = 0;
+
 // Drives a single fake HTTP round-trip the way `presto-client` expects:
 // `request(options, onResponse)` returns a writable request emitter; once it is
 // `end()`ed we invoke `onResponse(res)` and stream a JSON body back.
@@ -41,8 +44,13 @@ const mockHttpRequest = jest.fn((protocol: string, opts: any, onResponse: (res: 
     headers: { ...opts.headers },
   });
 
+  const failing = opts.method === 'POST' && mockPostFailures > 0;
+  if (failing) {
+    mockPostFailures -= 1;
+  }
+
   const res: any = new EventEmitter();
-  res.statusCode = 200;
+  res.statusCode = failing ? 503 : 200;
   res.setEncoding = () => res;
 
   const req: any = new EventEmitter();
@@ -69,7 +77,7 @@ const mockHttpRequest = jest.fn((protocol: string, opts: any, onResponse: (res: 
           data: [[1]],
         });
 
-      res.emit('data', body);
+      res.emit('data', failing ? '' : body);
       res.emit('end');
     });
   };
@@ -90,6 +98,7 @@ jest.mock('follow-redirects/https', () => ({
 describe('PrestoDriver custom headers', () => {
   beforeEach(() => {
     mockRecorded.length = 0;
+    mockPostFailures = 0;
     mockHttpRequest.mockClear();
   });
 
@@ -241,6 +250,188 @@ describe('PrestoDriver custom headers', () => {
       const post = mockRecorded.find((r) => r.method === 'POST');
       expect(post!.headers['X-Presto-Trace-Token']).toBeUndefined();
       expect(post!.headers['X-Trino-Trace-Token']).toBeUndefined();
+    });
+  });
+
+  describe('precedence over the client\'s own headers', () => {
+    const createDriver = (engine: 'presto' | 'trino', config: Record<string, unknown> = {}) => new PrestoDriver({
+      host: 'coordinator.local',
+      port: '8080',
+      catalog: 'test',
+      schema: 'default',
+      user: 'cube',
+      timezone: 'UTC',
+      queryTimeout: 600,
+      dataSource: 'default',
+      checkInterval: 1,
+      engine,
+      ...config,
+    } as any);
+
+    const overrides = (prefix: string) => ({
+      [`${prefix}-User`]: 'alice',
+      [`${prefix}-Source`]: 'my-app',
+      [`${prefix}-Catalog`]: 'other_catalog',
+      [`${prefix}-Schema`]: 'other_schema',
+      [`${prefix}-Time-Zone`]: 'America/New_York',
+      [`${prefix}-Session`]: 'query_priority=2',
+      [`${prefix}-Trace-Token`]: 'custom-trace',
+      'User-Agent': 'my-agent/1.0',
+      Authorization: 'Bearer custom-token',
+    });
+
+    for (const [engine, prefix] of [['presto', 'X-Presto'], ['trino', 'X-Trino']] as const) {
+      it(`sends custom ${prefix}-* headers instead of the client's on every request`, async () => {
+        const headers = overrides(prefix);
+        const driver = createDriver(engine, { headers, basic_auth: { user: 'cube', password: 'secret' } });
+
+        const { rowStream } = await driver.stream('SELECT 1', [], { highWaterMark: 1, requestId: 'req-span-1' });
+
+        for await (const _row of rowStream) {
+          // drain
+        }
+
+        const post = mockRecorded.find((r) => r.method === 'POST');
+        const poll = mockRecorded.find((r) => r.method === 'GET');
+
+        const { [`${prefix}-Session`]: _session, ...replaced } = headers;
+        expect(post!.headers).toMatchObject(replaced);
+        // The custom session properties join the query timeout instead of dropping it.
+        expect(post!.headers[`${prefix}-Session`]).toBe('query_max_run_time=600s,query_priority=2');
+
+        for (const name of [`${prefix}-User`, `${prefix}-Source`, 'User-Agent', 'Authorization']) {
+          expect(poll!.headers[name]).toBe(headers[name]);
+        }
+      });
+
+      it(`matches ${prefix}-* header names without regard to case`, async () => {
+        const driver = createDriver(engine, {
+          headers: {
+            [`${prefix.toLowerCase()}-source`]: 'my-app',
+            [`${prefix.toLowerCase()}-catalog`]: 'other_catalog',
+            'user-agent': 'my-agent/1.0',
+          },
+        });
+
+        await driver.query('SELECT 1', []);
+
+        for (const request of mockRecorded) {
+          const names = Object.keys(request.headers).map((name) => name.toLowerCase());
+          expect(names).toEqual([...new Set(names)]);
+        }
+
+        const post = mockRecorded.find((r) => r.method === 'POST');
+        const poll = mockRecorded.find((r) => r.method === 'GET');
+
+        const header = (request: RecordedRequest, name: string) => Object.entries(request.headers)
+          .find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1];
+
+        expect(header(post!, `${prefix}-Source`)).toBe('my-app');
+        expect(header(post!, `${prefix}-Catalog`)).toBe('other_catalog');
+        expect(header(post!, 'User-Agent')).toBe('my-agent/1.0');
+        expect(header(poll!, `${prefix}-Source`)).toBe('my-app');
+        expect(header(poll!, 'User-Agent')).toBe('my-agent/1.0');
+      });
+    }
+
+    it.each([
+      ['query_priority=2', 'query_max_run_time=600s,query_priority=2'],
+      ['query_max_run_time=5s, query_priority=2', 'query_max_run_time=5s,query_priority=2'],
+    ])('merges a lowercase custom session header %s with the query timeout', async (custom, expected) => {
+      const driver = createDriver('trino', { headers: { 'x-trino-session': custom } });
+
+      const { rowStream } = await driver.stream('SELECT 1', [], { highWaterMark: 1 });
+
+      for await (const _row of rowStream) {
+        // drain
+      }
+
+      const post = mockRecorded.find((r) => r.method === 'POST');
+      expect(post!.headers['x-trino-session']).toBe(expected);
+      expect(post!.headers['X-Trino-Session']).toBeUndefined();
+    });
+
+    it('sends the same headers when it retries a POST answered with 503', async () => {
+      const driver = createDriver('trino', { headers: { 'x-trino-session': 'query_priority=2', 'X-Trino-Source': 'my-app' } });
+      mockPostFailures = 1;
+
+      const { rowStream } = await driver.stream('SELECT 1', [], { highWaterMark: 1 });
+
+      for await (const _row of rowStream) {
+        // drain
+      }
+
+      const posts = mockRecorded.filter((r) => r.method === 'POST');
+      expect(posts).toHaveLength(2);
+      expect(posts[1].headers).toStrictEqual(posts[0].headers);
+      expect(posts[1].headers['x-trino-session']).toBe('query_max_run_time=600s,query_priority=2');
+      expect(posts[1].headers['X-Trino-Source']).toBe('my-app');
+    });
+
+    it('sends the client\'s value for a custom header without a value', async () => {
+      const driver = createDriver('trino', {
+        headers: {
+          'x-trino-user': undefined,
+          'X-Trino-Source': null,
+          'X-Trino-Client-Info': undefined,
+          'X-Trino-Client-Tags': 'demo',
+        },
+      });
+
+      await driver.query('SELECT 1', []);
+
+      const post = mockRecorded.find((r) => r.method === 'POST');
+      // `toStrictEqual`, not `toEqual`, which would ignore keys with an `undefined` value.
+      expect(post!.headers).toStrictEqual({
+        'X-Trino-User': 'cube',
+        'X-Trino-Source': 'nodejs-client',
+        'X-Trino-Catalog': 'test',
+        'X-Trino-Schema': 'default',
+        'X-Trino-Time-Zone': 'UTC',
+        'X-Trino-Client-Tags': 'demo',
+        'User-Agent': expect.stringMatching(/^presto-client-node/),
+      });
+    });
+
+    it('sends the custom headers on the node list request of testConnection()', async () => {
+      const driver = createDriver('presto', { headers: { 'X-Presto-Source': 'my-app', 'X-Presto-User': 'alice' } });
+
+      await driver.testConnection();
+
+      const nodes = mockRecorded.find((r) => r.path === '/v1/node');
+      expect(nodes!.headers['X-Presto-Source']).toBe('my-app');
+      expect(nodes!.headers['X-Presto-User']).toBe('alice');
+    });
+
+    it('keeps the client\'s headers that no custom header replaces', async () => {
+      const driver = createDriver('trino', {
+        headers: { 'X-Trino-Client-Tags': 'demo' },
+        basic_auth: { user: 'cube', password: 'secret' },
+      });
+
+      await driver.query('SELECT 1', [], { requestId: 'req-span-1' });
+
+      const post = mockRecorded.find((r) => r.method === 'POST');
+      expect(post!.headers).toMatchObject({
+        'X-Trino-Client-Tags': 'demo',
+        'X-Trino-User': 'cube',
+        'X-Trino-Source': 'nodejs-client',
+        'X-Trino-Catalog': 'test',
+        'X-Trino-Schema': 'default',
+        'X-Trino-Time-Zone': 'UTC',
+        'X-Trino-Trace-Token': 'req',
+        Authorization: `Basic ${Buffer.from('cube:secret').toString('base64')}`,
+      });
+      expect(post!.headers['User-Agent']).toMatch(/^presto-client-node/);
+    });
+
+    it('uses the source option when no custom header sets it', async () => {
+      const driver = createDriver('trino', { source: 'from-option' });
+
+      await driver.query('SELECT 1', []);
+
+      const post = mockRecorded.find((r) => r.method === 'POST');
+      expect(post!.headers['X-Trino-Source']).toBe('from-option');
     });
   });
 });

@@ -63,6 +63,37 @@ describe('TrinoDriver headers', () => {
     });
   });
 
+  it.each(['Authorization', 'authorization'])('sends a custom %s header on testConnection() instead of the computed one', async (name) => {
+    const driver = new TrinoDriver({
+      host: 'trino.local',
+      port: '8080',
+      basic_auth: { user: 'cube', password: 'secret' },
+      headers: { [name]: 'Bearer custom-token' },
+    });
+
+    await driver.testConnection();
+
+    const [, options] = mockFetch.mock.calls[0];
+    expect(options.headers).toEqual({ [name]: 'Bearer custom-token' });
+  });
+
+  it('sends the computed Authorization header on testConnection() without a custom one', async () => {
+    const driver = new TrinoDriver({
+      host: 'trino.local',
+      port: '8080',
+      basic_auth: { user: 'cube', password: 'secret' },
+      headers: { 'X-Trino-Routing-Group': 'etl' },
+    });
+
+    await driver.testConnection();
+
+    const [, options] = mockFetch.mock.calls[0];
+    expect(options.headers).toEqual({
+      Authorization: `Basic ${Buffer.from('cube:secret').toString('base64')}`,
+      'X-Trino-Routing-Group': 'etl',
+    });
+  });
+
   it('forwards configured custom headers when useSelectTestConnection is enabled', async () => {
     const driver = new TrinoDriver({
       host: 'trino.local',

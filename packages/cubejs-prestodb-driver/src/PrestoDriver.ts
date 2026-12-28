@@ -61,13 +61,49 @@ export type PrestoDriverConfiguration = PrestoDriverExportBucket & PrestoDriverI
   queryTimeout?: number;
   preAggregations?: boolean;
   useSelectTestConnection?: boolean;
+  // Sent on every request; each one replaces the value Cube would send for the same header,
+  // except that session properties are merged with Cube's by property name.
   // @see https://trino.io/docs/current/develop/client-protocol.html
   headers?: Record<string, string>;
+  // Client source (`X-Presto-Source` / `X-Trino-Source`). Default: `nodejs-client`.
+  source?: string;
   // Session time zone (`X-Presto-Time-Zone` / `X-Trino-Time-Zone`); the coordinator's default is used when unset.
   timezone?: string;
 };
 
 const SUPPORTED_BUCKET_TYPES = ['gcs', 's3'];
+
+/**
+ * Merges HTTP headers so that `overrides` win. Header names are compared
+ * without regard to case, so `x-trino-user` replaces `X-Trino-User`. Headers
+ * without a value (`undefined` or `null`) are skipped.
+ */
+export function mergeHeaders(
+  base: Record<string, string> | undefined,
+  overrides: Record<string, string> | undefined,
+): Record<string, string> {
+  const hasValue = ([, value]: [string, string]) => value !== undefined && value !== null;
+  const present = Object.entries(overrides || {}).filter(hasValue);
+  const overridden = new Set(present.map(([name]) => name.toLowerCase()));
+  const kept = Object.entries(base || {}).filter((entry) => hasValue(entry) && !overridden.has(entry[0].toLowerCase()));
+
+  return { ...Object.fromEntries(kept), ...Object.fromEntries(present) };
+}
+
+/**
+ * Joins two comma-separated lists of session properties (`name=value`). A
+ * property in `overrides` replaces the one with the same name in `base`.
+ */
+function mergeSessionProperties(base: string, overrides: string): string {
+  const properties = new Map<string, string>();
+
+  for (const property of `${base},${overrides}`.split(',').map((part) => part.trim()).filter(Boolean)) {
+    properties.set(property.split('=')[0].trim(), property);
+  }
+
+  return [...properties.values()].join(',');
+}
+
 /**
  * Presto driver class.
  */
@@ -154,10 +190,39 @@ export class PrestoDriver extends BaseDriver implements DriverInterface {
    * cancel/kill/node requests) are issued with a fresh, empty header set.
    */
   protected applyCustomHeadersToAllRequests(client: any) {
-    const customHeaders = this.config.headers;
-    if (!customHeaders || Object.keys(customHeaders).length === 0) {
+    const customHeaders = mergeHeaders({}, this.config.headers);
+    if (Object.keys(customHeaders).length === 0) {
       return;
     }
+
+    // `presto-client` writes its own user, source, user agent and authorization
+    // headers into the headers object it is given, after ours. Hand it an object
+    // that ignores writes to the custom header names, so the custom values win.
+    const customNames = new Set(Object.keys(customHeaders).map((name) => name.toLowerCase()));
+    // `presto-client` writes the statement's session header under this exact name.
+    const sessionName: string | undefined = client.headers?.SESSION;
+    const customSession = sessionName && Object.keys(customHeaders)
+      .find((name) => name.toLowerCase() === sessionName.toLowerCase());
+
+    const withCustomHeaders = (headers: Record<string, string> = {}) => {
+      const merged = mergeHeaders(headers, customHeaders);
+
+      // Keep the statement's own session properties, such as the query timeout,
+      // unless the custom session header sets the same property.
+      const baseSession = sessionName && headers[sessionName];
+      if (baseSession && customSession) {
+        merged[customSession] = mergeSessionProperties(baseSession, customHeaders[customSession]);
+      }
+
+      return new Proxy(merged, {
+        set(target, name, value) {
+          if (typeof name !== 'string' || !customNames.has(name.toLowerCase())) {
+            target[name as string] = value;
+          }
+          return true;
+        },
+      });
+    };
 
     // `request` lives on the prototype; capture it before shadowing it on the instance.
     const originalRequest = client.request;
@@ -187,14 +252,15 @@ export class PrestoDriver extends BaseDriver implements DriverInterface {
         return originalRequest.call(view, {
           method: 'GET',
           path: href.pathname + href.search,
-          headers: { ...customHeaders },
+          headers: withCustomHeaders({}),
         }, callback);
       }
 
       // Object form (POST /v1/statement, DELETE cancel/kill, node list, ...).
-      // Merge in the custom headers, letting any explicitly-provided headers win.
-      opts.headers = { ...customHeaders, ...(opts.headers || {}) };
-      return originalRequest.call(this, opts, callback);
+      // Custom headers replace the catalog, schema, time zone and trace token
+      // headers set for the statement, and add to its session properties.
+      // Pass a copy: `presto-client` retries a failed POST with the same `opts`.
+      return originalRequest.call(this, { ...opts, headers: withCustomHeaders(opts.headers) }, callback);
     };
   }
 
