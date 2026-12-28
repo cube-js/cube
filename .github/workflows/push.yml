@@ -234,7 +234,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: ./rust/cubestore/target/release/
-          name: cubestored-x86_64-unknown-linux-gnu-release
+          name: ${{ needs.build-cubestore.outputs.artifact }}
       - name: Chmod +x for cubestored
         run: chmod +x ./rust/cubestore/target/release/cubestored
       - name: Cargo test cube workspace
@@ -245,12 +245,68 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
+    permissions:
+      contents: read
+      actions: read # find and download cubestored from earlier runs
+    outputs:
+      artifact: ${{ steps.sources.outputs.artifact }}
     container:
       image: cubejs/rust-cross:x86_64-unknown-linux-gnu-08092026
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      # Everything the binary is built from. This workflow is included for the image, toolchain and build command.
+      - name: Hash Cube Store sources
+        id: sources
+        shell: bash
+        run: |
+          TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cubestore HEAD:rust/cube/cubeshared HEAD:rust/cube/Cargo.toml HEAD:.github/workflows/push.yml)"
+          echo "$TREES"
+          echo "artifact=cubestored-x86_64-unknown-linux-gnu-release-$(sha256sum <<< "$TREES" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      # An artifact, because the 1.8 GB cargo cache is evicted before the next run can use it.
+      # If the lookup or the download fails, the job builds Cube Store.
+      - name: Find cubestored built from the same sources
+        id: find
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/github-script@v9
+        env:
+          ARTIFACT: ${{ steps.sources.outputs.artifact }}
+        with:
+          script: |
+            const { repository, pull_request: pr } = context.payload;
+            // Same trust as actions/cache: only runs of the default branch and of this branch.
+            const trusted = [{ repo: repository.id, branch: repository.default_branch }];
+            if (pr?.head.repo) {
+              trusted.push({ repo: pr.head.repo.id, branch: pr.head.ref });
+            }
+            const pages = github.paginate.iterator(github.rest.actions.listArtifactsForRepo, {
+              ...context.repo, name: process.env.ARTIFACT, per_page: 100,
+            });
+            for await (const { data } of pages) {
+              const found = data.find(({ expired, workflow_run: run }) => !expired && trusted.some(
+                (t) => run?.head_repository_id === t.repo && run.head_branch === t.branch
+              ));
+              if (found) {
+                core.info(`Found in run ${found.workflow_run.id} of ${found.workflow_run.head_branch}`);
+                core.setOutput('run-id', found.workflow_run.id);
+                return;
+              }
+            }
+            core.info(`No ${process.env.ARTIFACT} to reuse`);
+      - name: Download cubestored
+        id: reuse
+        if: steps.find.outputs.run-id != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.sources.outputs.artifact }}
+          path: ./rust/cubestore/target/release/
+          run-id: ${{ steps.find.outputs.run-id }}
+          github-token: ${{ github.token }}
       - name: Install Rust
+        if: steps.reuse.outcome != 'success'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: nightly-2026-11-07
@@ -258,19 +314,21 @@ jobs:
           rustflags: ""
           components: rustfmt
       - uses: Swatinem/rust-cache@v2
+        if: steps.reuse.outcome != 'success'
         with:
           workspaces: ./rust/cubestore -> target
           # Separate path for release key to protect cache bloating
           shared-key: cubestore-release
           key: ubuntu-24.04
       - name: Build Cube Store
+        if: steps.reuse.outcome != 'success'
         run: |
           cd rust/cubestore
           cargo build --release -j 4 -p cubestore
       - name: 'Upload cubestored-x86_64-unknown-linux-gnu-release artifact'
         uses: actions/upload-artifact@v7
         with:
-          name: cubestored-x86_64-unknown-linux-gnu-release
+          name: ${{ steps.sources.outputs.artifact }}
           path: ./rust/cubestore/target/release/cubestored
           retention-days: 5
 
@@ -379,7 +437,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: ./rust/cubestore/target/release/
-          name: cubestored-x86_64-unknown-linux-gnu-release
+          name: ${{ needs.build-cubestore.outputs.artifact }}
       - name: Run Cube Store in background
         run: |
           chmod +x ./rust/cubestore/target/release/cubestored
@@ -601,7 +659,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: rust/cubestore/downloaded/latest/bin/
-          name: cubestored-x86_64-unknown-linux-gnu-release
+          name: ${{ needs.build-cubestore.outputs.artifact }}
       - name: Chmod +x for cubestored
         run: |
           chmod +x ./rust/cubestore/downloaded/latest/bin/cubestored
