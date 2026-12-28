@@ -343,7 +343,8 @@ from the **Pre-Aggregations** page or with build jobs check the group. Builds
 that queries trigger don't. Trigger [Orchestration API](/reference/orchestration-api)
 build jobs on a schedule: each run rebuilds the partitions that a new
 `watermark` value rebuilds, checks the group, and keeps its record from
-expiring.
+expiring. A run within an hour after a load can miss that load (see
+[Limitations](#limitations)).
 
 <Steps>
 <Step title="Trigger build jobs">
@@ -465,6 +466,11 @@ own record, any one of them will do.
   the same pre-aggregations, security context and time zone (see [Keep the
   group's record without a refresh
   worker](#keep-the-groups-record-without-a-refresh-worker)).
+- A build job can use a `watermark` value that is up to an hour old, so it can
+  miss a load that finished less than an hour earlier. The first run more than
+  an hour after the load finishes rebuilds the partitions that the new value
+  rebuilds. To switch queries sooner, [build the group's pre-aggregations
+  yourself](#switch-to-a-new-load-before-the-next-run).
 - Queries served through a
   [`rollup_lambda`](/reference/data-modeling/pre-aggregations#rollup_lambda) read
   the latest tables of the rollups it references, even when those rollups are in
