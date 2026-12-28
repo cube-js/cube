@@ -7758,6 +7758,7 @@ mod tests {
                 .await
         };
         old.check_iceberg_changes_are_saved().await?;
+        assert!(root.path().join("remote/metastore-current").exists());
         create(&old, "first").await?.unwrap();
         drop(old);
         let old = start("old").await?;

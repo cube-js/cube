@@ -1509,8 +1509,9 @@ impl RocksStore {
             return Ok(());
         }
         Err(CubeError::internal(format!(
-            "No snapshot of {} is made, because another main node has taken over. If this is the \
-             only one that still runs, restart it",
+            "No snapshot of {} is made, because another main node has taken over, or this one \
+             couldn't own the metastore when it started. If this is the only one that still runs, \
+             restart it",
             self.details.get_name()
         )))
     }
@@ -2915,6 +2916,22 @@ mod tests {
 
         let restored = schema_names(&nodes.load("next").await).await;
         assert_eq!(restored, vec!["before", "during", "after", "last"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn new_node_without_changes_stays_the_owner() -> Result<(), CubeError> {
+        let dead_after = Duration::from_millis(500);
+        let nodes = MainNodes::new("idle_new_node", dead_after, Duration::from_secs(600));
+        let old = nodes.start("old").await;
+        write_test_data(&old, "before".to_string()).await;
+        assert!(old.persist_changes().await?);
+        let _new = nodes.start("new").await;
+        write_test_data(&old, "during".to_string()).await;
+        for _ in 0..6 {
+            assert!(!old.persist_changes().await?);
+            tokio::time::sleep(dead_after / 2).await;
+        }
         Ok(())
     }
 
