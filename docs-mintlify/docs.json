@@ -1977,6 +1977,10 @@
       "destination": "/api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database"
     },
     {
+      "source": "/api-reference/data-model/commit-and-push-the-active-branchs-pending-changes",
+      "destination": "/api-reference/data-model/commit-and-push-a-dev-branchs-pending-changes-to-its-parent-branch"
+    },
+    {
       "source": "/admin/connect-to-data/hive-sparksql",
       "destination": "/admin/connect-to-data/data-sources/hive"
     },

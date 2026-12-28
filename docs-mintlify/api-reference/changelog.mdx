@@ -9,6 +9,22 @@ rss: true
 
 Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.
 
+<Update label="2026-12-28" description="v0.45.0" tags={["Added","Fixed"]}>
+  ### Added
+
+  - `branchName` on `CommitChangesRequest`, the body of [`POST /build/api/v1/deployments/{deploymentId}/commit`](/api-reference/data-model/commit-and-push-a-dev-branchs-pending-changes-to-its-parent-branch): the dev branch to commit, one of your own. Without it, or with `null`, the request commits your active dev-mode branch, as before.
+    - Before, the field was ignored and the active branch was committed. Now a blank name, or a branch that isn't your own dev branch, such as a shared one or the deploy branch, answers `400`. A branch that doesn't exist or that you can't see answers `404`.
+    - `exitDevMode: true` answers `400` when the named branch isn't your active one.
+
+  ### Fixed
+
+  - [`PUT /build/api/v1/deployments/{deploymentId}/branches/staging-environment`](/api-reference/data-model/enable-or-disable-a-branchs-staging-environment) no longer says that an enabled staging environment is always active. It suspends after 10 minutes without requests and resumes on the next one.
+  - The descriptions of these embed session settings now match what they do. Their behavior doesn't change:
+    - `showDashboardSettings`: `false` only hides the settings panel. To stop the agent in chat from changing a dashboard's settings, also set `allowChatWorkspaceAuthoring` to `false`.
+    - `showMemberNames`: `false` changes only what the UI shows, CSV downloads included. Member names are still in API responses.
+    - `locale` and `timezone` apply to the one embed opened with the session.
+</Update>
+
 <Update label="2026-12-27" description="v0.44.0" tags={["Added","Changed","Fixed"]}>
   ### Added
 
@@ -657,7 +673,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
   - [`POST /build/api/v1/deployments/`](/api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build) — creates a deployment. New schemas: `CreateDeploymentInput`, `CreateDeploymentInputCloudProvider` (`cubecloud` | `aws` | `gcp`), `CreateDeploymentInputCreationMethod` (`upload` | `cubecloud` | `github` | `ssh`), `CreateDeploymentInputDeployMode` (`git` | `cli`), `CspsConfigInput`.
   - Data-model file authoring: [`GET`](/api-reference/data-model/list-the-data-model-source-files-for-a-deployment) / [`PUT`](/api-reference/data-model/create-or-overwrite-data-model-source-files) / [`DELETE /build/api/v1/deployments/{deploymentId}/data-model/files`](/api-reference/data-model/delete-data-model-source-files) and [`POST .../data-model/files/rename`](/api-reference/data-model/rename-data-model-source-files). Writes are restricted to dev-mode branches. New schemas: `DataModelFileContent`, `DataModelFilePath`, `DataModelFileRename`, `UpdateDataModelFilesInput`, `RemoveDataModelFilesInput`, `RenameDataModelFilesInput`, `DataModelWriteResponse`.
   - Chunked data-model uploads: [`POST .../data-model/upload/start`](/api-reference/data-model-uploads/start-a-data-model-upload-transaction), [`POST .../data-model/upload/file`](/api-reference/data-model-uploads/upload-a-single-file-into-an-open-transaction), [`POST .../data-model/upload/finish`](/api-reference/data-model-uploads/finish-the-upload-transaction-prune-removed-files-and-trigger-a-build), and [`GET .../data-model/file-hashes`](/api-reference/data-model-uploads/content-hashes-of-the-current-data-model-files-for-upload-diffing). New schemas: `StartUploadResponse`, `UploadFileBody`, `FinishUploadBody`, `FinishUploadResponse`, `UploadTransaction`, `FileHash`, `SourceTreeResponse`.
-  - Dev mode and branch operations: [`POST`](/api-reference/data-model/enter-dev-mode-switch-to-a-branch) / [`DELETE .../dev-mode`](/api-reference/data-model/exit-dev-mode), [`GET`](/api-reference/data-model/list-a-deployments-branches) / [`POST /build/api/v1/deployments/{deploymentId}/branches`](/api-reference/data-model/create-a-branch-optionally-entering-dev-mode-on-it), [`POST .../commit`](/api-reference/data-model/commit-and-push-the-active-branchs-pending-changes), [`POST .../pull`](/api-reference/data-model/pull-the-latest-for-a-branch-from-its-remote-and-rebuild-if-changed), [`POST .../merge`](/api-reference/data-model/merge-a-branch-into-its-parent-branch-git-flow-merge), [`POST .../merge-to-default`](/api-reference/data-model/merge-a-branch-straight-into-the-deploy-default-branch). The dev-mode endpoints return the real dev branch. New schemas: `StartDevModeRequest`, `DevBranchResponse`, `BranchResponse`, `BranchesListResponse`, `CommitChangesRequest`, `PullRequest`, `PullResponse`, `MergeIntoParentBranchRequest`, `MergeToDefaultBranchRequest`, `MergeResponse`.
+  - Dev mode and branch operations: [`POST`](/api-reference/data-model/enter-dev-mode-switch-to-a-branch) / [`DELETE .../dev-mode`](/api-reference/data-model/exit-dev-mode), [`GET`](/api-reference/data-model/list-a-deployments-branches) / [`POST /build/api/v1/deployments/{deploymentId}/branches`](/api-reference/data-model/create-a-branch-optionally-entering-dev-mode-on-it), [`POST .../commit`](/api-reference/data-model/commit-and-push-a-dev-branchs-pending-changes-to-its-parent-branch), [`POST .../pull`](/api-reference/data-model/pull-the-latest-for-a-branch-from-its-remote-and-rebuild-if-changed), [`POST .../merge`](/api-reference/data-model/merge-a-branch-into-its-parent-branch-git-flow-merge), [`POST .../merge-to-default`](/api-reference/data-model/merge-a-branch-straight-into-the-deploy-default-branch). The dev-mode endpoints return the real dev branch. New schemas: `StartDevModeRequest`, `DevBranchResponse`, `BranchResponse`, `BranchesListResponse`, `CommitChangesRequest`, `PullRequest`, `PullResponse`, `MergeIntoParentBranchRequest`, `MergeToDefaultBranchRequest`, `MergeResponse`.
   - [`POST /build/api/v1/deployments/{deploymentId}/github/connect`](/api-reference/github-connection/connect-a-deployment-to-a-github-repository-and-trigger-a-build) — connects a deployment to a GitHub repository. New schema: `ConnectGitHubRequest`.
 
   #### Deployment management
