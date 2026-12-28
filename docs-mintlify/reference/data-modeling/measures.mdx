@@ -644,7 +644,9 @@ over period, percent of total and ranking. Defaults to `false`.
 
 [`time_shift`](#time_shift), [`grain`](#grain), [`filter`](#filter),
 [`order_by`](#order_by), [`case`](#case), and the `number_agg` and `rank`
-[types](#type) need `multi_stage: true`. A measure with
+[types](#type) need `multi_stage: true`. So does a cube's measure that references
+a measure of a cube it has no join path to, as in [combining facts in one
+measure][ref-multi-fact-combine]. A measure with
 [`rolling_window`](#rolling_window) is computed in stages without it.
 
 <CodeGroup>
@@ -1952,7 +1954,7 @@ the primary key. Set `public: true` on those members. Members used only in
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
-[ref-apis]: /reference
+[ref-apis]: /reference/core-data-apis
 [ref-access-control]: /docs/data-modeling/access-control
 [ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-rolling-window]: /docs/data-modeling/measures#rolling-windows
@@ -1988,3 +1990,4 @@ the primary key. Set `public: true` on those members. Members used only in
 [ref-mysql]: /admin/connect-to-data/data-sources/mysql
 [link-tabler-icons]: https://tabler.io/icons
 [ref-join-alias]: /reference/data-modeling/joins#alias
+[ref-multi-fact-combine]: /docs/data-modeling/multi-fact-views#combining-facts-in-one-measure

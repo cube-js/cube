@@ -100,7 +100,7 @@ withheld:
     (`sourceOverrides` in the API): remove the override, or keep that view in Cube.
 - **Multi-stage measures a Metric View can't represent:** one with
   [`time_shift`](/reference/data-modeling/measures#time_shift),
-  [`grain`](/reference/data-modeling/measures#grain), `group_by`, `reduce_by` or `add_group_by`, or
+  [`grain`](/reference/data-modeling/measures#grain), or
   one of a type other than `number`, such as `rank`; a
   [`rolling_window`](/reference/data-modeling/measures#rolling_window) measure; and any measure
   that references one of these. For a `time_shift` measure, you can compute the prior period in

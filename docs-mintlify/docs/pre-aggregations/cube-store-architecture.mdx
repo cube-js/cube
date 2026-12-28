@@ -140,13 +140,16 @@ the partition has grown past either threshold:
 
 - more rows, counting its pending chunks, than the table's row threshold;
 - a main file larger than
-  `CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`, 100 MiB by default.
+  [`CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`](/reference/configuration/environment-variables#cubestore_partition_size_split_threshold),
+  100 MiB by default.
 
 Most pre-aggregation builds are loaded into Cube Store from files, and a
 table loaded that way gets its own row threshold: the estimated row count of
 the files divided by the number of workers, kept between
-`CUBESTORE_PARTITION_SPLIT_THRESHOLD`, 2,097,152 by default, and
-`CUBESTORE_PARTITION_MAX_SPLIT_THRESHOLD`, 8,388,608 by default. A table
+[`CUBESTORE_PARTITION_SPLIT_THRESHOLD`](/reference/configuration/environment-variables#cubestore_partition_split_threshold),
+2,097,152 by default, and
+[`CUBESTORE_PARTITION_MAX_SPLIT_THRESHOLD`](/reference/configuration/environment-variables#cubestore_partition_max_split_threshold),
+8,388,608 by default. A table
 loaded with `INSERT` uses `CUBESTORE_PARTITION_SPLIT_THRESHOLD`.
 
 ```text
@@ -530,7 +533,8 @@ flowchart TB
   B2 -.-> CS
 ```
 
-`CUBESTORE_MAX_JOINED_PARTITIONS`, 5 by default, caps the partitions in a
+[`CUBESTORE_MAX_JOINED_PARTITIONS`](/reference/configuration/environment-variables#cubestore_max_joined_partitions),
+5 by default, caps the partitions in a
 batch, so by default the right side can have at most 4 partitions in total.
 Past that, the query fails fast instead of fanning out:
 

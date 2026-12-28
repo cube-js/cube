@@ -92,9 +92,9 @@ until the [refresh worker][ref-refreshing] builds it. An instance that builds
 pre-aggregations builds a missing one while it answers the query. Such an
 instance is a refresh worker that also serves queries, the instance of a
 [Single-instance deployment](/admin/deployment/deployment-types#shared)
-in Cube, an instance in development mode, or an API instance with
+in Cube, or an instance in development mode. Don't set
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
-set to `true`.
+to `true` on an API instance in rollup-only mode: the instance doesn't start.
 
 ## Refresh strategy
 

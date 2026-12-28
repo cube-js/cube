@@ -496,6 +496,23 @@ Each deployment has its own name, type, configuration flags and environment
 variables. See [Deployment settings][ref-settings] for what you can change and
 how.
 
+These pages cover the rest of a deployment's setup:
+
+- [Continuous deployment][ref-continuous-deployment]: deploy data model changes
+  from a Git repository or the CLI.
+- [Environments][ref-environments]: test a branch in a staging environment
+  before it reaches production.
+- [Scalability][ref-scalability]: serve more queries and store more
+  pre-aggregations on a Cluster deployment.
+- [Custom domains][ref-custom-domains]: serve the deployment's HTTP APIs on a
+  domain you own.
+- [Encryption keys][ref-encryption-keys]: encrypt pre-aggregation data with your
+  own keys.
+- [Cube OIDC][ref-oidc]: connect to your cloud provider or data warehouse without
+  storing long-lived credentials.
+- [Single-tenant infrastructure and BYOC][ref-single-tenant]: run Cube in a region
+  that serves only your organization, or in your own cloud account.
+
 ### General
 
 See [general settings][ref-settings-general].
@@ -722,3 +739,9 @@ flags][ref-settings-flags].
 [ref-api-upload-file]: /api-reference/data-model-uploads/upload-a-single-file-into-an-open-transaction
 [ref-api-upload-finish]: /api-reference/data-model-uploads/finish-the-upload-transaction-prune-removed-files-and-trigger-a-build
 [ref-api-create]: /api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build
+[ref-continuous-deployment]: /admin/deployment/continuous-deployment
+[ref-scalability]: /admin/deployment/scalability
+[ref-custom-domains]: /admin/deployment/custom-domains
+[ref-encryption-keys]: /admin/deployment/encryption-keys
+[ref-oidc]: /admin/deployment/oidc
+[ref-single-tenant]: /admin/deployment/dedicated

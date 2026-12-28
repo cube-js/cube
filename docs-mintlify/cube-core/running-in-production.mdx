@@ -340,7 +340,11 @@ To keep pre-aggregations under a prefix in the bucket, set
 
 On AWS, you can leave out `CUBESTORE_AWS_ACCESS_KEY_ID` and
 `CUBESTORE_AWS_SECRET_ACCESS_KEY`. Cube Store then gets credentials from the
-instance metadata. On Amazon EKS, use IAM roles for service accounts: set
+instance metadata. It tries IMDSv2 first and falls back to IMDSv1, so it also
+works on EC2 instances that require IMDSv2. If Cube Store runs in a container on
+such an instance, set the instance's metadata response hop limit to at least 2.
+
+On Amazon EKS, use IAM roles for service accounts: set
 [`CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE`][ref-env-web-identity] and
 [`CUBESTORE_AWS_ROLE_ARN`][ref-env-role-arn] to the values EKS injects into the
 pod as `AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_ROLE_ARN`.

@@ -234,6 +234,10 @@ When every query needs fresher results, set `refresh_key` with a short `every`,
 such as `1 minute`. For real-time data, use a [lambda pre-aggregation with
 streaming data][ref-streaming-preaggs].
 
+When your source tables load in batches, put their pre-aggregations in a [refresh
+group][ref-refresh-groups] (preview), so a dashboard never mixes data from two
+loads.
+
 ## Inspecting queries
 
 You can check whether a query hit a pre-aggregation, the in-memory cache or the
@@ -336,3 +340,4 @@ Insights][ref-perf-insights] charts.
 [ref-storage]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregations-storage
 [ref-streaming-preaggs]: /docs/pre-aggregations/lambda-pre-aggregations#batch-and-streaming-data
 [ref-using]: /docs/pre-aggregations/using-pre-aggregations
+[ref-refresh-groups]: /docs/pre-aggregations/refresh-groups
