@@ -592,3 +592,16 @@ fn copy_of(context: &TaskContext) -> TaskContext {
         context.runtime_env(),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::iceberg::stages::is_missing_file;
+
+    #[tokio::test(start_paused = true)]
+    async fn readers_do_not_wait_long_for_a_stage_on_another_node() {
+        let shared = SharedRun::default();
+        let run = tokio::time::timeout(2 * SHARED_TIMEOUT, shared.run()).await;
+        assert!(is_missing_file(&run.unwrap().err().unwrap()));
+    }
+}
