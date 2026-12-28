@@ -300,16 +300,19 @@ leave its file behind, and one that was undone by
 another file with the same number.
 
 You can't add a view from its metadata file. Once the tables that they read are back, create lost
-views again, and replace views that have an earlier query:
+views again, and replace views that have an earlier query. If a view reads other views, start with
+those:
 
-1. Find the [directory of the view](#find-the-files-of-a-table) in storage. It has the same form as
+1. If the source or the namespace of the view is gone, create it again, as in steps 1 and 2 for a
+   table.
+2. Find the [directory of the view](#find-the-files-of-a-table) in storage. It has the same form as
    that of a table.
-2. In its `metadata` directory, open the file that ends with `.metadata.json` and has the highest
+3. In its `metadata` directory, open the file that ends with `.metadata.json` and has the highest
    number. The version with the id `current-version-id` has the SQL, and its schema in `schemas` has
    the names and comments of the columns. The comment of the view is in `properties`.
-3. In the SQL, undo the escapes of JSON, such as `\"` and `\\`. Then
+4. In the SQL, undo the escapes of JSON, such as `\"` and `\\`. Then
    [double the backslashes that are left](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns).
-4. Add the source to the table names that have none, as in `lake.sales.orders` for `sales.orders`,
+5. Add the source to the table names that have none, as in `lake.sales.orders` for `sales.orders`,
    and [create the view](/docs/pre-aggregations/iceberg-views#create-a-view). If the view is still
    there with an earlier query, use `CREATE OR REPLACE VIEW`.
 

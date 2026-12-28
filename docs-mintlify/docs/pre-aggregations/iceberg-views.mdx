@@ -130,8 +130,7 @@ another result in another engine. To see if Cube Store can read a view, query it
 error names what isn't supported, for example `LIMIT` or `/`. To use such a view, create one with the
 same purpose from Cube Store, under another name.
 
-Cube Store reads views that Trino and Spark created if they use
-only SQL that gives the same result in Cube Store:
+In views of Trino and Spark, Cube Store supports:
 
 - `SELECT` with `DISTINCT`, `WHERE`, `GROUP BY` and `HAVING`, `WITH`, subqueries in `FROM`, inner and outer joins with `ON`, `CROSS JOIN` and `UNION`. `ORDER BY` is accepted too, but doesn't order the rows of the view
 - `+`, `-` and `*`, comparisons, `AND`, `OR`, `NOT`, `IN` with a list of values, `BETWEEN`, `IS NULL`, `||`, and `LIKE` without `ESCAPE` if the pattern is a string without a backslash
