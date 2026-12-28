@@ -493,6 +493,33 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
     add("moved", "spark", union, &[amount, city, id]);
     let error = query_error(service, "SELECT * FROM lake.db.moved").await;
     assert!(error.contains("another order"), "{}", error);
+    // A new column would change which rows are the same.
+    query(service, "CREATE TABLE lake.db.grows AS SELECT 1 AS a").await;
+    let views = [
+        ("SELECT DISTINCT * FROM grows", "returns 2"),
+        ("SELECT * FROM grows UNION SELECT * FROM grows", "returns 2"),
+        (
+            "SELECT * FROM (SELECT DISTINCT * FROM grows) g",
+            "returns 2",
+        ),
+        ("SELECT * FROM grows", ""),
+    ];
+    for (i, (sql, _)) in views.iter().enumerate() {
+        add(&format!("grown{i}"), "trino", sql, &[("a", "int")]);
+        let sql = format!("SELECT a FROM lake.db.grown{i}");
+        assert_eq!(query(service, &sql).await, rows(&[1]));
+    }
+    query(service, "ALTER TABLE lake.db.grows ADD COLUMN b int").await;
+    query(service, "INSERT INTO lake.db.grows VALUES (1, 2)").await;
+    for (i, (_, reason)) in views.iter().enumerate() {
+        let sql = format!("SELECT a FROM lake.db.grown{i}");
+        if reason.is_empty() {
+            assert_eq!(query(service, &sql).await, rows(&[1, 1]));
+        } else {
+            let error = query_error(service, &sql).await;
+            assert!(error.contains(reason), "{}", error);
+        }
+    }
     // Spark can give the columns of `*` other names, also those of each other.
     let swapped = [("amount", "long"), ("place", "string"), ("id", "long")];
     add("swapped", "spark", "SELECT * FROM orders", &swapped);

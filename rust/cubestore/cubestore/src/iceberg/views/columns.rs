@@ -14,8 +14,8 @@ pub struct QueryNames {
     pub names: Vec<String>,
     /// Other engines find names in any case, and the reader of their SQL changes it.
     pub ignores_case: bool,
-    /// The query combines `*` with other queries by the places of the columns.
-    pub in_order: bool,
+    /// Other columns would change the rows, as with `SELECT DISTINCT *`, or `*` in a `UNION`.
+    pub is_exact: bool,
 }
 
 impl QueryNames {
@@ -41,7 +41,7 @@ pub fn with_stored_columns(
             names.names.len()
         )));
     }
-    if names.is_none() && found.len() != stored.len() {
+    if names.is_none_or(|names| names.is_exact) && found.len() != stored.len() {
         return Err(changed(format!(
             "it has {} columns and its query returns {}",
             stored.len(),
@@ -95,7 +95,7 @@ pub fn with_stored_columns(
         };
         columns.push(column.alias(&field.name));
     }
-    if names.is_some_and(|names| names.in_order && !is_in_place(names)) {
+    if names.is_some_and(|names| names.is_exact && !is_in_place(names)) {
         return Err(changed(
             "its query returns them in another order".to_string(),
         ));
@@ -181,7 +181,7 @@ mod tests {
         let names = by_name.then_some(QueryNames {
             names,
             ignores_case: false,
-            in_order: false,
+            is_exact: false,
         });
         let plan = with_stored_columns(found(columns), &stored(to), names.as_ref());
         let plan = plan.map_err(|e| e.message)?;
@@ -206,11 +206,11 @@ mod tests {
             [("y".into(), DataType::Utf8)]
         );
         let names = QueryNames {
-            names: vec!["y".to_string()],
+            names: vec!["y".to_string(), "x".to_string()],
             ignores_case: false,
-            in_order: true,
+            is_exact: true,
         };
-        let to = stored(&[("y", Text)]);
+        let to = stored(&[("y", Text), ("x", Long)]);
         let error = with_stored_columns(found(&columns), &to, Some(&names)).unwrap_err();
         assert!(error.message.contains("another order"), "{}", error);
         let error = |to: &[(&str, PrimitiveType)], by_name| fit(&columns, to, by_name).unwrap_err();

@@ -15,6 +15,9 @@ Create a view to give a query a name, so that everyone who queries through Cube 
 the same definition. [Other engines can't read these views](#limitations). A view doesn't store rows:
 every query on it reads the current rows of its tables.
 
+You can also [query views that Trino and Spark created](#query-views-of-other-engines), if they use
+only SQL that gives the same result in Cube Store.
+
 You can create views next to [external tables][ref-external] without connecting a catalog. You can
 also create them in a source with the [built-in catalog][ref-catalog], a REST catalog that supports
 views or a Hive Metastore. AWS Glue and S3 Tables have no Iceberg views.
@@ -139,6 +142,9 @@ only SQL that gives the same result in Cube Store:
 
 `HAVING` can't use a name that `SELECT` gives to a result, as in
 `SELECT sum(amount) AS revenue ... HAVING revenue > 1000`.
+
+If a view combines `*` with `DISTINCT` or `UNION`, Cube Store can't read it after its tables get other
+columns. Create the view again in the engine that created it.
 
 The SQL of a Spark view can't have a double quote or a backslash anywhere, so strings in it have to
 be in single quotes. The strings themselves can't have a single quote, because Spark leaves out the

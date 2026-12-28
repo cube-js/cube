@@ -138,7 +138,7 @@ fn names_in_query(
     QueryNames {
         names,
         ignores_case: dialect != ViewDialect::CubeStore,
-        in_order: is_set_operation(&query.body),
+        is_exact: depends_on_columns(query).is_some(),
     }
 }
 
