@@ -27,6 +27,8 @@ const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 const DEFAULT_BUFFER: usize = 64 << 20;
 /// What a worker sends ahead for one stream before anyone reads it. No memory pool counts it.
 const STREAM_WINDOW: u32 = 256 << 10;
+/// Smaller windows would make streams wait for the network.
+const MIN_STREAM_WINDOW: u32 = 64 << 10;
 /// The most that HTTP/2 allows. All queries share the connection, and streams that nobody reads now
 /// would use up a smaller window and stop the others.
 const CONNECTION_WINDOW: u32 = (1 << 31) - 1;
@@ -38,6 +40,7 @@ pub struct Channels {
     open: Arc<Mutex<HashMap<Url, Channel>>>,
     /// Bytes that a query keeps of the results of one worker, if this node only gathers results.
     result_buffer: Option<usize>,
+    stream_window: u32,
     keepalive_interval: Duration,
     keepalive_timeout: Duration,
 }
@@ -56,13 +59,17 @@ impl Channels {
             connector,
             open: Default::default(),
             result_buffer: None,
+            stream_window: STREAM_WINDOW,
             keepalive_interval,
             keepalive_timeout,
         }
     }
 
-    pub fn with_result_buffer(mut self, bytes: usize) -> Self {
+    /// `partitions` is the number of them in a task.
+    pub fn with_result_buffer(mut self, bytes: usize, partitions: usize) -> Self {
         self.result_buffer = Some(bytes);
+        let share = u32::try_from(bytes / partitions.max(1)).unwrap_or(u32::MAX);
+        self.stream_window = share.clamp(MIN_STREAM_WINDOW, STREAM_WINDOW);
         self
     }
 
@@ -85,7 +92,7 @@ impl Channels {
         let channel = Endpoint::from_shared(url.to_string())
             .map_err(|e| DataFusionError::External(Box::new(e)))?
             .connect_timeout(CONNECT_TIMEOUT.max(answer_timeout))
-            .initial_stream_window_size(STREAM_WINDOW)
+            .initial_stream_window_size(self.stream_window)
             .initial_connection_window_size(CONNECTION_WINDOW)
             .http2_keep_alive_interval(self.keepalive_interval)
             // Otherwise the next query finds out that the worker is gone, and waits for it.
@@ -105,6 +112,7 @@ impl ChannelResolver for Channels {
         Ok(Box::new(GatheringChannel {
             worker: create_worker_client(channel),
             result_buffer: self.result_buffer,
+            stream_window: self.stream_window,
         }))
     }
 }
@@ -114,6 +122,7 @@ impl ChannelResolver for Channels {
 struct GatheringChannel {
     worker: Box<dyn WorkerChannel>,
     result_buffer: Option<usize>,
+    stream_window: u32,
 }
 
 #[async_trait]
@@ -149,7 +158,7 @@ impl WorkerChannel for GatheringChannel {
         let partitions = request.target_partition_start..request.target_partition_end;
         // One message is always let through, however large it is.
         let buffer = self.result_buffer.unwrap_or(DEFAULT_BUFFER) / partitions.len().max(1);
-        let buffer = buffer.saturating_sub(STREAM_WINDOW as usize);
+        let buffer = buffer.saturating_sub(self.stream_window as usize);
         let config = task_ctx.session_config().clone();
         let config =
             config.with_distributed_worker_connection_buffer_budget_bytes(buffer.max(1))?;
@@ -227,6 +236,18 @@ mod tests {
         let request = worker.get_worker_info(GetWorkerInfoRequest {});
         let result = tokio::time::timeout(Duration::from_secs(10), request).await;
         assert!(result.expect("the request hangs").is_err());
+    }
+
+    #[test]
+    fn streams_send_no_more_ahead_than_their_part_of_the_buffer() {
+        let window = |bytes, partitions| {
+            let channels = Channels::new(TcpWorkerConnector::new());
+            channels.with_result_buffer(bytes, partitions).stream_window
+        };
+        assert_eq!(window(64 << 20, 4), STREAM_WINDOW);
+        assert_eq!(window(4 << 20, 32), 128 << 10);
+        assert_eq!(window(4 << 20, 64), MIN_STREAM_WINDOW);
+        assert_eq!(window(0, 0), MIN_STREAM_WINDOW);
     }
 
     /// Reaches a worker that can vanish without closing its connections.

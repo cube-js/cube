@@ -64,11 +64,13 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Workers {
-    /// `addresses` are those of the select workers, `host:port`. `memory_limit` is that of this node.
+    /// `addresses` are those of the select workers, `host:port`. A task of a query has up to
+    /// `target_partitions`, and `memory_limit` is that of this node.
     pub fn new(
         addresses: &[String],
         connector: Arc<dyn WorkerConnector>,
         memory_limit: usize,
+        target_partitions: usize,
     ) -> Self {
         let urls = addresses.iter().filter_map(|address| {
             worker_url(address)
@@ -80,7 +82,7 @@ impl Workers {
         Self {
             urls,
             check_timeout: connector.answer_timeout(),
-            channels: Channels::new(connector).with_result_buffer(buffer),
+            channels: Channels::new(connector).with_result_buffer(buffer, target_partitions),
             checks: Default::default(),
             running: Default::default(),
         }
@@ -467,14 +469,14 @@ mod tests {
                 answer_timeout: Duration::from_secs(answer_timeout),
                 connected: Default::default(),
             });
-            let workers = Workers::new(&["worker:80".to_string()], connector.clone(), 1 << 30);
+            let workers = Workers::new(&["worker:80".to_string()], connector.clone(), 1 << 30, 4);
             assert_eq!(workers.for_query("q", None).await.is_some(), found);
             assert_eq!(*lock(&connector.connected), ["worker:80"]);
         }
     }
 
     fn connect_to(addresses: &[String]) -> Workers {
-        Workers::new(addresses, TcpWorkerConnector::new(), 1 << 30)
+        Workers::new(addresses, TcpWorkerConnector::new(), 1 << 30, 4)
     }
 
     #[test]

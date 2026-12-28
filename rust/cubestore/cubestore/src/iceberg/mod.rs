@@ -671,6 +671,7 @@ impl IcebergServiceImpl {
             config.select_workers(),
             connector.clone(),
             settings.memory_limit,
+            settings.target_partitions,
         );
         let tables = CubeStoreTables::new(meta_store.clone(), cluster, workers.clone(), writer);
         Arc::new(Self {
