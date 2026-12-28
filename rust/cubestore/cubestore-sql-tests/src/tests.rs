@@ -7381,6 +7381,17 @@ async fn compare_intervals(service: Box<dyn SqlClient>) -> Result<(), CubeError>
         assert_eq!(r.get_rows(), &expected, "WHERE {}", condition);
     }
 
+    // Longer than the 104 days that Float64 holds to the nanosecond
+    let r = service
+        .exec_query(
+            "SELECT id FROM s.data WHERE a IS NOT NULL AND id <> 5 AND \
+             TIMESTAMP '2101-05-08 09:18:45.523637' - b >= INTERVAL '28251 days 33525.523637 seconds' \
+             AND TIMESTAMP '2101-05-08 09:18:45.523637' - b = INTERVAL '28251 days 33525.523637 seconds' \
+             ORDER BY 1",
+        )
+        .await?;
+    assert_eq!(to_rows(&r), rows(&[(1), (2), (3)]));
+
     let r = service
         .exec_query(
             "SELECT x.id, y.id FROM s.data x JOIN s.data y ON x.a - y.a > INTERVAL '1 month' ORDER BY 1, 2",
