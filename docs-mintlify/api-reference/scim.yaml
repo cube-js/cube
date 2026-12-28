@@ -3,7 +3,7 @@ info:
   title: Cube SCIM API
   version: "1.0.0"
   description: |
-    The SCIM 2.0 API lets identity providers (Okta, Azure AD/Entra ID, OneLogin,
+    The SCIM 2.0 API lets identity providers (Okta, Microsoft Entra ID, OneLogin,
     and others) provision and de-provision users and groups in Cube
     automatically. It implements the System for Cross-domain Identity Management
     protocol as defined in [RFC 7643](https://datatracker.ietf.org/doc/html/rfc7643)
@@ -33,8 +33,8 @@ info:
 
     ## Content type
 
-    Requests and responses use `application/json`. The SCIM media type
-    `application/scim+json` is also accepted.
+    Send request bodies as `application/scim+json` or `application/json`.
+    Responses use `application/scim+json`.
 servers:
   - url: https://{tenant}.cubecloud.dev/api
     description: Cube API base URL. Replace the whole host if you use a custom domain.
@@ -49,6 +49,8 @@ tags:
     description: Provision, read, update, and de-provision users.
   - name: SCIM Groups
     description: Provision, read, update, and de-provision groups and their memberships.
+  - name: SCIM Discovery
+    description: Read which SCIM features, resources and attributes Cube supports.
 paths:
   /scim/v2/Users:
     get:
@@ -68,7 +70,7 @@ paths:
         '200':
           description: A list of users.
           content:
-            application/json:
+            application/scim+json:
               schema:
                 $ref: '#/components/schemas/UserListResponse'
               example:
@@ -85,14 +87,25 @@ paths:
                     name:
                       givenName: Jane
                       familyName: Doe
+                      formatted: Jane Doe
+                    displayName: Jane Doe
                     emails:
                       - value: jane@example.com
+                        type: work
                         primary: true
                     active: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     post:
       operationId: createUser
       summary: Create user
-      description: Provisions a new user.
+      description: |
+        Creates a user with the default role from your account's SAML settings. The
+        user must be active: `active: false` returns `400`.
       tags:
         - SCIM Users
       requestBody:
@@ -116,9 +129,31 @@ paths:
         '201':
           description: The created user.
           content:
-            application/json:
+            application/scim+json:
               schema:
                 $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/UserBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: |
+            One of these conflicts:
+
+            - A user with this `userName` already exists. Find them with
+              [List users](/api-reference/scim-users/list-users) and update them instead.
+            - The alternate username matches another user's email, username or one of their
+              **User aliases**.
+            - The owner of the API key isn't an admin, and someone else signs in with the
+              new username or email.
+          content:
+            application/scim+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /scim/v2/Users/{id}:
     get:
       operationId: getUser
@@ -132,11 +167,17 @@ paths:
         '200':
           description: The requested user.
           content:
-            application/json:
+            application/scim+json:
               schema:
                 $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/UserNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     put:
       operationId: replaceUser
       summary: Replace user
@@ -150,6 +191,9 @@ paths:
         clears neither. Other fields that the request leaves out keep their values,
         but a `name` replaces the whole name: with only `givenName`, the user loses
         their family name.
+
+        If a user attribute has an invalid value, Cube returns `400` but keeps the
+        request's changes to the name, both usernames, email and `active`.
       tags:
         - SCIM Users
       parameters:
@@ -160,15 +204,41 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/User'
+            example:
+              schemas:
+                - urn:ietf:params:scim:schemas:core:2.0:User
+                - urn:cube:params:1.0:UserAttribute
+              userName: jane@example.com
+              name:
+                givenName: Jane
+                familyName: Doe
+              emails:
+                - value: jane@example.com
+                  primary: true
+              active: true
+              urn:cube:params:1.0:UserAttribute:
+                region: APAC
       responses:
         '200':
           description: The updated user.
           content:
-            application/json:
+            application/scim+json:
               schema:
                 $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/UserBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/UserNotFound'
+        '409':
+          $ref: '#/components/responses/UserConflict'
+        '422':
+          $ref: '#/components/responses/NameTaken'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     patch:
       operationId: patchUser
       summary: Patch user
@@ -176,6 +246,9 @@ paths:
         Applies a partial update to a user using a SCIM
         [PatchOp](https://datatracker.ietf.org/doc/html/rfc7644#section-3.5.2).
         Commonly used to deactivate a user by setting `active` to `false`.
+
+        If a user attribute doesn't exist or has an invalid value, Cube returns `400` but
+        keeps the request's changes to the name, both usernames, email and `active`.
       tags:
         - SCIM Users
       parameters:
@@ -197,11 +270,23 @@ paths:
         '200':
           description: The updated user.
           content:
-            application/json:
+            application/scim+json:
               schema:
                 $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/UserBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/UserNotFound'
+        '409':
+          $ref: '#/components/responses/UserConflict'
+        '422':
+          $ref: '#/components/responses/NameTaken'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     delete:
       operationId: deleteUser
       summary: Delete user
@@ -216,8 +301,14 @@ paths:
       responses:
         '204':
           description: The user was deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/UserNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /scim/v2/Groups:
     get:
       operationId: listGroups
@@ -234,13 +325,21 @@ paths:
         '200':
           description: A list of groups.
           content:
-            application/json:
+            application/scim+json:
               schema:
                 $ref: '#/components/schemas/GroupListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     post:
       operationId: createGroup
       summary: Create group
-      description: Provisions a new group.
+      description: |
+        Creates a group, with its `members` if you pass them. If a member doesn't
+        exist, Cube returns `404` and doesn't create the group.
       tags:
         - SCIM Groups
       requestBody:
@@ -253,13 +352,37 @@ paths:
               schemas:
                 - urn:ietf:params:scim:schemas:core:2.0:Group
               displayName: Analysts
+              members:
+                - value: "42"
       responses:
         '201':
           description: The created group.
           content:
-            application/json:
+            application/scim+json:
               schema:
                 $ref: '#/components/schemas/Group'
+        '400':
+          $ref: '#/components/responses/GroupBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Some of the `members` don't exist. `detail` names them.
+          content:
+            application/scim+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: |
+            A group with this `displayName` already exists. Find it with
+            [List groups](/api-reference/scim-groups/list-groups) and update it instead.
+          content:
+            application/scim+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /scim/v2/Groups/{id}:
     get:
       operationId: getGroup
@@ -274,11 +397,17 @@ paths:
         '200':
           description: The requested group.
           content:
-            application/json:
+            application/scim+json:
               schema:
                 $ref: '#/components/schemas/Group'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/GroupNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     put:
       operationId: replaceGroup
       summary: Replace group
@@ -287,6 +416,7 @@ paths:
         request replace the group's membership list, so a request without `members`
         removes every member, within the [limits of a key whose owner isn't an
         admin](/admin/users-and-permissions/custom-roles#scim-provisioning).
+        If a member doesn't exist, Cube returns `404` and changes nothing.
         Setting `active` to `false` deletes the group.
       tags:
         - SCIM Groups
@@ -298,15 +428,31 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ReplaceGroupRequest'
+            example:
+              schemas:
+                - urn:ietf:params:scim:schemas:core:2.0:Group
+              displayName: Analysts
+              members:
+                - value: "42"
       responses:
         '200':
           description: The updated or deleted group.
           content:
-            application/json:
+            application/scim+json:
               schema:
                 $ref: '#/components/schemas/Group'
+        '400':
+          $ref: '#/components/responses/GroupBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/MemberNotFound'
+        '422':
+          $ref: '#/components/responses/NameTaken'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     patch:
       operationId: patchGroup
       summary: Patch group
@@ -316,6 +462,9 @@ paths:
 
         A `replace` operation on `members` adds the members and keeps the others.
         Setting `active` to `false` deletes the group.
+
+        If some of the members don't exist, Cube adds the others and returns `404`.
+        The `detail` of the error names the missing users.
       tags:
         - SCIM Groups
       parameters:
@@ -337,8 +486,18 @@ paths:
       responses:
         '204':
           description: The group was updated or deleted. The response has no body.
+        '400':
+          $ref: '#/components/responses/GroupBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/MemberNotFound'
+        '422':
+          $ref: '#/components/responses/NameTaken'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     delete:
       operationId: deleteGroup
       summary: Delete group
@@ -350,8 +509,152 @@ paths:
       responses:
         '204':
           description: The group was deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/GroupNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /scim/v2/ServiceProviderConfig:
+    get:
+      operationId: getServiceProviderConfig
+      summary: Get service provider configuration
+      description: |
+        Returns the SCIM features that Cube supports, such as PATCH requests and
+        filters, for a client that adapts to them. Bulk requests, sorting, ETags and
+        password changes aren't supported.
+
+        Whatever `authenticationSchemes` lists, authenticate with an
+        [API key](/api-reference/authentication#scim-api-apiscimv2) sent as a bearer token.
+      tags:
+        - SCIM Discovery
+      responses:
+        '200':
+          description: The supported SCIM features.
+          content:
+            application/scim+json:
+              schema:
+                type: object
+                additionalProperties: true
+              example:
+                schemas:
+                  - urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig
+                documentationUri: https://docs.cube.dev/home
+                patch:
+                  supported: true
+                bulk:
+                  supported: false
+                  maxOperations: 0
+                  maxPayloadSize: 0
+                filter:
+                  supported: true
+                  maxResults: 100
+                changePassword:
+                  supported: false
+                sort:
+                  supported: false
+                etag:
+                  supported: false
+                authenticationSchemes:
+                  - type: httpbasic
+                    name: HTTP Basic
+                    description: Authentication using API key as bearer token
+                  - type: oauthbearertoken
+                    name: OAuth Bearer Token
+                    description: Authentication using OAuth 2.0 bearer tokens
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /scim/v2/ResourceTypes:
+    get:
+      operationId: listResourceTypes
+      summary: List resource types
+      description: Returns the types of resources you can manage, users and groups, with their endpoints.
+      tags:
+        - SCIM Discovery
+      responses:
+        '200':
+          description: The resource types.
+          content:
+            application/scim+json:
+              schema:
+                $ref: '#/components/schemas/DiscoveryListResponse'
+              example:
+                schemas:
+                  - urn:ietf:params:scim:api:messages:2.0:ListResponse
+                totalResults: 2
+                itemsPerPage: 2
+                startIndex: 1
+                Resources:
+                  - schemas:
+                      - urn:ietf:params:scim:schemas:core:2.0:ResourceType
+                    id: User
+                    name: User
+                    endpoint: /Users
+                    description: User Account
+                    schema: urn:ietf:params:scim:schemas:core:2.0:User
+                  - schemas:
+                      - urn:ietf:params:scim:schemas:core:2.0:ResourceType
+                    id: Group
+                    name: Group
+                    endpoint: /Groups
+                    description: Group
+                    schema: urn:ietf:params:scim:schemas:core:2.0:Group
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /scim/v2/Schemas:
+    get:
+      operationId: listSchemas
+      summary: List schemas
+      description: |
+        Returns the attributes of users and groups. Use it to see which
+        [user attributes](/admin/users-and-permissions/user-attributes) of your account
+        you can sync: they are listed in the `urn:cube:params:1.0:UserAttribute` schema.
+      tags:
+        - SCIM Discovery
+      responses:
+        '200':
+          description: |
+            The schemas of users, groups and the two Cube extensions. The example shows only
+            the schema of user attributes, for an account with one attribute, `region`.
+          content:
+            application/scim+json:
+              schema:
+                $ref: '#/components/schemas/DiscoveryListResponse'
+              example:
+                schemas:
+                  - urn:ietf:params:scim:api:messages:2.0:ListResponse
+                totalResults: 4
+                itemsPerPage: 4
+                startIndex: 1
+                Resources:
+                  - schemas:
+                      - urn:ietf:params:scim:schemas:core:2.0:Schema
+                    id: urn:cube:params:1.0:UserAttribute
+                    name: CubeUserExtension
+                    description: Custom user attributes synced from IdP (e.g. Entra). Map in IdP as urn:cube:params:1.0:UserAttribute:<attributeName>
+                    attributes:
+                      - name: region
+                        type: string
+                        multiValued: false
+                        required: false
+                        mutability: readWrite
+                        returned: default
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 components:
   securitySchemes:
     bearerAuth:
@@ -404,21 +707,133 @@ components:
       name: excludedAttributes
       in: query
       required: false
-      description: Comma-separated list of attributes to omit from the response.
+      description: |
+        Set to `members` to leave the members out of the response, which makes it faster
+        for large groups. Other attributes can't be left out.
       schema:
         type: string
   responses:
-    NotFound:
-      description: The requested resource was not found.
+    Unauthorized:
+      description: The API key is missing, invalid, expired or deleted, or its owner was deactivated.
       content:
-        application/json:
+        application/scim+json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
             schemas:
               - urn:ietf:params:scim:api:messages:2.0:Error
+            detail: Unauthorized
+            status: "401"
+    MemberNotFound:
+      description: No group has this `id`, or some of the `members` don't exist. `detail` names what is missing.
+      content:
+        application/scim+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NameTaken:
+      description: Another user has this `userName`, or another group has this `displayName`.
+      content:
+        application/scim+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UserBadRequest:
+      description: The request misses a required attribute or has a value that Cube can't save. `detail` names it.
+      content:
+        application/scim+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            schemas:
+              - urn:ietf:params:scim:api:messages:2.0:Error
+            detail: Attribute 'seats' must be a number, received string
+            status: "400"
+    GroupBadRequest:
+      description: The request misses a required attribute or has a value that Cube can't save. `detail` names it.
+      content:
+        application/scim+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            schemas:
+              - urn:ietf:params:scim:api:messages:2.0:Error
+            detail: Group member value is required
+            status: "400"
+    UserConflict:
+      description: |
+        One of these conflicts:
+
+        - The alternate username matches another user's email, username or one of their
+          **User aliases**.
+        - The owner of the API key isn't an admin, and someone else signs in with the
+          new username or email.
+      content:
+        application/scim+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: |
+        The API key can't use SCIM, or can't make this change. `detail` gives the reason:
+
+        - The key's owner is neither an admin nor a user with the
+          [permission for SCIM provisioning](/admin/users-and-permissions/custom-roles#scim-provisioning).
+        - The key is [limited to specific deployments](/admin/account-billing/api-keys#deployment-scope),
+          or to [endpoints](/admin/account-billing/api-keys#endpoint-scope) that leave out this one.
+        - The key's owner isn't an admin, and your account doesn't let all users create API keys.
+        - SCIM isn't available on your account's plan.
+        - SAML or SCIM provisioning is off in your account's settings.
+        - The key's owner isn't an admin, and the change is outside the
+          [limits of such a key](/admin/users-and-permissions/custom-roles#scim-provisioning).
+      content:
+        application/scim+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            schemas:
+              - urn:ietf:params:scim:api:messages:2.0:Error
+            detail: SCIM provisioning is not enabled for this account. Enable SCIM provisioning in account settings.
+            status: "403"
+    UserNotFound:
+      description: No user has this `id`.
+      content:
+        application/scim+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            schemas:
+              - urn:ietf:params:scim:api:messages:2.0:Error
+            detail: User 42 not found
             status: "404"
-            detail: Resource not found.
+    GroupNotFound:
+      description: No group has this `id`.
+      content:
+        application/scim+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            schemas:
+              - urn:ietf:params:scim:api:messages:2.0:Error
+            detail: Group group-7 not found
+            status: "404"
+    TooManyRequests:
+      description: |
+        Too many SCIM requests are running for your account at the same time. Run at
+        most 5 in parallel, and retry after the number of seconds in the `Retry-After`
+        header.
+      headers:
+        Retry-After:
+          description: Seconds to wait before you retry.
+          schema:
+            type: integer
+          example: 5
+      content:
+        application/scim+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            schemas:
+              - urn:ietf:params:scim:api:messages:2.0:Error
+            detail: Too many concurrent SCIM requests, retry later
+            status: "429"
   schemas:
     User:
       type: object
@@ -434,25 +849,42 @@ components:
             - urn:ietf:params:scim:schemas:core:2.0:User
         id:
           type: string
-          description: Unique identifier assigned by Cube. Read-only.
+          description: Unique identifier assigned by Cube, a number such as `42`. Read-only.
           readOnly: true
         userName:
           type: string
-          description: Unique identifier for the user, typically their email address.
+          description: Unique identifier for the user, typically their email address. Cube stores it in lowercase.
         name:
           type: object
+          description: |
+            The user's name. Cube stores one name per user: `formatted` if you send it,
+            otherwise `givenName` and `familyName` together. In a response, `givenName` is
+            the first word of the stored name, and `familyName` is the rest.
           properties:
+            formatted:
+              type: string
             givenName:
               type: string
             familyName:
               type: string
+        displayName:
+          type: string
+          description: |
+            Used as the user's name only when the request has no value in `name`. A
+            response has the stored name here, or `userName` if there is none.
         emails:
           type: array
+          description: |
+            Cube stores one email address per user, in lowercase. Create user and Replace
+            user take the first one in the list, even if another is `primary`.
           items:
             type: object
             properties:
               value:
                 type: string
+              type:
+                type: string
+                description: Always `work` in a response.
               primary:
                 type: boolean
         active:
@@ -496,6 +928,7 @@ components:
             - urn:ietf:params:scim:schemas:core:2.0:Group
         id:
           type: string
+          description: Unique identifier assigned by Cube, such as `group-7`. Read-only.
           readOnly: true
         displayName:
           type: string
@@ -507,9 +940,13 @@ components:
             properties:
               value:
                 type: string
-                description: The `id` of a member user.
+                description: The `id` of a member user. In a request, you can pass their email address instead.
               display:
                 type: string
+                description: The email address of the user. Read-only.
+              $ref:
+                type: string
+                description: The URL of the user in this API. Read-only.
         meta:
           $ref: '#/components/schemas/Meta'
     ReplaceGroupRequest:
@@ -567,6 +1004,16 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Group'
+    DiscoveryListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ListResponse'
+        - type: object
+          properties:
+            Resources:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
     ListResponse:
       type: object
       properties:

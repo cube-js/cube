@@ -22,8 +22,10 @@ When you run Cube Store yourself, connect to its router with a MySQL client:
 mysql -h <CUBESTORE_IP> --user=cubestore -pcubestore --protocol=TCP
 ```
 
-The router listens on port `3306`, or the port set with `CUBESTORE_PORT`.
-`CUBESTORE_BIND_ADDR`, when set, replaces both the address and the port. Add
+The router listens on port `3306`, or the port set with
+[`CUBESTORE_PORT`](/reference/configuration/environment-variables#cubestore_port).
+[`CUBESTORE_BIND_ADDR`](/reference/configuration/environment-variables#cubestore_bind_addr),
+when set, replaces both the address and the port. Add
 `-P 13306` to reach the Cube Store that Cube Core starts in development mode.
 Cube Store checks no user name or password on any of its ports, including the
 WebSocket port `3030` that Cube Core connects to. Let only your Cube deployment, and
@@ -453,7 +455,8 @@ To roll the metastore back to a snapshot:
    uploads no newer snapshots until it restarts.
 2. Stop the router.
 3. Delete the `metastore` directory in the router's data directory
-   (`CUBESTORE_DATA_DIR`, `.cubestore/data` in its working directory by default). A router
+   ([`CUBESTORE_DATA_DIR`](/reference/configuration/environment-variables#cubestore_data_dir),
+   `.cubestore/data` in its working directory by default). A router
    that keeps the directory ignores the snapshot.
 4. Start the router.
 

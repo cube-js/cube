@@ -102,13 +102,14 @@ module.exports = {
 </CodeGroup>
 
 Both files accept the same options, except a few that work only in `cube.js`.
-Each of these has an environment variable you can set instead: `apiSecrets`
+Most of these have an environment variable you can set instead: `apiSecrets`
 ([`CUBEJS_API_SECRETS`][ref-env-api-secrets]), `serverHeadersTimeout`
 ([`CUBEJS_SERVER_HEADERS_TIMEOUT`][ref-env-headers-timeout]),
 `serverKeepAliveTimeout`
 ([`CUBEJS_SERVER_KEEP_ALIVE_TIMEOUT`][ref-env-keep-alive-timeout]) and
 `allowUngroupedWithoutPrimaryKey`
-([`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`][ref-env-allow-ungrouped]). Use
+([`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`][ref-env-allow-ungrouped]). Only
+[`dialectFactory`](/reference/configuration/config#dialectfactory) has none. Use
 Python unless your project already uses JavaScript.
 
 A `cube.py` file must import the `config` object, so the smallest one is

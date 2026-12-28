@@ -490,10 +490,12 @@ const rows = await cubeApi.load({ ...query, limit: 30 })
 ```
 
 To build the query of one of the measure's [drill queries][ref-drill-queries],
-pass its name: `{ drillQuery: '<name>' }`. The query then has the drill query's
-members, `order` and `limit`. Its filters are the drill query's own `filters`,
-followed by the same filters as above. When the measure has no drill query with
-that name, `drillDown` throws an error.
+first [add the drill queries to the result set][ref-drilldowns-limitations],
+because a query result doesn't include them. Then pass the drill query's name:
+`{ drillQuery: '<name>' }`. The query has the drill query's members, `order` and
+`limit`. Its filters are the drill query's own `filters`, followed by the same
+filters as above. When the result set has no drill query with that name for the
+measure, `drillDown` throws an error.
 
 `drillDown` throws an error on a data blending or a compare date range query.
 
@@ -927,6 +929,7 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 [ref-real-time]: /recipes/core-data-api/real-time-data-fetch
 [ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
 [ref-drill-members]: /reference/data-modeling/measures#drill_members
+[ref-drilldowns-limitations]: /recipes/core-data-api/drilldowns#limitations
 [ref-drill-queries]: /reference/data-modeling/measures#drill_queries
 [ref-format]: /reference/data-modeling/measures#format
 [ref-total-query]: /reference/core-data-apis/queries#total-query

@@ -2069,6 +2069,24 @@ The catalog Cube queries.
 | --------------- | ------- |
 | A catalog name  | None    |
 
+### `CUBEJS_DB_PRESTO_HEADERS`
+
+The HTTP headers Cube sends on every request to the coordinator, such as
+`{"X-Trino-Client-Tags": "team=analytics"}`. A `headers` object returned from
+[`driver_factory`](/reference/configuration/config#driver_factory) replaces them.
+See *Custom headers* for
+[Presto](/admin/connect-to-data/data-sources/presto#custom-headers) or
+[Trino](/admin/connect-to-data/data-sources/trino#custom-headers).
+
+A [dedicated pre-aggregation connection][ref-preagg-data-source] doesn't inherit
+these headers. Set `CUBEJS_PRE_AGGREGATIONS_DB_PRESTO_HEADERS` for the default
+data source's connection, or `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_PRESTO_HEADERS`
+for a named data source's.
+
+| Possible values                                 | Default |
+| ----------------------------------------------- | ------- |
+| A JSON object of header names and string values | None    |
+
 ## Snowflake
 
 These variables configure the [Snowflake][ref-ds-snowflake] data source.
@@ -2456,8 +2474,9 @@ tables lasts after it was last written.
 If the refresh worker can't check every partition within this timeout, Cube
 drops the partitions it didn't reach. For pre-aggregations you build through
 the [Orchestration API][ref-orchestration-api], trigger a build job with
-`"force": false` in the `selector` for each one at least once within this
-timeout: it touches a current table without rebuilding it.
+`"force": false` in the `selector` for each one more often than every 12
+hours (by default, half of this timeout), such as every 6 hours: it touches a
+current table without rebuilding it.
 
 </Warning>
 
@@ -2740,6 +2759,10 @@ and then gets that user's security context.
 | --------------- | ------- |
 | A user name     | None    |
 
+On the Cube cloud platform, the [authentication
+integration](/docs/data-modeling/access-control/context#authentication-integration)
+sets it to the deployment's SQL API user.
+
 The [`sql_super_user` configuration option][ref-config-sql-super-user] takes
 precedence over it. The [`can_switch_sql_user` configuration
 option][ref-config-can-switch-sql-user], when set, takes precedence over both.
@@ -2788,7 +2811,7 @@ per batch. `0` turns splitting off.
 
 If `true`, the [SQL API][ref-sql-api] doesn't check that the [aggregate
 function][ref-sql-api-aggregate-functions] applied to a measure matches the
-measure's type. A query such as `SUM(average_price)` over an `avg` measure then
+measure's type. A query such as `MAX(count)` over a `count` measure then
 returns the measure instead of failing with `Measure aggregation type doesn't match`.
 
 | Possible values | Default |
@@ -2797,8 +2820,9 @@ returns the measure instead of failing with `Measure aggregation type doesn't ma
 
 ### `CUBESQL_FAIL_ON_LIMITLESS_POST_PROCESSING`
 
-If `true`, the [SQL API][ref-sql-api] rejects a query when part of it has to run
-outside the data source over a Cube query with no `LIMIT`, or with one above
+If `true`, the [SQL API][ref-sql-api] rejects most queries that would process rows
+outside the data source, such as sorting, filtering or joining them, over a Cube query
+with no `LIMIT`, or with one above
 [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](#cubesql_non_streaming_query_max_row_limit).
 
 | Possible values | Default |
@@ -2808,9 +2832,17 @@ outside the data source over a Cube query with no `LIMIT`, or with one above
 Such a Cube query is capped at that limit, without any ordering. Sorting,
 filtering, or joining the capped result outside the data source treats an
 arbitrary slice of the rows as the whole, so the answer is wrong, not just
-short. The SQL API [pushes these queries down][ref-sql-api-pushdown] to the data
-source whenever it can. This variable has no effect on
+short. The same goes for `UNION`, `DISTINCT`, window functions, and aggregating an
+ungrouped subquery. The SQL API [pushes these queries down][ref-sql-api-pushdown] to
+the data source whenever it can. This variable has no effect on
 [streamed](#cubesql_stream_mode) queries, which aren't capped.
+
+A query that only aggregates a grouped subquery, such as with `SUM`, isn't rejected,
+although its result can be wrong too. Aggregates with `DISTINCT`, such as
+`COUNT(DISTINCT …)`, are an exception. If they can't be pushed down, they're rejected
+when your data model has pre-aggregations in Cube Store and
+[`CUBESQL_SQL_PUSH_DOWN_PRE_AGGREGATIONS`](#cubesql_sql_push_down_pre_aggregations)
+is `true`.
 
 ### `CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`
 
@@ -3021,7 +3053,7 @@ CUBE_XMLA_LANGUAGE=nl-NL
 ### `CUBEJS_DAX_CREATE_DATE_HIERARCHIES`
 
 Which calendar hierarchies the DAX API exposes for each time dimension. Each
-hierarchy has the Year, Quarter, Month, Week and Day levels:
+hierarchy has levels for years, quarters, months, weeks and days:
 
 - `datepart`: a "Date Part Calendar" hierarchy, whose levels are date parts,
   such as the month number.
@@ -3053,9 +3085,10 @@ data source query.
 
 ### `CUBEJS_DAX_SINGLE_PERSPECTIVE`
 
-If `true`, the DAX API exposes all views in a single perspective, so filters on
-one view, such as slicers, apply to the others. Set it to `false` to expose each
-view as a separate perspective.
+If `true`, the DAX API exposes all views in a single perspective, so a filter on
+one view, such as a slicer, can also apply to other views: see [Cross-view
+filtering][ref-dax-cross-view-filter]. Set it to `false` to expose each view as a
+separate perspective.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -5086,6 +5119,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-model-config-limitations]: /docs/data-modeling/configuration#limitations
 [ref-model-config-max-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
 [ref-data-sources-limitations]: /admin/connect-to-data/data-sources#limitations
+[ref-dax-cross-view-filter]: /reference/core-data-apis/dax-api/cross-view-filter
 [ref-model-config-query-timeout]: /docs/data-modeling/configuration#query-timeout
 [ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
 [ref-multi-stage-calculations]: /docs/data-modeling/measures#multi-stage-measures

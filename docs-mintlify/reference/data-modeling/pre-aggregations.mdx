@@ -1293,8 +1293,10 @@ other ways:
 
 When you use the Orchestration API, [trigger a build
 job](/api-reference/data/pre-aggregation-jobs) with
-`"force": false` in the `selector` for the pre-aggregation at least once per
-[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
+`"force": false` in the `selector` for the pre-aggregation more often than every 12 hours
+(by default, half of
+[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)),
+such as every 6 hours.
 Such a job touches the table without rebuilding it when the table is current.
 By default, Cube drops a table that nothing touched within that timeout (see
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch)).
@@ -1541,6 +1543,13 @@ partitions allow:
   [`fallback_to_source_outside_build_range`][self-fallback], end the range after
   the latest end of any relative date range your queries use (see [where to end
   the build range][ref-fallback-guide]).
+- If you build the pre-aggregation through the Orchestration API or from the
+  **Pre-Aggregations** page, end the range at least two days ahead, unless a
+  [`rollup_lambda`][self-rolluplambda] combines it with newer data or the range
+  has to end before now. Such a build can use a range that Cube cached up to a
+  day earlier, so with an end at `NOW()` or one day ahead, it can leave out new
+  rows (see [Limitations of the Orchestration
+  API](/reference/orchestration-api#limitations)).
 - For `build_range_start`, use an expression such as `CURRENT_DATE` rather than
   `NOW()` for daily or coarser partitions.
 

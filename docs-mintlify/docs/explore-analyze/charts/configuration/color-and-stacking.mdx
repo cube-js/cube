@@ -11,9 +11,9 @@ hide the legend.
 ## Choose a palette {#palettes}
 
 On a bar, line, area or scatter chart, a measure draws one series per value of its **Break down
-by** field on the Fields tab (see [Series mapping](/docs/explore-analyze/charts/configuration/series-mapping)).
+by** field on the **Fields** tab (see [Series mapping](/docs/explore-analyze/charts/configuration/series-mapping)).
 Each series takes a color from the measure's palette. To change it, find the measure's row on the
-Style tab, in the section of the axis it's on, and open its **Palette** chip. The chip appears only on
+**Style** tab, in the section of the axis it's on, and open its **Palette** chip. The chip appears only on
 a measure with a **Break down by** field. You can't pin a color on one of its series; a measure
 without a **Break down by** field has a single color swatch instead (see [Pick a color](#pick-a-color)).
 
@@ -37,7 +37,7 @@ by** field share one palette, so picking a palette on one of them repaints the o
 value keeps one color across the chart.
 
 These charts offer only palettes with distinct colors, not gradients. Charts that color in another
-way pick their palette elsewhere on the Style tab:
+way pick their palette elsewhere on the **Style** tab:
 
 - Pie, funnel and sankey charts have a **Palette** dropdown with the same palettes.
 - A heatmap has a [color scale](#color-scale) in its **Color** section when its **Color** field is a
@@ -55,9 +55,9 @@ make one the default, which charts use until you pick another palette. See [Char
 
 ## Pick a color
 
-A measure without a **Break down by** field draws one series, and its row on the Style tab has a
+A measure without a **Break down by** field draws one series, and its row on the **Style** tab has a
 color swatch instead of the **Palette** chip. Click the swatch to pin the series to a color. The
-other color swatches in chart settings open the same picker, except the **Color scale** and
+other color swatches in the configuration panel open the same picker, except the **Color scale** and
 **Density scale** swatches (see [Set a color scale](#color-scale)). Some set two colors at once (see
 [Pick two colors that go together](#paired-colors)).
 
@@ -127,7 +127,7 @@ measure or a time dimension, a [map](/docs/explore-analyze/charts/chart-types/ma
 measure, and a [table](/docs/explore-analyze/charts/chart-types/table/conditional-formatting#color-scale) with a **Scale** rule on its
 **Formatting** tab. The lowest value takes the first stop's color, the highest takes the last
 one's, and values in between blend. To change the gradient, click the **Color scale** swatch: on the
-Style tab of a heatmap or a map, or in the rule on a table's **Formatting** tab. A
+**Style** tab of a heatmap or a map, or in the rule on a table's **Formatting** tab. A
 [density map](/docs/explore-analyze/charts/chart-types/map#density) has the same control, named
 **Density scale**.
 
@@ -172,7 +172,7 @@ On a map or a table, you can also pin each stop to a value, such as the median; 
 
 On a bar or area chart, the series of a measure with a **Break down by** field share each point of
 the dimension axis. You decide how they share it with the icons next to **Break down by** on the
-Fields tab. The icons are disabled until you choose a **Break down by** field.
+**Fields** tab. The icons are disabled until you choose a **Break down by** field.
 
 When you switch a chart whose query has two dimensions to the **Bar** chart type, the chart breaks
 the measure down by the second dimension and places its series **Side by side**. On an area chart, and on any **Break down by**
@@ -215,7 +215,7 @@ or draw it as a line.
 
 ## Place the legend {#legend}
 
-On a bar, line, area or scatter chart, the **Legend** section of the Style tab sets every legend on
+On a bar, line, area or scatter chart, the **Legend** section of the **Style** tab sets every legend on
 the chart: the first button shows or hides them, and the four icons next to it put them on the left,
 right, top or bottom. They start on the right.
 
@@ -233,22 +233,22 @@ right, top or bottom. They start on the right.
 </Frame>
 
 Pie and funnel charts have the same **Legend** button and position icons in a **Legend** section of
-their Style tab. A pie starts with its legend shown, and a funnel starts without one, because each
+their **Style** tab. A pie starts with its legend shown, and a funnel starts without one, because each
 bar already names its stage.
 
-A heatmap has its own legend controls in the **Color** section of its Style tab: a **Legend** switch
+A heatmap has its own legend controls in the **Color** section of its **Style** tab: a **Legend** switch
 that shows or hides it, and an **Orientation** dropdown that puts it on the left, right, top or
 bottom. It starts on the right.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/f53baf92-6805-411e-8ce6-626aef38b016/-/format/auto/-/quality/smart/heatmap-light.png"
+    src="https://lgo0ecceic.ucarecd.net/6143b674-5bdb-4d53-9733-527410f1b516/-/format/auto/-/quality/smart/heatmap-color-light.png"
     alt="Heatmap of monthly order count by status beside the Style tab, with the Color section's Color scale swatch, Legend switch and Orientation dropdown"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/a0366fe4-f299-4b3e-8931-b5e592163756/-/format/auto/-/quality/smart/heatmap-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/f0009812-0adf-40eb-94b4-e9f4c30ab31b/-/format/auto/-/quality/smart/heatmap-color-dark.png"
     alt="Heatmap of monthly order count by status beside the Style tab, with the Color section's Color scale swatch, Legend switch and Orientation dropdown"
   />
 </Frame>

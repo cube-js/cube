@@ -10,8 +10,8 @@ query results into it with [Handlebars](https://handlebarsjs.com/) expressions.
 
 ## Write the template
 
-Pick **HTML** in the chart type picker, and write the template in the editor in the chart settings
-panel. The chart updates as you type.
+Pick **HTML** in the chart type picker, and write the template in the editor in the
+configuration panel. The chart updates as you type.
 
 - **HTML:** when the template starts with a tag, such as `<style>` or `<div>`, the chart reads
   it as HTML.
@@ -100,7 +100,7 @@ use these:
 | Helper | What it returns |
 |---|---|
 | `formatNumber value "format"` | The number in a [d3-format](https://d3js.org/d3-format) format: `","` gives `20,003`, `"$,.0f"` gives `$445,096,960`, `".3s"` gives `445M`, and `".1%"` gives `25.6%` for `0.256`. |
-| `formatDate value "format"` | The date in a [date-fns](https://date-fns.org/docs/format) format, in UTC: `"MMM d, yyyy"` gives `Mar 7, 2025`. Time dimensions come in as ISO 8601 strings, such as `2025-03-07T00:00:00.000Z`. |
+| `formatDate value "format"` | The date in a [date-fns](https://date-fns.org/docs/format) format, in UTC: `"MMM d, yyyy"` gives `Mar 7, 2025`. Without a format, it gives `2025-03-07`. Time dimensions come in as ISO 8601 strings, such as `2025-03-07T00:00:00.000Z`. |
 | `now` | The current date and time, for `formatDate`: `{{formatDate (now) "yyyy"}}`. |
 | `coalesce value fallback` | `value`, or `fallback` when `value` is empty. |
 | `eq a b`, `ne a b` | Whether `a` and `b` are equal, or not equal. |
@@ -127,8 +127,6 @@ a dashboard.
 
 ## Limitations
 
-- `formatDate` renders nothing without a format. Always pass one, such as
-  `"yyyy-MM-dd"`.
 - `coalesce` takes one value and a fallback, and ignores any other arguments, such as those in
   the **Handlebars reference** tab's example. `coalesce a b c` returns `b` when `a` is empty,
   even if `b` is empty too. Nest it instead: `(coalesce a (coalesce b "fallback"))`.

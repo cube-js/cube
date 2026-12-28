@@ -612,9 +612,11 @@ pre-aggregation can fail too. [Storage limits][ref-cubestore-storage-limits]
 explains what counts toward the limit.
 
 In Cube, the limit is set for you. When you run Cube Store yourself, there's no
-limit unless you set `CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`. The same message
-without a worker name comes from `CUBESTORE_MAX_DISK_SPACE_GB`, a limit on all
-workers together.
+limit unless you set
+[`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](/reference/configuration/environment-variables#cubestore_max_disk_space_per_worker_gb).
+The same message without a worker name comes from
+[`CUBESTORE_MAX_DISK_SPACE_GB`](/reference/configuration/environment-variables#cubestore_max_disk_space_gb),
+a limit on all workers together.
 
 To fit under the limit, store less:
 

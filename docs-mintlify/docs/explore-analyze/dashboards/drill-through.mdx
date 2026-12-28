@@ -135,13 +135,14 @@ The target dashboard applies each value it arrives with, in this order:
   />
 </Frame>
 
-When the field has several filters, step 1 applies the value to the filters that [Several filters on one field][ref-several-filters] describes.
+When the field has several filters, step 1 applies the value to the filters that [Several filters on one field][ref-several-filters] describes. A filter in a closed [tab][ref-controls-in-a-tab] never takes a value. Steps 2 and 3 apply only when the target has no filter on the field, not even in a closed tab.
 
 The dashboard drops a value from the URL and shows the message "Unable to filter by", followed by the field's title (a calculated dimension's too), once for each field where:
 
 - none of the steps above takes the value;
 - every filter on the field has its [visibility][ref-visibility] set to **Disabled**, so none takes a value;
-- no enabled filter on the field can apply the value: their [**Allowed values**][ref-allowed-values] keep none of it, their [**Allowed operators**][ref-allowed-operators] leave out its condition, or they can't take its condition, such as a [Top N][ref-top-n] value on a filter over a [calculated dimension][ref-calculated-dimensions].
+- every enabled filter on the field is in a closed tab;
+- no enabled filter on the field outside closed tabs can apply the value: their [**Allowed values**][ref-allowed-values] keep none of it, their [**Allowed operators**][ref-allowed-operators] leave out its condition, or they can't take its condition, such as a [Top N][ref-top-n] value on a filter over a [calculated dimension][ref-calculated-dimensions].
 
 <Frame>
   <img
@@ -156,7 +157,7 @@ The dashboard drops a value from the URL and shows the message "Unable to filter
   />
 </Frame>
 
-To make a dashboard a good target, place a filter, or allow a dynamic filter, on every dimension of the charts that drill through to it. A chart whose target lacks one offers no **Open in** item at all, as described in [When the target can't take the drill-through](#when-the-target-cant-take-the-drill-through).
+To make a dashboard a good target, place a filter, or allow a dynamic filter, on every dimension of the charts that drill through to it. A chart whose target lacks one offers no **Open in** item at all, as described in [When the target can't take the drill-through](#when-the-target-cant-take-the-drill-through). On a target with tabs, place each filter outside the tabs, or in a tab that is open when the dashboard opens. If all the field's enabled filters are in closed tabs, the chart still offers **Open in**, but the target drops the value.
 
 A published dashboard applies and drops values in the same way when any other link opens it with filter parameters, such as a `dashboard:` [link on a dimension][ref-dimension-links] or a link you write by hand. A link you write by hand can be ignored for more reasons, listed in [Why a link value is ignored](/docs/explore-analyze/dashboards/widgets/control-values-in-links#why-a-link-value-is-ignored). The target decides once, when it opens. [Downloads][ref-downloads], the print version, [dashboard deliveries][ref-dashboard-deliveries] and [alerts][ref-alerts] render the URL as it is, without these steps: a value that no control on the dashboard takes is left out, without a message. With **Control values** on **Current**, a download of a dashboard you opened through a drill-through keeps the filters the drill-through added.
 
@@ -206,6 +207,7 @@ When you take over a slug another dashboard holds, the dialog says that the char
 [ref-trash]: /docs/organize-content/trash
 [ref-sharing]: /docs/organize-content/sharing#sharing-with-users-and-groups
 [ref-apps]: /docs/explore-analyze/apps
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-app-host-filters]: /docs/explore-analyze/apps/components#filters-from-the-embedding-page
 [ref-downloads]: /docs/explore-analyze/dashboards/downloads#download-as-png-or-pdf
 [ref-dashboard-deliveries]: /docs/explore-analyze/dashboard-deliveries

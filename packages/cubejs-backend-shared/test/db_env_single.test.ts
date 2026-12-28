@@ -1412,4 +1412,44 @@ describe('Single datasources', () => {
     expect(getEnv('prestoCatalog', { dataSource: 'postgres' })).toBeUndefined();
     expect(getEnv('prestoCatalog', { dataSource: 'wrong' })).toBeUndefined();
   });
+
+  test('getEnv("prestoHeaders")', () => {
+    const headers = {
+      'X-Trino-Client-Tags': 'team=analytics,app="cube"',
+      'X-Gateway-Url': 'https://gateway.local:8443/a, b',
+    };
+
+    try {
+      process.env.CUBEJS_DB_PRESTO_HEADERS = JSON.stringify(headers);
+      expect(getEnv('prestoHeaders', { dataSource: 'default' })).toEqual(headers);
+      expect(getEnv('prestoHeaders', { dataSource: 'postgres' })).toEqual(headers);
+
+      process.env.CUBEJS_DB_PRESTO_HEADERS = '';
+      expect(getEnv('prestoHeaders', { dataSource: 'default' })).toBeUndefined();
+    } finally {
+      delete process.env.CUBEJS_DB_PRESTO_HEADERS;
+    }
+
+    expect(getEnv('prestoHeaders', { dataSource: 'default' })).toBeUndefined();
+  });
+
+  test.each([
+    ['X-Token: s3cret', 'is not valid JSON.'],
+    ['["s3cret"]', 'must be a JSON object of header names and values.'],
+    ['"s3cret"', 'must be a JSON object of header names and values.'],
+    ['null', 'must be a JSON object of header names and values.'],
+    ['{"X Token": "s3cret"}', 'has an invalid header name.'],
+    ['{"X-Token": ["s3cret"]}', 'must set the "X-Token" header to a string.'],
+    ['{"X-Token": "s3cret\\nX-Other: 1"}', 'has an invalid character in the "X-Token" header value.'],
+  ])('getEnv("prestoHeaders") rejects %s without printing it', (value, message) => {
+    process.env.CUBEJS_DB_PRESTO_HEADERS = value;
+
+    try {
+      expect(() => getEnv('prestoHeaders', { dataSource: 'default' })).toThrow(
+        new Error(`The CUBEJS_DB_PRESTO_HEADERS environment variable ${message}`)
+      );
+    } finally {
+      delete process.env.CUBEJS_DB_PRESTO_HEADERS;
+    }
+  });
 });

@@ -508,6 +508,26 @@ See [configuration flags][ref-settings-flags].
 
 See [environment variables][ref-settings-env-vars].
 
+## Deploy changes, scale and secure a deployment
+
+These pages cover the rest of a deployment's setup:
+
+- [Continuous deployment][ref-continuous-deployment]: deploy data model changes
+  from GitHub, another Git repository or the CLI.
+- [Environments][ref-environments]: test a branch in a staging environment
+  before it reaches production.
+- [Scalability][ref-scalability]: serve more queries and store more
+  pre-aggregations on a Cluster or Multi-cluster deployment.
+- [Custom domains][ref-custom-domains]: serve the deployment's HTTP APIs on a
+  domain you own (Premium and above plans).
+- [Encryption keys][ref-encryption-keys]: encrypt pre-aggregation data with your
+  own keys (Enterprise plan).
+- [Cube OIDC][ref-oidc]: connect to your cloud provider or data warehouse without
+  storing long-lived credentials (Enterprise plan).
+- [Single-tenant infrastructure and BYOC][ref-single-tenant]: run Cube in a region
+  that serves only your organization, or in your own cloud account (add-ons on the
+  Enterprise plan).
+
 ## Suspend or resume a deployment
 
 Suspend a deployment to stop it from consuming resources right away, instead of
@@ -722,3 +742,9 @@ flags][ref-settings-flags].
 [ref-api-upload-file]: /api-reference/data-model-uploads/upload-a-single-file-into-an-open-transaction
 [ref-api-upload-finish]: /api-reference/data-model-uploads/finish-the-upload-transaction-prune-removed-files-and-trigger-a-build
 [ref-api-create]: /api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build
+[ref-continuous-deployment]: /admin/deployment/continuous-deployment
+[ref-scalability]: /admin/deployment/scalability
+[ref-custom-domains]: /admin/deployment/custom-domains
+[ref-encryption-keys]: /admin/deployment/encryption-keys
+[ref-oidc]: /admin/deployment/oidc
+[ref-single-tenant]: /admin/deployment/dedicated

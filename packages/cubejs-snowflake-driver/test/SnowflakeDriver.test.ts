@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { streamToArray } from '@cubejs-backend/shared';
+import { CancelablePromise, streamToArray } from '@cubejs-backend/shared';
 
 import { SnowflakeDriver } from '../src';
 
@@ -23,6 +23,14 @@ const testRunningStatementCancel = test.runIf(
 );
 
 const pause = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+// The query can reject before Snowflake acknowledges the abort, which is what cancel() waits for.
+// Expect the rejection first, otherwise it is unhandled in between and fails the whole run.
+const cancelAndExpectRejection = async (promise: CancelablePromise<unknown>) => {
+  const rejection = expect(promise).rejects.toThrow(/cancelled/i);
+  await promise.cancel();
+  await rejection;
+};
 
 const QUERY_TO_TEST_HYDRATION = `
   SELECT
@@ -115,8 +123,7 @@ describe('SnowflakeDriver', () => {
       const promise = driver.query(LONG_RUNNING_QUERY, []);
       expect(typeof promise.cancel).toBe('function');
 
-      await promise.cancel();
-      await expect(promise).rejects.toThrow(/cancelled/i);
+      await cancelAndExpectRejection(promise);
     } finally {
       await driver.release();
     }
@@ -134,8 +141,7 @@ describe('SnowflakeDriver', () => {
       await pause(1000);
 
       const startedAt = Date.now();
-      await promise.cancel();
-      await expect(promise).rejects.toThrow(/cancelled/i);
+      await cancelAndExpectRejection(promise);
 
       // The query would otherwise hold the warehouse for 30s.
       expect(Date.now() - startedAt).toBeLessThan(10 * 1000);
@@ -154,9 +160,7 @@ describe('SnowflakeDriver', () => {
       // No await in between: the driver is still connecting, so no statement
       // exists yet and there is nothing to abort - it must simply never issue one.
       const promise = driver.query(LONG_RUNNING_QUERY, []);
-      await promise.cancel();
-
-      await expect(promise).rejects.toThrow(/cancelled/i);
+      await cancelAndExpectRejection(promise);
     } finally {
       await driver.release();
     }
@@ -173,9 +177,7 @@ describe('SnowflakeDriver', () => {
       expect(typeof promise.cancel).toBe('function');
 
       await pause(1000);
-      await promise.cancel();
-
-      await expect(promise).rejects.toThrow(/cancelled/i);
+      await cancelAndExpectRejection(promise);
     } finally {
       await driver.release();
     }
@@ -192,9 +194,7 @@ describe('SnowflakeDriver', () => {
       expect(typeof promise.cancel).toBe('function');
 
       await pause(1000);
-      await promise.cancel();
-
-      await expect(promise).rejects.toThrow(/cancelled/i);
+      await cancelAndExpectRejection(promise);
     } finally {
       await driver.release();
     }
@@ -215,9 +215,7 @@ describe('SnowflakeDriver', () => {
       expect(typeof promise.cancel).toBe('function');
 
       await pause(1000);
-      await promise.cancel();
-
-      await expect(promise).rejects.toThrow(/cancelled/i);
+      await cancelAndExpectRejection(promise);
     } finally {
       await driver.release();
     }

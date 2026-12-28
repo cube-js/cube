@@ -38,9 +38,14 @@ To edit and run the generated SQL against the data source yourself, click
 **Open in new tab** on **Generated SQL**. It opens the SQL in a new [Source SQL
 tab][ref-source-sql-tabs]. It needs edit access to the workbook.
 
-**Copy** copies the query in the format on screen. To see a tab's query with
-its [lineage][ref-chart-lineage], pick **Inspect** in the tab's menu (the
-chevron on the tab in the footer).
+**Copy** copies the query in the format on screen.
+
+To see a tab's query with its [lineage][ref-chart-lineage], pick **Inspect** in
+the tab's menu (the chevron on the tab in the footer). To show a colleague the
+same query or lineage, copy the page's address while the dialog is open. The
+link opens the dialog only for people who can edit the workbook. If the tab is on
+a published dashboard, send anyone else who [gets **Inspect**][ref-chart-inspect]
+a link copied from **Inspect** on that dashboard.
 
 ### Where each part runs
 
@@ -68,9 +73,8 @@ Cube's post-processing. The **Generated SQL** tab shows where each part runs.
   serve it.
 - When a query runs in more than one place, each part is tinted in its place's
   color, and the post-processed parts stay untinted. `default` is always green
-  and Cube Store always amber. Other data sources get one of four more colors,
-  in name order, repeating past four. A query that runs in one place isn't
-  tinted, and the legend still names the place.
+  and Cube Store always amber. A query that runs in one place isn't tinted, and
+  the legend still names the place.
 - On Cube versions that don't report where a pushed-down query runs, that part
   is gray and listed as **Unknown data source**. When Cube can't name any place,
   there's no legend.
@@ -153,11 +157,11 @@ JSON** or **Semantic GraphQL**, or in a read-only report.
 ## Advanced semantic queries
 
 A Semantic SQL query that the [data pane][ref-building-a-query] can't show,
-such as one with a CTE, a union, a subquery or several semantic views, is an
-advanced query. The data pane shows an **Advanced query** banner, and the
-controls that would change the query, such as clicking members, filtering and
-sorting, are disabled. You edit the query in the SQL panel, or ask the agent
-to change it.
+such as one with a CTE, a union, a subquery, several semantic views or a [SQL
+parameter][ref-sql-parameters] in `LIMIT` or `OFFSET`, is an advanced query. The
+data pane shows an **Advanced query** banner, and the controls that would change
+the query, such as clicking members, filtering and sorting, are disabled. You
+edit the query in the SQL panel, or ask the agent to change it.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b6ea8f91-3a87-4e00-970a-ed6bd9931e4e/-/format/auto/-/quality/smart/advanced-query-banner-light.png" alt="Advanced query banner in the data pane next to a Semantic SQL editor holding a query with a CTE and a window function" />
@@ -182,3 +186,4 @@ queries](/docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-q
 [ref-sql-functions]: /reference/core-data-apis/sql-api/reference#sql-functions-and-operators
 [ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
 [ref-building-a-query]: /docs/explore-analyze/workbooks/querying-data#building-a-query
+[ref-chart-inspect]: /docs/explore-analyze/dashboards/widgets/charts#inspecting-a-charts-query

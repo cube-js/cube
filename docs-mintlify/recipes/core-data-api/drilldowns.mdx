@@ -222,8 +222,8 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Each measure in a query result carries its drill queries in the response
-annotation. List their titles in your UI:
+First, add the measure's drill queries to the result set, as
+[Limitations](#limitations) shows. Then list their titles in your UI:
 
 ```javascript
 // [{ name: "latest_orders", title: "Latest orders", ... },
@@ -237,7 +237,8 @@ const byCityQuery = resultSet.drillDown(
 )
 ```
 
-`drillDown()` throws an error if the measure has no drill query with that name.
+`drillDown()` throws an error if the result set has no drill query with that name
+for the measure.
 
 ## Result
 
@@ -277,9 +278,11 @@ For a click on March 2025, `drillDown()` returns this query:
 The query lists the drill members and selects the rows behind the clicked
 value:
 
-- The `measureFilter` filter applies the measure's own
+- The [`measureFilter`][ref-measure-filter] filter applies the measure's own
   [`filters`][ref-measure-filters], so the drilldown shows only the rows the
-  measure counts.
+  measure counts. For a measure of a view or a calculated measure, it can show
+  more rows: see the [limitations of `measureFilter`][ref-query-format-limitations]
+  for what to change in the query.
 - The chart's filters and segments carry over as they are.
 - The clicked time value replaces the chart's time dimension with the date
   range of its period, here March 2025, without a granularity. The range
@@ -299,6 +302,18 @@ date range is the same too.
 
 ## Limitations
 
+- A query result doesn't include the drill queries of its measures, so
+  `drillDown()` throws an error for any `drillQuery`. Load the data model's
+  metadata once with [`meta()`][ref-meta]. Then copy the drill queries of each
+  measure that users can drill into to each result set:
+
+  ```javascript
+  const meta = await cubeApi.meta()
+
+  resultSet.annotation().measures["orders.count"].drillQueries =
+    meta.resolveMember("orders.count", "measures").drillQueries
+  ```
+
 - `drillDown()` doesn't support [compare date range][ref-compare-date-range]
   queries or data blending queries, and throws an error for them.
 - When the chart has more than one time dimension, the drilldown query keeps
@@ -312,9 +327,12 @@ date range is the same too.
 [ref-drill-members]: /reference/data-modeling/measures#drill_members
 [ref-drill-queries]: /reference/data-modeling/measures#drill_queries
 [ref-measure-filters]: /reference/data-modeling/measures#filters
+[ref-measure-filter]: /reference/core-data-apis/rest-api/query-format#measurefilter
+[ref-query-format-limitations]: /reference/core-data-apis/rest-api/query-format#limitations
 [ref-public]: /reference/data-modeling/dimensions#public
 [ref-clicking-a-value]: /docs/explore-analyze/charts#clicking-a-value
 [ref-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
+[ref-meta]: /reference/javascript-sdk/reference/cubejs-client-core#meta
 [ref-pivot-config]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
 [ref-series-names]: /reference/javascript-sdk/reference/cubejs-client-core#seriesnames
 [ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
