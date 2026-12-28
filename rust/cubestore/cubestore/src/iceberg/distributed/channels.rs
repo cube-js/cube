@@ -1,8 +1,18 @@
 use crate::iceberg::distributed::connector::WorkerConnector;
 use async_trait::async_trait;
+use datafusion::arrow::array::RecordBatch;
 use datafusion::error::{DataFusionError, Result};
+use datafusion::execution::TaskContext;
+use datafusion::physical_plan::metrics::ExecutionPlanMetricsSet;
+use datafusion::prelude::SessionConfig;
 use datafusion_distributed::grpc::{create_worker_client, BoxCloneSyncChannel};
-use datafusion_distributed::{ChannelResolver, WorkerChannel};
+use datafusion_distributed::{
+    ChannelResolver, CoordinatorToWorkerMsg, DistributedExt, ExecuteTaskRequest,
+    GetWorkerInfoRequest, GetWorkerInfoResponse, ProducerHead, SetPlanRequest, WorkerChannel,
+    WorkerToCoordinatorMsg,
+};
+use futures::stream::BoxStream;
+use http_iceberg::HeaderMap;
 use hyper_util::rt::TokioIo;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -14,12 +24,20 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Finds workers that are gone without closing the connection, and ends the queries they hold up.
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(20);
+const DEFAULT_BUFFER: usize = 64 << 20;
+/// What a worker sends ahead for one stream before anyone reads it.
+const STREAM_WINDOW: u32 = 1 << 20;
+/// The most that HTTP/2 allows. All queries share the connection, and streams that nobody reads now
+/// would use up a smaller window and stop the others.
+const CONNECTION_WINDOW: u32 = (1 << 31) - 1;
 
 /// Connections to workers. One that breaks is opened again by the next request.
 #[derive(Clone)]
 pub struct Channels {
     connector: Arc<dyn WorkerConnector>,
     open: Arc<Mutex<HashMap<Url, Channel>>>,
+    /// Bytes that wait for a step which gathers the results of a task.
+    buffer: usize,
     keepalive_interval: Duration,
     keepalive_timeout: Duration,
 }
@@ -37,9 +55,15 @@ impl Channels {
         Self {
             connector,
             open: Default::default(),
+            buffer: DEFAULT_BUFFER,
             keepalive_interval,
             keepalive_timeout,
         }
+    }
+
+    pub fn with_buffer(mut self, bytes: usize) -> Self {
+        self.buffer = bytes;
+        self
     }
 
     fn get(&self, url: &Url) -> Result<Channel> {
@@ -61,6 +85,8 @@ impl Channels {
         let channel = Endpoint::from_shared(url.to_string())
             .map_err(|e| DataFusionError::External(Box::new(e)))?
             .connect_timeout(CONNECT_TIMEOUT.max(answer_timeout))
+            .initial_stream_window_size(STREAM_WINDOW)
+            .initial_connection_window_size(CONNECTION_WINDOW)
             .http2_keep_alive_interval(self.keepalive_interval)
             // Otherwise the next query finds out that the worker is gone, and waits for it.
             .keep_alive_while_idle(true)
@@ -76,8 +102,91 @@ impl Channels {
 impl ChannelResolver for Channels {
     async fn get_worker_client_for_url(&self, url: &Url) -> Result<Box<dyn WorkerChannel>> {
         let channel = BoxCloneSyncChannel::new(self.get(url)?);
-        Ok(create_worker_client(channel))
+        Ok(Box::new(GatheringChannel {
+            worker: create_worker_client(channel),
+            buffer: self.buffer,
+        }))
     }
+}
+
+/// Reads each partition on its own when a step gathers all of them. Together, partitions that come
+/// early could fill the buffer while a merge of sorted partitions waits for another one.
+struct GatheringChannel {
+    worker: Box<dyn WorkerChannel>,
+    buffer: usize,
+}
+
+#[async_trait]
+impl WorkerChannel for GatheringChannel {
+    async fn coordinator_channel(
+        &mut self,
+        headers: HeaderMap,
+        set_plan_request: SetPlanRequest,
+        c2w_stream: BoxStream<'static, CoordinatorToWorkerMsg>,
+        metrics: ExecutionPlanMetricsSet,
+        task_ctx: &Arc<TaskContext>,
+    ) -> Result<BoxStream<'static, Result<WorkerToCoordinatorMsg>>> {
+        self.worker
+            .coordinator_channel(headers, set_plan_request, c2w_stream, metrics, task_ctx)
+            .await
+    }
+
+    async fn execute_task(
+        &mut self,
+        headers: HeaderMap,
+        request: ExecuteTaskRequest,
+        metrics: ExecutionPlanMetricsSet,
+        task_ctx: &Arc<TaskContext>,
+    ) -> Result<Vec<BoxStream<'static, Result<RecordBatch>>>> {
+        // Shuffles have a reader for each partition, and many more partitions.
+        if !matches!(request.producer_head, ProducerHead::None) {
+            let streams = self
+                .worker
+                .execute_task(headers, request, metrics, task_ctx);
+            return streams.await;
+        }
+        let partitions = request.target_partition_start..request.target_partition_end;
+        // One message is always let through, however large it is.
+        let buffer = self.buffer / partitions.len().max(1);
+        let config = task_ctx.session_config().clone();
+        let config =
+            config.with_distributed_worker_connection_buffer_budget_bytes(buffer.max(1))?;
+        let context = Arc::new(with_config(task_ctx, config));
+        let mut streams = Vec::with_capacity(partitions.len());
+        for partition in partitions {
+            let request = ExecuteTaskRequest {
+                task_key: request.task_key,
+                target_partition_start: partition,
+                target_partition_end: partition + 1,
+                producer_head: ProducerHead::None,
+            };
+            let stream =
+                self.worker
+                    .execute_task(headers.clone(), request, metrics.clone(), &context);
+            streams.extend(stream.await?);
+        }
+        Ok(streams)
+    }
+
+    async fn get_worker_info(
+        &mut self,
+        request: GetWorkerInfoRequest,
+    ) -> Result<GetWorkerInfoResponse> {
+        self.worker.get_worker_info(request).await
+    }
+}
+
+fn with_config(context: &TaskContext, config: SessionConfig) -> TaskContext {
+    TaskContext::new(
+        context.task_id(),
+        context.session_id(),
+        config,
+        context.scalar_functions().clone(),
+        context.higher_order_functions().clone(),
+        context.aggregate_functions().clone(),
+        context.window_functions().clone(),
+        context.runtime_env(),
+    )
 }
 
 #[cfg(test)]

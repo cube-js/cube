@@ -667,7 +667,11 @@ impl IcebergServiceImpl {
             ))
         });
         let writer = ChunkWriter::new(chunk_store, limits, config.as_ref());
-        let workers = Workers::new(config.select_workers(), connector.clone());
+        let workers = Workers::new(
+            config.select_workers(),
+            connector.clone(),
+            settings.memory_limit,
+        );
         let tables = CubeStoreTables::new(meta_store.clone(), cluster, workers.clone(), writer);
         Arc::new(Self {
             tables,
