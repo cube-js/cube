@@ -723,7 +723,8 @@ impl Visitor<'_> for IsKey<'_> {
 }
 
 /// `try(expression)`: `NULL` instead of an error. The arguments of a function are evaluated before
-/// it, so this turns the expression into one that doesn't fail.
+/// it, so this turns the expression into one that doesn't fail for any value. An invalid JSON path is
+/// a mistake in the query and stays an error.
 #[derive(Debug, PartialEq, Eq, Hash)]
 struct Try {
     signature: Signature,

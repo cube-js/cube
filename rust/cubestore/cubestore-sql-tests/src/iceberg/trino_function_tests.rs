@@ -92,6 +92,11 @@ pub async fn trino_functions(service: Box<dyn SqlClient>) -> TestResult {
         (add("month", -1, "DATE '2024-03-31'"), Some("2024-02-29")),
         (add("year", 1, "DATE '2024-02-29'"), Some("2025-02-28")),
         (add("quarter", 1, "DATE '2024-01-31'"), Some("2024-04-30")),
+        (add("day", -1, "DATE '9999-12-31'"), Some("9999-12-30")),
+        (
+            add("day", 1, "'2024-01-31 10:00:00'"),
+            Some("2024-02-01T10:00:00.000"),
+        ),
         (add("week", 2, "DATE '2024-01-31'"), Some("2024-02-14")),
         (
             add("hour", -168, "TIMESTAMP '2024-01-31 10:00:00'"),
@@ -190,6 +195,14 @@ pub async fn trino_functions(service: Box<dyn SqlClient>) -> TestResult {
         ("date_add('day', 2000000000, DATE '2024-01-01')", "overflow"),
         ("date_add('month', 2000000000, NOW())", "out of range"),
         (
+            "date_add('month', 2000000000, DATE '2024-01-01')",
+            "overflow",
+        ),
+        (
+            "to_iso8601(CAST(DATE '9999-12-31' AS TIMESTAMP))",
+            "exceeds",
+        ),
+        (
             "date_diff('day', DATE '2024-01-01', DATE '9999-12-31')",
             "exceeds",
         ),
@@ -216,6 +229,8 @@ pub async fn trino_functions(service: Box<dyn SqlClient>) -> TestResult {
         ),
         ("json_extract_scalar('{}', '$.*')", "Invalid JSON path"),
         ("json_extract_scalar('{}', 'a')", "Invalid JSON path"),
+        // In Trino, `try` returns `NULL` here too.
+        ("try(json_extract_scalar('{}', '$.*'))", "Invalid JSON path"),
         ("json_extract_scalar('{}', '$.a.')", "Invalid JSON path"),
         ("json_extract_scalar('{}', '$.a[-1]')", "Invalid JSON path"),
         (
@@ -272,7 +287,7 @@ pub async fn trino_functions(service: Box<dyn SqlClient>) -> TestResult {
     let sql = "SELECT city, count_if(ok) FROM trino.events GROUP BY 1 ORDER BY 2 DESC LIMIT 1";
     assert_eq!(query(service, sql).await, rows(&[("Oslo", 2)]));
     let sql = "SELECT try(CAST(name AS TIMESTAMP)) IS NULL FROM trino.events ORDER BY id";
-    let is_null = [true, true, true, true, false, true].map(|v| (v,).0);
+    let is_null = [true, true, true, true, false, true];
     assert_eq!(query(service, sql).await, rows(&is_null));
 
     let error = query_error(
