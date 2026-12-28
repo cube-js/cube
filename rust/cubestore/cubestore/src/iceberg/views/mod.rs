@@ -30,7 +30,7 @@ const ENGINE_NAME: &str = "engine-name";
 const ENGINE_VERSION: &str = "engine-version";
 pub const COMMENT: &str = "comment";
 /// Files of other engines are read in the process that serves all queries.
-const MAX_METADATA_SIZE: u64 = 32 * 1024 * 1024;
+pub const MAX_METADATA_SIZE: u64 = 32 * 1024 * 1024;
 const GZIP_MAGIC: &[u8] = &[0x1f, 0x8b];
 
 /// Requests about views, which the library's catalogs don't have. Views share their names with

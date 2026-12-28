@@ -4,7 +4,7 @@ use crate::iceberg::rest_auth::{
     check_origin, read_configuration, AuthType, CheckedAuth, ResolvedCatalog,
 };
 use crate::iceberg::vended::{table_storage, StorageCredentials, WithoutAccess, VENDED_ACCESS};
-use crate::iceberg::views::{check_size, no_view, NewView, ViewCatalog};
+use crate::iceberg::views::{check_size, no_view, NewView, ViewCatalog, MAX_METADATA_SIZE};
 use crate::import::host_filter::LocationHostFilter;
 use async_trait::async_trait;
 use iceberg::io::{FileIO, FileIOBuilder, StorageFactory};
@@ -120,9 +120,11 @@ impl RestConnection {
         url: &str,
         etag: Option<&str>,
     ) -> Result<(StatusCode, HeaderMap, Vec<u8>)> {
-        self.send(resolved, Method::GET, url, etag, None).await
+        self.send(resolved, Method::GET, url, etag, None, u64::MAX)
+            .await
     }
 
+    /// Leaves out the rest of a response that is larger than `max_size`.
     async fn send(
         &self,
         resolved: &ResolvedCatalog,
@@ -130,6 +132,7 @@ impl RestConnection {
         url: &str,
         etag: Option<&str>,
         body: Option<Vec<u8>>,
+        max_size: u64,
     ) -> Result<(StatusCode, HeaderMap, Vec<u8>)> {
         let failed = |e: reqwest_iceberg::Error| {
             Error::new(
@@ -164,10 +167,16 @@ impl RestConnection {
         // As in the library's client, headers of the source win over those of the sign-in.
         request.headers_mut().extend(headers);
 
-        let response = self.client.execute(request).await.map_err(failed)?;
+        let mut response = self.client.execute(request).await.map_err(failed)?;
         let status = response.status();
         let headers = response.headers().clone();
-        let body = response.bytes().await.map_err(failed)?.to_vec();
+        let mut body = Vec::new();
+        while body.len() as u64 <= max_size {
+            match response.chunk().await.map_err(failed)? {
+                Some(chunk) => body.extend_from_slice(&chunk),
+                None => break,
+            }
+        }
         Ok((status, headers, body))
     }
 
@@ -659,7 +668,10 @@ impl CubeRestCatalog {
             url = Url::parse_with_params(&url, [parameter])?.to_string();
         }
         let body = body.map(|body| serde_json::to_vec(&body)).transpose()?;
-        let sent = self.connection.send(resolved, method, &url, None, body);
+        // Pages of a listing have no limit.
+        let max_size = view.map_or(u64::MAX, |_| MAX_METADATA_SIZE);
+        let connection = &self.connection;
+        let sent = connection.send(resolved, method, &url, None, body, max_size);
         let (status, _, body) = sent.await?;
         Ok((status, body))
     }
@@ -670,10 +682,7 @@ impl CubeRestCatalog {
         let sent = self.send_about_views(Method::GET, namespace, name, None, None);
         let (status, body) = sent.await?;
         match status {
-            StatusCode::OK => {
-                check_size(body.len() as u64, "the REST catalog")?;
-                Ok(Some(body))
-            }
+            StatusCode::OK => Ok(Some(body)),
             status if status == StatusCode::NOT_FOUND || has_no_views(status) => Ok(None),
             status => Err(response_error(status, &body)),
         }
@@ -705,11 +714,11 @@ impl ViewCatalog for CubeRestCatalog {
     }
 
     async fn load_view(&self, view: &TableIdent) -> Result<Option<ViewMetadata>> {
-        let body = self.view_response(view).await?;
-        let loaded = body
-            .map(|body| parse::<LoadViewResult>(&body))
-            .transpose()?;
-        Ok(loaded.map(|loaded| loaded.metadata))
+        let Some(body) = self.view_response(view).await? else {
+            return Ok(None);
+        };
+        check_size(body.len() as u64, "the REST catalog")?;
+        Ok(Some(parse::<LoadViewResult>(&body)?.metadata))
     }
 
     async fn view_exists(&self, view: &TableIdent) -> Result<bool> {
