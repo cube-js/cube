@@ -143,7 +143,7 @@ In a workbook, the [options menu][ref-inspecting-queries] of a tab with a semant
   allowFullScreen
 />
 
-Under its title, the dialog lists the filters that reach the chart, except [some that show only in the SQL](#limitations). The **Query** tab shows the query as **Semantic SQL** and **Generated SQL**, as in a workbook's [SQL panel][ref-inspecting-queries]. Only roles with the [**Query data sources with SQL**][ref-custom-roles-actions] permission see **Generated SQL**.
+Under its title, the dialog lists the filters that reach the chart. The **Query** tab shows the query as **Semantic SQL** and **Generated SQL**, as in a workbook's [SQL panel][ref-inspecting-queries]. Only roles with the [**Query data sources with SQL**][ref-custom-roles-actions] permission see **Generated SQL**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ae996d8f-9777-4cf6-b18a-b75b55eeab96/-/format/auto/-/quality/smart/inspect-dialog-query-light.png" alt="Inspect dialog of a chart with the Users State is us-tx filter under the title, the Query and Lineage tabs, and the Semantic SQL and Generated SQL tabs" />
@@ -216,7 +216,6 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
   To change which rows such a table shows, change the order in its workbook tab: with the [**Order & limit**][ref-sorting] button for a semantic query, or with `ORDER BY` in the Semantic SQL of an [advanced semantic query][ref-advanced-queries] or in the SQL of a Source SQL tab. A table from a Python report shows the rows its script returns, in the script's order.
 - **A table with [grouped rows][ref-row-grouping]** can't be sorted on the dashboard. Sort its query in the workbook tab instead.
 - **Edit in workbook** doesn't carry a `top` or `bottom` filter mapped to a chart on another semantic view. To see the chart's numbers with that filter, open the chart with [**Explore**][ref-explore-chart] instead.
-- **Inspect** doesn't list a filter that [fills a SQL parameter][ref-parameter-filters], or a filter on a field when the chart is on an [advanced semantic query][ref-advanced-queries]. Look for their values in the SQL.
 - **Lineage** traces only a query that selects from a single view or cube. It can't trace an [advanced semantic query][ref-advanced-queries] that joins several views or uses a CTE, a union or a subquery, even one that reads a single view.
 - **A chart from a [Python report][ref-python-analysis]** opens with the result saved with the report, without the dashboard's filters, in both the workbook and **Explore**.
 
