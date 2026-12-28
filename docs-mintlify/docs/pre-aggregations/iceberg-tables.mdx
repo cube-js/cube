@@ -335,8 +335,8 @@ more files than it needs. See [Limitations](#limitations).
 before September 21, 1677 or after April 11, 2262, such as `9999-12-31`. `date_add` and
 `to_iso8601` accept such times if they are of type `DATE`.
 
-For example, this query returns the first error of each customer in the last seven days, and the
-minutes between their first and last error:
+This query returns the first error of each customer in the last seven days, and the minutes
+between their first and last error:
 
 ```sql
 SELECT
@@ -348,8 +348,8 @@ WHERE created_at >= date_add('day', -7, NOW())
 GROUP BY 1;
 ```
 
-The aggregates don't work as window functions, with `OVER`. All of these functions also work in
-queries of pre-aggregations and other Cube Store tables.
+`min_by`, `max_by`, `count_if` and `approx_percentile` don't work as window functions, with `OVER`.
+All functions in the table also work in queries of pre-aggregations and other Cube Store tables.
 
 ### Join with pre-aggregations and other Cube Store tables {#join-with-cube-store-tables}
 

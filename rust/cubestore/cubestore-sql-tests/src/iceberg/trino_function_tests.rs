@@ -164,6 +164,7 @@ pub async fn trino_functions(service: Box<dyn SqlClient>) -> TestResult {
         (json(nested, "$.a"), None),
         (json(nested, r#"$["a b"]"#), Some("2")),
         (json(nested, "$[0]"), Some("3")),
+        (json(r#"{"é":{"年":1}}"#, "$.é[年]"), Some("1")),
         (json("5", "$"), Some("5")),
         (json("", "$"), None),
         (json("{bad", "$.a"), None),

@@ -595,7 +595,7 @@ impl ScalarUDFImpl for JsonExtractScalar {
 /// Reads `$`, followed by `.key`, `[key]`, `["key"]` and `[0]`.
 fn parse_json_path(path: &str) -> Option<Vec<String>> {
     fn plain_key(rest: &str) -> Option<(String, &str)> {
-        let is_plain = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == ':';
+        let is_plain = |c: char| c.is_alphanumeric() || c == '_' || c == ':';
         let end = rest.find(|c| !is_plain(c)).unwrap_or(rest.len());
         (end > 0).then(|| (rest[..end].to_string(), &rest[end..]))
     }
