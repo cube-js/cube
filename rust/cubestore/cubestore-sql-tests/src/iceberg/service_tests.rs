@@ -581,20 +581,14 @@ async fn groups_that_a_join_does_not_need_are_not_computed() {
     let test = |service| async move {
         let service = client(&service);
         let lake = Lake::connect(&service).await;
-        let page = ("page", long());
-        lake.create_table("visits", vec![page.clone(), ("hour", long())], None)
-            .await;
+        let columns = |last| ["page", "hour", last].map(|name| (name, long())).to_vec();
+        lake.create_table("visits", columns("day"), None).await;
         for file in 0..8 {
             let ids = file * VISITS / 8..(file + 1) * VISITS / 8;
-            let columns = [5_000, 24].map(|count| longs(ids.clone().map(|id| id % count)));
+            let columns = [5_000, 24, 7].map(|count| longs(ids.clone().map(|id| id % count)));
             lake.append("visits", columns.to_vec()).await;
         }
-        lake.create_table(
-            "marks",
-            vec![page, ("hour", long()), ("mark", long())],
-            None,
-        )
-        .await;
+        lake.create_table("marks", columns("mark"), None).await;
         for file in 0..3 {
             let ids = file * MARKS / 3..(file + 1) * MARKS / 3;
             let columns = [1_000, 24, 5].map(|count| longs(ids.clone().map(|id| id % count)));
@@ -602,19 +596,24 @@ async fn groups_that_a_join_does_not_need_are_not_computed() {
         }
         // There are fewer groups than marks, so they would be read first. The marks are of a few
         // pages, but of all hours.
-        for (column, is_filtered, expected) in
-            [("page", true, (6_000, 1_000)), ("hour", false, (6_000, 24))]
-        {
-            let groups = format!("SELECT {0} FROM lake.db.visits GROUP BY {0}", column);
+        for (column, grouping, is_filtered, expected) in [
+            ("page", "page", true, (6_000, 1_000)),
+            ("hour", "hour", false, (6_000, 24)),
+            // More groups than hours don't make a difference.
+            ("hour", "hour, day", false, (7 * 6_000, 24)),
+        ] {
+            let groups = format!(
+                "SELECT {} FROM lake.db.visits GROUP BY {}",
+                column, grouping
+            );
             let sql = format!("SELECT count(*), max(v.{1}) + 1 FROM ({0}) v JOIN lake.db.marks m ON v.{1} = m.{1} WHERE m.mark = 4", groups, column);
             let plan = plan(&service, &sql).await;
             for step in ["DistributedExec", "mode=Partitioned"] {
                 assert!(plan.contains(step), "{}", plan);
             }
-            // The scan of the visits is the one that reads a single column.
-            let visits = format!("projection=[{}]", column);
-            let mut visits = plan.lines().filter(|line| line.contains(&visits));
-            let has_filter = visits.any(|line| line.contains("join_filters"));
+            let scans = plan.lines().filter(|line| line.contains("DataSourceExec"));
+            let mut of_visits = scans.filter(|line| !line.contains("mark"));
+            let has_filter = of_visits.any(|line| line.contains("join_filters"));
             assert_eq!(has_filter, is_filtered, "{}", plan);
             let has_dropped = scanned(&plan, "filtered_rows") > 0;
             assert_eq!(has_dropped, is_filtered, "{}", plan);
@@ -623,8 +622,8 @@ async fn groups_that_a_join_does_not_need_are_not_computed() {
         }
         Ok(())
     };
-    let workers = vec!["localhost:52492".to_string(); 2];
-    with_worker("iceberg_filtered_groups", 52491, workers, set, |_| {}, test).await;
+    let workers = vec!["localhost:22492".to_string(); 2];
+    with_worker("iceberg_filtered_groups", 22491, workers, set, |_| {}, test).await;
 }
 
 const CITIES: &str = "SELECT city, count(*), sum(id) FROM lake.db.orders GROUP BY city ORDER BY 1";

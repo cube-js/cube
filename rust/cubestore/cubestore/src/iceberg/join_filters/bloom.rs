@@ -21,7 +21,8 @@ const BLOCK_SIZE: usize = LANES * size_of::<u32>();
 const SALT: [u32; LANES] = [
     0x47b6137b, 0x44974d91, 0x8824ad5b, 0xa2b7289d, 0x705495c7, 0x2df1424b, 0x9efc4947, 0x5c6bfb31,
 ];
-/// Share of the keys that aren't in any of the sets of a filter, but may pass it.
+/// Share of the keys that aren't in any of the sets of a filter, but may pass it. To drop three of
+/// four rows still saves much more, as they don't move to the join, than the check of all takes.
 const MAX_MISTAKES: f64 = 0.25;
 /// Share of the bits that are set if there are 8 for each key. About 3% of other keys pass then.
 const DENSE: f64 = 0.64;

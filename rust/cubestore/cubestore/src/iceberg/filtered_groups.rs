@@ -1,4 +1,7 @@
-use crate::iceberg::estimates::{distinct, is_grouped_by, rows, statistics_registry, table_rows};
+use crate::iceberg::estimates::{
+    distinct_rows, grouped_keys, rows, statistics_registry, table_rows,
+};
+use crate::iceberg::join_filters::filter_types;
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode};
 use datafusion::common::JoinType;
 use datafusion::config::ConfigOptions;
@@ -21,15 +24,13 @@ use std::sync::Arc;
 /// condition about which nothing is known is enough: it's estimated to keep a fifth of the rows.
 const MORE_ROWS: f64 = 4.0;
 
-/// How many times more groups there have to be than keys on the other side. To compute some that
+/// How many times more keys the groups must have than the other side. To compute some groups that
 /// nobody needs takes less than to keep the rows of the other side in memory.
-const MORE_GROUPS: f64 = 2.0;
+const MORE_KEYS: f64 = 2.0;
 
 /// Reads the other side of a join first if one side is a `GROUP BY` of many rows by the join's
-/// keys. Only the groups of keys that the other side has are needed then, and the join's filter
-/// drops the rows of the others before they are grouped. The usual choice reads the smaller result
-/// first, which are often the groups, and computes all of them. A subquery such as
-/// `x < (SELECT avg(x) FROM t WHERE t.key = u.key)` becomes such a join.
+/// keys. The join's filter then drops the rows of groups that the other side doesn't have before
+/// they are grouped.
 #[derive(Debug)]
 pub struct FilteredGroups;
 
@@ -79,36 +80,33 @@ fn computes_unneeded_groups(join: &HashJoinExec, registry: &StatisticsRegistry) 
     if *join.partition_mode() != PartitionMode::Partitioned || !can_filter || join.null_aware {
         return Ok(false);
     }
+    if filter_types(join)?.is_none() {
+        return Ok(false);
+    }
     let Some(input) = grouped_input(join.left()) else {
         return Ok(false);
     };
     let index = |key: &Arc<dyn PhysicalExpr>| key.downcast_ref::<Column>().map(|c| c.index());
-    let keys = join.on().iter().map(|(left, _)| index(left));
+    let (left, right) = join.on().iter().map(|(l, r)| (index(l), index(r))).unzip();
+    let (left, right): (Vec<_>, Vec<_>) = (left, right);
     let groups = registry.compute(join.left().as_ref())?;
-    if !is_grouped_by(&groups, &keys.collect::<Vec<_>>()) {
-        return Ok(false);
-    }
     let other = registry.compute(join.right().as_ref())?;
-    let grouped = rows(registry.compute(input.as_ref())?.base());
-    let estimates = (rows(other.base()), table_rows(&other), grouped);
-    let (Some(other_rows), Some(other_table), Some(grouped)) = estimates else {
+    let estimates = (
+        grouped_keys(&groups, &left),
+        rows(registry.compute(input.as_ref())?.base()),
+        rows(other.base()),
+        table_rows(&other),
+    );
+    let (Some(keys), Some(grouped), Some(other_rows), Some(other_table)) = estimates else {
         return Ok(false);
     };
-    let Some(groups) = rows(groups.base()) else {
-        return Ok(false);
-    };
-    let columns = &other.base().column_statistics;
-    let counts = join.on().iter().map(|(_, right)| {
-        let column = index(right).and_then(|index| columns.get(index));
-        column.and_then(distinct)
-    });
     // A key without a count may be another one in each row.
-    let other_keys = counts.collect::<Option<Vec<_>>>();
-    let other_keys = other_keys.map_or(other_rows, |counts| counts.iter().product());
+    let other_keys = distinct_rows(&other.base().column_statistics, &right);
+    let other_keys = other_keys.map_or(other_rows, |count| count.min(other_rows));
     // A side with all rows of its table most likely has all keys.
     Ok(other_rows < other_table
         && other_rows * MORE_ROWS < grouped
-        && other_keys.min(other_rows) * MORE_GROUPS < groups)
+        && other_keys * MORE_KEYS < keys)
 }
 
 /// What the `GROUP BY` reads whose results `plan` returns.
@@ -129,11 +127,12 @@ fn grouped_input(plan: &Arc<dyn ExecutionPlan>) -> Option<&Arc<dyn ExecutionPlan
 mod tests {
     use super::*;
     use datafusion::arrow::array::{ArrayRef, Int64Array, RecordBatch};
+    use datafusion::arrow::datatypes::DataType;
     use datafusion::datasource::memory::MemorySourceConfig;
     use datafusion::functions_aggregate::sum::sum_udaf;
     use datafusion::logical_expr::Operator;
     use datafusion::physical_expr::aggregate::AggregateExprBuilder;
-    use datafusion::physical_expr::expressions::{binary, col, lit};
+    use datafusion::physical_expr::expressions::{binary, cast, col, lit};
     use datafusion::physical_plan::aggregates::{AggregateMode, PhysicalGroupBy};
     use datafusion::physical_plan::joins::HashJoinExecBuilder;
 
@@ -202,6 +201,23 @@ mod tests {
             JoinType::RightAnti,
         ] {
             assert!(moves(grouped(all()), "key", few(), join_type));
+        }
+    }
+
+    #[test]
+    fn groups_stay_first_if_no_filter_can_be_made() {
+        let with_keys = |plan: Arc<dyn ExecutionPlan>, data_type: DataType| {
+            let schema = plan.schema();
+            let key = cast(col("key", &schema).unwrap(), &schema, data_type).unwrap();
+            let value = col("value", &schema).unwrap();
+            let columns = vec![(key, "key".to_string()), (value, "value".to_string())];
+            Arc::new(ProjectionExec::try_new(columns, plan).unwrap()) as Arc<dyn ExecutionPlan>
+        };
+        // Zeros of floats have two forms.
+        for (data_type, is_moved) in [(DataType::Int32, true), (DataType::Float64, false)] {
+            let all = with_keys(table(10_000, 1_000), data_type.clone());
+            let few = with_keys(filter(table(1_000, 1_000)), data_type);
+            assert_eq!(moves(grouped(all), "key", few, JoinType::Inner), is_moved);
         }
     }
 

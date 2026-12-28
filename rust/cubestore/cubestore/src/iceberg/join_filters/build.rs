@@ -118,19 +118,14 @@ impl BuildKeys {
             return Ok(None);
         }
         let (build_keys, probe_keys) = join.on().iter().cloned().unzip::<_, _, Vec<_>, Vec<_>>();
-        let build_schema = join.left().schema();
-        let types = build_keys.iter().map(|key| key.data_type(&build_schema));
-        let types = types.collect::<Result<Vec<_>>>()?;
         let probe_schema = join.right().schema();
-        let probe_types = probe_keys.iter().map(|key| key.data_type(&probe_schema));
-        let probe_types = probe_types.collect::<Result<Vec<_>>>()?;
-        if !types.iter().all(has_one_form) || types != probe_types {
+        let Some(types) = filter_types(join)? else {
             // A broadcast join then sets the filter itself.
             if *join.partition_mode() != PartitionMode::CollectLeft {
                 set(filter, lit(true))?;
             }
             return Ok(None);
-        }
+        };
         let fields = types.into_iter().enumerate();
         let fields = fields.map(|(n, t)| Field::new(n.to_string(), t, true));
         let partitions = join.left().output_partitioning().partition_count();
@@ -312,6 +307,20 @@ fn set(filter: &DynamicFilterPhysicalExpr, value: Arc<dyn PhysicalExpr>) -> Resu
     filter.update(value)?;
     filter.mark_complete();
     Ok(())
+}
+
+/// The types of a join's keys, or `None` if no filter can be made for them.
+pub fn filter_types(join: &HashJoinExec) -> Result<Option<Vec<DataType>>> {
+    let (build, probe) = (join.left().schema(), join.right().schema());
+    let mut types = Vec::with_capacity(join.on().len());
+    for (build_key, probe_key) in join.on() {
+        let data_type = build_key.data_type(&build)?;
+        if !has_one_form(&data_type) || data_type != probe_key.data_type(&probe)? {
+            return Ok(None);
+        }
+        types.push(data_type);
+    }
+    Ok(Some(types))
 }
 
 /// Whether equal values of a type always have the same bytes, unlike the zeros of floats.
