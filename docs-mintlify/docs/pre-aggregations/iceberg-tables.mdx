@@ -488,7 +488,7 @@ To find out what a source has, query its `information_schema`. It has the tables
 `schemata`, `tables`, `views` and `columns`:
 
 ```sql
-SELECT table_schema, table_name FROM lake.information_schema.tables;
+SELECT table_schema, table_name, table_type FROM lake.information_schema.tables;
 ```
 
 ```sql
@@ -496,8 +496,9 @@ SELECT column_name, data_type FROM lake.information_schema.columns
 WHERE table_schema = 'sales' AND table_name = 'orders';
 ```
 
-`tables` and `columns` have [views][ref-views] too, and `views` has their SQL in the
-column `view_definition`. If Cube Store created the view, a table name without a source there, such
+`tables` and `columns` have [views][ref-views] too. The column `table_type` of `tables` is `VIEW` for
+them and `BASE TABLE` for everything else. For views that Cube Store can't read, such as those in AWS
+Glue, it can be `BASE TABLE` too. `views` has the SQL of views in the column `view_definition`. If Cube Store created the view, a table name without a source there, such
 as `sales.orders`, belongs to the source of the view. Before you use the SQL in a statement, add the
 source, as in `lake.sales.orders`, and double every backslash, as in `'^\\d+$'` for `'^\d+$'`. In the
 listing, a backslash is a plain character, but in a statement it escapes the next one.
@@ -1245,8 +1246,8 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   - To compare a column with many values, use `IN` with a list instead of a chain of `OR`. Divide other
     statements that reach the limit into several.
   - A `UNION ALL` of 1,000 to 100,000 tables, such as the partitions of a pre-aggregation, doesn't count
-    if it's in parentheses and each of its queries is only `SELECT * FROM` and the name of a table. Put
-    conditions, `ORDER BY` and `LIMIT` after the parentheses, as in
+    if each of its queries is only `SELECT * FROM` and the name of a table. To add conditions,
+    `ORDER BY` or `LIMIT`, put the `UNION ALL` in parentheses and add them after it, as in
     `SELECT * FROM (SELECT * FROM s.a UNION ALL SELECT * FROM s.b) AS t WHERE amount > 0`.
   - Cube Store can also refuse a statement whose parts are each below the limit, because its subqueries,
     `WITH` queries and views add up. Divide such a statement into several too.

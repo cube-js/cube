@@ -466,6 +466,15 @@ fn without_balanced_unions(tokens: &[Token]) -> Vec<&Token> {
         rest = match **token {
             // Or the end of a `WITH` clause, or of the columns of an `INSERT`
             Token::LParen | Token::RParen => skip_balanced_union(after).unwrap_or(after),
+            // `CREATE TABLE s.t AS SELECT ...`
+            Token::Word(ref word)
+                if matches!(
+                    word.keyword,
+                    Keyword::AS | Keyword::EXPLAIN | Keyword::ANALYZE
+                ) =>
+            {
+                skip_balanced_union(after).unwrap_or(after)
+            }
             _ => after,
         };
     }
@@ -758,7 +767,10 @@ mod tests {
             "CREATE TABLE s.u AS",
             "CREATE EXTERNAL TABLE s.u AS",
             "CREATE OR REPLACE TABLE s.u AS",
+            "EXPLAIN",
+            "EXPLAIN ANALYZE",
         ] {
+            assert!(is_allowed(&format!("{start} {partitions}{table}")));
             let sql = format!("{start} ({partitions}{table})");
             assert!(is_allowed(&sql), "{}", start);
         }

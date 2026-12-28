@@ -334,8 +334,11 @@ pub async fn iceberg_views_in_rest_catalog(service: Box<dyn SqlClient>) -> TestR
 
     query(service, "CREATE VIEW lake.db.w AS SELECT 1 AS x").await;
     let schema = "WHERE table_schema = 'db' ORDER BY table_name";
-    let sql = format!("SELECT table_name FROM lake.information_schema.tables {schema}");
-    assert_eq!(query(service, &sql).await, rows(&["orders", "v", "w"]));
+    let sql = format!("SELECT table_name, table_type FROM lake.information_schema.tables {schema}");
+    assert_eq!(
+        query(service, &sql).await,
+        rows(&[("orders", "BASE TABLE"), ("v", "VIEW"), ("w", "VIEW")])
+    );
     let sql =
         format!("SELECT table_name, view_definition FROM lake.information_schema.views {schema}");
     assert_eq!(
