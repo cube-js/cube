@@ -7,12 +7,14 @@ import type { PreAggregationLoadCache } from '../../src/orchestrator/PreAggregat
 import { partialMock } from './mocks';
 
 class TestPreAggregationLoader extends PreAggregationLoader {
+  public onDropOrphanedTables: () => void = () => undefined;
+
   public refreshReadOnlyExternalStrategy(...args: Parameters<PreAggregationLoader['refreshReadOnlyExternalStrategy']>) {
     return super.refreshReadOnlyExternalStrategy(...args);
   }
 
   protected async dropOrphanedTables() {
-    // Not a part of the build
+    this.onDropOrphanedTables();
     return false;
   }
 }
@@ -32,6 +34,7 @@ describe('PreAggregationLoader builds in the external database', () => {
   let dropTable: jest.Mock;
   let downloadQueryResults: jest.Mock;
   let fetchTables: jest.Mock;
+  let dropOrphanedTables: jest.Mock;
 
   const refresh = async (preAggregation: Partial<PreAggregationDescription> = {}) => {
     const client = partialMock<DriverInterface>({ downloadQueryResults });
@@ -60,6 +63,7 @@ describe('PreAggregationLoader builds in the external database', () => {
       { requestId: 'in-place-test', externalRefresh: false } as any,
     );
 
+    loader.onDropOrphanedTables = dropOrphanedTables;
     await loader.refreshReadOnlyExternalStrategy(client, versionEntry, saveCancelFn, []);
     return { client };
   };
@@ -70,6 +74,7 @@ describe('PreAggregationLoader builds in the external database', () => {
     dropTable = jest.fn().mockResolvedValue(null);
     downloadQueryResults = jest.fn().mockResolvedValue({ rows: [] as unknown[], types: [] as unknown[] });
     fetchTables = jest.fn().mockResolvedValue(null);
+    dropOrphanedTables = jest.fn();
   });
 
   test('without downloading rows', async () => {
@@ -87,7 +92,9 @@ describe('PreAggregationLoader builds in the external database', () => {
     });
     expect(downloadQueryResults).not.toHaveBeenCalled();
     expect(uploadTableWithIndexes).not.toHaveBeenCalled();
-    expect(fetchTables).toHaveBeenCalled();
+    // The cached list of tables must not keep the dropped ones
+    expect(dropOrphanedTables).toHaveBeenCalledTimes(1);
+    expect(fetchTables.mock.invocationCallOrder.at(-1)).toBeGreaterThan(dropOrphanedTables.mock.invocationCallOrder[0]);
   });
 
   test('or downloads the rows if the database can not', async () => {

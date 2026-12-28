@@ -4432,7 +4432,9 @@ Set the same value on the router and every worker.
 
 These variables set how Cube Store runs [queries and writes on Iceberg
 tables][ref-cubestore-iceberg], how much memory and disk they can use, and how long Cube
-Store has to keep old files of these tables. To make slow queries faster, see
+Store has to keep old files of these tables. `CREATE TABLE ... AS` for Cube Store tables,
+which includes [pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
+counts as a write on an Iceberg table for these variables, whatever tables it reads. To make slow queries faster, see
 [Speed up Iceberg queries in Cube Store][ref-cubestore-iceberg-speed]. In a cluster, set
 the variables on the router and every worker, except
 [`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size),
@@ -4525,9 +4527,7 @@ Set the variable on the router.
 The disk space that running Iceberg queries on a node can take together, for data that
 doesn't fit in memory and, in a cluster, for intermediate results that workers store so
 that later queries can [reuse them][ref-cubestore-iceberg-stages].
-`CREATE TABLE ... AS` for Cube Store tables, which includes
-[pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
-counts as an Iceberg query here, whatever tables it reads. A query fails if a
+A query fails if a
 sort, an aggregation or a join needs more than is left. The intermediate results take at
 most half of the value. If they need more, the query continues more slowly, and Cube Store
 doesn't keep those results for later queries.
@@ -4540,9 +4540,7 @@ doesn't keep those results for later queries.
 
 The memory that all Iceberg queries on a node can use together for sorts,
 aggregations, joins, delete files, deletion vectors and results.
-`CREATE TABLE ... AS` for Cube Store tables, which includes
-[pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
-counts as a write on an Iceberg table here, whatever tables it reads. Sorts, aggregations and most joins that
+Sorts, aggregations and most joins that
 reach the limit continue on disk. A query fails if a step needs more memory than is left and
 can't use the disk. Such steps include:
 

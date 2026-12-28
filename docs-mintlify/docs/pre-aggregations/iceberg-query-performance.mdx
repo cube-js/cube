@@ -488,10 +488,13 @@ sure that each worker can connect to every other worker at its address in
 - If a table is itself on the local filesystem, Cube Store reads its files where they are and
   doesn't copy them. `EXPLAIN ANALYZE` then shows neither `disk_cache_bytes` nor
   `storage_bytes` for its scans.
-- A query that reads a [metadata table](/docs/pre-aggregations/iceberg-tables#inspect-a-table),
-  such as `$snapshots` or `$files`, the `information_schema` of a source, or the `information_schema` or `system` tables of
-  Cube Store runs on the router alone, even if it also reads a large table. To let workers share the read of the large
-  table, query the metadata in a separate statement.
+- Only the router reads the tables below. A query that reads one of them runs on the router alone,
+  even if it also reads a large table. To let workers share the read of the large table, query the
+  metadata in a separate statement.
+  - [Metadata tables](/docs/pre-aggregations/iceberg-tables#inspect-a-table), such as `$snapshots`
+    and `$files`
+  - The `information_schema` of a source
+  - The `information_schema` and `system` tables of Cube Store
 - A filter doesn't let Cube Store skip parts of an Avro file, and a query reads all columns
   of the file, even those it doesn't need. If queries on large Avro tables are slow, copy
   the tables into Parquet ones with [`CREATE TABLE ... AS`][ref-create]. Cube Store can

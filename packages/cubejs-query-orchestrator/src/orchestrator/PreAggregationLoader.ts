@@ -1078,6 +1078,8 @@ export class PreAggregationLoader {
 
     this.logger('Building external pre-aggregation in place completed', queryOptions);
     await this.finishExternalBuild(externalDriver, table, saveCancelFn, queryOptions);
+    // Again, as the cached list still has the orphaned tables that were dropped
+    await this.loadCache.fetchTables(this.preAggregation);
     return true;
   }
 

@@ -315,11 +315,10 @@ for the disk limit.
 
 ### Builds that load rows into Cube
 
-Unless a pre-aggregation has [`external: false`][ref-external], the default for `original_sql`, Cube
-builds it with the [simple][ref-build-strategies] strategy if:
-
-- the tables are in [a separate Cube Store](#a-separate-cube-store), or
-- Cube Store is older than Cube and can't build pre-aggregations by itself.
+If the tables are in [a separate Cube Store](#a-separate-cube-store), Cube builds pre-aggregations
+with the [simple][ref-build-strategies] strategy. This doesn't apply to pre-aggregations with
+[`external: false`][ref-external], the default for `original_sql`. They stay in the Cube Store that
+has the tables, which builds them by itself.
 
 Cube then loads the whole result of the query into memory, and uploads it to the Cube Store with
 your pre-aggregations, so a large pre-aggregation needs a lot of memory on the Cube instance. The
@@ -329,12 +328,12 @@ Otherwise, the build fails with
 [`partition_granularity`][ref-partition-granularity]. You can also raise the limit (see
 [Message size limits][ref-message-size]).
 
-A pre-aggregation with `external: false` stays in the Cube Store that has the tables, which always
-builds it by itself. If that Cube Store is older than Cube and can't do this, the build fails with
-`does not support CREATE TABLE ... AS SELECT`.
-
 ## Limitations
 
+- A Cube Store that is older than Cube may not be able to build pre-aggregations by itself. Cube
+  then [loads the rows](#builds-that-load-rows-into-cube), and the build of a pre-aggregation with
+  [`external: false`][ref-external] fails with `does not support CREATE TABLE ... AS SELECT`. To
+  avoid this, upgrade Cube Store to the version of Cube.
 - If a pre-aggregation with [`external: false`][ref-external] has indexes, its build fails with
   `table already has data`. Remove the indexes. A rollup can keep them if you remove
   `external: false` instead.
