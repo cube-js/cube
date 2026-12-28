@@ -2059,6 +2059,19 @@ The catalog Cube queries.
 | --------------- | ------- |
 | A catalog name  | None    |
 
+### `CUBEJS_DB_PRESTO_HEADERS`
+
+The HTTP headers Cube sends on every request to the coordinator, such as
+`{"X-Trino-Client-Tags": "team=analytics"}`. A `headers` object returned from
+[`driver_factory`](/reference/configuration/config#driver_factory) replaces them.
+See *Custom headers* for
+[Presto](/admin/connect-to-data/data-sources/presto#custom-headers) or
+[Trino](/admin/connect-to-data/data-sources/trino#custom-headers).
+
+| Possible values                          | Default |
+| ---------------------------------------- | ------- |
+| A JSON object of header names and values | None    |
+
 ## Snowflake
 
 These variables configure the [Snowflake][ref-ds-snowflake] data source.

@@ -72,6 +72,7 @@ CUBEJS_DB_NAME=my_trino_schema
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The user's password. Don't set it together with `CUBEJS_DB_PRESTO_AUTH_TOKEN`. | A valid password | ❌ |
 | [`CUBEJS_DB_PRESTO_AUTH_TOKEN`](/reference/configuration/environment-variables#cubejs_db_presto_auth_token) | A token to authenticate with instead of the password (see [Token authentication](#token-authentication)) | A valid token | ❌ |
 | [`CUBEJS_DB_PRESTO_CATALOG`](/reference/configuration/environment-variables#cubejs_db_presto_catalog) | The catalog to query. In Cube, **Catalog** in the connection form sets this variable. | A valid catalog name | ✅ |
+| [`CUBEJS_DB_PRESTO_HEADERS`](/reference/configuration/environment-variables#cubejs_db_presto_headers) | The HTTP headers to send on every request to the coordinator (see [Custom headers](#custom-headers)) | A JSON object of header names and values | ❌ |
 | [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The schema to run queries in. In Cube, **Schema** in the connection form sets this variable. Default: `default`. | A valid schema name | ❌ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`](/reference/configuration/environment-variables#cubejs_db_ssl_reject_unauthorized) | If `true`, Cube verifies the coordinator's certificate and connects over HTTPS. If `false`, Cube accepts any certificate. Default: `false`. | `true`, `false` | ❌ |
@@ -229,45 +230,33 @@ You can send your own HTTP headers on every request to the Trino coordinator,
 such as `X-Trino-Client-Tags`, or a header that a proxy in front of the
 coordinator expects, such as Trino Gateway's `X-Trino-Routing-Group`. The [Trino
 client protocol][trino-docs-client-protocol] lists the headers that Trino
-accepts. Environment variables can't set them: return a `headers` object from
-the [`driver_factory`](/reference/configuration/config#driver_factory)
-configuration option. Cube still reads the other settings from the environment
-variables:
+accepts.
 
-<CodeGroup>
+Set `CUBEJS_DB_PRESTO_HEADERS` to a JSON object of header names and values. For
+a [named data source][ref-multiple-data-sources], set
+`CUBEJS_DS_<NAME>_DB_PRESTO_HEADERS` instead, where `<NAME>` is the data
+source's name in upper case.
 
-```python title="Python"
-from cube import config
+In Cube, add the variable on the deployment's
+[**Environment variables**][ref-env-vars-page] page. Enter only the JSON object
+as the value, without the single quotes around it. In Cube Core, add the
+variable to your `.env` file:
 
-@config('driver_factory')
-def driver_factory(ctx: dict) -> dict:
-  return {
-    'type': 'trino',
-    'headers': {
-      'X-Trino-Routing-Group': 'etl',
-      'X-Trino-Client-Tags': 'user=alice@example.com'
-    }
-  }
+```dotenv
+CUBEJS_DB_PRESTO_HEADERS='{"X-Trino-Routing-Group": "etl", "X-Trino-Client-Tags": "team=analytics,app=cube"}'
 ```
 
-```javascript title="JavaScript"
-module.exports = {
-  driverFactory: () => ({
-    type: "trino",
-    headers: {
-      "X-Trino-Routing-Group": "etl",
-      "X-Trino-Client-Tags": "user=alice@example.com"
-    }
-  })
-};
-```
+Cube sets some headers itself, and you can't replace them: see
+[Limitations](#limitations).
 
-</CodeGroup>
-
-To send different headers per tenant, build them from the [security
-context](/docs/data-modeling/access-control/context), for example to tag each
-query with its tenant. That makes it a multitenant setup, so also set these
-options:
+To send different headers per tenant, for example to tag each query with its
+tenant, return a `headers` object from the
+[`driver_factory`](/reference/configuration/config#driver_factory) configuration
+option and build it from the [security
+context](/docs/data-modeling/access-control/context). This object replaces the
+headers from `CUBEJS_DB_PRESTO_HEADERS`. Cube still reads the other settings from
+the environment variables. Per-tenant headers need a multitenant setup, so also
+set these options:
 
 - [`context_to_orchestrator_id`][ref-orchestrator-id]: return the tenant. Cube
   creates one driver per data source for each orchestrator ID, and all tenants
@@ -489,10 +478,11 @@ needs a publicly trusted certificate (see [Limitations](#limitations)).
   sets the port.
 - Cube sets the `X-Trino-User`, `X-Trino-Source`, `X-Trino-Catalog`,
   `X-Trino-Schema`, `X-Trino-Time-Zone`, `X-Trino-Trace-Token` and
-  `User-Agent` headers itself, and its values replace the ones you pass in
-  `headers`. Cube also sets `Authorization` when a password or token is set. It
-  sets `X-Trino-Session` when it streams results, such as during a
-  pre-aggregation build with the simple strategy.
+  `User-Agent` headers itself, and its values replace the ones you set in
+  `CUBEJS_DB_PRESTO_HEADERS` or in the `headers` option of `driver_factory`.
+  Cube also sets `Authorization` when a password or token is set. It sets
+  `X-Trino-Session` when it streams results, such as during a pre-aggregation
+  build with the simple strategy.
 - Trino sees `nodejs-client` as the source. To change it, return `source` from
   `driver_factory`, not an `X-Trino-Source` header.
 - The [dbt integration](/docs/integrations/dbt#limitations) ignores
