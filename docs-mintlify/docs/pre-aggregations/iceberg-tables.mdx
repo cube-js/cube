@@ -328,8 +328,8 @@ more files than it needs. See [Limitations](#limitations).
 | `json_extract_scalar(json, path)` | The path is a constant. |
 | `try(expression)` | Takes a column, a `CAST` or `json_extract_scalar`, also nested, as in `try(CAST(json_extract_scalar(context, '$.id') AS INT))`. Anything else inside is an error, as in `try(CAST(trim(id) AS INT))`. To get `NULL` when you divide by zero, use `a / NULLIF(b, 0)`. An invalid JSON path is still an error. |
 
-`from_iso8601_timestamp` and `with_timezone` don't keep the time zone. If you pass their results to
-`date_trunc`, `date_add` or `date_diff`, days and months are those of UTC, not of the original zone.
+If you pass the result of `from_iso8601_timestamp` or `with_timezone` to `date_trunc`, `date_add` or
+`date_diff`, days and months are those of UTC, not of the original zone.
 
 `date_diff`, `date_add`, `from_iso8601_timestamp`, `to_iso8601` and `with_timezone` fail for times
 before September 21, 1677 or after April 11, 2262, such as `9999-12-31`. `date_add` and
@@ -1119,7 +1119,9 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   `hour >= '2026-12-22T11'` instead of
   `from_iso8601_timestamp(concat(hour, ':00:00')) >= from_iso8601_timestamp('2026-12-22T11')`, and
   `day >= CAST(from_iso8601_timestamp('2026-12-23') AS DATE)` instead of
-  `day >= from_iso8601_timestamp('2026-12-23')`.
+  `day >= from_iso8601_timestamp('2026-12-23')`. `CAST(... AS DATE)` drops the time of day, so this
+  returns the same rows only if the timestamp is at midnight. For any other time of day, write `>`
+  instead of `>=`, and `<=` instead of `<`.
 - `ALTER TABLE` can't rename a table, move a column that exists, or change the sort order.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
