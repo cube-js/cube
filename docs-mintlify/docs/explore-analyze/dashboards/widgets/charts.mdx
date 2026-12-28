@@ -149,6 +149,8 @@ Under its title, the dialog lists the filters that reach the chart. The **Query*
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/392d1e34-0e48-4738-964f-887d5dc6e869/-/format/auto/-/quality/smart/inspect-dialog-query-dark.png" alt="Inspect dialog of a chart with the Users State is us-tx filter under the title, the Query and Lineage tabs, and the Semantic SQL and Generated SQL tabs" />
 </Frame>
 
+To show a colleague the query or its lineage, copy the page's address while the dialog is open. The link opens **Query** or **Lineage**, whichever you have open, for people who get **Inspect**. On a published dashboard, it also [carries][ref-link-carries] the control values you picked and your cross-filters. Copy the link there, not in the builder, for a colleague who can't edit the workbook.
+
 When a chart's query fails on a published dashboard, the chart keeps its menu (`⋮`), so you can still choose **Inspect** there to read the query that failed.
 
 For a chart built on [source SQL][ref-source-sql], the dialog shows the SQL as written, and only to roles with the **Query data sources with SQL** permission. Other roles get no **Inspect** on such a chart. Dashboard filters don't apply to source SQL, so the dialog lists none, and it has no **Lineage** tab.
@@ -259,3 +261,4 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-period-comparison]: /docs/explore-analyze/workbooks/comparing-periods
 [ref-fill-missing-rows]: /docs/explore-analyze/workbooks/querying-data#filling-in-missing-rows
 [ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis
+[ref-link-carries]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#what-a-link-carries
