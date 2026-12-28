@@ -113,9 +113,11 @@ Campaigns named `us#...` are US campaigns.
 A user must meet every condition in the list, so this rule applies only to
 Acme users in the `analysts` group.
 
-- Conditions see the same user attributes and groups as
-  [access policies](/docs/data-modeling/data-access-policies). A user without the
-  attribute or group doesn't get the rule.
+- Conditions check the user's attributes and groups in Cube, not the groups that
+  [`context_to_groups`](/reference/configuration/config#context_to_groups)
+  returns. A user without the attribute or group doesn't get the rule.
+- In [Chat API requests with a Cube token](/reference/embed-apis/chat-api#get-the-answer-in-a-fixed-format),
+  conditions can match only the user's `email`.
 - `values` are strings. Quote numbers and booleans, such as `"00123"` or
   `"true"`: an unquoted one fails validation.
 - Only `conditions` limits a rule. A key such as `marketplace_id: acme` outside

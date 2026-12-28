@@ -47,10 +47,12 @@ These endpoints are in the API reference:
 
 ## Keep the API key on your server
 
-Generate Session, session revocation and Embed Tenants take an [API key][ref-api-keys]
-that belongs to an admin, and so does the Chat API unless you use a Cube token. Call them
-from your server, and never send the key to the browser. To show an iframe, the browser
-needs only the session ID that Generate Session returns.
+Generate Session, session revocation, Embed Tenants and the endpoint that allows signed
+embedding take an [API key][ref-api-keys] that belongs to an admin, and so does the Chat
+API unless you use a Cube token. To [update a dashboard's embed access][ref-embed-access]
+in your main workspace, use the API key of a user with Full access to its workbook. Call
+these endpoints from your server, and never send the key to the browser. To show an
+iframe, the browser needs only the session ID that Generate Session returns.
 
 [ref-iframe-embedding]: /embedding#iframe-embedding
 [ref-headless-embedding]: /embedding#headless-embedding
