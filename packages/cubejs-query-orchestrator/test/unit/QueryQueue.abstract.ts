@@ -877,16 +877,17 @@ export const QueryQueueTest = (name: string, options: QueryQueueTestOptions) => 
       });
 
       // orphanedTimeout is in seconds and the deadline is derived from it, so the only way to
-      // get an orphaned item is to wait it out
+      // get an orphaned item is to wait it out. Cube Store drops the milliseconds of the deadline,
+      // so it can come up to 1s early: a 1s timeout could be over right after the add.
       test('orphaned queries only cover pending items', async () => {
         await withConnections(1, async (connection) => {
           const key: QueryKey = ['orphaned-pending', []];
           const hash = connection.redisHash(key);
 
-          const [, queueId] = await addQuery(connection, key, 'orphaned-pending', 1);
+          const [, queueId] = await addQuery(connection, key, 'orphaned-pending', 2);
           expect(await connection.getOrphanedQueries()).toEqual([]);
 
-          await pausePromise(1000 + 500 /* additional timeout on CI */);
+          await pausePromise(2000 + 500 /* additional timeout on CI */);
           expect(await connection.getOrphanedQueries()).toEqual([[hash, expect.any(Number)]]);
 
           expect(await connection.retrieveForProcessing(hash, queueId)).not.toBeNull();

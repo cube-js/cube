@@ -37,12 +37,16 @@ both axes:
 - **X-axis** is the dimension across, one column per value.
 - **Y-axis** is the dimension down, one row per value.
 - **Color** is the field that colors each cell, usually a measure. A cell with
-  no row in the query results stays blank. If several rows fall in one cell, for
-  example because the query has a third dimension, the chart adds up their
-  values. The total is correct only for a count or a sum. For any other measure,
-  such as a distinct count, an average or a ratio, query only the two dimensions
-  on the axes, and pick a [built-in granularity](#limitations) for a time
-  dimension.
+  no row in the query results stays blank. Several rows can fall in one cell, for
+  example when the query has a third dimension:
+  - If **Color** is a measure, the chart adds up their values. A number dimension
+    checked in **Tooltips** can [change that](#limitations). The total is correct
+    only for a count or a sum. For any other measure, such as a distinct count,
+    an average or a ratio, query only the two dimensions on the axes, and pick a
+    [built-in granularity](#limitations) for a time dimension.
+  - If **Color** is a dimension, the rows draw on top of each other, and you see
+    only one of them. Color by a dimension only when each cell has a single value
+    of it.
 
 Under each axis field, you can set how the chart reads it:
 
@@ -57,9 +61,10 @@ Under each axis field, you can set how the chart reads it:
   - **Quantitative** doesn't suit a heatmap: its cells cover each other.
 - **Time unit** is there for a time dimension queried without a granularity. It
   groups the dates by a period, from **Year** down to seconds, and **Month** is
-  the default. The chart adds up the measure's values in each period. That total
-  is correct only for a count or a sum. For any other measure, pick a
-  [built-in granularity](#limitations) in the query instead.
+  the default. If **Color** is a measure, the chart adds up its values in each
+  period, as it does for any rows that fall in one cell. That total is correct
+  only for a count or a sum. For any other measure, pick a [built-in
+  granularity](#limitations) in the query instead.
 - **Sort** orders the rows or columns of an **Ordinal** axis. To order them
   by their highest cell, set the measure to **DESC** in the query's
   [**Order & limit**][ref-order-limit], drag it above any other sorted member,
@@ -132,10 +137,10 @@ When you show it again, its labels can [look different](#limitations).
     [Number formatting][ref-number-formatting].
   - **Label overlap** sets which labels to hide when they would collide. **Auto**
     and **Parity** hide every other label until the rest fit. **Greedy** keeps as
-    many labels as fit, and **None** shows them all. An **Ordinal** axis starts at
-    **None**, and any other axis at **Auto**. Dates on an **Ordinal** axis start
-    at **Auto** too, except dates with a [custom
-    granularity][ref-custom-granularity] or sorted by the other axis.
+    many labels as fit, and **None** shows them all. Most dates start at **Auto**,
+    and everything else on an **Ordinal** axis starts at **None**. **Ordinal**
+    dates with a [custom granularity][ref-custom-granularity], or sorted by the
+    other axis, start at **None** too.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/87849d5f-a042-43fa-93b0-9981dad93ea2/-/format/auto/-/quality/smart/heatmap-light.png" alt="Heatmap of monthly order count by status, beside the Style tab with the Color section and, in the X-axis and Y-axis sections, Title, Grid, and Labels with Label angle, Format and Label overlap" />
@@ -155,15 +160,16 @@ On an **Ordinal** axis, turn off **Grid**, so that a grid line doesn't
 [cover the reference line](#limitations).
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1ad7d837-4eb3-4daa-a396-464ff19a1e2a/-/format/auto/-/quality/smart/heatmap-reference-lines-light.png" alt="Heatmap of monthly order count by status with a dashed line labeled Launch at 2025-07, beside the Style tab with Reference lines expanded to the line's color, style, label and date, and Add reference line" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/271786db-a880-4c80-8876-8ea63062c504/-/format/auto/-/quality/smart/heatmap-reference-lines-dark.png" alt="Heatmap of monthly order count by status with a dashed line labeled Launch at 2025-07, beside the Style tab with Reference lines expanded to the line's color, style, label and date, and Add reference line" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9bcefd61-251b-4e5d-a963-7621842f33f4/-/format/auto/-/quality/smart/heatmap-reference-lines-light.png" alt="Heatmap of monthly order count by status with a dashed line labeled Launch at 2025-07, beside the Style tab with Reference lines expanded to the line's color, style, label and date, and Add reference line" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/caac38f5-4369-4f77-b3c4-4747a29b4f47/-/format/auto/-/quality/smart/heatmap-reference-lines-dark.png" alt="Heatmap of monthly order count by status with a dashed line labeled Launch at 2025-07, beside the Style tab with Reference lines expanded to the line's color, style, label and date, and Add reference line" />
 </Frame>
 
 ## Tooltips
 
 Hovering a cell shows the fields checked in **Tooltips** on the **Fields** tab.
-The two axis fields and the **Color** field are checked by default. See
-[Tooltips][ref-tooltips].
+The two axis fields and the **Color** field are checked by default. Checking
+another number dimension can [change the colors of the cells](#limitations), and
+another text dimension can read `undefined`. See [Tooltips][ref-tooltips].
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/fd480ba8-c8fc-4004-a713-1afc656f38e0/-/format/auto/-/quality/smart/heatmap-tooltip-light.png" alt="Heatmap of monthly order count by status, with the tooltip of one cell showing Created at (Month), Status and Count" />
@@ -191,6 +197,14 @@ by** to split its value by another dimension. See
 - With the default color scale, data labels are hard to read on most cells in
   the dark theme, and on the darkest cells in the light theme. Hover a cell to
   see its value.
+- Checking a number dimension in **Tooltips** can change the colors of the cells.
+  This happens when **Color** is a measure and the dimension isn't on an axis. A
+  cell with several values of that dimension shows the color and the tooltip of
+  only one of them. Data labels still show the total of the whole cell. Uncheck
+  the dimension to color the cell by that total.
+- A text dimension checked in **Tooltips** reads `undefined` when **Color** is a
+  measure. Uncheck it, or put it on an axis: a dimension on an axis shows its
+  value.
 - Text and number labels on the **X-axis** turn vertical when you pick another
   field, or hide the axis and show it again. To slant them, set **Label angle**
   to `-45`.
