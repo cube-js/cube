@@ -352,6 +352,12 @@ fn is_iceberg(table: &HiveTable) -> bool {
         .is_some_and(|table_type| table_type.eq_ignore_ascii_case(ICEBERG))
 }
 
+/// What a table says about locks, if it does.
+fn table_locks(metadata: &TableMetadata) -> Option<bool> {
+    let enabled = metadata.properties().get(TABLE_LOCK_ENABLED);
+    enabled.map(|v| v.eq_ignore_ascii_case("true"))
+}
+
 fn metadata_location(table: &HiveTable) -> Option<&String> {
     table.parameters.get(METADATA_LOCATION)
 }
@@ -647,7 +653,10 @@ impl Metastore {
             }
             if started.elapsed() >= LOCK_TIMEOUT {
                 self.unlock(lock_id).await;
-                return Err(conflict(database, name, "is locked by another commit").into());
+                // Not a conflict, because a rename would then wait as long again.
+                let message = format!("Table {}.{} is locked by another commit", database, name);
+                let error = Error::new(ErrorKind::Unexpected, message);
+                return Err(error.with_retryable(true).into());
             }
             tokio::time::sleep(pause).await;
             pause = (pause * 2).min(MAX_LOCK_POLL);
@@ -1012,11 +1021,33 @@ impl Catalog for HiveCatalog {
         }
     }
 
-    async fn rename_table(&self, _src: &TableIdent, _dest: &TableIdent) -> Result<()> {
-        Err(Error::new(
-            ErrorKind::FeatureUnsupported,
-            "Renaming tables is not supported for Hive Metastore",
-        ))
+    /// The files stay where they are, as the metastore doesn't move those of external tables.
+    async fn rename_table(&self, src: &TableIdent, dest: &TableIdent) -> Result<()> {
+        let (database, name) = names(src)?;
+        let (new_database, new_name) = names(dest)?;
+        self.get_namespace(dest.namespace()).await?;
+        if self.table_exists(dest).await? {
+            return Err(Error::new(
+                ErrorKind::TableAlreadyExists,
+                format!("Table {} already exists", dest),
+            ));
+        }
+        let table = self.load_table(src).await?;
+        let table_locks = table_locks(table.metadata());
+        let base = table.metadata_location_result()?.to_string();
+        let metastore = self.metastore.clone();
+        let (database, name) = (database.to_string(), name.to_string());
+        let (new_database, new_name) = (new_database.to_string(), new_name.to_string());
+        let rename = async move {
+            let change = |table: &mut HiveTable| {
+                table.db_name = new_database;
+                table.table_name = new_name;
+            };
+            metastore
+                .alter(&database, &name, &base, false, table_locks, change)
+                .await
+        };
+        self.run(rename).await?.map_err(Error::from)
     }
 
     async fn register_table(&self, table: &TableIdent, metadata_location: String) -> Result<Table> {
@@ -1031,8 +1062,7 @@ impl Catalog for HiveCatalog {
         let (database, name) = names(&ident)?;
         let current = self.load_table(&ident).await?;
         let staged = StagedCommit::write(commit, current, self.runtime.clone()).await?;
-        let table_locks = staged.metadata().properties().get(TABLE_LOCK_ENABLED);
-        let table_locks = table_locks.map(|v| v.eq_ignore_ascii_case("true"));
+        let table_locks = table_locks(staged.metadata());
         let metastore = self.metastore.clone();
         let (database, name) = (database.to_string(), name.to_string());
         let (base, new) = (

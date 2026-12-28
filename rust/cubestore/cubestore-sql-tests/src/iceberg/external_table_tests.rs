@@ -132,6 +132,22 @@ pub async fn iceberg_external_tables(service: Box<dyn SqlClient>) -> TestResult 
             "Only iceberg tables can be changed",
         ),
         (
+            "ALTER TABLE sales.cities RENAME TO local",
+            "already has a table 'sales.local'",
+        ),
+        (
+            "ALTER TABLE sales.cities RENAME TO other.cities",
+            "Schema 'other' does not exist",
+        ),
+        (
+            "ALTER TABLE sales.local RENAME TO other",
+            "Only iceberg tables can be changed",
+        ),
+        (
+            "TRUNCATE TABLE sales.local",
+            "Only iceberg tables can be changed",
+        ),
+        (
             "ALTER TABLE sales.missing ADD COLUMN a int",
             "Table 'sales.missing' does not exist",
         ),
@@ -264,7 +280,23 @@ pub async fn iceberg_external_tables(service: Box<dyn SqlClient>) -> TestResult 
     );
     let sql = "SELECT id FROM sales.small ORDER BY id";
     assert_eq!(query(service, sql).await, rows(&[1, 2]));
+    // A renamed table keeps its directory, which still goes with it.
+    query(service, "CREATE SCHEMA archive").await;
+    let small = directory("small").await;
+    let sql = "ALTER TABLE sales.small RENAME TO archive.few";
+    query(service, sql).await;
+    let sql = "SELECT id FROM archive.few ORDER BY id";
+    assert_eq!(query(service, sql).await, rows(&[1, 2]));
+    query(service, "TRUNCATE TABLE archive.few").await;
+    assert_eq!(query(service, sql).await.len(), 0);
+    query(service, "INSERT INTO archive.few VALUES (3)").await;
+    assert_eq!(query(service, sql).await, rows(&[3]));
+    query(service, "CREATE EXTERNAL TABLE sales.small (id int)").await;
     query(service, "DROP TABLE sales.small").await;
+    assert!(files(&small) > 0);
+    query(service, "DROP TABLE archive.few").await;
+    assert_eq!(files(&small), 0);
+    query(service, "DROP SCHEMA archive").await;
 
     // Old snapshots and files that no snapshot has.
     let numbers = directory("numbers").await;

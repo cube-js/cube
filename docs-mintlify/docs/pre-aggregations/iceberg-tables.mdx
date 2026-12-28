@@ -774,8 +774,8 @@ After you drop its tables and [views][ref-views], remove a namespace with `DROP 
 
 ## Change and delete rows
 
-Correct or remove single rows without writing the table again. Each statement returns
-the number of rows it changed:
+Correct or remove rows without writing the table again. `UPDATE`, `DELETE` and `MERGE` return
+the number of rows they changed:
 
 ```sql
 UPDATE lake.reports.orders
@@ -812,6 +812,18 @@ If a statement would change a row of the table twice, because several rows of th
 match it, it fails and changes nothing. `MERGE` doesn't check new rows this way: if the batch
 has several rows for a key that the table lacks, it adds them all. To avoid both, leave one
 row per key in the batch, for example with `row_number()` in a subquery after `USING`.
+
+To remove all rows and keep the table with its columns, partitioning and properties, use
+`TRUNCATE`:
+
+```sql
+TRUNCATE TABLE lake.reports.orders;
+```
+
+Rows that others add before it finishes are removed too. The files stay in storage for
+[earlier versions](#query-an-earlier-version-of-a-table) of the table until you
+[expire its snapshots](/docs/pre-aggregations/iceberg-table-maintenance#delete-old-snapshots).
+`TRUNCATE TABLE IF EXISTS` does nothing if the table doesn't exist.
 
 ### When others write to the table
 
@@ -857,7 +869,7 @@ Cube Store ignores the table properties `write.delete.mode`, `write.update.mode`
 
 ## Change a table
 
-`ALTER TABLE` changes the columns, partitioning and properties of a table without writing its
+`ALTER TABLE` changes the name, columns, partitioning and properties of a table without writing its
 files again, so it takes about as long for a large table as for a small one. Queries that already
 run finish with the table as it was. [Earlier versions](#query-an-earlier-version-of-a-table) of the table keep
 the columns that they had.
@@ -865,10 +877,50 @@ the columns that they had.
 An `INSERT` can fail without adding rows if the columns, the partitioning or the format version of
 its table change while it runs. Run it again.
 
-Each statement changes one column, the partitioning, or one or more properties of a table. If another statement or engine changes the
-table at the same time, Cube Store makes the change again on top of the other one. If the
+Each statement changes one column, the partitioning, one or more properties, or the name of a table. If another statement or engine changes the
+table at the same time, Cube Store makes the change again on top of the other one, except when it
+[renames a table in AWS Glue](#rename-a-table). If the
 statement says that the change may have been made, check the table before you repeat it. With
 `ALTER TABLE IF EXISTS`, a table that doesn't exist is not an error.
+
+### Rename a table
+
+<Warning>
+
+In AWS Glue, stop all writes to the table before you rename it. The catalog can't rename a table, so
+Cube Store adds it under the new name and then removes the old one. Rows that others add in between
+are lost.
+
+</Warning>
+
+To rename a table in its namespace:
+
+```sql
+ALTER TABLE lake.reports.orders RENAME TO orders_2025;
+```
+
+To also move it to another namespace of the same source, which has to exist:
+
+```sql
+ALTER TABLE lake.reports.orders_2025 RENAME TO archive.orders;
+```
+
+A table can't move to another source. Some REST catalogs [can't rename tables](#limitations).
+
+Queries, data models and other engines have to use the new name from then on.
+[Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the table. Statements that
+still write to it under the old name fail.
+
+If a rename fails, check which of the two names exists. If it's only the old one, run the statement
+again. If it's only the new one, the table was renamed. If both exist, compare their
+[directories](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table):
+
+- Different directories mean that the new name belongs to another table. Choose another name.
+- The same directory means that a rename in AWS Glue stopped halfway. Drop the old name without
+  `PURGE`, because both names use the same files.
+
+The files stay in the same directory, so its path can still have the name and namespace that the
+table was created with.
 
 ### Change columns
 
@@ -883,6 +935,10 @@ The new column can have [the same types](#create-tables-and-insert-rows) as in `
 the end, or where `FIRST` or `AFTER <column>` says. `ADD COLUMN IF NOT EXISTS` leaves a
 column that exists as it is, also if it has another type.
 
+You can't add a column, or rename one, to the name of a partition field that the table has or had.
+For a table partitioned by `country` and `month(created_at)`, these names are `country` and
+`created_at_month`. If you rename the column `country`, only that column can get the name back.
+
 To rename a column:
 
 ```sql
@@ -890,8 +946,7 @@ ALTER TABLE lake.reports.orders RENAME COLUMN country TO region;
 ```
 
 Queries and data models that use the old name fail, so change them too. [Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view)
-that read the column, because queries on them fail. If the table is or was
-partitioned by the values of the column, a new column can't have the old name.
+that read the column, because queries on them fail.
 
 To drop a column, which also needs changes in queries and data models that use it:
 
@@ -930,6 +985,7 @@ columns or remove their `NOT NULL`.
 To change a field of a struct, write the path to it, such as `address.city`. In the path,
 `element` stands for the elements of a list, and `value` for the values of a map:
 `ALTER TABLE lake.sales.orders ADD COLUMN items.element.discount DOUBLE`.
+After `TO` and `AFTER`, write only the name of the field, without the path.
 
 ### Change the partitioning
 
@@ -963,8 +1019,8 @@ ALTER TABLE lake.reports.orders SET PROPERTIES
 [`$properties`](#inspect-a-table). You can't change the `location` of a table.
 
 To upgrade a table to a later format version, set `"format-version"` to `2` or `3`. For example,
-tables of version 1 need this before you can [change their rows](#change-and-delete-rows), change
-their partitioning, or [create branches and tags][ref-branches]. A table can't go back to an earlier version, so first make sure that every engine that
+tables of version 1 need this before you can run
+[`UPDATE`, `DELETE` or `MERGE`](#change-and-delete-rows) on them, change their partitioning, or [create branches and tags][ref-branches]. A table can't go back to an earlier version, so first make sure that every engine that
 uses the table supports the new one. If the table has delete files in the ORC or Avro format,
 changes of rows [can fail](#limitations) after the upgrade to version 3, until you
 [merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files).
@@ -987,18 +1043,35 @@ Copy a table to write all of its rows again, for example to have them all in new
 
    If the file lists several schemas or partition specs, `current-schema-id` and
    `default-spec-id` tell which ones the table uses.
-3. [Create a new table](#create-tables-and-insert-rows) with the same columns, except those that
-   [can't be read](#limitations), and with the partitioning and table properties that you want.
+3. In the old table, rename the columns that [can't be read](#limitations) because of their name.
+   Then [create a new table](#create-tables-and-insert-rows), here `lake.sales.orders_copy`, with the same columns, and with the
+   partitioning and table properties that you want.
    For a copy of format version 3, add `"format-version" = '3'` to `WITH`. Timestamps with
    nanoseconds [lose precision](#limitations) in the copy.
 4. Copy the rows with `INSERT INTO ... SELECT`.
-5. Use the name of the new table in your queries and writes, because Cube Store can't rename a table.
-   [Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the old table.
+5. Compare the number of rows in both tables. If the new table is in another source, or the
+   catalog [can't rename tables](#limitations), use the name of the new table in your queries and
+   writes, [replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that
+   read the old table, and skip to step 6. Otherwise, rename the old table:
+
+   ```sql
+   ALTER TABLE lake.sales.orders RENAME TO orders_old;
+   ```
+
+   Give the new table its name:
+
+   ```sql
+   ALTER TABLE lake.sales.orders_copy RENAME TO orders;
+   ```
+
+   Between the two statements, queries of `lake.sales.orders` fail.
+6. Drop the old table once you don't need it anymore.
 
 A column list doesn't accept the types UUID, fixed, list, struct and map. If the old table has
-such columns, replace steps 3 and 4 with one statement, which takes the types from the query,
-[except for timestamps with nanoseconds](#limitations). Set the partitioning, table properties
-and format version in it as in step 3:
+such columns, rename columns as step 3 says, but don't create the new table there. Instead, create
+and fill it with one statement, which replaces step 4 too and takes the types from the query,
+[except for timestamps with nanoseconds](#limitations). Set the partitioning, table properties and
+format version in it as in step 3. Then go on with step 5:
 
 ```sql
 CREATE TABLE lake.sales.orders_copy
@@ -1038,8 +1111,8 @@ in the `metadata` directory of its location, or in the one that the table proper
 Once you have added a table, you may need to [change it](#change-a-table) before Cube Store can
 work with it well:
 
-- Upgrade a table of format version 1 to version 2, so that you can
-  [change its rows](#change-and-delete-rows).
+- Upgrade a table of format version 1 to version 2, so that you can run
+  [`UPDATE`, `DELETE` and `MERGE`](#change-and-delete-rows) on it.
 - Set `write.datafusion.fanout.enabled` to `false` on a partitioned table, so that writes to it
   [take less memory](#limitations).
 - Set `write.format.default` to `parquet` if it's `orc` or `avro`, so that you can
@@ -1173,8 +1246,8 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 
   If nothing that a query asks for is accessible or readable, the query can
   [fail](#tables-cant-be-listed) instead.
-- You can't change the rows or the partitioning of tables with format version 1, or create
-  branches and tags in them. [Upgrade such a table](#change-table-properties) to version 2 first.
+- `UPDATE`, `DELETE` and `MERGE` don't work on tables with format version 1. You also can't change
+  the partitioning of these tables, or create branches and tags in them. [Upgrade such a table](#change-table-properties) to version 2 first.
 - Of the tables in a Hive Metastore that aren't Iceberg tables, Cube Store reads only those
   with Parquet files. It refuses transactional tables, Delta and Hudi tables, tables in other
   formats, such as ORC or text, and [views][ref-views] that aren't in the Iceberg format. `information_schema` leaves them out. In AWS Glue,
@@ -1230,7 +1303,8 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   `day >= from_iso8601_timestamp('2026-12-23')`. `CAST(... AS DATE)` drops the time of day, so this
   returns the same rows only if the timestamp is at midnight. For any other time of day, write `>`
   instead of `>=`, and `<=` instead of `<`.
-- `ALTER TABLE` can't rename a table, move a column that exists, or change the sort order.
+- `ALTER TABLE` can't move a column that exists, or change the sort order. Some REST catalogs
+  can't rename tables. There, [copy the table](#copy-a-table) to one with the new name instead.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
 - `FILTER (WHERE ...)` works only in statements that use an Iceberg or Hive table. In queries that read
@@ -1290,7 +1364,7 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
     and parts. If the table is in the built-in catalog,
     [move it to another catalog](/docs/pre-aggregations/iceberg-table-maintenance#move-a-table-out-of-the-built-in-catalog)
     first.
-- In AWS Glue and Hive Metastores, every change of a table fails, inserts included, if its
+- In AWS Glue and Hive Metastores, every change of a table except a rename fails, inserts included, if its
   current metadata file isn't in the directory where the table has its metadata. That directory
   is `write.metadata.path` or, without this property, the `metadata` directory of the table's
   location. With another engine that uses the catalog, set `write.metadata.path` to the directory

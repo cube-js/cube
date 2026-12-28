@@ -8,6 +8,8 @@ use sqlparser::tokenizer::Token;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TableAlteration {
+    /// A name of one part stays in the namespace, and one of two parts in the source.
+    Rename(ObjectName),
     AddColumn(NewColumn),
     DropColumn {
         column: ColumnPath,
@@ -68,9 +70,16 @@ pub fn parse_alter_table(parser: &mut Parser) -> Result<Statement, ParserError> 
             alteration,
         }
     };
+    let ends = parser.consume_token(&Token::SemiColon);
+    while parser.consume_token(&Token::SemiColon) {}
     let next = parser.peek_token();
-    if !matches!(next.token, Token::EOF | Token::SemiColon) {
-        return parser.expected("the end of ALTER TABLE", next);
+    if next.token != Token::EOF {
+        // Others would be skipped.
+        let expected = match ends {
+            true => "one statement in a query",
+            false => "the end of ALTER TABLE",
+        };
+        return parser.expected(expected, next);
     }
     Ok(statement)
 }
@@ -95,6 +104,9 @@ fn parse_procedure(parser: &mut Parser, table: ObjectName) -> Result<Statement, 
 }
 
 fn parse_alteration(parser: &mut Parser) -> Result<TableAlteration, ParserError> {
+    if parser.parse_keywords(&[Keyword::RENAME, Keyword::TO]) {
+        return parser.parse_object_name(false).map(TableAlteration::Rename);
+    }
     if parser.parse_keywords(&[Keyword::ADD, Keyword::COLUMN]) {
         return parse_new_column(parser).map(TableAlteration::AddColumn);
     }
@@ -145,7 +157,7 @@ fn parse_alteration(parser: &mut Parser) -> Result<TableAlteration, ParserError>
     }
     let next = parser.peek_token();
     parser.expected(
-        "ADD COLUMN, DROP COLUMN, RENAME COLUMN, ALTER COLUMN, SET PARTITION BY, SET PROPERTIES or EXECUTE after ALTER TABLE",
+        "RENAME TO, ADD COLUMN, DROP COLUMN, RENAME COLUMN, ALTER COLUMN, SET PARTITION BY, SET PROPERTIES or EXECUTE after ALTER TABLE",
         next,
     )
 }
@@ -223,6 +235,21 @@ mod tests {
 
     fn path(names: &[&str]) -> ColumnPath {
         names.iter().map(|name| Ident::new(*name)).collect()
+    }
+
+    #[test]
+    fn new_table_names() {
+        for (name, parts) in [("u", 1), ("db2.u", 2), ("lake.\"a.b\".u", 3)] {
+            let sql = format!("RENAME TO {}", name);
+            match alteration(&sql) {
+                TableAlteration::Rename(new) => {
+                    assert_eq!((new.to_string().as_str(), new.0.len()), (name, parts))
+                }
+                x => panic!("Unexpected change {:?}", x),
+            }
+        }
+        assert!(parse("lake.db.t RENAME u").is_err());
+        assert!(parse("lake.db.t RENAME TO u v").is_err());
     }
 
     #[test]
@@ -325,6 +352,10 @@ mod tests {
             ("lake.db.t ADD COLUMN c", "Expected"),
             ("lake.db.t ADD COLUMN c int DEFAULT 1", "the end of ALTER"),
             ("lake.db.t DROP COLUMN a, DROP COLUMN b", "the end of ALTER"),
+            (
+                "lake.db.t RENAME TO a; ALTER TABLE lake.db.b RENAME TO t",
+                "one statement",
+            ),
             ("lake.db.t RENAME COLUMN a b", "Expected"),
             ("lake.db.t ALTER COLUMN a SET NOT NULL", "SET DATA TYPE or"),
             ("lake.db.t SET PROPERTIES a", "Expected"),

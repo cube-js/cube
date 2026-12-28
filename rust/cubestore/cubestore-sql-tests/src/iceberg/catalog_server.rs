@@ -48,6 +48,8 @@ struct State {
     purged: Vec<TableKey>,
     /// Statuses to refuse requests with, by path and query.
     refused: HashMap<String, StatusCode>,
+    /// The next rename works, but its answer is an error.
+    loses_rename: bool,
 }
 
 struct Failure(StatusCode, &'static str, String);
@@ -217,6 +219,11 @@ impl CatalogServer {
         state.refused.insert(url.to_string(), status);
     }
 
+    /// Renames the next table and answers with an error.
+    pub fn lose_rename(&self) {
+        self.state.lock().unwrap().loses_rename = true;
+    }
+
     pub fn accept_all(&self) {
         self.state.lock().unwrap().refused.clear();
     }
@@ -319,6 +326,7 @@ impl CatalogServer {
                 state.namespaces.remove(&levels(namespace));
                 Ok(json!({}))
             }
+            ("POST", ["v1", "tables", "rename"]) => self.rename_table(&mut state, body),
             ("GET", ["v1", "namespaces", namespace, "tables"]) => {
                 let namespace = levels(namespace);
                 let tables = state.tables.keys().filter(|key| key.0 == namespace);
@@ -424,6 +432,38 @@ impl CatalogServer {
         let reply = load_view_result(&metadata);
         state.views.insert(key, metadata);
         Ok(reply)
+    }
+
+    fn rename_table(&self, state: &mut State, body: &[u8]) -> Reply {
+        let request: Value = serde_json::from_slice(body)?;
+        let key = |name: &str| -> Result<TableKey, serde_json::Error> {
+            let table = &request[name];
+            Ok((
+                serde_json::from_value(table["namespace"].clone())?,
+                serde_json::from_value(table["name"].clone())?,
+            ))
+        };
+        let (old, new) = (key("source")?, key("destination")?);
+        if state.tables.contains_key(&new) {
+            return Err(Failure(
+                StatusCode::CONFLICT,
+                "AlreadyExistsException",
+                "Table already exists".to_string(),
+            ));
+        }
+        let table = state
+            .tables
+            .remove(&old)
+            .ok_or_else(|| Failure::no_table(&old))?;
+        state.tables.insert(new, table);
+        if std::mem::take(&mut state.loses_rename) {
+            return Err(Failure(
+                StatusCode::BAD_GATEWAY,
+                "BadGateway",
+                "The answer got lost".to_string(),
+            ));
+        }
+        Ok(json!({}))
     }
 
     fn create_table(&self, state: &mut State, namespace: Vec<String>, body: &[u8]) -> Reply {

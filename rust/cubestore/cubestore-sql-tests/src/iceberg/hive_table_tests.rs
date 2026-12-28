@@ -298,6 +298,8 @@ async fn other_tables_are_refused(
     for sql in [
         "DROP TABLE hive.apm.plain",
         "ALTER TABLE hive.apm.plain ADD COLUMN a INT",
+        "ALTER TABLE hive.apm.plain RENAME TO other",
+        "TRUNCATE TABLE hive.apm.plain",
         "CREATE BRANCH audit IN TABLE hive.apm.plain",
     ] {
         let message = query_error(service, sql).await;

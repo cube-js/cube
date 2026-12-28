@@ -58,7 +58,7 @@ SELECT country, sum(amount) AS revenue FROM sales.orders GROUP BY 1;
 ```
 
 You can also [build a cube on the table][ref-model], [change and delete rows][ref-change],
-[change its columns, partitioning and properties][ref-alter], [query an earlier version][ref-versions],
+[change its name, columns, partitioning and properties][ref-alter], [query an earlier version][ref-versions],
 [use branches and tags](/docs/pre-aggregations/iceberg-branches) and [inspect the table][ref-inspect].
 
 Many small inserts and changes of rows make a table slower to read. After them,
@@ -98,7 +98,8 @@ fails, some files can be gone already, so repeat it until it succeeds. After a
 
 [`SYS METASTORE TRUNCATE`][ref-metastore] erases external tables and the views in their schemas,
 and `SYS METASTORE SET_CURRENT` takes them back to an earlier state. Neither statement deletes files
-from the directory `iceberg-tables`. External tables are also gone if Cube Store
+from the directory `iceberg-tables`. After `SYS METASTORE SET_CURRENT`, a table that you renamed after
+the restored state has the name from that state again. External tables are also gone if Cube Store
 [loses its metastore in another way][ref-find-file]. You can get their rows back as long as their
 files are still there.
 
@@ -152,8 +153,10 @@ source, and copy the rows:
    CREATE SCHEMA rescue.sales;
    ```
 
-3. Find the latest metadata file of the table in `iceberg-tables/sales`, as described in steps 3
-   and 4 of [Tables of the built-in catalog are gone][ref-find-file], and add it:
+3. Find the latest metadata file of the table, as described in steps 3 and 4 of
+   [Tables of the built-in catalog are gone][ref-find-file]. The directory of the table is in
+   `iceberg-tables/<schema>`, where `<schema>` is the schema that the table was created in, here
+   `sales`. Then add the file:
 
    ```sql
    CREATE TABLE rescue.sales.orders
@@ -177,14 +180,20 @@ source, and copy the rows:
    `INSERT INTO ... SELECT`.
 
 6. Drop `rescue.sales.orders` without `PURGE`. If the old `sales.orders` still exists, drop it
-   too, unless you [changed the storage](#limitations) after you created it.
-   Use the name of the new table in your queries and writes, because Cube Store can't rename a table.
-   [Replace the views][ref-replace-view] that read the old table, unless you
+   too, unless you [changed the storage](#limitations) after you created it. Then give the new table
+   its name:
+
+   ```sql
+   ALTER TABLE sales.orders_recovered RENAME TO orders;
+   ```
+
+   If you had to keep the old table, use the name of the new one in your queries and writes instead.
+   Then [replace the views][ref-replace-view] that read the old table, unless you
    [changed the storage](#limitations) after you created them.
 
 To get lost views back, follow the steps in
-[Views of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#views-of-the-built-in-catalog-are-gone). In their SQL, use the names of the new
-tables, such as `sales.orders_recovered`.
+[Views of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#views-of-the-built-in-catalog-are-gone). In their SQL, use the names that the
+tables have now.
 
 ## Limitations
 

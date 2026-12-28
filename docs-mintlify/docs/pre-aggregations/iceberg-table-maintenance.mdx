@@ -225,11 +225,11 @@ and `_` become `_`.
 
 A REST catalog and S3 Tables choose the directory themselves. A table created with `location`
 has its files in that location instead, and a table added by its metadata file keeps them where
-they were.
+they were. A [renamed table](/docs/pre-aggregations/iceberg-tables#rename-a-table) keeps its directory.
 
-Several directories can start with the name of the same table, because a table
-dropped without `PURGE` and a failed `CREATE TABLE ... AS` leave theirs behind. To
-find the one that a table uses now, look at the path of its current metadata file:
+Several directories can start with the name of the same table. A table dropped without `PURGE`
+and a failed `CREATE TABLE ... AS` leave theirs behind, and a renamed table still uses the one
+with the name it was created with. To find the one that a table uses now, look at the path of its current metadata file:
 
 ```sql
 SELECT file FROM lake.sales."orders$metadata_log_entries" ORDER BY "timestamp" DESC, file DESC LIMIT 1;
@@ -264,8 +264,9 @@ directory and can't restore the metastore from
 because none is set up, or because Cube Store now uses another bucket.
 [`SYS METASTORE SET_CURRENT`][ref-metastore] removes the sources, namespaces, tables and views
 that were created after the state it restores. Older tables and views stay, but go back
-to that state: later inserts, updates and deletes are undone, and a view that was replaced later has
-its earlier query again. Neither statement deletes the files of the tables and views.
+to that state: later inserts, updates, deletes and renames are undone, and a view that was replaced later has
+its earlier query again. If you renamed a table after that state, look for it under the name it had
+in that state before you follow the steps below. Neither statement deletes the files of the tables and views.
 
 `SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
 state. If their files were deleted, for example by `PURGE`, queries to these
@@ -285,7 +286,7 @@ step 4. To get a table back:
    `CREATE SCHEMA IF NOT EXISTS lake.sales`.
 3. Find the [directory of the table](#find-the-files-of-a-table) in storage. If
    several start with its name, compare the dates and the columns in their metadata
-   files.
+   files. If the table was renamed, look for the name and namespace it was created with.
 4. In the `metadata` directory of the table, find the files that end with
    `.metadata.json`. Take the one whose name has the highest number, and add the table:
 
@@ -375,8 +376,8 @@ its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspe
     storage.
   - Tables in Amazon S3 Tables, also if you connect to them as a REST or Glue catalog.
 - On a table in AWS Glue or a Hive Metastore, `optimize`, `optimize_manifests` and
-  `expire_snapshots` can fail because of where the metadata files of the table are, like any
-  other change of the table. For the cases and what to do, see
+  `expire_snapshots` can fail because of where the metadata files of the table are, as other
+  changes of the table can. For the cases and what to do, see
   [Limitations of Iceberg tables](/docs/pre-aggregations/iceberg-tables#limitations).
 - `expire_snapshots` and `remove_orphan_files` stop without deleting files if they can't read a metadata file that may need
   some of the files, such as one of another table. The error names the file. If the file is
