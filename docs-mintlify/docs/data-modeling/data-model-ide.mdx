@@ -414,7 +414,7 @@ result on the [**Changes** tab](#reviewing-changes):
 ## Limitations
 
 - The IDE accepts only branch names made of unaccented Latin letters, digits, `.`, `-`,
-  `_` and `/`. A name can't end with `.` or `/`, or consist only of dashes. Git allows
+  `_` and `/`. A name can't start with `-`, or end with `.` or `/`. Git allows
   more characters, such as `#`, `%`, `+` and `@`. For example, you can't create a branch
   named `fix-orders#42` in the IDE, or switch to it from your Git repository. Rename the
   branch in your Git repository. The commands work whether or not you have a local copy
