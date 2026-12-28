@@ -3,6 +3,7 @@
 
 use crate::iceberg::grouping_sets::{order_grouping_sets, rewrite_grouping_sets};
 use crate::iceberg::schema::{is_metadata_table, parse_namespace, PlannedView, QueryCatalog};
+use crate::iceberg::views::limits::check_plan;
 use crate::iceberg::views::stored::StoredView;
 use crate::iceberg::{
     identifier, query_error, reads_metadata_tables, source_names, IcebergServiceImpl,
@@ -294,7 +295,9 @@ impl IcebergServiceImpl {
         let task = engine.runtime.spawn(async move {
             let statement = DFStatement::Statement(Box::new(statement));
             let plan = state.statement_to_plan(statement).await;
-            let plan = plan.and_then(order_grouping_sets).map_err(query_error)?;
+            let plan = plan.map_err(query_error)?;
+            check_plan(&plan)?;
+            let plan = order_grouping_sets(plan).map_err(query_error)?;
             view.finish(plan, state.config_options())
         })?;
         task.await?

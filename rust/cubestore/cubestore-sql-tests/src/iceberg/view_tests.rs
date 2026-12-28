@@ -567,12 +567,60 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
             }
         }
     }
+    if let Ok(probe) = std::env::var("PROBE") {
+        let (shape, n) = probe.split_once(':').unwrap();
+        let n: usize = n.parse().unwrap();
+        let rep = |part: &str, between: &str| vec![part; n].join(between);
+        let sql = match shape {
+            "plus" => format!("SELECT {} AS a FROM grows", rep("a", " + ")),
+            "union" => rep("SELECT a FROM grows", " UNION ALL "),
+            "and" => format!("SELECT a FROM grows WHERE {}", rep("a = 1", " AND ")),
+            "or" => format!("SELECT a FROM grows WHERE {}", rep("a = 1", " OR ")),
+            "join" => format!(
+                "SELECT g0.a FROM grows g0 {}",
+                (1..n)
+                    .map(|i| format!("JOIN grows g{i} ON g0.a = g{i}.a"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
+            "cross" => format!(
+                "SELECT g0.a FROM {}",
+                (0..n)
+                    .map(|i| format!("(SELECT 1 AS a) g{i}"))
+                    .collect::<Vec<_>>()
+                    .join(" CROSS JOIN ")
+            ),
+            _ => panic!(),
+        };
+        let dialect = std::env::var("PROBE_DIALECT").unwrap();
+        let ty = if shape == "cross" { "int" } else { "long" };
+        add("probe", &dialect, &sql, &[("a", ty)]);
+        let start = std::time::Instant::now();
+        let r = service
+            .exec_query("SELECT count(a) FROM lake.db.probe")
+            .await;
+        println!(
+            "PROBE {probe} {dialect} {:?} {:?}",
+            start.elapsed(),
+            r.map(|_| ())
+                .map_err(|e| e.message.chars().take(150).collect::<String>())
+        );
+        return Ok(());
+    }
     // Long queries take neither the stack nor the time of all.
     let repeat = |part: &str, between: &str| vec![part; 100].join(between);
     let nested = |start: &str, end: &str| format!("{}a{}", start.repeat(20), end.repeat(20));
     for (i, (sql, count)) in [
         (format!("SELECT {} AS a FROM grows", repeat("a", " + ")), 2),
-        (repeat("SELECT a FROM grows", " UNION ALL "), 200),
+        // As long as they can be
+        (vec!["SELECT a FROM grows"; 250].join(" UNION ALL "), 500),
+        (
+            format!(
+                "SELECT a FROM grows WHERE {}",
+                vec!["a = 1"; 500].join(" OR ")
+            ),
+            2,
+        ),
         (
             format!("SELECT a FROM grows WHERE {}", repeat("a = 1", " AND ")),
             2,
@@ -590,6 +638,38 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
         let count_rows = format!("SELECT count(a) FROM lake.db.long{i}");
         assert_eq!(query(service, &count_rows).await, rows(&[count]), "{}", sql);
     }
+    // Anyone who can write to a catalog can put these there.
+    for dialect in ["trino", "spark", "cubestore"] {
+        for (name, sql) in [
+            (
+                "unions",
+                vec!["SELECT a FROM grows"; 50_000].join(" UNION ALL "),
+            ),
+            (
+                "sums",
+                format!("SELECT {} AS a FROM grows", vec!["a"; 100_000].join(" + ")),
+            ),
+            (
+                "tables",
+                format!("SELECT 1 AS a FROM {}", vec!["grows"; 100_000].join(", ")),
+            ),
+        ] {
+            add(name, dialect, &sql, &[("a", "long")]);
+            let message = query_error(service, &format!("SELECT a FROM lake.db.{name}")).await;
+            assert!(message.contains("can have up to"), "{}: {}", name, message);
+        }
+    }
+    add("wide0", "trino", "SELECT a FROM grows", &[("a", "long")]);
+    for i in 1..10 {
+        let factors = (0..10).map(|n| format!("wide{} t{n}", i - 1));
+        let sql = format!(
+            "SELECT t0.a FROM {}",
+            factors.collect::<Vec<_>>().join(" CROSS JOIN ")
+        );
+        add(&format!("wide{i}"), "trino", &sql, &[("a", "long")]);
+    }
+    let message = query_error(service, "SELECT count(a) FROM lake.db.wide9").await;
+    assert!(message.contains("too long, together"), "{}", message);
     // Spark can give the columns of `*` other names, also those of each other.
     let swapped = [("amount", "long"), ("place", "string"), ("id", "long")];
     add("swapped", "spark", "SELECT * FROM orders", &swapped);

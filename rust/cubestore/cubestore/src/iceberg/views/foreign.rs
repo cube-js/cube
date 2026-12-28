@@ -3,6 +3,7 @@
 //! operations that depend on the types of columns.
 
 use crate::iceberg::schema::NAMESPACE_SEPARATOR;
+use crate::iceberg::views::limits::{check_operators, check_size, check_tables};
 use crate::iceberg::views::stored::ViewDialect;
 use crate::CubeError;
 use chrono::{NaiveDate, NaiveDateTime};
@@ -18,7 +19,8 @@ use sqlparser::ast::{
     With,
 };
 use sqlparser::dialect::{DatabricksDialect, Dialect, GenericDialect};
-use sqlparser::parser::Parser;
+use sqlparser::parser::{Parser, ParserError};
+use sqlparser::tokenizer::Tokenizer;
 
 /// Units that `date_trunc` takes in all engines, with weeks that start on Monday.
 const UNITS: [&str; 8] = [
@@ -52,7 +54,14 @@ pub fn read_foreign(
     if dialect == ViewDialect::Spark && sql.contains(['\\', '"']) {
         return Err(reader.refuse("a backslash or a double quote"));
     }
-    let statements = Parser::parse_sql(parser, sql).map_err(|e| {
+    let parse = || {
+        check_size(sql)?;
+        let tokens = Tokenizer::new(parser, sql).tokenize_with_location()?;
+        check_operators(tokens.iter().map(|token| &token.token))?;
+        let mut parser = Parser::new(parser).with_tokens_with_locations(tokens);
+        parser.parse_statements()
+    };
+    let statements = parse().map_err(|e: ParserError| {
         CubeError::user(format!(
             "Its SQL, in the dialect '{}', can't be parsed: {}",
             dialect.name(),
@@ -61,6 +70,7 @@ pub fn read_foreign(
     })?;
     match statements.into_iter().exactly_one() {
         Ok(Statement::Query(mut query)) => {
+            check_tables(&query)?;
             let mut reader = reader;
             reader.query(&mut query)?;
             Ok(query)

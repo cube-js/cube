@@ -1,0 +1,258 @@
+//! Limits on the queries of views. Anyone who can write to a catalog can put SQL there, and most of
+//! what works on a query recurses over it, so a long chain could overflow the stack of the process.
+
+use crate::iceberg::query_error;
+use crate::CubeError;
+use datafusion::common::tree_node::TreeNodeRecursion;
+use datafusion::error::Result as DFResult;
+use datafusion::logical_expr::LogicalPlan;
+use sqlparser::ast::{Query, TableFactor, Visit, Visitor};
+use sqlparser::keywords::Keyword;
+use sqlparser::parser::ParserError;
+use sqlparser::tokenizer::Token;
+use std::ops::ControlFlow;
+
+/// As many characters as Trino takes by default.
+const MAX_SQL_SIZE: usize = 1_000_000;
+/// Operators in a row, counted with those in parentheses.
+const MAX_OPERATORS: usize = 1000;
+/// `UNION` takes more of the stack than an operator of an expression.
+const OPERATORS_OF_UNION: usize = 4;
+const MAX_TABLES: usize = 500;
+const MAX_PLAN_HEIGHT: usize = 600;
+const MAX_PLAN_NODES: usize = 20_000;
+
+fn too_long(what: &str, limit: usize) -> ParserError {
+    ParserError::ParserError(format!(
+        "The query of a view can have up to {} {}. Divide it into several views",
+        limit, what
+    ))
+}
+
+pub fn check_size(sql: &str) -> Result<(), ParserError> {
+    match sql.len() > MAX_SQL_SIZE {
+        true => Err(too_long("bytes", MAX_SQL_SIZE)),
+        false => Ok(()),
+    }
+}
+
+/// The tokens between two parentheses.
+#[derive(Default)]
+struct Level {
+    unions: usize,
+    /// Since the last comma.
+    operators: usize,
+    nested: usize,
+    /// Of what is before the last comma.
+    deepest: usize,
+    has_type: bool,
+}
+
+impl Level {
+    fn end_expression(&mut self) {
+        self.deepest = self.deepest.max(self.operators + self.nested);
+        self.operators = 0;
+        self.nested = 0;
+        self.has_type = false;
+    }
+
+    fn depth(mut self) -> usize {
+        self.end_expression();
+        self.deepest + self.unions * OPERATORS_OF_UNION + 1
+    }
+}
+
+/// Checks a query before it's parsed, because dropping a deep one can overflow the stack too. The
+/// parser itself limits parentheses, but builds one level for each operator of `a + b + c`.
+pub fn check_operators<'a>(tokens: impl IntoIterator<Item = &'a Token>) -> Result<(), ParserError> {
+    let mut outer = Vec::new();
+    let mut level = Level::default();
+    for token in tokens {
+        match token {
+            Token::LParen | Token::LBracket | Token::LBrace => {
+                // Subscripts follow each other without an operator.
+                level.operators += usize::from(*token == Token::LBracket);
+                outer.push(std::mem::take(&mut level));
+            }
+            Token::RParen | Token::RBracket | Token::RBrace => {
+                // The parser refuses what doesn't match.
+                if let Some(parent) = outer.pop() {
+                    let nested = std::mem::replace(&mut level, parent).depth();
+                    level.nested = level.nested.max(nested);
+                }
+            }
+            // The comma of `x::STRUCT<a INT, b INT> + y` doesn't end the expression.
+            Token::Comma if !level.has_type => level.end_expression(),
+            Token::Word(word) if is_set_operator(word.keyword) => {
+                level.end_expression();
+                level.unions += 1;
+            }
+            token => {
+                level.has_type |= *token == Token::Lt;
+                level.operators += usize::from(is_operator(token));
+            }
+        }
+    }
+    let depth = outer.into_iter().rev().fold(level.depth(), |depth, outer| {
+        outer.depth().saturating_add(depth)
+    });
+    match depth > MAX_OPERATORS {
+        true => Err(too_long(
+            "operators in a row, or 250 times UNION",
+            MAX_OPERATORS,
+        )),
+        false => Ok(()),
+    }
+}
+
+fn is_set_operator(keyword: Keyword) -> bool {
+    matches!(
+        keyword,
+        Keyword::UNION | Keyword::INTERSECT | Keyword::EXCEPT | Keyword::MINUS
+    )
+}
+
+/// Everything that can follow an expression and take it as a part of a longer one. In doubt, a token
+/// counts.
+fn is_operator(token: &Token) -> bool {
+    match token {
+        Token::Word(word) => matches!(
+            word.keyword,
+            Keyword::OR
+                | Keyword::AND
+                | Keyword::XOR
+                | Keyword::NOT
+                | Keyword::IS
+                | Keyword::NOTNULL
+                | Keyword::IN
+                | Keyword::BETWEEN
+                | Keyword::OVERLAPS
+                | Keyword::LIKE
+                | Keyword::ILIKE
+                | Keyword::RLIKE
+                | Keyword::REGEXP
+                | Keyword::MATCH
+                | Keyword::SIMILAR
+                | Keyword::MEMBER
+                | Keyword::OPERATOR
+                | Keyword::DIV
+                | Keyword::AT
+                | Keyword::COLLATE
+                | Keyword::PIVOT
+                | Keyword::UNPIVOT
+                | Keyword::MATCH_RECOGNIZE
+        ),
+        Token::Whitespace(_)
+        | Token::Comma
+        | Token::Period
+        | Token::SemiColon
+        | Token::EOF
+        | Token::Number(_, _)
+        | Token::SingleQuotedString(_)
+        | Token::DoubleQuotedString(_) => false,
+        _ => true,
+    }
+}
+
+/// Every table of a join is a level of the plan.
+pub fn check_tables(query: &Query) -> Result<(), ParserError> {
+    struct Count(usize);
+
+    impl Visitor for Count {
+        type Break = ();
+
+        fn pre_visit_table_factor(&mut self, _factor: &TableFactor) -> ControlFlow<()> {
+            self.0 += 1;
+            match self.0 > MAX_TABLES {
+                true => ControlFlow::Break(()),
+                false => ControlFlow::Continue(()),
+            }
+        }
+    }
+
+    match query.visit(&mut Count(0)) {
+        ControlFlow::Break(()) => Err(too_long("tables and subqueries", MAX_TABLES)),
+        ControlFlow::Continue(()) => Ok(()),
+    }
+}
+
+/// The plan has those of the views in it that the query reads, once for each time that it names
+/// them, so a few levels of small views can make it huge.
+pub fn check_plan(plan: &LogicalPlan) -> Result<(), CubeError> {
+    match is_small(plan, 1, &mut 0).map_err(query_error)? {
+        true => Ok(()),
+        false => Err(CubeError::user(
+            "The query of a view is too long, together with the views that it reads. Read fewer views, or each of them less often".to_string(),
+        )),
+    }
+}
+
+/// Stops at the limits, because the plan can have more nodes than there is time to count.
+fn is_small(plan: &LogicalPlan, height: usize, nodes: &mut usize) -> DFResult<bool> {
+    let mut left = vec![(plan, height)];
+    while let Some((plan, height)) = left.pop() {
+        *nodes += 1;
+        if height > MAX_PLAN_HEIGHT || *nodes > MAX_PLAN_NODES {
+            return Ok(false);
+        }
+        left.extend(plan.inputs().into_iter().map(|input| (input, height + 1)));
+        let mut are_small = true;
+        plan.apply_subqueries(|subquery| {
+            are_small = is_small(subquery, height + 1, nodes)?;
+            Ok(match are_small {
+                true => TreeNodeRecursion::Continue,
+                false => TreeNodeRecursion::Stop,
+            })
+        })?;
+        if !are_small {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlparser::dialect::GenericDialect;
+    use sqlparser::tokenizer::Tokenizer;
+
+    fn is_accepted(sql: &str) -> bool {
+        let tokens = Tokenizer::new(&GenericDialect {}, sql).tokenize().unwrap();
+        check_operators(&tokens).is_ok()
+    }
+
+    #[test]
+    fn chains_of_operators() {
+        let chain = |part: &str, between: &str, n: usize| vec![part; n].join(between);
+        for (part, between, limit) in [
+            ("a", " + ", 1000),
+            ("a = 1", " OR ", 500),
+            ("f(a, b)", " || ", 990),
+            ("a::STRUCT<x INT, y INT>", " + ", 240),
+            ("(a + 1)", " * ", 990),
+            ("SELECT a, b FROM t", " UNION ALL ", 249),
+            ("(SELECT a, b + 1 FROM t)", " EXCEPT ", 240),
+            ("(", "", 998),
+        ] {
+            assert!(is_accepted(&chain(part, between, limit)), "{}", part);
+            let longer = chain(part, between, limit * 11 / 10);
+            assert!(!is_accepted(&longer), "{}", part);
+        }
+        for postfix in ["[1]", "::int", " IS NULL", " AT TIME ZONE 'UTC'"] {
+            assert!(!is_accepted(&format!("a{}", postfix.repeat(1100))));
+        }
+        // Operators that are not on top of each other
+        let columns = chain("a + 1 AS b", ", ", 5000);
+        let sql = format!(
+            "SELECT {columns} FROM t WHERE a IN ({})",
+            chain("1", ",", 5000)
+        );
+        assert!(is_accepted(&sql));
+        // Parentheses in the middle of a chain
+        let half = chain("a", " + ", 600);
+        assert!(is_accepted(&format!("f({half}), ({half})")));
+        assert!(!is_accepted(&format!("{half} + ({half})")));
+        assert!(!is_accepted(&format!("({half}) + {half}")));
+    }
+}

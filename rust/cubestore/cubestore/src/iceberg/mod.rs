@@ -54,7 +54,7 @@ mod storage;
 mod table;
 mod vended;
 mod versions;
-mod views;
+pub(crate) mod views;
 mod write;
 
 use crate::cluster::Cluster;

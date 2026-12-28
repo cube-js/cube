@@ -3,6 +3,7 @@
 mod columns;
 mod expand;
 mod foreign;
+pub mod limits;
 mod statements;
 mod stored;
 mod types;
@@ -180,15 +181,16 @@ pub async fn read_metadata(file_io: &FileIO, location: &str) -> Result<ViewMetad
     Ok(serde_json::from_slice(&unpacked)?)
 }
 
-fn check_size(size: u64, location: &str) -> Result<()> {
+/// `source` is a file or a view.
+pub fn check_size(size: u64, source: &str) -> Result<()> {
     if size <= MAX_METADATA_SIZE {
         return Ok(());
     }
     Err(Error::new(
         ErrorKind::DataInvalid,
         format!(
-            "The metadata file {} of a view has more than {} bytes",
-            location, MAX_METADATA_SIZE
+            "The metadata of a view, from {}, has more than {} bytes",
+            source, MAX_METADATA_SIZE
         ),
     ))
 }

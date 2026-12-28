@@ -125,6 +125,12 @@ A REST catalog decides itself what happens to the files of the view. In a Hive M
 
 ## Query views of other engines
 
+Before you query a view of Trino or Spark, [connect the catalog][ref-catalog] of its tables under the
+name that it has in that engine. For each table, Cube Store takes the catalog that the SQL names, as in
+`iceberg.sales.orders`, or else the default catalog that the engine saved with the view, and looks in
+the source with the same name. If the SQL names the catalog, write the name of the source in lower
+case. If neither the SQL nor the view names a catalog, Cube Store looks in the source that has the view.
+
 The catalog keeps a view as the SQL of the engine that created it, and the same SQL can give
 another result in another engine. To see if Cube Store can read a view, query it. If it can't, the
 error names what isn't supported, for example `LIMIT` or `/`. To use such a view, create one with the
@@ -157,15 +163,8 @@ The types of the values matter too:
 - Values that the SQL compares or combines, for example with `+`, `CASE`, `coalesce` or `UNION`, have to be of the same type. The size of integers and the precision of `DECIMAL` values can differ. `REAL` and `DOUBLE` are different types
 - Integers can go with `DECIMAL` values. They can also go with `DOUBLE` values, except in comparisons
 - `+`, `-`, `*`, `sum` and `avg` don't take `REAL` values
-- The result of `+`, `-` and `*` on `DECIMAL` values has to have fewer than 38 digits
+- The type of the result of `+`, `-` and `*` on `DECIMAL` values has to have a precision below 38, however small the values are
 - Floating point values can't be compared. That rules out `GROUP BY`, `DISTINCT`, `min`, `max` and `UNION` without `ALL` on them
-
-For each table in the SQL of Trino or Spark, Cube Store takes the catalog that the SQL names, as in
-`iceberg.sales.orders`, or else the default catalog that the engine saved with the view. It looks for
-the table in the source that has the same name as this catalog. If neither the SQL nor the view names a
-catalog, Cube Store looks in the source that has the view. So [connect the catalog][ref-catalog] of the
-tables under the name that it has in that engine. If the SQL names the catalog, write the name of the
-source in lower case.
 
 ## Limitations
 
@@ -174,6 +173,10 @@ source in lower case.
   longer read it. Replace the view with the engine that created it, or drop it first.
 - Views can read other views up to 16 deep, counting the first one. If you need more, combine the
   queries of some of them into one view. A view can't read itself, directly or through other views.
+- The query of a view can have up to 1,000,000 bytes, 500 tables and subqueries, and 1,000 operators in
+  one expression, where `a = 1 OR` counts as two. One `SELECT` can have up to 249 others added with
+  `UNION`, `INTERSECT` or `EXCEPT`. If you need more, divide the query into several views. Cube Store
+  also refuses a view that becomes too long together with the views that it reads.
 - A new view can't have SQL whose result could change without an error when a table gets other columns:
   - `*` in a query of `UNION`, `INTERSECT` or `EXCEPT`, or together with `DISTINCT`. Name the columns
   - the number of a column in `ORDER BY` or `GROUP BY` if the query selects `*`. Use the name of the column

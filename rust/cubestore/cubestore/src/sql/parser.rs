@@ -2,6 +2,7 @@ use crate::cachestore::{
     CacheRemoveKey, QueueItemStatus, QueueKey, QUEUE_ITEM_EXTERNAL_ID_MAX_LEN,
 };
 use crate::config::env_parse_positive_lenient;
+use crate::iceberg::views::limits::{check_operators, check_size, check_tables};
 use crate::iceberg::{names_iceberg, writes_iceberg, OWN_SOURCE};
 use crate::sql::alter_table::{parse_alter_table, TableAlteration};
 use crate::sql::branches::{parse_reference_statement, take_branch, ReferenceStatement};
@@ -616,12 +617,15 @@ pub fn add_source_to_columns(query: &mut Query, source: &str) {
 
 /// Parses the query of a view, as `Display` writes it. Names of two parts are in `source`.
 pub fn parse_view_query(sql: &str, source: &str) -> Result<Box<Query>, ParserError> {
+    check_size(sql)?;
     let tokens = StatementTokens::of_displayed(sql)?;
+    check_operators(&tokens.tokens)?;
     let names = tokens.two_part_names();
     let mut parser = CubeStoreParser::with_own_tables(tokens, names);
     parser.own_source = source.to_string();
     match parser.parse_statement()? {
         Statement::Statement(SQLStatement::Query(mut query)) => {
+            check_tables(&query)?;
             add_source_to_columns(&mut query, source);
             Ok(query)
         }

@@ -4,7 +4,7 @@ use crate::iceberg::rest_auth::{
     check_origin, read_configuration, AuthType, CheckedAuth, ResolvedCatalog,
 };
 use crate::iceberg::vended::{table_storage, StorageCredentials, WithoutAccess, VENDED_ACCESS};
-use crate::iceberg::views::{no_view, NewView, ViewCatalog};
+use crate::iceberg::views::{check_size, no_view, NewView, ViewCatalog};
 use crate::import::host_filter::LocationHostFilter;
 use async_trait::async_trait;
 use iceberg::io::{FileIO, FileIOBuilder, StorageFactory};
@@ -670,7 +670,10 @@ impl CubeRestCatalog {
         let sent = self.send_about_views(Method::GET, namespace, name, None, None);
         let (status, body) = sent.await?;
         match status {
-            StatusCode::OK => Ok(Some(body)),
+            StatusCode::OK => {
+                check_size(body.len() as u64, "the REST catalog")?;
+                Ok(Some(body))
+            }
             status if status == StatusCode::NOT_FOUND || has_no_views(status) => Ok(None),
             status => Err(response_error(status, &body)),
         }
