@@ -13756,42 +13756,11 @@ ORDER BY "source"."str0" ASC
                         "groupingSet": null,
                     }).to_string(),
                 ]),
-                dimensions: Some(vec![
-                    json!({
-                        "cubeName": "KibanaSampleDataEcommerce",
-                        "alias": "cast_kibanasampl",
-                        "expr": {
-                            "type": "SqlFunction",
-                            "cubeParams": ["KibanaSampleDataEcommerce"],
-                            "sql": "CAST(${KibanaSampleDataEcommerce.order_date} AS DATE)",
-                        },
-                        "groupingSet": null,
-                    }).to_string(),
-                ]),
+                dimensions: Some(vec![]),
                 segments: Some(vec![
                     json!({
                         "cubeName": "KibanaSampleDataEcommerce",
                         "alias": "kibanasampledata",
-                        "expr": {
-                            "type": "SqlFunction",
-                            "cubeParams": ["KibanaSampleDataEcommerce"],
-                            "sql": format!("(${{KibanaSampleDataEcommerce.order_date}} >= timestamptz '{}T00:00:00.000Z')", thirty_days_ago.format(format_str)),
-                        },
-                        "groupingSet": null,
-                    }).to_string(),
-                    json!({
-                        "cubeName": "KibanaSampleDataEcommerce",
-                        "alias": "kibanasampledata_1",
-                        "expr": {
-                            "type": "SqlFunction",
-                            "cubeParams": ["KibanaSampleDataEcommerce"],
-                            "sql": format!("(${{KibanaSampleDataEcommerce.order_date}} < timestamptz '{}T00:00:00.000Z')", today.format(format_str)),
-                        },
-                        "groupingSet": null,
-                    }).to_string(),
-                    json!({
-                        "cubeName": "KibanaSampleDataEcommerce",
-                        "alias": "kibanasampledata_2",
                         "expr": {
                             "type": "SqlFunction",
                             "cubeParams": ["KibanaSampleDataEcommerce"],
@@ -13800,6 +13769,17 @@ ORDER BY "source"."str0" ASC
                         "groupingSet": null,
                     }).to_string(),
                 ]),
+                time_dimensions: Some(vec![V1LoadRequestQueryTimeDimension {
+                    dimension: "KibanaSampleDataEcommerce.order_date".to_string(),
+                    granularity: Some("day".to_string()),
+                    date_range: Some(json!([
+                        format!("{}T00:00:00.000Z", thirty_days_ago.format(format_str)),
+                        format!(
+                            "{}T23:59:59.999Z",
+                            (today - Duration::days(1)).format(format_str)
+                        ),
+                    ])),
+                }]),
                 order: Some(vec![]),
                 ..Default::default()
             }
@@ -19061,13 +19041,14 @@ LIMIT {{ limit }}{% endif %}"#.to_string(),
         }
         init_testing_logger();
 
+        // The OR keeps the comparison in SQL rather than in a member filter
         let query_plan = convert_select_to_query_plan(
             r#"
             SELECT id
             FROM KibanaSampleDataEcommerce
             WHERE
                 LOWER(customer_gender) != 'unknown'
-                AND has_subscription = 'TRUE'
+                AND (has_subscription = 'TRUE' OR has_subscription IS NULL)
             GROUP BY 1
             "#
             .to_string(),
@@ -19076,7 +19057,8 @@ LIMIT {{ limit }}{% endif %}"#.to_string(),
         .await;
 
         let logical_plan = query_plan.as_logical_plan();
-        let sql = logical_plan.find_cube_scan_wrapped_sql().wrapped_sql.sql;
+        let wrapped = logical_plan.find_cube_scan_wrapped_sql();
+        let sql = format!("{} {:?}", wrapped.wrapped_sql.sql, wrapped.request.segments);
         assert!(sql.contains("${KibanaSampleDataEcommerce.has_subscription} = TRUE"));
         assert!(!sql.contains("'TRUE'"));
 

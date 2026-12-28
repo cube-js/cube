@@ -2689,18 +2689,121 @@ async fn test_set_removes_only_what_the_plan_reports() -> Result<(), CubeError> 
         "SELECT customer_gender FROM KibanaSampleDataEcommerce GROUP BY 1"
     );
 
-    // A predicate over a computed expression keeps the clause out of the Cube
-    // query, so nothing is reported and `set` may remove nothing
+    // A predicate over a computed expression stays out of the Cube query, so it
+    // is not reported and `set` leaves it: only the filter next to it goes
     let sql = "SELECT customer_gender FROM KibanaSampleDataEcommerce \
                WHERE LOWER(customer_gender) = 'test' \
                AND KibanaSampleDataEcommerce.\"customer_gender\" = 'test' GROUP BY 1";
-    let result = set_sql_filters(sql, &[], meta, session).await?;
-    assert_eq!(result.sql, sql);
+    let result = set_sql_filters(sql, &[], meta.clone(), session.clone()).await?;
+    assert_eq!(
+        result.sql,
+        "SELECT customer_gender FROM KibanaSampleDataEcommerce \
+         WHERE LOWER(customer_gender) = 'test' GROUP BY 1"
+    );
     assert!(
         result.filters.is_empty(),
         "unexpected: {:?}",
         result.filters
     );
+
+    // The plan folds a DATE_TRUNC into the range it reports, unless a condition kept
+    // in SQL pushes the query down: then only the bounds on the column itself go
+    let from = "SELECT COUNT(*) FROM KibanaSampleDataEcommerce WHERE";
+    let nested = "SELECT COUNT(*) FROM (SELECT * FROM (SELECT * FROM KibanaSampleDataEcommerce) a \
+                  WHERE order_date >= '2024-01-01') b WHERE";
+    let after = "order_date >= '2024-01-01'";
+    let before = "order_date < '2024-07-01'";
+    let trunc = "DATE_TRUNC('month', order_date) < '2024-07-01'";
+    let month = "DATE_TRUNC('month', order_date) = '2024-03-01'";
+    let not_day = "order_date <> '2024-03-15'";
+    let cast = "CAST(order_date AS DATE) < '2024-07-01'";
+    let dateadd = "order_date < DATEADD('month', 1, CAST('2024-06-01' AS TIMESTAMP))";
+    let other = "LOWER(notes) <> 'x'";
+    let not_male = "customer_gender <> 'male'";
+    for (from, bounds, kept) in [
+        (from, vec![after, trunc], vec![]),
+        (
+            from,
+            vec![
+                after,
+                "order_date < '2025-01-01'",
+                "EXTRACT(YEAR FROM order_date) = 2024",
+            ],
+            vec![],
+        ),
+        (
+            from,
+            vec!["DATE_TRUNC('month', order_date) <> '2024-03-01'"],
+            vec![],
+        ),
+        (from, vec![after], vec![trunc, other]),
+        (from, vec![after, before], vec![not_day]),
+        (
+            from,
+            vec![after, before],
+            vec!["order_date IS NOT NULL", other],
+        ),
+        (from, vec![after], vec![cast, month, other]),
+        (from, vec![after], vec![dateadd, not_day]),
+        (nested, vec![before], vec![not_day]),
+        (nested, vec![before], vec![month, other]),
+        // On a column that is no time, only `=` and `IN` go
+        (
+            from,
+            vec!["customer_gender = 'female'"],
+            vec![not_male, other],
+        ),
+        (
+            from,
+            vec!["customer_gender IN ('female', 'male')"],
+            vec![not_male, "customer_gender IS NOT NULL", other],
+        ),
+    ] {
+        let sql = format!("{from} {}", [bounds, kept.clone()].concat().join(" AND "));
+        let result = set_sql_filters(&sql, &[], meta.clone(), session.clone()).await?;
+        let expected = format!("{from} {}", kept.join(" AND "));
+        assert_eq!(
+            result.sql,
+            expected.trim_end().trim_end_matches(" WHERE"),
+            "{sql}"
+        );
+    }
+
+    // A HAVING kept in SQL leaves the WHERE to Cube whole
+    let having = "HAVING LOWER(MAX(notes)) <> 'x'";
+    let sql = format!("{from} DATE_TRUNC('month', order_date) = '2024-03-01' {having}");
+    let result = set_sql_filters(&sql, &[], meta.clone(), session.clone()).await?;
+    assert_eq!(
+        result.sql,
+        format!("{} {having}", from.trim_end_matches(" WHERE"))
+    );
+
+    // A condition kept in SQL stays when its member is filtered anew
+    let filters = [V1LoadRequestQueryFilterItem {
+        member: Some("KibanaSampleDataEcommerce.order_date".to_string()),
+        operator: Some("afterOrOnDate".to_string()),
+        values: Some(vec!["2024-01-01".to_string()]),
+        ..Default::default()
+    }];
+    let genders = [V1LoadRequestQueryFilterItem {
+        member: Some("KibanaSampleDataEcommerce.customer_gender".to_string()),
+        operator: Some("equals".to_string()),
+        values: Some(vec!["female".to_string(), "male".to_string()]),
+        ..Default::default()
+    }];
+    let sql = "SELECT COUNT(*) FROM (SELECT * FROM (SELECT * FROM KibanaSampleDataEcommerce) a \
+               WHERE customer_gender IN ('female', 'male')) b \
+               WHERE customer_gender <> 'male' AND LOWER(notes) <> 'x'";
+    let result = set_sql_filters(sql, &genders, meta.clone(), session.clone()).await?;
+    assert!(result.sql.contains(not_male), "{}", result.sql);
+    for kept in [not_day.to_string(), format!("{month} AND {other}")] {
+        let sql = format!("{from} {dateadd} AND {kept}");
+        let result = set_sql_filters(&sql, &filters, meta.clone(), session.clone()).await?;
+        assert_eq!(
+            result.sql,
+            format!("{sql} AND KibanaSampleDataEcommerce.\"order_date\" >= '2024-01-01'")
+        );
+    }
 
     Ok(())
 }
