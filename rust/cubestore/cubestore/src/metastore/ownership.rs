@@ -330,14 +330,20 @@ impl Ownership {
 
     /// Confirmed if a change that isn't uploaded yet will be there for the next node once it is.
     pub async fn confirm_later(&self) -> Result<Confirmation, CubeError> {
-        let state = self.state.lock().await;
-        let claims = Claims::read(&self.fs).await?;
-        Ok(if !claims.is_highest(&state.claim) {
-            Confirmation::Overtaken
-        } else if state.needs_snapshot {
-            Confirmation::NeedsSnapshot
-        } else {
+        let mut state = self.state.lock().await;
+        let mut claims = Claims::read(&self.fs).await?;
+        if claims.is_highest(&state.claim) && state.needs_snapshot {
+            return Ok(Confirmation::NeedsSnapshot);
+        }
+        if claims.is_highest(&state.claim) && !state.confirms_changes {
+            self.fs.write_owner_file(CONFIRMS_CHANGES).await?;
+            state.confirms_changes = true;
+            claims = Claims::read(&self.fs).await?;
+        }
+        Ok(if claims.is_highest(&state.claim) {
             Confirmation::Confirmed
+        } else {
+            Confirmation::Overtaken
         })
     }
 

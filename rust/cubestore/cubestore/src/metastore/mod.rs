@@ -1728,8 +1728,7 @@ impl RocksMetaStore {
 
     fn new_from_store(store: Arc<RocksStore>) -> Arc<Self> {
         Arc::new(Self {
-            // The metastore on the local disk can have changes that aren't saved.
-            iceberg_change_seq: Arc::new(AtomicU64::new(store.last_seq())),
+            iceberg_change_seq: Arc::new(AtomicU64::new(0)),
             saved_seq: Arc::new(AtomicU64::new(0)),
             store,
             cached_tables: Arc::new(CachedTables::new()),
@@ -1902,12 +1901,21 @@ impl RocksMetaStore {
         let ownership =
             Ownership::claim(metastore_fs.clone(), OwnershipTiming::default(), path).await;
         ownership.set_aside_outdated(path).await?;
+        let is_local = tokio::fs::metadata(path).await.is_ok();
         let store = ownership
             .beat_during(metastore_fs.load_from_remote(path, config, details))
             .await?;
         ownership.remember(path).await?;
         store.set_ownership(ownership);
-        Ok(Self::new_from_store(store))
+        let last_seq = store.last_seq();
+        let meta_store = Self::new_from_store(store);
+        if is_local {
+            // It can have changes that aren't saved.
+            meta_store
+                .iceberg_change_seq
+                .store(last_seq, Ordering::Release);
+        }
+        Ok(meta_store)
     }
 
     pub async fn wait_upload_loop(self: Arc<Self>) {

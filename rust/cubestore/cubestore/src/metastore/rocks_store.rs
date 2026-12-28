@@ -3000,6 +3000,27 @@ mod tests {
         Ok(())
     }
 
+    /// The upload loop saves the change later without another look at the claims.
+    #[tokio::test]
+    async fn late_change_counts_as_confirmed() -> Result<(), CubeError> {
+        let config = Config::test("late_change");
+        let dirs = UploadTestDirs::new("late_change");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::SnapshotFile);
+        let metastore_fs =
+            BaseRocksStoreFs::new_for_metastore(remote_fs.clone(), config.config_obj());
+        let timing = OwnershipTiming::default();
+        let ownership = Ownership::claim(metastore_fs.clone(), timing, "").await;
+        let store = dirs.start_on_new_node(&config, remote_fs).await;
+        store.set_ownership(ownership);
+        write_test_data(&store, "late".to_string()).await;
+        assert!(store.persist_changes().await.is_err());
+        assert_eq!(store.confirm_later().await?, Confirmation::Confirmed);
+        let files = metastore_fs.list_owner_files().await?;
+        let mut names = files.iter().map(|f| f.remote_path());
+        assert!(names.any(|name| name.ends_with("/confirms-changes")));
+        Ok(())
+    }
+
     #[tokio::test]
     async fn changes_need_a_snapshot_after_a_takeover() -> Result<(), CubeError> {
         let config = Config::test("snapshot_after_takeover");
