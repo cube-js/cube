@@ -247,7 +247,8 @@ CREATE TABLE shop.customers_by_city AS (SELECT * FROM shop.customers)
   INDEX by_city (city);
 ```
 
-The new table gets its columns from the query. You can query the table once it has all rows. If
+The query can read tables of Cube Store itself, [Iceberg tables][ref-iceberg-model] or both. The new
+table gets its columns from the query. You can query the table once it has all rows. If
 the query fails, there's no new table. The query fails if it takes longer than
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. It can also reach the
 same memory and disk limits as [pre-aggregation builds](#pre-aggregation-build-strategies).
