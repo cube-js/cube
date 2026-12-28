@@ -60,7 +60,7 @@ granularity. Everything else is optional.
 | `total` | Set to `true` to also get the number of rows without `limit` and `offset`, for example to [paginate][ref-pagination]. See [Total query][ref-total-query] |
 | `timezone` | The [time zone][ref-time-zone] of the query, as a [TZ Database Name][link-tz], e.g., `America/Los_Angeles`. Date ranges, date filters and granularities use it |
 | `ungrouped` | Set to `true` to get rows without grouping. The query can't have filters on measures, except `measureFilter`. See [Ungrouped query][ref-ungrouped-query] |
-| `joinHints` | The joins to follow, as pairs of cube names, when there's more than one path between cubes. See [Join hints][ref-join-hints] |
+| `joinHints` | The joins to follow, as pairs of cube names, when there's more than one path between cubes, or when Cube can't find one. See [Join hints][ref-join-hints] |
 | `responseFormat` | The layout of the rows in the response: `default`, `compact` or `columnar`. The last two make large responses smaller. See [`/v1/load`][ref-load] |
 
 ### Sort order {#sort-order}
@@ -69,11 +69,8 @@ Set `order` to an object with a direction, `asc` or `desc`, for each member to
 sort by. The first member is sorted by first. To sort by a time dimension with a
 granularity, you can add the granularity to its name, e.g., `stories.time.month`.
 
-Sort by members that the query returns. Cube leaves these out of the sort order:
-
-- A dimension that isn't in `dimensions`, except a time dimension that is in
-  `timeDimensions` with a granularity
-- A measure that isn't in `measures`, when a pre-aggregation serves the query
+Sort by members that the query returns. Cube can leave others out of the sort
+order: see [Limitations](#limitations).
 
 If your language or JSON library doesn't keep the order of keys in an object, use
 an array of pairs instead:
@@ -390,9 +387,8 @@ Use one of these formats, with `second`, `minute`, `hour`, `day`, `week`,
 | `last 6 months`, `next 3 days` | That many whole periods, without the current one |
 | `from 7 days ago to now`, `from now to 2 weeks from now` | Every day from the first date to the last, including both: `from 3 months ago to now` starts three months before today, not on the first of a month. With `hour`, `minute` or `second`, whole hours, minutes or seconds |
 
-Use the formats in the first four rows on their own: Cube ignores any words
-around them. For example, `from yesterday to now` covers only yesterday. Write
-`from 1 day ago to now` instead.
+Use the formats in the first four rows on their own, not inside `from … to …`:
+see [Limitations](#limitations).
 
 Cube parses any other text with the [Chrono][link-chrono] library. If the text
 names one date, it covers that day: `January 2025` is only January 1. To cover
@@ -423,11 +419,19 @@ The JavaScript SDK does it for you. The response has a result for each range. Se
 
 ## Limitations
 
+- Sorting by a dimension that the query doesn't return has no effect. Neither does
+  sorting by a measure that the query doesn't return, when a pre-aggregation
+  serves the query. For a measure, add it to `measures`
+  ([#12753](https://github.com/cube-js/cube/issues/12753)).
 - `measureFilter` has no effect on a measure of a view, so the query returns all
   rows. Name the measure of the cube instead, or repeat its conditions in
   `filters`.
 - `measureFilter` on a calculated measure doesn't apply the filters of the measures
   it references. Repeat their conditions in `filters`.
+- `today`, `yesterday`, `tomorrow`, and ranges such as `last week` or
+  `next 3 days` can't be part of a longer range, because Cube ignores the words
+  around them. For example, `from yesterday to now` covers only yesterday. Write
+  `from 1 day ago to now` instead.
 - `from January 1 2025 to October 5 2025` fails with `Can't parse date`, and so
   does any range that ends in `October`. Write `Oct` instead.
 

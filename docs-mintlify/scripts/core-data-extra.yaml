@@ -179,7 +179,7 @@ overlays:
       - **Dimensions** have `primaryKey` and `suggestFilterValues`. A `number` dimension also
         has `formatDescription`, unless its format is dynamic. A time dimension with
         [custom granularities](/reference/data-modeling/dimensions#granularities) lists them
-        under `granularities`, each with `name`, `title` and `interval`, as well as `offset` or
+        under `granularities`, each with `name` and `title`, as well as `interval`, `offset` or
         `origin` when set. `order` and `links` appear when set. A dimension with a
         [`key`](/reference/data-modeling/dimensions#key) has `key`, the qualified name of the
         key dimension. A [link dimension](/reference/data-modeling/dimensions#synthetic-dimensions)
@@ -2364,8 +2364,11 @@ components:
         connectedComponent:
           type: integer
           description: >-
-            Cubes only. Two cubes with the same value have at least one join path between them.
-            Joins with an `alias` don't count, and a cube that no other join connects doesn't have this field.
+            Cubes only. Cubes linked by joins, directly or through other cubes and in either
+            direction, have the same value. A query can still need
+            [join hints](/docs/data-modeling/joins#join-hints) to join two of them, e.g., `users`
+            and `products`, if only `orders` joins to both. Joins with an `alias` don't count, and
+            a cube that no other join connects doesn't have this field.
         joins:
           description: The cube's joins. Only with `extended`.
         hierarchies:
@@ -2470,8 +2473,15 @@ components:
         isVisible:
           type: boolean
           description: The same as `public`.
+    V1CubeMetaDimensionGranularity:
+      properties:
+        sql: null
     V1CubeMetaHierarchy:
       properties:
+        aliasMember:
+          description: >-
+            Only for a hierarchy that a view includes from a cube: its original path, e.g.,
+            `orders.location`.
         public:
           type: boolean
     V1CubeMetaSegment:
