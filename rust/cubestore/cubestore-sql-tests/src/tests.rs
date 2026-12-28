@@ -8,6 +8,7 @@ use crate::iceberg::format_tests::*;
 use crate::iceberg::grouping_tests::*;
 use crate::iceberg::security_tests::*;
 use crate::iceberg::tests::*;
+use crate::iceberg::trino_function_tests::*;
 use crate::rows::{rows, NULL};
 use crate::SqlClient;
 use async_compression::tokio::write::GzipEncoder;
@@ -161,6 +162,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("hyperloglog_snowflake", hyperloglog_snowflake),
         t("hyperloglog_databricks", hyperloglog_databricks),
         t("approx_set", approx_set),
+        t("trino_functions", trino_functions),
         t("xirr", xirr),
         t(
             "aggregate_index_hll_databricks",
@@ -484,6 +486,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_distributed", iceberg_distributed),
         t("iceberg_stage_cache", iceberg_stage_cache),
         t("iceberg_grouping_sets", iceberg_grouping_sets),
+        t("iceberg_trino_functions", iceberg_trino_functions),
         t("iceberg_concurrent_changes", iceberg_concurrent_changes),
         t("iceberg_delete_rows", iceberg_delete_rows),
         t("iceberg_distributed_changes", iceberg_distributed_changes),
@@ -575,6 +578,7 @@ lazy_static::lazy_static! {
         "iceberg_distributed",
         "iceberg_file_cache",
         "iceberg_grouping_sets",
+        "iceberg_trino_functions",
         "iceberg_file_formats",
         "iceberg_file_format_deletes",
         "iceberg_file_format_changes",

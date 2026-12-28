@@ -310,6 +310,39 @@ column adds 1, the one before it adds 2, the one before that adds 4, and so on. 
 `level` is `0` for a city, `1` for a country and `3` for the grand total. With `CUBE`,
 it's also `2` for the total of a city name in all countries.
 
+### Run queries written for Trino
+
+When you move a query from Trino, you can keep these functions in it. They return what they do in
+Trino, except as noted:
+
+| Function | What differs from Trino |
+| --- | --- |
+| `min_by(x, y)`, `max_by(x, y)` | No third argument. If `y` can be `NaN`, `max_by` returns the `x` of a `NaN`. |
+| `count_if(condition)` | |
+| `approx_percentile(x, percentage)` | The percentage is one number, without weights. The result is always a floating-point number, and can lie between two values. |
+| `date_diff(unit, from, to)`, `date_add(unit, count, time)` | The unit is a constant. |
+| `from_iso8601_timestamp(string)` | Returns the time in UTC, and keeps up to nine digits of the second. Week dates (`2026-W10-1`) and ordinal dates (`2026-100`) aren't supported. |
+| `to_iso8601(time)` | Writes at least three digits of the second, such as `2026-12-22T10:00:00.000`. |
+| `with_timezone(timestamp, zone)` | Returns the time in UTC. The zone is a constant. |
+| `json_extract_scalar(json, path)` | The path is a constant. |
+| `try(expression)` | Takes a column, a `CAST` or `json_extract_scalar`. To get `NULL` when you divide by zero, use `a / NULLIF(b, 0)`. |
+
+For example, this query returns the first error of each customer in the last seven days, and the
+minutes between their first and last error:
+
+```sql
+SELECT
+  customer_id,
+  min_by(message, created_at) AS first_error,
+  date_diff('minute', min(created_at), max(created_at)) AS minutes
+FROM lake.sales.errors
+WHERE created_at >= date_add('day', -7, NOW())
+GROUP BY 1;
+```
+
+The aggregates don't work as window functions, with `OVER`. All of these functions also work in
+queries of pre-aggregations and other Cube Store tables.
+
 ### Join with pre-aggregations and other Cube Store tables {#join-with-cube-store-tables}
 
 To add detail from your data lake to results that Cube already keeps in Cube Store, or to
