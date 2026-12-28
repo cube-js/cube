@@ -1,4 +1,5 @@
 mod check_memory;
+pub mod compare_intervals;
 mod distributed_partial_aggregate;
 pub mod flatten_union;
 mod inline_aggregate_rewriter;
