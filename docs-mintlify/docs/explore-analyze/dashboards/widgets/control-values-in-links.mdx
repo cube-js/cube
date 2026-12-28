@@ -492,10 +492,13 @@ don't count.
 - **No other filter has a value:** the link records `{"value":[]}`.
 - **Another enabled filter still holds its default value:** the link records the
   operator the filter had when it was cleared: `{"type":"equals","value":[]}`, or
-  `{"type":"between","value":["",""]}` for a range. For an operator that takes no
-  value, such as `is null`, it records the one the filter was published with. When a
-  reload would otherwise empty other filters, the link also has
-  [`filterIds`](#filters), so the reload empties only the filters that were cleared.
+  `{"type":"between","value":["",""]}` for a range. When a reload would otherwise
+  empty other filters, the link also has [`filterIds`](#filters), so the reload
+  empties only the filters that were cleared.
+- **The viewer had switched the filter to an operator that takes no value, such as
+  `is null`,** and another enabled filter still holds its default value: the link has
+  the IDs of the cleared filters and no operator,
+  `{"value":[],"filterIds":["<filter ID>"]}`.
 
 For the cases where a reload can bring a cleared filter back, see
 [Limitations](#limitations).
@@ -578,11 +581,6 @@ With filters in tabs:
   goes for `is not null`, `is empty` and `is not empty`. These operators have no
   empty form, so the link can't always record that the filter was cleared. After a
   reload, the filter can be back on the operator it was published with.
-- **If you switch several filters to `is null` and then clear them, only one may stay
-  cleared after a reload.** This happens when the filters were published with
-  different operators, and another filter on the field, outside closed tabs, has a
-  value. The other cleared filters open on their defaults. The same goes for
-  `is not null`, `is empty` and `is not empty`.
 - **After you switch a filter's operator, its value can still land on another filter
   on the field.** Your filter can then open on its default. If you cleared your
   filter, the other one can open empty. If the other filter is in a closed tab, your
