@@ -85,7 +85,8 @@ on the **Fields** tab, and expand the section to set:
   [Number formatting][ref-number-formatting].
 - **Font size**, 12 px by default.
 
-With the default color scale, labels can be [hard to read](#limitations),
+On a **Temporal** axis, labels [sit on the edges of the cells](#limitations).
+With the default color scale, they can be [hard to read](#limitations),
 especially in the dark theme.
 
 ## Color
@@ -132,8 +133,8 @@ looks. The switch next to the section's name hides or shows the whole axis.
     [hides none until you pick an option](#limitations).
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f53baf92-6805-411e-8ce6-626aef38b016/-/format/auto/-/quality/smart/heatmap-light.png" alt="Heatmap of monthly order count by status, beside the Style tab with the X-axis, Y-axis and Color sections" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a0366fe4-f299-4b3e-8931-b5e592163756/-/format/auto/-/quality/smart/heatmap-dark.png" alt="Heatmap of monthly order count by status, beside the Style tab with the X-axis, Y-axis and Color sections" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/57f2dd3b-a1ee-4a83-85fd-d8082ed79bcf/-/format/auto/-/quality/smart/heatmap-light.png" alt="Heatmap of monthly order count by status, beside the Style tab with the X-axis, Y-axis and Color sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7acdf483-ea3c-4a60-bc56-306d49283a90/-/format/auto/-/quality/smart/heatmap-dark.png" alt="Heatmap of monthly order count by status, beside the Style tab with the X-axis, Y-axis and Color sections" />
 </Frame>
 
 ### Reference lines
@@ -180,9 +181,8 @@ chart has [data labels or reference lines](#limitations). See
 
 ## Limitations
 
-- On a **Temporal** axis, data labels sit on the edges of the cells, where the
-  grid lines cross them out. Set the axis's **Type** to **Ordinal** to center
-  them.
+- On a **Temporal** axis, data labels sit on the edges of the cells, not in
+  their centers. Set the axis's **Type** to **Ordinal** to center them.
 - If you change the **Color** field when several rows fall in one cell, the
   chart stops adding up their values. Query only the two dimensions on the axes,
   and pick a granularity for a time dimension.
