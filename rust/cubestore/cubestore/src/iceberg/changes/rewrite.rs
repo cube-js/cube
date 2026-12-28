@@ -10,7 +10,7 @@ use sqlparser::ast::{
     visit_expressions, visit_expressions_mut, AssignmentTarget, BinaryOperator, CaseWhen, Delete,
     Expr, FromTable, Ident, Join, JoinConstraint, JoinOperator, Merge, MergeAction,
     MergeClauseKind, MergeInsertKind, ObjectName, Query, Select, SelectItem, SetExpr, Statement,
-    TableAlias, TableFactor, TableWithJoins, Update, Visit, Visitor,
+    TableAlias, TableFactor, TableWithJoins, UnaryOperator, Update, Visit, Visitor,
 };
 use std::ops::ControlFlow;
 
@@ -355,6 +355,17 @@ fn binary(left: Expr, op: BinaryOperator, right: Expr) -> Expr {
     }
 }
 
+fn is_number(value: &Expr) -> bool {
+    match value {
+        Expr::UnaryOp {
+            op: UnaryOperator::Minus,
+            expr,
+        } => is_number(expr),
+        Expr::Value(value) => matches!(value.value, sqlparser::ast::Value::Number(_, _)),
+        _ => false,
+    }
+}
+
 fn case(conditions: Vec<CaseWhen>, otherwise: Option<Expr>) -> Result<Expr> {
     let mut select = parse("SELECT CASE WHEN true THEN 1 END")?;
     match select.projection.pop() {
@@ -604,8 +615,12 @@ fn rewrite_merge(
     let mut values = Values::default();
     let mut actions = Vec::with_capacity(clauses.len());
     for (i, clause) in clauses.into_iter().enumerate() {
-        // Others may fail for the row, such as a division by zero.
+        // Others may fail for the row, such as a division by zero. Numbers can't, and only keep all
+        // digits for a DECIMAL column as they are.
         let guard = |value: Expr| {
+            if is_number(&value) {
+                return Ok(value);
+            }
             let condition = binary(action.clone(), BinaryOperator::Eq, number(i + 1));
             case(
                 vec![CaseWhen {

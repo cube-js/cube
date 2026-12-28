@@ -634,6 +634,12 @@ FROM lake.sales.orders AS o
 JOIN lake.sales.customers AS c ON o.customer_id = c.id;
 ```
 
+A number with a decimal point, such as `0.5`, is a `DOUBLE`, which holds about 15 digits. It still
+keeps all of its digits when you write it to a `DECIMAL` column, compare it with a `DECIMAL`
+or put it directly in `CAST(... AS DECIMAL(38, 2))`. It's rounded to a `DOUBLE` as part of other
+expressions, such as arithmetic, in a `UNION`, and in a `VALUES` list that you select from. Cast it
+to `DECIMAL` there if you need all digits.
+
 To create a table with the result of a query in one step, use
 `CREATE TABLE ... AS`:
 
