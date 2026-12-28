@@ -49,7 +49,7 @@ you read it; **Play live mode** resumes it.
 ## Find queries {#exploring-queries}
 
 The **API** tab lists requests to the Core Data APIs. The **Database** tab is
-covered in [Inspect a database query](#inspecting-database-queries).
+covered in [Find database queries](#inspecting-database-queries).
 
 Above the list, the **Requests** chart shows successful and failed requests over
 time (for unfinished ones, see [Limitations](#limitations)), and **Average
@@ -102,7 +102,9 @@ queries.
 </Frame>
 
 Click a row to go back to **All queries** with the **Query** filter set to it,
-so the list shows each request of that query.
+so the list shows each request of that query. To rank the SQL queries that Cube
+sent to your data sources, use [Top queries on the Database
+tab](#database-top-queries).
 
 ### Filter queries {#filtering}
 
@@ -213,7 +215,7 @@ The **Generated SQL** tab shows the SQL that Cube ran for the request: in Cube
 Store when a pre-aggregation in Cube Store served it, otherwise in your data
 source. A request
 served from the in-memory cache ran no SQL. When the SQL ran in your data source,
-click its query key to open it on the [Database](#inspecting-database-queries) tab.
+click its query key to [open the query's page](#database-query-page).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f00f265c-ffb8-4efc-8d63-545403a84ad0/-/format/auto/-/quality/smart/preagg-generated-sql-light.png" alt="Generated SQL tab of a request in Query History showing the SQL query executed in Cube Store" />
@@ -273,7 +275,7 @@ The **Flame graph** tab shows where the request spent its time, as a
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/preagg-flame-graph-dark.png" alt="Flame graph tab of a request in Query History showing where the request spent its time" />
 </Frame>
 
-## Inspect a database query {#inspecting-database-queries}
+## Find database queries {#inspecting-database-queries}
 
 The **Database** tab lists the SQL queries that Cube sent to your data sources,
 with **SQL queries** and **Average execution time** charts above the list. Use
@@ -284,17 +286,34 @@ it to find slow or failing queries on the data source side.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/database-queries-dark.png" alt="Database tab of Query History with SQL query charts and the list of SQL queries" />
 </Frame>
 
-Its filters are **Search**, which matches text in the SQL, **Duration**, and
-**With error**. **Top queries** groups identical SQL queries by their key, with
-**Success count**, **Error count**, **Average duration** and **Total duration**.
-Click a row there to list its runs, filtered by **Query key**.
+Its filters are **Search**, which matches text in the SQL, **Duration**,
+**With error**, and **Query key**, which you set from
+[Top queries](#database-top-queries).
 
-{/* TODO: screenshot — Database tab with Top queries selected, showing the Success count, Error count, Average duration and Total duration columns */}
+### Find the SQL queries that take the most time {#database-top-queries}
 
-Click a query to open its page. Tiles show its **Total duration**, the
-**GB processed** if the data source reports it, and the **Queue** it ran in.
+Pick **Top queries** to group identical SQL queries by their query key and rank
+them by **Total duration**, the sum over all their runs in the time range. Each
+row also shows **Success count**, **Error count** and **Average duration**. The
+list holds the top 50 queries.
 
-{/* TODO: screenshot — database query page header with the Total duration, GB processed and Queue tiles */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/50783bac-8b69-42f8-a773-d1b4833f6f75/-/format/auto/-/quality/smart/query-history-database-top-queries-light.png" alt="Database tab of Query History with Top queries selected, listing SQL queries by total duration with their success count, error count and average duration" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/e98c25f4-c335-4683-b056-a879c420599e/-/format/auto/-/quality/smart/query-history-database-top-queries-dark.png" alt="Database tab of Query History with Top queries selected, listing SQL queries by total duration with their success count, error count and average duration" />
+</Frame>
+
+**Total duration** and **Average duration** include the time that runs waited in
+the query queue, so a query can rank high because it waited. To see how long it
+took in your data source, click its row. This takes you back to **All queries**
+with the **Query key** filter set to that query. The list shows its latest 100
+runs, and their **Duration** leaves out the wait.
+
+## Inspect a database query {#database-query-page}
+
+Click a query to open its page. Tiles show how long it ran in the data source
+(**Total duration**, without the wait in the queue) and the **Queue** it ran in.
+
+{/* TODO: screenshot — database query page header with the Total duration and Queue tiles */}
 
 ### Query {#query-2}
 

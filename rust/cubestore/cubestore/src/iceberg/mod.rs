@@ -126,6 +126,7 @@ use crate::import::limits::ConcurrencyLimits;
 use crate::metastore::iceberg::IcebergCatalogError;
 use crate::metastore::source::{IcebergCatalogSettings, SourceCredentials};
 use crate::metastore::MetaStore;
+use crate::queryplanner::optimizations::compare_intervals::CompareIntervalsRule;
 use crate::queryplanner::optimizations::is_not_distinct_from_join_keys::IsNotDistinctFromJoinKeysRule;
 use crate::queryplanner::query_executor::InlineTableProvider;
 use crate::queryplanner::{QueryPlannerImpl, StateTables};
@@ -582,6 +583,7 @@ impl Engine {
         // Before and after the rule that makes the types of operands the same.
         analyzer_rules.insert(0, Arc::new(DecimalComparisons));
         analyzer_rules.push(Arc::new(ExactDecimals));
+        analyzer_rules.push(Arc::new(CompareIntervalsRule {}));
         let mut logical_rules = Optimizer::new().rules;
         // Before the rule for DISTINCT.
         logical_rules.insert(0, Arc::new(CountWithDistinct));

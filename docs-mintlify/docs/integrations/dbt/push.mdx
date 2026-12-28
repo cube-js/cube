@@ -50,13 +50,16 @@ it](#switch-to-the-dbt-model-after-the-merge).
 - A [connected dbt repository](/docs/integrations/dbt#connect-your-dbt-repository)
   whose credential can write to it. Pulls need only read access, so you may have
   to update it:
-  - **HTTPS token:** a token with write scope, such as `repo` or
-    `contents: write` on GitHub, or `write_repository` on GitLab.
+  - **HTTPS token:** a token that can push and open pull requests. On GitHub,
+    that's `repo`, or `contents: write` and `pull-requests: write` for a
+    fine-grained token. On GitLab, it's `api` and `write_repository`. For direct
+    commits, `contents: write` or `write_repository` is enough.
   - **SSH key:** the same deploy key, added again with write access, such as
     **Allow write access** on GitHub. You don't need a new key.
-- Cube opens the pull request for you when the repository is on github.com or
-  gitlab.com and you connect with an HTTPS token. With an SSH key or another Git
-  host, Cube pushes the branch, and you open the pull request from it.
+- For Cube to open pull requests for you: a repository on github.com or
+  gitlab.com, connected with an HTTPS token. With an SSH key or another Git
+  host, you create each pull request from the pushed branch (see [Push a
+  cube](#push-a-cube)).
 - On Trino with password or token authentication, select **SSL** on the data
   source (see [SSL](/admin/connect-to-data/data-sources/trino#ssl)). Without
   it, every push at **Compile** or **Build in a validation schema** fails.
@@ -174,13 +177,24 @@ validation](#a-push-fails-during-validation)). The exception is **Compile** when
 to your warehouse or log in to it: Cube then [pushes the model validated by **Parse
 only**](#when-compile-falls-back-to-parse-only).
 
-After validation, Cube pushes the branch or direct commit. In pull request
-mode, Cube opens the pull request [when your Git host and credential support
-it](#prerequisites). Otherwise, open it from the pushed branch in your Git host.
+After validation, Cube pushes the branch or direct commit. In pull request mode,
+when a push to github.com or gitlab.com finishes, a message stays on the screen
+until you close it. Its button depends on [how you connect](#prerequisites):
+
+- **HTTPS token:** click **Open pull request** to review the pull request that
+  Cube opened.
+- **SSH key:** Cube can't open the pull request. Click **Create pull request**
+  to create it from the pushed branch in your Git host.
+
+On GitLab, the pull request is a merge request. On another Git host, create the
+pull request from the pushed branch yourself.
+
+{/* TODO: screenshot — message after a dbt push in pull request mode, with the Open pull request button */}
 
 When the push finishes or fails, you get a **dbt push finished** or **dbt push
 failed** notification in your [inbox](/docs/inbox). To find it, pick **Model
-syncs** in **Filter by kind**.
+syncs** in **Filter by kind**. It doesn't link to the pull request, so if the
+message is gone, look for the `cube/dbt-push/…` branch in your Git host.
 
 </Step>
 

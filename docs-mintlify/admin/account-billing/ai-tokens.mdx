@@ -164,8 +164,8 @@ tokens**, with how much of each is left and [an estimate of when it runs
 out][ref-credit-packages].
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d941ddc9-1500-4f64-980b-cf8b185895a3/-/format/auto/-/quality/smart/billing-credit-packages-light.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1dcf70e3-66eb-4fe9-af38-e0bff9a61b6f/-/format/auto/-/quality/smart/billing-credit-packages-dark.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/30f6d6c5-b5ca-48ae-8ec4-290992244263/-/format/auto/-/quality/smart/billing-credit-packages-light.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b032fc0d-8412-469f-965a-128ecb287524/-/format/auto/-/quality/smart/billing-credit-packages-dark.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
 </Frame>
 
 ## Track AI usage {#tracking-usage}
@@ -197,10 +197,10 @@ the requests behind a spike. It opens on the last 24 hours and updates live. The
 table shows the 1,000 most recent requests in the range. To see every request,
 narrow the range or [export the requests](#export-ai-requests).
 
-Times in the chart and the table are in UTC. Unless you use a preset, such as
-**Last 24 hours**, choose the range in UTC too (see
-[Limitations](#limitations)). A range can be up to 24 hours long and can't start
-more than 30 days ago.
+The time range, the chart and the table on this tab use your browser's time
+zone. A range can be up to 24 hours long and can't start more than 30 days ago.
+Days on **AI usage** are in UTC. To see the requests behind one of them, pick the
+hours of that UTC day: in New York in winter, 19:00 the day before to 19:00.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a74cf2cf-bbaa-4f83-8467-63005ee1bde1/-/format/auto/-/quality/smart/billing-ai-requests-light.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field, the Export CSV button and requests with their user, role, model, agent and deployment" />
@@ -224,8 +224,8 @@ To analyze AI cost yourself, for example to charge it back to teams, click
 every request in the time range that matches your search, including requests the
 table leaves out. It covers all deployments in the account.
 
-Times in the file are in UTC, like in the table. Choose the range in UTC too, as
-described in [Limitations](#limitations).
+Times in the file are in UTC, in the **Timestamp (UTC)** column. The table shows
+them in your browser's time zone.
 
 To export more than 24 hours, export one day at a time, soon after each day
 ends: a range can't start more than 30 days ago. If totals by user or role are
@@ -269,18 +269,6 @@ usage is paused until the budget resets: for everyone, when it's the AI token
 spend budget, or only for you, when it's the per-user AI token budget. To resume
 sooner, an admin raises the budget or turns it off under **Credits and
 limits**.
-
-## Limitations
-
-- The time range on **AI requests** shows your local time, but Cube reads it as
-  UTC. So the chart, the table and the export cover different hours than the
-  ones you picked. Convert the hours to UTC before you pick them. For a day in
-  New York in winter (UTC−5), pick 05:00 to 05:00 the next day. For a day in
-  Tokyo (UTC+9), pick 15:00 the day before to 15:00.
-
-  A preset, such as **Last 24 hours**, covers the right hours until you pause
-  live updates or move the range. If you're west of UTC, you can't pick the
-  latest hours, so use a preset for them.
 
 [ref-ai-overview]: /admin/ai
 [ref-pricing-ai-tokens]: /admin/account-billing/pricing#ai-tokens

@@ -99,9 +99,9 @@ Cube reports a name that breaks these rules as a compile error. Names are
 case-sensitive: `status` and `Status` are two different members.
 
 Also avoid names that clash with the columns of the DAX API's [date
-hierarchies][ref-dax-date-hierarchies]. By default, the DAX API adds `_year`,
-`_quarter`, `_month` and `_day` columns for each time dimension, so a
-`date_year` dimension next to a `date` time dimension clashes with one of them.
+hierarchies][ref-dax-date-hierarchies]. By default, the DAX API adds columns such
+as `date_year` and `date_trunc_year` for a `date` time dimension, so a `date_year`
+dimension next to it clashes with one of them.
 
 Names of view groups and of folders in a view can contain spaces and other
 characters. View group names are unique across the data model, and folder names
@@ -196,8 +196,8 @@ misread it:
 - **Special characters:** names with spaces, dashes or other punctuation.
 
 Use your database's quoting syntax: double quotes in most databases (Postgres,
-Snowflake, Redshift, Oracle), backticks in MySQL, BigQuery, Databricks and Cube
-Store, and square brackets in SQL Server. For example, here's a cube on a Postgres table
+Snowflake, Redshift, Oracle, Cube Store), backticks in MySQL, BigQuery and
+Databricks, and square brackets in SQL Server. For example, here's a cube on a Postgres table
 with an uppercase letter in its name, with a dimension on a column named
 `order`, a reserved keyword. In YAML, wrap such a value in single quotes, so
 that the double quotes stay part of the SQL:

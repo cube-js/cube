@@ -64,6 +64,7 @@ use crate::queryplanner::serialized_plan::SerializedPlan;
 use crate::queryplanner::topk::ClusterAggregateTopKLower;
 
 use crate::queryplanner::metadata_cache::MetadataCacheFactory;
+use crate::queryplanner::optimizations::compare_intervals::CompareIntervalsRule;
 use crate::queryplanner::optimizations::flatten_union::FlattenUnionRule;
 use crate::queryplanner::optimizations::is_not_distinct_from_join_keys::IsNotDistinctFromJoinKeysRule;
 use crate::queryplanner::optimizations::prune_union_columns::PruneUnionColumnsRule;
@@ -381,11 +382,13 @@ impl QueryPlannerImpl {
         config.options_mut().execution.parquet.split_row_group_reads = false;
 
         // TODO upgrade DF: build SessionContexts consistently
-        let analyzer_rules = if union_planning_rewrites {
+        let mut analyzer_rules = if union_planning_rewrites {
             Self::analyzer_rules_with_union_rewrites()
         } else {
             Analyzer::new().rules
         };
+        // After DataFusion's rules, as it needs the types after coercion
+        analyzer_rules.push(Arc::new(CompareIntervalsRule {}));
         let state = Self::minimal_session_state_from_final_config_with_runtime(config, runtime_env)
             .with_analyzer_rules(analyzer_rules)
             .with_optimizer_rule(Arc::new(RollingOptimizerRule {}))

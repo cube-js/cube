@@ -122,6 +122,8 @@
                 "pages": [
                   "docs/explore-analyze/automations/create",
                   "docs/explore-analyze/automations/monitor-runs",
+                  "docs/explore-analyze/automations/compare-runs",
+                  "docs/explore-analyze/automations/fix-failed-runs",
                   "docs/explore-analyze/automations/review-changes"
                 ]
               },
@@ -958,7 +960,8 @@
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
                   "GET /api/v1/deployments/{deploymentId}/env-vars",
-                  "PUT /api/v1/deployments/{deploymentId}/env-vars"
+                  "PUT /api/v1/deployments/{deploymentId}/env-vars",
+                  "DELETE /api/v1/deployments/{deploymentId}/env-vars/{name}"
                 ]
               },
               {
@@ -1190,6 +1193,7 @@
                   "GET /api/v1/deployments/{deploymentId}/automation-runs",
                   "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}",
                   "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/follow-up",
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements",
                   "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result",
                   "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop",
                   "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript",
@@ -1407,6 +1411,8 @@
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
                   "GET /api/v1/embed-tenants",
+                  "GET /api/v1/embed-tenants/{embedTenantName}",
+                  "PATCH /api/v1/embed-tenants/{embedTenantName}",
                   "DELETE /api/v1/embed-tenants/{embedTenantName}",
                   "GET /api/v1/embed-tenants/{embedTenantName}/groups",
                   "POST /api/v1/embed-tenants/{embedTenantName}/groups",
@@ -1975,6 +1981,10 @@
     {
       "source": "/api-reference/env-variables/set-env-variables",
       "destination": "/api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database"
+    },
+    {
+      "source": "/api-reference/data-model/commit-and-push-the-active-branchs-pending-changes",
+      "destination": "/api-reference/data-model/commit-and-push-a-dev-branchs-pending-changes-to-its-parent-branch"
     },
     {
       "source": "/admin/connect-to-data/hive-sparksql",

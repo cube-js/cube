@@ -210,7 +210,10 @@ The page groups variables into sections:
   the option it links to: you can't edit these variables here or add them to
   another section.
 
-{/* TODO: screenshot — Environment variables page with the Managed configuration section and its links to the Configuration page */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5641961b-2575-4152-bdda-5366497416f9/-/format/auto/-/quality/smart/managed-configuration-light.png" alt="Managed configuration section of the Environment variables page, where each variable links to its option on the Configuration page" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7ee6e086-1413-4f0c-92eb-35161e199bc6/-/format/auto/-/quality/smart/managed-configuration-dark.png" alt="Managed configuration section of the Environment variables page, where each variable links to its option on the Configuration page" />
+</Frame>
 
 Each section hides its variables until you click **Show variables**, and masks
 their values until you click **Reveal all values**. The values of variables
@@ -227,9 +230,9 @@ section and click the plus button. To change one, click its edit button, change
 the name or the value, and click the check mark. To remove a variable, click its
 delete button and confirm.
 
-Each save redeploys the deployment with the new values.
+Each time you add, change or delete a variable, Cube redeploys the deployment.
 
-To list or set variables from a script:
+To list, set or delete variables from a script:
 
 <Tabs>
 <Tab title="CLI">
@@ -245,6 +248,15 @@ cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.examp
 `GITHUB_PAT`. `variables set` adds or updates the variables you pass and keeps
 the others.
 
+To delete a variable, call the API with [`cube api`][ref-cli-api], because
+`cube variables` has no command for it:
+
+```bash
+cube api DELETE /api/v1/deployments/DEPLOYMENT_ID/env-vars/CUBEJS_DB_HOST
+```
+
+When the variable is deleted, the command prints `null`.
+
 </Tab>
 <Tab title="API">
 
@@ -256,12 +268,27 @@ curl -X PUT \
   "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/env-vars"
 ```
 
-Variables you leave out keep their values. See [Set environment
-variables][ref-api-set-env-vars] and [List environment
-variables][ref-api-list-env-vars] in the API reference.
+Variables you leave out keep their values. To delete a variable, put its name in
+the URL:
+
+```bash
+curl -X DELETE \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/env-vars/CUBEJS_DB_HOST"
+```
+
+When the variable is deleted, the API returns `204` with no body. See [Set
+environment variables][ref-api-set-env-vars], [List environment
+variables][ref-api-list-env-vars] and [Delete an environment
+variable][ref-api-delete-env-var] in the API reference.
 
 </Tab>
 </Tabs>
+
+From a script, you can't delete the credentials that Cube generates:
+`CUBEJS_API_SECRET`, `CUBEJS_SQL_USER`, `CUBEJS_SQL_PASSWORD`,
+`CUBE_CLOUD_MONITORING_METRICS_USER` and
+`CUBE_CLOUD_MONITORING_METRICS_PASSWORD`. Set a new value instead.
 
 ### Keep a value secret
 
@@ -340,6 +367,7 @@ the variable and use the flag.
 
 [ref-agents-default]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-api-credentials]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-api-delete-env-var]: /api-reference/env-variables/delete-an-environment-variable
 [ref-api-list-env-vars]: /api-reference/env-variables/list-environment-variables-including-the-database-connection-settings
 [ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
 [ref-api-settings]: /api-reference/deployments/get-deployment-settings
@@ -348,6 +376,7 @@ the variable and use the flag.
 [ref-automation-tools]: /docs/explore-analyze/automations/create#choose-which-tools-a-run-can-use
 [ref-auto-sus-config]: /admin/deployment/auto-suspension#configuration
 [ref-chat-api-auth]: /reference/embed-apis/chat-api#cube-token-authentication
+[ref-cli-api]: /reference/cli#find-and-call-api-endpoints
 [ref-cloud-auth]: /docs/data-modeling/access-control/context#authentication-integration
 [ref-continuous-deployment]: /admin/deployment/continuous-deployment
 [ref-csps]: /admin/deployment/dedicated/pre-aggregation-storage

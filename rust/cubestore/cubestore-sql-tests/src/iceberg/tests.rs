@@ -1943,6 +1943,43 @@ pub async fn iceberg_decimals(service: Box<dyn SqlClient>) -> TestResult {
     Ok(())
 }
 
+/// Arrow alone finds the difference of two timestamps, which has no days, less than any day.
+pub async fn iceberg_compare_intervals(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let _lake = Lake::connect(service).await;
+    query(
+        service,
+        "CREATE TABLE lake.db.shipments (id bigint, a timestamp, b timestamp)",
+    )
+    .await;
+    // The differences are 60 days, 10 hours and 1 day.
+    query(
+        service,
+        "INSERT INTO lake.db.shipments VALUES \
+         (1, TIMESTAMP '2024-03-01 00:00:00', TIMESTAMP '2024-01-01 00:00:00'), \
+         (2, TIMESTAMP '2024-01-01 10:00:00', TIMESTAMP '2024-01-01 00:00:00'), \
+         (3, TIMESTAMP '2024-01-02 00:00:00', TIMESTAMP '2024-01-01 00:00:00')",
+    )
+    .await;
+    for (filter, ids) in [
+        ("a - b < INTERVAL '1 day'", vec![2]),
+        ("a - b >= INTERVAL '1 day'", vec![1, 3]),
+        ("a - b = INTERVAL '2 month'", vec![1]),
+        (
+            "a - b BETWEEN INTERVAL '0 days' AND INTERVAL '1 day'",
+            vec![2, 3],
+        ),
+    ] {
+        let found = format!("SELECT id FROM lake.db.shipments WHERE {filter} ORDER BY id");
+        let ids: Vec<i64> = ids;
+        assert_eq!(query(service, &found).await, rows(&ids), "{filter}");
+    }
+    let joined = "SELECT x.id, y.id FROM lake.db.shipments x JOIN lake.db.shipments y \
+        ON x.a - y.a > INTERVAL '1 month' ORDER BY 1, 2";
+    assert_eq!(query(service, joined).await, rows(&[(1i64, 2i64), (1, 3)]));
+    Ok(())
+}
+
 pub async fn iceberg_decimal_numbers(service: Box<dyn SqlClient>) -> TestResult {
     let service = service.as_ref();
     let _lake = Lake::connect(service).await;

@@ -137,6 +137,9 @@ that build [pre-aggregations][ref-pre-aggregations], within the limits under
 legitimate query, so that runaway queries stop instead of holding your data
 source's resources.
 
+Some drivers [don't stop a query at the timeout, or have a fixed
+limit][ref-data-sources-limitations] that a higher timeout doesn't raise.
+
 The value is a whole number of seconds, such as `600`, or a whole number followed
 by `s`, `m` or `h`, such as `30s`, `10m` or `2h`. The default is `10m`.
 
@@ -175,13 +178,15 @@ environment][ref-environments-dev] of the branch you have open.
   variable, so set it for each named data source on the [Environment
   variables][ref-env-vars-page] page.
 - If pre-aggregations are built with [separate
-  credentials][ref-pre-aggregations-credentials], a build is cancelled at the
-  query timeout. With the same drivers, a lower
-  `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` cancels it sooner. For a named data
+  credentials][ref-pre-aggregations-credentials], a build fails at the query
+  timeout. With the same drivers, it fails sooner if
+  `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` is lower. For a named data
   source, that variable is `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`.
-  It defaults to `10m`, and this section doesn't manage it. To let such a build run longer, raise
-  both: the variable on the [Environment variables][ref-env-vars-page] page,
-  and the query timeout here.
+  It defaults to `10m`, and this section doesn't manage it. To let such a build
+  run longer, raise both: the variable on the [Environment
+  variables][ref-env-vars-page] page, and the query timeout here. Some drivers,
+  such as Databricks, also have a [fixed limit][ref-data-sources-limitations]
+  that these settings don't raise.
 - A query that loads pre-aggregation data into Cube Store stops after 20
   minutes, whatever the query timeout. If a build hits this limit, split the
   pre-aggregation into [partitions][ref-partitions], or use an [export
@@ -212,6 +217,7 @@ environment][ref-environments-dev] of the branch you have open.
 [ref-view-auto-run]: /reference/data-modeling/view#auto_run
 [ref-environments-prod]: /admin/deployment/environments#production-environment
 [ref-environments-dev]: /admin/deployment/environments#development-environments
+[ref-data-sources-limitations]: /admin/connect-to-data/data-sources#limitations
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-env-default-timezone]: /reference/configuration/environment-variables#cubejs_default_timezone
 [ref-env-default-limit]: /reference/configuration/environment-variables#cubejs_db_query_default_limit

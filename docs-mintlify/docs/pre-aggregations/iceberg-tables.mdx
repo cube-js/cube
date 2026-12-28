@@ -679,7 +679,7 @@ The list can also have views of other engines that Cube Store
 [can't query](/docs/pre-aggregations/iceberg-views#query-views-of-other-engines), so run a query on
 such a view before you generate a cube from it.
 The schemas of tables and views are named `<source>.<namespace>`, such as `lake.sales`. In the generated cubes, a namespace with several levels is in quotes of its own:
-``lake.`sales.europe`.orders``.
+`lake."sales.europe".orders`.
 
 If the tables can't be listed, a catalog may be down: see
 [Tables can't be listed](#tables-cant-be-listed).

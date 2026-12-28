@@ -42,6 +42,24 @@ describe('CubeStoreDriver dialect', () => {
     ]);
   });
 
+  it('is Postgres for a data source, over the connection of pre-aggregations', async () => {
+    await start('1.8.48');
+    const source = driver.asDataSource();
+
+    expect(source.asDataSource()).toBe(source);
+    expect([source, driver].map(d => [d.quoteIdentifier('a'), d.param(0)])).toEqual([['"a"', '$1'], ['`a`', '?']]);
+
+    await expect(source.query('SELECT "a" FROM t WHERE b = $1', ['x'])).rejects.toThrow(answeredBy(0));
+    await expect(driver.query('SELECT `a` FROM t WHERE b = ?', ['x'])).rejects.toThrow(answeredBy(0));
+    await expect(source.getPrefixTablesQuery('s', ['a', 'b'])).rejects.toThrow(answeredBy(0));
+
+    expect(server.received).toMatchObject([
+      { query: 'SELECT "a" FROM t WHERE b = $1', dialect: SqlDialect.Postgres, connectionIndex: 0 },
+      { query: 'SELECT `a` FROM t WHERE b = \'x\'', dialect: SqlDialect.Legacy, connectionIndex: 0 },
+      { query: expect.stringMatching(/table_schema = \$1 AND .*CONCAT\(\$2, '%'\) OR .*CONCAT\(\$3, '%'\)/) },
+    ]);
+  });
+
   it('refuses to send Postgres SQL to a Cube Store that would ignore the flag', async () => {
     await start('1.8.47');
 

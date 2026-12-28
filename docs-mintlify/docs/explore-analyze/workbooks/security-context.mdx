@@ -10,30 +10,22 @@ see the data a given end user would see.
 ## Applying a security context
 
 Developers and admins can apply a security context to their queries, in a
-workbook, on a dashboard or in [Explore][ref-explore]. Use it to check [access
-control][ref-access-control] and multitenancy without leaving Cube, or to find
-out why a query fails or returns no rows because the data model expects values
-your session lacks. Setting a security context needs edit access to the
-deployment, and overriding groups and user attributes needs the admin role.
-Without edit access, you always query with the context from your own session.
+workbook, on a dashboard, in [Explore][ref-explore] or in the Semantic Model
+IDE. Use it to check [access control][ref-access-control] and multitenancy
+without leaving Cube, or to find out why a query fails or returns no rows
+because the data model expects values your session lacks. Setting a security
+context needs edit access to the deployment, and overriding groups and user
+attributes needs the admin role. Without edit access, you always query with the
+context from your own session.
 
 Open the **Security context** dialog from the padlock in the page header. In
 development mode and in the IDE, use **Security context** in the top bar instead.
 Cube uses the values you set instead of the claims from your session when it creates
 the token for your queries. The [agent][ref-analytics-chat] runs its queries
-under the same context, in the workbook and in the IDE, unless you [ask it for
-another one](#asking-the-agent-for-a-security-context) for a single query. That
-lets you check that it sees what the end user would.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/V1dhvFGi-NI"
-  title="Testing groups and attributes with a security context in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
+under the same context in Analytics Chat, in the IDE, and in the chat panel of a
+workbook, a dashboard or Explore, unless you
+[ask it for another one](#asking-the-agent-for-a-security-context) for a single
+query. That lets you check that it sees what the end user would.
 
 <video
   autoPlay
@@ -52,6 +44,11 @@ lets you check that it sees what the end user would.
   src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/172af2cd.mp4"
 ></video>
 
+The context stays on in your browser after you leave the page or reload it. To
+go back to the context from your own session, click the padlock, or
+**Security context** in the top bar, and then **Clear**. Analytics Chat has no
+padlock, so do this in a workbook, on a dashboard, in Explore or in the IDE.
+
 ### What you can override
 
 - **Claims** — enter the security context as **JSON**, such as
@@ -66,6 +63,18 @@ lets you check that it sees what the end user would.
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d898c11c-96c4-41b8-aa18-b574e98fc3e8/-/format/auto/-/quality/smart/security-context-dialog-light.png" alt="Security context dialog with the JSON editor, the Inherit, Custom and None options for Groups, and User attributes" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5daf7262-0de1-41b8-a576-b5edd09034c4/-/format/auto/-/quality/smart/security-context-dialog-dark.png" alt="Security context dialog with the JSON editor, the Inherit, Custom and None options for Groups, and User attributes" />
 </Frame>
+
+This video tests groups and user attributes with a security context:
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/V1dhvFGi-NI"
+  title="Testing groups and attributes with a security context in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
 
 You can't use a security context to impersonate another user: the `email`
 claim always comes from your own session.

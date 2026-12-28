@@ -135,7 +135,9 @@ To let an API instance build missing pre-aggregations on demand, set
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
 to `true` on it. Such an instance builds a missing pre-aggregation while it
 answers the query, so the query waits for the build. When a pre-aggregation is
-outdated, the instance answers from it and rebuilds it in the background.
+outdated, the instance answers from it and leaves the rebuild to the refresh
+worker. A query with the `must-revalidate` [cache strategy][ref-cache-control]
+rebuilds it on the instance instead, and waits for the build.
 
 ## Keep several pre-aggregations consistent
 
@@ -204,13 +206,15 @@ ones such as `CUBEJS_PRE_AGGREGATIONS_JDBC_URL`,
 uses the data source's driver, so `CUBEJS_PRE_AGGREGATIONS_DB_TYPE` doesn't
 change the driver.
 
-Over the dedicated connection, a build is still cancelled at
+Over the dedicated connection, a build still fails at
 `CUBEJS_DB_QUERY_TIMEOUT`. With the Athena, BigQuery, ClickHouse, Dremio, Pinot,
-Postgres, Presto, Redshift, Snowflake and Trino drivers, it's cancelled sooner
+Postgres, Presto, Redshift, Snowflake and Trino drivers, it fails sooner
 if `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`
 (`CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` for a named data source)
 is lower. Both default to `10m`, so to let builds run longer, raise both. In
 Cube, raise the query timeout in [Model configuration][ref-model-config-timeout].
+Some drivers, such as Databricks, also have a [fixed
+limit][ref-data-sources-limitations] that these settings don't raise.
 
 Cube runs the build queries over the dedicated connection. It still runs
 [`refresh_key`][ref-refresh-strategy] and build range queries over the data
@@ -277,6 +281,7 @@ To reduce the load:
   without these parts, such as `sales`.
 
 [ref-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
+[ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
 [ref-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-refresh-groups]: /docs/pre-aggregations/refresh-groups
 [ref-no-partitions-built]: /docs/pre-aggregations/getting-started-pre-aggregations#no-pre-aggregation-partitions-were-built-yet
@@ -294,3 +299,4 @@ To reduce the load:
 [ref-env-preagg-db]: /reference/configuration/environment-variables#cubejs_pre_aggregations_db_
 [ref-watermarks]: /reference/data-modeling/context-variables#watermarks
 [ref-model-config-timeout]: /docs/data-modeling/configuration#query-timeout
+[ref-data-sources-limitations]: /admin/connect-to-data/data-sources#limitations

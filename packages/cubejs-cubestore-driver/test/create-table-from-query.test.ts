@@ -3,6 +3,7 @@ import path from 'path';
 
 import type { DriverInterface } from '@cubejs-backend/base-driver';
 
+import { SqlDialect } from '../codegen';
 import { CubeStoreDriver } from '../src/CubeStoreDriver';
 import { answeredBy, buildErrorMessage, buildResultMessage, MockCubeStoreServer } from './mock-cubestore-server';
 
@@ -36,7 +37,7 @@ describe('CubeStoreDriver.createTableFromQuery', () => {
     expect(await driver.createTableFromQuery(driver, 'pre.orders', 'SELECT * FROM t WHERE a = ?', ['x'], { requestId: '1' }))
       .toBe(true);
     expect(sentQueries()).toEqual([
-      'CREATE TABLE pre.orders AS (SELECT * FROM t WHERE a = \'x\')',
+      'CREATE TABLE "pre"."orders" AS (SELECT * FROM t WHERE a = \'x\')',
     ]);
   });
 
@@ -51,7 +52,7 @@ describe('CubeStoreDriver.createTableFromQuery', () => {
       ],
     });
     expect(sentQueries()).toEqual([
-      'CREATE TABLE pre.orders WITH (build_range_end = \'2024-01-31T23:59:59.999\') AS (SELECT 1) '
+      'CREATE TABLE "pre"."orders" WITH (build_range_end = \'2024-01-31T23:59:59.999\') AS (SELECT 1) '
         + 'AGGREGATIONS (sum("amount"), merge("rates")) INDEX by_code ("code") AGGREGATE INDEX totals ("paid")',
     ]);
   });
@@ -60,6 +61,29 @@ describe('CubeStoreDriver.createTableFromQuery', () => {
     await start(FEATURES);
 
     expect(await driver.createTableFromQuery(new CubeStoreDriver({ url: server.url }), 'pre.orders', 'SELECT 1', [])).toBe(true);
+  });
+
+  it('sends the query of a data source in its dialect, with its parameters', async () => {
+    await start(FEATURES);
+
+    await driver.createTableFromQuery(driver.asDataSource(), 'Pre.orders', 'SELECT * FROM t WHERE a = $1', ['x']);
+    expect(server.received).toMatchObject([{
+      query: 'CREATE TABLE "Pre"."orders" AS (SELECT * FROM t WHERE a = $1)', dialect: SqlDialect.Postgres
+    }]);
+  });
+
+  it('needs both the dialect and the statement for a pre-aggregation in the data source', async () => {
+    await start(FEATURES);
+    server.version = '1.8.47';
+    await expect(driver.asDataSource().loadPreAggregationIntoTable('pre.orders', 'CREATE TABLE pre.orders AS SELECT 1', [], {}))
+      .rejects.toThrow('does not support the Postgres dialect');
+
+    await driver.release();
+    await server.stop();
+    await start();
+    await expect(driver.asDataSource().loadPreAggregationIntoTable('pre.orders', 'CREATE TABLE pre.orders AS SELECT 1', [], {}))
+      .rejects.toThrow('does not support CREATE TABLE ... AS SELECT');
+    expect(sentQueries()).toEqual([]);
   });
 
   it('does nothing if the source is something else', async () => {

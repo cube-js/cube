@@ -346,16 +346,26 @@ access**, **Publish changes** publishes the dashboard, so the people it's shared
 with see the latest version. **Open published** opens the published dashboard.
 **Share** shows to users with **Full access**.
 
-Click the workbook's name, or the chevron next to it, to open its actions menu:
+{/* TODO: video — the workbook menu in a Creator Mode embed (GTM-352) */}
 
-- **Rename**, with **Can edit** or **Full access**.
+Click **Workbook actions**, the down arrow after the workbook's name, to open
+its menu:
+
+- **Rename**, with **Can edit** or **Full access**. Double-clicking the name does
+  the same.
 - **Duplicate**, offered as on the workbook's row.
 - **View all** goes back to the workspace home, and **Create workbook** starts a
   new one.
 - **Unpublish dashboard**, with **Full access**, takes the published dashboard
   down: its link stops working, and its comments, reviews and schedules are
-  deleted. The workbook and its draft stay, so it can be published again.
+  deleted. The workbook and its draft stay, so it can be published again. The item
+  shows only while the dashboard is published.
 - **Delete workbook**, with **Full access**.
+
+**Rename**, **Unpublish dashboard** and **Delete workbook** are inactive for users
+who don't have the access they need. A dashboard opened in Creator Mode, except a
+[starter dashboard](#default-dashboards), has [the same
+menu](/embedding/iframe/dashboards#show-or-hide-header-controls) after its title.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/eb257506-7cc5-43d3-a84e-792adb01b169/-/format/auto/-/quality/smart/creator-mode-workbook-menu-light.png" alt="Workbook actions menu in Creator Mode with Rename, Duplicate, View all, Create workbook, Unpublish dashboard and Delete workbook" />
@@ -368,21 +378,29 @@ The dashboard builder has no controls to set a dashboard's
 [slug](/docs/explore-analyze/dashboards#dashboard-slug), or to add or edit a
 [drill-through](/docs/explore-analyze/dashboards/drill-through). Embed users can ask
 the agent in the chat to do both, unless you [turned the chat or its authoring off](#ai).
-Before the agent adds a drill-through, the target dashboard needs:
+Before the agent adds a drill-through, the target dashboard needs a slug and published
+filters. The agent sets up what's missing when the embed user has **Can edit** or **Full
+access** on the target:
 
-- **A slug.** If the target has none, they first ask the agent to set one, in the
-  same chat and by the target's name: *"set the slug of the Order details dashboard
-  to order-details"*.
+- **A slug.** The agent offers one made from the first three words of the target's
+  title. Embed users agree or name another slug, and the agent sets it. They can also
+  ask for a slug by itself: *"set the slug of the Order details dashboard to
+  order-details"*.
 - **A published [filter](/docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values)
   for each of the chart's dimensions.** When the target's published version lacks one,
   the agent offers to add it and publish the target. It can't do this for a target
   that was never published or has unpublished changes. In that case, embed users
-  publish the target first and ask again.
+  publish the target first and ask again. A
+  published [app](/docs/explore-analyze/apps) needs only a slug.
 
-Setting the slug, adding a filter and publishing each take **Can edit** or **Full
-access** on the target. The agent can't find a [starter dashboard](#default-dashboards),
-so embed users duplicate it and drill through to their copy. The agent saves the
-drill-through in the draft. Viewers get it after **Publish changes**.
+A [starter dashboard](#default-dashboards) can be a target too, but the agent can't
+change it. When a starter dashboard lacks a slug or a filter, the agent offers to
+duplicate it, set up and publish the copy, and drill through to the copy. Embed users
+then [share the copy](#sharing-workbooks-explorations-dashboards-and-folders) with
+the people who view their dashboard.
+
+The agent saves the drill-through in the draft. Viewers get it after **Publish
+changes**.
 
 To delete a drill-through, embed users select **Remove drill-through** in the chart's
 menu.

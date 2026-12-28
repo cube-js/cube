@@ -74,7 +74,7 @@ interface SentMessage {
   // How many connections died under this message from a failure that can't be
   // attributed to a single message. Used to give it exactly one more round.
   fatalRounds: number;
-  requirement?: ServerRequirement;
+  requirements?: ServerRequirement[];
   // Set if the result is read while it arrives, in several messages.
   messages?: ResultMessages;
 }
@@ -86,7 +86,7 @@ export type WebSocketQueryOptions = {
   queryTracingObj?: any;
   responseFormat: QueryResultFormat;
   dialect?: SqlDialect;
-  requirement?: ServerRequirement;
+  requirements?: ServerRequirement[];
 };
 
 interface CubeStoreWebSocket extends WebSocket {
@@ -387,7 +387,7 @@ export class WebSocketConnection {
                 // eslint-disable-next-line no-restricted-syntax
                 for (const key of Object.keys(webSocket.sentMessages)) {
                   const sentMessage = webSocket.sentMessages[key];
-                  const unsupported = this.unsupportedError(nextWebSocket, sentMessage.requirement);
+                  const unsupported = this.unsupportedError(nextWebSocket, sentMessage.requirements);
 
                   if (unsupported) {
                     delete webSocket.sentMessages[key];
@@ -529,32 +529,28 @@ export class WebSocketConnection {
     }
   }
 
-  protected unsupportedError(socket: CubeStoreWebSocket, requirement?: ServerRequirement): Error | null {
+  protected unsupportedError(socket: CubeStoreWebSocket, requirements: ServerRequirement[] = []): Error | null {
     const version = socket.cubeStoreVersion ?? '0.0.0';
 
-    if (!requirement) {
-      return null;
+    for (const requirement of requirements) {
+      if ('name' in requirement) {
+        if (!socket.cubeStoreFeatures.has(requirement.name)) {
+          return new QueryError(`Cube Store ${version} does not support ${requirement.feature}`);
+        }
+      } else if (!isVersionGte(version, requirement.minVersion)) {
+        return new QueryError(
+          `Cube Store ${version} does not support ${requirement.feature}, ${requirement.minVersion} or later is required`
+        );
+      }
     }
 
-    if ('name' in requirement) {
-      return socket.cubeStoreFeatures.has(requirement.name) ? null : new QueryError(
-        `Cube Store ${version} does not support ${requirement.feature}`
-      );
-    }
-
-    if (isVersionGte(version, requirement.minVersion)) {
-      return null;
-    }
-
-    return new QueryError(
-      `Cube Store ${version} does not support ${requirement.feature}, ${requirement.minVersion} or later is required`
-    );
+    return null;
   }
 
   private async sendMessage(
     messageId: number,
     buffer: Uint8Array,
-    requirement?: ServerRequirement,
+    requirements?: ServerRequirement[],
     messages?: ResultMessages
   ): Promise<any> {
     if (buffer.length > this.maxMessageSize) {
@@ -572,7 +568,7 @@ export class WebSocketConnection {
     }
 
     const socket = await this.initWebSocket();
-    const unsupported = this.unsupportedError(socket, requirement);
+    const unsupported = this.unsupportedError(socket, requirements);
     if (unsupported) {
       throw unsupported;
     }
@@ -582,7 +578,7 @@ export class WebSocketConnection {
     }
 
     return new Promise((resolve, reject) => {
-      socket.sentMessages[messageId] = { resolve, reject, buffer, fatalRounds: 0, requirement, messages };
+      socket.sentMessages[messageId] = { resolve, reject, buffer, fatalRounds: 0, requirements, messages };
 
       // If socket is closing this message should be resent
       if (socket.readyState === WebSocket.OPEN) {
@@ -601,7 +597,7 @@ export class WebSocketConnection {
         // `messageId` is deliberately kept, like a re-send: Cube Store
         // de-duplicates on `(connection_id, message_id)`.
         delete socket.sentMessages[messageId];
-        this.sendMessage(messageId, buffer, requirement, messages).then(resolve, reject);
+        this.sendMessage(messageId, buffer, requirements, messages).then(resolve, reject);
       }
     });
   }
@@ -684,7 +680,7 @@ export class WebSocketConnection {
 
   public async query(query: string, parameters: QueryParameter[], options: WebSocketQueryOptions): Promise<any[]> {
     const { messageId, buffer } = this.queryMessage(query, parameters, options, 0);
-    return this.sendMessage(messageId, buffer, options.requirement);
+    return this.sendMessage(messageId, buffer, options.requirements);
   }
 
   /**
@@ -700,7 +696,7 @@ export class WebSocketConnection {
   ): Readable {
     const { messageId, buffer } = this.queryMessage(query, parameters, options, STREAM_WINDOW);
     const messages = new ResultMessages();
-    this.sendMessage(messageId, buffer, options.requirement, messages).catch(e => messages.fail(e));
+    this.sendMessage(messageId, buffer, options.requirements, messages).catch(e => messages.fail(e));
 
     let rows: any[] = [];
     let position = 0;
