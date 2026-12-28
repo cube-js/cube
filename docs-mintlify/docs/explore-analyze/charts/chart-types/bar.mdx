@@ -52,17 +52,17 @@ measure's **Break down by** field on the **Fields** tab. Then pick how the serie
 the icons next to it: **Stacked**, **Side by side** or **Stacked to 100%**. The icons are
 unavailable until the measure has a breakdown.
 
-A breakdown you add to a bar chart starts as **Stacked**. If it's already set when you pick **Bar**
-in the chart type picker, or Cube sets it then, it starts as **Side by side** on a chart with one
-measure and as **Stacked** on a chart with several.
+A breakdown starts as **Stacked**, with one exception. On a chart with one measure, it starts as
+**Side by side** if it was set when you picked **Bar** in the chart type picker. That includes a
+breakdown Cube sets for you when the query has another dimension.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b7a96e01-c7d5-4b84-9e31-c29eccba79c4/-/format/auto/-/quality/smart/stacking-placement-light.png" alt="Fields tab of a stacked bar chart with the placement icons next to Break down by and the Side by side tooltip" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/82c9c92d-41f0-4462-911b-e93862376c1a/-/format/auto/-/quality/smart/stacking-placement-dark.png" alt="Fields tab of a stacked bar chart with the placement icons next to Break down by and the Side by side tooltip" />
 </Frame>
 
-With two or more bar measures on one axis, each measure already draws its own bar, so **Side by
-side** is unavailable for their breakdowns. See
+With two or more bar measures on a chart, each measure already draws its own bar, so you can't
+also place a measure's series **Side by side**. See
 [stack several measures](/docs/explore-analyze/charts/configuration/color-and-stacking#per-series-stacking).
 
 ### Stacked

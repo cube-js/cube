@@ -188,10 +188,9 @@ On a bar or area chart, the series of a measure with a **Break down by** field s
 the dimension axis. You decide how they share it with the icons next to **Break down by** on the
 **Fields** tab. The icons are disabled until you choose a **Break down by** field.
 
-When you add a **Break down by** field to a bar chart, its series start as **Stacked**. If the field
-is already set when you pick **Bar** in the chart type picker, or Cube sets it then, its series start
-**Side by side** on a chart with one measure and **Stacked** on a chart with several. On an area
-chart, series start as **Stacked**.
+Series start as **Stacked**, with one exception. On a bar chart with one measure, they start
+**Side by side** if the **Break down by** field was set when you picked **Bar** in the chart type
+picker. That includes a field Cube sets for you when the query has another dimension.
 
 | Placement | Bar | Area | What you see |
 |---|---|---|---|
@@ -219,10 +218,9 @@ In a stack, the first legend entry is the segment farthest from the axis.
 
 ### Stack several measures {#per-series-stacking}
 
-Each measure has its own placement. With two or more bar measures on one axis, each measure gets
-its own bar at every point, side by side, so **Side by side** is unavailable for their **Break down
-by** fields.
-Each bar can still stack its measure's series, which gives clusters of stacked bars.
+Each measure has its own placement. With two or more bar measures on a chart, each measure gets
+its own bar at every point, whichever axis it's on. So you can't also place a measure's series
+**Side by side**. Each bar can still stack its measure's series, which gives clusters of stacked bars.
 
 <Frame>
   <img
@@ -300,9 +298,10 @@ in the legend, dimmed. Click the same entry again to show all series.
 To show or hide one series without affecting the others, <kbd>Cmd</kbd>+click it on macOS or
 <kbd>Ctrl</kbd>+click it on Windows and Linux. The last visible series can't be hidden.
 
-On a bar, line, area or scatter chart, clicking the legend of a measure without a **Break down by**
-field does nothing. When several measures have the same **Break down by** field, a click affects all
-of them.
+A bar, line, area or scatter chart with several measures can have several legends. A click shows
+or hides series in every measure with the same **Break down by** field, and doesn't change which
+series the other measures show. Clicking the legend of a measure without a **Break down by** field
+does nothing.
 
 What you show or hide isn't saved: reloading the page or changing the chart's fields or settings
 shows all series again.
