@@ -20,11 +20,11 @@ The result opens in a dialog over the report. There, you can
 you can also [go deeper](#working-with-the-result). To add or change a filter, a measure or
 a dimension, [open the result in Explore](#exploring-from-a-drill-down).
 
-You can drill down in table cells, pivots included, in the **Results** table of a workbook,
-and on chart values: bars, line and area points, pie slices, scatter points, heatmap cells,
-funnel stages, boxes and outliers of a boxplot, Sankey ribbons, map markers, and the value
-of a KPI chart's **Number** or **Sparkline** block. Drilling works in workbooks, in
-Explore, and on dashboards, published and embedded. In [Analytics
+You can drill down in table cells, pivots included, in the **Results** table of a workbook
+or Explore, and on chart values: bars, line and area points, pie slices, scatter points,
+heatmap cells, funnel stages, boxes and outliers of a boxplot, Sankey ribbons, map markers,
+and the value of a KPI chart's **Number** or **Sparkline** block. Drilling works in
+workbooks, in Explore, and on dashboards, published and embedded. In [Analytics
 Chat](/docs/explore-analyze/analytics-chat#reading-a-query-result), you can use **Drill
 down** on a result's **Chart** view, but not in its **Results** table.
 
@@ -70,9 +70,10 @@ and Day, and is dropped at Hour.
 
 A time dimension cell at a
 [custom granularity](/docs/data-modeling/dimensions#custom-granularities), such as a fiscal
-year, has no **Drill down**. When you drill down from another value on its row, the result
-keeps to exactly the rows the table grouped into that row's bucket, and so does drilling
-again in the dialog. The dialog's filter names the days those rows span.
+year, has no **Drill down**. When you drill down from a measure value on its row, or break
+it out, the result keeps to exactly the rows the table grouped into that row's bucket. If you
+[go deeper](#working-with-the-result) from the break-out, the next result keeps to them too.
+The dialog's filter names the days those rows span.
 
 ## Breaking out a value
 
@@ -159,7 +160,7 @@ next to them.
 To go deeper from a finer period or a break-out, drill a time dimension cell of the dialog
 into a finer period, or break out a measure value in its table or chart. To see the rows
 behind a measure value in the dialog, [open the result in Explore](#exploring-from-a-drill-down)
-and drill down there. From the rows behind a value, you can't go deeper in the dialog.
+and drill down there.
 
 ## Exploring from a drill-down
 
