@@ -512,9 +512,14 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
             "returns 2",
         ),
         ("SELECT * FROM grows", ""),
+        // Its own columns stay, and Trino reads it too.
+        (
+            "SELECT count(*) AS a FROM (SELECT DISTINCT * FROM grows) g",
+            "count",
+        ),
     ];
     for (i, (sql, _)) in views.iter().enumerate() {
-        add(&format!("grown{i}"), "trino", sql, &[("a", "int")]);
+        add(&format!("grown{i}"), "trino", sql, &[("a", "long")]);
         let sql = format!("SELECT a FROM lake.db.grown{i}");
         assert_eq!(query(service, &sql).await, rows(&[1]));
     }
@@ -522,12 +527,37 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
     query(service, "INSERT INTO lake.db.grows VALUES (1, 2)").await;
     for (i, (_, reason)) in views.iter().enumerate() {
         let sql = format!("SELECT a FROM lake.db.grown{i}");
-        if reason.is_empty() {
-            assert_eq!(query(service, &sql).await, rows(&[1, 1]));
-        } else {
-            let error = query_error(service, &sql).await;
-            assert!(error.contains(reason), "{}", error);
+        match *reason {
+            "" => assert_eq!(query(service, &sql).await, rows(&[1, 1])),
+            "count" => assert_eq!(query(service, &sql).await, rows(&[2])),
+            reason => {
+                let error = query_error(service, &sql).await;
+                assert!(error.contains(reason), "{}", error);
+            }
         }
+    }
+    // Long queries take neither the stack nor the time of all.
+    let repeat = |part: &str, between: &str| vec![part; 100].join(between);
+    let nested = |start: &str, end: &str| format!("{}a{}", start.repeat(20), end.repeat(20));
+    for (i, (sql, count)) in [
+        (format!("SELECT {} AS a FROM grows", repeat("a", " + ")), 2),
+        (repeat("SELECT a FROM grows", " UNION ALL "), 200),
+        (
+            format!("SELECT a FROM grows WHERE {}", repeat("a = 1", " AND ")),
+            2,
+        ),
+        (
+            format!("SELECT {} AS a FROM grows", nested("nullif(", ", 2)")),
+            2,
+        ),
+        (format!("SELECT {} AS a FROM grows", nested("-(", ")")), 2),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        add(&format!("long{i}"), "trino", &sql, &[("a", "long")]);
+        let count_rows = format!("SELECT count(a) FROM lake.db.long{i}");
+        assert_eq!(query(service, &count_rows).await, rows(&[count]), "{}", sql);
     }
     // Spark can give the columns of `*` other names, also those of each other.
     let swapped = [("amount", "long"), ("place", "string"), ("id", "long")];

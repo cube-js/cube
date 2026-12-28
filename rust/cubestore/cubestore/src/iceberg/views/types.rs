@@ -204,15 +204,33 @@ impl Checker<'_> {
     }
 
     fn comparison(&self, left: &Expr, right: &Expr, schema: &DFSchema) -> Checked {
-        let (left_kind, right_kind) = (self.expr(left, schema)?, self.expr(right, schema)?);
-        let what = format!("{} and {}", left, right);
-        self.key(self.mix(left_kind, right_kind, what)?, left)
+        self.comparisons(left, [right], schema)?;
+        Ok(())
     }
 
-    fn expect(&self, expr: &Expr, kinds: &[Kind], schema: &DFSchema) -> Checked {
+    /// Compares each of `others` with `expr`, and returns the kind of `expr`.
+    fn comparisons<'a>(
+        &self,
+        expr: &Expr,
+        others: impl IntoIterator<Item = &'a Expr>,
+        schema: &DFSchema,
+    ) -> Checked<Kind> {
         let kind = self.expr(expr, schema)?;
+        for other in others {
+            let other_kind = self.expr(other, schema)?;
+            let mixed = self.mix(kind, other_kind, format_args!("{} and {}", expr, other))?;
+            self.key(mixed, expr)?;
+        }
+        Ok(kind)
+    }
+
+    fn expect(&self, expr: &Expr, kinds: &[Kind], schema: &DFSchema) -> Checked<Kind> {
+        self.is_one_of(self.expr(expr, schema)?, expr, kinds)
+    }
+
+    fn is_one_of(&self, kind: Kind, expr: &Expr, kinds: &[Kind]) -> Checked<Kind> {
         if kind == Kind::Null || kinds.contains(&kind) {
-            return Ok(());
+            return Ok(kind);
         }
         self.refuse(format!("'{}' of the type {:?} at its place", expr, kind))
     }
@@ -227,6 +245,7 @@ impl Checker<'_> {
         })
     }
 
+    /// Visits each part once: with two visits on every level, a long sum would take forever.
     fn expr(&self, expr: &Expr, schema: &DFSchema) -> Checked<Kind> {
         const NUMBERS: [Kind; 3] = [Kind::Integer, Kind::Decimal, Kind::Double];
         match expr {
@@ -247,9 +266,9 @@ impl Checker<'_> {
                 | Operator::IsDistinctFrom
                 | Operator::IsNotDistinctFrom => self.comparison(left, right, schema)?,
                 Operator::Plus | Operator::Minus | Operator::Multiply => {
-                    self.expect(left, &NUMBERS, schema)?;
-                    self.expect(right, &NUMBERS, schema)?;
-                    self.all([left.as_ref(), right.as_ref()], schema)?;
+                    let left = self.expect(left, &NUMBERS, schema)?;
+                    let right_kind = self.expect(right, &NUMBERS, schema)?;
+                    self.mix(left, right_kind, right)?;
                     if let DataType::Decimal128(LARGE_DECIMAL.., _) = expr.get_type(schema)? {
                         return self.refuse(format!("the digits of '{}'", expr));
                     }
@@ -260,24 +279,20 @@ impl Checker<'_> {
                 }
                 _ => return self.refuse(format!("'{}'", expr)),
             },
-            Expr::Not(inner) => self.expect(inner, &[Kind::Boolean], schema)?,
-            Expr::Negative(inner) => {
-                self.expect(inner, &NUMBERS, schema)?;
-                return self.expr(inner, schema);
+            Expr::Not(inner) => {
+                self.expect(inner, &[Kind::Boolean], schema)?;
             }
+            Expr::Negative(inner) => return self.expect(inner, &NUMBERS, schema),
             Expr::IsNull(inner) | Expr::IsNotNull(inner) => {
                 self.expr(inner, schema)?;
             }
             Expr::Between(Between {
                 expr, low, high, ..
             }) => {
-                self.comparison(expr, low, schema)?;
-                self.comparison(expr, high, schema)?;
+                self.comparisons(expr, [low.as_ref(), high.as_ref()], schema)?;
             }
             Expr::InList(InList { expr, list, .. }) => {
-                for item in list {
-                    self.comparison(expr, item, schema)?;
-                }
+                self.comparisons(expr, list, schema)?;
             }
             Expr::Like(Like {
                 expr,
@@ -294,10 +309,12 @@ impl Checker<'_> {
                 when_then_expr,
                 else_expr,
             }) => {
-                for (when, _) in when_then_expr {
-                    match operand {
-                        Some(operand) => self.comparison(operand, when, schema)?,
-                        None => self.expect(when, &[Kind::Boolean], schema)?,
+                let conditions = when_then_expr.iter().map(|(when, _)| when.as_ref());
+                if let Some(operand) = operand {
+                    self.comparisons(operand, conditions, schema)?;
+                } else {
+                    for condition in conditions {
+                        self.expect(condition, &[Kind::Boolean], schema)?;
                     }
                 }
                 let results = when_then_expr.iter().map(|(_, then)| then.as_ref());
@@ -308,11 +325,10 @@ impl Checker<'_> {
                 match (func.name(), args.as_slice()) {
                     ("coalesce", args) => return self.all(args, schema),
                     ("nullif", [value, other]) => {
-                        self.comparison(value, other, schema)?;
-                        return self.expr(value, schema);
+                        return self.comparisons(value, [other], schema);
                     }
                     ("date_trunc", [_, time]) => {
-                        self.expect(time, &[Kind::Date, Kind::Timestamp], schema)?
+                        self.expect(time, &[Kind::Date, Kind::Timestamp], schema)?;
                     }
                     _ => return self.refuse(format!("'{}'", expr)),
                 }
@@ -331,9 +347,11 @@ impl Checker<'_> {
                 }
                 match func.name() {
                     "count" | "min" | "max" if is_plain => {}
-                    "sum" if is_plain => self.expect(argument, &NUMBERS, schema)?,
+                    "sum" if is_plain => {
+                        self.is_one_of(kind, argument, &NUMBERS)?;
+                    }
                     "avg" if is_plain => {
-                        self.expect(argument, &[Kind::Integer, Kind::Double], schema)?
+                        self.is_one_of(kind, argument, &[Kind::Integer, Kind::Double])?;
                     }
                     _ => return self.refuse(format!("'{}'", expr)),
                 }

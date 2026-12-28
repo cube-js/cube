@@ -19,6 +19,7 @@ use itertools::Itertools;
 use sqlparser::ast::{
     visit_relations, Ident, Insert, ObjectName, ObjectNamePart, Statement, TableObject,
 };
+use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
@@ -85,12 +86,10 @@ impl Reading {
     }
 
     fn of_view(view: ReadView) -> Self {
+        let reading = Self::of_statement(&view.statement);
         Self {
-            target: None,
-            relations: relations(&view.statement),
-            reads_metadata: reads_metadata_tables(&view.statement),
-            height: 0,
             view: Some(view),
+            ..reading
         }
     }
 }
@@ -115,7 +114,8 @@ impl IcebergServiceImpl {
         catalogs: &Arc<dyn CatalogProviderList>,
     ) -> Result<LogicalPlan, CubeError> {
         let mut statement = Statement::Query(stored.query.clone());
-        self.open_sources(&statement, catalogs).await?;
+        self.open_sources(source_names(&statement)?, catalogs)
+            .await?;
         let reading = Reading::of_statement(&statement);
         self.plan_all(reading, catalogs, &[plain(name)]).await?;
         rewrite_grouping_sets(&mut statement)?;
@@ -239,29 +239,34 @@ impl IcebergServiceImpl {
     ) -> Result<Reading, CubeError> {
         let source = identifier(&name.0[0])?;
         let namespace = ident.namespace().clone();
+        let name = name.clone();
         // On the threads that have the stack for long queries.
-        let read = async move { StoredView::read(&metadata, &source, &namespace) };
-        let stored = self.engine().await?.runtime.spawn(read)?.await??;
-        let mut statement = Statement::Query(stored.query.clone());
-        self.open_sources(&statement, catalogs).await?;
-        rewrite_grouping_sets(&mut statement)?;
-        let view = ReadView {
-            name: name.clone(),
-            ident,
-            catalog,
-            stored,
-            statement,
+        let read = async move {
+            let stored = StoredView::read(&metadata, &source, &namespace)?;
+            let mut statement = Statement::Query(stored.query.clone());
+            let sources = source_names(&statement)?;
+            rewrite_grouping_sets(&mut statement)?;
+            let view = ReadView {
+                name,
+                ident,
+                catalog,
+                stored,
+                statement,
+            };
+            Ok::<_, CubeError>((Reading::of_view(view), sources))
         };
-        Ok(Reading::of_view(view))
+        let (reading, sources) = self.engine().await?.runtime.spawn(read)?.await??;
+        self.open_sources(sources, catalogs).await?;
+        Ok(reading)
     }
 
     /// Views can read tables of sources that the statement doesn't name.
     async fn open_sources(
         &self,
-        statement: &Statement,
+        sources: BTreeSet<String>,
         catalogs: &Arc<dyn CatalogProviderList>,
     ) -> Result<(), CubeError> {
-        for source in source_names(statement)? {
+        for source in sources {
             if catalogs.catalog(&source).is_none() {
                 let catalog = self.open_query_catalog(&source).await?;
                 catalogs.register_catalog(source, Arc::new(catalog));
