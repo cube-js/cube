@@ -507,7 +507,11 @@ paths:
             setting doesn't cause it: a request it refuses gets a JSON-RPC error object with HTTP
             status `200`.
         '429':
-          description: The account has reached its AI usage limit.
+          description: >-
+            AI usage is paused, because the account or the user has reached an AI token budget, or
+            because the AI tokens have run out. Tokens that run out stop users with an `internalId`,
+            not users with an `externalId`. The `error` string in the response body starts with the
+            reason.
         '503':
           description: >-
             The server is shutting down. Retry the request after the number of seconds in the

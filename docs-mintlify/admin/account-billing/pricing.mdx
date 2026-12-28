@@ -331,8 +331,9 @@ You can go down to 2 workers, but 4 is the recommended minimum. Set the number a
 the size in **Settings → Configuration**. See [Cube Store Worker
 sizes](#cube-store-worker-tiers).
 * **AI token budgets** pause AI usage at an amount you set: the AI token spend
-budget for the whole account, and the per-user AI token budget for each user.
-See [Cap AI spend][ref-ai-spend-budget].
+budget for the whole account, the per-user AI token budget for each user with a seat,
+and the AI token budget per embedded user for each external user of your
+[embedded analytics][ref-embedding]. See [Cap AI spend][ref-ai-spend-budget].
 
 ## Payment terms
 
@@ -423,4 +424,5 @@ instead.
 [ref-auto-suspension]: /admin/deployment/auto-suspension
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-ai-spend-budget]: /admin/account-billing/ai-tokens#cap-ai-spend
+[ref-embedding]: /embedding
 [ref-query-history-api]: /admin/monitoring/query-history#reading-query-history-programmatically
