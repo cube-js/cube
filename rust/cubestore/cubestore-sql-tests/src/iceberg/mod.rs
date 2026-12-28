@@ -16,3 +16,4 @@ pub mod security_tests;
 #[cfg(test)]
 mod service_tests;
 pub mod tests;
+pub mod view_tests;

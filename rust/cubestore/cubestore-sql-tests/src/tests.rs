@@ -11,6 +11,7 @@ use crate::iceberg::grouping_tests::*;
 use crate::iceberg::new_table_tests::*;
 use crate::iceberg::security_tests::*;
 use crate::iceberg::tests::*;
+use crate::iceberg::view_tests::*;
 use crate::rows::{rows, NULL};
 use crate::SqlClient;
 use async_compression::tokio::write::GzipEncoder;
@@ -541,6 +542,17 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             iceberg_optimize_changed_table,
         ),
         t("iceberg_file_cache", iceberg_file_cache),
+        t("iceberg_views", iceberg_views),
+        t(
+            "iceberg_views_in_rest_catalog",
+            iceberg_views_in_rest_catalog,
+        ),
+        t("iceberg_views_in_hive", iceberg_views_in_hive),
+        t(
+            "iceberg_views_of_other_engines",
+            iceberg_views_of_other_engines,
+        ),
+        t("iceberg_nested_views", iceberg_nested_views),
     ];
 
     let test_list = if prefix == "migration" {
@@ -659,6 +671,11 @@ lazy_static::lazy_static! {
         "iceberg_time_travel",
         "iceberg_types",
         "iceberg_update",
+        "iceberg_views",
+        "iceberg_views_in_rest_catalog",
+        "iceberg_views_in_hive",
+        "iceberg_views_of_other_engines",
+        "iceberg_nested_views",
         "iceberg_widened_columns",
 
         // These are confirmed to fail if you backport migration tests to old cube (thus making
@@ -765,19 +782,20 @@ async fn insert(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
 }
 
 async fn refresh_selects(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
-    let t = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap()
-        .as_secs_f64();
-
+    let now = || {
+        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+        let tens = (now.unwrap().as_secs_f64() / 10.).floor();
+        vec![Row::new(vec![TableValue::Float(tens.into())])]
+    };
+    let before = now();
     let result = service
         .exec_query("SELECT FLOOR((UNIX_TIMESTAMP()) / 10)")
         .await?;
 
-    assert_eq!(
-        result.get_rows(),
-        &vec![Row::new(vec![TableValue::Float((t / 10.).floor().into())])]
-    );
+    // The next ten seconds can start during the query.
+    if result.get_rows() != &before {
+        assert_eq!(result.get_rows(), &now());
+    }
 
     let result = service
         .exec_query("SELECT ((3600 * 24 - 28800) / 86400)")

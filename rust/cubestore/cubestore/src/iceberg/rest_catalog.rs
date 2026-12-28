@@ -4,10 +4,11 @@ use crate::iceberg::rest_auth::{
     check_origin, read_configuration, AuthType, CheckedAuth, ResolvedCatalog,
 };
 use crate::iceberg::vended::{table_storage, StorageCredentials, WithoutAccess, VENDED_ACCESS};
+use crate::iceberg::views::{check_size, no_view, NewView, ViewCatalog, MAX_METADATA_SIZE};
 use crate::import::host_filter::LocationHostFilter;
 use async_trait::async_trait;
 use iceberg::io::{FileIO, FileIOBuilder, StorageFactory};
-use iceberg::spec::TableProperties;
+use iceberg::spec::{TableProperties, ViewMetadata};
 use iceberg::table::Table;
 use iceberg::{
     Catalog, CatalogBuilder, Error, ErrorKind, Namespace, NamespaceIdent, Result, Runtime,
@@ -19,8 +20,10 @@ use iceberg_catalog_rest::{
     REST_CATALOG_PROP_URI,
 };
 use moka::future::Cache;
-use reqwest_iceberg::header::{HeaderMap, HeaderName, HeaderValue, ETAG, IF_NONE_MATCH};
-use reqwest_iceberg::{Client, StatusCode, Url};
+use reqwest_iceberg::header::{
+    HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE, ETAG, IF_NONE_MATCH,
+};
+use reqwest_iceberg::{Client, Method, StatusCode, Url};
 use serde::de::DeserializeOwned;
 use serde_derive::Deserialize;
 use std::collections::{BTreeMap, HashMap};
@@ -117,6 +120,20 @@ impl RestConnection {
         url: &str,
         etag: Option<&str>,
     ) -> Result<(StatusCode, HeaderMap, Vec<u8>)> {
+        self.send(resolved, Method::GET, url, etag, None, u64::MAX)
+            .await
+    }
+
+    /// Leaves out the rest of a response that is larger than `max_size`.
+    async fn send(
+        &self,
+        resolved: &ResolvedCatalog,
+        method: Method,
+        url: &str,
+        etag: Option<&str>,
+        body: Option<Vec<u8>>,
+        max_size: u64,
+    ) -> Result<(StatusCode, HeaderMap, Vec<u8>)> {
         let failed = |e: reqwest_iceberg::Error| {
             Error::new(
                 ErrorKind::Unexpected,
@@ -127,11 +144,14 @@ impl RestConnection {
         let headers = extra_headers(&resolved.properties)?;
         let mut request = self
             .client
-            .get(url)
+            .request(method, url)
             .timeout(REQUEST_TIMEOUT)
             .headers(headers.clone());
         if let Some(etag) = etag {
             request = request.header(IF_NONE_MATCH, etag);
+        }
+        if let Some(body) = body {
+            request = request.header(CONTENT_TYPE, "application/json").body(body);
         }
         let mut request = request.build().map_err(failed)?;
         // Only the library can take a request out of its type, so what was signed is copied.
@@ -147,10 +167,16 @@ impl RestConnection {
         // As in the library's client, headers of the source win over those of the sign-in.
         request.headers_mut().extend(headers);
 
-        let response = self.client.execute(request).await.map_err(failed)?;
+        let mut response = self.client.execute(request).await.map_err(failed)?;
         let status = response.status();
         let headers = response.headers().clone();
-        let body = response.bytes().await.map_err(failed)?.to_vec();
+        let mut body = Vec::new();
+        while body.len() as u64 <= max_size {
+            match response.chunk().await.map_err(failed)? {
+                Some(chunk) => body.extend_from_slice(&chunk),
+                None => break,
+            }
+        }
         Ok((status, headers, body))
     }
 
@@ -162,14 +188,9 @@ impl RestConnection {
     ) -> Result<Option<(LoadTableResult, Option<String>)>> {
         check_ident(table)?;
         let resolved = self.resolved().await?;
-        let property = |name: &str| resolved.properties.get(name);
-        let uri = property(REST_CATALOG_PROP_URI).map_or("", |uri| uri.trim_end_matches('/'));
-        let prefix = property("prefix").map_or(String::new(), |prefix| format!("/{}", prefix));
         let url = format!(
-            "{}/v1{}/namespaces/{}/tables/{}",
-            uri,
-            prefix,
-            table.namespace().to_url_string(),
+            "{}/tables/{}",
+            namespace_url(resolved, table.namespace()),
             table.name()
         );
         let (status, headers, body) = self.get(resolved, &url, etag).await?;
@@ -234,6 +255,18 @@ impl RestConnection {
             Some(loaded.storage_credentials),
         ))
     }
+}
+
+fn namespace_url(resolved: &ResolvedCatalog, namespace: &NamespaceIdent) -> String {
+    let property = |name: &str| resolved.properties.get(name);
+    let uri = property(REST_CATALOG_PROP_URI).map_or("", |uri| uri.trim_end_matches('/'));
+    let prefix = property("prefix").map_or(String::new(), |prefix| format!("/{}", prefix));
+    format!(
+        "{}/v1{}/namespaces/{}",
+        uri,
+        prefix,
+        namespace.to_url_string()
+    )
 }
 
 /// The library's client puts names into URLs as they are, where these would lead to another table
@@ -587,4 +620,188 @@ impl Catalog for CubeRestCatalog {
         let updated = self.connection.catalog.update_table(commit).await?;
         self.with_access(updated).await
     }
+}
+
+/// Whether a catalog without views can answer with this to a request about them.
+fn has_no_views(status: StatusCode) -> bool {
+    matches!(
+        status,
+        StatusCode::BAD_REQUEST
+            | StatusCode::METHOD_NOT_ALLOWED
+            | StatusCode::NOT_ACCEPTABLE
+            | StatusCode::UNPROCESSABLE_ENTITY
+            | StatusCode::NOT_IMPLEMENTED
+    )
+}
+
+#[derive(Deserialize)]
+struct ListViewsResult {
+    #[serde(default)]
+    identifiers: Vec<TableIdent>,
+    #[serde(default, rename = "next-page-token")]
+    next_page_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct LoadViewResult {
+    metadata: ViewMetadata,
+}
+
+impl CubeRestCatalog {
+    /// `view` is left out for requests about all views of a namespace.
+    async fn send_about_views(
+        &self,
+        method: Method,
+        namespace: &NamespaceIdent,
+        view: Option<&str>,
+        query: Option<(&str, &str)>,
+        body: Option<serde_json::Value>,
+    ) -> Result<(StatusCode, Vec<u8>)> {
+        check_names(namespace.as_ref())?;
+        let resolved = self.connection.resolved().await?;
+        let mut url = format!("{}/views", namespace_url(resolved, namespace));
+        if let Some(view) = view {
+            check_names([&view.to_string()])?;
+            url = format!("{}/{}", url, view);
+        }
+        if let Some(parameter) = query {
+            url = Url::parse_with_params(&url, [parameter])?.to_string();
+        }
+        let body = body.map(|body| serde_json::to_vec(&body)).transpose()?;
+        // Pages of a listing have no limit.
+        let max_size = view.map_or(u64::MAX, |_| MAX_METADATA_SIZE);
+        let connection = &self.connection;
+        let sent = connection.send(resolved, method, &url, None, body, max_size);
+        let (status, _, body) = sent.await?;
+        Ok((status, body))
+    }
+
+    /// What the catalog says about a view. `None` if there is no view with the name.
+    async fn view_response(&self, view: &TableIdent) -> Result<Option<Vec<u8>>> {
+        let (namespace, name) = (view.namespace(), Some(view.name()));
+        let sent = self.send_about_views(Method::GET, namespace, name, None, None);
+        let (status, body) = sent.await?;
+        match status {
+            StatusCode::OK => Ok(Some(body)),
+            status if status == StatusCode::NOT_FOUND || has_no_views(status) => Ok(None),
+            status => Err(response_error(status, &body)),
+        }
+    }
+}
+
+#[async_trait]
+impl ViewCatalog for CubeRestCatalog {
+    async fn list_views(&self, namespace: &NamespaceIdent) -> Result<Vec<TableIdent>> {
+        let mut views = Vec::new();
+        let mut page: Option<String> = None;
+        loop {
+            let query = page.as_deref().map(|page| ("pageToken", page));
+            let sent = self.send_about_views(Method::GET, namespace, None, query, None);
+            let (status, body) = sent.await?;
+            if page.is_none() && (status == StatusCode::NOT_FOUND || has_no_views(status)) {
+                return Ok(Vec::new());
+            }
+            if status != StatusCode::OK {
+                return Err(response_error(status, &body));
+            }
+            let listed: ListViewsResult = parse(&body)?;
+            views.extend(listed.identifiers);
+            match listed.next_page_token {
+                Some(next) if !next.is_empty() && page.as_ref() != Some(&next) => page = Some(next),
+                _ => return Ok(views),
+            }
+        }
+    }
+
+    async fn load_view(&self, view: &TableIdent) -> Result<Option<ViewMetadata>> {
+        let Some(body) = self.view_response(view).await? else {
+            return Ok(None);
+        };
+        check_size(body.len() as u64, "the REST catalog")?;
+        Ok(Some(parse::<LoadViewResult>(&body)?.metadata))
+    }
+
+    async fn view_exists(&self, view: &TableIdent) -> Result<bool> {
+        Ok(self.view_response(view).await?.is_some())
+    }
+
+    async fn create_view(&self, view: &TableIdent, new: &NewView) -> Result<()> {
+        // The catalog chooses the location.
+        let metadata = new.create(view, String::new())?;
+        let request = serde_json::json!({
+            "name": view.name(),
+            "schema": metadata.current_schema(),
+            "view-version": metadata.current_version(),
+            "properties": metadata.properties(),
+        });
+        check_names([&view.name])?;
+        let namespace = view.namespace();
+        let sent = self.send_about_views(Method::POST, namespace, None, None, Some(request));
+        let (status, body) = sent.await?;
+        match status {
+            status if status.is_success() => Ok(()),
+            StatusCode::CONFLICT => Err(Error::new(
+                ErrorKind::TableAlreadyExists,
+                format!("{} already exists", view),
+            )),
+            status => Err(view_error(status, &body)),
+        }
+    }
+
+    async fn replace_view(&self, view: &TableIdent, new: &NewView) -> Result<()> {
+        let current = self.load_view(view).await?.ok_or_else(|| no_view(view))?;
+        let uuid = current.uuid();
+        let mut updates = serde_json::to_value(new.replace(view, current)?.1)?;
+        // Iceberg's own client takes a number here or nothing.
+        for update in updates.as_array_mut().into_iter().flatten() {
+            if update["last-column-id"].is_null() {
+                update.as_object_mut().map(|u| u.remove("last-column-id"));
+            }
+        }
+        let request = serde_json::json!({
+            "identifier": view,
+            "requirements": [{"type": "assert-view-uuid", "uuid": uuid}],
+            "updates": updates,
+        });
+        let (namespace, name) = (view.namespace(), Some(view.name()));
+        let sent = self.send_about_views(Method::POST, namespace, name, None, Some(request));
+        let (status, body) = sent.await?;
+        match status {
+            status if status.is_success() => Ok(()),
+            StatusCode::NOT_FOUND => Err(no_view(view)),
+            StatusCode::CONFLICT => Err(Error::new(
+                ErrorKind::CatalogCommitConflicts,
+                format!("View {} was changed by another statement", view),
+            )),
+            status => Err(view_error(status, &body)),
+        }
+    }
+
+    async fn drop_view(&self, view: &TableIdent) -> Result<()> {
+        let (namespace, name) = (view.namespace(), Some(view.name()));
+        let sent = self.send_about_views(Method::DELETE, namespace, name, None, None);
+        let (status, body) = sent.await?;
+        match status {
+            status if status.is_success() => Ok(()),
+            StatusCode::NOT_FOUND => Err(no_view(view)),
+            status => Err(view_error(status, &body)),
+        }
+    }
+}
+
+fn view_error(status: StatusCode, body: &[u8]) -> Error {
+    let error = response_error(status, body);
+    if matches!(
+        status,
+        StatusCode::METHOD_NOT_ALLOWED | StatusCode::NOT_IMPLEMENTED | StatusCode::NOT_FOUND
+    ) {
+        return Error::new(
+            ErrorKind::FeatureUnsupported,
+            format!(
+                "The catalog refused the view. It may not support views: {}",
+                error
+            ),
+        );
+    }
+    error
 }

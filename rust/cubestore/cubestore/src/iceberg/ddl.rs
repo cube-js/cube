@@ -241,7 +241,7 @@ pub fn column_type(data_type: &DataType) -> Option<PrimitiveType> {
     })
 }
 
-fn schema_of_query(schema: &ArrowSchema) -> Result<Schema, CubeError> {
+pub fn schema_of_query(schema: &ArrowSchema) -> Result<Schema, CubeError> {
     let fields = schema
         .fields()
         .iter()
@@ -290,11 +290,14 @@ fn table_properties(options: &CreateTableOptions) -> Result<HashMap<String, Stri
             )))
         }
     };
-    let options = options.iter().map(|option| {
+    options_of_statement(options)
+}
+
+pub fn options_of_statement(options: &[SqlOption]) -> Result<HashMap<String, String>, CubeError> {
+    unique_options(options.iter().map(|option| {
         let (name, value) = property(option)?;
         Ok((property_name(&name), value))
-    });
-    unique_options(options)
+    }))
 }
 
 /// Options of the statement, unlike table properties, can be in any case.

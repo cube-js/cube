@@ -20,6 +20,8 @@ catalog where those engines can read them.
 To create Iceberg tables that only Cube Store uses, you don't need to connect a catalog or set up
 a bucket. See [Create Iceberg tables in the storage of Cube Store][ref-external].
 
+To give a query a name that you can use like a table in Cube Store, see [Create and query Iceberg views][ref-views].
+
 If queries or writes on Iceberg tables are slow, fail at the memory limit or time out, see
 [Speed up Iceberg queries in Cube Store][ref-performance].
 
@@ -356,9 +358,9 @@ All functions in the table also work in queries of pre-aggregations and other Cu
 To add detail from your data lake to results that Cube already keeps in Cube Store, or to
 export a pre-aggregation to a catalog where Spark or Trino can read it, name both kinds of
 tables in one statement. Iceberg tables have names of three parts, `source.namespace.table`,
-and Cube Store tables of two, `schema.table`. The exception is
-[external tables](/docs/pre-aggregations/iceberg-external-tables), which are Iceberg tables with
-names of two parts.
+and Cube Store tables of two, `schema.table`. The exceptions are
+[external tables](/docs/pre-aggregations/iceberg-external-tables) and the views in their schemas,
+which are in Iceberg but have names of two parts.
 
 This query adds the number of open orders in the data lake to the revenue of each country in a
 pre-aggregation:
@@ -417,17 +419,18 @@ current table, such as
 Combine only entries with the same time zone and security context, because others can have the
 same data again.
 
-You can use Cube Store tables wherever a statement reads rows: in joins, unions and subqueries,
-in `INSERT` and `CREATE TABLE ... AS`, as the source of a [`MERGE`](#change-and-delete-rows), and
-in the subqueries of an `UPDATE` or `DELETE`. `INSERT INTO ... SELECT`, `MERGE`, `UPDATE` and
-`DELETE` can't write to a Cube Store table. To store the rows of a query in Cube Store, use
+Except in the query of a [view][ref-views], you can use Cube Store tables wherever a statement
+reads rows: in joins, unions and subqueries, in `INSERT` and `CREATE TABLE ... AS`, as the source
+of a [`MERGE`](#change-and-delete-rows), and in the subqueries of an `UPDATE` or `DELETE`.
+`INSERT INTO ... SELECT`, `MERGE`, `UPDATE` and `DELETE` can't write to a Cube Store table. To store
+the rows of a query in Cube Store, use
 [`CREATE TABLE ... AS`](/admin/connect-to-data/data-sources/cube-store#copy-a-table) with the name of
 a new Cube Store table.
 
 ### List tables and columns
 
 To find out what a source has, query its `information_schema`. It has the tables
-`schemata`, `tables` and `columns`:
+`schemata`, `tables`, `views` and `columns`:
 
 ```sql
 SELECT table_schema, table_name FROM lake.information_schema.tables;
@@ -438,22 +441,21 @@ SELECT column_name, data_type FROM lake.information_schema.columns
 WHERE table_schema = 'sales' AND table_name = 'orders';
 ```
 
-In a large catalog, filter `columns` by `table_schema` and `table_name` with `=` or `IN`,
-because Cube Store asks the catalog for the metadata of every table that these conditions
-allow. Other conditions, such as `LIKE`, don't reduce the number of tables it asks for.
+`tables` and `columns` have [views][ref-views] too, and `views` has their SQL in the
+column `view_definition`. If Cube Store created the view, a table name without a source there, such
+as `sales.orders`, belongs to the source of the view. Before you use the SQL in a statement, add the
+source, as in `lake.sales.orders`, and double every backslash, as in `'^\\d+$'` for `'^\d+$'`. In the
+listing, a backslash is a plain character, but in a statement it escapes the next one.
 
-`tables` and `columns` leave out the tables of namespaces that the credentials of the
-source have no access to. A query that asks only for such namespaces
-[fails](#tables-cant-be-listed). `columns` also leaves out tables whose metadata Cube
-Store can't read, such as tables in AWS Glue that aren't Iceberg tables, but `tables`
-still lists them.
-If Cube Store can't read any of the tables that a query on `columns` asks for, the query
-can [fail](#tables-cant-be-listed) instead.
-The tables of some namespaces are never listed because of the name of the namespace: see
-[Limitations](#limitations).
+In a large catalog, filter `columns` and `views` by `table_schema` and `table_name` with `=`
+or `IN`, because Cube Store asks the catalog for the metadata of every table or view that these
+conditions allow. Other conditions, such as `LIKE`, don't reduce the number it asks for.
+
+The lists leave out what the credentials of the source have no access to, and what Cube Store can't
+read: see [Limitations](#limitations).
 
 The `information_schema` of Cube Store, without the name of a source, doesn't have
-Iceberg tables. To list external tables, see
+Iceberg tables or views. To list external tables and the views in their schemas, see
 [Limitations of external tables](/docs/pre-aggregations/iceberg-external-tables#limitations).
 
 To list the sources that you created, query `system.sources`:
@@ -613,11 +615,14 @@ cube(`orders`, {
 
 </CodeGroup>
 
-You can also [generate the cubes][ref-generate]. The tables to choose from include those
-of all Iceberg sources, except
-[external tables](/docs/pre-aggregations/iceberg-external-tables#limitations) and
-[tables whose metadata Cube Store can't read](#list-tables-and-columns).
-Their schemas are named `<source>.<namespace>`, such as `lake.sales`. In the generated cubes, a namespace with several levels is in quotes of its own:
+You can also [generate the cubes][ref-generate]. The tables to choose from include the
+tables and views of all Iceberg sources, except
+[external tables and the views in their schemas](/docs/pre-aggregations/iceberg-external-tables#limitations) and
+[tables and views whose metadata Cube Store can't read](#limitations).
+The list can also have views of other engines that Cube Store
+[can't query](/docs/pre-aggregations/iceberg-views#query-views-of-other-engines), so run a query on
+such a view before you generate a cube from it.
+The schemas of tables and views are named `<source>.<namespace>`, such as `lake.sales`. In the generated cubes, a namespace with several levels is in quotes of its own:
 ``lake.`sales.europe`.orders``.
 
 If the tables can't be listed, a catalog may be down: see
@@ -709,7 +714,7 @@ out of time, check whether the table still exists. If it does, raise the limit o
 repeat the statement. If it's gone and you used `PURGE` in the built-in catalog, AWS Glue or a
 Hive Metastore, Cube Store goes on to delete the files in the background.
 
-After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
+After you drop its tables and [views][ref-views], remove a namespace with `DROP SCHEMA lake.reports`.
 
 ## Change and delete rows
 
@@ -758,7 +763,7 @@ You can change a table while other statements or engines write to it. Cube Store
 conflicts by data file, not by row. If another writer replaced a data file that the statement
 changes, changed any row in it, or added rows that the statement might have to change,
 Cube Store can run the statement again on the latest rows, up to four times. By default, if the
-statement also reads the table in a subquery, it runs again after others add, change or delete
+statement also reads the table in another place, such as a subquery or a [view][ref-views], it runs again after others add, change or delete
 any rows of the table. After the last attempt, it returns an error and changes nothing, so you
 can repeat the statement.
 
@@ -773,7 +778,8 @@ too often because others keep adding rows, let the statement ignore them: set th
 [table property][link-properties] `write.delete.isolation-level`,
 `write.update.isolation-level` or `write.merge.isolation-level` to `snapshot`. The statement
 then ignores every row that others add while it runs, including rows that match its
-condition. If the statement also reads the table in a subquery, its result can depend on rows
+condition. If the statement also reads the table in another place, such as a subquery or a
+[view][ref-views], its result can depend on rows
 that others have changed or deleted by the time it commits. With
 `write.merge.isolation-level` set to `snapshot`, two `MERGE` statements that run at the same
 time can both add a row for the same key.
@@ -827,7 +833,8 @@ To rename a column:
 ALTER TABLE lake.reports.orders RENAME COLUMN country TO region;
 ```
 
-Queries and data models that use the old name fail, so change them too. If the table is or was
+Queries and data models that use the old name fail, so change them too. [Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view)
+that read the column, because queries on them fail. If the table is or was
 partitioned by the values of the column, a new column can't have the old name.
 
 To drop a column, which also needs changes in queries and data models that use it:
@@ -836,9 +843,10 @@ To drop a column, which also needs changes in queries and data models that use i
 ALTER TABLE lake.reports.orders DROP COLUMN channel;
 ```
 
-`DROP COLUMN` leaves the values in the files until those are written again. A new column
+[Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the column, because
+queries on them fail. `DROP COLUMN` leaves the values in the files until those are written again. A new column
 with the same name doesn't show them. You can't drop the only column, or a column that the table is
-sorted or partitioned by, or was partitioned by before. Both statements also take
+sorted or partitioned by, or was partitioned by before. `RENAME COLUMN` and `DROP COLUMN` also take
 `IF EXISTS` before the name of the column.
 
 To change the type of a column:
@@ -851,6 +859,8 @@ A column can change from `INT` to `BIGINT`, from `REAL` to `DOUBLE`, or to a `DE
 higher precision and the same scale. For any other type, add a column, fill it with an `UPDATE`,
 drop the old column, and rename the new one. If you can't drop the old column,
 [copy the table](#copy-a-table) instead, and cast the column to its new type in the `SELECT`.
+After a change of type, queries on views that read the column can fail. If they do,
+[replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view).
 
 To allow `NULL` in a column that was created with `NOT NULL`:
 
@@ -926,7 +936,8 @@ Copy a table to write all of its rows again, for example to have them all in new
    For a copy of format version 3, add `"format-version" = '3'` to `WITH`. Timestamps with
    nanoseconds [lose precision](#limitations) in the copy.
 4. Copy the rows with `INSERT INTO ... SELECT`.
-5. Use the name of the new table in your queries and writes. Cube Store can't rename a table.
+5. Use the name of the new table in your queries and writes, because Cube Store can't rename a table.
+   [Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the old table.
 
 A column list doesn't accept the types UUID, fixed, list, struct and map. If the old table has
 such columns, replace steps 3 and 4 with one statement, which takes the types from the query,
@@ -992,8 +1003,8 @@ read [Tables in two catalogs](/docs/pre-aggregations/iceberg-table-maintenance#t
 
 Many small inserts and changes of rows make a table slower to read. Each of them also adds a
 snapshot, and storage keeps the files of all snapshots until you delete them. To merge small
-files, delete old ones, find the files of a table, or get back tables that the built-in
-catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenance].
+files, delete old ones, find the files of a table, or get back tables and views that
+the built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenance].
 
 ## Options of a source
 
@@ -1045,7 +1056,7 @@ catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenance].
 ### Tables can't be listed {#tables-cant-be-listed}
 
 The error `Unable to list iceberg source '<name>'` means that Cube Store couldn't read the
-catalog of that source, or the tables in it. Until that is fixed, generating cubes from tables of Cube Store and browsing its
+catalog of that source, or the tables and views in it. Until that is fixed, generating cubes from tables of Cube Store and browsing its
 schemas can fail, even for pre-aggregations and other sources. You can still list tables with
 SQL: query [`information_schema.tables`](/reference/cubestore/sql-commands#diagnostics)
 for pre-aggregations, or the [`information_schema` of another source](#list-tables-and-columns).
@@ -1056,12 +1067,12 @@ them. If the settings of the source are wrong,
 options.
 
 The error also appears if the credentials of the source have no access to any namespace
-that the query asks for, for example when you filter by a single one. In the catalog, give
+that a query on `tables` or `columns` asks for, for example when you filter by a single one. In the catalog, give
 the credentials access to the namespaces you need, or ask for other namespaces.
 
-The error also appears if the catalog lists tables, but doesn't let the credentials of the
-source read any of those that Cube Store looks up. In the catalog, give the credentials
-permission to read the tables.
+The error also appears if the catalog lists tables or views, but doesn't let the
+credentials of the source read any of those that Cube Store looks up. In the catalog, give the
+credentials permission to read the tables and views.
 
 The credentials also need permission to list the namespaces of the catalog. Without it,
 generating cubes fails, even if the credentials have access to every table. Until you give
@@ -1069,16 +1080,19 @@ them that permission, you can list the tables of a namespace that you name in th
 for example with `WHERE table_schema = 'sales'`.
 
 With AWS Glue, a Hive Metastore or the built-in catalog, Cube Store reads the columns of a table from its
-metadata file in storage. The error also appears if the credentials for storage can't
+metadata file in storage. In a Hive Metastore and the built-in catalog, it reads the columns and the
+SQL of a view the same way. The error also appears if the credentials for storage can't
 read any of these files. Give them read access to the files, or set other credentials for
 table files in the [options of the source](#storage).
 
 The error also appears if the metadata files of all tables that Cube Store looks up in
-the source are gone, for example because [`SYS METASTORE SET_CURRENT`][ref-metastore]
-brought back tables whose files `PURGE` had deleted. If Cube Store can read other tables,
-there is no error, and `columns` leaves out the tables without files.
+the source are gone. A query on `columns` looks up tables and views together, and one on `views`
+only views, so a single view without its file causes the error there if the source has no other
+views. For example, [`SYS METASTORE SET_CURRENT`][ref-metastore] can bring back tables whose files
+`PURGE` had deleted, and views that were dropped. If the files of some are left, there is no error,
+but `columns` and `views` leave out the others.
 `SELECT table_schema, table_name FROM lake.information_schema.tables` still lists them.
-Drop them without `PURGE`.
+Drop the tables without `PURGE`, and the views with `DROP VIEW`.
 
 You can't remove a source. If its catalog is gone for good, change the source to the
 built-in catalog, which has no tables under that name yet:
@@ -1093,6 +1107,15 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 
 ## Limitations
 
+- The lists in `information_schema` leave out:
+  - in `tables` and `columns`, the tables of namespaces that the credentials of the source have no
+    access to
+  - in `tables`, `columns` and `views`, the views of namespaces where the credentials can't list views
+  - in `columns` and `views`, tables and views whose metadata Cube Store can't read, such as tables in
+    AWS Glue that aren't Iceberg tables. `tables` still lists them
+
+  If nothing that a query asks for is accessible or readable, the query can
+  [fail](#tables-cant-be-listed) instead.
 - You can't change the rows or the partitioning of tables with format version 1, or create
   branches and tags in them. [Upgrade such a table](#change-table-properties) to version 2 first.
 - `DELETE`, `UPDATE` and `MERGE` can fail on a table of format version 3 that has position
@@ -1237,6 +1260,7 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 [link-iceberg]: https://iceberg.apache.org
 [link-properties]: https://iceberg.apache.org/docs/latest/configuration/#write-properties
 [ref-external]: /docs/pre-aggregations/iceberg-external-tables
+[ref-views]: /docs/pre-aggregations/iceberg-views
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
 [ref-private-ips]: /reference/configuration/environment-variables#cubestore_location_deny_private_ips
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs

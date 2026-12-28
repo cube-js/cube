@@ -1,14 +1,17 @@
 use crate::iceberg::maintenance::{check_metadata_directory, purge};
 use crate::iceberg::own_storage::OWN_STORAGE;
+use crate::iceberg::schema::is_missing;
 use crate::iceberg::staged_commit::{
     discard_metadata, new_table_location, path_part, write_new_metadata, StagedCommit,
 };
-use crate::metastore::iceberg::{IcebergCatalogError, IcebergCatalogResult};
-use crate::metastore::MetaStore;
+use crate::iceberg::views::{no_view, read_metadata, write_metadata, NewView, ViewCatalog};
+use crate::metastore::iceberg::{IcebergCatalogError, IcebergCatalogResult, IcebergTable};
+use crate::metastore::{IdRow, MetaStore};
 use crate::CubeError;
 use async_trait::async_trait;
+use futures::future::{BoxFuture, FutureExt};
 use iceberg::io::FileIO;
-use iceberg::spec::TableMetadata;
+use iceberg::spec::{TableMetadata, ViewMetadata};
 use iceberg::table::Table;
 use iceberg::{
     Catalog, Error, ErrorKind, Namespace, NamespaceIdent, Result, Runtime, TableCommit,
@@ -45,6 +48,26 @@ impl fmt::Debug for MetastoreCatalog {
 }
 
 impl MetastoreCatalog {
+    /// The names in a namespace, with whether each is a view.
+    async fn list(&self, namespace: &NamespaceIdent) -> Result<Vec<(TableIdent, bool)>> {
+        let rows = self
+            .meta_store
+            .iceberg_tables(self.name.clone(), namespace.as_ref().clone())
+            .await;
+        let rows = checked(rows, namespace)?.into_iter().map(|row| {
+            let row = row.into_row();
+            let ident = TableIdent::new(namespace.clone(), row.name().clone());
+            (ident, row.is_view())
+        });
+        Ok(rows.collect())
+    }
+
+    async fn list_only(&self, namespace: &NamespaceIdent, views: bool) -> Result<Vec<TableIdent>> {
+        let listed = self.list(namespace).await?.into_iter();
+        let wanted = listed.filter(|(_, is_view)| *is_view == views);
+        Ok(wanted.map(|(ident, _)| ident).collect())
+    }
+
     pub fn new(
         name: String,
         warehouse: &str,
@@ -77,14 +100,59 @@ impl MetastoreCatalog {
             .build()
     }
 
+    /// The row of a table, or that of a view if `is_view`.
+    async fn row(&self, ident: &TableIdent, is_view: bool) -> Result<IcebergTable> {
+        let (namespace, name) = (ident.namespace().as_ref().clone(), ident.name().to_string());
+        let row = self
+            .meta_store
+            .iceberg_table(self.name.clone(), namespace, name)
+            .await;
+        let row = checked(row, ident)?.into_row();
+        if row.is_view() != is_view {
+            return Err(match is_view {
+                true => no_view(ident),
+                false => Error::new(ErrorKind::TableNotFound, format!("{} is a view", ident)),
+            });
+        }
+        Ok(row)
+    }
+
+    async fn drop_row(&self, ident: &TableIdent) -> Result<()> {
+        let (namespace, name) = (ident.namespace().as_ref().clone(), ident.name().to_string());
+        let dropped = self
+            .meta_store
+            .drop_iceberg_table(self.name.clone(), namespace, name)
+            .await;
+        checked(dropped, ident).map(|_| ())
+    }
+
+    /// Makes `new` the metadata file of a table or view, if `base` still is.
+    async fn commit(&self, ident: &TableIdent, base: String, new: String) -> Committed {
+        // The last step of a query. On its threads, others could stop the upload of the change
+        // halfway, and it holds the lock that all uploads of the metastore need.
+        let meta_store = self.meta_store.clone();
+        let (catalog, ident) = (self.name.clone(), ident.clone());
+        let commit = async move {
+            let TableIdent { namespace, name } = ident;
+            let namespace = namespace.inner();
+            meta_store
+                .commit_iceberg_table(catalog, namespace, name, base, new)
+                .await
+        };
+        match self.service_runtime.spawn(commit).await {
+            Ok(committed) => committed,
+            Err(e) => Err(e.into()),
+        }
+    }
+
     /// Deletes the files before the metastore row: only the row knows the directory, so a failed
     /// drop can be repeated. Doesn't read the metadata, which can be gone already.
-    async fn purge_own_table(&self, table: &TableIdent) -> Result<()> {
-        let directory = self.own_directory(table).await?;
+    async fn purge_directory(&self, table: &TableIdent, is_view: bool) -> Result<()> {
+        let directory = self.own_directory(table, is_view).await?;
         self.file_io.delete_prefix(&directory).await?;
         // Another statement can have replaced the table meanwhile.
-        match self.own_directory(table).await {
-            Ok(current) if current == directory => self.drop_table(table).await?,
+        match self.own_directory(table, is_view).await {
+            Ok(current) if current == directory => self.drop_row(table).await?,
             Err(e) if e.kind() != ErrorKind::TableNotFound => return Err(e),
             _ => return Ok(()),
         }
@@ -100,13 +168,8 @@ impl MetastoreCatalog {
         Ok(())
     }
 
-    async fn own_directory(&self, table: &TableIdent) -> Result<String> {
-        let namespace = table.namespace().as_ref().clone();
-        let row = self
-            .meta_store
-            .iceberg_table(self.name.clone(), namespace, table.name().to_string())
-            .await;
-        let row = checked(row, table)?.into_row();
+    async fn own_directory(&self, table: &TableIdent, is_view: bool) -> Result<String> {
+        let row = self.row(table, is_view).await?;
         let directory = row.metadata_location().rsplit_once("/metadata/");
         // All files there get deleted, so it has to be one that `new_table_location` made.
         let is_of_table = |directory: &str| {
@@ -136,6 +199,8 @@ impl MetastoreCatalog {
         new_table_location(&base, table)
     }
 }
+
+type Committed = std::result::Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError>;
 
 fn metastore_error(error: CubeError) -> Error {
     Error::new(ErrorKind::Unexpected, error.message)
@@ -246,14 +311,7 @@ impl Catalog for MetastoreCatalog {
     }
 
     async fn list_tables(&self, namespace: &NamespaceIdent) -> Result<Vec<TableIdent>> {
-        let tables = self
-            .meta_store
-            .iceberg_tables(self.name.clone(), namespace.as_ref().clone())
-            .await;
-        Ok(checked(tables, namespace)?
-            .into_iter()
-            .map(|row| TableIdent::new(namespace.clone(), row.into_row().name().clone()))
-            .collect())
+        self.list_only(namespace, false).await
     }
 
     async fn create_table(
@@ -288,56 +346,26 @@ impl Catalog for MetastoreCatalog {
     }
 
     async fn load_table(&self, table: &TableIdent) -> Result<Table> {
-        let row = self
-            .meta_store
-            .iceberg_table(
-                self.name.clone(),
-                table.namespace().as_ref().clone(),
-                table.name().to_string(),
-            )
-            .await;
-        let location = checked(row, table)?.into_row().metadata_location().clone();
+        let location = self.row(table, false).await?.metadata_location().clone();
         let metadata = TableMetadata::read_from(&self.file_io, &location).await?;
         self.table(table.clone(), location, metadata)
     }
 
     async fn drop_table(&self, table: &TableIdent) -> Result<()> {
-        let dropped = self
-            .meta_store
-            .drop_iceberg_table(
-                self.name.clone(),
-                table.namespace().as_ref().clone(),
-                table.name().to_string(),
-            )
-            .await;
-        checked(dropped, table).map(|_| ())
+        self.row(table, false).await?;
+        self.drop_row(table).await
     }
 
     async fn purge_table(&self, table: &TableIdent) -> Result<()> {
         if self.file_io.config().props().contains_key(OWN_STORAGE) {
-            return self.purge_own_table(table).await;
+            return self.purge_directory(table, false).await;
         }
         purge(Arc::new(self.clone()), table).await
     }
 
     async fn table_exists(&self, table: &TableIdent) -> Result<bool> {
-        let row = self
-            .meta_store
-            .iceberg_table(
-                self.name.clone(),
-                table.namespace().as_ref().clone(),
-                table.name().to_string(),
-            )
-            .await;
-        match checked(row, table) {
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    ErrorKind::TableNotFound | ErrorKind::NamespaceNotFound
-                ) =>
-            {
-                Ok(false)
-            }
+        match self.row(table, false).await {
+            Err(e) if is_missing(e.kind()) => Ok(false),
             found => found.map(|_| true),
         }
     }
@@ -386,21 +414,7 @@ impl Catalog for MetastoreCatalog {
         let base_location = staged.base_location().to_string();
         let location = staged.location()?.to_string();
 
-        // The last step of a query. On its threads, others could stop the upload of the change
-        // halfway, and it holds the lock that all uploads of the metastore need.
-        let meta_store = self.meta_store.clone();
-        let (catalog, table, new_location) = (self.name.clone(), ident.clone(), location);
-        let commit = async move {
-            let TableIdent { namespace, name } = table;
-            let namespace = namespace.inner();
-            meta_store
-                .commit_iceberg_table(catalog, namespace, name, base_location, new_location)
-                .await
-        };
-        let committed = match self.service_runtime.spawn(commit).await {
-            Ok(committed) => committed,
-            Err(e) => Err(e.into()),
-        };
+        let committed = self.commit(&ident, base_location, location).await;
         // After any other error the commit may have been made.
         let is_refused = matches!(&committed, Ok(Err(_)));
         if let Err(e) = checked(committed, &ident) {
@@ -410,6 +424,73 @@ impl Catalog for MetastoreCatalog {
             return Err(e);
         }
         Ok(staged.finish().await)
+    }
+}
+
+#[async_trait]
+impl ViewCatalog for MetastoreCatalog {
+    async fn list_views(&self, namespace: &NamespaceIdent) -> Result<Vec<TableIdent>> {
+        self.list_only(namespace, true).await
+    }
+
+    fn list_with_tables<'a>(
+        &'a self,
+        namespace: &'a NamespaceIdent,
+    ) -> Option<BoxFuture<'a, Result<Vec<(TableIdent, bool)>>>> {
+        Some(self.list(namespace).boxed())
+    }
+
+    async fn load_view(&self, view: &TableIdent) -> Result<Option<ViewMetadata>> {
+        match self.row(view, true).await {
+            Err(e) if is_missing(e.kind()) => Ok(None),
+            row => read_metadata(&self.file_io, row?.metadata_location())
+                .await
+                .map(Some),
+        }
+    }
+
+    async fn view_exists(&self, view: &TableIdent) -> Result<bool> {
+        match self.row(view, true).await {
+            Err(e) if is_missing(e.kind()) => Ok(false),
+            row => row.map(|_| true),
+        }
+    }
+
+    async fn create_view(&self, view: &TableIdent, new: &NewView) -> Result<()> {
+        let parent = self.get_namespace(view.namespace()).await?;
+        let metadata = new.create(view, self.new_table_location(&parent, view.name()))?;
+        let location = write_metadata(&self.file_io, &metadata, None).await?;
+        let created = self
+            .meta_store
+            .create_iceberg_view(
+                self.name.clone(),
+                view.namespace().as_ref().clone(),
+                view.name().to_string(),
+                location.clone(),
+            )
+            .await;
+        if let Ok(Err(_)) = &created {
+            discard_metadata(&self.file_io, &location).await;
+        }
+        checked(created, view).map(|_| ())
+    }
+
+    async fn replace_view(&self, view: &TableIdent, new: &NewView) -> Result<()> {
+        let base = self.row(view, true).await?.metadata_location().clone();
+        let current = read_metadata(&self.file_io, &base).await?;
+        let metadata = new.replace(view, current)?.0;
+        // The earlier file stays, because a query can be about to read it.
+        let location = write_metadata(&self.file_io, &metadata, Some(&base)).await?;
+        let committed = self.commit(view, base, location.clone()).await;
+        if let Ok(Err(_)) = &committed {
+            discard_metadata(&self.file_io, &location).await;
+        }
+        checked(committed, view).map(|_| ())
+    }
+
+    /// Nothing else is in the directory of a view, also if it isn't in Cube Store's own storage.
+    async fn drop_view(&self, view: &TableIdent) -> Result<()> {
+        self.purge_directory(view, true).await
     }
 }
 

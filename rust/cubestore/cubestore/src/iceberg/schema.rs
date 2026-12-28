@@ -1,40 +1,104 @@
 use crate::iceberg::information_schema::{InformationSchema, INFORMATION_SCHEMA};
 use crate::iceberg::metadata_tables::{MetadataTable, MetadataTableKind};
 use crate::iceberg::table::IcebergTable;
+use crate::iceberg::views::ViewCatalog;
 use crate::CubeError;
 use async_trait::async_trait;
 use datafusion::catalog::{CatalogProvider, SchemaProvider};
 use datafusion::datasource::TableProvider;
 use datafusion::error::{DataFusionError, Result};
 use iceberg::inspect::MetadataTableType;
+use iceberg::spec::ViewMetadata;
 use iceberg::table::Table;
 use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
 use iceberg_datafusion::metadata::IcebergMetadataTableProvider;
 use std::collections::HashMap;
 use std::fmt::{Debug, Formatter};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as SyncMutex};
 use tokio::sync::Mutex;
 
 /// Separates the levels of a namespace: `lake."sales.eu".orders`.
 pub const NAMESPACE_SEPARATOR: char = '.';
 
 /// Shows an Iceberg catalog to the planner of one query.
+#[derive(Clone)]
 pub struct QueryCatalog {
     source: String,
     source_key: Arc<[u8]>,
     catalog: Arc<dyn Catalog>,
+    views: Option<Arc<dyn ViewCatalog>>,
     /// Tables this query has loaded. Keeps all references to a table on one snapshot.
     tables: Arc<Mutex<HashMap<TableIdent, Table>>>,
+    /// Views this query reads. The planner finds them here only.
+    planned_views: Arc<SyncMutex<HashMap<TableIdent, PlannedView>>>,
+}
+
+#[derive(Clone)]
+pub struct PlannedView {
+    pub table: Arc<dyn TableProvider>,
+    /// Whether the query of the view, or of a view it reads, needs metadata tables.
+    pub reads_metadata: bool,
+    /// How many views are on the longest way from this one to a table, with this one.
+    pub height: usize,
 }
 
 impl QueryCatalog {
     /// `source_key` changes with the settings of the source.
-    pub fn new(source: String, source_key: Arc<[u8]>, catalog: Arc<dyn Catalog>) -> Self {
+    pub fn new(
+        source: String,
+        source_key: Arc<[u8]>,
+        catalog: Arc<dyn Catalog>,
+        views: Option<Arc<dyn ViewCatalog>>,
+    ) -> Self {
         Self {
             source,
             source_key,
             catalog,
-            tables: Arc::new(Mutex::new(HashMap::new())),
+            views,
+            tables: Default::default(),
+            planned_views: Default::default(),
+        }
+    }
+
+    pub fn planned_view(&self, view: &TableIdent) -> Option<PlannedView> {
+        self.planned_views.lock().unwrap().get(view).cloned()
+    }
+
+    pub fn add_planned_view(&self, view: TableIdent, planned: PlannedView) {
+        self.planned_views.lock().unwrap().insert(view, planned);
+    }
+
+    /// Finds a view. A table with the name comes first, as catalogs can list one as both.
+    pub async fn find_view(&self, view: &TableIdent) -> Result<Option<ViewMetadata>> {
+        let Some(views) = &self.views else {
+            return Ok(None);
+        };
+        if self.load_table(view).await?.is_some() {
+            return Ok(None);
+        }
+        views.load_view(view).await.map_err(|e| {
+            DataFusionError::Plan(format!(
+                "Iceberg table '{}' is not found in source '{}', and looking for a view of that name failed: {}",
+                view, self.source, e
+            ))
+        })
+    }
+
+    async fn load_table(&self, ident: &TableIdent) -> Result<Option<Table>> {
+        let mut tables = self.tables.lock().await;
+        if let Some(table) = tables.get(ident) {
+            return Ok(Some(table.clone()));
+        }
+        match self.catalog.load_table(ident).await {
+            Ok(table) => {
+                tables.insert(ident.clone(), table.clone());
+                Ok(Some(table))
+            }
+            Err(e) if is_missing(e.kind()) => Ok(None),
+            Err(e) => Err(DataFusionError::Plan(format!(
+                "Unable to load iceberg table '{}' from source '{}': {}",
+                ident, self.source, e
+            ))),
         }
     }
 }
@@ -55,14 +119,12 @@ impl CatalogProvider for QueryCatalog {
             return Some(Arc::new(InformationSchema::new(
                 self.source.clone(),
                 self.catalog.clone(),
+                self.views.clone(),
             )));
         }
         Some(Arc::new(QueryNamespace {
-            source: self.source.clone(),
-            source_key: self.source_key.clone(),
             namespace: parse_namespace(name).ok()?,
-            catalog: self.catalog.clone(),
-            tables: self.tables.clone(),
+            catalog: self.clone(),
         }))
     }
 }
@@ -79,32 +141,8 @@ pub fn parse_namespace(name: &str) -> std::result::Result<NamespaceIdent, CubeEr
 }
 
 struct QueryNamespace {
-    source: String,
-    source_key: Arc<[u8]>,
     namespace: NamespaceIdent,
-    catalog: Arc<dyn Catalog>,
-    tables: Arc<Mutex<HashMap<TableIdent, Table>>>,
-}
-
-impl QueryNamespace {
-    async fn load(&self, name: &str) -> Result<Option<Table>> {
-        let ident = TableIdent::new(self.namespace.clone(), name.to_string());
-        let mut tables = self.tables.lock().await;
-        if let Some(table) = tables.get(&ident) {
-            return Ok(Some(table.clone()));
-        }
-        match self.catalog.load_table(&ident).await {
-            Ok(table) => {
-                tables.insert(ident, table.clone());
-                Ok(Some(table))
-            }
-            Err(e) if is_missing(e.kind()) => Ok(None),
-            Err(e) => Err(DataFusionError::Plan(format!(
-                "Unable to load iceberg table '{}' from source '{}': {}",
-                ident, self.source, e
-            ))),
-        }
-    }
+    catalog: QueryCatalog,
 }
 
 pub fn is_missing(kind: ErrorKind) -> bool {
@@ -169,8 +207,9 @@ impl SchemaProvider for QueryNamespace {
         &self,
         name: &str,
     ) -> std::result::Result<Option<Arc<dyn TableProvider>>, DataFusionError> {
+        let ident = |name: &str| TableIdent::new(self.namespace.clone(), name.to_string());
         if let Some((name, metadata)) = parse_metadata_table(name) {
-            let Some(table) = self.load(name).await? else {
+            let Some(table) = self.catalog.load_table(&ident(name)).await? else {
                 return Ok(None);
             };
             return Ok(Some(match metadata {
@@ -180,10 +219,14 @@ impl SchemaProvider for QueryNamespace {
                 AnyMetadataTable::Own(kind) => Arc::new(MetadataTable::try_new(kind, table)?),
             }));
         }
-        Ok(match self.load(name).await? {
+        let ident = ident(name);
+        if let Some(view) = self.catalog.planned_view(&ident) {
+            return Ok(Some(view.table));
+        }
+        Ok(match self.catalog.load_table(&ident).await? {
             Some(table) => {
-                let table = IcebergTable::try_new(self.catalog.clone(), table)?;
-                Some(Arc::new(table.with_source(self.source_key.clone())))
+                let table = IcebergTable::try_new(self.catalog.catalog.clone(), table)?;
+                Some(Arc::new(table.with_source(self.catalog.source_key.clone())))
             }
             None => None,
         })

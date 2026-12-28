@@ -2,17 +2,18 @@ use crate::cachestore::{
     CacheRemoveKey, QueueItemStatus, QueueKey, QUEUE_ITEM_EXTERNAL_ID_MAX_LEN,
 };
 use crate::config::env_parse_positive_lenient;
+use crate::iceberg::views::limits::{check_operators, check_size, check_tables};
 use crate::iceberg::{names_iceberg, writes_iceberg, OWN_SOURCE};
 use crate::sql::alter_table::{parse_alter_table, TableAlteration};
 use crate::sql::branches::{parse_reference_statement, take_branch, ReferenceStatement};
 use crate::sql::{QueryParameter, QueryParameters, SqlDialect};
 use sqlparser::ast::helpers::stmt_create_table::CreateTableBuilder;
 use sqlparser::ast::{
-    visit_expressions, visit_relations, ColumnDef, CreateIndex, CreateTable, Expr, Function,
-    FunctionArg, FunctionArgExpr, FunctionArguments, Ident, ObjectName, ObjectNamePart, ObjectType,
-    Query, Select, SelectItem, SelectItemQualifiedWildcardKind, SetExpr, SetOperator,
-    SetQuantifier, SqlOption, Statement as SQLStatement, Value, ValueWithSpan, Values, VisitMut,
-    VisitorMut,
+    visit_expressions, visit_relations, ColumnDef, ColumnOption, ColumnOptions, CreateIndex,
+    CreateTable, CreateView, Expr, Function, FunctionArg, FunctionArgExpr, FunctionArguments,
+    Ident, ObjectName, ObjectNamePart, ObjectType, Query, Select, SelectItem,
+    SelectItemQualifiedWildcardKind, SetExpr, SetOperator, SetQuantifier, SqlOption,
+    Statement as SQLStatement, Value, ValueWithSpan, Values, ViewColumnDef, VisitMut, VisitorMut,
 };
 use sqlparser::ast::{CreateTableLike, CreateTableLikeKind, CreateTableOptions, IndexColumn};
 use sqlparser::derive_dialect;
@@ -35,6 +36,8 @@ pub struct MySqlDialectWithBackTicks {
     grouping_sets: bool,
     /// Whether tables take versions. Not for aliases such as `at` and `before`.
     table_versions: bool,
+    /// Whether a backslash in a string escapes what follows. Not in the text that `Display` writes.
+    backslash_escapes: bool,
 }
 
 impl MySqlDialectWithBackTicks {
@@ -43,23 +46,29 @@ impl MySqlDialectWithBackTicks {
             aggregate_filters: options & 1 != 0,
             grouping_sets: options & 2 != 0,
             table_versions: options & 4 != 0,
+            backslash_escapes: options & 8 == 0,
         }
     }
 
-    fn with(aggregate_filters: bool, grouping_sets: bool, table_versions: bool) -> &'static Self {
-        static DIALECTS: [MySqlDialectWithBackTicks; 8] = [
-            MySqlDialectWithBackTicks::new(0),
-            MySqlDialectWithBackTicks::new(1),
-            MySqlDialectWithBackTicks::new(2),
-            MySqlDialectWithBackTicks::new(3),
-            MySqlDialectWithBackTicks::new(4),
-            MySqlDialectWithBackTicks::new(5),
-            MySqlDialectWithBackTicks::new(6),
-            MySqlDialectWithBackTicks::new(7),
-        ];
+    fn with(
+        aggregate_filters: bool,
+        grouping_sets: bool,
+        table_versions: bool,
+        backslash_escapes: bool,
+    ) -> &'static Self {
+        static DIALECTS: [MySqlDialectWithBackTicks; 16] = {
+            let mut dialects = [const { MySqlDialectWithBackTicks::new(0) }; 16];
+            let mut options = 0;
+            while options < dialects.len() {
+                dialects[options] = MySqlDialectWithBackTicks::new(options);
+                options += 1;
+            }
+            dialects
+        };
         let options = usize::from(aggregate_filters)
             | usize::from(grouping_sets) << 1
-            | usize::from(table_versions) << 2;
+            | usize::from(table_versions) << 2
+            | usize::from(!backslash_escapes) << 3;
         &DIALECTS[options]
     }
 }
@@ -83,7 +92,7 @@ impl Dialect for MySqlDialectWithBackTicks {
 
     // Behavior we previously had hard-coded into sqlparser
     fn supports_string_literal_backslash_escape(&self) -> bool {
-        true
+        self.backslash_escapes
     }
 
     fn supports_filter_during_aggregation(&self) -> bool {
@@ -488,6 +497,7 @@ pub struct StatementTokens {
     tokens: Vec<Token>,
     parameters: Option<Vec<QueryParameterHolder>>,
     dialect: SqlDialect,
+    backslash_escapes: bool,
 }
 
 impl StatementTokens {
@@ -497,7 +507,7 @@ impl StatementTokens {
         dialect: SqlDialect,
     ) -> Result<Self, ParserError> {
         let tokens_dialect: &'static dyn Dialect = match dialect {
-            SqlDialect::Legacy => MySqlDialectWithBackTicks::with(false, false, false),
+            SqlDialect::Legacy => MySqlDialectWithBackTicks::with(false, false, false, true),
             SqlDialect::Postgres => &PostgreSqlDialect {},
         };
         let mut tokens = Tokenizer::new(tokens_dialect, sql).tokenize()?;
@@ -513,6 +523,18 @@ impl StatementTokens {
             tokens,
             parameters,
             dialect,
+            backslash_escapes: true,
+        })
+    }
+
+    /// Of a query as `Display` writes it, whatever dialect it came in.
+    fn of_displayed(sql: &str) -> Result<Self, ParserError> {
+        let dialect = MySqlDialectWithBackTicks::with(false, false, false, false);
+        Ok(Self {
+            tokens: Tokenizer::new(dialect, sql).tokenize()?,
+            parameters: None,
+            dialect: SqlDialect::Legacy,
+            backslash_escapes: false,
         })
     }
 
@@ -552,10 +574,63 @@ fn add_two_part_name(parts: &[&str], names: &mut TwoPartNames) {
     }
 }
 
-/// Makes `sales.orders` the name of a table in the source that is always there.
-fn add_own_source(name: &mut ObjectName) {
-    let source = ObjectNamePart::Identifier(Ident::new(OWN_SOURCE));
+/// Makes `sales.orders` the name of a table in `source`.
+fn add_source(name: &mut ObjectName, source: &str) {
+    let source = ObjectNamePart::Identifier(Ident::new(source));
     name.0.insert(0, source);
+}
+
+/// Adds the source to columns such as `sales.orders.id`, and to fields of structs in them, if the
+/// query reads that table of `source`. Without it, they could be those of a table with the same name
+/// in another source.
+pub fn add_source_to_columns(query: &mut Query, source: &str) {
+    struct AddSource<'a>(&'a str, TwoPartNames);
+
+    impl VisitorMut for AddSource<'_> {
+        type Break = ();
+
+        fn post_visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<()> {
+            if let Expr::CompoundIdentifier(names) = expr {
+                if let [schema, table, _, ..] = names.as_slice() {
+                    let key = (schema.value.clone(), table.value.clone());
+                    if self.1.contains(&key) {
+                        names.insert(0, Ident::new(self.0));
+                    }
+                }
+            }
+            ControlFlow::Continue(())
+        }
+    }
+
+    let mut tables = TwoPartNames::new();
+    let _ = visit_relations(query, |name| {
+        let parts = name.0.iter().filter_map(ObjectNamePart::as_ident);
+        if let [of, schema, table] = parts.collect::<Vec<_>>().as_slice() {
+            if of.value == source {
+                tables.insert((schema.value.clone(), table.value.clone()));
+            }
+        }
+        ControlFlow::<()>::Continue(())
+    });
+    let _ = query.visit(&mut AddSource(source, tables));
+}
+
+/// Parses the query of a view, as `Display` writes it. Names of two parts are in `source`.
+pub fn parse_view_query(sql: &str, source: &str) -> Result<Box<Query>, ParserError> {
+    check_size(sql)?;
+    let tokens = StatementTokens::of_displayed(sql)?;
+    check_operators(&tokens.tokens)?;
+    let names = tokens.two_part_names();
+    let mut parser = CubeStoreParser::with_own_tables(tokens, names);
+    parser.own_source = source.to_string();
+    match parser.parse_statement()? {
+        Statement::Statement(SQLStatement::Query(mut query)) => {
+            check_tables(&query)?;
+            add_source_to_columns(&mut query, source);
+            Ok(query)
+        }
+        _ => Err(ParserError::ParserError("Expected a query".to_string())),
+    }
 }
 
 pub struct CubeStoreParser<'a> {
@@ -566,8 +641,9 @@ pub struct CubeStoreParser<'a> {
     aggregate_filters: bool,
     /// Whether to check that grouping sets are used for Iceberg tables only.
     grouping_sets: bool,
-    /// Tables created with `CREATE EXTERNAL TABLE` that the statement can name.
+    /// Tables of `own_source` that the statement can name without it.
     own_tables: TwoPartNames,
+    own_source: String,
     /// The branch of the table that the statement changes.
     branch: Option<Ident>,
     dialect: SqlDialect,
@@ -903,15 +979,19 @@ impl<'a> CubeStoreParser<'a> {
             mut tokens,
             parameters,
             dialect,
+            backslash_escapes,
         } = tokens;
         let aggregate_filters = may_have_aggregate_filters(&tokens);
         let grouping_sets = find_grouping_sets(&mut tokens);
         let table_versions = rewrite_table_versions(&mut tokens, &own_tables);
         let branch = take_branch(&mut tokens);
         let parser_dialect: &'static dyn Dialect = match dialect {
-            SqlDialect::Legacy => {
-                MySqlDialectWithBackTicks::with(aggregate_filters, grouping_sets, table_versions)
-            }
+            SqlDialect::Legacy => MySqlDialectWithBackTicks::with(
+                aggregate_filters,
+                grouping_sets,
+                table_versions,
+                backslash_escapes,
+            ),
             SqlDialect::Postgres if table_versions => &*VERSIONED_POSTGRES,
             SqlDialect::Postgres => &PostgreSqlDialect {},
         };
@@ -926,6 +1006,7 @@ impl<'a> CubeStoreParser<'a> {
             dialect,
             grouping_sets,
             own_tables,
+            own_source: OWN_SOURCE.to_string(),
             branch,
         }
     }
@@ -938,7 +1019,7 @@ impl<'a> CubeStoreParser<'a> {
         };
         let key = (schema.value.clone(), table.value.clone());
         if self.own_tables.contains(&key) {
-            add_own_source(name);
+            add_source(name, &self.own_source);
         }
     }
 
@@ -1000,6 +1081,22 @@ impl<'a> CubeStoreParser<'a> {
             return Err(ParserError::ParserError(
                 "A branch has to follow the name of the table that INSERT, UPDATE, DELETE or MERGE changes, as in 'DELETE FROM source.namespace.table @ branch'".to_string(),
             ));
+        }
+        // Cube Store has no views apart from those of the source that is always there.
+        match &mut statement {
+            Statement::Statement(SQLStatement::CreateView(view)) if view.name.0.len() == 2 => {
+                add_source(&mut view.name, OWN_SOURCE)
+            }
+            Statement::Statement(SQLStatement::Drop {
+                object_type: ObjectType::View,
+                names,
+                ..
+            }) => {
+                for name in names.iter_mut().filter(|name| name.0.len() == 2) {
+                    add_source(name, OWN_SOURCE);
+                }
+            }
+            _ => {}
         }
         if !self.own_tables.is_empty() {
             match &mut statement {
@@ -1235,7 +1332,73 @@ impl<'a> CubeStoreParser<'a> {
         {
             self.parse_create_source()
         } else {
+            let or_replace = self.parser.parse_keywords(&[Keyword::OR, Keyword::REPLACE]);
+            if self.parser.parse_keyword(Keyword::VIEW) {
+                return self.parse_create_view(or_replace);
+            }
+            if or_replace {
+                self.parser.prev_token();
+                self.parser.prev_token();
+            }
             Ok(Statement::Statement(self.parser.parse_create()?))
+        }
+    }
+
+    /// The library takes comments for some dialects only, and only after `COMMENT =`.
+    fn parse_create_view(&mut self, or_replace: bool) -> Result<Statement, ParserError> {
+        let if_not_exists =
+            self.parser
+                .parse_keywords(&[Keyword::IF, Keyword::NOT, Keyword::EXISTS]);
+        let name = self.parser.parse_object_name(false)?;
+        let mut columns = Vec::new();
+        if self.parser.consume_token(&Token::LParen) {
+            loop {
+                let name = self.parser.parse_identifier()?;
+                let comment = self.parse_view_comment()?;
+                let options = comment.map(|comment| vec![ColumnOption::Comment(comment)]);
+                columns.push(ViewColumnDef {
+                    name,
+                    data_type: None,
+                    options: options.map(ColumnOptions::SpaceSeparated),
+                });
+                if !self.parser.consume_token(&Token::Comma) {
+                    break;
+                }
+            }
+            self.parser.expect_token(&Token::RParen)?;
+        }
+        let comment = self.parse_view_comment()?;
+        let options = match self.parser.parse_options(Keyword::WITH)? {
+            options if options.is_empty() => CreateTableOptions::None,
+            options => CreateTableOptions::With(options),
+        };
+        self.parser.expect_keyword(Keyword::AS)?;
+        let query = self.parse_sql_query()?;
+        Ok(Statement::Statement(SQLStatement::CreateView(CreateView {
+            or_alter: false,
+            or_replace,
+            materialized: false,
+            secure: false,
+            name,
+            name_before_not_exists: false,
+            columns,
+            query,
+            options,
+            cluster_by: Vec::new(),
+            comment,
+            with_no_schema_binding: false,
+            if_not_exists,
+            temporary: false,
+            copy_grants: false,
+            to: None,
+            params: None,
+        })))
+    }
+
+    fn parse_view_comment(&mut self) -> Result<Option<String>, ParserError> {
+        match self.parser.parse_keyword(Keyword::COMMENT) {
+            true => self.parser.parse_literal_string().map(Some),
+            false => Ok(None),
         }
     }
 
@@ -1754,7 +1917,7 @@ impl<'a> CubeStoreParser<'a> {
                     "Name the schema of the external table '{name}' too, as in 'CREATE EXTERNAL TABLE schema.{name}'"
                 )))
             }
-            2 if is_external => add_own_source(&mut name),
+            2 if is_external => add_source(&mut name, OWN_SOURCE),
             _ => self.resolve_own_table(&mut name),
         }
 

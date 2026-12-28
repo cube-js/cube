@@ -1,9 +1,10 @@
-//! `source.information_schema`: the namespaces, tables and columns of an Iceberg catalog.
+//! `source.information_schema`: the namespaces, tables, views and columns of an Iceberg catalog.
 //!
 //! It is apart from the `information_schema` of Cube Store, which Cube reads all the time to find
 //! its pre-aggregations: that one must neither wait for a catalog nor fail with it.
 
 use crate::iceberg::schema::{is_missing, parse_namespace, NAMESPACE_SEPARATOR};
+use crate::iceberg::views::{definition_of, ViewCatalog};
 use async_trait::async_trait;
 use datafusion::arrow::array::{ArrayRef, StringArray};
 use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
@@ -14,8 +15,8 @@ use datafusion::error::{DataFusionError, Result};
 use datafusion::logical_expr::expr::InList;
 use datafusion::logical_expr::{BinaryExpr, Expr, Operator, TableProviderFilterPushDown};
 use datafusion::physical_plan::ExecutionPlan;
-use futures::{stream, StreamExt, TryStreamExt};
-use iceberg::spec::{PrimitiveType, Type};
+use futures::{stream, FutureExt, StreamExt, TryStreamExt};
+use iceberg::spec::{NestedFieldRef, PrimitiveType, Schema as IcebergSchema, Type};
 use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
 use std::collections::BTreeSet;
 use std::error::Error;
@@ -31,11 +32,20 @@ const CONCURRENT_REQUESTS: usize = 16;
 pub struct InformationSchema {
     source: String,
     catalog: Arc<dyn Catalog>,
+    views: Option<Arc<dyn ViewCatalog>>,
 }
 
 impl InformationSchema {
-    pub fn new(source: String, catalog: Arc<dyn Catalog>) -> Self {
-        Self { source, catalog }
+    pub fn new(
+        source: String,
+        catalog: Arc<dyn Catalog>,
+        views: Option<Arc<dyn ViewCatalog>>,
+    ) -> Self {
+        Self {
+            source,
+            catalog,
+            views,
+        }
     }
 }
 
@@ -57,6 +67,7 @@ impl SchemaProvider for InformationSchema {
             Arc::new(ListingTable {
                 source: self.source.clone(),
                 catalog: self.catalog.clone(),
+                views: self.views.clone(),
                 listing,
                 schema: listing.schema(),
             }) as Arc<dyn TableProvider>
@@ -71,17 +82,20 @@ impl SchemaProvider for InformationSchema {
 #[derive(Clone, Copy, Debug)]
 enum Listing {
     Schemata,
+    /// With the views, as in the SQL standard.
     Tables,
+    Views,
     Columns,
 }
 
 impl Listing {
-    const ALL: [Self; 3] = [Self::Schemata, Self::Tables, Self::Columns];
+    const ALL: [Self; 4] = [Self::Schemata, Self::Tables, Self::Views, Self::Columns];
 
     fn name(self) -> &'static str {
         match self {
             Self::Schemata => "schemata",
             Self::Tables => "tables",
+            Self::Views => "views",
             Self::Columns => "columns",
         }
     }
@@ -91,6 +105,7 @@ impl Listing {
         let names: &[&str] = match self {
             Self::Schemata => &["schema_name"],
             Self::Tables => &["table_schema", "table_name"],
+            Self::Views => &["table_schema", "table_name", "view_definition"],
             Self::Columns => &["table_schema", "table_name", "column_name", "data_type"],
         };
         let field = |name: &&str| Field::new(*name, DataType::Utf8, false);
@@ -101,6 +116,7 @@ impl Listing {
 struct ListingTable {
     source: String,
     catalog: Arc<dyn Catalog>,
+    views: Option<Arc<dyn ViewCatalog>>,
     listing: Listing,
     schema: SchemaRef,
 }
@@ -164,25 +180,67 @@ impl ListingTable {
             None => self.namespaces().await?,
         };
         let table_names = asked_for(filters, "table_name");
+        let is_asked_for =
+            |t: &TableIdent| table_names.as_ref().is_none_or(|n| n.contains(t.name()));
+        let (mut tables, mut views) = match self.listing {
+            Listing::Views => (Vec::new(), self.views(&namespaces).await?),
+            _ => self.tables_and_views(&namespaces).await?,
+        };
+        tables.retain(is_asked_for);
+        views.retain(is_asked_for);
+        if let Listing::Tables = self.listing {
+            // Some catalogs list views as tables too.
+            let names: BTreeSet<_> = tables.iter().chain(&views).map(names_of).collect();
+            return Ok(names.into_iter().map(Vec::from).collect());
+        }
+
+        // Catalogs also list what isn't readable, such as tables of other formats in Glue.
+        let tables = tables
+            .iter()
+            .map(|t| (t.to_string(), self.columns(t).boxed()));
+        let views = views
+            .iter()
+            .map(|v| (v.to_string(), self.view_rows(v).boxed()));
+        let requests = tables.chain(views).collect();
+        self.gather(requests, |e| !is_outage(e)).await
+    }
+
+    async fn tables_and_views(
+        &self,
+        namespaces: &[NamespaceIdent],
+    ) -> Result<(Vec<TableIdent>, Vec<TableIdent>)> {
+        let together = self.views.as_ref().and_then(|views| {
+            let requests = namespaces.iter();
+            requests
+                .map(|n| Some((name_of(n), views.list_with_tables(n)?)))
+                .collect::<Option<Vec<_>>>()
+        });
+        if let Some(requests) = together {
+            let listed = self.gather(requests, is_inaccessible).await?;
+            let (views, tables): (Vec<_>, Vec<_>) =
+                listed.into_iter().partition(|(_, is_view)| *is_view);
+            let idents = |listed: Vec<(TableIdent, bool)>| listed.into_iter().map(|l| l.0);
+            return Ok((idents(tables).collect(), idents(views).collect()));
+        }
         let requests = namespaces
             .iter()
             .map(|n| (name_of(n), self.catalog.list_tables(n)))
             .collect();
-        let mut tables = self.gather(requests, is_inaccessible).await?;
-        tables.retain(|t| table_names.as_ref().is_none_or(|n| n.contains(t.name())));
-        if let Listing::Tables = self.listing {
-            return Ok(tables
-                .iter()
-                .map(|t| vec![name_of(t.namespace()), t.name().to_string()])
-                .collect());
-        }
+        let tables = self.gather(requests, is_inaccessible).await?;
+        Ok((tables, self.views(namespaces).await?))
+    }
 
-        // Catalogs also list what isn't readable, such as tables of other formats in Glue.
-        let requests = tables
-            .iter()
-            .map(|t| (t.to_string(), self.columns(t)))
-            .collect();
-        self.gather(requests, |e| !is_outage(e)).await
+    /// Views of the namespaces. Catalogs that have none can refuse the request.
+    async fn views(&self, namespaces: &[NamespaceIdent]) -> Result<Vec<TableIdent>> {
+        let Some(views) = &self.views else {
+            return Ok(Vec::new());
+        };
+        let list = async |namespace| match views.list_views(namespace).await {
+            Err(e) if is_inaccessible(&e) => Ok(Vec::new()),
+            listed => listed,
+        };
+        let requests = namespaces.iter().map(|n| (name_of(n), list(n))).collect();
+        self.gather(requests, is_inaccessible).await
     }
 
     /// Results of requests for namespaces or tables, which come with their names. A failure that
@@ -292,19 +350,22 @@ impl ListingTable {
 
     async fn columns(&self, ident: &TableIdent) -> iceberg::Result<Vec<Vec<String>>> {
         let table = self.catalog.load_table(ident).await?;
-        let namespace = name_of(ident.namespace());
-        let schema = table.metadata().current_schema();
-        let fields = schema.as_struct().fields().iter();
-        Ok(fields
-            .map(|field| {
-                vec![
-                    namespace.clone(),
-                    ident.name().to_string(),
-                    field.name.clone(),
-                    data_type(&field.field_type),
-                ]
-            })
-            .collect())
+        Ok(columns_of(ident, table.metadata().current_schema()))
+    }
+
+    async fn view_rows(&self, ident: &TableIdent) -> iceberg::Result<Vec<Vec<String>>> {
+        let view = match &self.views {
+            Some(views) => views.load_view(ident).await?,
+            None => None,
+        };
+        Ok(match (view, self.listing) {
+            (None, _) => Vec::new(),
+            (Some(view), Listing::Views) => {
+                let [namespace, name] = names_of(ident);
+                vec![vec![namespace, name, definition_of(&view).to_string()]]
+            }
+            (Some(view), _) => columns_of(ident, view.current_schema()),
+        })
     }
 
     fn error(&self, error: iceberg::Error) -> DataFusionError {
@@ -314,6 +375,25 @@ impl ListingTable {
             describe(&error)
         ))
     }
+}
+
+fn names_of(ident: &TableIdent) -> [String; 2] {
+    [name_of(ident.namespace()), ident.name().to_string()]
+}
+
+fn columns_of(ident: &TableIdent, schema: &IcebergSchema) -> Vec<Vec<String>> {
+    let [namespace, name] = names_of(ident);
+    let fields = schema.as_struct().fields().iter();
+    let row = |field: &NestedFieldRef| {
+        let data_type = data_type(&field.field_type);
+        vec![
+            namespace.clone(),
+            name.clone(),
+            field.name.clone(),
+            data_type,
+        ]
+    };
+    fields.map(row).collect()
 }
 
 /// Whether a query that names the namespace as it is listed gets to it.

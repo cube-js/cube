@@ -186,15 +186,19 @@ pub async fn delete_new_metadata(created: &Table, path: &str, started_at: i64) -
 /// Refuses a table whose metadata file isn't where the table says it has these files. Its location
 /// can then name files of others, and the next commit would put the metadata there too.
 pub fn check_metadata_directory(metadata: &TableMetadata, path: &str) -> Result<()> {
-    let directory = metadata.metadata_location()?;
-    if is_in_directory(path, &directory) {
+    check_directory(path, &metadata.metadata_location()?, "table")
+}
+
+/// The same for the metadata file and directory of a table or view, which `kind` says.
+pub fn check_directory(path: &str, directory: &str, kind: &str) -> Result<()> {
+    if is_in_directory(path, directory) {
         return Ok(());
     }
     Err(Error::new(
         ErrorKind::PreconditionFailed,
         format!(
-            "The metadata file {} is not in {}, where its table has its metadata",
-            path, directory
+            "The metadata file {} is not in {}, where its {} has its metadata",
+            path, directory, kind
         ),
     ))
 }

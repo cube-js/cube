@@ -291,7 +291,10 @@ impl Analysis {
 
 fn scanned_table(scan: &LogicalPlan) -> Result<Table, CubeError> {
     let mut table = None;
+    let mut is_view = false;
     scan.apply(|step| {
+        // Under the name of a view is its query, which can read a table.
+        is_view |= matches!(step, LogicalPlan::SubqueryAlias(_));
         if let LogicalPlan::TableScan(scan) = step {
             let provider = source_as_provider(&scan.source)?;
             table = provider
@@ -300,8 +303,10 @@ fn scanned_table(scan: &LogicalPlan) -> Result<Table, CubeError> {
         }
         Ok(TreeNodeRecursion::Continue)
     })?;
-    table.ok_or_else(|| {
-        CubeError::user("ANALYZE needs an iceberg table, and not its metadata".to_string())
+    table.filter(|_| !is_view).ok_or_else(|| {
+        CubeError::user(
+            "ANALYZE needs an iceberg table, not a view or the metadata of a table".to_string(),
+        )
     })
 }
 

@@ -1,0 +1,214 @@
+---
+title: Create and query Iceberg views with Cube Store
+description: Give a query on Iceberg tables a name with CREATE VIEW, and query the views that Trino and Spark created.
+---
+
+<Warning>
+
+Iceberg tables in Cube Store are currently in preview, and the SQL may still
+change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate them for your account.
+
+</Warning>
+
+Create a view to give a query a name, so that everyone who queries through Cube Store starts from
+the same definition. [Other engines can't read these views](#limitations). A view doesn't store rows:
+every query on it reads the current rows of its tables.
+
+You can also [query views that Trino and Spark created](#query-views-of-other-engines), if they use
+only SQL that gives the same result in Cube Store.
+
+You can create views next to [external tables][ref-external] without connecting a catalog. You can
+also create them in a source with the [built-in catalog][ref-catalog], a REST catalog that supports
+views or a Hive Metastore. AWS Glue and S3 Tables have no Iceberg views.
+
+Run the statements on this page against Cube Store, as described in [Connecting][ref-connecting].
+In a [Source SQL tab][ref-source-sql], every statement on this page except `SELECT` needs
+**Enable DDL operations in SQL** to be on.
+
+## Create a view
+
+For example, this view adds up the paid orders of each country:
+
+```sql
+CREATE VIEW lake.sales.revenue_by_country (
+  country,
+  revenue COMMENT 'In euros, without tax'
+)
+COMMENT 'Orders that were paid'
+AS
+SELECT country, sum(amount) FROM lake.sales.orders WHERE status = 'paid' GROUP BY 1;
+```
+
+Then query it by its name:
+
+```sql
+SELECT country FROM lake.sales.revenue_by_country WHERE revenue > 1000;
+```
+
+The list of columns and the comments are optional. Without the list, the view takes the names of
+its columns from the query. If the query selects `*`, leave the list out, and name the results of
+expressions with `AS`. A few forms of queries
+[can't be in a new view](#limitations).
+
+A view that selects `*` keeps the
+columns that the table had when you created the view, with an [exception for joins](#limitations). To get columns that were added later,
+[replace the view](#replace-or-drop-a-view).
+
+To leave an existing view or table with the name as it is, instead of getting an error, use
+`CREATE VIEW IF NOT EXISTS`. To store properties for other tools with the view, add `WITH` right
+before `AS`, after the comment of the view if it has one:
+
+```sql
+CREATE VIEW IF NOT EXISTS lake.sales.paid_orders
+WITH (owner = 'finance')
+AS
+SELECT * FROM lake.sales.orders WHERE status = 'paid';
+```
+
+A view can read Iceberg tables and other Iceberg views, also those of other sources that are
+connected to Cube Store, but not pre-aggregations or other Cube Store tables. You can use it in queries like a table, for example as the
+[`sql_table` of a cube][ref-model]. To change rows, change the tables that the view reads.
+
+To list the views of a source with their SQL, query
+[`information_schema.views`][ref-list].
+
+## Replace or drop a view
+
+To change the query of a view, replace the view. Replace it too if queries on it fail because a
+column that it reads was renamed, removed or got another type.
+
+Repeat the list of columns and the comments that you want to keep, because the new view has only those in the statement:
+
+```sql
+CREATE OR REPLACE VIEW lake.sales.revenue_by_country (
+  country,
+  revenue COMMENT 'In euros, without tax'
+)
+COMMENT 'All orders'
+AS
+SELECT country, sum(amount) FROM lake.sales.orders GROUP BY 1;
+```
+
+Properties that you set in `WITH` stay unless the new statement sets them to another value.
+
+To see the current SQL and column names of a view, query `views` and `columns` in the
+[`information_schema`][ref-list] of its source. Comments aren't in these listings. In the built-in
+catalog and a Hive Metastore, you find them in the
+[metadata file of the view](/docs/pre-aggregations/iceberg-table-maintenance#views-of-the-built-in-catalog-are-gone). With a REST catalog, the catalog
+chooses where that file is. If you can't open the files, for example because Cube runs Cube Store for
+you, keep the statement that creates the view.
+
+Before you use the SQL from `views` in a statement, [add the missing sources and double the backslashes][ref-list].
+
+If the query of the view names a renamed column, use the new name there. If the view has no list
+of columns, it takes their names from the query. To keep the old name for queries on the view, set it
+with `AS`, as in `SELECT region AS country`. If the query selects `*`, replace the `*` with the names
+of the columns first. If the query names a removed column, take that out of the query, and out of the
+list of columns if it's there.
+
+To replace a view that another engine created, [use that engine](#limitations).
+
+To remove a view, drop it:
+
+```sql
+DROP VIEW IF EXISTS lake.sales.revenue_by_country;
+```
+
+In the built-in catalog, `DROP VIEW` also deletes the files of the view. The
+[credentials for table files][ref-storage] have to allow listing and deleting them. On S3, that
+takes `s3:ListBucket` on the bucket and `s3:DeleteObject` on the files. Otherwise, the statement
+fails and the view stays.
+
+A REST catalog decides itself what happens to the files of the view. In a Hive Metastore,
+`DROP VIEW` leaves them in storage. To delete them,
+[find the directory of the view](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table).
+
+## Query views of other engines
+
+Before you query a view of Trino or Spark, [connect the catalog][ref-catalog] of its tables under the
+name that it has in that engine. For each table, Cube Store takes the catalog that the SQL names, as in
+`iceberg.sales.orders`, or else the default catalog that the engine saved with the view, and looks in
+the source with the same name. If the SQL names the catalog, create the source with that name
+in lower case, because Cube Store reads the names in the SQL in lower case. If neither the SQL nor the view names a catalog, Cube Store looks in the source that has the view.
+
+The catalog keeps a view as the SQL of the engine that created it, and the same SQL can give
+another result in another engine. To see if Cube Store can read a view, query it. If it can't, the
+error names what isn't supported, for example `LIMIT` or `/`. To use such a view, create one with the
+same purpose from Cube Store, under another name.
+
+In views of Trino and Spark, Cube Store supports:
+
+- `SELECT` with `DISTINCT`, `WHERE`, `GROUP BY` and `HAVING`, `WITH`, subqueries in `FROM`, inner and outer joins with `ON`, `CROSS JOIN` and `UNION`. `ORDER BY` is accepted too, but doesn't order the rows of the view
+- `+`, `-` and `*`, comparisons, `AND`, `OR`, `NOT`, `IN` with a list of values, `BETWEEN`, `IS NULL`, `||`, and `LIKE` without `ESCAPE` if the pattern is a string without a backslash
+- `CASE`, `coalesce`, `nullif`, and `CAST` of integer columns to `INTEGER`, `BIGINT`, `DOUBLE` or `VARCHAR` (`STRING` in Spark), of `DECIMAL` columns with a precision of up to 15 to `DOUBLE`, and of `TIMESTAMP` columns without a time zone to `DATE`
+- Dates such as `DATE '2026-01-01'`, and in views of Trino also timestamps without a time zone, such as `TIMESTAMP '2026-01-01 00:00:00'`
+- `count`, `sum`, `min` and `max`, and `avg` of integers and `DOUBLE` values
+- In views of Trino, `date_trunc` of dates and of timestamps without a time zone, to `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter` or `year`
+
+`HAVING` can't use a name that `SELECT` gives to a result, as in
+`SELECT sum(amount) AS revenue ... HAVING revenue > 1000`.
+
+A view that combines `*` with a join, `DISTINCT` or `UNION` can
+[stop working when its tables get other columns](#limitations).
+
+The SQL of a Spark view can't have a double quote or a backslash anywhere, so strings in it have to
+be in single quotes. The strings themselves can't have a single quote, because Spark leaves out the
+quotes of `'it''s'`.
+
+The types of the values matter too:
+
+- Values that the SQL compares or combines, for example with `+`, `CASE`, `coalesce` or `UNION`, have to be of the same type. The size of integers and the precision of `DECIMAL` values can differ. `REAL` and `DOUBLE` are different types
+- Integers can go with `DECIMAL` values. They can also go with `DOUBLE` values, except in comparisons
+- `+`, `-`, `*`, `sum` and `avg` don't take `REAL` values
+- The type of the result of `+`, `-` and `*` on `DECIMAL` values has to have a precision below 38, however small the values are
+- Floating point values can't be compared. That rules out `GROUP BY`, `DISTINCT`, `min`, `max` and `UNION` without `ALL` on them
+
+## Limitations
+
+- Other engines can't read the views that Cube Store creates, because their SQL is that of Cube Store.
+- `CREATE OR REPLACE VIEW` fails for a view that another engine created, because that engine could no
+  longer read it. Replace the view with the engine that created it, or drop it first.
+- Views can read other views up to 16 deep, counting the first one. If you need more, combine the
+  queries of some of them into one view. A view can't read itself, directly or through other views.
+- The query of a view can have up to 1,000,000 bytes, and up to 500 tables and subqueries. Long
+  expressions, and long chains of `JOIN`, `UNION`, `INTERSECT` or `EXCEPT`, have a limit too, which the
+  error names. If a query reaches one of these limits, divide it into several views. Cube Store also
+  refuses a view that becomes too long together with the views that it reads. In that case, read fewer
+  views, or name each of them fewer times in the query.
+- A new view can't have SQL whose result could change without an error when a table gets other columns:
+  - `*` in a query of `UNION`, `INTERSECT` or `EXCEPT`, or together with `DISTINCT`. Name the columns
+  - the number of a column in `ORDER BY` or `GROUP BY` if the query selects `*`. Use the name of the column
+  - a list of names after the alias of a table, as in `lake.sales.orders AS o (a, b)`, or for a subquery
+    or `WITH` query that selects `*`. Name the columns with `AS` in `SELECT`
+  - `NATURAL JOIN`. Use `ON` or `USING`
+- A view of Trino or Spark that combines `*` with `DISTINCT` or `UNION`, also in a subquery, can stop
+  working when its tables get other columns:
+  - If the view itself selects `*`, queries on it fail. Create the view again in the engine that
+    created it.
+  - If the view itself doesn't select `*`, as in
+    `SELECT count(*) FROM (SELECT DISTINCT * FROM orders)`, it takes the new columns into account, as
+    in Trino and Spark. If a subquery combines `*` of different tables with `UNION`, and only one of
+    the tables gets another column, queries on the view fail until the columns of the tables match
+    again.
+- If a view selects `*` from a join, queries on it fail when one of the tables gets a column with the
+  name of a column that the view takes from another table. Replace the view, and name its columns
+  instead of using `*`. If Trino or Spark created the view, do this in that engine.
+- You can't rename a view or change its comment on its own. Create the view again instead.
+- You can't use `FOR TIMESTAMP AS OF` or `FOR VERSION AS OF` on a view. To read an earlier version,
+  put it after the name of a table in the query of the view.
+- Cube Store reads the names in the SQL of Trino and Spark in lower case. It can't read a view whose
+  SQL names a table, namespace or column that has upper-case letters in the catalog. Create such a view from
+  Cube Store, under another name.
+- If an integer in the result of `+`, `-`, `*` or `sum` is too large for its type, Trino stops with
+  an error. Cube Store can return a wrong number instead.
+- Cube Store doesn't read the views that Trino and Athena keep in AWS Glue or a Hive Metastore in a
+  format of their own. In Trino, only views of a REST catalog are Iceberg views.
+
+[ref-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
+[ref-external]: /docs/pre-aggregations/iceberg-external-tables
+[ref-catalog]: /docs/pre-aggregations/iceberg-tables#connect-a-catalog
+[ref-storage]: /docs/pre-aggregations/iceberg-tables#storage
+[ref-model]: /docs/pre-aggregations/iceberg-tables#build-a-data-model-on-iceberg-tables
+[ref-list]: /docs/pre-aggregations/iceberg-tables#list-tables-and-columns

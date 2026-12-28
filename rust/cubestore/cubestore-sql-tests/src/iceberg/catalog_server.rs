@@ -1,9 +1,12 @@
 //! An Iceberg REST catalog that keeps its tables in memory, for tests.
 
-use iceberg::spec::{FormatVersion, TableMetadata, TableMetadataBuilder, UnboundPartitionSpec};
-use iceberg::{TableCreation, TableRequirement, TableUpdate};
+use iceberg::spec::{
+    FormatVersion, TableMetadata, TableMetadataBuilder, UnboundPartitionSpec, ViewFormatVersion,
+    ViewMetadata, ViewMetadataBuilder,
+};
+use iceberg::{TableCreation, TableRequirement, TableUpdate, ViewUpdate};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -26,6 +29,9 @@ type TableKey = (Vec<String>, String);
 struct State {
     namespaces: BTreeMap<Vec<String>, HashMap<String, String>>,
     tables: BTreeMap<TableKey, Entry>,
+    views: BTreeMap<TableKey, ViewMetadata>,
+    /// Views that are sent with a version of the format that no client knows.
+    unknown_views: HashSet<TableKey>,
     /// How many times each table was loaded.
     loads: HashMap<TableKey, usize>,
     /// How many of these found the table that the client has already.
@@ -125,6 +131,73 @@ impl CatalogServer {
 
     pub fn purges(&self) -> usize {
         self.state.lock().unwrap().purged.len()
+    }
+
+    /// Adds a view as another engine writes it.
+    pub fn add_view(
+        &self,
+        namespace: &str,
+        name: &str,
+        representations: &[(&str, &str)],
+        columns: &[(&str, &str)],
+        default_namespace: &[&str],
+    ) {
+        let fields = columns.iter().enumerate().map(
+            |(i, (name, kind))| json!({"id": i + 1, "name": name, "type": kind, "required": false}),
+        );
+        let representations = representations
+            .iter()
+            .map(|(dialect, sql)| json!({"type": "sql", "dialect": dialect, "sql": sql}));
+        let location = format!("{}/{}/{}", self.warehouse, namespace, name);
+        let metadata = json!({
+            "view-uuid": uuid::Uuid::new_v4(),
+            "format-version": 1,
+            "location": location,
+            "current-version-id": 1,
+            "versions": [{
+                "version-id": 1,
+                "timestamp-ms": 1767225600000_i64,
+                "schema-id": 0,
+                "summary": {},
+                "representations": representations.collect::<Vec<_>>(),
+                "default-namespace": default_namespace,
+            }],
+            "version-log": [{"timestamp-ms": 1767225600000_i64, "version-id": 1}],
+            "schemas": [{"schema-id": 0, "type": "struct", "fields": fields.collect::<Vec<_>>()}],
+            "properties": {},
+        });
+        let key = (vec![namespace.to_string()], name.to_string());
+        let metadata = serde_json::from_value(metadata).unwrap();
+        self.state.lock().unwrap().views.insert(key, metadata);
+    }
+
+    /// The catalog in which the engine that wrote the view looks for tables.
+    pub fn set_default_catalog(&self, namespace: &str, view: &str, catalog: &str) {
+        let key = (vec![namespace.to_string()], view.to_string());
+        let mut state = self.state.lock().unwrap();
+        let metadata = state.views.get_mut(&key).unwrap();
+        let mut json = serde_json::to_value(&*metadata).unwrap();
+        json["versions"][0]["default-catalog"] = json!(catalog);
+        *metadata = serde_json::from_value(json).unwrap();
+    }
+
+    pub fn set_view_property(&self, namespace: &str, name: &str, property: (&str, &str)) {
+        let key = (vec![namespace.to_string()], name.to_string());
+        let mut state = self.state.lock().unwrap();
+        let mut metadata = serde_json::to_value(&state.views[&key]).unwrap();
+        metadata["properties"][property.0] = json!(property.1);
+        let metadata = serde_json::from_value(metadata).unwrap();
+        state.views.insert(key, metadata);
+    }
+
+    pub fn set_unknown_view(&self, namespace: &str, name: &str) {
+        let key = (vec![namespace.to_string()], name.to_string());
+        self.state.lock().unwrap().unknown_views.insert(key);
+    }
+
+    pub fn view(&self, namespace: &str, name: &str) -> Option<ViewMetadata> {
+        let key = (vec![namespace.to_string()], name.to_string());
+        self.state.lock().unwrap().views.get(&key).cloned()
     }
 
     /// Makes the next `count` commits fail as if another writer had committed first.
@@ -292,15 +365,72 @@ impl CatalogServer {
                     _ => Err(not_found(method, &path)),
                 }
             }
+            ("GET", ["v1", "namespaces", namespace, "views"]) => {
+                let namespace = levels(namespace);
+                let views = state.views.keys().filter(|key| key.0 == namespace);
+                // One view on each page
+                let page = query.split('&').find_map(|p| p.strip_prefix("pageToken="));
+                let page = page.map_or(0, |page| page.parse().unwrap());
+                let next = (page + 1 < views.clone().count()).then(|| (page + 1).to_string());
+                let identifiers = views
+                    .skip(page)
+                    .take(1)
+                    .map(|key| json!({"namespace": key.0, "name": key.1}))
+                    .collect::<Vec<_>>();
+                Ok(json!({ "identifiers": identifiers, "next-page-token": next }))
+            }
+            ("POST", ["v1", "namespaces", namespace, "views"]) => {
+                self.create_view(&mut state, levels(namespace), body)
+            }
+            (method, ["v1", "namespaces", namespace, "views", view]) => {
+                let key = (levels(namespace), view.to_string());
+                let current = state.views.get(&key).cloned();
+                let current = current.ok_or_else(|| Failure::no_table(&key))?;
+                match method {
+                    "GET" => {
+                        let mut result = load_view_result(&current);
+                        if state.unknown_views.contains(&key) {
+                            result["metadata"]["format-version"] = json!(9);
+                        }
+                        Ok(result)
+                    }
+                    "POST" => replace_view(&mut state, key, current, body),
+                    "DELETE" => {
+                        state.views.remove(&key);
+                        Ok(json!({}))
+                    }
+                    _ => Err(not_found(method, &path)),
+                }
+            }
             (method, path) => Err(not_found(method, path)),
         }
+    }
+
+    fn create_view(&self, state: &mut State, namespace: Vec<String>, body: &[u8]) -> Reply {
+        let mut request: Value = serde_json::from_slice(body)?;
+        let name = request["name"].as_str().unwrap_or_default().to_string();
+        let key = (namespace, name);
+        if state.tables.contains_key(&key) || state.views.contains_key(&key) {
+            return Err(Failure::table_exists(&key));
+        }
+        let metadata = ViewMetadataBuilder::new(
+            format!("{}/{}/{}", self.warehouse, key.0.join("/"), key.1),
+            serde_json::from_value(request["schema"].take())?,
+            serde_json::from_value(request["view-version"].take())?,
+            ViewFormatVersion::V1,
+            serde_json::from_value(request["properties"].take())?,
+        )?;
+        let metadata = metadata.build()?.metadata;
+        let reply = load_view_result(&metadata);
+        state.views.insert(key, metadata);
+        Ok(reply)
     }
 
     fn create_table(&self, state: &mut State, namespace: Vec<String>, body: &[u8]) -> Reply {
         let request: Value = serde_json::from_slice(body)?;
         let name = request["name"].as_str().unwrap_or_default().to_string();
         let key = (namespace, name.clone());
-        if state.tables.contains_key(&key) {
+        if state.tables.contains_key(&key) || state.views.contains_key(&key) {
             return Err(Failure::table_exists(&key));
         }
         let mut properties: HashMap<String, String> = match &request["properties"] {
@@ -392,6 +522,47 @@ impl CatalogServer {
             "metadata": serde_json::to_value(&entry.metadata)?,
         }))
     }
+}
+
+fn replace_view(state: &mut State, key: TableKey, current: ViewMetadata, body: &[u8]) -> Reply {
+    let conflict = |message: &str| {
+        Failure(
+            StatusCode::CONFLICT,
+            "CommitFailedException",
+            message.into(),
+        )
+    };
+    if state.conflicts > 0 {
+        state.conflicts -= 1;
+        return Err(conflict("Another writer was faster"));
+    }
+    let mut request: Value = serde_json::from_slice(body)?;
+    if request["requirements"][0]["uuid"] != json!(current.uuid()) {
+        return Err(conflict("Another view has the name"));
+    }
+    let updates: Vec<ViewUpdate> = serde_json::from_value(request["updates"].take())?;
+    let mut builder = current.into_builder();
+    for update in updates {
+        builder = match update {
+            ViewUpdate::AddSchema { schema, .. } => builder.add_schema(schema),
+            ViewUpdate::AddViewVersion { view_version } => builder.add_version(view_version)?,
+            ViewUpdate::SetCurrentViewVersion { view_version_id } => {
+                builder.set_current_version_id(view_version_id)?
+            }
+            ViewUpdate::SetProperties { updates } => builder.set_properties(updates)?,
+            ViewUpdate::RemoveProperties { removals } => builder.remove_properties(&removals),
+            update => return Err(conflict(&format!("Unexpected change: {:?}", update))),
+        };
+    }
+    let metadata = builder.build()?.metadata;
+    let reply = load_view_result(&metadata);
+    state.views.insert(key, metadata);
+    Ok(reply)
+}
+
+fn load_view_result(metadata: &ViewMetadata) -> Value {
+    let location = format!("{}/metadata/view.metadata.json", metadata.location());
+    json!({"metadata-location": location, "metadata": metadata, "config": {}})
 }
 
 /// As Iceberg's Java code, which catalogs are often made with.

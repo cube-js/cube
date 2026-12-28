@@ -595,18 +595,23 @@ pub async fn iceberg_concurrent_changes(service: Box<dyn SqlClient>) -> TestResu
     service
         .exec_query("CREATE TABLE lake.db.pair (id bigint) PARTITION BY (id)")
         .await?;
-    query(service, "INSERT INTO lake.db.pair VALUES (1), (2)").await;
     lake.server.delay_commits(Duration::from_millis(500));
-    let delete = |id| {
-        format!(
-            "DELETE FROM lake.db.pair WHERE id = {} AND (SELECT count(*) FROM lake.db.pair) > 1",
-            id
-        )
-    };
-    let (first, second) = (delete(1), delete(2));
-    tokio::join!(query(service, &first), query(service, &second));
-    let sql = "SELECT count(*) FROM lake.db.pair";
-    assert_eq!(query(service, sql).await, rows(&[1]));
+    let view = "CREATE VIEW lake.db.counted AS SELECT count(*) AS n FROM lake.db.pair";
+    query(service, view).await;
+    let view = "CREATE VIEW lake.db.counted_again AS SELECT n FROM lake.db.counted";
+    query(service, view).await;
+    for count in [
+        "SELECT count(*) FROM lake.db.pair",
+        "SELECT n FROM lake.db.counted_again",
+    ] {
+        query(service, "DELETE FROM lake.db.pair").await;
+        query(service, "INSERT INTO lake.db.pair VALUES (1), (2)").await;
+        let delete = |id| format!("DELETE FROM lake.db.pair WHERE id = {id} AND ({count}) > 1");
+        let (first, second) = (delete(1), delete(2));
+        tokio::join!(query(service, &first), query(service, &second));
+        let sql = "SELECT count(*) FROM lake.db.pair";
+        assert_eq!(query(service, sql).await, rows(&[1]), "{}", count);
+    }
 
     // A table can leave alone what others add in the meantime.
     let lake = Lake::connect(service).await;

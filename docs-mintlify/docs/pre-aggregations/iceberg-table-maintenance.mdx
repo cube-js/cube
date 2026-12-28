@@ -1,6 +1,6 @@
 ---
 title: Maintain Iceberg tables in Cube Store
-description: Merge small files of Iceberg tables, delete old snapshots and unused files, find the files of a table, and get lost tables of the built-in catalog back.
+description: Merge small files of Iceberg tables, delete old snapshots and unused files, find the files of a table, and get lost tables and views of the built-in catalog back.
 ---
 
 <Warning>
@@ -12,7 +12,8 @@ to activate them for your account.
 </Warning>
 
 Use this page to look after the files of Iceberg tables: merge small ones, delete those that a table no longer
-needs, find where a table has them, and get back tables that the built-in catalog lost.
+needs, find where a table has them, and get back tables and views
+that the built-in catalog lost.
 
 To connect a catalog, or to query, create and fill tables, start with
 [Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
@@ -203,11 +204,14 @@ catalog.
 2. Drop the table from the built-in catalog without `PURGE`.
 3. [Add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to the
    other catalog, with the file from step 1 as its `metadata_location`.
+4. Use the name that the table has in the other source in your queries, data models and writes.
+   [Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the
+   table, with this name in their queries.
 
 ## Find the files of a table
 
-Find the directory of a table to delete what a dropped table or a failed
-`CREATE TABLE ... AS` left in storage, or to
+Find the directory of a table to delete what a dropped table or view, or a
+failed `CREATE TABLE ... AS`, left in storage, or to
 [get a lost table back](#tables-of-the-built-in-catalog-are-gone).
 
 The built-in catalog puts the files of a new table in
@@ -235,25 +239,30 @@ Before you delete a directory, make sure that no table uses it. Sources with the
 `warehouse` put their tables next to each other, so check the tables of every such
 source. To [list the tables](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns) of a
 source, run `SELECT table_schema, table_name FROM lake.information_schema.tables` with the name of
-that source instead of `lake`. Then run the query above for each table. Keep every
-directory whose table you can't identify.
+that source instead of `lake`. Then run the query above for each table. The list
+has [views](/docs/pre-aggregations/iceberg-views) too, and the query fails for them. In the built-in
+catalog and Hive Metastores, a view has a directory of the same form as a table. To see which names
+belong to views, query `information_schema.views` of the source, and keep every directory that
+starts with the name of a view. Also keep every directory whose table you can't identify.
 
 The directory `iceberg-tables` in the storage of Cube Store has the files of
-[external tables](/docs/pre-aggregations/iceberg-external-tables). Before you delete anything there,
-also check the tables of the source `cubestore`, which `system.sources` doesn't list.
+[external tables](/docs/pre-aggregations/iceberg-external-tables) and of the views in their schemas.
+Before you delete anything there, also check the tables and views of the source `cubestore`, which
+`system.sources` doesn't list.
 
 ## Troubleshooting
 
 ### Tables of the built-in catalog are gone
 
-`SYS METASTORE TRUNCATE` erases the sources, and the namespaces and tables of the
+`SYS METASTORE TRUNCATE` erases the sources, and the namespaces, tables and views of the
 built-in catalog. They are also gone if Cube Store starts without its local data
 directory and can't restore the metastore from
 [persistent storage](/cube-core/running-in-production#persistent-storage), for example
 because none is set up, or because Cube Store now uses another bucket.
-[`SYS METASTORE SET_CURRENT`][ref-metastore] removes the sources, namespaces and tables that
-were created after the state it restores. Older tables stay, but go back to the rows they
-had in that state: later inserts, updates and deletes are undone. Neither statement deletes the files of the tables.
+[`SYS METASTORE SET_CURRENT`][ref-metastore] removes the sources, namespaces, tables and views
+that were created after the state it restores. Older tables and views stay, but go back
+to that state: later inserts, updates and deletes are undone, and a view that was replaced later has
+its earlier query again. Neither statement deletes the files of the tables and views.
 
 `SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
 state. If their files were deleted, for example by `PURGE`, queries to these
@@ -290,6 +299,35 @@ The file with the highest number isn't always the right one. A statement that fa
 leave its file behind, and one that was undone by
 [`SYS METASTORE SET_CURRENT`][ref-metastore] does too. A later statement can then write
 another file with the same number.
+
+### Views of the built-in catalog are gone
+
+Views are lost in the same cases as [tables](#tables-of-the-built-in-catalog-are-gone).
+You can't add a view from its metadata file. Once the tables that they read are back, create lost
+views again, and replace views that have an earlier query. If a view reads other views, start with
+those:
+
+1. If the source or the namespace of the view is gone, create it again, as in
+   [steps 1 and 2 for a table](#tables-of-the-built-in-catalog-are-gone).
+2. Find the [directory of the view](#find-the-files-of-a-table) in storage. It has the same form as
+   that of a table. If several directories start with the name of the view, compare the dates and the
+   SQL in their metadata files.
+3. In its `metadata` directory, open the file that ends with `.metadata.json` and has the highest
+   number. The version with the id `current-version-id` has the SQL, and its schema in `schemas` has
+   the names and comments of the columns. The comment of the view is in `properties`
+   as `comment`, next to the properties that were set in `WITH`. Check that the SQL is the one you
+   want, because a statement that failed or was undone can leave its file behind. If it isn't, try the
+   other files with the same number first, then those with the next lower number.
+4. In the SQL, undo the escapes of JSON, such as `\"` and `\\`. Then
+   [double the backslashes that are left](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns).
+5. Add the source to the table names that have none, as in `lake.sales.orders` for `sales.orders`,
+   and [create the view](/docs/pre-aggregations/iceberg-views#create-a-view). If the view is still
+   there with an earlier query, use `CREATE OR REPLACE VIEW`.
+
+`SYS METASTORE SET_CURRENT` also brings back views that were dropped after the state it
+restores. `DROP VIEW` deleted their files, so queries on them fail. They can also
+[keep the source from being listed](/docs/pre-aggregations/iceberg-tables#tables-cant-be-listed).
+Drop these views again.
 
 ### `expire_snapshots` fails because of a branch
 

@@ -1211,7 +1211,7 @@ pub trait MetaStore: DIService + Send + Sync {
         namespace: Vec<String>,
         name: String,
     ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError>;
-    /// Finds the tables among `names` that exist. Each has the levels of its namespace first.
+    /// Finds the tables and views among `names` that exist. Each has the levels of its namespace first.
     async fn find_iceberg_tables(
         &self,
         catalog: String,
@@ -1224,7 +1224,14 @@ pub trait MetaStore: DIService + Send + Sync {
         name: String,
         metadata_location: String,
     ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError>;
-    /// Replaces the metadata of a table if it still is `base_location`.
+    async fn create_iceberg_view(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        name: String,
+        metadata_location: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError>;
+    /// Replaces the metadata of a table or view if it still is `base_location`.
     async fn commit_iceberg_table(
         &self,
         catalog: String,
@@ -1555,6 +1562,30 @@ fn find_iceberg_table(
     let tables = IcebergTableRocksTable::new(db.clone());
     let row = find_iceberg_table_in(&tables, namespace.get_id(), &name)?;
     Ok(row.ok_or(IcebergCatalogError::TableNotFound))
+}
+
+/// Adds the table or view that `new_row` returns for the id of its namespace.
+fn create_iceberg_relation<'a>(
+    db: DbTableRef<'a>,
+    batch: &mut BatchPipe<'a, RocksMetaStore>,
+    catalog: String,
+    namespace: Vec<String>,
+    new_row: impl FnOnce(u64) -> IcebergTable,
+) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+    let namespace = match find_iceberg_namespace(&db, catalog, namespace)? {
+        Ok(row) => row,
+        Err(e) => return Ok(Err(e)),
+    };
+    let new = new_row(namespace.get_id());
+    let tables = IcebergTableRocksTable::new(db);
+    if let Some(row) = find_iceberg_table_in(&tables, namespace.get_id(), new.name())? {
+        // The same request again, after its reply got lost.
+        if *row.get_row() == new {
+            return Ok(Ok(row));
+        }
+        return Ok(Err(IcebergCatalogError::TableExists));
+    }
+    tables.insert(new, batch).map(Ok)
 }
 
 pub struct CachedTables {
@@ -5061,20 +5092,25 @@ impl MetaStore for RocksMetaStore {
         metadata_location: String,
     ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
         self.iceberg_catalog_change("create_iceberg_table", move |db, batch| {
-            let namespace = match find_iceberg_namespace(&db, catalog, namespace)? {
-                Ok(row) => row,
-                Err(e) => return Ok(Err(e)),
-            };
-            let tables = IcebergTableRocksTable::new(db);
-            if let Some(row) = find_iceberg_table_in(&tables, namespace.get_id(), &name)? {
-                // The same request again, after its reply got lost.
-                if *row.get_row().metadata_location() == metadata_location {
-                    return Ok(Ok(row));
-                }
-                return Ok(Err(IcebergCatalogError::TableExists));
-            }
-            let row = IcebergTable::new(namespace.get_id(), name, metadata_location);
-            tables.insert(row, batch).map(Ok)
+            create_iceberg_relation(db, batch, catalog, namespace, |namespace_id| {
+                IcebergTable::new(namespace_id, name, metadata_location)
+            })
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn create_iceberg_view(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        name: String,
+        metadata_location: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        self.iceberg_catalog_change("create_iceberg_view", move |db, batch| {
+            create_iceberg_relation(db, batch, catalog, namespace, |namespace_id| {
+                IcebergTable::new_view(namespace_id, name, metadata_location)
+            })
         })
         .await
     }
@@ -7658,6 +7694,30 @@ mod tests {
         assert_eq!(tables[0].get_row().metadata_location(), "v1");
         store
             .drop_iceberg_table(lake(), db(), name("u"))
+            .await?
+            .unwrap();
+
+        // Views share the names of tables.
+        for _ in 0..2 {
+            let view = store
+                .create_iceberg_view(lake(), db(), name("v"), name("v0"))
+                .await?
+                .unwrap();
+            assert!(view.get_row().is_view());
+        }
+        let again = store
+            .create_iceberg_table(lake(), db(), name("v"), name("v0"))
+            .await?;
+        assert_eq!(again.unwrap_err(), TableExists);
+        let replaced = store
+            .commit_iceberg_table(lake(), db(), name("v"), name("v0"), name("v1"))
+            .await?
+            .unwrap();
+        assert!(replaced.get_row().is_view());
+        let dropped = store.drop_iceberg_namespace(lake(), db()).await?;
+        assert_eq!(dropped.unwrap_err(), NamespaceNotEmpty);
+        store
+            .drop_iceberg_table(lake(), db(), name("v"))
             .await?
             .unwrap();
 
