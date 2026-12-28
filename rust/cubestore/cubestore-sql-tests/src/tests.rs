@@ -87,6 +87,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("nested_union_empty_tables", nested_union_empty_tables),
         t("timestamp_select", timestamp_select),
         t("timestamp_seconds_frac", timestamp_seconds_frac),
+        t("timestamp_short_frac", timestamp_short_frac),
         t("column_escaping", column_escaping),
         t("information_schema", information_schema),
         t("system_query_cache", system_query_cache),
@@ -1856,6 +1857,38 @@ async fn timestamp_seconds_frac(service: Box<dyn SqlClient>) -> Result<(), CubeE
             .await?;
         assert_eq!(to_rows(&r), rows(&[TimestampValue::new(123000000)]));
     }
+    Ok(())
+}
+
+/// BigQuery exports drop the trailing zeros of a fraction.
+async fn timestamp_short_frac(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA foo").await?;
+    service
+        .exec_query("CREATE TABLE foo.fractions (id int, t timestamp)")
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO foo.fractions (id, t) VALUES \
+             (1, '1970-01-01 00:00:00 UTC'), \
+             (2, '1970-01-01 00:00:00.9 UTC'), \
+             (3, '1970-01-01 00:00:00.93 UTC'), \
+             (4, '1970-01-01 00:00:00.930 UTC'), \
+             (5, '1970-01-01 00:00:00.930123 UTC')",
+        )
+        .await?;
+    let r = service
+        .exec_query("SELECT t FROM foo.fractions ORDER BY id")
+        .await?;
+    assert_eq!(
+        to_rows(&r),
+        rows(&[
+            TimestampValue::new(0),
+            TimestampValue::new(900000000),
+            TimestampValue::new(930000000),
+            TimestampValue::new(930000000),
+            TimestampValue::new(930123000),
+        ])
+    );
     Ok(())
 }
 
