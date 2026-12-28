@@ -23,7 +23,8 @@ Because the identifier is stable and lives in your repository, applying the same
 definition twice is a no-op.
 
 To apply the definitions to a second deployment of the same account, such as
-production after staging, change these for that deployment:
+production after staging, keep a separate copy of them for that deployment. Change
+these in the copy:
 
 - **Each report's `publicId`:** it's unique across the account, so the second
   deployment needs its own. Reusing one fails with a `409`.
@@ -36,8 +37,8 @@ The workbook's slug can stay the same.
 
 <Note>
 
-This page covers REST endpoints that you call from your own pipeline. Cube has no
-single command that exports or applies a whole bundle.
+This page covers REST endpoints and Cube CLI commands that you call from your own
+pipeline. Cube has no single command that exports or applies a whole bundle.
 
 </Note>
 
@@ -132,6 +133,9 @@ reports to a deployment that doesn't have the workbook yet:
    you chose for this deployment, and remove `folderId`. Use the same `publicId` in the
    request path.
 
+Save the changed definitions as this deployment's copy, and apply that copy on every
+later run.
+
 ```bash
 curl -X PUT \
   "$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/reports/by-public-id/revqZ1x8Kp0a" \
@@ -163,10 +167,11 @@ curl -X PUT \
   }'
 ```
 
-Because each chart widget inside `dashboardDraft` points at a report by its
-per-deployment numeric id, rewrite those references to the ids returned in
-step&nbsp;2 before applying the workbook to a **new** deployment. Re-applying to
-the same deployment needs no rewriting — the ids are stable there.
+Each chart widget inside `dashboardDraft` points at a report by its per-deployment
+numeric id. Before you first apply the workbook to a **new** deployment, rewrite those
+references to the ids returned in step&nbsp;2, and save the result in that
+deployment's copy. Later runs apply the copy as it is, because the ids are stable
+there.
 
 ### 4. Publish
 

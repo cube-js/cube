@@ -384,21 +384,6 @@ const rewordDescription = (node, re, repl, where) => {
   node.description = node.description.replace(re, repl);
 };
 
-// The same body doesn't work in a second deployment: a report's `publicId` is unique across the
-// account, and a dashboard draft holds the report ids of its own deployment.
-rewordDescription(
-  src.paths['/api/v1/deployments/{deploymentId}/reports/by-public-id/{publicId}']?.put,
-  /keyed\s+by\s+its\s+portable\s+`publicId`\s+—\s+the\s+stable\s+identity\s+for\s+managing\s+dashboards\s+as\s+code\s+\(CI\/CD\s+pipelines\s+re-applying\s+the\s+same\s+definition\s+against\s+any\s+environment\)\./,
-  'keyed by its `publicId`, so a CI/CD pipeline can re-apply the same definition to a deployment on every run.',
-  'PUT reports/by-public-id',
-);
-rewordDescription(
-  src.paths['/api/v1/deployments/{deploymentId}/workbooks/by-slug/{slug}']?.put,
-  /keyed\s+by\s+its\s+deployment-scoped\s+slug\s+—\s+the\s+portable\s+identity\s+for\s+managing\s+dashboards\s+as\s+code\s+\(CI\/CD\s+pipelines\s+re-applying\s+the\s+same\s+definition\s+against\s+any\s+environment\)\./,
-  'keyed by its deployment-scoped slug, so a CI/CD pipeline can re-apply the same definition to a deployment on every run.',
-  'PUT workbooks/by-slug',
-);
-
 // Server-side plan checks are flag-gated, so the prose about them stays out of the reference.
 // Each entry aborts when it matches nothing. Remove an entry once its feature ships.
 {
@@ -599,6 +584,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
   // docs, so upstream words them as instructions to the agent ("tell the user"); reword them
   // for an API caller.
   const PROP_PROSE = [
+    ['GenerateSession', 'branchName', /branch\s+switcher/, 'branch picker'],
     ['AutomationTriggerInput', 'params', /^The\s+trigger's\s+settings,\s+e\.g\.\s+`\{\s*cron,\s+timezone\s*\}`,\s+or\s+`\{\s*at,\s+timezone\s*\}`\s+for\s+a\s+single\s+run\.$/,
       "The trigger's settings, e.g. `{ cron, timezone }` for `schedule.cron`, or `{ at, timezone }` for `schedule.once`, which runs the automation a single time. `at` is a local date and time to the minute, such as `2027-03-15T09:00`, in the next five years. `timezone` is a name such as `Europe/Berlin`."],
     ['AutomationLimitsSettings', 'maxRunsPerDay', /^Event\s+runs\s+it\s+may\s+start\s+in\s+24\s+hours,\s+under\s+its\s+trigger['’]s\s+own\s+cap\.$/,
@@ -701,6 +687,14 @@ const OFFSET_PARAMS = ['offset', 'limit'];
   }
   // Operation descriptions to complete with rules stated only on the docs pages.
   const OP_PROSE = [
+    // The same body doesn't work in a second deployment: a report's `publicId` is unique across
+    // the account, and a dashboard draft holds the report ids of its own deployment.
+    ['/api/v1/deployments/{deploymentId}/reports/by-public-id/{publicId}', 'put',
+      /keyed\s+by\s+its\s+portable\s+`publicId`\s+—\s+the\s+stable\s+identity\s+for\s+managing\s+dashboards\s+as\s+code\s+\(CI\/CD\s+pipelines\s+re-applying\s+the\s+same\s+definition\s+against\s+any\s+environment\)\./,
+      'keyed by its `publicId`, so a CI/CD pipeline can re-apply the same definition to a deployment on every run.'],
+    ['/api/v1/deployments/{deploymentId}/workbooks/by-slug/{slug}', 'put',
+      /keyed\s+by\s+its\s+deployment-scoped\s+slug\s+—\s+the\s+portable\s+identity\s+for\s+managing\s+dashboards\s+as\s+code\s+\(CI\/CD\s+pipelines\s+re-applying\s+the\s+same\s+definition\s+against\s+any\s+environment\)\./,
+      'keyed by its deployment-scoped slug, so a CI/CD pipeline can re-apply the same definition to a deployment on every run.'],
     ['/api/v1/embed/dashboard/{publicId}', 'get', /^Returns\s+the\s+dashboard\s+identified\s+by[\s\S]*$/, [
       'Returns a published dashboard with its widgets, their queries and chart settings. Use it to read a dashboard\'s contents in your application as an embed user. To show the dashboard itself, [embed it with an iframe](/embedding/iframe/dashboards).',
       '',
