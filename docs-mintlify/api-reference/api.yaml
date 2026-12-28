@@ -14517,7 +14517,7 @@ components:
         branchName:
           description: >-
             The dev branch to commit, one of your own. Defaults to your active dev-mode branch when
-            omitted.
+            omitted. With `exitDevMode: true`, it has to be your active dev-mode branch.
           oneOf:
             - type: string
             - type: 'null'
@@ -19300,11 +19300,10 @@ components:
             - type: 'null'
         timezone:
           description: >-
-            IANA time zone the agent runs its queries in for the embed opened with this session
-            (e.g. `America/New_York`). Sits between the per-iframe `?timezone=` parameter and the
-            account-wide default, and remains subject to the tenant time-zone policy — it is not a
-            way around it. A bare UTC offset or an unknown name falls through to the account default
-            rather than failing the session, because Cube would compute in UTC and report nothing.
+            IANA time zone that the embed opened with this session runs its queries in, such as
+            `America/New_York`. Applies only while [user time zones](/admin/time-zones#turn-it-on)
+            are on. A bare UTC offset or an unknown name is ignored, and the next source applies.
+            See [How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved).
           oneOf:
             - type: string
             - type: 'null'

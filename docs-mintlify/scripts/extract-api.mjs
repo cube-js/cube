@@ -644,6 +644,12 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       'With `false`, ad-hoc'],
     ['EmbedSessionSettings', 'allowChatWorkspaceAuthoring', /outside\s+creator\s+mode\s+the\s+agent\s+never\s+saves\s+workspace\s+content\./,
       'outside creator mode the agent never saves workspace content. The Chat API agent never saves workspace content, whatever this setting says.'],
+    // The zone covers dashboards too, not only the agent, and a zone the dashboard's author pinned
+    // comes before the account-wide default.
+    ['EmbedSessionSettings', 'timezone', /^IANA\s+time\s+zone\s+the\s+agent\s+runs\s+its\s+queries\s+in\s+for\s+the\s+embed\s+opened\s+with\s+this\s+session[\s\S]*$/,
+      'IANA time zone that the embed opened with this session runs its queries in, such as `America/New_York`. Applies only while [user time zones](/admin/time-zones#turn-it-on) are on. A bare UTC offset or an unknown name is ignored, and the next source applies. See [How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved).'],
+    ['CommitChangesRequest', 'branchName', /Defaults\s+to\s+your\s+active\s+dev-mode\s+branch\s+when\s+omitted\.$/,
+      'Defaults to your active dev-mode branch when omitted. With `exitDevMode: true`, it has to be your active dev-mode branch.'],
     ...['tenantGroupDefinitions', 'tenantGroups'].map((prop) => [
       'GenerateSession', prop, /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`\./, 'Requires `creatorMode: true`.',
     ]),
