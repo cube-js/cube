@@ -2,6 +2,7 @@ use crate::iceberg::broadcast_join::BroadcastJoinExec;
 use crate::iceberg::distributed::iceberg_scan;
 use crate::iceberg::spilling_aggregate::SpillingAggregateExec;
 use crate::iceberg::spilling_join::SpillingJoinExec;
+use crate::iceberg::spilling_sort::SpillingSortExec;
 use crate::iceberg::stages::key::{hash, Steps};
 use crate::iceberg::stages::parts::is_divisible;
 use crate::iceberg::stages::{
@@ -295,6 +296,7 @@ fn has_same_rows(plan: &Arc<dyn ExecutionPlan>) -> Result<bool> {
                     || plan.is::<SpillingJoinExec>()
                     || plan.is::<SpillingAggregateExec>()
                     || plan.is::<BroadcastJoinExec>()
+                    || plan.is::<SpillingSortExec>()
                     || iceberg_scan(plan.as_ref()).is_some()
             }
         };

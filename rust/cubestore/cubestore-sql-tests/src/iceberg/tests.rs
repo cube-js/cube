@@ -1746,7 +1746,7 @@ pub async fn iceberg_spilling(service: Box<dyn SqlClient>) -> TestResult {
     }
 
     let total = ROWS * FILES;
-    let sql = "SELECT count(*), sum(rn) FROM (SELECT n, row_number() OVER (ORDER BY text) rn FROM lake.db.wide) t WHERE n + 1 = rn";
+    let sql = "SELECT count(*), sum(rn) FROM (SELECT n, row_number() OVER (ORDER BY text, n) rn FROM lake.db.wide) t WHERE n + 1 = rn";
     let sorted = plan(service, sql).await;
     // Workers of a cluster have a limit each, and sort less than that.
     if !sorted.contains("DistributedExec") {

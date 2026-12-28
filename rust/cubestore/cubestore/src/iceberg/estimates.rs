@@ -5,6 +5,8 @@
 use crate::iceberg::cube_store::CubeStoreScanExec;
 use crate::iceberg::distributed::iceberg_scan;
 use crate::iceberg::spilling_aggregate::SpillingAggregateExec;
+use crate::iceberg::spilling_sort::SpillingSortExec;
+use crate::iceberg::step_wrapper::WrappedStep;
 use datafusion::arrow::datatypes::DataType;
 use datafusion::common::stats::Precision;
 use datafusion::common::{ColumnStatistics, JoinSide, JoinType, ScalarValue, Statistics};
@@ -187,7 +189,10 @@ impl StatisticsProvider for Estimates {
                 kept: 1.0,
             };
             return Ok(with_extension(grouped, Some(groups)));
-        } else if let (true, [input]) = (plan.is::<SpillingAggregateExec>(), inputs) {
+        } else if let (true, [input]) = (
+            plan.is::<SpillingAggregateExec>() || plan.is::<SpillingSortExec>(),
+            inputs,
+        ) {
             Some(input.clone())
         } else if let (Some(filter), [input]) = (plan.downcast_ref::<FilterExec>(), inputs) {
             filtered(filter, input)

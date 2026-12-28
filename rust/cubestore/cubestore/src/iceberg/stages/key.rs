@@ -6,6 +6,7 @@ use crate::iceberg::distributed::iceberg_scan;
 use crate::iceberg::join_filters::filters_set_by;
 use crate::iceberg::spilling_aggregate::SpillingAggregateExec;
 use crate::iceberg::spilling_join::SpillingJoinExec;
+use crate::iceberg::spilling_sort::SpillingSortExec;
 use crate::iceberg::splits::IcebergSplits;
 use datafusion::arrow::datatypes::Schema;
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode, TreeNodeRecursion};
@@ -74,6 +75,7 @@ impl Steps {
                     } else if !plan.is::<SpillingJoinExec>()
                         && !plan.is::<SpillingAggregateExec>()
                         && !plan.is::<BroadcastJoinExec>()
+                        && !plan.is::<SpillingSortExec>()
                     {
                         break;
                     }

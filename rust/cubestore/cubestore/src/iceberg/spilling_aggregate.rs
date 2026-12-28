@@ -3,12 +3,13 @@
 use crate::iceberg::spilling_join::{
     divide_rows, part_hash, read_part, PartKeys, Spilled, MAX_LEVEL, PARTS,
 };
+use crate::iceberg::step_wrapper::{child_statistics, WrappedStep};
 use async_stream::try_stream;
 use datafusion::arrow::array::{ArrayRef, AsArray, RecordBatch, UInt32Array};
 use datafusion::arrow::compute::take_record_batch;
 use datafusion::arrow::datatypes::{DataType, Schema, SchemaRef};
 use datafusion::common::hash_utils::RandomState;
-use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode, TreeNodeRecursion};
+use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::common::Statistics;
 use datafusion::config::ConfigOptions;
 use datafusion::error::{DataFusionError, Result};
@@ -73,14 +74,7 @@ impl PhysicalOptimizerRule for SpillingAggregates {
         plan: Arc<dyn ExecutionPlan>,
         _config: &ConfigOptions,
     ) -> Result<Arc<dyn ExecutionPlan>> {
-        plan.transform_up(|plan| {
-            if !SpillingAggregateExec::supports(plan.as_ref()) {
-                return Ok(Transformed::no(plan));
-            }
-            let plan = SpillingAggregateExec::try_new(plan)?;
-            Ok(Transformed::yes(Arc::new(plan) as _))
-        })
-        .data()
+        SpillingAggregateExec::wrap_all(plan)
     }
 
     fn schema_check(&self) -> bool {
@@ -98,24 +92,12 @@ pub struct SpillingAggregateExec {
     metrics: ExecutionPlanMetricsSet,
 }
 
-impl SpillingAggregateExec {
-    pub fn try_new(aggregate: Arc<dyn ExecutionPlan>) -> Result<Self> {
-        if !Self::supports(aggregate.as_ref()) {
-            return Err(DataFusionError::Internal(format!(
-                "SpillingAggregateExec can't run {}",
-                aggregate.name()
-            )));
-        }
-        Ok(Self {
-            aggregate,
-            sizes: SIZES,
-            metrics: ExecutionPlanMetricsSet::new(),
-        })
-    }
+impl WrappedStep for SpillingAggregateExec {
+    const NAME: &'static str = "SpillingAggregateExec";
 
     /// Steps before the last one pass on what they have when memory runs out. Those with ordered
     /// input or a limit hold few groups.
-    pub fn supports(plan: &dyn ExecutionPlan) -> bool {
+    fn supports(plan: &dyn ExecutionPlan) -> bool {
         plan.downcast_ref::<AggregateExec>().is_some_and(|plan| {
             let grouping = plan.group_expr();
             plan.mode().output_mode() == AggregateOutputMode::Final
@@ -125,6 +107,14 @@ impl SpillingAggregateExec {
                 && !grouping.is_empty()
                 && grouping.is_single()
         })
+    }
+
+    fn wrap(aggregate: Arc<dyn ExecutionPlan>) -> Self {
+        Self {
+            aggregate,
+            sizes: SIZES,
+            metrics: ExecutionPlanMetricsSet::new(),
+        }
     }
 }
 
@@ -136,7 +126,7 @@ impl DisplayAs for SpillingAggregateExec {
 
 impl ExecutionPlan for SpillingAggregateExec {
     fn name(&self) -> &str {
-        "SpillingAggregateExec"
+        Self::NAME
     }
 
     fn properties(&self) -> &Arc<PlanProperties> {
@@ -156,16 +146,9 @@ impl ExecutionPlan for SpillingAggregateExec {
 
     fn with_new_children(
         self: Arc<Self>,
-        mut children: Vec<Arc<dyn ExecutionPlan>>,
+        children: Vec<Arc<dyn ExecutionPlan>>,
     ) -> Result<Arc<dyn ExecutionPlan>> {
-        match (children.pop(), children.is_empty()) {
-            // The planner may have turned it into one that doesn't need this step.
-            (Some(plan), true) if !Self::supports(plan.as_ref()) => Ok(plan),
-            (Some(plan), true) => Ok(Arc::new(Self::try_new(plan)?)),
-            _ => Err(DataFusionError::Internal(
-                "SpillingAggregateExec needs exactly one child".to_string(),
-            )),
-        }
+        Self::with_child(children)
     }
 
     fn execute(
@@ -207,8 +190,7 @@ impl ExecutionPlan for SpillingAggregateExec {
         input_stats: &[Arc<Statistics>],
         _args: &StatisticsArgs,
     ) -> Result<Arc<Statistics>> {
-        let aggregated = input_stats.first().cloned();
-        Ok(aggregated.unwrap_or_else(|| Arc::new(Statistics::new_unknown(&self.schema()))))
+        Ok(child_statistics(input_stats, &self.schema()))
     }
 }
 
@@ -536,16 +518,18 @@ impl Grouping {
 fn copy_rows(chunk: &RecordBatch, rows: Range<usize>) -> Result<RecordBatch> {
     let rows = UInt32Array::from_iter_values(rows.start as u32..rows.end as u32);
     let rows = take_record_batch(chunk, &rows)?;
-    // Copies of views still refer to all text of the chunk.
-    let columns = rows
-        .columns()
-        .iter()
-        .map(|column| match column.data_type() {
-            DataType::Utf8View => Arc::new(column.as_string_view().gc()) as ArrayRef,
-            DataType::BinaryView => Arc::new(column.as_binary_view().gc()),
-            _ => column.clone(),
-        });
-    Ok(RecordBatch::try_new(rows.schema(), columns.collect())?)
+    compact_views(rows)
+}
+
+/// Copies of views still refer to all text of the batch that they are from.
+pub fn compact_views(batch: RecordBatch) -> Result<RecordBatch> {
+    let columns = batch.columns().iter();
+    let columns = columns.map(|column| match column.data_type() {
+        DataType::Utf8View => Arc::new(column.as_string_view().gc()) as ArrayRef,
+        DataType::BinaryView => Arc::new(column.as_binary_view().gc()),
+        _ => column.clone(),
+    });
+    Ok(RecordBatch::try_new(batch.schema(), columns.collect())?)
 }
 
 /// Appends rows to a file, or finishes it. DataFusion doesn't export the type of an open file.

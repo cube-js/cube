@@ -49,10 +49,12 @@ mod schema;
 mod spill_dir;
 mod spilling_aggregate;
 mod spilling_join;
+mod spilling_sort;
 mod splits;
 mod staged_commit;
 mod stages;
 mod statistics;
+mod step_wrapper;
 mod storage;
 mod table;
 mod vended;
@@ -107,6 +109,7 @@ use crate::iceberg::schema::{
 };
 use crate::iceberg::spill_dir::SpillDir;
 use crate::iceberg::spilling_aggregate::SpillingAggregates;
+use crate::iceberg::spilling_sort::SpillingSorts;
 use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpace, StageStore};
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::storage::IcebergStorageFactory;
@@ -141,7 +144,9 @@ use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
 use datafusion::common::{Column, TableReference};
 use datafusion::datasource::{provider_as_source, source_as_provider, TableProvider};
 use datafusion::error::DataFusionError;
-use datafusion::execution::memory_pool::{MemoryConsumer, MemoryReservation, TrackConsumersPool};
+use datafusion::execution::memory_pool::{
+    MemoryConsumer, MemoryLimit, MemoryPool, MemoryReservation, TrackConsumersPool,
+};
 use datafusion::execution::runtime_env::{RuntimeEnv, RuntimeEnvBuilder};
 use datafusion::execution::{
     SendableRecordBatchStream, SessionState, SessionStateBuilder, TaskContext,
@@ -577,7 +582,8 @@ impl Engine {
         .with_physical_optimizer_rule(Arc::new(UsefulFilters))
         .with_physical_optimizer_rule(Arc::new(CooperativeJoins))
         .with_physical_optimizer_rule(Arc::new(SpillingAggregates))
-        .with_physical_optimizer_rule(Arc::new(DividePartitionedWrites));
+        .with_physical_optimizer_rule(Arc::new(DividePartitionedWrites))
+        .with_physical_optimizer_rule(Arc::new(SpillingSorts));
         register_functions(&mut builder);
         if let Some(workers) = workers {
             let runtime = iceberg::Runtime::new(self.runtime.get()?);
@@ -1460,15 +1466,36 @@ impl IcebergServiceImpl {
 }
 
 /// The part of the memory limit that a query result takes.
-pub struct ResultMemory(pub(crate) Arc<MemoryReservation>);
+#[derive(Clone)]
+pub struct ResultMemory {
+    held: Arc<MemoryReservation>,
+    /// The steps of a query may hold all memory until someone reads what they return, so this much
+    /// is always granted.
+    granted: usize,
+}
 
 impl ResultMemory {
+    pub fn new(pool: &Arc<dyn MemoryPool>) -> Self {
+        let limit = match pool.memory_limit() {
+            MemoryLimit::Finite(limit) => limit,
+            _ => usize::MAX,
+        };
+        Self {
+            held: Arc::new(MemoryConsumer::new("query result").register(pool)),
+            granted: (limit / 4).min(GATHERED_SIZE),
+        }
+    }
+
     pub fn try_grow(&self, bytes: usize) -> Result<(), CubeError> {
-        self.0.try_grow(bytes).map_err(query_error)
+        if self.held.size() + bytes <= self.granted {
+            self.held.grow(bytes);
+            return Ok(());
+        }
+        self.held.try_grow(bytes).map_err(query_error)
     }
 
     pub fn shrink(&self, bytes: usize) {
-        self.0.shrink(bytes.min(self.0.size()));
+        self.held.shrink(bytes.min(self.held.size()));
     }
 }
 
@@ -1978,9 +2005,8 @@ impl IcebergService for IcebergServiceImpl {
         let schema = output.schema().clone();
         let (sender, receiver) = mpsc::channel(RESULT_BUFFER);
         // Batches count until the consumer has converted them.
-        let held = MemoryConsumer::new("query result").register(started.context.memory_pool());
-        let held = Arc::new(held);
-        let memory = ResultMemory(held.clone());
+        let memory = ResultMemory::new(started.context.memory_pool());
+        let held = memory.clone();
         let task = self.engine().await?.runtime.spawn(async move {
             let _admitted = admitted;
             let run = async {
@@ -2000,7 +2026,7 @@ impl IcebergService for IcebergServiceImpl {
                     let gathered = started.held.size().min(batch_size(&batch));
                     started.held.shrink(gathered);
                     let batch = output.convert(&batch)?;
-                    held.try_grow(batch_size(&batch)).map_err(query_error)?;
+                    held.try_grow(batch_size(&batch))?;
                     // The query isn't slower because its reader is.
                     let sent_at = Instant::now();
                     if sender.send(Ok(batch)).await.is_err() {

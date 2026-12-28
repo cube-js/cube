@@ -1,4 +1,5 @@
 use crate::iceberg::join_filters::BuildKeys;
+use crate::iceberg::step_wrapper::WrappedStep;
 use datafusion::arrow::array::{Array, ArrayRef, RecordBatch, UInt32Array};
 use datafusion::arrow::compute::{take_record_batch, BatchCoalescer};
 use datafusion::arrow::datatypes::SchemaRef;
@@ -49,14 +50,19 @@ pub struct SpillingJoinExec {
     metrics: ExecutionPlanMetricsSet,
 }
 
-impl SpillingJoinExec {
-    pub fn try_new(join: Arc<dyn ExecutionPlan>) -> Result<Self> {
-        if !Self::supports(join.as_ref()) {
-            return Err(DataFusionError::Internal(format!(
-                "SpillingJoinExec can't run {}",
-                join.name()
-            )));
-        }
+impl WrappedStep for SpillingJoinExec {
+    const NAME: &'static str = "SpillingJoinExec";
+
+    /// Joins whose rows have an order can't be divided, because it would be lost.
+    fn supports(plan: &dyn ExecutionPlan) -> bool {
+        plan.downcast_ref::<HashJoinExec>().is_some_and(|join| {
+            *join.partition_mode() == PartitionMode::Partitioned
+                && !join.null_aware
+                && join.properties().output_ordering().is_none()
+        })
+    }
+
+    fn wrap(join: Arc<dyn ExecutionPlan>) -> Self {
         let properties = join.properties();
         let properties = PlanProperties::new(
             properties.equivalence_properties().clone(),
@@ -64,21 +70,12 @@ impl SpillingJoinExec {
             EmissionType::Final,
             properties.boundedness,
         );
-        Ok(Self {
+        Self {
             join,
             build_keys: OnceLock::new(),
             properties: Arc::new(properties),
             metrics: ExecutionPlanMetricsSet::new(),
-        })
-    }
-
-    /// Joins whose rows have an order can't be divided, because it would be lost.
-    pub fn supports(plan: &dyn ExecutionPlan) -> bool {
-        plan.downcast_ref::<HashJoinExec>().is_some_and(|join| {
-            *join.partition_mode() == PartitionMode::Partitioned
-                && !join.null_aware
-                && join.properties().output_ordering().is_none()
-        })
+        }
     }
 }
 
@@ -90,7 +87,7 @@ impl DisplayAs for SpillingJoinExec {
 
 impl ExecutionPlan for SpillingJoinExec {
     fn name(&self) -> &str {
-        "SpillingJoinExec"
+        Self::NAME
     }
 
     fn properties(&self) -> &Arc<PlanProperties> {
@@ -110,16 +107,9 @@ impl ExecutionPlan for SpillingJoinExec {
 
     fn with_new_children(
         self: Arc<Self>,
-        mut children: Vec<Arc<dyn ExecutionPlan>>,
+        children: Vec<Arc<dyn ExecutionPlan>>,
     ) -> Result<Arc<dyn ExecutionPlan>> {
-        match (children.pop(), children.is_empty()) {
-            // The planner may have turned the join into one that doesn't need this step.
-            (Some(join), true) if !Self::supports(join.as_ref()) => Ok(join),
-            (Some(join), true) => Ok(Arc::new(Self::try_new(join)?)),
-            _ => Err(DataFusionError::Internal(
-                "SpillingJoinExec needs exactly one child".to_string(),
-            )),
-        }
+        Self::with_child(children)
     }
 
     fn execute(

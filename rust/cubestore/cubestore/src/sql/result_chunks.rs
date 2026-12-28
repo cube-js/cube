@@ -163,7 +163,7 @@ mod tests {
     use datafusion::arrow::array::{Array, Int64Array, StringArray};
     use datafusion::arrow::datatypes::{DataType, Field, Schema};
     use datafusion::arrow::ipc::reader::StreamReader;
-    use datafusion::execution::memory_pool::{GreedyMemoryPool, MemoryConsumer, MemoryPool};
+    use datafusion::execution::memory_pool::{GreedyMemoryPool, MemoryPool};
 
     async fn read_all(mut chunks: ArrowChunks) -> Result<Vec<Vec<RecordBatch>>, CubeError> {
         let mut result = Vec::new();
@@ -253,8 +253,8 @@ mod tests {
         let batch = RecordBatch::try_new(schema.clone(), vec![Arc::new(values)])?;
         // Fits two of the 20 batches.
         let pool: Arc<dyn MemoryPool> = Arc::new(GreedyMemoryPool::new(batch_size(&batch) * 5 / 2));
-        let held = Arc::new(MemoryConsumer::new("query result").register(&pool));
-        let query_held = held.clone();
+        let memory = ResultMemory::new(&pool);
+        let query_held = memory.clone();
         let batches = futures::stream::iter(0..20).map(move |_| {
             query_held.try_grow(batch_size(&batch))?;
             Ok(batch.clone())
@@ -262,7 +262,7 @@ mod tests {
         let result = QueryResult::Stream {
             schema,
             batches: batches.boxed(),
-            memory: Some(ResultMemory(held.clone())),
+            memory: Some(memory),
         };
 
         // Each batch is split into several parts.
@@ -270,7 +270,6 @@ mod tests {
         let rows: usize = chunks.iter().flatten().map(|b| b.num_rows()).sum();
         assert_eq!(rows, 20 * 30);
         assert!(chunks.len() > 20);
-        assert_eq!(held.size(), 0);
         assert_eq!(pool.reserved(), 0);
         Ok(())
     }
