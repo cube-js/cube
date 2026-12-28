@@ -38,7 +38,7 @@ use futures::{stream, Stream, StreamExt, TryStreamExt};
 use std::collections::VecDeque;
 use std::fmt::{Debug, Formatter};
 use std::ops::Range;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// Files that are merged at once, if there is memory for that many.
 const MAX_FILES: usize = 128;
@@ -153,7 +153,7 @@ impl SpillingSortExec {
         context: Arc<TaskContext>,
     ) -> Result<BoxStream<'static, Result<RecordBatch>>> {
         let sizes = self.sizes(&context);
-        let mut input = sort.input().execute(partition, context.clone())?;
+        let input = sort.input().execute(partition, context.clone())?;
         let spills = SpillMetrics::new(&self.metrics, partition);
         let spills = SpillManager::new(context.runtime_env(), spills, self.schema())
             .with_compression_type(context.session_config().spill_compression())
@@ -174,33 +174,64 @@ impl SpillingSortExec {
             spills,
             cutoff: None,
         };
-        let Some(fetch) = sort.fetch() else {
-            return Ok(sorting.run(input));
-        };
-        let sort = self.sort.clone();
-        let source = sort.children()[0].clone();
-        let results = try_stream! {
-            let mut start = None;
+        match sort.fetch() {
+            Some(fetch) => self.sort_first(fetch, sorting, input, partition, context),
+            None => Ok(sorting.run(input)),
+        }
+    }
+
+    /// DataFusion's sort with a limit is faster, but needs memory for all rows that it returns, and
+    /// for as many that it no longer needs. So it only gets rows while any of them would fit. If more
+    /// follow, the disk is used for its results and them.
+    fn sort_first(
+        &self,
+        fetch: usize,
+        sorting: Sorting,
+        mut input: SendableRecordBatchStream,
+        partition: usize,
+        context: Arc<TaskContext>,
+    ) -> Result<BoxStream<'static, Result<RecordBatch>>> {
+        let source = self.sort.children()[0].clone();
+        let schema = source.schema();
+        let max_size = sorting.sizes.read / 2;
+        let rest = Arc::new(Mutex::new(None));
+        let rest_of_input = rest.clone();
+        let fitting = try_stream! {
+            let mut lengths = RowLengths::default();
             while let Some(batch) = input.try_next().await? {
-                if batch.num_rows() > 0 {
-                    start = Some(batch);
-                    break;
+                lengths.add_all(&RowSizes::of(&batch).lengths());
+                if lengths.size_of_longest(fetch) > max_size {
+                    let rest = stream::iter([Ok(batch)]).chain(input);
+                    *lock(&rest_of_input) = Some(rest);
+                    return;
                 }
+                yield batch;
             }
-            let row = start.as_ref().map_or(0, |rows| RowSizes::of(rows).total() / rows.num_rows());
-            let input = stream::iter(start.map(Ok)).chain(input);
-            let input = Box::pin(RecordBatchStreamAdapter::new(source.schema(), input));
-            // DataFusion's sort with a limit is faster, and tells scans which rows they can skip. But
-            // it needs memory for all rows that it returns, and for some that it no longer needs.
-            let mut results = if fetch.saturating_mul(row) <= sizes.read / 2 {
-                let input = StartedExec {
-                    source,
-                    stream: Mutex::new(Some(input)),
-                };
-                let sort = sort.with_new_children(vec![Arc::new(input)])?;
-                sort.execute(partition, context)?.boxed()
-            } else {
-                sorting.run(input)
+        };
+        let fitting = RecordBatchStreamAdapter::new(schema.clone(), fitting);
+        let fitting = StartedExec {
+            source,
+            stream: Mutex::new(Some(Box::pin(fitting))),
+        };
+        let sort = self
+            .sort
+            .clone()
+            .with_new_children(vec![Arc::new(fitting)])?;
+        let mut first = sort.execute(partition, context)?;
+        let results = try_stream! {
+            // Comes when the sort has read all that it gets.
+            let start = first.try_next().await?;
+            let first = stream::iter(start.map(Ok)).chain(first);
+            let rest = lock(&rest).take();
+            let mut results = match rest {
+                Some(rest) => {
+                    let input = RecordBatchStreamAdapter::new(schema, first.chain(rest));
+                    sorting.run(Box::pin(input))
+                }
+                None => {
+                    let metrics = sorting.metrics;
+                    first.inspect_ok(move |b| metrics.record_output(b.num_rows())).boxed()
+                }
             };
             while let Some(batch) = results.try_next().await? {
                 yield batch;
@@ -349,6 +380,10 @@ impl ExecutionPlan for SpillingSortExec {
     }
 }
 
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Stands for a step of which one partition already runs.
 struct StartedExec {
     source: Arc<dyn ExecutionPlan>,
@@ -401,8 +436,7 @@ impl ExecutionPlan for StartedExec {
         _partition: usize,
         _context: Arc<TaskContext>,
     ) -> Result<SendableRecordBatchStream> {
-        let mut stream = self.stream.lock().unwrap_or_else(PoisonError::into_inner);
-        stream
+        lock(&self.stream)
             .take()
             .ok_or_else(|| DataFusionError::Internal("StartedExec runs only once".to_string()))
     }
@@ -600,6 +634,20 @@ impl RowLengths {
         self.longest = self.longest.max(other.longest);
     }
 
+    /// At most this much is needed for any `rows` of them.
+    fn size_of_longest(&self, mut rows: usize) -> usize {
+        let mut size = 0;
+        for group in (0..Self::GROUPS).rev() {
+            if self.counts[group] >= rows {
+                let longest = self.longest.min(1 << group);
+                return size + self.totals[group].min(rows.saturating_mul(longest));
+            }
+            size += self.totals[group];
+            rows -= self.counts[group];
+        }
+        size
+    }
+
     /// Any this many of the rows have up to `size` bytes together, also the longest ones. More than there
     /// are if all fit, as others may follow.
     fn rows_within(&self, mut size: usize) -> usize {
@@ -748,7 +796,10 @@ impl Cutoff {
         let keys = self.converter.convert_columns(&keys)?;
         let is_before = keys.iter().map(|row| Some(row < self.row.row()));
         let is_before = is_before.collect::<BooleanArray>();
-        Ok(filter_record_batch(batch, &is_before)?)
+        if !is_before.has_false() {
+            return Ok(batch.clone());
+        }
+        compact_views(filter_record_batch(batch, &is_before)?)
     }
 }
 
@@ -1129,12 +1180,13 @@ mod tests {
                     .with_preserve_partitioning(true);
                 let mut expected = numbers(&run(&sort, UNLIMITED).await.unwrap());
                 expected.truncate(fetch);
-                let sort = Arc::new(sort.with_fetch(Some(fetch)));
+                // A sort can run once.
+                let first = || Arc::new(sort.with_fetch(Some(fetch)));
                 let rows = fetch.min(ROWS as usize / PARTITIONS as usize);
                 assert_eq!(expected.len(), rows);
                 for memory in [UNLIMITED, 50 << 10, 1] {
                     let sizes = Sizes { read: 0, ..SMALL };
-                    let plan = with_sizes(sort.clone(), sizes);
+                    let plan = with_sizes(first(), sizes);
                     assert_eq!(plan.fetch(), Some(fetch));
                     let sorted = run(&plan, memory).await.unwrap();
                     assert_small(&sorted);
@@ -1147,14 +1199,59 @@ mod tests {
                     );
                     assert_eq!(spilled_files(&plan) > 0, memory < UNLIMITED);
                 }
-                // The filter that this sort shares with scans is only updated by DataFusion.
+                // Only DataFusion's sort updates the filter that its partitions share.
+                let sort = first();
                 let plan = with_sizes(sort.clone(), SMALL);
                 assert!(numbers(&run(&plan, UNLIMITED).await.unwrap()) == expected);
-                assert_eq!(plan.metrics().unwrap().output_rows(), Some(0));
+                assert_eq!(plan.metrics().unwrap().output_rows(), Some(rows));
                 let filter = format!("{}", displayable(sort.as_ref()).one_line());
                 assert_eq!(filter.contains("filter=["), fetch < 5000, "{}", filter);
             }
         }
+    }
+
+    #[tokio::test]
+    async fn long_rows_can_follow_short_ones() {
+        let length = |n: usize| if n < 3000 { 1 } else { 1000 };
+        let values = (0..6000).map(|n| format!("{:0>1$}", n, length(n)));
+        let rows = texts(&values.collect::<Vec<_>>());
+        let batches = (0..6).map(|i| compact_views(rows.slice(i * 1000, 1000)).unwrap());
+        let batches = batches.collect::<Vec<_>>();
+        let input = MemorySourceConfig::try_new_exec(&[batches], rows.schema(), None).unwrap();
+        for (is_descending, fetch) in [(true, 2000), (true, 4000), (false, 4000)] {
+            let order = order(&["n"], is_descending);
+            let sort = Arc::new(SortExec::new(order, input.clone()).with_fetch(Some(fetch)));
+            let memory = 1 << 20;
+            assert!(run(sort.as_ref(), memory).await.is_err());
+            let sizes = Sizes {
+                read: memory / 2,
+                ..SMALL
+            };
+            let plan = with_sizes(sort, sizes);
+            let sorted = run(&plan, memory).await.unwrap();
+            let mut expected = (0..6000).collect::<Vec<_>>();
+            if is_descending {
+                expected.reverse();
+            }
+            assert_eq!(numbers(&sorted), expected[..fetch]);
+            assert_eq!(plan.metrics().unwrap().output_rows(), Some(fetch));
+            assert!(spilled_files(&plan) > 0);
+        }
+    }
+
+    #[test]
+    fn rows_before_the_cutoff_have_no_memory_of_others() {
+        let values = (0..1000).map(|n| format!("{:0>1000}", n));
+        let rows = texts(&values.collect::<Vec<_>>());
+        let filter = |row| {
+            let cutoff = Cutoff::new(order(&["n"], false), &rows.slice(row, 1)).unwrap();
+            cutoff.filter(&rows).unwrap()
+        };
+        let before = filter(3);
+        assert_eq!(numbers(&[before.clone()]), [0, 1, 2]);
+        assert!(before.get_array_memory_size() < 10_000);
+        assert_eq!(filter(0).num_rows(), 0);
+        assert_eq!(filter(999).num_rows(), 999);
     }
 
     #[tokio::test]
@@ -1338,6 +1435,10 @@ mod tests {
         assert_eq!(lengths.rows_within(3000), 0);
         assert_eq!(lengths.rows_within(4000 + 1280), 11);
         assert_eq!(lengths.rows_within(usize::MAX), usize::MAX);
+        assert_eq!(lengths.size_of_longest(0), 0);
+        assert_eq!(lengths.size_of_longest(1), 4000);
+        assert_eq!(lengths.size_of_longest(11), 4000 + 1280);
+        assert_eq!(lengths.size_of_longest(usize::MAX), 4000 + 100_000);
     }
 
     #[tokio::test]
