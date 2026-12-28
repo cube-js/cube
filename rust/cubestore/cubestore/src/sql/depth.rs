@@ -19,7 +19,7 @@ const MAX_BALANCED_BRANCHES: usize = 100_000;
 
 /// Refuses statements that could overflow the stack.
 pub fn check_depth(tokens: &[Token]) -> Result<(), ParserError> {
-    match Depth::of(without_balanced_unions(tokens), DEPTH_OF_JOIN).levels > MAX_DEPTH {
+    match depth_of(without_balanced_unions(tokens), DEPTH_OF_JOIN) > MAX_DEPTH {
         true => check_depth_without_balancing(tokens),
         false => Ok(()),
     }
@@ -27,18 +27,13 @@ pub fn check_depth(tokens: &[Token]) -> Result<(), ParserError> {
 
 /// For what isn't parsed by `CubeStoreParser`.
 pub fn check_depth_without_balancing(tokens: &[Token]) -> Result<(), ParserError> {
-    if Depth::of(tokens, DEPTH_OF_JOIN).levels <= MAX_DEPTH {
+    if depth_of(tokens, DEPTH_OF_JOIN) <= MAX_DEPTH {
         return Ok(());
     }
     Err(ParserError::ParserError(format!(
         "A statement can have up to about {} operators in a row, where UNION, JOIN and a query of WITH count as {}. Use IN with a list of values instead of a chain of OR, or divide the query",
         MAX_DEPTH, DEPTH_OF_JOIN
     )))
-}
-
-pub struct Depth {
-    /// The parser itself limits parentheses, but builds a level for each operator of `a + b + c`.
-    pub levels: usize,
 }
 
 /// Whether the last token ended an operand. Many keywords can be names of columns too, as in `a + by`.
@@ -250,95 +245,93 @@ impl Level {
     }
 }
 
-impl Depth {
-    pub fn of<'a>(tokens: impl IntoIterator<Item = &'a Token>, depth_of_join: usize) -> Self {
-        let mut outer: Vec<Level> = Vec::new();
-        let mut level = Level::default();
-        let mut before = Keyword::NoKeyword;
-        let close = |level: &mut Level, outer: &mut Vec<Level>| {
-            // The parser refuses what doesn't match.
-            if let Some(parent) = outer.pop() {
-                let nested = std::mem::replace(level, parent).levels(depth_of_join);
-                level.nested = level.nested.max(nested);
-                level.operand = match level.is_naming_operator {
-                    true => Operand::No,
-                    false => Operand::Yes,
-                };
-                level.is_naming_operator = false;
-            }
-        };
-        let mut is_after_period = false;
-        let mut is_alias = false;
-        let tokens = tokens.into_iter();
-        for token in tokens.filter(|token| !matches!(token, Token::Whitespace(_))) {
-            let word = match token {
-                // `t.by` is a column.
-                Token::Word(word) if !is_after_period => word.keyword,
-                _ => Keyword::NoKeyword,
+/// The parser itself limits parentheses, but builds a level for each operator of `a + b + c`.
+pub fn depth_of<'a>(tokens: impl IntoIterator<Item = &'a Token>, depth_of_join: usize) -> usize {
+    let mut outer: Vec<Level> = Vec::new();
+    let mut level = Level::default();
+    let mut before = Keyword::NoKeyword;
+    let close = |level: &mut Level, outer: &mut Vec<Level>| {
+        // The parser refuses what doesn't match.
+        if let Some(parent) = outer.pop() {
+            let nested = std::mem::replace(level, parent).levels(depth_of_join);
+            level.nested = level.nested.max(nested);
+            level.operand = match level.is_naming_operator {
+                true => Operand::No,
+                false => Operand::Yes,
             };
-            let is_part = std::mem::replace(&mut is_after_period, *token == Token::Period);
-            // Without an operand before it, `AS` can be the name of a column.
-            let was_alias = std::mem::replace(
-                &mut is_alias,
-                word == Keyword::AS && level.operand == Operand::Yes,
-            );
-            match token {
-                // `t.*`, or a name such as the one in `a AS union`
-                Token::Mul if is_part => level.operand = Operand::Yes,
-                Token::Word(_) if was_alias && !matches!(word, Keyword::SELECT | Keyword::WITH) => {
-                    level.operand = Operand::Yes
-                }
-                Token::LParen | Token::LBracket | Token::LBrace => {
-                    level.queries += usize::from(is_query_of_with(before));
-                    // Subscripts follow each other without an operator.
-                    level.operators += usize::from(*token == Token::LBracket);
-                    outer.push(std::mem::take(&mut level));
-                }
-                Token::RParen | Token::RBracket | Token::RBrace => {
-                    while level.is_case {
-                        close(&mut level, &mut outer);
-                    }
+            level.is_naming_operator = false;
+        }
+    };
+    let mut is_after_period = false;
+    let mut is_alias = false;
+    let tokens = tokens.into_iter();
+    for token in tokens.filter(|token| !matches!(token, Token::Whitespace(_))) {
+        let word = match token {
+            // `t.by` is a column.
+            Token::Word(word) if !is_after_period => word.keyword,
+            _ => Keyword::NoKeyword,
+        };
+        let is_part = std::mem::replace(&mut is_after_period, *token == Token::Period);
+        // Without an operand before it, `AS` can be the name of a column.
+        let was_alias = std::mem::replace(
+            &mut is_alias,
+            word == Keyword::AS && level.operand == Operand::Yes,
+        );
+        match token {
+            // `t.*`, or a name such as the one in `a AS union`
+            Token::Mul if is_part => level.operand = Operand::Yes,
+            Token::Word(_) if was_alias && !matches!(word, Keyword::SELECT | Keyword::WITH) => {
+                level.operand = Operand::Yes
+            }
+            Token::LParen | Token::LBracket | Token::LBrace => {
+                level.queries += usize::from(is_query_of_with(before));
+                // Subscripts follow each other without an operator.
+                level.operators += usize::from(*token == Token::LBracket);
+                outer.push(std::mem::take(&mut level));
+            }
+            Token::RParen | Token::RBracket | Token::RBrace => {
+                while level.is_case {
                     close(&mut level, &mut outer);
                 }
-                Token::Word(_) if word == Keyword::CASE => {
-                    let case = Level {
-                        is_case: true,
-                        ..Level::default()
-                    };
-                    outer.push(std::mem::replace(&mut level, case));
-                }
-                Token::Word(_)
-                    if word == Keyword::END && level.is_case && level.operand != Operand::No =>
-                {
-                    close(&mut level, &mut outer)
-                }
-                // The comma of `x::STRUCT<a INT, b INT> + y` doesn't end the expression.
-                Token::Comma if level.types == 0 => {
-                    level.end_expression();
-                    level.joins += usize::from(level.is_in_from);
-                    level.operand = Operand::No;
-                }
-                Token::Word(_) => {
-                    // Then `case` was the name of a column.
-                    while word == Keyword::FROM && level.is_case && before != Keyword::DISTINCT {
-                        close(&mut level, &mut outer);
-                    }
-                    level.add_word(word, before);
-                }
-                Token::Period => {}
-                token => {
-                    level.types += usize::from(*token == Token::Lt && takes_types(before));
-                    level.add_symbol(token);
-                }
+                close(&mut level, &mut outer);
             }
-            before = word;
+            Token::Word(_) if word == Keyword::CASE => {
+                let case = Level {
+                    is_case: true,
+                    ..Level::default()
+                };
+                outer.push(std::mem::replace(&mut level, case));
+            }
+            Token::Word(_)
+                if word == Keyword::END && level.is_case && level.operand != Operand::No =>
+            {
+                close(&mut level, &mut outer)
+            }
+            // The comma of `x::STRUCT<a INT, b INT> + y` doesn't end the expression.
+            Token::Comma if level.types == 0 => {
+                level.end_expression();
+                level.joins += usize::from(level.is_in_from);
+                level.operand = Operand::No;
+            }
+            Token::Word(_) => {
+                // Then `case` was the name of a column.
+                while word == Keyword::FROM && level.is_case && before != Keyword::DISTINCT {
+                    close(&mut level, &mut outer);
+                }
+                level.add_word(word, before);
+            }
+            Token::Period => {}
+            token => {
+                level.types += usize::from(*token == Token::Lt && takes_types(before));
+                level.add_symbol(token);
+            }
         }
-        let levels = level.levels(depth_of_join);
-        let levels = outer.into_iter().rev().fold(levels, |levels, outer| {
-            outer.levels(depth_of_join).saturating_add(levels)
-        });
-        Self { levels }
+        before = word;
     }
+    let levels = level.levels(depth_of_join);
+    outer.into_iter().rev().fold(levels, |levels, outer| {
+        outer.levels(depth_of_join).saturating_add(levels)
+    })
 }
 
 /// In `WITH a AS (SELECT 1), b AS MATERIALIZED (SELECT 2)`
@@ -449,9 +442,13 @@ fn without_balanced_unions(tokens: &[Token]) -> Vec<&Token> {
     let is_balanced = match tokens.first() {
         // The parser leaves out the walk that balances them.
         Some(first) if is_word(first, Keyword::INSERT) => !has(&tokens, Keyword::VALUES),
-        // The table comes after `CREATE`, `CREATE EXTERNAL` or `CREATE OR REPLACE`.
+        // Not a view that is named `table`
         Some(first) if is_word(first, Keyword::CREATE) => {
-            has(&tokens[..tokens.len().min(4)], Keyword::TABLE)
+            let before_kind = [Keyword::OR, Keyword::REPLACE, Keyword::EXTERNAL];
+            let mut words = tokens[1..].iter();
+            words
+                .find(|token| !before_kind.iter().any(|word| is_word(token, *word)))
+                .is_some_and(|token| is_word(token, Keyword::TABLE))
         }
         Some(first) => !is_word(first, Keyword::ALTER),
         None => true,
@@ -564,13 +561,13 @@ mod tests {
     use sqlparser::dialect::GenericDialect;
     use sqlparser::tokenizer::Tokenizer;
 
-    fn depth(sql: &str) -> Depth {
+    fn depth(sql: &str) -> usize {
         let tokens = Tokenizer::new(&GenericDialect {}, sql).tokenize().unwrap();
-        Depth::of(&tokens, 4)
+        depth_of(&tokens, 4)
     }
 
     fn is_accepted(sql: &str) -> bool {
-        depth(sql).levels <= 1000
+        depth(sql) <= 1000
     }
 
     #[test]
@@ -745,6 +742,8 @@ mod tests {
         for start in [
             "ALTER TABLE lake.s.t SET PARTITION BY",
             "CREATE VIEW lake.s.v AS",
+            "CREATE VIEW table AS",
+            "CREATE OR REPLACE VIEW table AS",
             "CREATE SOURCE a AS 'iceberg' VALUES (b = 1) c",
         ] {
             let sql = format!("{start} ({partitions}{table})");

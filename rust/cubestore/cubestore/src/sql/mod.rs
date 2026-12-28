@@ -4847,6 +4847,48 @@ SELECT "m", count(*) "keys" FROM keys GROUP BY 1{}"#,
             .unwrap();
     }
 
+    #[test]
+    fn unions_with_long_filters() {
+        // As in the main process
+        const STACK_SIZE: usize = 8 * 1024 * 1024;
+        crate::util::stack::keep_stack_free();
+        let test = async move |services: CubeServices| {
+            let service = services.sql_service;
+            for sql in [
+                "CREATE SCHEMA s",
+                "CREATE TABLE s.t (a int)",
+                "INSERT INTO s.t (a) VALUES (1)",
+            ] {
+                service.exec_query(sql).await?.collect().await?;
+            }
+            let filters = vec!["a > 0"; 600].join(" OR ");
+            let unions = " UNION ALL SELECT a FROM s.t".repeat(600);
+            for sql in [
+                format!("SELECT a FROM s.t WHERE {filters}{unions}"),
+                format!(
+                    "WITH x AS (SELECT a FROM s.t WHERE {filters}), y AS (SELECT a FROM x{unions}) SELECT a FROM y"
+                ),
+            ] {
+                let result = service.exec_query(&sql).await?.collect().await?;
+                assert_eq!(result.len(), 601);
+            }
+            Ok::<(), CubeError>(())
+        };
+        std::thread::Builder::new()
+            .stack_size(STACK_SIZE)
+            .spawn(move || {
+                tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .thread_stack_size(STACK_SIZE)
+                    .build()
+                    .unwrap()
+                    .block_on(Config::test("unions_with_long_filters").start_test(test))
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
     /// Regression test for https://github.com/cube-js/cube/issues/11545.
     ///
     /// Cube's Tesseract planner emits this shape for a `multi_stage` measure whose SQL

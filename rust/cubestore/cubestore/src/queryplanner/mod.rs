@@ -56,6 +56,7 @@ use crate::queryplanner::info_schema::{
 };
 use crate::queryplanner::planning::{choose_index_ext, ClusterSendNode};
 use crate::queryplanner::planning_throttle::PlanningThrottle;
+use crate::util::stack::on_large_stack;
 // TODO upgrade DF
 // use crate::queryplanner::projection_above_limit::ProjectionAboveLimit;
 use crate::queryplanner::query_executor::{
@@ -182,7 +183,7 @@ impl QueryPlanner for QueryPlannerImpl {
 
         let pre_statement_to_plan_time = SystemTime::now();
         let stp_guard = OpGuard::start(OpKind::Planning, "plan.statement_to_plan");
-        let mut logical_plan = query_planner.statement_to_plan(statement)?;
+        let mut logical_plan = on_large_stack(|| query_planner.statement_to_plan(statement))?;
         check_statement_plan(&logical_plan)?;
         drop(stp_guard);
         let post_statement_to_plan_time = SystemTime::now();

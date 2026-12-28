@@ -2,7 +2,7 @@
 //! what works on a query recurses over it, so a long chain could overflow the stack of the process.
 
 use crate::iceberg::query_error;
-use crate::sql::depth::Depth;
+use crate::sql::depth::depth_of;
 use crate::CubeError;
 use datafusion::common::plan_err;
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion, TreeNodeVisitor};
@@ -60,7 +60,7 @@ pub fn check_size(sql: &str) -> Result<(), ParserError> {
 
 /// Checks a query before it's parsed, because dropping a deep one can overflow the stack too.
 pub fn check_operators<'a>(tokens: impl IntoIterator<Item = &'a Token>) -> Result<(), ParserError> {
-    match Depth::of(tokens, OPERATORS_OF_JOIN).levels > MAX_OPERATORS {
+    match depth_of(tokens, OPERATORS_OF_JOIN) > MAX_OPERATORS {
         true => Err(too_long(
             "operators in a row, or 250 times UNION or JOIN",
             MAX_OPERATORS,
@@ -199,4 +199,36 @@ impl<'n> TreeNodeVisitor<'n> for ExpressionDepth {
 
 fn is_operation(expr: &Expr) -> bool {
     !matches!(expr, Expr::Column(_) | Expr::Alias(_) | Expr::Literal(..))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use datafusion::logical_expr::{Distinct, LogicalPlanBuilder, Union};
+    use std::sync::Arc;
+
+    #[test]
+    fn unions_on_top_of_each_other() {
+        let is_allowed = |count: usize, is_distinct: bool| {
+            let table = Arc::new(LogicalPlanBuilder::empty(true).build().unwrap());
+            let plan = (0..count).fold(table.clone(), |plan, _| {
+                let union = Union::try_new(vec![plan, table.clone()]).unwrap();
+                let union = Arc::new(LogicalPlan::Union(union));
+                match is_distinct {
+                    true => Arc::new(LogicalPlan::Distinct(Distinct::All(union))),
+                    false => union,
+                }
+            });
+            check_statement_plan(&plan).is_ok()
+        };
+        let check = move || {
+            for is_distinct in [false, true] {
+                assert!(is_allowed(2300, is_distinct));
+                assert!(!is_allowed(2500, is_distinct));
+            }
+        };
+        // Dropping the plan recurses.
+        let thread = std::thread::Builder::new().stack_size(64 << 20);
+        thread.spawn(check).unwrap().join().unwrap();
+    }
 }

@@ -100,6 +100,8 @@ http-iceberg = { package = "http", version = "1.1" }
 reqwest-iceberg = { package = "reqwest", version = "0.13.5", features = ["rustls"], default-features = false }
 nanoid = "0.3.0"
 rand = "0.8.0"
+recursive = "0.1.1"
+stacker = "0.1.25"
 parquet-format = "=2.6.1"
 hex = "0.4.2"
 cloud-storage = "0.7.0"

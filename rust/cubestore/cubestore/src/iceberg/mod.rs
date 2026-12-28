@@ -136,6 +136,7 @@ use crate::sql::parser::TwoPartNames;
 use crate::sql::{InlineTables, QueryResult};
 use crate::store::{ChunkDataStore, DataFrame};
 use crate::table::{Row, TableValue};
+use crate::util::stack::poll_on_large_stack;
 use crate::{metastore, CubeError};
 use async_trait::async_trait;
 use chrono::Utc;
@@ -902,7 +903,7 @@ impl IcebergServiceImpl {
         keep_digits(&mut statement);
         let task = engine.runtime.spawn(async move {
             let statement = DFStatement::Statement(Box::new(statement));
-            let logical = state.statement_to_plan(statement).await?;
+            let logical = poll_on_large_stack(state.statement_to_plan(statement)).await?;
             views::limits::check_statement_plan(&logical)?;
             let logical = order_grouping_sets(logical)?;
             Ok::<_, DataFusionError>(PlannedQuery {
