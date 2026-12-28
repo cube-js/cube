@@ -873,8 +873,8 @@ filter of the query: see [share of total][ref-share-of-total].
 | `include` | Filters that the inner stage adds, whatever the query filters by. |
 | `mode` | How the change combines with the filters of a multi-stage measure that references this one: `relative`, the default, or `fixed`. |
 
-`exclude` and `keep_only` take dimensions and segments of the cube. They can't be
-combined, but each can be combined with `include` and `mode`.
+`exclude` and `keep_only` take dimensions and segments of the cube or of cubes it
+joins, such as `products.category`. They can't be combined, but each can be combined with `include` and `mode`.
 
 Dropping a filter never makes the inner stage stricter than the query. When a
 dropped filter is a branch of an `or` group, the inner stage drops the whole

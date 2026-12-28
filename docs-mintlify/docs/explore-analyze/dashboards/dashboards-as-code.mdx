@@ -1,18 +1,17 @@
 ---
 title: Dashboards as code
-description: Manage workbooks, dashboards, and reports as code with idempotent REST endpoints keyed by portable identifiers, so a CI/CD pipeline can apply them on every run.
+description: Manage workbooks, dashboards, and reports as code with idempotent REST endpoints keyed by identifiers you choose, so a CI/CD pipeline can apply them on every run.
 ---
 
 **Dashboards as code** lets you manage the reporting assets in a deployment —
 [workbooks][ref-workbooks], their [dashboards][ref-dashboards], and the
 [reports][ref-reports] the dashboard widgets render — from source control instead
 of only through the UI. You keep each asset's definition in Git and apply it to a
-deployment with the [Platform API][ref-api], the same way you might manage
-Superset assets with `preset-cli` or infrastructure with Terraform.
+deployment with the [Platform API][ref-api].
 
 Two **idempotent upsert** endpoints make this possible. Instead of tracking the
 per-deployment numeric id that a `POST` returns, you address each asset by a
-**portable identifier you choose** and re-apply its definition as often as you
+**identifier you choose** and re-apply its definition as often as you
 like:
 
 | Endpoint | Keyed by | Upserts |
@@ -24,10 +23,12 @@ Because the identifier is stable and lives in your repository, applying the same
 definition twice is a no-op.
 
 To apply the definitions to a second deployment of the same account, such as
-production after staging, change two things for that deployment:
+production after staging, change these for that deployment:
 
 - **Each report's `publicId`:** it's unique across the account, so the second
   deployment needs its own. Reusing one fails with a `409`.
+- **Each report's `workbookId` and `folderId`:** they point at a workbook and a folder
+  of the first deployment. See [Upsert each report](#2-upsert-each-report).
 - **The report ids in the exported dashboard:** they belong to one deployment, so
   [rewrite them](#3-upsert-the-workbook-and-its-dashboard).
 
@@ -44,11 +45,11 @@ single command that exports or applies a whole bundle.
 
 Three assets are involved, each with its own identity:
 
-- A **report** is a saved query plus its visualization. Its portable identity is
+- A **report** is a saved query plus its visualization. Its identifier is
   a **`publicId`**: a 12-character alphanumeric (`[0-9A-Za-z]`) id that is unique
   across your account. You mint it when you author the report and keep it fixed
   for the report's lifetime.
-- A **workbook** is the container that holds a dashboard. Its portable identity
+- A **workbook** is the container that holds a dashboard. Its identifier
   is a **slug**: a human-readable, deployment-scoped id (the same slug a data
   model targets with `links: [{ dashboard: <slug> }]` for drill-in, and that a
   chart's [drill-through](/docs/explore-analyze/dashboards/drill-through)
@@ -76,8 +77,9 @@ export DEPLOYMENT_ID="<your-deployment-id>"
 
 ## The apply flow
 
-An as-code pipeline applies a dashboard bottom-up: reports first, then the
-workbook that lays them out, then publish.
+An as-code pipeline applies the reports first, then the dashboard that lays them
+out, and then publishes it. In a deployment that doesn't have the workbook yet, it
+creates the workbook before the reports.
 
 ### 1. Author once, then export
 
@@ -90,16 +92,28 @@ over the API and commit the results:
 - [`GET /deployments/{deploymentId}/workbooks/{workbookId}`][ref-get-workbook]
   returns the workbook, including its `dashboardDraft`.
 
-With the [Cube CLI][ref-cli-workspace], these commands print the same definitions as
-JSON:
+With the [Cube CLI][ref-cli-workspace], find the workbook's id by its name, then
+print the workbook. Each chart widget in its `dashboardDraft` has the id of its report
+in `config.reportId`. Use it to print each report:
 
 ```bash
-cube reports get DEPLOYMENT_ID REPORT_ID
-cube workbooks get DEPLOYMENT_ID WORKBOOK_ID
+cube workspace list "$DEPLOYMENT_ID" --type WORKBOOK --search "Revenue Overview"
+cube workbooks get "$DEPLOYMENT_ID" WORKBOOK_ID
+cube reports get "$DEPLOYMENT_ID" REPORT_ID
 ```
 
-Assign each report a `publicId` and the workbook a `slug` of your choosing, store
-those alongside the exported definitions in your repository, and treat that as the
+Then make sure that the originals have the identifiers your pipeline uses. Otherwise,
+the pipeline creates copies next to them:
+
+- **Reports:** keep the `publicId` in each exported report. If it's a placeholder,
+  which ends in `A000`, [assign one](#choosing-and-adopting-publicids) to the report first.
+- **Workbook:** set its slug, for example with the CLI:
+
+  ```bash
+  cube workbooks update "$DEPLOYMENT_ID" WORKBOOK_ID --slug revenue-overview
+  ```
+
+Store the definitions with these identifiers in your repository, and treat that as the
 source of truth.
 
 ### 2. Upsert each report
@@ -108,6 +122,15 @@ For every report, [upsert it by `publicId`][ref-upsert-report]. If a report with
 that `publicId` already exists in the deployment it is updated with the fields you
 send (same semantics as [`PUT /reports/{reportId}`][ref-update-report]);
 otherwise it is created with that `publicId`.
+
+A dashboard can show only the reports of its own workbook. So before you apply the
+reports to a deployment that doesn't have the workbook yet:
+
+1. Create the workbook: send the request of
+   [step&nbsp;3](#3-upsert-the-workbook-and-its-dashboard) with only `name` in the body.
+   The response has the workbook's `id`.
+2. In each report's definition, set `workbookId` to that id and `publicId` to the
+   report's id for this deployment, and remove `folderId`.
 
 ```bash
 curl -X PUT \
@@ -127,8 +150,7 @@ per-deployment id.
 
 [Upsert the workbook by `slug`][ref-upsert-workbook], carrying the dashboard
 layout in `meta.dashboardDraft`. Only the fields you send are changed, and `meta`
-is **merged** into the existing metadata rather than replacing it. The
-`dashboardDraft` is validated the same way the builder validates it.
+is **merged** into the existing metadata rather than replacing it.
 
 ```bash
 curl -X PUT \
@@ -155,7 +177,7 @@ visible to viewers, using the workbook id returned in step&nbsp;3:
 <Tab title="CLI">
 
 ```bash
-cube workbooks publish DEPLOYMENT_ID WORKBOOK_ID
+cube workbooks publish "$DEPLOYMENT_ID" WORKBOOK_ID
 ```
 
 </Tab>
@@ -187,13 +209,9 @@ can react correctly:
 
 | Endpoint | `code` | Meaning | What to do |
 | --- | --- | --- | --- |
-| workbook & report | `upsert_branch_changed` | A concurrent writer created or deleted the asset between the access check and the write, so the request would have applied under the wrong permission check. | **Retry.** Transient; happens only under concurrent applies of the same key. |
+| workbook & report | `upsert_branch_changed` | Another pipeline run created or deleted the asset at the same time. | **Retry.** |
 | report | _(none)_ | The `publicId` already belongs to a report in a **different** deployment. `publicId` is unique across the account. | **Permanent.** Use a different `publicId`. |
 | report | `ambiguous_legacy_id` | The id matches more than one legacy report (see below), so it can't identify one. | **Permanent.** Give the intended report a `publicId` of your own (see below), then key on that. |
-
-The upserts serialize per key (per slug, per `publicId`), so two pipeline runs
-applying the same bundle at once can't create a duplicate — the loser gets a
-retryable `upsert_branch_changed` instead.
 
 ## Choosing and adopting `publicId`s
 

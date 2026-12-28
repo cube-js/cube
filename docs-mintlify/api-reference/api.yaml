@@ -3341,7 +3341,7 @@ paths:
 
 
           The `security_context` selects the compiled data model under your multi-tenancy
-          configuration, and [data access policies](/docs/data-modeling/data-access-policies)
+          configuration, and [access policies](/docs/data-modeling/data-access-policies)
           evaluate it to decide which members are visible. The token carries it only if you can edit
           the deployment, as [Query an environment from a
           script](/admin/deployment/environments#query-an-environment-from-a-script) explains.
@@ -3358,7 +3358,7 @@ paths:
 
           With an [API key](/admin/account-billing/api-keys), the token is issued for the key's
           owner. So a personal key gets `meta-private` only if its owner has **View data model** on
-          the deployment, and data access policies hide from the token whatever they hide from that
+          the deployment, and access policies hide from the token whatever they hide from that
           user. The key must be scoped to this deployment or to all deployments. A dedicated user
           for the integration keeps what the catalog sees independent of any one person's access.
   /api/v1/deployments/{deploymentId}/folders:
