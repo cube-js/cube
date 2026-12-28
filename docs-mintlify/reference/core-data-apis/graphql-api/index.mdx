@@ -270,8 +270,9 @@ zone on the whole query:
 Select every dimension you sort by: Cube leaves the others out of the sort order.
 Sorting by a time dimension sorts by the granularity you select.
 
-All conditions in `where` have to match. To match any of several, list them in
-`OR`, each in its own object:
+All conditions in `where` have to match, but Cube can ignore some of them, such as
+a date range on a second time dimension (see [Limitations](#limitations)). To match
+any of several conditions, list them in `OR`, each in its own object:
 
 ```graphql
 {
