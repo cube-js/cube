@@ -229,9 +229,9 @@ SELECT count(*) "order_facts__count"
 FROM (
   SELECT *
   FROM orders
-  WHERE (date >= '2018-01-01T00:00:00.000Z' AND date <= '2018-12-31T23:59:59.999Z')
+  WHERE (date >= '2018-01-01T00:00:00.000Z' AND date < '2019-01-01T00:00:00.000Z')
 ) AS "order_facts"
-WHERE ("order_facts".date >= '2018-01-01T00:00:00.000Z' AND "order_facts".date <= '2018-12-31T23:59:59.999Z')
+WHERE ("order_facts".date >= '2018-01-01T00:00:00.000Z' AND "order_facts".date < '2019-01-01T00:00:00.000Z')
 ```
 
 ### Example with a function
@@ -288,7 +288,10 @@ cube(`events`, {
 Each filter value reaches the function as a query parameter that holds a string,
 so convert it to the type you compare with, as `TIMESTAMP()` does here.
 
-A date range passes two values: the lower and the upper bound. A filter with more
+A date range passes two values: the first and the last moment of the range, such
+as `2018-01-01T00:00:00.000Z` and `2018-12-31T23:59:59.999Z`. The last moment is a
+part of the range, so compare it with `<=`, not `<` (see
+[Limitations](#limitations) for columns with microseconds). A filter with more
 values, such as `equals` with a list, passes each value as its own argument. In
 JavaScript, collect them with a rest parameter, such as
 `` (...values) => `status IN (${values.join(', ')})` ``.
@@ -771,6 +774,7 @@ cube(`filter_group`, {
   `,
 
   // ...
+})
 ```
 
 </CodeGroup>
@@ -1110,6 +1114,9 @@ returns every context whose value fails the same check.
   always renders as `1 = 1`. Use the default SQL planner.
 - With the legacy SQL planner, a `FILTER_PARAMS` path with steps after the cube,
   through a join or a join alias, isn't supported. Use the default SQL planner.
+- Except in BigQuery, a `filter()` function gets the end of a date range to the
+  millisecond, such as `23:59:59.999`. If the column has microseconds, `<=`
+  misses the rows after that value, such as `23:59:59.9995`.
 - In YAML, a `filter()` function can't join a variable number of values, because
   `str.join()` isn't available. Use the JavaScript form.
 - On a member outside a calendar cube that a measure shifts by an interval, a

@@ -604,7 +604,7 @@ branch of an `or`:
 The resulting SQL has the date predicate inside the `OR`, not as a global `AND`:
 
 ```sql
-WHERE (created_at >= ... AND created_at <= ...)
+WHERE (created_at >= ... AND created_at < ...)
    OR (status = 'pending')
 ```
 
