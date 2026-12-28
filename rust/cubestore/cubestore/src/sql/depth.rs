@@ -458,27 +458,32 @@ fn without_balanced_unions(tokens: &[Token]) -> Vec<&Token> {
     if !is_balanced {
         return tokens;
     }
-    let mut left = Vec::with_capacity(tokens.len());
+    let mut left: Vec<&Token> = Vec::with_capacity(tokens.len());
     let mut rest = tokens.as_slice();
-    rest = skip_balanced_union(rest).unwrap_or(rest);
     while let [token, after @ ..] = rest {
-        left.push(*token);
-        rest = match **token {
-            // Or the end of a `WITH` clause, or of the columns of an `INSERT`
-            Token::LParen | Token::RParen => skip_balanced_union(after).unwrap_or(after),
-            // `CREATE TABLE s.t AS SELECT ...`
-            Token::Word(ref word)
-                if matches!(
-                    word.keyword,
-                    Keyword::AS | Keyword::EXPLAIN | Keyword::ANALYZE
-                ) =>
-            {
-                skip_balanced_union(after).unwrap_or(after)
-            }
-            _ => after,
-        };
+        // Any other `SELECT` is the start of a query, also in `INSERT INTO s.t SELECT ...`.
+        let continues_query = left.last().is_some_and(|token| is_set_operator(token));
+        let union = (!continues_query).then(|| skip_balanced_union(rest));
+        rest = union.flatten().unwrap_or_else(|| {
+            left.push(*token);
+            after
+        });
     }
     left
+}
+
+/// Whether this can be the last word of an operator such as `UNION ALL` or `EXCEPT`
+fn is_set_operator(token: &Token) -> bool {
+    matches!(token, Token::Word(word) if matches!(
+        word.keyword,
+        Keyword::UNION
+            | Keyword::EXCEPT
+            | Keyword::INTERSECT
+            | Keyword::MINUS
+            | Keyword::ALL
+            | Keyword::DISTINCT
+            | Keyword::NAME
+    ))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -769,6 +774,9 @@ mod tests {
             "CREATE OR REPLACE TABLE s.u AS",
             "EXPLAIN",
             "EXPLAIN ANALYZE",
+            "EXPLAIN ANALYZE DETAILED",
+            "DUMP",
+            "INSERT INTO lake.s.u",
         ] {
             assert!(is_allowed(&format!("{start} {partitions}{table}")));
             let sql = format!("{start} ({partitions}{table})");
@@ -783,6 +791,11 @@ mod tests {
             "SELECT * FROM s.t LIMIT 1",
         ] {
             assert!(!is_allowed(&sum(last)), "{}", last);
+        }
+        // The start of a union with other queries isn't balanced, and neither is the rest of it.
+        for operator in ["UNION ALL", "UNION", "EXCEPT", "UNION ALL BY NAME"] {
+            let sql = format!("SELECT a FROM s.t {operator} {partitions}{table}");
+            assert!(!is_allowed(&sql), "{}", operator);
         }
         let union = series(point).replacen("UNION ALL", "UNION", 1);
         assert!(!query(&union));
