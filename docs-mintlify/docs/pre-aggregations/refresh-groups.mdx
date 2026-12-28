@@ -353,8 +353,11 @@ hours by default), such as every 6 hours, [trigger build
 jobs](/api-reference/data/pre-aggregation-jobs) for the
 group's pre-aggregations with `"force": false` in the `selector`. List every
 pre-aggregation of the group: a job rebuilds only the pre-aggregations it
-selects. List every security context your queries use in `contexts` and every
-time zone in `timezones`.
+selects. If the group has rollups built from an `original_sql` pre-aggregation,
+list that pre-aggregation instead of them, even if it's outside the group. Once
+the jobs are `done`, build these rollups in a second request, without
+`"force": false` (see [Limitations](#limitations)). List every security context
+your queries use in `contexts` and every time zone in `timezones`.
 
 The request needs the `jobs` [API
 scope](/reference/core-data-apis/rest-api#api-scopes), which no request has by
@@ -471,6 +474,17 @@ own record, any one of them will do.
   an hour after the load finishes rebuilds the partitions that the new value
   rebuilds. To switch queries sooner, [build the group's pre-aggregations
   yourself](#switch-to-a-new-load-before-the-next-run).
+- A build job for a rollup [built from an `original_sql`
+  pre-aggregation](/reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations)
+  uses the `original_sql` table that exists, even when the same request rebuilds
+  it. With `"force": false`, the rollup can then keep the previous load's data
+  until its refresh key or the `watermark` changes again. To avoid this, send
+  two requests in each scheduled run. In the first, replace these rollups with
+  the `original_sql` pre-aggregations they're built from, even ones outside the
+  group. Once its jobs are `done`, select only these rollups in the second,
+  without `"force": false`. The second request rebuilds every partition of these
+  rollups in each run. Between the two, queries can read these rollups for the
+  previous load and the group's other pre-aggregations for the new one.
 - Queries served through a
   [`rollup_lambda`](/reference/data-modeling/pre-aggregations#rollup_lambda) read
   the latest tables of the rollups it references, even when those rollups are in

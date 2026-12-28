@@ -78,9 +78,9 @@ def call_cube(endpoint, data, security_context={}):
 
 This asset rebuilds the pre-aggregations of the `orders` cube. It starts the builds, checks
 them every 10 seconds, and fails if one of them isn't built, so the assets that depend on it
-use fresh data. If a pre-aggregation has partitions or reads `WATERMARKS`, first check the
-[limitations of build jobs][ref-orchestration-limitations], or a build can miss rows that
-were just loaded.
+use fresh data. If a pre-aggregation has partitions, reads `WATERMARKS` or is built from an
+`original_sql` pre-aggregation, first check the [limitations of build
+jobs][ref-orchestration-limitations], or a build can miss rows that were just loaded.
 
 Add the asset to `cube_assets.py`:
 

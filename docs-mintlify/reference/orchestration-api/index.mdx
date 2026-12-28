@@ -189,7 +189,8 @@ curl -X POST "https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api/v
 ```
 
 The response lists a token for each job. There's one job per partition, security context
-and time zone, plus jobs for the pre-aggregations that the selected ones are built from:
+and time zone, plus jobs for the pre-aggregations that the selected ones are built from (see
+[Limitations](#limitations)):
 
 ```json
 ["ec364bd1349e845d15b317058640549b", "6eab4325a47525221a913a3d1f746bea"]
@@ -254,11 +255,18 @@ option and job status.
 - Right after the data changes, a job with `"force": false` can report `done` without
   rebuilding the table, because it can use a `refresh_key` result that is up to an hour
   old. To avoid this, leave out `"force": false`.
-- A job for a pre-aggregation whose SQL reads [`WATERMARKS`][ref-watermarks], or that is built
-  from an `original_sql` pre-aggregation that does, can build it for the previous load. This
-  happens with or without `"force": false`, because the job can use a `watermark` value that
-  is up to an hour old. To build it for the new load, start a job more than an hour after the
-  load finishes.
+- A job for a pre-aggregation whose SQL reads [`WATERMARKS`][ref-watermarks] can build it for
+  the previous load. This happens with or without `"force": false`, because the job can use a
+  `watermark` value that is up to an hour old. To build it for the new load, start a job more
+  than an hour after the load finishes.
+- A job for a rollup [built from an `original_sql` pre-aggregation][ref-use-original-sql]
+  doesn't wait for that pre-aggregation to be rebuilt. If the `original_sql` pre-aggregation
+  was already built with its current definition, the rollup is built from the existing table
+  and the job reports `done`, even when the same request rebuilds the `original_sql`
+  pre-aggregation. Otherwise, the request can fail with `Pre-aggregation table is not found`.
+  To avoid both, start a job for the `original_sql` pre-aggregation first. If its SQL reads
+  `WATERMARKS`, start this job more than an hour after the load finishes. Once it's `done`,
+  start a job for the rollup, without `"force": false`.
 - A job for a [partitioned][ref-partitioning] pre-aggregation can miss rows that your
   pipeline just loaded and still report `done`, with or without `"force": false`. Cube
   caches the pre-aggregation's [build range][ref-build-range] for up to 24 hours, and a job
@@ -280,6 +288,7 @@ option and job status.
 [ref-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
 [ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
 [ref-watermarks]: /reference/data-modeling/context-variables#watermarks
+[ref-use-original-sql]: /reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations
 [ref-lambda]: /docs/pre-aggregations/lambda-pre-aggregations
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-api-scopes]: /reference/core-data-apis/rest-api#api-scopes
