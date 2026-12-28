@@ -128,7 +128,7 @@ and time zone you list. Add any of these to narrow the selection:
 | Every pre-aggregation of particular cubes | `"cubes": ["orders"]` |
 | Every pre-aggregation of particular data sources | `"dataSources": ["default"]` |
 | Only the [partitions][ref-partitioning] of a date range. Pre-aggregations without partitions are still built in full | `"dateRange": ["2025-02-01", "2025-02-28"]` |
-| Only what isn't up to date, by its `refresh_key` | `"force": false` |
+| Only what isn't up to date, by its `refresh_key` (see [Limitations](#limitations)) | `"force": false` |
 
 A selector with none of them builds every pre-aggregation in full.
 
@@ -143,11 +143,11 @@ hasn't changed. By default, Cube can [drop a table][ref-env-touch] after 24 hour
 recorded build or freshness check. After an instance records one, it [doesn't record checks of
 the same table][ref-env-touch-cache] for 12 hours.
 
-Such a job keeps a table that's up to date. It rebuilds the table if
-its [`refresh_key`][ref-refresh-key] or its definition has changed, or if its last build
-failed. A `refresh_key` that depends on time, such as a rollup's default `every: 1 hour`,
-changes even when the data doesn't. To avoid these rebuilds, give the `refresh_key` a `sql`
-query whose result changes only when the data does.
+Such a job keeps a table that's up to date. It rebuilds the table if its
+[`refresh_key`][ref-refresh-key] has changed (see [Limitations](#limitations)) or if its
+definition has changed. A `refresh_key` that depends on time, such as a rollup's default
+`every: 1 hour`, changes even when the data doesn't. To avoid these rebuilds, give the
+`refresh_key` a `sql` query whose result changes only when the data does.
 
 Leave `dateRange` out of this job, and list every security context and time zone that your
 queries use. Cube can drop the tables that the job doesn't cover.
