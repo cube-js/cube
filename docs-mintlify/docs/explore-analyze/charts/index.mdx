@@ -154,7 +154,16 @@ When no chart type draws what you need, you have two options:
 
 ## Clicking a value
 
-Click a value in a chart to open a menu where you can [drill down](/docs/explore-analyze/charts/drilling-down) into it, break it out by another dimension, copy it, filter the dashboard by it or comment on it. It's the same menu as a measure cell in a [table](/docs/explore-analyze/charts/chart-types/table#cell-menu). You can click a bar, a line or area point, a pie slice, a scatter point, a heatmap cell, a funnel stage, a box or an outlier of a boxplot, a Sankey ribbon, a map marker or a region of a region map, or the value of a KPI chart's **Number** or **Sparkline** block. The menu opens in workbooks, on dashboards (in the dashboard builder, on published dashboards and on embedded ones), and on the charts the agent draws in [Analytics Chat](/docs/explore-analyze/analytics-chat#reading-a-query-result).
+Click a value in a chart to act on it: [drill down](/docs/explore-analyze/charts/drilling-down) into it, break it out by another dimension, copy it, filter the dashboard by it or comment on it. The click opens a menu, the same one a measure cell has in a [table](/docs/explore-analyze/charts/chart-types/table#cell-menu).
+
+You can click:
+
+- a bar, a line or area point, a pie slice, a scatter point, a heatmap cell or a funnel stage;
+- a box or an outlier of a boxplot, or a Sankey ribbon;
+- a map marker or a region of a region map;
+- on a KPI chart, the value of a **Number** block that shows a measure, or the headline value of a **Sparkline** block.
+
+The menu opens in workbooks and on dashboards, in the dashboard builder and embeds too. It also opens on the charts the agent draws in [Analytics Chat](/docs/explore-analyze/analytics-chat#reading-a-query-result), but there it has no **Break out by**, and no drill-through, cross-filter or comment items.
 
 {/* TODO: video — clicking a chart value opens the value menu, then Drill down (GTM-334) */}
 
@@ -180,22 +189,32 @@ The menu lists, from top to bottom:
 - The [cross-filter](/docs/explore-analyze/dashboards/cross-filtering) items, on a published or embedded dashboard with cross-filtering on, if the chart [can start a cross-filter](/docs/explore-analyze/dashboards/cross-filtering#filtering-by-a-data-point): **Filter dashboard by this point**, **Narrow filter to this point** and **Reset this filter**. On a chart in a tab, the first reads [**Filter tab by this point**](/docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs).
 - **Comment on this point** and **Comment on whole chart**, on a published dashboard with [comments](/docs/explore-analyze/dashboards/comments#comments-on-a-data-point) on, if you have **Can edit** on its workbook.
 
-Some values get a shorter menu:
+Some values get a shorter menu, or none:
 
 - The **Other** slice of a pie chart, and a Sankey ribbon that touches a grouped **Other** node, offer only **Copy value**. They cover several members, so they have no title, no **Drill down** and no **Break out by**.
 - A KPI total with no dimension has no title.
 - A region of a region map offers only the drill-through, comment and cross-filter items, with no title and no **Copy value**. Where none of them applies, such as in a workbook or in Analytics Chat, a click on a region opens no menu.
+- A marker of a point map with no measure in **Size by** offers the same items as a region, and opens no menu where none of them applies.
 - A KPI value opens no menu while you edit a dashboard.
 
-On a published or embedded dashboard with cross-filtering on, you can also drag across the plot of a line, area, vertical bar or composite chart whose horizontal axis is a date or a number, except in small multiples, to [select a range](/docs/explore-analyze/dashboards/cross-filtering#selecting-a-range). The menu then has one item, **Filter dashboard by these points** (**Filter tab by these points** on a chart in a tab). Once a chart's cross-filter holds values rather than a dragged range, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click [adds a value](/docs/explore-analyze/dashboards/cross-filtering#adding-and-removing-values) to it without opening the menu.
+On a published or embedded dashboard with cross-filtering on, you can also use the chart itself to filter the other charts:
+
+- Drag across the chart to filter them by a range of dates or numbers. See [Selecting a range](/docs/explore-analyze/dashboards/cross-filtering#selecting-a-range) for the charts it works on.
+- Once the chart's cross-filter holds a value, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click another value to [add it](/docs/explore-analyze/dashboards/cross-filtering#adding-and-removing-values) without opening the menu.
 
 An item that can't run on the value you clicked, such as **Filter dashboard by this point** on an empty value, is greyed out, with the reason under its label.
 
-In Analytics Chat, the menu leaves out the drill-through, cross-filter and comment items, because they act on a dashboard.
-
 ### Opening the menu from the keyboard
 
-The menu opens from the keyboard on table cells and on every chart value a click opens it on:
+You can open the menu from the keyboard in tables and on every chart type that has the menu, except [Sankey](#limitations):
 
 - **Tables.** Move to a cell with <kbd>Tab</kbd> and the arrow keys, then press <kbd>Shift</kbd>+<kbd>F10</kbd> or the context-menu key. The selection moves with the focused cell. The cell's menu opens at the cell, and <kbd>Esc</kbd> closes it and clears the selection. <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>C</kbd> copies the selected cell.
-- **Charts and maps.** A chart whose click opens the menu is one <kbd>Tab</kbd> stop. On a chart, <kbd>←</kbd> and <kbd>→</kbd> step through the points in sight from left to right, and <kbd>↑</kbd> and <kbd>↓</kbd> to the nearest point above or below at the same position, such as another series. On a map, the arrow keys step through the markers, or the regions of a region map, from west to east and from north to south. The focused point shows its tooltip, where the chart has one, and <kbd>Enter</kbd>, <kbd>Shift</kbd>+<kbd>F10</kbd> or the context-menu key does what a click on it does: it opens the menu at the point. <kbd>Esc</kbd> leaves the point. A chart that draws no point is no <kbd>Tab</kbd> stop.
+- **Charts and maps.** Move to the chart with <kbd>Tab</kbd>, step through its points with the arrow keys, then press <kbd>Enter</kbd>, <kbd>Shift</kbd>+<kbd>F10</kbd> or the context-menu key to open the menu at the point. The focused point shows its tooltip, where the chart has one, and <kbd>Esc</kbd> leaves the point.
+  - On a chart, <kbd>←</kbd> and <kbd>→</kbd> step through the points in sight from left to right. <kbd>↑</kbd> and <kbd>↓</kbd> go to the nearest point above or below at the same position, such as another series.
+  - On a map, the arrow keys step through the markers, or the regions of a region map, from left to right and from top to bottom.
+- **KPI charts.** Move to a value with <kbd>Tab</kbd>, then press <kbd>Enter</kbd>, <kbd>Shift</kbd>+<kbd>F10</kbd> or the context-menu key. <kbd>Esc</kbd> closes the menu and returns to the value.
+
+## Limitations
+
+- The keyboard can't reach the ribbons of a [Sankey chart](/docs/explore-analyze/charts/chart-types/sankey). Click a ribbon to open its menu.
+- The keyboard skips the **Other** slice of a pie chart. Click the slice to copy its value.
