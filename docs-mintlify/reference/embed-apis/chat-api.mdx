@@ -212,7 +212,12 @@ The token's payload carries these claims:
   If the token has no `externalId`, Cube uses the standard `sub` claim. One of
   them is required.
 - `scope` (required): an array of scopes that includes `chat`.
-- `email` (optional): the email address to store on the user.
+- `email` (optional): the email address to store on the user. Cube uses it only when it
+  creates the user, and ignores it if the user already exists. Without it, Cube
+  stores `externalId` if that is an email address, and a placeholder otherwise. To
+  change the address of an existing user,
+  [provision the user](/api-reference/embed-tenants/provision-an-embed-user) with the
+  same `externalId` and the new `email`, in the embed tenant they belong to.
 - `tenantId` or `tenant_id` (optional): the name of the
   [embed tenant](/reference/embed-apis/generate-session#embed-tenant-admin-api)
   the user belongs to. Without it, the user belongs to the default embed
@@ -574,7 +579,8 @@ The rule applies wherever people use the agent, including Analytics Chat. With a
 key, you can limit it to your application's users with
 [conditions][ref-rule-conditions], such as a group you pass in `sessionSettings`. Cube
 doesn't read groups or attributes from a Cube token, so with one, use only `email` in
-conditions. To keep the rule to your application, give the application a
+conditions. It matches the address [stored on the user](#cube-token-authentication).
+To keep the rule to your application, give the application a
 [separate agent][ref-multi-agent] in a space of its own. Set the rule's `space` to that
 space, and send requests to that agent's [Chat API URL](#get-the-endpoint-url).
 
