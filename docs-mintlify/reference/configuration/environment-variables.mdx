@@ -2795,7 +2795,7 @@ per batch. `0` turns splitting off.
 
 If `true`, the [SQL API][ref-sql-api] doesn't check that the [aggregate
 function][ref-sql-api-aggregate-functions] applied to a measure matches the
-measure's type. A query such as `SUM(average_price)` over an `avg` measure then
+measure's type. A query such as `MAX(count)` over a `count` measure then
 returns the measure instead of failing with `Measure aggregation type doesn't match`.
 
 | Possible values | Default |
@@ -2804,8 +2804,9 @@ returns the measure instead of failing with `Measure aggregation type doesn't ma
 
 ### `CUBESQL_FAIL_ON_LIMITLESS_POST_PROCESSING`
 
-If `true`, the [SQL API][ref-sql-api] rejects a query when part of it has to run
-outside the data source over a Cube query with no `LIMIT`, or with one above
+If `true`, the [SQL API][ref-sql-api] rejects most queries that would process rows
+outside the data source, such as sorting, filtering or joining them, over a Cube query
+with no `LIMIT`, or with one above
 [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](#cubesql_non_streaming_query_max_row_limit).
 
 | Possible values | Default |
@@ -2815,9 +2816,17 @@ outside the data source over a Cube query with no `LIMIT`, or with one above
 Such a Cube query is capped at that limit, without any ordering. Sorting,
 filtering, or joining the capped result outside the data source treats an
 arbitrary slice of the rows as the whole, so the answer is wrong, not just
-short. The SQL API [pushes these queries down][ref-sql-api-pushdown] to the data
-source whenever it can. This variable has no effect on
+short. The same goes for `UNION`, `DISTINCT`, window functions, and aggregating an
+ungrouped subquery. The SQL API [pushes these queries down][ref-sql-api-pushdown] to
+the data source whenever it can. This variable has no effect on
 [streamed](#cubesql_stream_mode) queries, which aren't capped.
+
+A query that only aggregates a grouped subquery, such as with `SUM`, isn't rejected,
+although its result can be wrong too. Aggregates with `DISTINCT`, such as
+`COUNT(DISTINCT …)`, are an exception. If they can't be pushed down, they're rejected
+when your data model has pre-aggregations in Cube Store and
+[`CUBESQL_SQL_PUSH_DOWN_PRE_AGGREGATIONS`](#cubesql_sql_push_down_pre_aggregations)
+is `true`.
 
 ### `CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`
 
