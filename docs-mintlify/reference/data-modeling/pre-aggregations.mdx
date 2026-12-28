@@ -1543,11 +1543,12 @@ partitions allow:
   [`fallback_to_source_outside_build_range`][self-fallback], end the range after
   the latest end of any relative date range your queries use (see [where to end
   the build range][ref-fallback-guide]).
-- If you build the pre-aggregation through the Orchestration API, end the range
-  at least two days ahead, unless a [`rollup_lambda`][self-rolluplambda] combines
-  it with newer data or the range has to end before now. A build job can use a
-  range that Cube cached up to a day earlier, so with an end at `NOW()` or one
-  day ahead, it can leave out new rows (see [Limitations of the Orchestration
+- If you build the pre-aggregation through the Orchestration API or from the
+  **Pre-Aggregations** page, end the range at least two days ahead, unless a
+  [`rollup_lambda`][self-rolluplambda] combines it with newer data or the range
+  has to end before now. Such a build can use a range that Cube cached up to a
+  day earlier, so with an end at `NOW()` or one day ahead, it can leave out new
+  rows (see [Limitations of the Orchestration
   API](/reference/orchestration-api#limitations)).
 - For `build_range_start`, use an expression such as `CURRENT_DATE` rather than
   `NOW()` for daily or coarser partitions.

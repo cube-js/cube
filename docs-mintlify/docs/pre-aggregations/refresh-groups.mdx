@@ -343,7 +343,7 @@ from the **Pre-Aggregations** page or with build jobs check the group. Builds
 that queries trigger don't. Trigger [Orchestration API](/reference/orchestration-api)
 build jobs on a schedule: each run rebuilds the partitions that a new
 `watermark` value rebuilds, checks the group, and keeps its record from
-expiring. A run within an hour after a load can miss that load (see
+expiring. A run can miss a recent load or some of its rows (see
 [Limitations](#limitations)).
 
 <Steps>
@@ -354,10 +354,9 @@ jobs](/api-reference/data/pre-aggregation-jobs) for the
 group's pre-aggregations with `"force": false` in the `selector`. List every
 pre-aggregation of the group: a job rebuilds only the pre-aggregations it
 selects. If the group has rollups built from an `original_sql` pre-aggregation,
-list that pre-aggregation instead of them, even if it's outside the group. Once
-the jobs are `done`, build these rollups in a second request, without
-`"force": false` (see [Limitations](#limitations)). List every security context
-your queries use in `contexts` and every time zone in `timezones`.
+each run needs two requests (see [Limitations](#limitations)). List every
+security context your queries use in `contexts` and every time zone in
+`timezones`.
 
 The request needs the `jobs` [API
 scope](/reference/core-data-apis/rest-api#api-scopes), which no request has by
@@ -419,7 +418,8 @@ the group's pre-aggregations that the new value rebuilds, with **Build all** on
 the **Pre-Aggregations** page. Queries switch when the last of these builds
 finishes, once every partition of the group is current for the new value. If
 you skip one of them, if a build runs longer than about an hour, or if the API
-instance restarts before the build ends, they don't switch (see
+instance restarts before the build ends, they don't switch. A build of a
+partitioned pre-aggregation can also leave out new rows (see
 [Limitations](#limitations)).
 
 <Steps>
@@ -474,6 +474,14 @@ own record, any one of them will do.
   an hour after the load finishes rebuilds the partitions that the new value
   rebuilds. To switch queries sooner, [build the group's pre-aggregations
   yourself](#switch-to-a-new-load-before-the-next-run).
+- A build job or a build from the **Pre-Aggregations** page can leave out new
+  rows of a [partitioned](/docs/pre-aggregations/using-pre-aggregations#partitioning)
+  pre-aggregation, because Cube caches the pre-aggregation's [build
+  range](/reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end)
+  for up to 24 hours. To include them, end the range at least two days ahead, as
+  the [limitations of build jobs](/reference/orchestration-api#limitations)
+  describe. Do this even if the range's SQL reads `WATERMARKS`: a build can use
+  the range of the previous `watermark` value.
 - A build job for a rollup [built from an `original_sql`
   pre-aggregation](/reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations)
   uses the `original_sql` table that exists, even when the same request rebuilds
