@@ -344,6 +344,15 @@ pub async fn iceberg_views_in_rest_catalog(service: Box<dyn SqlClient>) -> TestR
     }
     lake.server.accept_all();
 
+    // A view that can't be read can still be dropped.
+    query(service, "CREATE VIEW lake.db.newer AS SELECT 1 AS x").await;
+    lake.server.set_unknown_view("db", "newer");
+    query_error(service, "SELECT * FROM lake.db.newer").await;
+    let error = query_error(service, "DROP TABLE lake.db.newer").await;
+    assert!(error.contains("DROP VIEW"), "{}", error);
+    query(service, "DROP VIEW lake.db.newer").await;
+    assert!(lake.server.view("db", "newer").is_none());
+
     // Catalogs don't have to support views.
     for status in [400, 403, 404, 405, 501] {
         lake.server.refuse("/v1/namespaces/db/views", status);

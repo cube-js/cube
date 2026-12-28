@@ -49,11 +49,9 @@ pub trait ViewCatalog: Send + Sync {
     /// `None` if there is no view with the name.
     async fn load_view(&self, view: &TableIdent) -> Result<Option<ViewMetadata>>;
 
-    /// Doesn't need the metadata file where the catalog knows a view without it: the file can be
-    /// gone after a drop that failed, and the view has to be found to drop it again.
-    async fn view_exists(&self, view: &TableIdent) -> Result<bool> {
-        Ok(self.load_view(view).await?.is_some())
-    }
+    /// Doesn't read the metadata, so that a view can be dropped if this version doesn't understand
+    /// it, or if a drop that failed has deleted its file.
+    async fn view_exists(&self, view: &TableIdent) -> Result<bool>;
 
     async fn create_view(&self, view: &TableIdent, new: &NewView) -> Result<()>;
 

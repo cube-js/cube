@@ -6,7 +6,7 @@ use iceberg::spec::{
 };
 use iceberg::{TableCreation, TableRequirement, TableUpdate, ViewUpdate};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -30,6 +30,8 @@ struct State {
     namespaces: BTreeMap<Vec<String>, HashMap<String, String>>,
     tables: BTreeMap<TableKey, Entry>,
     views: BTreeMap<TableKey, ViewMetadata>,
+    /// Views that are sent with a version of the format that no client knows.
+    unknown_views: HashSet<TableKey>,
     /// How many times each table was loaded.
     loads: HashMap<TableKey, usize>,
     /// How many of these found the table that the client has already.
@@ -186,6 +188,11 @@ impl CatalogServer {
         metadata["properties"][property.0] = json!(property.1);
         let metadata = serde_json::from_value(metadata).unwrap();
         state.views.insert(key, metadata);
+    }
+
+    pub fn set_unknown_view(&self, namespace: &str, name: &str) {
+        let key = (vec![namespace.to_string()], name.to_string());
+        self.state.lock().unwrap().unknown_views.insert(key);
     }
 
     pub fn view(&self, namespace: &str, name: &str) -> Option<ViewMetadata> {
@@ -380,7 +387,13 @@ impl CatalogServer {
                 let current = state.views.get(&key).cloned();
                 let current = current.ok_or_else(|| Failure::no_table(&key))?;
                 match method {
-                    "GET" => Ok(load_view_result(&current)),
+                    "GET" => {
+                        let mut result = load_view_result(&current);
+                        if state.unknown_views.contains(&key) {
+                            result["metadata"]["format-version"] = json!(9);
+                        }
+                        Ok(result)
+                    }
                     "POST" => replace_view(&mut state, key, current, body),
                     "DELETE" => {
                         state.views.remove(&key);

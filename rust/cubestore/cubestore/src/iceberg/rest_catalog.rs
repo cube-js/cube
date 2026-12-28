@@ -663,6 +663,18 @@ impl CubeRestCatalog {
         let (status, _, body) = sent.await?;
         Ok((status, body))
     }
+
+    /// What the catalog says about a view. `None` if there is no view with the name.
+    async fn view_response(&self, view: &TableIdent) -> Result<Option<Vec<u8>>> {
+        let (namespace, name) = (view.namespace(), Some(view.name()));
+        let sent = self.send_about_views(Method::GET, namespace, name, None, None);
+        let (status, body) = sent.await?;
+        match status {
+            StatusCode::OK => Ok(Some(body)),
+            status if status == StatusCode::NOT_FOUND || has_no_views(status) => Ok(None),
+            status => Err(response_error(status, &body)),
+        }
+    }
 }
 
 #[async_trait]
@@ -690,14 +702,15 @@ impl ViewCatalog for CubeRestCatalog {
     }
 
     async fn load_view(&self, view: &TableIdent) -> Result<Option<ViewMetadata>> {
-        let (namespace, name) = (view.namespace(), Some(view.name()));
-        let sent = self.send_about_views(Method::GET, namespace, name, None, None);
-        let (status, body) = sent.await?;
-        match status {
-            StatusCode::OK => Ok(Some(parse::<LoadViewResult>(&body)?.metadata)),
-            status if status == StatusCode::NOT_FOUND || has_no_views(status) => Ok(None),
-            status => Err(response_error(status, &body)),
-        }
+        let body = self.view_response(view).await?;
+        let loaded = body
+            .map(|body| parse::<LoadViewResult>(&body))
+            .transpose()?;
+        Ok(loaded.map(|loaded| loaded.metadata))
+    }
+
+    async fn view_exists(&self, view: &TableIdent) -> Result<bool> {
+        Ok(self.view_response(view).await?.is_some())
     }
 
     async fn create_view(&self, view: &TableIdent, new: &NewView) -> Result<()> {
