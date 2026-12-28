@@ -27,10 +27,13 @@ model, see [ThoughtSpot][ref-ts-manual].
 Unless you set [`useRlsFilters`](#access-control) to `false`, queries from
 ThoughtSpot run as the ThoughtSpot user. Then:
 
-- The SQL API user in [`CUBEJS_SQL_USER`][ref-sql-user], which the connection
-  logs in as, must be able to switch users: set
-  [`CUBEJS_SQL_SUPER_USER`][ref-sql-super-user] to the same user name, or allow
-  it in [`can_switch_sql_user`][ref-switch-user].
+- The [authentication integration][ref-auth-integration] must be on. It lets the
+  deployment's SQL API user, which the connection logs in as, switch to any Cube
+  user. If you set [`sql_super_user`][ref-sql-super-user] or
+  `CUBEJS_SQL_SUPER_USER`, set it to the SQL API user. If you set
+  [`can_switch_sql_user`][ref-switch-user], return `true` when the current user
+  is the SQL API user. Also return `true` when both users are the same, because
+  the connection switches before each query.
 - Each ThoughtSpot user's email must be the email of a [user][ref-users] in
   your Cube account. Queries from other ThoughtSpot users fail.
 
@@ -181,7 +184,7 @@ module.exports = {
 ### Access control
 
 Queries from ThoughtSpot run as the ThoughtSpot user: before each query, the
-connection switches to the user's email with `SET USER`. Cube finds the user
+connection switches to the user's email. Cube finds the user
 with that email in your Cube account, so data access policies apply to that
 user.
 
@@ -196,8 +199,8 @@ on the sync, next to `type` and `name`. Then the
 [ref-env-vars]: /admin#cube-cloud
 [ref-users]: /admin/users-and-permissions/manage-users
 [ref-switch-user]: /reference/configuration/config#can_switch_sql_user
-[ref-sql-user]: /reference/configuration/environment-variables#cubejs_sql_user
-[ref-sql-super-user]: /reference/configuration/environment-variables#cubejs_sql_super_user
+[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
+[ref-sql-super-user]: /reference/configuration/config#sql_super_user
 [ref-ts-manual]: /admin/connect-to-data/visualization-tools/thoughtspot
 [ts-api]: https://developers.thoughtspot.com/docs/rest-api-reference
 [ts-secret-key]: https://developers.thoughtspot.com/docs/trusted-auth-secret-key
