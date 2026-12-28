@@ -152,6 +152,14 @@ impl SpillingSortExec {
         partition: usize,
         context: Arc<TaskContext>,
     ) -> Result<BoxStream<'static, Result<RecordBatch>>> {
+        let ordering = sort.input().equivalence_properties();
+        if ordering.ordering_satisfy(sort.expr().clone())? {
+            // DataFusion returns the rows as they come. A limit would end before all are read.
+            let metrics = BaselineMetrics::new(&self.metrics, partition);
+            let rows = self.sort.execute(partition, context)?;
+            let rows = rows.inspect_ok(move |b| metrics.record_output(b.num_rows()));
+            return Ok(rows.boxed());
+        }
         let sizes = self.sizes(&context);
         let input = sort.input().execute(partition, context.clone())?;
         let spills = SpillMetrics::new(&self.metrics, partition);
@@ -1236,6 +1244,36 @@ mod tests {
             assert_eq!(numbers(&sorted), expected[..fetch]);
             assert_eq!(plan.metrics().unwrap().output_rows(), Some(fetch));
             assert!(spilled_files(&plan) > 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn ordered_rows_are_not_sorted_again() {
+        let rows = texts(
+            &(0..5000)
+                .map(|n| format!("{:0>1000}", n))
+                .collect::<Vec<_>>(),
+        );
+        let batches = (0..5).map(|i| compact_views(rows.slice(i * 1000, 1000)).unwrap());
+        let batches = batches.collect::<Vec<_>>();
+        let order = order(&["n"], false);
+        let input = MemorySourceConfig::try_new(&[batches], rows.schema(), None).unwrap();
+        let input = input.try_with_sort_information(vec![order.clone()]);
+        let input = DataSourceExec::from_data_source(input.unwrap());
+        for fetch in [None, Some(3500)] {
+            let sort = SortExec::new(order.clone(), input.clone()).with_fetch(fetch);
+            // Only the first batches are small enough for DataFusion's sort with a limit.
+            let sizes = Sizes {
+                read: 5 << 20,
+                ..SMALL
+            };
+            let plan = with_sizes(Arc::new(sort), sizes);
+            let sorted = numbers(&run(&plan, 1).await.unwrap());
+            assert_eq!(
+                sorted,
+                (0..fetch.unwrap_or(5000) as i64).collect::<Vec<_>>()
+            );
+            assert_eq!(plan.metrics().unwrap().output_rows(), Some(sorted.len()));
         }
     }
 
