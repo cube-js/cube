@@ -1118,7 +1118,11 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   [fail](#tables-cant-be-listed) instead.
 - A statement can have up to about 4,000 operators such as `+`, `AND` or `OR` in a row. Each `JOIN`,
   `UNION`, `INTERSECT`, `EXCEPT` or query of a `WITH` clause counts as two of them, so a statement can
-  have just under 2,000 of those in a row, or fewer if it also has long expressions. To compare a column
+  have just under 2,000 of those in a row, or fewer if it also has long expressions. A `UNION ALL` of
+  1,000 to 100,000 tables, such as the partitions of a pre-aggregation, doesn't count if it's in
+  parentheses and each of its queries is only `SELECT * FROM` and the name of a table. Put conditions,
+  `ORDER BY` and `LIMIT` after the parentheses, as in
+  `SELECT * FROM (SELECT * FROM s.a UNION ALL SELECT * FROM s.b) AS t WHERE amount > 0`. To compare a column
   with many values, use `IN` with a list instead of a chain of `OR`. Divide other statements that reach
   the limit into several. Do the same if Cube Store refuses a statement because its subqueries, `WITH`
   queries and views have too many operators on top of each other, even though each of them is below the

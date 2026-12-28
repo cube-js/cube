@@ -13,12 +13,21 @@ const DEPTH_OF_JOIN: usize = 2;
 /// `INTERVAL INTERVAL '1' DAY` is no valid query, but the parser recurses without its own limit. In
 /// some dialects, each `INTERVAL` also doubles its time.
 const DEPTH_OF_INTERVAL: usize = 100;
+/// The parser drops a union without balancing it if there is an error after it. In release builds,
+/// that overflows the stack from between 250 thousand and 600 thousand on.
+const MAX_BALANCED_BRANCHES: usize = 100_000;
 
 /// Refuses statements that could overflow the stack.
 pub fn check_depth(tokens: &[Token]) -> Result<(), ParserError> {
-    if Depth::of(tokens, DEPTH_OF_JOIN).levels <= MAX_DEPTH
-        || Depth::of(without_balanced_unions(tokens), DEPTH_OF_JOIN).levels <= MAX_DEPTH
-    {
+    match Depth::of(without_balanced_unions(tokens), DEPTH_OF_JOIN).levels > MAX_DEPTH {
+        true => check_depth_without_balancing(tokens),
+        false => Ok(()),
+    }
+}
+
+/// For what isn't parsed by `CubeStoreParser`.
+pub fn check_depth_without_balancing(tokens: &[Token]) -> Result<(), ParserError> {
+    if Depth::of(tokens, DEPTH_OF_JOIN).levels <= MAX_DEPTH {
         return Ok(());
     }
     Err(ParserError::ParserError(format!(
@@ -452,7 +461,7 @@ fn skip_balanced_union<'a, 'b>(mut tokens: &'a [&'b Token]) -> Option<&'a [&'b T
     loop {
         let (branch, after) = skip_whole_table(tokens).or_else(|| skip_point(tokens))?;
         branches += 1;
-        if *first.get_or_insert(branch) != branch {
+        if *first.get_or_insert(branch) != branch || branches > MAX_BALANCED_BRANCHES {
             return None;
         }
         let min_count = match branch {
@@ -687,6 +696,7 @@ mod tests {
             series(point)
         )));
         let partitions = "SELECT * FROM s.t UNION ALL ".repeat(5000);
+        assert!(!is_allowed(&partitions.repeat(21)));
         let sum = |last: &str| format!("SELECT sum(a) FROM ({partitions}{last}) x");
         assert!(is_allowed(&sum("SELECT * FROM lake.s.t")));
         for last in [

@@ -1365,7 +1365,9 @@ impl<'a> CubeStoreParser<'a> {
                 self.parser.prev_token();
                 self.parser.prev_token();
             }
-            Ok(Statement::Statement(self.parser.parse_create()?))
+            let mut statement = self.parser.parse_create()?;
+            let _ = statement.visit(&mut BalanceUnions);
+            Ok(Statement::Statement(statement))
         }
     }
 
