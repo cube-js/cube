@@ -2722,6 +2722,8 @@ mod tests {
 
     #[tokio::test]
     async fn workers_refuse_plans_of_another_version_before_downloads() {
+        // Reports `cs.tables.deactivated`, which a metastore test asserts on.
+        let _exclusive = crate::util::metrics::test_capture::exclusive().await;
         let test = |services: CubeServices| async move {
             for sql in [
                 "CREATE SCHEMA s",
