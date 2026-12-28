@@ -1757,6 +1757,17 @@ pub async fn iceberg_spilling(service: Box<dyn SqlClient>) -> TestResult {
         rows(&[(total, total * (total + 1) / 2)])
     );
 
+    // The first of these limits leaves few enough rows to keep them in memory.
+    for limit in [2000, total * 3 / 4] {
+        let sql = format!(
+            "SELECT count(*), min(n), sum(length(text)) FROM \
+             (SELECT n, text FROM lake.db.wide ORDER BY text DESC LIMIT {}) t",
+            limit
+        );
+        let expected = rows(&[(limit, total - limit, limit * 200)]);
+        assert_eq!(query(service, &sql).await, expected);
+    }
+
     let sql =
         "SELECT count(*), max(c) FROM (SELECT text, count(*) c FROM lake.db.wide GROUP BY text) t";
     assert_eq!(query(service, sql).await, rows(&[(total, 1)]));
@@ -2701,6 +2712,11 @@ pub async fn iceberg_s3_tables(service: Box<dyn SqlClient>) -> TestResult {
     let sum = "SELECT sum(id), sum(n) FROM buckets.db.parts";
     assert_eq!(query(service, sum).await, rows(&[(3, 3)]));
 
+    query(service, "ALTER TABLE buckets.db.parts RENAME TO halves").await;
+    query(service, "TRUNCATE TABLE buckets.db.halves").await;
+    let count = "SELECT count(*) FROM buckets.db.halves";
+    assert_eq!(query(service, count).await, rows(&[0]));
+
     // A failed statement leaves no table, though it can't be dropped without its files.
     let failing =
         "CREATE TABLE buckets.db.failed AS SELECT CAST(city AS bigint) AS n FROM buckets.db.orders";
@@ -2841,6 +2857,39 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
         query(service, "CREATE TABLE hive.sales.found (id bigint)").await;
         let found = "SELECT count(*) FROM hive.sales.found";
         assert_eq!(query(service, found).await, rows(&[0]));
+
+        server.lose_next(alter, true);
+        query(service, "ALTER TABLE hive.sales.found RENAME TO new_name").await;
+        let found = "SELECT count(*) FROM hive.sales.new_name";
+        assert_eq!(query(service, found).await, rows(&[0]));
+        assert_eq!(server.held_locks(), 0);
+        // A rename goes on after the commit that it had to wait for.
+        query(service, "INSERT INTO hive.sales.new_name VALUES (1)").await;
+        let before = server.waits();
+        let lock = server.lock("sales", "new_name");
+        let commit = async {
+            while server.waits() == before {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            server.follow("sales", "new_name", following_metadata);
+            server.unlock(lock);
+        };
+        let rename = "ALTER TABLE hive.sales.new_name RENAME TO waited";
+        tokio::join!(query(service, rename), commit);
+        let waited = "SELECT count(*) FROM hive.sales.waited";
+        assert_eq!(query(service, waited).await, rows(&[1]));
+        assert_eq!(server.held_locks(), 0);
+        query(service, "TRUNCATE TABLE hive.sales.waited").await;
+        let rename = "ALTER TABLE hive.sales.waited RENAME TO new_name";
+        query(service, rename).await;
+        // One that can still come keeps the lock.
+        server.lose_next(alter, false);
+        let rename = "ALTER TABLE hive.sales.new_name RENAME TO newer_name";
+        let message = query_error(service, rename).await;
+        assert!(message.contains("Check which of the names"), "{}", message);
+        assert_eq!(query(service, found).await, rows(&[0]));
+        assert_eq!(server.held_locks(), 1);
+        server.expire_locks();
 
         server.repeat_next("create_table");
         query(service, "CREATE TABLE hive.sales.repeated (id bigint)").await;
@@ -3052,6 +3101,27 @@ async fn hive_catalog_works(service: &dyn SqlClient, uri: &str, warehouse: &Path
     query_error(service, failing).await;
     let message = query_error(service, "DROP TABLE hive.sales.failed").await;
     assert!(message.contains("failed"), "{}", message);
+
+    // The files of a table stay where they are when it gets another name.
+    service.exec_query("CREATE SCHEMA hive.archive").await?;
+    query(service, "CREATE TABLE hive.sales.old AS SELECT 1 AS id").await;
+    let before = parquet_files(warehouse);
+    query(service, "ALTER TABLE hive.sales.old RENAME TO older").await;
+    let rename = "ALTER TABLE hive.sales.older RENAME TO archive.oldest";
+    service.exec_query(rename).await?;
+    query_error(service, "SELECT * FROM hive.sales.older").await;
+    query(service, "INSERT INTO hive.archive.oldest VALUES (2)").await;
+    let sql = "SELECT id FROM hive.archive.oldest ORDER BY id";
+    assert_eq!(query(service, sql).await, rows(&[1, 2]));
+    let rename = "ALTER TABLE hive.archive.oldest RENAME TO sales.kept";
+    let message = query_error(service, rename).await;
+    assert!(message.contains("already exists"), "{}", message);
+    query(service, "TRUNCATE TABLE hive.archive.oldest").await;
+    assert_eq!(query(service, sql).await.len(), 0);
+    assert_eq!(parquet_files(warehouse), before + 1);
+    query(service, "DROP TABLE hive.archive.oldest PURGE").await;
+    assert_eq!(parquet_files(warehouse), before - 1);
+    service.exec_query("DROP SCHEMA hive.archive").await?;
 
     // A table that others wrote can be added by its metadata file.
     let lake = Lake::start().await;

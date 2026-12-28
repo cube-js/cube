@@ -263,6 +263,16 @@ impl HiveServer {
         self.state.lock().unwrap().follow = Some(Box::new(follow));
     }
 
+    /// Another engine that has the lock commits to a table, with a metadata file as above.
+    pub fn follow(&self, database: &str, table: &str, follow: impl FnOnce(&str) -> String) {
+        let mut state = self.state.lock().unwrap();
+        let key = (database.to_string(), table.to_string());
+        let table = state.tables.get_mut(&key).unwrap();
+        let current = parameter(table, "metadata_location").unwrap();
+        set_parameter(table, "metadata_location", &follow(&current));
+        set_parameter(table, "previous_metadata_location", &current);
+    }
+
     /// The next call of a method gets no answer, whether `is_done` or not.
     pub fn lose_next(&self, method: &str, is_done: bool) {
         let mut state = self.state.lock().unwrap();

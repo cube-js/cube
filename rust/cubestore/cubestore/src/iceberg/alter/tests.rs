@@ -418,8 +418,15 @@ fn partitioning() {
     let unpartitioned = changed(&renamed, "SET PARTITION BY ()");
     assert_errors(
         &unpartitioned,
-        &[("ADD COLUMN city text", "conflicts with a partition field")],
+        &[
+            ("ADD COLUMN city text", "conflicts with a partition field"),
+            (
+                "RENAME COLUMN id TO city",
+                "conflicts with a partition field",
+            ),
+        ],
     );
+    changed(&unpartitioned, "RENAME COLUMN town TO city");
 
     let two = "SET PARTITION BY (truncate(2, city), truncate(4, city))";
     assert_eq!(

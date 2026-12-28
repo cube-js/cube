@@ -1,6 +1,8 @@
 use super::metadata::{commit_metadata, MetadataChange};
 use super::*;
+use crate::iceberg::alter::rename_table;
 use crate::iceberg::branches::change_reference;
+use crate::iceberg::changes::truncate_table;
 use crate::sql::branches::{ReferenceKind, ReferenceStatement};
 use crate::CubeError;
 use async_trait::async_trait;
@@ -13,8 +15,10 @@ use iceberg::spec::{
 use iceberg::transaction::{ApplyTransactionAction, Transaction};
 use iceberg::{CatalogBuilder, Namespace, NamespaceIdent, TableCreation, TableIdent};
 use pretty_assertions::assert_eq;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::time::Instant;
 
 /// What happens to a commit on its way to the catalog.
 #[derive(Debug)]
@@ -49,6 +53,8 @@ pub struct TestCatalog {
     late: Mutex<Option<TableCommit>>,
     /// The manifest list of a refused commit.
     refused: Mutex<Option<String>>,
+    /// How often a rename was tried.
+    renames: AtomicUsize,
 }
 
 impl TestCatalog {
@@ -69,6 +75,7 @@ impl TestCatalog {
             is_down: AtomicBool::new(false),
             late: Mutex::new(None),
             refused: Mutex::new(None),
+            renames: AtomicUsize::new(0),
         }
     }
 
@@ -261,12 +268,14 @@ impl Catalog for TestCatalog {
         unimplemented!()
     }
 
-    async fn table_exists(&self, _: &TableIdent) -> iceberg::Result<bool> {
-        unimplemented!()
+    async fn table_exists(&self, table: &TableIdent) -> iceberg::Result<bool> {
+        self.inner.table_exists(table).await
     }
 
     async fn rename_table(&self, _: &TableIdent, _: &TableIdent) -> iceberg::Result<()> {
-        unimplemented!()
+        self.renames.fetch_add(1, Ordering::Relaxed);
+        let conflict = Error::new(ErrorKind::CatalogCommitConflicts, "conflict");
+        Err(conflict.with_retryable(true))
     }
 
     async fn register_table(&self, _: &TableIdent, _: String) -> iceberg::Result<Table> {
@@ -447,6 +456,82 @@ async fn all_files_are_removed() {
 }
 
 #[tokio::test]
+async fn truncated_tables_are_empty() {
+    for version in [FormatVersion::V1, FormatVersion::V2, FormatVersion::V3] {
+        let catalog = TestCatalog::new().await;
+        let empty = catalog.create(version).await;
+        let table = truncate_table(&catalog, &empty).await.unwrap();
+        assert!(table.metadata().current_snapshot().is_none());
+
+        let a = data("a", 0);
+        let base = catalog.append([a.clone(), data("b", 1)]).await;
+        match version {
+            FormatVersion::V1 => {}
+            FormatVersion::V2 => {
+                let deletes = position_deletes("a-deletes", 0, "a", "a");
+                catalog.delete(deletes, &a).await;
+            }
+            FormatVersion::V3 => {
+                catalog.delete(deletion_vector("dv", 0, &a), &a).await;
+            }
+        }
+        let limit = ("write.summary.partition-limit", "2");
+        let updates = HashMap::from([(limit.0.to_string(), limit.1.to_string())]);
+        let set_limit = |_: &TableMetadata| {
+            let updates = updates.clone();
+            Ok(Some(MetadataChange {
+                updates: vec![TableUpdate::SetProperties { updates }],
+                requirements: vec![],
+            }))
+        };
+        let table = catalog.table().await;
+        commit_metadata(&catalog, table, set_limit).await.unwrap();
+        // Rows that others add until the commit go too.
+        catalog.make_trouble([Trouble::Append("c")]);
+        let table = truncate_table(&catalog, &base).await.unwrap();
+        assert_eq!(files(&table).await, []);
+        for (name, _, _) in TOTALS {
+            assert_eq!(total(&table, name), "0", "{}", name);
+        }
+        assert_eq!(total(&table, "deleted-records"), "30");
+        let snapshot = table.metadata().current_snapshot().unwrap();
+        assert_eq!(snapshot.summary().operation, Operation::Delete);
+
+        assert_eq!(total(&table, "changed-partition-count"), "2");
+        let partition = total(&table, "partitions.part=1");
+        assert!(partition.contains("deleted-records=10"), "{}", partition);
+        let partition = total(&table, "partitions.part=0");
+        assert!(partition.contains("deleted-records=20"), "{}", partition);
+
+        // The snapshot tells which files it removed.
+        let manifests = current_manifests(&table).await.unwrap();
+        // The second attempt wrote only the manifest of "c", after a manifest list.
+        let last = format!("-m{}.avro", manifests.len());
+        let written = manifests
+            .iter()
+            .filter(|m| m.manifest_path.ends_with(&last));
+        assert_eq!(written.count(), 1);
+        let read = read_manifests(&table, manifests).try_collect::<Vec<_>>();
+        let read = read.await.unwrap();
+        let entries = read.iter().flat_map(|(_, manifest)| manifest.entries());
+        let is_v1 = version == FormatVersion::V1;
+        assert_eq!(entries.count(), if is_v1 { 3 } else { 4 });
+
+        let again = truncate_table(&catalog, &table).await.unwrap();
+        assert_eq!(again.metadata(), table.metadata());
+        let table = catalog.append([data("d", 0)]).await;
+        assert_eq!(files(&table).await.len(), 1);
+        assert_eq!(total(&table, "total-records"), "10");
+
+        catalog.inner.drop_table(&ident()).await.unwrap();
+        catalog.create(version).await;
+        catalog.append([data("e", 0)]).await;
+        let error = truncate_table(&catalog, &table).await.unwrap_err();
+        assert!(matches!(error, CommitError::Conflict(_)), "{:?}", error);
+    }
+}
+
+#[tokio::test]
 async fn rows_are_deleted() {
     let catalog = TestCatalog::new().await;
     catalog.create(FormatVersion::V2).await;
@@ -507,6 +592,21 @@ async fn too_many_conflicts_fail() {
     let table = catalog.table().await;
     assert_eq!(files(&table).await.len(), 6);
     assert_eq!(files(&base).await, named(&[("a", 1)]));
+}
+
+#[tokio::test]
+async fn renames_are_not_tried_again_after_the_deadline() {
+    let catalog = TestCatalog::new().await;
+    let table = catalog.create(FormatVersion::V2).await;
+    let new = TableIdent::from_strs(["db", "u"]).unwrap();
+    let now = Instant::now();
+    for (deadline, attempts) in [(now, 1), (now + Duration::from_secs(60), 5)] {
+        catalog.renames.store(0, Ordering::Relaxed);
+        let renamed = rename_table(&catalog, &table, &new, deadline).await;
+        let message = renamed.unwrap_err().message;
+        assert!(message.contains("Unable to rename"), "{}", message);
+        assert_eq!(catalog.renames.load(Ordering::Relaxed), attempts);
+    }
 }
 
 #[tokio::test]

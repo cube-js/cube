@@ -67,11 +67,12 @@ use crate::cluster::Cluster;
 use crate::config::injection::DIService;
 use crate::config::{jittered, ConfigObj};
 use crate::iceberg::admission::{Admission, Admitted};
-use crate::iceberg::alter::change_metadata;
+use crate::iceberg::alter::{change_metadata, rename_table};
 use crate::iceberg::analyze::Analysis;
 use crate::iceberg::catalog::{IcebergCatalogs, OpenedCatalog};
 use crate::iceberg::changes::{
-    changed_table, delete_files, is_volatile, read_data_files, Change, WrittenChanges, TARGET,
+    changed_table, delete_files, is_volatile, read_data_files, truncate_table, truncated_table,
+    Change, WrittenChanges, TARGET,
 };
 use crate::iceberg::commit::metadata::commit_metadata;
 use crate::iceberg::commit::{CommitError, TableChange};
@@ -174,7 +175,7 @@ use iceberg_datafusion::write::IcebergCommitExec;
 use itertools::Itertools;
 use sqlparser::ast::{
     visit_relations, Analyze, CreateTable, Distinct, Ident, Insert, ObjectName, ObjectNamePart,
-    ObjectType, Query, SetExpr, Statement, TableObject, Value, Visit,
+    ObjectType, Query, SetExpr, Statement, TableObject, Truncate, Value, Visit,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
@@ -282,7 +283,7 @@ pub trait IcebergService: DIService + Send + Sync {
         arguments: &[(Ident, Value)],
     ) -> Result<DataFrame, CubeError>;
 
-    /// Changes the columns, partitioning or properties of an Iceberg table.
+    /// Changes the name, columns, partitioning or properties of an Iceberg table.
     async fn alter(
         &self,
         table: &ObjectName,
@@ -361,6 +362,8 @@ pub fn writes_iceberg(statement: &Statement) -> bool {
             names,
             ..
         } => names.iter().any(is_iceberg),
+        // Also those of Cube Store, which get an error that says why.
+        Statement::Truncate(_) => true,
         statement => changed_table(statement).is_some_and(is_iceberg),
     }
 }
@@ -1214,13 +1217,7 @@ impl IcebergServiceImpl {
         inline_tables: &InlineTables,
     ) -> Result<Option<(Arc<dyn Catalog>, Table, PlannedQuery)>, CubeError> {
         let (catalog, ident) = self.open_table_name(&statement.name).await?;
-        if is_metadata_table(ident.name()) {
-            return Err(CubeError::user(format!(
-                "The name '{}' is reserved for the metadata of a table",
-                ident.name()
-            )));
-        }
-        check_not_reserved(ident.namespace())?;
+        check_new_name(&ident)?;
         if statement.if_not_exists && catalog.table_exists(&ident).await.map_err(catalog_error)? {
             return Ok(None);
         }
@@ -1443,7 +1440,37 @@ impl IcebergServiceImpl {
         name: &ObjectName,
         if_exists: bool,
         alteration: TableAlteration,
+        deadline: Instant,
     ) -> Result<(), CubeError> {
+        let Some((catalog, table)) = self.find_table_to_change(name, if_exists).await? else {
+            return Ok(());
+        };
+        let is_own = is_in_own_source(name);
+        if let TableAlteration::Rename(new_name) = &alteration {
+            let new_ident = new_ident(name, table.identifier(), new_name)?;
+            if is_own {
+                self.prepare_own_schema(catalog.as_ref(), &new_ident)
+                    .await?;
+            }
+            // Some catalogs do it in steps, which a timeout must not come between.
+            let rename =
+                async move { rename_table(catalog.as_ref(), &table, &new_ident, deadline).await };
+            return tokio::spawn(rename.in_current_span()).await?;
+        }
+        commit_metadata(catalog.as_ref(), table, |table| {
+            change_metadata(table, &alteration, is_own)
+        })
+        .await?;
+        Ok(())
+    }
+
+    /// Finds the table of a statement that changes tables of Iceberg only. Returns nothing if
+    /// there is none and that is fine.
+    async fn find_table_to_change(
+        &self,
+        name: &ObjectName,
+        if_exists: bool,
+    ) -> Result<Option<(Arc<dyn Catalog>, Table)>, CubeError> {
         // External tables that exist have the source in their name by now.
         if let [schema, table] = name.0.as_slice() {
             let (schema, table) = (identifier(schema)?, identifier(table)?);
@@ -1454,7 +1481,7 @@ impl IcebergServiceImpl {
                 )));
             }
             if if_exists {
-                return Ok(());
+                return Ok(None);
             }
             return Err(CubeError::user(format!("Table '{}' does not exist", name)));
         }
@@ -1467,7 +1494,7 @@ impl IcebergServiceImpl {
             Err(_) if views::is_view(&opened, &ident).await => {
                 return Err(views::is_not_a_table(name))
             }
-            Err(e) if is_missing(e.kind()) && if_exists => return Ok(()),
+            Err(e) if is_missing(e.kind()) && if_exists => return Ok(None),
             Err(e) if is_missing(e.kind()) => {
                 return Err(CubeError::user(format!(
                     "Iceberg table '{}' does not exist",
@@ -1476,12 +1503,17 @@ impl IcebergServiceImpl {
             }
             table => table.map_err(catalog_error)?,
         };
-        let is_own = is_in_own_source(name);
-        commit_metadata(catalog.as_ref(), table, |table| {
-            change_metadata(table, &alteration, is_own)
-        })
-        .await?;
-        Ok(())
+        Ok(Some((catalog, table)))
+    }
+
+    async fn truncate(&self, truncate: Truncate) -> Result<DataFrame, CubeError> {
+        let (name, if_exists) = truncated_table(&truncate)?;
+        if let Some((catalog, table)) = self.find_table_to_change(name, if_exists).await? {
+            let truncate = async move { truncate_table(catalog.as_ref(), &table).await };
+            let truncated = self.engine().await?.runtime.spawn(truncate)?.await?;
+            truncated.map_err(|e| CubeError::user(e.to_string()))?;
+        }
+        Ok(DataFrame::new(vec![], vec![]))
     }
 
     /// Counts the distinct values of columns and adds the numbers to the table.
@@ -1853,6 +1885,46 @@ fn identifier(part: &ObjectNamePart) -> Result<String, CubeError> {
         Some(ident) => Ok(ident.value.clone()),
         None => Err(CubeError::user(format!("Invalid name '{}'", part))),
     }
+}
+
+/// Where a table goes that gets the name `new_name`.
+fn new_ident(
+    name: &ObjectName,
+    ident: &TableIdent,
+    new_name: &ObjectName,
+) -> Result<TableIdent, CubeError> {
+    let namespace = |part| parse_namespace(&identifier(part)?);
+    let new_ident = match new_name.0.as_slice() {
+        [table] => TableIdent::new(ident.namespace().clone(), identifier(table)?),
+        [schema, table] => TableIdent::new(namespace(schema)?, identifier(table)?),
+        [source, schema, table] => {
+            if Some(identifier(source)?) != source_name(name)? {
+                return Err(CubeError::user(format!(
+                    "'{}' can't be renamed to '{}', because a table can't move to another source",
+                    name, new_name
+                )));
+            }
+            TableIdent::new(namespace(schema)?, identifier(table)?)
+        }
+        _ => {
+            return Err(CubeError::user(format!(
+                "Invalid table name '{}'",
+                new_name
+            )))
+        }
+    };
+    check_new_name(&new_ident)?;
+    Ok(new_ident)
+}
+
+fn check_new_name(ident: &TableIdent) -> Result<(), CubeError> {
+    if is_metadata_table(ident.name()) {
+        return Err(CubeError::user(format!(
+            "The name '{}' is reserved for the metadata of a table",
+            ident.name()
+        )));
+    }
+    check_not_reserved(ident.namespace())
 }
 
 /// `name` is `source.namespace.table`.
@@ -2233,6 +2305,10 @@ impl IcebergService for IcebergServiceImpl {
                 let change = Box::pin(self.change_rows(change, MAIN_BRANCH, inline_tables));
                 self.write_until(deadline, change).await
             }
+            Statement::Truncate(truncate) => {
+                let truncate = Box::pin(self.truncate(truncate));
+                self.write_until(deadline, truncate).await
+            }
             Statement::Analyze(analyze) => {
                 let analyze = Box::pin(self.analyze(analyze));
                 self.write_until(deadline, analyze).await
@@ -2393,7 +2469,7 @@ impl IcebergService for IcebergServiceImpl {
         alteration: TableAlteration,
     ) -> Result<(), CubeError> {
         let deadline = Instant::now() + self.write_timeout();
-        let alter = Box::pin(self.alter_table(table, if_exists, alteration));
+        let alter = Box::pin(self.alter_table(table, if_exists, alteration, deadline));
         self.write_until(deadline, alter).await
     }
 

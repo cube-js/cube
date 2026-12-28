@@ -29,7 +29,7 @@ const MANIFEST_READERS: usize = 16;
 const NEW_SEQUENCE_NUMBER: i64 = -1;
 
 /// Totals in the summary of a snapshot, and the changes that they are made of.
-const TOTALS: &[(&str, &str, &str)] = &[
+pub const TOTALS: &[(&str, &str, &str)] = &[
     ("total-data-files", "added-data-files", "deleted-data-files"),
     (
         "total-delete-files",
@@ -528,12 +528,7 @@ impl TableChange {
         removed: &[DataFile],
     ) -> Result<HashMap<String, String>> {
         let mut summary = SnapshotSummaryCollector::default();
-        let limit = metadata
-            .properties()
-            .get(TableProperties::PROPERTY_WRITE_PARTITION_SUMMARY_LIMIT)
-            .and_then(|limit| limit.parse().ok())
-            .unwrap_or(TableProperties::PROPERTY_WRITE_PARTITION_SUMMARY_LIMIT_DEFAULT);
-        summary.set_partition_summary_limit(limit);
+        summary.set_partition_summary_limit(partition_summary_limit(metadata));
         let added = self.added_data_files.iter().chain(&self.added_delete_files);
         for (file, is_added) in (added.map(|f| (f, true))).chain(removed.iter().map(|f| (f, false)))
         {
@@ -1184,12 +1179,25 @@ pub fn schema_of_spec(metadata: &TableMetadata, spec: &PartitionSpec) -> SchemaR
         .clone()
 }
 
-/// Adds the totals of the table after `changes`. A total that isn't known stays out.
+/// Up to how many changed partitions a snapshot tells what changed in each of them.
+pub fn partition_summary_limit(metadata: &TableMetadata) -> u64 {
+    metadata
+        .properties()
+        .get(TableProperties::PROPERTY_WRITE_PARTITION_SUMMARY_LIMIT)
+        .and_then(|limit| limit.parse().ok())
+        .unwrap_or(TableProperties::PROPERTY_WRITE_PARTITION_SUMMARY_LIMIT_DEFAULT)
+}
+
+/// Adds the totals of the table after `changes` that aren't there. A total that isn't known stays
+/// out.
 fn with_totals(
     mut changes: HashMap<String, String>,
     previous: Option<&Summary>,
 ) -> HashMap<String, String> {
     for (total, added, removed) in TOTALS {
+        if changes.contains_key(*total) {
+            continue;
+        }
         let change = |name: &str| changes.get(name).map_or(Some(0), |v| v.parse::<u64>().ok());
         let before = match previous {
             Some(summary) => summary

@@ -152,7 +152,7 @@ impl Sent {
 }
 
 impl Retries {
-    fn with_defaults() -> Self {
+    pub fn with_defaults() -> Self {
         let total = TableProperties::PROPERTY_COMMIT_TOTAL_RETRY_TIME_MS_DEFAULT;
         Self {
             max_retries: TableProperties::PROPERTY_COMMIT_NUM_RETRIES_DEFAULT,

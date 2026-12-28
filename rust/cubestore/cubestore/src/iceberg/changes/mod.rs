@@ -5,9 +5,11 @@
 mod deletes;
 mod exec;
 mod rewrite;
+mod truncate;
 
 pub use exec::{with_stored_metadata, ChangeWriteExec, WrittenChanges};
 pub use rewrite::{changed_table, TARGET};
+pub use truncate::{truncate_table, truncated_table};
 
 use crate::iceberg::changes::deletes::{write_deletes, Deletes};
 use crate::iceberg::changes::exec::{IS_WRITTEN_COLUMN, MATCHED_TWICE};
