@@ -174,6 +174,11 @@ against. They need a key with **All deployments** and reject any other key with
   - [email](/api-reference/email/send-email-to-yourself-workspace-members-or-user-groups):
     sending it
 
+A key limited to specific deployments also can't act as an existing Cube user: [Generate
+Session](/reference/embed-apis/generate-session#authentication) and the [Chat
+API](/reference/embed-apis/chat-api#api-key-authentication) refuse it when the request
+passes `internalId`.
+
 A key limited to specific deployments can still [create API
 keys](/api-reference/api-keys/create-api-key), but each new key must be limited
 to deployments that the creating key covers.
