@@ -215,9 +215,13 @@ lower. If you don't set an AI token budget per embed tenant, only the embed
 tenants with their own budget are capped. The account's budget and the budget per
 embedded user still apply.
 
-Admins set it from the CLI or the API. The embed tenant must already exist. Cube
-creates it on the customer's first session. To set the budget before that, [create
-the embed tenant][ref-create-embed-tenant] yourself.
+Admins set it from the CLI or the API, by the embed tenant's name: the
+`embedTenantName` or tenant claim that you [pass for that customer](#cap-ai-spend).
+The examples use `acme-corp`.
+
+The embed tenant must already exist. Cube creates it on the first session or Chat
+API request with that name. To set the budget before that, [create the embed
+tenant][ref-create-embed-tenant] yourself.
 
 <Tabs>
 <Tab title="CLI">
@@ -251,15 +255,12 @@ To remove an embed tenant's own budget, send `{"aiTokenBudget": null}`. The AI
 token budget per embed tenant then applies to it again, if you set one.
 
 A change takes effect within about a minute and counts what the embed tenant
-already spent in the current day or month. To resume AI usage for a paused embed
-tenant, set an amount above that spend. A lower one pauses AI usage until the
-next day or month. To see what each embed tenant costs, open the **AI Cost
-Breakdown** dashboard in [Usage Analytics][ref-usage-analytics]. Its data arrives
-with a delay, so set an amount well above what it shows.
-
-If the embed tenant had no budget before, or had one with a different period, up
-to about the last hour of its spend is counted late. It can go over the new amount
-by that much before AI usage pauses.
+already spent in the current day or month, though [recent spend can be counted
+late](#limitations). To resume AI usage for a paused embed tenant, set an amount
+above that spend. A lower one pauses AI usage until the next day or month. To see
+what each embed tenant costs, open the **AI Cost Breakdown** dashboard in [Usage
+Analytics][ref-usage-analytics]. Its data arrives with a delay, so set an amount
+well above what it shows.
 
 **Credits and limits** doesn't show these budgets. [Check one embed
 tenant][ref-api-get-embed-tenant] or [list all of
@@ -437,6 +438,10 @@ The message doesn't tell external users how to get more, so they may contact you
 - When several embed tenants reach a budget threshold at the same time, the [inbox
   notification](#embed-tenant-budget-notifications) cuts the list short. The email
   lists up to 20 of them and says how many more there are.
+- When you set [an embed tenant's own budget](#embed-tenant-own-budget), up to
+  about the last hour of its spend is counted late, unless an embed tenant budget
+  with the same period already applied to it. It can go over the new amount by that
+  much before AI usage pauses.
 
 [ref-ai-overview]: /admin/ai
 [ref-pricing-ai-tokens]: /admin/account-billing/pricing#ai-tokens
