@@ -2067,31 +2067,34 @@ impl<'a> CubeStoreParser<'a> {
             }
         }
 
-        Ok(Statement::CreateTable {
-            create_table: SQLStatement::CreateTable(
-                CreateTableBuilder::new(name)
-                    .columns(columns)
-                    .constraints(constraints)
-                    .table_options(if !with_options.is_empty() {
-                        CreateTableOptions::With(with_options)
-                    } else if !table_properties.is_empty() {
-                        CreateTableOptions::TableProperties(table_properties)
-                    } else {
-                        CreateTableOptions::None
+        let mut create_table = SQLStatement::CreateTable(
+            CreateTableBuilder::new(name)
+                .columns(columns)
+                .constraints(constraints)
+                .table_options(if !with_options.is_empty() {
+                    CreateTableOptions::With(with_options)
+                } else if !table_properties.is_empty() {
+                    CreateTableOptions::TableProperties(table_properties)
+                } else {
+                    CreateTableOptions::None
+                })
+                .partition_by(partition_by)
+                .if_not_exists(if_not_exists)
+                .external(locations.is_some())
+                .query(query)
+                .without_rowid(without_rowid)
+                .like(like.map(|name| {
+                    CreateTableLikeKind::Plain(CreateTableLike {
+                        name,
+                        defaults: None,
                     })
-                    .partition_by(partition_by)
-                    .if_not_exists(if_not_exists)
-                    .external(locations.is_some())
-                    .query(query)
-                    .without_rowid(without_rowid)
-                    .like(like.map(|name| {
-                        CreateTableLikeKind::Plain(CreateTableLike {
-                            name,
-                            defaults: None,
-                        })
-                    }))
-                    .build(),
-            ),
+                }))
+                .build(),
+        );
+        // The query is balanced already, but expressions such as `PARTITION BY` can have others.
+        let _ = create_table.visit(&mut BalanceUnions);
+        Ok(Statement::CreateTable {
+            create_table,
             indexes,
             aggregates,
             partitioned_index,
@@ -2112,7 +2115,7 @@ impl<'a> CubeStoreParser<'a> {
             .parse_comma_separated(Parser::parse_order_by_expr)?;
         self.parser.expect_token(&Token::RParen)?;
         //TODO I use unique flag for aggregate index for reusing CreateIndex struct. When adding another type of index, we will need to parse it into a custom structure
-        Ok(SQLStatement::CreateIndex(CreateIndex {
+        let mut index = SQLStatement::CreateIndex(CreateIndex {
             name: Some(index_name),
             table_name,
             using: None,
@@ -2132,7 +2135,9 @@ impl<'a> CubeStoreParser<'a> {
             predicate: None,
             index_options: vec![],
             alter_options: vec![],
-        }))
+        });
+        let _ = index.visit(&mut BalanceUnions);
+        Ok(index)
     }
 
     fn parse_create_schema(&mut self) -> Result<Statement, ParserError> {
@@ -3191,6 +3196,36 @@ mod tests {
         }
         let short = format!("{}SELECT * FROM pre.lambda", partitions(998));
         assert_eq!(depth_of(&short), 998);
+    }
+
+    #[test]
+    fn unions_in_the_expressions_of_a_table_are_balanced() {
+        let union = vec!["SELECT * FROM s.t"; 1000].join(" UNION ALL ");
+        for sql in [
+            format!("CREATE TABLE s.u (a int) PARTITION BY ({})", union),
+            format!("CREATE TABLE s.u (a int) WITH (b = ({}))", union),
+            format!("CREATE TABLE s.u (a int) INDEX i (({}))", union),
+        ] {
+            let mut depth = 0;
+            let mut visit = |expr: &Expr| {
+                if let Expr::Subquery(query) = expr {
+                    depth = depth.max(set_operation_depth(&query.body));
+                }
+                ControlFlow::<()>::Continue(())
+            };
+            match parse_stmt(&sql).unwrap() {
+                Statement::CreateTable {
+                    create_table,
+                    indexes,
+                    ..
+                } => {
+                    let _ = visit_expressions(&create_table, &mut visit);
+                    let _ = visit_expressions(&indexes, &mut visit);
+                }
+                other => panic!("expected a table, got {:?}", other),
+            }
+            assert_eq!(depth, 10, "{}", &sql[..60]);
+        }
     }
 
     #[test]

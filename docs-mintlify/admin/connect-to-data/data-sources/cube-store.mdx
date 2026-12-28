@@ -339,6 +339,12 @@ differently. They stay in the Cube Store that has the tables, which builds them 
 - A statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a row fails. For how
   Cube Store counts them and what to do instead, see
   [Limitations of Iceberg tables](/docs/pre-aggregations/iceberg-tables#limitations).
+- A query that reads only tables of Cube Store itself fails with
+  `Query plan is nested too deeply to execute` if its plan has more than 150 levels, for example
+  because of many subqueries inside each other. Divide it into several queries. If you run Cube Store
+  yourself, you can raise
+  [`CUBESTORE_MAX_QUERY_PLAN_DEPTH`](/reference/configuration/environment-variables#cubestore_max_query_plan_depth)
+  instead, together with the stack sizes described there.
 - A Cube Store that is older than Cube may not be able to build pre-aggregations by itself. Cube
   then [loads the rows](#builds-that-load-rows-into-cube), and the build of a pre-aggregation with
   [`external: false`][ref-external] fails with `does not support CREATE TABLE ... AS SELECT`. To

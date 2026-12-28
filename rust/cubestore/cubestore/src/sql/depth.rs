@@ -423,12 +423,18 @@ fn without_balanced_unions(tokens: &[Token]) -> Vec<&Token> {
     let tokens: Vec<_> = tokens.iter().filter(|token| !is_space(token)).collect();
     let is_word =
         |token: &Token, keyword| matches!(token, Token::Word(word) if word.keyword == keyword);
-    // The parser leaves out the walk of `INSERT ... VALUES` that balances them.
-    if tokens
-        .first()
-        .is_some_and(|token| is_word(token, Keyword::INSERT))
-        && tokens.iter().any(|token| is_word(token, Keyword::VALUES))
-    {
+    let has = |tokens: &[&Token], keyword| tokens.iter().any(|token| is_word(token, keyword));
+    let is_balanced = match tokens.first() {
+        // The parser leaves out the walk that balances them.
+        Some(first) if is_word(first, Keyword::INSERT) => !has(&tokens, Keyword::VALUES),
+        // The table comes after `CREATE`, `CREATE EXTERNAL` or `CREATE OR REPLACE`.
+        Some(first) if is_word(first, Keyword::CREATE) => {
+            has(&tokens[..tokens.len().min(4)], Keyword::TABLE)
+        }
+        Some(first) => !is_word(first, Keyword::ALTER),
+        None => true,
+    };
+    if !is_balanced {
         return tokens;
     }
     let mut left = Vec::with_capacity(tokens.len());
@@ -519,7 +525,7 @@ fn skip_point<'a, 'b>(tokens: &'a [&'b Token]) -> Option<(Branch, &'a [&'b Token
             }
         }
         if let [Token::Word(alias), after @ ..] = tokens {
-            if alias.keyword != Keyword::UNION {
+            if alias.keyword != Keyword::UNION && alias.keyword != Keyword::NOTNULL {
                 tokens = after;
             }
         }
@@ -687,6 +693,7 @@ mod tests {
         for last in [
             "SELECT to_timestamp('2026-01-01') a",
             "SELECT to_timestamp('2026-01-01') a, now() b",
+            "SELECT to_timestamp('2026-01-01') a, to_timestamp('2026-01-02') NOTNULL",
             "SELECT 1 UNION ALL SELECT 2",
         ] {
             assert!(!query(&series(last)), "{}", last);
@@ -697,6 +704,23 @@ mod tests {
         )));
         let partitions = "SELECT * FROM s.t UNION ALL ".repeat(5000);
         assert!(!is_allowed(&partitions.repeat(21)));
+        let table = "SELECT * FROM s.t";
+        for start in [
+            "ALTER TABLE lake.s.t SET PARTITION BY",
+            "CREATE VIEW lake.s.v AS",
+            "CREATE SOURCE a AS 'iceberg' VALUES (b = 1) c",
+        ] {
+            let sql = format!("{start} ({partitions}{table})");
+            assert!(!is_allowed(&sql), "{}", start);
+        }
+        for start in [
+            "CREATE TABLE s.u AS",
+            "CREATE EXTERNAL TABLE s.u AS",
+            "CREATE OR REPLACE TABLE s.u AS",
+        ] {
+            let sql = format!("{start} ({partitions}{table})");
+            assert!(is_allowed(&sql), "{}", start);
+        }
         let sum = |last: &str| format!("SELECT sum(a) FROM ({partitions}{last}) x");
         assert!(is_allowed(&sum("SELECT * FROM lake.s.t")));
         for last in [
