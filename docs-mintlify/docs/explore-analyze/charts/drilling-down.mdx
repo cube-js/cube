@@ -17,9 +17,8 @@ or a [chart value](/docs/explore-analyze/charts#clicking-a-value), and choose:
 
 The result opens in a dialog over the report. There, you can
 [sort, chart and download it](#working-with-the-result). From a finer period or a break-out,
-you can also [go deeper](#working-with-the-result). Close the dialog to return to the
-report. To add or change a filter, a measure or a dimension,
-[open the result in Explore](#exploring-from-a-drill-down).
+you can also [go deeper](#working-with-the-result). To add or change a filter, a measure or
+a dimension, [open the result in Explore](#exploring-from-a-drill-down).
 
 You can drill down in table cells, pivots included, in the **Results** table of a workbook,
 and on chart values: bars, line and area points, pie slices, scatter points, heatmap cells,
@@ -33,7 +32,8 @@ down** on a result's **Chart** view, but not in its **Results** table.
 
 To see the rows that make up a measure value, open its menu and choose **Drill down**. It's
 offered when the measure has [`drill_members`](/reference/data-modeling/measures#drill_members)
-defined in the data model, and the dialog shows the members it lists for each row.
+defined in the data model, and the dialog shows the members it lists for each row. If
+the query filters on a measure, [some rows can be missing](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/06ee0f70-f066-4d95-987a-3a5f5f01af7d/-/format/auto/-/quality/smart/drill-down-dialog-rows-light.png" alt="Drill down - Count dialog with the Status is processing filter above eight orders, one per row, each with its ID, Status, City, Amount and Created at" />
@@ -43,15 +43,14 @@ defined in the data model, and the dialog shows the members it lists for each ro
 Some chart values, such as the **Other** slice of a pie chart,
 [never offer it](/docs/explore-analyze/charts#clicking-a-value).
 
-{/* TODO: screenshot — Drill down dialog opened from a Count value, with the orders behind it listed one per row */}
-
 ## Drilling into a finer period
 
 To see a period at a finer granularity, open the menu of a time dimension cell in a table,
 point to **Drill down** and pick a granularity. The dialog shows the same measures at that
 granularity for the period you clicked: drilling `2024` to **Quarter** shows the four
 quarters of 2024. A week can span two months or quarters, so **Week** is never offered from
-a coarser granularity: a week cell drills to **Day** and finer.
+a coarser granularity: a week cell drills to **Day** and finer. If the query filters on a
+measure, [some rows can be missing](#limitations).
 
 <iframe
   width="100%"
@@ -69,10 +68,11 @@ that the finer granularity supports, and drops the others. For example, **Previo
 period** at Year, shown as **Count (1 year earlier)**, stays a 1-year comparison at Month
 and Day, and is dropped at Hour.
 
-On a row at a [custom granularity](/docs/data-modeling/dimensions#custom-granularities),
-such as a fiscal year, the drill-down keeps to exactly the rows the table grouped into that
-row's bucket, and so does drilling again in the dialog. The dialog's filter names the days
-those rows span.
+A time dimension cell at a
+[custom granularity](/docs/data-modeling/dimensions#custom-granularities), such as a fiscal
+year, has no **Drill down**. When you drill down from another value on its row, the result
+keeps to exactly the rows the table grouped into that row's bucket, and so does drilling
+again in the dialog. The dialog's filter names the days those rows span.
 
 ## Breaking out a value
 
@@ -154,13 +154,12 @@ In the dialog's toolbar, you can:
 
 The filters above the result are read-only. In a workbook, you can still change the values
 of the [SQL parameters](/docs/explore-analyze/workbooks/sql-parameters#exploring-a-report-with-parameters)
-next to them. To add or change a filter, a measure or a dimension,
-[open the result in Explore](#exploring-from-a-drill-down).
+next to them.
 
 To go deeper from a finer period or a break-out, drill a time dimension cell of the dialog
-into a finer period, or break out a measure value in its table or chart. You can't go deeper
-in the dialog from the rows behind a value. To see the rows behind a measure value, drill
-down from the report.
+into a finer period, or break out a measure value in its table or chart. To see the rows
+behind a measure value in the dialog, [open the result in Explore](#exploring-from-a-drill-down)
+and drill down there. From the rows behind a value, you can't go deeper in the dialog.
 
 ## Exploring from a drill-down
 
@@ -210,8 +209,9 @@ In an [embed](/embedding/iframe/dashboards):
   the dialog's filter names only the first day of that period, such as **Created at is Jan 1,
   2028** for all of 2028. The result still covers the whole period.
 - A filter on a measure, such as **Count > 100**, applies again to each row of the result, so
-  rows can be missing or the result can be empty. If your role is Explorer or above, click
-  **Explore** in the dialog and clear that filter to see them.
+  rows can be missing or the result can be empty. To see them, click **Explore** in the
+  dialog and clear that filter. Not everyone gets **Explore**; see
+  [Who can drill down](#who-can-drill-down).
 - After you drill again in the dialog, you can't go back to the previous result. Close the
   dialog and drill down from the report again.
 - On a row at a custom granularity, if the data source can't say which rows the row's
