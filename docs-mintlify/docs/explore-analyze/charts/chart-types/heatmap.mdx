@@ -20,10 +20,8 @@ two dimensions at once, such as which months and statuses have the most orders.
 4. Under a time dimension with a granularity, such as `Created at (Month)`, set
    **Type** to **Ordinal**. This centers the labels on the cells. Keep
    **Temporal** to show a gap for a period with no data.
-5. To show the numbers in the cells, turn on **Data labels**. Then, on the
-   **Style** tab, turn off **Grid** for both axes, so that the grid lines don't
-   cross out the numbers. If readers need to [drill down](#drill-down) from the
-   cells, leave **Data labels** off.
+5. To show the numbers in the cells, turn on **Data labels**. If readers need to
+   [drill down](#drill-down) from the cells, leave **Data labels** off.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3eb04a57-8fd2-460f-a5cf-f4a8fd7a2fef/-/format/auto/-/quality/smart/heatmap-fields-light.png" alt="Heatmap of monthly order count by status with a value centered in each cell, beside the Fields tab with Type set to Ordinal on both axes, Color, Tooltips and Data labels" />
@@ -54,7 +52,8 @@ Under each axis field, you can set how the chart reads it:
     cell.
   - **Temporal** places dates on a time scale, and is the default for a time
     dimension with a granularity. It shows a gap for a period with no data. The
-    axis labels and data labels sit on the edges of the cells.
+    axis labels sit on the edges of the cells, and so do the [data
+    labels](#limitations).
   - **Quantitative** doesn't suit a heatmap: its cells cover each other.
 - **Time unit** is there for a time dimension queried without a granularity. It
   groups the dates by a period, from **Year** down to seconds, and **Month** is
@@ -87,8 +86,9 @@ on the **Fields** tab, and expand the section to set:
   [Number formatting][ref-number-formatting].
 - **Font size**, 12 px by default.
 
-With the default color scale, labels can be [hard to read](#limitations),
-especially in the dark theme.
+On a **Temporal** axis, data labels [sit on the edges of the
+cells](#limitations). On any axis, the default color scale can make data labels
+[hard to read](#limitations), especially in the dark theme.
 
 ## Color
 
@@ -134,8 +134,8 @@ looks. The switch next to the section's name hides or shows the whole axis.
     [hides none until you pick an option](#limitations).
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f53baf92-6805-411e-8ce6-626aef38b016/-/format/auto/-/quality/smart/heatmap-light.png" alt="Heatmap of monthly order count by status, beside the Style tab with the X-axis, Y-axis and Color sections" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a0366fe4-f299-4b3e-8931-b5e592163756/-/format/auto/-/quality/smart/heatmap-dark.png" alt="Heatmap of monthly order count by status, beside the Style tab with the X-axis, Y-axis and Color sections" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/57f2dd3b-a1ee-4a83-85fd-d8082ed79bcf/-/format/auto/-/quality/smart/heatmap-light.png" alt="Heatmap of monthly order count by status, beside the Style tab with the X-axis, Y-axis and Color sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7acdf483-ea3c-4a60-bc56-306d49283a90/-/format/auto/-/quality/smart/heatmap-dark.png" alt="Heatmap of monthly order count by status, beside the Style tab with the X-axis, Y-axis and Color sections" />
 </Frame>
 
 ### Reference lines
@@ -148,9 +148,8 @@ enter [puts the line in the wrong place](#limitations). You can also change the
 line's color, label and **Line style**. To remove the line, choose **Remove
 reference line** in the **⋮** menu of its row.
 
-On an **Ordinal** axis, turn off **Grid**, so that a grid line doesn't
-[cover the reference line](#limitations). While the chart has a reference line,
-its cells [don't offer **Drill down** or **Break out by**](#limitations).
+While the chart has a reference line, its cells
+[don't offer **Drill down** or **Break out by**](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1ad7d837-4eb3-4daa-a396-464ff19a1e2a/-/format/auto/-/quality/smart/heatmap-reference-lines-light.png" alt="Heatmap of monthly order count by status with a dashed line labeled Launch at 2025-07, beside the Style tab with Reference lines expanded to the line's color, style, label and date, and Add reference line" />
@@ -183,10 +182,9 @@ chart has [data labels or reference lines](#limitations). See
 
 ## Limitations
 
-- With **Grid** on, the grid lines of an **Ordinal** axis run through the middle
-  of each cell. They cross out the data labels and can hide a reference line.
-  Turn off **Grid** in the **X-axis** and **Y-axis** sections of the **Style**
-  tab.
+- On a **Temporal** axis, data labels sit on the edges of the cells, not in
+  their centers. To center them, set the axis's **Type** to **Ordinal**, which
+  leaves out a period with no data in any cell.
 - If you change the **Color** field when several rows fall in one cell, the
   chart stops adding up their values. Query only the two dimensions on the axes,
   and pick a granularity for a time dimension.
