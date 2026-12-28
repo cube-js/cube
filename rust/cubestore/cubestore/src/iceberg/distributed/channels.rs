@@ -25,8 +25,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 const DEFAULT_BUFFER: usize = 64 << 20;
-/// What a worker sends ahead for one stream before anyone reads it.
-const STREAM_WINDOW: u32 = 1 << 20;
+/// What a worker sends ahead for one stream before anyone reads it. No memory pool counts it.
+const STREAM_WINDOW: u32 = 256 << 10;
 /// The most that HTTP/2 allows. All queries share the connection, and streams that nobody reads now
 /// would use up a smaller window and stop the others.
 const CONNECTION_WINDOW: u32 = (1 << 31) - 1;
@@ -36,8 +36,8 @@ const CONNECTION_WINDOW: u32 = (1 << 31) - 1;
 pub struct Channels {
     connector: Arc<dyn WorkerConnector>,
     open: Arc<Mutex<HashMap<Url, Channel>>>,
-    /// Bytes that wait for a step which gathers the results of a task.
-    buffer: usize,
+    /// Bytes that a query keeps of the results of one worker, if this node only gathers results.
+    result_buffer: Option<usize>,
     keepalive_interval: Duration,
     keepalive_timeout: Duration,
 }
@@ -55,14 +55,14 @@ impl Channels {
         Self {
             connector,
             open: Default::default(),
-            buffer: DEFAULT_BUFFER,
+            result_buffer: None,
             keepalive_interval,
             keepalive_timeout,
         }
     }
 
-    pub fn with_buffer(mut self, bytes: usize) -> Self {
-        self.buffer = bytes;
+    pub fn with_result_buffer(mut self, bytes: usize) -> Self {
+        self.result_buffer = Some(bytes);
         self
     }
 
@@ -104,7 +104,7 @@ impl ChannelResolver for Channels {
         let channel = BoxCloneSyncChannel::new(self.get(url)?);
         Ok(Box::new(GatheringChannel {
             worker: create_worker_client(channel),
-            buffer: self.buffer,
+            result_buffer: self.result_buffer,
         }))
     }
 }
@@ -113,7 +113,7 @@ impl ChannelResolver for Channels {
 /// early could fill the buffer while a merge of sorted partitions waits for another one.
 struct GatheringChannel {
     worker: Box<dyn WorkerChannel>,
-    buffer: usize,
+    result_buffer: Option<usize>,
 }
 
 #[async_trait]
@@ -138,8 +138,9 @@ impl WorkerChannel for GatheringChannel {
         metrics: ExecutionPlanMetricsSet,
         task_ctx: &Arc<TaskContext>,
     ) -> Result<Vec<BoxStream<'static, Result<RecordBatch>>>> {
-        // Shuffles have a reader for each partition, and many more partitions.
-        if !matches!(request.producer_head, ProducerHead::None) {
+        // Shuffles between workers have a reader for each partition, and many more partitions.
+        let is_gathered = matches!(request.producer_head, ProducerHead::None);
+        if self.result_buffer.is_none() && !is_gathered {
             let streams = self
                 .worker
                 .execute_task(headers, request, metrics, task_ctx);
@@ -147,7 +148,8 @@ impl WorkerChannel for GatheringChannel {
         }
         let partitions = request.target_partition_start..request.target_partition_end;
         // One message is always let through, however large it is.
-        let buffer = self.buffer / partitions.len().max(1);
+        let buffer = self.result_buffer.unwrap_or(DEFAULT_BUFFER) / partitions.len().max(1);
+        let buffer = buffer.saturating_sub(STREAM_WINDOW as usize);
         let config = task_ctx.session_config().clone();
         let config =
             config.with_distributed_worker_connection_buffer_budget_bytes(buffer.max(1))?;
@@ -158,7 +160,7 @@ impl WorkerChannel for GatheringChannel {
                 task_key: request.task_key,
                 target_partition_start: partition,
                 target_partition_end: partition + 1,
-                producer_head: ProducerHead::None,
+                producer_head: request.producer_head.clone(),
             };
             let stream =
                 self.worker

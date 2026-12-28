@@ -80,7 +80,7 @@ impl Workers {
         Self {
             urls,
             check_timeout: connector.answer_timeout(),
-            channels: Channels::new(connector).with_buffer(buffer),
+            channels: Channels::new(connector).with_result_buffer(buffer),
             checks: Default::default(),
             running: Default::default(),
         }
