@@ -698,7 +698,7 @@ pub(crate) fn sql_parser_recursion_limit() -> usize {
 }
 
 // Shorter time series keep the shape the parser gave them.
-const BALANCED_TIME_SERIES_MIN_POINTS: usize = 64;
+pub(crate) const BALANCED_TIME_SERIES_MIN_POINTS: usize = 64;
 
 // Rebuilds the left-deep `UNION ALL` chain of a generated time series into a tree of logarithmic
 // depth: every walk of the chain after parsing recurses once per branch and overflows the stack.

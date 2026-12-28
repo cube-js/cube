@@ -945,5 +945,18 @@ pub async fn iceberg_deep_queries(service: Box<dyn SqlClient>) -> TestResult {
     }
     let sql = format!("SELECT a FROM deep.t WHERE {} OR a = 1", filters(200));
     assert_eq!(query(service, &sql).await, rows(&[1]));
+    // The parser makes a flat tree of a time series, however long it is.
+    let point = |i: usize| {
+        let time = format!(
+            "2026-01-01T{:02}:{:02}:{:02}.000",
+            i / 3600,
+            i / 60 % 60,
+            i % 60
+        );
+        format!("SELECT to_timestamp('{time}') date_from, to_timestamp('{time}') date_to")
+    };
+    let series = (0..2500).map(point).collect::<Vec<_>>().join(" UNION ALL ");
+    let sql = format!("WITH ts AS ({series}) SELECT count(*), sum(t.a) FROM ts LEFT JOIN deep.t t ON ts.date_from >= CAST('2026-01-01T00:00:01.000' AS timestamp)");
+    assert_eq!(query(service, &sql).await, rows(&[(2500, 2499)]));
     Ok(())
 }

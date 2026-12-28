@@ -1,6 +1,7 @@
 //! How deep a statement gets. Most of what works on a query recurses over it, so a long chain such as
 //! `a + b + c` can overflow the stack, which ends the process.
 
+use crate::sql::parser::BALANCED_TIME_SERIES_MIN_POINTS;
 use sqlparser::keywords::Keyword;
 use sqlparser::parser::ParserError;
 use sqlparser::tokenizer::Token;
@@ -9,19 +10,23 @@ use sqlparser::tokenizer::Token;
 /// times `UNION`. What the views of a query add is limited on its own.
 const MAX_DEPTH: usize = 4000;
 const DEPTH_OF_JOIN: usize = 2;
-/// `INTERVAL INTERVAL '1' DAY` is no valid query, but the parser recurses without its own limit.
-const DEPTH_OF_INTERVAL: usize = 25;
+/// `INTERVAL INTERVAL '1' DAY` is no valid query, but the parser recurses without its own limit. In
+/// some dialects, each `INTERVAL` also doubles its time.
+const DEPTH_OF_INTERVAL: usize = 100;
 
 /// Refuses statements on Iceberg tables that could overflow the stack.
 pub fn check_depth(tokens: &[Token], has_own_tables: bool) -> Result<(), ParserError> {
-    let depth = Depth::of(tokens, DEPTH_OF_JOIN);
-    if depth.levels <= MAX_DEPTH || !(has_own_tables || depth.names_iceberg) {
+    let is_allowed =
+        |depth: Depth| depth.levels <= MAX_DEPTH || !(has_own_tables || depth.names_iceberg);
+    if is_allowed(Depth::of(tokens, DEPTH_OF_JOIN))
+        || is_allowed(Depth::of(without_time_series(tokens), DEPTH_OF_JOIN))
+    {
         return Ok(());
     }
     Err(ParserError::ParserError(format!(
-        "A query of Iceberg tables can have up to {} operators in a row, or {} times UNION or JOIN. Use IN with a list of values instead of a chain of OR, or divide the query",
+        "A statement on Iceberg tables can have up to about {} operators in a row, where UNION and JOIN count as {}. Use IN with a list of values instead of a chain of OR, or divide the query",
         MAX_DEPTH,
-        MAX_DEPTH / DEPTH_OF_JOIN
+        DEPTH_OF_JOIN
     )))
 }
 
@@ -32,15 +37,34 @@ pub struct Depth {
     names_iceberg: bool,
 }
 
+/// Whether the last token ended an operand. Many keywords can be names of columns too, as in `a + by`.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Operand {
+    #[default]
+    No,
+    /// After a keyword that comes before an operand, or is one itself
+    Maybe,
+    Yes,
+}
+
+const MAX_CLAUSES: usize = 8;
+
 /// What is between two parentheses, or `CASE` and `END`.
 #[derive(Default)]
 struct Level {
     is_case: bool,
+    operand: Operand,
+    /// After `OPERATOR`, up to the end of its parentheses.
+    is_naming_operator: bool,
+    has_select: bool,
+    /// How many clauses the last `SELECT` has, such as `WHERE`. A chain that has them as names of
+    /// columns has more.
+    clauses: usize,
     unions: usize,
     /// Since the last `UNION`.
     joins: usize,
     is_in_from: bool,
-    /// Since the last comma.
+    /// Since the last comma, with keywords that may be an operator.
     ors: usize,
     ands: usize,
     /// Those that bind more than `AND`, since the last `AND` or `OR`.
@@ -85,6 +109,8 @@ impl Level {
         self.deepest_joins = self.deepest_joins.max(self.joins);
         self.joins = 0;
         self.is_in_from = false;
+        self.has_select = false;
+        self.clauses = 0;
     }
 
     fn levels(mut self, depth_of_join: usize) -> usize {
@@ -93,7 +119,38 @@ impl Level {
     }
 
     fn add_word(&mut self, word: Keyword, before: Keyword) {
+        let operand = self.operand;
+        let is_first_when = (before, word) == (Keyword::CASE, Keyword::WHEN);
+        if follows_operand(word) && operand != Operand::Yes && !is_first_when {
+            self.ors += usize::from(operand == Operand::Maybe);
+            self.operand = Operand::Maybe;
+            return;
+        }
+        self.operand = match word {
+            Keyword::SELECT if !self.has_select => Operand::No,
+            Keyword::DISTINCT | Keyword::ALL
+                if before == Keyword::SELECT && operand == Operand::No =>
+            {
+                Operand::No
+            }
+            word if follows_operand(word) || is_operator(word) && word != Keyword::NOTNULL => {
+                Operand::No
+            }
+            word if comes_before_operand(word) => Operand::Maybe,
+            _ => Operand::Yes,
+        };
+        if matches!(
+            word,
+            Keyword::FROM | Keyword::WHERE | Keyword::HAVING | Keyword::BY
+        ) {
+            self.clauses += 1;
+            if self.clauses > MAX_CLAUSES {
+                self.ors += 1;
+                return;
+            }
+        }
         match word {
+            Keyword::SELECT => self.has_select = true,
             Keyword::UNION | Keyword::INTERSECT | Keyword::EXCEPT | Keyword::MINUS => {
                 self.end_select();
                 self.unions += 1;
@@ -102,8 +159,7 @@ impl Level {
                 self.end_expression();
                 self.joins += 1;
             }
-            // `a IS DISTINCT FROM b` is an operator.
-            Keyword::FROM if before != Keyword::DISTINCT => {
+            Keyword::FROM => {
                 self.end_expression();
                 self.is_in_from = true;
             }
@@ -111,8 +167,8 @@ impl Level {
                 self.end_expression();
                 self.is_in_from = false;
             }
-            Keyword::WHEN | Keyword::THEN | Keyword::ELSE => self.end_expression(),
-            Keyword::OR | Keyword::XOR => {
+            Keyword::WHEN | Keyword::THEN | Keyword::ELSE if self.is_case => self.end_expression(),
+            Keyword::OR => {
                 self.end_and();
                 self.ors += 1;
             }
@@ -126,8 +182,23 @@ impl Level {
                 self.betweens += 1;
             }
             Keyword::INTERVAL if before == Keyword::INTERVAL => self.operators += DEPTH_OF_INTERVAL,
-            word => self.operators += usize::from(is_operator(word)),
+            word => {
+                self.is_naming_operator |= word == Keyword::OPERATOR;
+                self.operators += usize::from(is_operator(word));
+            }
         }
+    }
+
+    fn add_symbol(&mut self, token: &Token) {
+        self.operand = match token {
+            // The columns, or the rows in `count(*)`
+            Token::Mul if self.operand == Operand::No => Operand::Yes,
+            // Comes after its operand in Postgres.
+            Token::ExclamationMark => Operand::Maybe,
+            token if is_symbol_of_operator(token) => Operand::No,
+            _ => Operand::Yes,
+        };
+        self.operators += usize::from(is_symbol_of_operator(token));
     }
 }
 
@@ -145,12 +216,19 @@ impl Depth {
             if let Some(parent) = outer.pop() {
                 let nested = std::mem::replace(level, parent).levels(depth_of_join);
                 level.nested = level.nested.max(nested);
+                level.operand = match level.is_naming_operator {
+                    true => Operand::No,
+                    false => Operand::Yes,
+                };
+                level.is_naming_operator = false;
             }
         };
+        let mut is_after_period = false;
         let tokens = tokens.into_iter();
         for token in tokens.filter(|token| !matches!(token, Token::Whitespace(_))) {
             let word = match token {
-                Token::Word(word) => word.keyword,
+                // `t.by` is a column.
+                Token::Word(word) if !is_after_period => word.keyword,
                 _ => Keyword::NoKeyword,
             };
             match token {
@@ -162,6 +240,7 @@ impl Depth {
                 Token::Period if parts > 0 => takes_part = true,
                 _ => parts = 0,
             }
+            is_after_period = *token == Token::Period;
             match token {
                 Token::LParen | Token::LBracket | Token::LBrace => {
                     // Subscripts follow each other without an operator.
@@ -181,25 +260,32 @@ impl Depth {
                     };
                     outer.push(std::mem::replace(&mut level, case));
                 }
-                Token::Word(_) if word == Keyword::END && level.is_case => {
+                Token::Word(_)
+                    if word == Keyword::END && level.is_case && level.operand != Operand::No =>
+                {
                     close(&mut level, &mut outer)
                 }
                 // The comma of `x::STRUCT<a INT, b INT> + y` doesn't end the expression.
                 Token::Comma if !level.has_type => {
                     level.end_expression();
                     level.joins += usize::from(level.is_in_from);
+                    level.operand = Operand::No;
                     (parts, takes_part) = (0, level.is_in_from);
                 }
                 Token::Word(_) => {
                     level.add_word(word, before);
                     names_iceberg |= creates_iceberg(before, word);
-                    if parts <= 1 && comes_before_table(word) {
+                    // Not that of `EXTRACT(YEAR FROM s.t.a)` or `a IS DISTINCT FROM s.t.a`
+                    let is_clause = word != Keyword::FROM
+                        || (outer.is_empty() || level.has_select) && before != Keyword::DISTINCT;
+                    if parts <= 1 && comes_before_table(word) && is_clause {
                         (parts, takes_part) = (0, true);
                     }
                 }
+                Token::Period => {}
                 token => {
                     level.has_type |= *token == Token::Lt && takes_types(before);
-                    level.operators += usize::from(is_symbol_of_operator(token));
+                    level.add_symbol(token);
                 }
             }
             before = word;
@@ -220,6 +306,51 @@ fn creates_iceberg(before: Keyword, word: Keyword) -> bool {
     matches!(
         (before, word),
         (Keyword::CREATE | Keyword::REPLACE, Keyword::VIEW) | (Keyword::CREATE, Keyword::EXTERNAL)
+    )
+}
+
+/// Keywords that come after an expression, or between two of them.
+fn follows_operand(word: Keyword) -> bool {
+    matches!(
+        word,
+        Keyword::UNION
+            | Keyword::INTERSECT
+            | Keyword::EXCEPT
+            | Keyword::MINUS
+            | Keyword::JOIN
+            | Keyword::FROM
+            | Keyword::WHERE
+            | Keyword::HAVING
+            | Keyword::BY
+            | Keyword::WHEN
+            | Keyword::THEN
+            | Keyword::ELSE
+            | Keyword::OR
+            | Keyword::AND
+            | Keyword::BETWEEN
+    )
+}
+
+fn comes_before_operand(word: Keyword) -> bool {
+    matches!(
+        word,
+        Keyword::SELECT
+            | Keyword::DISTINCT
+            | Keyword::ALL
+            | Keyword::ANY
+            | Keyword::SOME
+            | Keyword::ON
+            | Keyword::SET
+            | Keyword::VALUES
+            | Keyword::RETURNING
+            | Keyword::LIMIT
+            | Keyword::OFFSET
+            | Keyword::INTERVAL
+            | Keyword::ZONE
+            | Keyword::ESCAPE
+            | Keyword::TO
+            | Keyword::BINARY
+            | Keyword::PRIOR
     )
 }
 
@@ -245,6 +376,7 @@ fn is_operator(word: Keyword) -> bool {
     matches!(
         word,
         Keyword::NOT
+            | Keyword::XOR
             | Keyword::IS
             | Keyword::NOTNULL
             | Keyword::IN
@@ -282,6 +414,78 @@ fn is_symbol_of_operator(token: &Token) -> bool {
     )
 }
 
+/// Leaves out the points of generated time series, because the parser makes a flat tree of them.
+fn without_time_series(tokens: &[Token]) -> Vec<&Token> {
+    let is_space = |token: &&Token| matches!(token, Token::Whitespace(_));
+    let tokens: Vec<_> = tokens.iter().filter(|token| !is_space(token)).collect();
+    let mut left = Vec::with_capacity(tokens.len());
+    let mut rest = tokens.as_slice();
+    while let [token, after @ ..] = rest {
+        left.push(*token);
+        rest = match **token {
+            Token::LParen => skip_time_series(after).unwrap_or(after),
+            _ => after,
+        };
+    }
+    left
+}
+
+/// Skips `SELECT to_timestamp('...') a, to_timestamp('...') b UNION ALL ...` up to its parenthesis.
+/// Has to accept nothing that `BalanceTimeSeries` of the parser leaves as it is.
+fn skip_time_series<'a, 'b>(mut tokens: &'a [&'b Token]) -> Option<&'a [&'b Token]> {
+    let mut points = 0;
+    let mut first_width = None;
+    loop {
+        let (width, after) = skip_point(tokens)?;
+        points += 1;
+        if *first_width.get_or_insert(width) != width {
+            return None;
+        }
+        match after {
+            [Token::Word(union), Token::Word(all), after @ ..]
+                if (union.keyword, all.keyword) == (Keyword::UNION, Keyword::ALL) =>
+            {
+                tokens = after
+            }
+            [Token::RParen, ..] if points >= BALANCED_TIME_SERIES_MIN_POINTS => return Some(after),
+            _ => return None,
+        }
+    }
+}
+
+fn skip_point<'a, 'b>(tokens: &'a [&'b Token]) -> Option<(usize, &'a [&'b Token])> {
+    let mut tokens = match tokens {
+        [Token::Word(select), after @ ..] if select.keyword == Keyword::SELECT => after,
+        _ => return None,
+    };
+    let mut width = 0;
+    loop {
+        tokens = match tokens {
+            [Token::Word(name), Token::LParen, Token::SingleQuotedString(_), Token::RParen, after @ ..]
+                if name.value.eq_ignore_ascii_case("to_timestamp") =>
+            {
+                after
+            }
+            _ => return None,
+        };
+        width += 1;
+        if let [Token::Word(word), after @ ..] = tokens {
+            if word.keyword == Keyword::AS {
+                tokens = after;
+            }
+        }
+        if let [Token::Word(alias), after @ ..] = tokens {
+            if alias.keyword != Keyword::UNION {
+                tokens = after;
+            }
+        }
+        match tokens {
+            [Token::Comma, after @ ..] => tokens = after,
+            _ => return Some((width, tokens)),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,7 +514,7 @@ mod tests {
             ("SELECT a, b FROM t", " UNION ALL ", 249),
             ("(SELECT a, b + 1 FROM t)", " EXCEPT ", 240),
             ("(", "", 998),
-            ("INTERVAL", " ", 40),
+            ("INTERVAL", " ", 10),
             ("a - INTERVAL '1' DAY", " + ", 499),
             ("t", " JOIN ", 249),
         ] {
@@ -336,6 +540,47 @@ mod tests {
         for operator in [" IS DISTINCT FROM ", " IS NOT DISTINCT FROM "] {
             assert!(!is_accepted(&chain("a", operator, 1100)));
         }
+        // Columns with the name of a keyword
+        for column in [
+            "t.by", "t.from", "t.when", "t.and", "by", "from", "then", "else", "or",
+        ] {
+            for operator in [
+                " + ",
+                " IS DISTINCT FROM ",
+                " AT TIME ZONE ",
+                " LIKE ",
+                " OPERATOR(+) ",
+            ] {
+                let sql = chain(column, operator, 1100);
+                assert!(!is_accepted(&format!("SELECT {sql} FROM t")), "{}", column);
+                assert!(
+                    !is_accepted(&format!("CASE WHEN {sql} THEN 1 END")),
+                    "{}",
+                    column
+                );
+            }
+        }
+        for part in [
+            "* to",
+            "and prior",
+            "or select",
+            "or distinct",
+            "* then !",
+            "- by !",
+        ] {
+            let sql = chain(part, " ", 1100);
+            assert!(
+                !is_accepted(&format!("CASE WHEN a {sql} a THEN 1 END")),
+                "{}",
+                part
+            );
+        }
+        // Clauses of real queries
+        let filters = chain("a = 1", " AND ", 900);
+        assert!(is_accepted(&format!(
+            "SELECT DISTINCT * FROM t WHERE {filters} GROUP BY a HAVING {filters} ORDER BY {}",
+            chain("a", " + ", 900)
+        )));
         assert!(!is_accepted(&chain(
             "listagg(a) WITHIN GROUP (ORDER BY b)",
             " || ",
@@ -371,6 +616,7 @@ mod tests {
             "SELECT 1 FROM s.a JOIN s.b ON s.a.id = s.b.id GROUP BY 1, s.a.id",
             "CREATE TABLE s.t (a int, b text)",
             "INSERT INTO s.t (a, b) SELECT s.u.a, s.u.b FROM s.u",
+            "SELECT EXTRACT(YEAR FROM s.t.a), s.t.b IS DISTINCT FROM s.t.a FROM s.t",
         ] {
             assert!(!depth(sql).names_iceberg, "{}", sql);
         }
@@ -390,6 +636,24 @@ mod tests {
         assert!(check_depth(&sql("lake.s.t", 3990), false).is_ok());
         assert!(check_depth(&sql("lake.s.t", 4100), false).is_err());
         assert!(check_depth(&sql("s.t", 4100), true).is_err());
+        let query = |points: &str| {
+            let sql = format!("WITH ts AS ({points}) SELECT 1 FROM ts JOIN lake.s.t ON a = b");
+            let tokens = Tokenizer::new(&GenericDialect {}, &sql).tokenize().unwrap();
+            check_depth(&tokens, false).is_ok()
+        };
+        let point = "SELECT to_timestamp('2026-01-01') a, to_timestamp('2026-01-02') AS b";
+        let series = |last: &str| format!("{}{}", format!("{point} UNION ALL ").repeat(5000), last);
+        assert!(query(&series(point)));
+        // The parser balances none of these.
+        for last in [
+            "SELECT to_timestamp('2026-01-01') a",
+            "SELECT to_timestamp('2026-01-01') a, now() b",
+            "SELECT 1 UNION ALL SELECT 2",
+        ] {
+            assert!(!query(&series(last)), "{}", last);
+        }
+        let union = series(point).replacen("UNION ALL", "UNION", 1);
+        assert!(!query(&union));
         // Other queries of Cube Store
         assert!(check_depth(&sql("s.t", 4100), false).is_ok());
     }
