@@ -52,7 +52,7 @@ expressions with `AS`. A few forms of queries
 [can't be in a new view](#limitations).
 
 A view that selects `*` keeps the
-columns that the table had when you created the view. To get columns that were added later,
+columns that the table had when you created the view, with an [exception for joins](#limitations). To get columns that were added later,
 [replace the view](#replace-or-drop-a-view).
 
 To leave an existing view or table with the name as it is, instead of getting an error, use
@@ -99,7 +99,7 @@ catalog and a Hive Metastore, you find them in the
 chooses where that file is. If you can't open the files, for example because Cube runs Cube Store for
 you, keep the statement that creates the view.
 
-Before you use this SQL in a statement, [add the missing sources and double the backslashes][ref-list].
+Before you use the SQL from `views` in a statement, [add the missing sources and double the backslashes][ref-list].
 
 If the query of the view names a renamed column, use the new name there. If the view has no list
 of columns, it takes their names from the query. To keep the old name for queries on the view, set it
@@ -191,6 +191,9 @@ The types of the values matter too:
     in Trino and Spark. If a subquery combines `*` of different tables with `UNION`, and only one of
     the tables gets another column, queries on the view fail until the columns of the tables match
     again.
+- If a view of Cube Store selects `*` from a join, queries on it fail when one of the tables gets a
+  column with the name of a column that the view takes from another table. Replace the view, and name
+  its columns instead of using `*`.
 - You can't rename a view or change its comment on its own. Create the view again instead.
 - You can't use `FOR TIMESTAMP AS OF` or `FOR VERSION AS OF` on a view. To read an earlier version,
   put it after the name of a table in the query of the view.

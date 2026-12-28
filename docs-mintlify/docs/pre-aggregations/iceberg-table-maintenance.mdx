@@ -310,10 +310,14 @@ those:
 1. If the source or the namespace of the view is gone, create it again, as in
    [steps 1 and 2 for a table](#tables-of-the-built-in-catalog-are-gone).
 2. Find the [directory of the view](#find-the-files-of-a-table) in storage. It has the same form as
-   that of a table.
+   that of a table. If several directories start with the name of the view, compare the dates and the
+   SQL in their metadata files.
 3. In its `metadata` directory, open the file that ends with `.metadata.json` and has the highest
    number. The version with the id `current-version-id` has the SQL, and its schema in `schemas` has
-   the names and comments of the columns. The comment of the view is in `properties`.
+   the names and comments of the columns. The comment of the view is in `properties`
+   as `comment`, next to the properties that were set in `WITH`. Check that the SQL is the one you
+   want, because a statement that failed or was undone can leave its file behind. If it isn't, try the
+   other files with the same number first, then those with the next lower number.
 4. In the SQL, undo the escapes of JSON, such as `\"` and `\\`. Then
    [double the backslashes that are left](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns).
 5. Add the source to the table names that have none, as in `lake.sales.orders` for `sales.orders`,
