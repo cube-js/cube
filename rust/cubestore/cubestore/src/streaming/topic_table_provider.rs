@@ -314,7 +314,10 @@ impl ScalarUDFImpl for ParseTimestampFunc {
         }
 
         let format = match &inputs[1] {
-            ColumnarValue::Scalar(ScalarValue::Utf8(Some(v))) => sql_format_to_strformat(v),
+            ColumnarValue::Scalar(ScalarValue::Utf8(Some(v))) => {
+                // `%.3f` parses exactly 3 digits, `%.f` a fraction of any length.
+                sql_format_to_strformat(v).replace("%.3f", "%.f")
+            }
             _ => {
                 return Err(DataFusionError::Execution(
                     "Only scalar arguments are supported as format in PARSE_TIMESTAMP".to_string(),

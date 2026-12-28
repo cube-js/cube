@@ -39,6 +39,8 @@ fn main() {
         "--skip".to_string(),
         "topk_having_decimal_sum".to_string(),
         "--skip".to_string(),
+        "timestamp_short_frac".to_string(),
+        "--skip".to_string(),
         "cache_remove_prefix".to_string(),
         "--skip".to_string(),
         "rolling_window_cast_dimension".to_string(),
