@@ -266,8 +266,9 @@ jobs:
     # redshift Test Serverless Instance is so tiny that it can't serve a few test suites at once,
     # so we constrain it to 1 test suite at time. `queue: max` makes extra suites wait instead of
     # replacing each other: by default a group keeps one pending job and cancels the rest.
+    # The other suites run in parallel, including both planners of one database.
     concurrency:
-      group: ${{ contains(matrix.database, 'redshift') && 'redshift-global' || format('drivers-tests-{0}-{1}', matrix.database, github.run_id) }}
+      group: ${{ contains(matrix.database, 'redshift') && 'redshift-global' || format('drivers-tests-{0}-{1}-{2}', matrix.database, matrix.use_tesseract_sql_planner, github.run_id) }}
       cancel-in-progress: false
       queue: max
 
@@ -404,6 +405,10 @@ jobs:
         env:
           DRIVERS_TESTS_CUBEJS_TRANSPILATION_NATIVE: false
           DRIVERS_TESTS_CUBEJS_TESSERACT_SQL_PLANNER: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.use_tesseract_sql_planner) || matrix.use_tesseract_sql_planner }}
+
+          # Cube drops the pre-aggregation tables it doesn't use, so two suites that run at once on
+          # one cloud database need their own schemas. Empty means the schema from the fixture.
+          DRIVERS_TESTS_CUBEJS_PRE_AGGREGATIONS_SCHEMA: ${{ !matrix.use_tesseract_sql_planner && 'drivers_tests_preaggs_legacy' || '' }}
 
           # Athena
           DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY: ${{ secrets.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY }}
