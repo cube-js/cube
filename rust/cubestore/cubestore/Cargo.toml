@@ -68,7 +68,8 @@ bigdecimal = { version = "0.2.0", features = ["serde"] }
 # The fork also includes a fix for AWS_STS_REGIONAL_ENDPOINTS
 # See https://github.com/cube-js/rust-s3/pull/1/commits for more details
 # rev = cubestore-0.32.3-backport tip incl. per-operation SSE header (https://github.com/cube-js/rust-s3/pull/2)
-rust-s3 = { git = "https://github.com/cube-js/rust-s3.git", rev = "9deb3475c7963deaa6c30de59771e61af5b15b8f", default-features = false, features = ["tokio", "tokio-native-tls"] }
+# TEMP (CORE-1207): 9deb347 + the STS fix from cube-js/rust-s3#7. Re-pin to cube-js/rust-s3 once that merges.
+rust-s3 = { git = "https://github.com/sachikethareddy/rust-s3.git", rev = "924fc519312c61ca697e941231511cb520f5cc96", default-features = false, features = ["tokio", "tokio-native-tls"] }
 deadqueue = "0.2.4"
 reqwest = { version = "0.12.5", features = ["json", "rustls-tls", "stream", "http2"], default-features = false }
 nanoid = "0.3.0"
