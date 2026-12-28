@@ -76,6 +76,7 @@ const INTRO_TABLE_HEAD = '| Entity | Resource | Version |\n| --- | --- | --- |';
 const INTRO_SCIM_ROWS = [
   '| [Users (SCIM)](/api-reference/scim-users/list-users) | `/api/scim/v2/Users` | SCIM 2.0 |',
   '| [Groups (SCIM)](/api-reference/scim-groups/list-groups) | `/api/scim/v2/Groups` | SCIM 2.0 |',
+  '| [Discovery (SCIM)](/api-reference/scim-discovery/get-service-provider-configuration) | `/api/scim/v2/{ServiceProviderConfig,ResourceTypes,Schemas}` | SCIM 2.0 |',
 ].join('\n');
 
 // Written-file tracker: writes on a normal run, records drift under --check.
@@ -430,7 +431,8 @@ const DROPPED_PROPS = {
     'createChartFromBuilderEnabled',
   ],
   // certifiedAt and certifiedByName feed an app's certified marker in exports; apps are flag-gated.
-  Dashboard: ['useCustomTimeGranularities', 'certifiedAt', 'certifiedByName'],
+  // useBoardDashboards is an internal rollout flag of the account.
+  Dashboard: ['useBoardDashboards', 'useCustomTimeGranularities', 'certifiedAt', 'certifiedByName'],
   DashboardAppManifest: ['template'],
   DashboardAppManifestInput: ['template'],
   UserSettingsInput: ['notificationEmail'],
@@ -648,6 +650,10 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     // comes before the account-wide default.
     ['EmbedSessionSettings', 'timezone', /^IANA\s+time\s+zone\s+the\s+agent\s+runs\s+its\s+queries\s+in\s+for\s+the\s+embed\s+opened\s+with\s+this\s+session[\s\S]*$/,
       'IANA time zone that the embed opened with this session runs its queries in, such as `America/New_York`. Applies only while [user time zones](/admin/time-zones#turn-it-on) are on. A bare UTC offset or an unknown name is ignored, and the next source applies. See [How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved).'],
+    // The widget is called Analysis in the app: its entry is in the Other menu, and it runs with Run.
+    ['EmbedSessionSettings', 'allowAi', /the\s+AI\s+summary\s+widgets\s+and/, 'the Analysis widgets and'],
+    ['EmbedSessionSettings', 'showAiWidgets', /^Whether\s+AI\s+summary\s+widgets\s+are[\s\S]*?it\s+simply\s+cannot\s+be\s+regenerated\./,
+      'Whether Analysis widgets can be added, run and refreshed with this session: **Analysis** in the dashboard builder\'s **Other** menu, and a widget\'s prompt box, **Run** button and **Refresh**. An analysis that already ran still shows, so a published dashboard keeps its content.'],
     ['CommitChangesRequest', 'branchName', /Defaults\s+to\s+your\s+active\s+dev-mode\s+branch\s+when\s+omitted\.$/,
       'Defaults to your active dev-mode branch when omitted. With `exitDevMode: true`, it has to be your active dev-mode branch.'],
     ...['tenantGroupDefinitions', 'tenantGroups'].map((prop) => [
@@ -680,6 +686,22 @@ const OFFSET_PARAMS = ['offset', 'limit'];
   }
   // Operation descriptions to complete with rules stated only on the docs pages.
   const OP_PROSE = [
+    ['/api/v1/embed/dashboard/{publicId}', 'get', /^Returns\s+the\s+dashboard\s+identified\s+by[\s\S]*$/, [
+      'Returns a published dashboard with its widgets, their queries and chart settings. Use it to read a dashboard\'s contents in your application as an embed user. To show the dashboard itself, [embed it with an iframe](/embedding/iframe/dashboards).',
+      '',
+      'Send the embed token of a session as `Authorization: Bearer <YOUR_EMBED_TOKEN>`. To get one, [generate a session](/api-reference/embed/generate-an-embed-session) and [exchange it for an embed token](/api-reference/embed/exchange-a-session-for-an-embed-token). The session decides which dashboards you can read:',
+      '',
+      '- **`internalId`**: the dashboards the Cube user can read.',
+      '- **`externalId`**: the dashboard named in `publicDashboardId`, or every dashboard without it.',
+      '- **`externalId` with `creatorMode: true`**: every published dashboard of the session\'s embed tenant, and the dashboards shared with **All embed users** or with the embed tenant. With `publicDashboardId`, only the shared ones, and the ones whose workbook the embed user owns or has access to.',
+      '',
+      'Outside [Creator Mode](/embedding/iframe/creator-mode), **Allow signed embedding** must also be on for the dashboard.',
+      '',
+      'Errors:',
+      '',
+      '- `403`: the session can\'t read the dashboard, or **Allow signed embedding** is off for it.',
+      '- `404`: the dashboard doesn\'t exist, is in the Trash or has no published version. With a Creator Mode session, also a dashboard of your main workspace that isn\'t shared with **All embed users** or with the session\'s embed tenant.',
+    ].join('\n')],
     // Scheduled is sunset: the refused operations replace their success-path prose
     // instead of prefixing it, so no entry describes both the refusal and the old
     // behaviour.
@@ -904,6 +926,15 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "Page with `first` and `after`, and keep requesting while `pageInfo.hasNextPage` is `true`: on an empty page, both cursors are `null` or absent. Filter with `includeResolved` and `resolvedOnly` rather than filtering a page yourself, since a client-side filter can come back empty while matching threads sit on later pages. A thread carries all of its replies, so keep `first` modest where threads run long."],
   ];
   const PROP_DESCRIBE = [
+    ['Dashboard', 'publicId', "The dashboard's public ID, as in its embed URL."],
+    ['Dashboard', 'allowEmbed', 'Whether **Allow signed embedding** is on.'],
+    ['Dashboard', 'config', 'Layout, widgets, theme and settings of the dashboard.'],
+    ['Dashboard', 'reportSnapshots', 'The queries and chart settings behind the widgets, as they were published.'],
+    ['Dashboard', 'versionNumber', 'Number of the published version.'],
+    ['Dashboard', 'trashedAt', 'When the dashboard or its workbook was moved to the [Trash](/docs/organize-content/trash), or `null` while it is active.'],
+    ['Dashboard', 'trashedById', 'ID of the Cube user who moved it to the Trash.'],
+    ['Dashboard', 'fromSharedWorkspace', '`true` when a Creator Mode session reads the dashboard through a share, which makes it read-only. Only [Get an embeddable dashboard](/api-reference/embed/get-an-embeddable-dashboard) returns it.'],
+    ['Dashboard', 'restrictDataDownload', 'Whether data downloads are [restricted](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads) for the whole account. Only [Get an embeddable dashboard](/api-reference/embed/get-an-embeddable-dashboard) returns it.'],
     ['Folder', 'canEdit', 'Whether the caller can save content into the folder. Only [List folders](/api-reference/folders/list-folders) and [List folder ancestors](/api-reference/folders/list-folder-ancestors) return it.'],
     ...['PivotItems', 'PivotItemsInput'].map((name) => [name, 'rowTotalsSort', "Orders the pivot's rows by the row total of `measure`, ascending or descending by `direction`. With several row dimensions, only the innermost one is sorted, inside its parent. Rows without a total go last. Ignored while `showRowTotals` is off, while `columns` or `rows` is empty, or when `measure` isn't in the pivot."]),
     ...['PivotItems', 'PivotItemsInput'].map((name) => [name, 'showGroupSubtotals', 'In a spreadsheet, adds a subtotal row below each group of rows, at every row dimension but the innermost. Each subtotal is its own aggregation, not a sum of the rows. Ignored with fewer than two `rows`.']),
@@ -947,6 +978,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['SetEmbedDashboardCommentResolvedBody', 'resolved', '`true` resolves the thread, `false` re-opens it.'],
   ];
   const PARAM_DESCRIBE = [
+    ['/api/v1/embed/dashboard/{publicId}', 'get', 'publicId', "The dashboard's public ID, as in its [embed URL](/embedding/iframe/dashboards)."],
     ...['/api/v1/embed/dashboard/{publicId}/comments', '/api/v1/embed/dashboard/{publicId}/comments/mentionable-users'].flatMap((p) => [
       [p, 'get', 'first', 'Page size. Defaults to `100`. A larger value than `200` returns 200 items.'],
       [p, 'get', 'after', "The previous page's `pageInfo.endCursor`."],

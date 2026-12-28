@@ -330,8 +330,8 @@ paths:
                             description: >-
                               `-32600` when Cube refuses the credential or what it carries, such
                               as an API key used with the deployment-scoped URL, an API key that
-                              doesn't belong to an admin, an API key limited to specific endpoints
-                              used with `internalId`, a Cube token without the `chat` scope, or a
+                              doesn't belong to an admin, an API key limited to specific
+                              deployments or endpoints used with `internalId`, a Cube token without the `chat` scope, or a
                               `sessionSettings.securityContext` over 64 KB. `-32603` for the rest.
                             type: integer
                           message:
@@ -546,8 +546,39 @@ paths:
           description: >-
             The abort was sent, or the turn had already finished or been aborted. The response
             has no body.
+        '200':
+          description: >-
+            Cube refused the abort, and the turn goes on. The body is a JSON-RPC error whose
+            `error.message` gives the reason. For example, the credential isn't valid, a request with
+            an API key has no `sessionSettings`, or the thread belongs to another user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc:
+                    type: string
+                  id:
+                    type:
+                      - string
+                      - 'null'
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: integer
+                      message:
+                        type: string
+              example:
+                jsonrpc: '2.0'
+                id: null
+                error:
+                  code: -32603
+                  message: Chat thread not found
         '400':
           description: The request body has no `chatId`.
+        '404':
+          description: '`Chat not found`: no thread has this `chatId`.'
       security:
         - apiKey: []
         - cubeToken: []
@@ -591,7 +622,10 @@ components:
     ChatRequest:
       properties:
         activeBranchName:
-          description: Branch of the deployment to run the agent's queries against. Uses production if omitted.
+          description: >-
+            Shared branch of the deployment whose data model and agent rules the agent uses. Its
+            [staging environment](/admin/deployment/environments#staging-environments) must be
+            available. Uses production if omitted.
           type: string
         chatId:
           description: >-
@@ -672,7 +706,7 @@ components:
             Username of an internal Cube user, matched lowercased and trimmed; the user must
             already exist and must not be external. An email is a common username form but is not
             required. Either `externalId` or `internalId` is required. With an API key, the key
-            must have **All endpoints**; a key limited to specific endpoints is refused with
+            must have **All deployments** and **All endpoints**; a limited key is refused with
             `-32600`.
           type: string
         securityContext:
