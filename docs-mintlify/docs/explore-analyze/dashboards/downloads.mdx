@@ -107,8 +107,7 @@ arrive (see [CSV of a chart](#csv-of-a-chart)). In the dialog, choose:
 
 The file carries your current control selections and
 [cross-filters][ref-cross-filtering], so the dialog has no **Control values**
-row. For a PNG or PDF made after you switched a filter's operator, see
-[Limitations of control values in links][ref-control-values-limitations].
+row. A PNG or PDF can miss a few selections: see [Limitations](#limitations).
 
 {/* TODO: video — the Download settings dialog for charts and workbook tabs */}
 
@@ -179,45 +178,48 @@ each region:
 
 - **Current**, the default: the selections you applied, including the controls
   you [added to the Dynamic controls widget][ref-dynamic-controls], and your
-  [cross-filters][ref-cross-filtering]. If you switched a filter's operator, its
-  value can land on another filter on the same field: see [Limitations of control
-  values in links][ref-control-values-limitations].
+  [cross-filters][ref-cross-filtering]. The file can miss a few selections: see
+  [Limitations](#limitations).
 - **Default**: every control takes the dashboard's published default, as if you
   had just opened it. None of your selections, added controls or cross-filters
   is in the file.
-- **Custom**: opens a **Custom values** card with one row per control in the
-  file. Set each row to **Use default**, the published default; **Set to**, a
-  value you pick; or **Clear**, no value. A [required
-  filter][ref-required-filters]'s row offers no **Clear**. Pick a value for
-  every row on **Set to** before you download. Your cross-filters are left
-  out. The ✕ on the card goes back to **Current**.
+- **Custom**: opens a **Custom values** card. Set each row to **Use default**, the
+  published default; **Set to**, a value you pick; or **Clear**, no value. Rows
+  start on **Use default**. [Required filters][ref-required-filters], field
+  switchers and controls you added offer no **Clear**. Pick a value for every row on
+  **Set to** before you download. Your cross-filters are left out. The ✕ on the card
+  goes back to **Current**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-custom-values-light.png" alt="Download settings dialog with Control values on Custom and the Custom values card: Status set to completed, Gender on Use default" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-custom-values-dark.png" alt="Download settings dialog with Control values on Custom and the Custom values card: Status set to completed, Gender on Use default" />
 </Frame>
 
-The card lists the controls on the dashboard itself and those [placed in a
-tab][ref-controls-in-a-tab]:
+On **Current** and **Custom**, the file takes your values for the controls on the
+dashboard itself. For controls [placed in a tab][ref-controls-in-a-tab], it depends
+on the layout:
 
-- **Snapshot:** the controls in the tabs you have open.
-- **Print version:** the controls in each tabs container's default tab. With
-  **Custom**, the controls in the other tabs print at their defaults.
+- **Snapshot:** the file takes your values for the controls in the tabs you have
+  open. It shows those tabs whichever values you pick.
+- **Print version:** the file takes your values only for the controls in the tab
+  each tabs container [opens on by default][ref-tabs], which may not be the one you
+  have open. The controls in the other tabs print at their defaults, with a few
+  [exceptions](#limitations). To get another tab with your selections, open it and
+  download a **Snapshot**, or [print a table](#print-a-single-table) from it.
 
-A control in a tab has the tab's name in parentheses, such as
-**Status (Retail — EU)**. **Custom** is unavailable on a dashboard where no
-control takes a custom value, for example when its only controls are a [parent
-control][ref-parent] and a filter whose visibility is **Disabled**.
+The **Custom values** card lists the controls that can take a custom value:
+
+- A control in a tab has the tab's name in parentheses, such as
+  **Status (Retail — EU)**.
+- Filters on one field share a row.
+- [Parent controls][ref-parent], filters whose visibility is **Disabled** and
+  filters that [fill a SQL parameter][ref-parameter-filters] have no row. When no
+  control has a row, **Custom** is unavailable.
 
 The **Custom values** card lists the rows again when you switch **Layout**. A
 value you set stays if the newly listed control can take it: a filter with the
 same operator, a granularity the switcher allows, or a field the switcher
 offers. Any other row goes back to **Use default**.
-
-A **Snapshot** shows the open tab whichever values you pick. On **Current**, a
-**Print version** prints each tab's charts with the values that tab's controls
-hold, since [controls in different tabs][ref-controls-in-a-tab] keep their own
-values.
 
 ## Print a dashboard {#print-version}
 
@@ -236,7 +238,8 @@ dashboard out again:
   container][ref-layout]. A tabs container prints every tab, in tab order.
 - **Each tab opens with a heading** that names it, and a line with the values
   that apply in that tab (see [How the control values
-  read](#how-the-control-values-read)).
+  read](#how-the-control-values-read)). The values you picked in a tab [may not be in
+  the file](#control-values-in-a-download).
 - **A table prints the rows its query returned,** up to its row limit. Rows you
   loaded by [paging past the limit][ref-table-pagination] aren't printed. Its
   column headers repeat on each page, and no row is split between two pages. A
@@ -306,9 +309,9 @@ pick **Print version** under **Layout**. Only tables, including a table inside a
 
 The file is the same A4 document with that table alone: the dashboard's title,
 the line of control values, then the table's rows up to its row limit. A table
-in a tab prints under that tab's heading and the line of its controls. The table uses your
-current control selections, with the exception in
-[Limitations of control values in links][ref-control-values-limitations], and the file is named after the table's title.
+in a tab prints under that tab's heading and the line of its controls. The table
+uses your current control selections, except those under
+[Limitations](#limitations), and the file is named after the table's title.
 Automations and the API print the whole dashboard only.
 
 ## Other ways to get the file
@@ -330,6 +333,23 @@ Automations and the API print the whole dashboard only.
   CSV stays available.
 - A print version that is too large to export isn't downloaded. Narrow the
   dashboard's filters and download it again.
+- A filter or time granularity switcher you cleared can be back on its published
+  default in a PNG or PDF with your current values. To leave it empty in a
+  dashboard's file, pick **Custom** and set its row to **Clear**. Set your other
+  values there too. A single chart's dialog has no **Custom**.
+- When filters on one field have different operators, or you switched one's
+  operator, a PNG or PDF with your current values has only one value for the field.
+  The value can land on another filter, and the rest can show their defaults (see
+  [Limitations of control values in links][ref-control-values-limitations]).
+- When a control on the dashboard and one of the same kind in a default tab are on
+  the same field and hold different values, a print version can show both at their
+  defaults. Open the default tab and pick the value there before you download.
+- In a print version, some controls in the other tabs don't print at their defaults.
+  With your current values, a filter that fills a SQL parameter keeps your value. With
+  current or custom values, a time granularity or field switcher takes the value of
+  the dashboard's switcher on the same field.
+- When a preset of a [parent control][ref-parent] sets a **Disabled** filter, a PNG
+  or PDF with your current values shows that filter's published value instead.
 
 [ref-app-download]: /docs/explore-analyze/apps#download-and-schedule-the-app
 [ref-app-filters]: /docs/explore-analyze/apps#filters-from-outside-the-app
@@ -345,6 +365,8 @@ Automations and the API print the whole dashboard only.
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-control-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
 [ref-control-data-defaults]: /docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data
+[ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
+[ref-tabs]: /docs/explore-analyze/dashboards/widgets/layout#tabs-on-a-published-dashboard
 [ref-parent]: /docs/explore-analyze/dashboards/widgets/parent-controls
 [ref-layout]: /docs/explore-analyze/dashboards/widgets/layout
 [ref-table-pivots]: /docs/explore-analyze/charts/chart-types/table#pivots
