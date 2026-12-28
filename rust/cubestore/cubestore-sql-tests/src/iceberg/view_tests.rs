@@ -85,6 +85,9 @@ async fn views_work(service: &dyn SqlClient, s: &str) {
         "ALTER TABLE $s.cities EXECUTE optimize",
         "ALTER TABLE $s.cities ADD COLUMN x int",
         "ALTER TABLE IF EXISTS $s.cities DROP COLUMN city",
+        "CREATE BRANCH audit IN TABLE $s.cities",
+        "DELETE FROM $s.cities @ audit",
+        "INSERT INTO $s.cities @ audit SELECT * FROM $s.orders",
     ] {
         error(sql, "is a view").await;
     }
@@ -134,6 +137,14 @@ async fn views_work(service: &dyn SqlClient, s: &str) {
     // Rows of the metadata are read by one node only.
     run("CREATE VIEW $s.history AS SELECT count(*) AS n FROM $s.\"orders$snapshots\"").await;
     assert_eq!(run("SELECT n FROM $s.history").await, rows(&[2]));
+
+    // Statements that write to a branch read views too. These read the main branch.
+    run("CREATE BRANCH audit IN TABLE $s.orders").await;
+    run("INSERT INTO $s.orders @ audit (id) SELECT count(*) FROM $s.cities").await;
+    run("DELETE FROM $s.orders @ audit WHERE city IN (SELECT city FROM $s.cities)").await;
+    let sql = "SELECT count(*) FROM $s.orders FOR VERSION AS OF 'audit' WHERE city IS NULL";
+    assert_eq!(run(sql).await, rows(&[1]));
+    run("DROP BRANCH audit IN TABLE $s.orders").await;
 
     // A view stays as it is when its table gets other columns.
     run("CREATE VIEW $s.everything AS SELECT * FROM $s.orders").await;

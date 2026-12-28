@@ -7,6 +7,7 @@
 mod admission;
 mod alter;
 mod analyze;
+mod branches;
 pub mod catalog;
 mod changes;
 mod client_storage;
@@ -42,6 +43,7 @@ mod rest_catalog;
 mod scan;
 mod schema;
 mod spill_dir;
+mod spilling_aggregate;
 mod spilling_join;
 mod splits;
 mod staged_commit;
@@ -96,6 +98,7 @@ use crate::iceberg::schema::{
     QueryCatalog,
 };
 use crate::iceberg::spill_dir::SpillDir;
+use crate::iceberg::spilling_aggregate::SpillingAggregates;
 use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpace, StageStore};
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::storage::IcebergStorageFactory;
@@ -111,6 +114,7 @@ use crate::queryplanner::query_executor::InlineTableProvider;
 use crate::queryplanner::QueryPlannerImpl;
 use crate::remotefs::{ExtendedRemoteFs, RemoteFs};
 use crate::sql::alter_table::TableAlteration;
+use crate::sql::branches::ReferenceStatement;
 use crate::sql::parser::TwoPartNames;
 use crate::sql::{InlineTables, QueryResult};
 use crate::store::DataFrame;
@@ -145,7 +149,7 @@ use datafusion::prelude::SessionConfig;
 use datafusion::sql::parser::Statement as DFStatement;
 use datafusion_distributed::{explain_analyze, DistributedExec, DistributedMetricsFormat};
 use futures::StreamExt;
-use iceberg::spec::{DataFile, Operation, TableMetadata};
+use iceberg::spec::{DataFile, Operation, TableMetadata, MAIN_BRANCH};
 use iceberg::table::Table;
 use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableCreation, TableIdent};
 use iceberg_datafusion::write::IcebergCommitExec;
@@ -214,6 +218,22 @@ pub trait IcebergService: DIService + Send + Sync {
         statement: Statement,
         inline_tables: &InlineTables,
     ) -> Result<DataFrame, CubeError>;
+
+    /// Runs `INSERT`, `DELETE`, `UPDATE` or `MERGE` on a branch of an Iceberg table. The rest of the
+    /// statement reads the main branch.
+    async fn write_to_branch(
+        &self,
+        statement: Statement,
+        branch: &str,
+        inline_tables: &InlineTables,
+    ) -> Result<DataFrame, CubeError>;
+
+    /// Creates, moves or drops a branch or tag of an Iceberg table.
+    async fn change_reference(
+        &self,
+        table: &ObjectName,
+        change: ReferenceStatement,
+    ) -> Result<(), CubeError>;
 
     /// Runs a procedure that maintains an Iceberg table, and returns what it did.
     async fn maintain(
@@ -518,6 +538,7 @@ impl Engine {
         .with_physical_optimizer_rules(rules)
         .with_physical_optimizer_rule(Arc::new(UsefulFilters))
         .with_physical_optimizer_rule(Arc::new(CooperativeJoins))
+        .with_physical_optimizer_rule(Arc::new(SpillingAggregates))
         .with_physical_optimizer_rule(Arc::new(DividePartitionedWrites));
         register_functions(&mut builder);
         if let Some(workers) = workers {
@@ -957,16 +978,53 @@ impl IcebergServiceImpl {
             .map_err(|e| CubeError::user(e.to_string()))
     }
 
+    async fn find_branch(
+        &self,
+        catalogs: &dyn CatalogProviderList,
+        name: &ObjectName,
+        branch: &str,
+    ) -> Result<IcebergTable, CubeError> {
+        let runtime = iceberg::Runtime::new(self.engine().await?.runtime.get()?);
+        let table = find_table(catalogs, name).await?;
+        table.on_branch(branch, runtime).map_err(query_error)
+    }
+
+    /// Runs an insert into a branch. The table goes by another name in the statement, so that other
+    /// references to it read the main branch.
+    async fn insert_into_branch(
+        &self,
+        mut insert: Insert,
+        branch: &str,
+        inline_tables: &InlineTables,
+    ) -> Result<DataFrame, CubeError> {
+        let TableObject::TableName(name) = insert.table.clone() else {
+            return Err(CubeError::internal("No table to insert into".to_string()));
+        };
+        let sources = source_names(&Statement::Insert(insert.clone()))?;
+        let catalogs = self.open_catalogs(sources).await?;
+        let target = self.find_branch(&catalogs, &name, branch).await?;
+        insert.table = TableObject::TableName(Ident::with_quote('"', TARGET).into());
+        let local = self.local_catalog(inline_tables, Some(target))?;
+        catalogs.register_catalog(DEFAULT_CATALOG.to_string(), local);
+        let planned = self
+            .plan_with(Statement::Insert(insert), Arc::new(catalogs))
+            .await?;
+        self.insert(planned).await
+    }
+
     /// Runs a statement that changes rows. Others can change the same rows in the meantime, and then
     /// it runs again on what they left.
     async fn change_rows(
         &self,
         statement: Statement,
+        branch: &str,
         inline_tables: &InlineTables,
     ) -> Result<DataFrame, CubeError> {
         let mut attempt = 1;
         loop {
-            let (change, planned) = self.plan_change(statement.clone(), inline_tables).await?;
+            let (change, planned) = self
+                .plan_change(statement.clone(), branch, inline_tables)
+                .await?;
             let (changes, admitted) = self.run(planned, WrittenChanges::gather).await?;
             let commit = async move { change.commit(changes).await };
             match self.engine().await?.runtime.spawn(commit)?.await? {
@@ -986,12 +1044,13 @@ impl IcebergServiceImpl {
     async fn plan_change(
         &self,
         statement: Statement,
+        branch: &str,
         inline_tables: &InlineTables,
     ) -> Result<(Change, PlannedQuery), CubeError> {
         let name = changed_table(&statement).cloned();
         let name = name.ok_or_else(|| CubeError::internal("No table to change".to_string()))?;
         let catalogs = self.open_catalogs(source_names(&statement)?).await?;
-        let target = find_table(&catalogs, &name).await?;
+        let target = self.find_branch(&catalogs, &name, branch).await?;
         let state = self
             .engine()
             .await?
@@ -1500,7 +1559,8 @@ async fn drop_if_unused(
         table => table?,
     };
     let metadata = table.metadata();
-    if metadata.uuid() != created.uuid() || metadata.current_snapshot().is_some() {
+    // Rows can also be on another branch than the main one.
+    if metadata.uuid() != created.uuid() || metadata.snapshots().next().is_some() {
         return Ok(false);
     }
     if purge {
@@ -1838,7 +1898,9 @@ impl WrittenFiles {
         let rows = files.iter().map(|f| f.record_count()).sum();
         let paths = files.iter().map(|f| f.file_path().to_string());
         let paths = paths.collect::<Vec<_>>();
-        let change = TableChange::new(table.clone(), Operation::Append).add_data_files(files);
+        let change = TableChange::new(table.clone(), Operation::Append)
+            .on_branch(target.branch())
+            .add_data_files(files);
         let result = change.commit(target.catalog().as_ref()).await;
         if matches!(&result, Err(e) if e.leaves_table_unchanged()) {
             delete_files(table, &paths).await;
@@ -2023,7 +2085,7 @@ impl IcebergService for IcebergServiceImpl {
                 self.write_until(deadline, drop).await
             }
             change @ (Statement::Delete(_) | Statement::Update(_) | Statement::Merge(_)) => {
-                let change = Box::pin(self.change_rows(change, inline_tables));
+                let change = Box::pin(self.change_rows(change, MAIN_BRANCH, inline_tables));
                 self.write_until(deadline, change).await
             }
             Statement::Analyze(analyze) => {
@@ -2035,6 +2097,60 @@ impl IcebergService for IcebergServiceImpl {
                 x
             ))),
         }
+    }
+
+    async fn write_to_branch(
+        &self,
+        statement: Statement,
+        branch: &str,
+        inline_tables: &InlineTables,
+    ) -> Result<DataFrame, CubeError> {
+        let deadline = Instant::now() + self.write_timeout();
+        match statement {
+            Statement::Insert(insert) => {
+                let insert = Box::pin(self.insert_into_branch(insert, branch, inline_tables));
+                self.write_until(deadline, insert).await
+            }
+            change => {
+                let change = Box::pin(self.change_rows(change, branch, inline_tables));
+                self.write_until(deadline, change).await
+            }
+        }
+    }
+
+    async fn change_reference(
+        &self,
+        table: &ObjectName,
+        change: ReferenceStatement,
+    ) -> Result<(), CubeError> {
+        if table.0.len() < 3 {
+            return Err(CubeError::user(format!(
+                "Only iceberg tables, named source.namespace.table, have branches and tags. '{}' is not one",
+                table
+            )));
+        }
+        let deadline = Instant::now() + self.write_timeout();
+        self.write_until(deadline, async {
+            let (opened, ident) = self.open_name(table).await?;
+            let (catalog, name) = (opened.catalog.clone(), ident.clone());
+            let run = async move {
+                let changed = branches::change_reference(catalog.as_ref(), &name, &change);
+                changed.await.map_err(|e| match e {
+                    // The statement doesn't fit the table.
+                    CommitError::Failed(e) if e.kind() == ErrorKind::PreconditionFailed => {
+                        CubeError::user(e.message().to_string())
+                    }
+                    e => CubeError::user(e.to_string()),
+                })
+            };
+            match self.engine().await?.runtime.spawn(run)?.await? {
+                Err(_) if views::is_view(&opened, &ident).await => {
+                    Err(views::is_not_a_table(table))
+                }
+                changed => changed,
+            }
+        })
+        .await
     }
 
     async fn maintain(
@@ -2173,6 +2289,7 @@ mod tests {
     use super::*;
     use crate::config::Config;
     use crate::iceberg::maintenance::tests::{append, new_table, with_metadata};
+    use crate::sql::branches::ReferenceKind;
 
     #[tokio::test]
     async fn refused_tables_are_dropped_with_their_rows() {
@@ -2193,6 +2310,28 @@ mod tests {
         assert!(!names.any(|name| name.ends_with(".metadata.json")));
         let is_clean = drop_refused(catalog.as_ref(), &created, started_at).await;
         assert!(is_clean.unwrap());
+    }
+
+    #[tokio::test]
+    async fn unused_tables_with_a_branch_stay() {
+        let directory = tempfile::tempdir().unwrap();
+        let (catalog, created) = new_table(directory.path()).await;
+        let (ident, metadata) = (created.identifier(), created.metadata());
+        let create = ReferenceStatement::Create {
+            kind: ReferenceKind::Branch,
+            name: "audit".into(),
+            or_replace: false,
+            if_not_exists: false,
+            retention: Vec::new(),
+            from: None,
+        };
+        let changed = branches::change_reference(catalog.as_ref(), ident, &create).await;
+        assert!(changed.is_ok());
+        let table = catalog.load_table(ident).await.unwrap();
+        assert!(table.metadata().current_snapshot().is_none());
+        let dropped = drop_if_unused(catalog.as_ref(), ident, metadata, false).await;
+        assert!(!dropped.unwrap());
+        assert!(catalog.table_exists(ident).await.unwrap());
     }
 
     #[tokio::test]

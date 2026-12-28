@@ -442,7 +442,7 @@ To read a certain snapshot, give its id, which you can find in
 SELECT count(*) FROM lake.sales.orders FOR VERSION AS OF 3051729675574597004;
 ```
 
-To read a branch or a tag that another engine created, give its name, which you can find in
+To read a [branch or a tag][ref-branches], give its name, which you can find in
 [`$refs`](#inspect-a-table):
 
 ```sql
@@ -862,8 +862,8 @@ ALTER TABLE lake.reports.orders SET PROPERTIES
 [`$properties`](#inspect-a-table). You can't change the `location` of a table.
 
 To upgrade a table to a later format version, set `"format-version"` to `2` or `3`. For example,
-tables of version 1 need this before you can [change their rows](#change-and-delete-rows) or their
-partitioning. A table can't go back to an earlier version, so first make sure that every engine that
+tables of version 1 need this before you can [change their rows](#change-and-delete-rows), change
+their partitioning, or [create branches and tags][ref-branches]. A table can't go back to an earlier version, so first make sure that every engine that
 uses the table supports the new one. If the table has delete files in the ORC or Avro format,
 changes of rows [can fail](#limitations) after the upgrade to version 3, until you
 [merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files).
@@ -907,6 +907,12 @@ AS SELECT * FROM lake.sales.orders;
 ```
 
 All columns of a table created this way accept `NULL`, also those that were `NOT NULL`.
+
+## Use branches and tags
+
+To check changes before anyone else sees them, make them on a branch and publish it afterwards. To
+keep a version of a table under a name, add a tag. See
+[Use branches and tags of Iceberg tables][ref-branches].
 
 ## Add a table that already exists
 
@@ -1065,8 +1071,8 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 
   If nothing that a query asks for is accessible or readable, the query can
   [fail](#tables-cant-be-listed) instead.
-- You can't change the rows or the partitioning of tables with format version 1.
-  [Upgrade such a table](#change-table-properties) to version 2 first.
+- You can't change the rows or the partitioning of tables with format version 1, or create
+  branches and tags in them. [Upgrade such a table](#change-table-properties) to version 2 first.
 - `DELETE`, `UPDATE` and `MERGE` can fail on a table of format version 3 that has position
   delete files in the ORC or Avro format from before its upgrade to that version. To remove
   these delete files,
@@ -1196,6 +1202,7 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 [ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
+[ref-branches]: /docs/pre-aggregations/iceberg-branches
 [ref-maintenance]: /docs/pre-aggregations/iceberg-table-maintenance
 [ref-performance]: /docs/pre-aggregations/iceberg-query-performance
 [ref-reuse]: /docs/pre-aggregations/iceberg-query-performance#reuse-results-between-queries

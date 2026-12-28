@@ -58,8 +58,8 @@ SELECT country, sum(amount) AS revenue FROM sales.orders GROUP BY 1;
 ```
 
 You can also [build a cube on the table][ref-model], [change and delete rows][ref-change],
-[change its columns, partitioning and properties][ref-alter], [query an earlier version][ref-versions] and
-[inspect the table][ref-inspect].
+[change its columns, partitioning and properties][ref-alter], [query an earlier version][ref-versions],
+[use branches and tags](/docs/pre-aggregations/iceberg-branches) and [inspect the table][ref-inspect].
 
 Many small inserts and changes of rows make a table slower to read. After them,
 [merge its files][ref-merge]:

@@ -21,8 +21,9 @@ Run the statements on this page against Cube Store, as described in
 [Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every statement on this
 page except `SELECT` needs **Enable DDL operations in SQL** to be on.
 
-Amazon S3 Tables merges small files, and deletes old snapshots and unused files itself. You can't
-run `expire_snapshots` or `remove_orphan_files` on its tables.
+Amazon S3 Tables merges small files and deletes unused files itself. It also deletes old snapshots,
+with an [exception for tables with branches or tags](/docs/pre-aggregations/iceberg-branches#limitations).
+You can't run `expire_snapshots` or `remove_orphan_files` on its tables.
 
 `expire_snapshots` and `remove_orphan_files` list the files of a table and delete some of them.
 The credentials that Cube Store uses for these files have to allow both. On S3, that takes
@@ -90,10 +91,12 @@ have them, so both statements need more storage at first.
 
 Every insert and every change of rows adds a snapshot, and storage keeps the files of all snapshots until you
 delete them. Expire old snapshots regularly to keep the metadata of the table small. The
-statement also deletes the files that only these snapshots used. Inserts only add data files,
-so on a table that only gets inserts, these are metadata files. If data files or
-delete files were replaced or removed, for example because you merged small files or another
-engine compacted the table, expiring the old snapshots frees their storage too.
+statement also deletes the files that only these snapshots used. Inserts into the main branch
+only add data files, so on a table that gets nothing else, these are metadata files. Expiring old
+snapshots also frees the storage of data files and delete files that were replaced or removed, for
+example because you merged small files or another engine compacted the table. The same goes for the
+files of a [branch](/docs/pre-aggregations/iceberg-branches) that you dropped or started over without
+publishing it, with an [exception](#limitations).
 
 If you ran `ANALYZE` on the table, expiring snapshots can remove
 [the numbers that it added](/docs/pre-aggregations/iceberg-query-performance#limitations). Run
@@ -114,8 +117,8 @@ files outside of the location of the table, or
 
 | Argument | Description |
 | --- | --- |
-| `retention_threshold` | How far back you need to [query the table](/docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table), as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay, with [exceptions for branches and tags](#limitations). If a branch has its own `max-snapshot-age-ms`, that age applies to it instead, and the statement can [fail because of it](#expire_snapshots-fails-because-of-a-branch). [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
-| `retain_last` | How many of the latest snapshots of each branch to keep whatever their age. If a branch has its own `min-snapshots-to-keep`, that number applies to it instead. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
+| `retention_threshold` | How far back you need to [query the table](/docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table), as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay, with [exceptions for branches and tags](#limitations). If a branch has its own [`max_snapshot_age`](/docs/pre-aggregations/iceberg-branches#choose-how-long-branches-and-tags-stay), that age applies to it instead, and the statement can [fail because of it](#expire_snapshots-fails-because-of-a-branch). [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
+| `retain_last` | How many of the latest snapshots of each branch to keep whatever their age. If a branch has its own `min_snapshots_to_keep`, that number applies to it instead. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
 
 The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
 default. If it runs out of time, raise that value on the router and run the statement again. If
@@ -184,8 +187,7 @@ other catalog again.
 ### Move a table out of the built-in catalog
 
 Other engines can't connect to the built-in catalog. To change a table there with another
-engine, for example the settings of a branch, move it to a REST catalog, AWS Glue or a Hive
-Metastore first.
+engine, move it to a REST catalog, AWS Glue or a Hive Metastore first.
 
 Don't use these steps for an [external table](/docs/pre-aggregations/iceberg-external-tables),
 because dropping it [deletes its files](/docs/pre-aggregations/iceberg-external-tables#drop-a-table).
@@ -315,15 +317,27 @@ Drop these views again.
 
 ### `expire_snapshots` fails because of a branch
 
-If a branch of the table has its own `max-snapshot-age-ms`, and it would expire snapshots that
-`retention_threshold` keeps, `expire_snapshots` fails without a change. This can happen even if
+If a branch of the table has its own `max_snapshot_age`, which the error calls
+`max-snapshot-age-ms`, and it would expire snapshots that `retention_threshold` keeps,
+`expire_snapshots` fails without a change. This can happen even if
 the setting is longer than `retention_threshold`. The setting counts the age of a snapshot
-from its commit, and `retention_threshold` counts from when the snapshot was replaced. Remove
-the setting with the engine that made the branch. For a table that is already in the built-in
-catalog, see [Limitations](#limitations).
+from its commit, and `retention_threshold` counts from when the snapshot was replaced. Raise
+the setting of the branch that the error names, here `audit`:
+
+```sql
+CREATE OR REPLACE BRANCH audit WITH (max_snapshot_age = '90d')
+IN TABLE lake.sales.orders FROM audit;
+```
+
+The new value has to be longer than the age of the snapshot in the error, which you can tell from
+its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table). If
+`expire_snapshots` then fails because of an older snapshot, raise the setting again.
 
 ## Limitations
 
+- `optimize` and `optimize_manifests` merge only files of the main branch. To merge the files of
+  another branch, [publish the branch](/docs/pre-aggregations/iceberg-branches#check-changes-on-a-branch-before-you-publish-them)
+  first, then run the statement.
 - `optimize` fails on a table with the property `write.format.default` set to `orc` or `avro`,
   because Cube Store writes only Parquet files. To use it,
   [change the property](/docs/pre-aggregations/iceberg-tables#change-table-properties) to `parquet`. Small
@@ -357,16 +371,18 @@ catalog, see [Limitations](#limitations).
   directory, as with the table property `write.data.path`. `expire_snapshots` deletes them if
   they are in the location of the table and belonged to an expired snapshot.
 - `expire_snapshots` also removes a branch or tag if its latest snapshot is older than its own
-  `max-ref-age-ms`, whatever `retention_threshold` is. If it doesn't have this setting, the
+  `max_reference_age`, whatever `retention_threshold` is. If it doesn't have this setting, the
   table property `history.expire.max-ref-age-ms` applies. The main branch always stays. Files
   that only the latest snapshot of a removed branch or tag used stay in storage, because
   queries may still read them. To delete them,
   [run `remove_orphan_files`](#delete-files-that-no-snapshot-has) once `retention_threshold`
   has passed since the branch or tag was removed.
-- If another engine moves or removes a branch or tag, `expire_snapshots` can remove the snapshot
-  that it pointed to, also if the change was less than `retention_threshold` ago. The files of
-  that snapshot stay if the branch or tag pointed to it at the start of that period. Otherwise,
-  queries that still read the snapshot can fail.
+- If a branch or tag was moved or removed, `expire_snapshots` can remove the snapshot
+  that it pointed to, also if the change was less than `retention_threshold` ago. If the branch
+  or tag already pointed to that snapshot `retention_threshold` ago, the files of the snapshot
+  stay in storage. To delete them, [run `remove_orphan_files`](#delete-files-that-no-snapshot-has)
+  once `retention_threshold` has passed since the change. If it didn't point to the snapshot
+  then, queries that still read the snapshot can fail.
 - If the table property `write.metadata.delete-after-commit.enabled` is `true`, the catalog
   deletes old metadata files. `expire_snapshots` and `remove_orphan_files` then can't find out
   about branches and tags that were removed before the oldest remaining metadata file was written. Queries that still read
@@ -381,14 +397,6 @@ catalog, see [Limitations](#limitations).
   `remove_orphan_files` doesn't find them. Delete them with another engine, such as Spark.
   If the table is in the built-in catalog,
   [move it to another catalog](#move-a-table-out-of-the-built-in-catalog) first.
-- Nothing can change the settings of a branch while its table is in the built-in catalog. If a
-  branch there has its own `max-snapshot-age-ms`, `expire_snapshots` can
-  [fail every time](#expire_snapshots-fails-because-of-a-branch). Remove the setting before you
-  add the table to the built-in catalog. If the table is already there, raise
-  `retain_last` until the statement succeeds. That doesn't help if the branch has its own
-  `min-snapshots-to-keep`, which applies instead of `retain_last`. In that case,
-  [move the table to another catalog](#move-a-table-out-of-the-built-in-catalog), and remove the
-  `max-snapshot-age-ms` of the branch there.
 
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
