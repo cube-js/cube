@@ -509,6 +509,10 @@ request to this endpoint fails, even one that only gets a thread's messages. The
   `Per-user monthly AI token budget reached`: the user has reached their own
   budget. For a user with an `externalId`, that's the **AI token budget per
   embedded user**.
+- `Organization daily AI token budget reached` or
+  `Organization monthly AI token budget reached`: the user's embed tenant has
+  reached its [AI token budget][ref-ai-token-budgets]. This stops all users with an
+  `externalId` in that embed tenant.
 - `Token limit exceeded`: the [AI tokens][ref-ai-tokens-overview] have run out.
   This stops users with an `internalId`, not users with an `externalId`.
 

@@ -508,10 +508,10 @@ paths:
             status `200`.
         '429':
           description: >-
-            AI usage is paused, because the account or the user has reached an AI token budget, or
-            because the AI tokens have run out. Tokens that run out stop users with an `internalId`,
-            not users with an `externalId`. The `error` string in the response body starts with the
-            reason.
+            AI usage is paused, because the account, the user or the user's embed tenant has reached
+            an AI token budget, or because the AI tokens have run out. Tokens that run out stop users
+            with an `internalId`, not users with an `externalId`. The `error` string in the response
+            body starts with the reason.
         '503':
           description: >-
             The server is shutting down. Retry the request after the number of seconds in the
