@@ -302,7 +302,12 @@ impl QueryPropertiesCompiler {
     fn reject_granularity_spelled_twice(symbols: &[Rc<MemberSymbol>]) -> Result<(), CubeError> {
         let spellings = symbols
             .iter()
-            .filter_map(|symbol| symbol.alias_suffix().map(|spelling| (symbol, spelling)))
+            .filter_map(|symbol| {
+                // Without a granularity a time dimension reads as `day` but names none.
+                let time_dimension = symbol.as_time_dimension().ok()?;
+                time_dimension.granularity().as_ref()?;
+                Some((symbol, time_dimension.alias_suffix()))
+            })
             .collect::<Vec<_>>();
         for (i, (symbol, spelling)) in spellings.iter().enumerate() {
             let twin = spellings[..i].iter().find(|(other, other_spelling)| {

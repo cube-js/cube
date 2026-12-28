@@ -498,3 +498,21 @@ async fn test_granularity_spelled_differently_in_dimensions_and_time_dimensions_
         err.message
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_filter_only_time_dimension_next_to_granularity_spelled_in_another_case() {
+    let ctx = create_context();
+    let query = indoc! {"
+        measures:
+          - orders.count
+        time_dimensions:
+          - dimension: orders.created_at
+            dateRange:
+              - \"2024-01-01\"
+              - \"2024-12-31\"
+          - dimension: orders.created_at
+            granularity: Day
+    "};
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(sql.contains("created_at_Day\""), "{sql}");
+}
