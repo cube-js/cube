@@ -211,7 +211,9 @@ user time zones are on or off:
 A query without a zone runs in the deployment's
 [default time zone](/docs/data-modeling/configuration#default-time-zone). A Chat API
 session without one is the exception: while user time zones are on, it runs in the
-account-wide time zone.
+account-wide time zone. If the session is for a Cube user (`internalId`) with a
+[personal time zone](#personal-time-zone), and personal time zones are allowed, it runs
+in that one instead.
 
 ## Valid time zone values
 
