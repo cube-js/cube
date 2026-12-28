@@ -4,7 +4,7 @@ use super::lake::Lake;
 use super::s3_server::S3Server;
 use super::tests::{
     create_orders, create_sales, first_join, keep_stages, long, longs, plan, query, query_error,
-    spilled, stage_splits, stage_tasks, string, TestResult, SALES_OF_A_KIND,
+    scanned, spilled, stage_splits, stage_tasks, string, TestResult, SALES_OF_A_KIND,
 };
 use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
@@ -238,6 +238,47 @@ async fn late_writes_are_cleaned_up() {
         assert!(message.contains("was kept"), "{}", message);
         let rows = query(&service, "SELECT * FROM lake.db.late").await;
         assert_eq!(rows.len(), 1);
+        Ok(())
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn late_tables_are_dropped() {
+    let limit = |c: &mut ConfigObjImpl| c.import_job_timeout = 2;
+    with_service("iceberg_late_tables", limit, |service| async move {
+        let service = client(&service);
+        query(&service, "CREATE SCHEMA foo").await;
+        query(&service, "CREATE TABLE foo.n (n int)").await;
+        let numbers = (0..3000).map(|n| format!("({})", n)).collect::<Vec<_>>();
+        let sql = format!("INSERT INTO foo.n (n) VALUES {}", numbers.join(", "));
+        query(&service, &sql).await;
+
+        let sql = "CREATE TABLE foo.late AS SELECT sum(a.n * b.n + c.n) total FROM foo.n a, foo.n b, foo.n c";
+        let message = query_error(&service, sql).await;
+        assert!(message.contains("in 2 seconds"), "{}", message);
+        let sql = "SELECT table_name FROM system.tables";
+        assert_eq!(query(&service, sql).await, rows(&["n"]));
+        query(&service, "CREATE TABLE foo.late AS SELECT sum(n) total FROM foo.n").await;
+        let sql = "SELECT total FROM foo.late";
+        assert_eq!(query(&service, sql).await, rows(&[2999 * 1500]));
+        Ok(())
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn new_tables_can_be_larger_than_the_memory_limit() {
+    let limit = |c: &mut ConfigObjImpl| c.iceberg.memory_limit = 20 << 20;
+    with_service("iceberg_large_table", limit, |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        create_wide(&lake, 6).await;
+        query(&service, "CREATE SCHEMA foo").await;
+        let sql = "CREATE TABLE foo.wide AS SELECT * FROM lake.db.wide";
+        query(&service, sql).await;
+        let sql = "SELECT count(*), sum(length(text)) FROM foo.wide";
+        assert_eq!(query(&service, sql).await, rows(&[(240_000, 48_000_000)]));
         Ok(())
     })
     .await;
@@ -572,6 +613,60 @@ async fn joins_do_not_depend_on_the_wait_for_filters() {
     }
 }
 
+#[tokio::test]
+async fn groups_that_a_join_does_not_need_are_not_computed() {
+    const VISITS: i64 = 80_000;
+    const MARKS: i64 = 30_000;
+    // Both sides of a join move.
+    let set = |c: &mut ConfigObjImpl| c.iceberg.broadcast_size = 1;
+    let test = |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        let columns = |last| ["page", "hour", last].map(|name| (name, long())).to_vec();
+        lake.create_table("visits", columns("day"), None).await;
+        for file in 0..8 {
+            let ids = file * VISITS / 8..(file + 1) * VISITS / 8;
+            let columns = [5_000, 24, 7].map(|count| longs(ids.clone().map(|id| id % count)));
+            lake.append("visits", columns.to_vec()).await;
+        }
+        lake.create_table("marks", columns("mark"), None).await;
+        for file in 0..3 {
+            let ids = file * MARKS / 3..(file + 1) * MARKS / 3;
+            let columns = [1_000, 24, 5].map(|count| longs(ids.clone().map(|id| id % count)));
+            lake.append("marks", columns.to_vec()).await;
+        }
+        // There are fewer groups than marks, so they would be read first. The marks are of a few
+        // pages, but of all hours.
+        for (column, grouping, is_filtered, expected) in [
+            ("page", "page", true, (6_000, 1_000)),
+            ("hour", "hour", false, (6_000, 24)),
+            // More groups than hours don't make a difference.
+            ("hour", "hour, day", false, (7 * 6_000, 24)),
+        ] {
+            let groups = format!(
+                "SELECT {} FROM lake.db.visits GROUP BY {}",
+                column, grouping
+            );
+            let sql = format!("SELECT count(*), max(v.{1}) + 1 FROM ({0}) v JOIN lake.db.marks m ON v.{1} = m.{1} WHERE m.mark = 4", groups, column);
+            let plan = plan(&service, &sql).await;
+            for step in ["DistributedExec", "mode=Partitioned"] {
+                assert!(plan.contains(step), "{}", plan);
+            }
+            let scans = plan.lines().filter(|line| line.contains("DataSourceExec"));
+            let mut of_visits = scans.filter(|line| !line.contains("mark"));
+            let has_filter = of_visits.any(|line| line.contains("join_filters"));
+            assert_eq!(has_filter, is_filtered, "{}", plan);
+            let has_dropped = scanned(&plan, "filtered_rows") > 0;
+            assert_eq!(has_dropped, is_filtered, "{}", plan);
+            let expected = rows(&[expected]);
+            assert_eq!(query(&service, &sql).await, expected, "{}", sql);
+        }
+        Ok(())
+    };
+    let workers = vec!["localhost:22492".to_string(); 2];
+    with_worker("iceberg_filtered_groups", 22491, workers, set, |_| {}, test).await;
+}
+
 const CITIES: &str = "SELECT city, count(*), sum(id) FROM lake.db.orders GROUP BY city ORDER BY 1";
 
 #[tokio::test]
@@ -620,7 +715,12 @@ async fn lose_worker<T>(connections: JoinSet<()>, run: impl Future<Output = T>) 
 #[tokio::test]
 async fn queries_run_again_without_a_lost_worker() {
     const WORKER: &str = "localhost:52442";
-    const PROXIES: [&str; 3] = ["localhost:52443", "localhost:52444", "localhost:52445"];
+    const PROXIES: [&str; 4] = [
+        "localhost:52443",
+        "localhost:52444",
+        "localhost:52445",
+        "localhost:52446",
+    ];
     const ROWS: i64 = 2000;
     const SLOW: &str = "SELECT a.city, count(*), sum(a.n * b.n) \
         FROM lake.db.numbers a JOIN lake.db.numbers b ON a.n + b.n > 0 GROUP BY a.city";
@@ -638,6 +738,7 @@ async fn queries_run_again_without_a_lost_worker() {
         let _first = proxy(PROXIES[0], WORKER).await;
         let second = proxy(PROXIES[1], WORKER).await;
         let third = proxy(PROXIES[2], WORKER).await;
+        let fourth = proxy(PROXIES[3], WORKER).await;
         let plan = plan(&service, SLOW).await;
         assert!(plan.contains("DistributedExec"), "{}", plan);
 
@@ -655,6 +756,16 @@ async fn queries_run_again_without_a_lost_worker() {
         let create = format!("CREATE TABLE lake.db.sums AS {}", SLOW);
         lose_worker(third, service.exec_query(&create)).await?;
         let rows = query(&service, "SELECT * FROM lake.db.sums ORDER BY 1").await;
+        assert_eq!(rows, expected);
+
+        query(&service, "CREATE SCHEMA foo").await;
+        let columns = "city, count(*) numbers, sum(a.n * b.n) total";
+        let named = SLOW.replace("city, count(*), sum(a.n * b.n)", columns);
+        let create = format!("CREATE TABLE foo.sums AS {}", named);
+        lose_worker(fourth, service.exec_query(&create)).await?;
+        // Queries of Cube Store's tables alone don't replace workers.
+        let _fourth = proxy(PROXIES[3], WORKER).await;
+        let rows = query(&service, "SELECT * FROM foo.sums ORDER BY 1").await;
         assert_eq!(rows, expected);
         Ok(())
     };

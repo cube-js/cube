@@ -419,9 +419,10 @@ same data again.
 
 You can use Cube Store tables wherever a statement reads rows: in joins, unions and subqueries,
 in `INSERT` and `CREATE TABLE ... AS`, as the source of a [`MERGE`](#change-and-delete-rows), and
-in the subqueries of an `UPDATE` or `DELETE`. The table that the statement writes to has to be an
-Iceberg table. `INSERT INTO ... SELECT`, `CREATE TABLE ... AS`, `MERGE`, `UPDATE` and `DELETE`
-can't write to a Cube Store table.
+in the subqueries of an `UPDATE` or `DELETE`. `INSERT INTO ... SELECT`, `MERGE`, `UPDATE` and
+`DELETE` can't write to a Cube Store table. To store the rows of a query in Cube Store, use
+[`CREATE TABLE ... AS`](/admin/connect-to-data/data-sources/cube-store#copy-a-table) with the name of
+a new Cube Store table.
 
 ### List tables and columns
 
@@ -1197,8 +1198,6 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   this, [set the table property](#change-table-properties) `write.datafusion.fanout.enabled` to
   `false`. Cube Store does so for the partitioned tables it creates, and when you change the
   partitioning of a table that doesn't have the property.
-- A statement that uses Iceberg tables can't read the `information_schema` or `system` tables of
-  Cube Store, which are those without the name of a source. Query them in a statement of their own.
 - `ROLLUP`, `CUBE` and `GROUPING SETS` work only in statements that use an Iceberg table. In
   queries that read only pre-aggregations and other Cube Store tables, compute each level of grouping in a
   separate query with a plain `GROUP BY`.

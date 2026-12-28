@@ -802,7 +802,9 @@ no such forms: each of their data sources uses `CUBEJS_DB_QUERY_TIMEOUT`.
 
 Cube Store has its own limit for loading a pre-aggregation's data: each import
 job may run for [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout),
-10 minutes by default, and the whole load for twice that.
+10 minutes by default, and the whole load for twice that. When
+[Cube Store builds the pre-aggregation by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
+running the query and storing its rows may take that time once, in total.
 
 ### `CUBEJS_DEFAULT_TIMEZONE`
 
@@ -946,8 +948,11 @@ The port of the data source.
 
 If `true`, pre-aggregations keep the precision and scale of `decimal(p, s)`
 columns in Cube Store. If `false`, Cube Store stores them as generic `decimal`
-columns. It applies to every data source: it has no `CUBEJS_DS_<NAME>_` or
-`PRE_AGGREGATIONS_` form.
+columns. It has no `CUBEJS_DS_<NAME>_` or `PRE_AGGREGATIONS_` form, so it applies
+to all data sources, except
+[Cube Store](/admin/connect-to-data/data-sources/cube-store). Pre-aggregations of a
+Cube Store data source always use the precision and scale of the query, within
+the limits of [`CUBESTORE_ALLOW_DECIMAL128`](#cubestore_allow_decimal128).
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -3770,8 +3775,9 @@ imports and compaction, it runs at once.
 
 ### `CUBESTORE_ALLOW_DECIMAL128`
 
-If `true`, Cube Store keeps the precision and scale that `CREATE TABLE`
-declares for a decimal column of a Cube Store table. If `false`, it caps the
+If `true`, Cube Store keeps the precision and scale of a decimal column of a
+Cube Store table, as `CREATE TABLE` declares them or as the query of a
+`CREATE TABLE ... AS` returns them. If `false`, it caps the
 precision at 27 digits and stores any scale above 5 as 10.
 [Iceberg tables][ref-cubestore-iceberg] keep the declared precision and scale
 with either value.
@@ -3795,13 +3801,13 @@ CSV imports. `0` turns them off.
 ### `CUBESTORE_IMPORT_INDEX_MEMORY_BUDGET`
 
 The memory that a Cube Store node may use at once to write batches of rows
-from CSV imports, inserts and streams into the indexes of their tables. Before it writes a batch into an index,
+from CSV imports, inserts, streams and `CREATE TABLE ... AS` into the indexes of their tables. Before it writes a batch into an index,
 Cube Store reserves a share of the budget, estimated from the batch's size and
 its number of columns. Indexes whose share doesn't fit wait for running writes
 to finish. An index whose share is larger than the whole budget runs alone, and
 its memory can go past the budget. Set it to bound the memory of imports into
 tables with many indexes or many columns, at the cost of writing fewer indexes
-in parallel. To make each batch of a CSV import smaller instead, set
+in parallel. To make each batch of a CSV import or a `CREATE TABLE ... AS` smaller instead, set
 [`CUBESTORE_WAL_SPLIT_SIZE_THRESHOLD`](#cubestore_wal_split_size_threshold).
 
 | Possible values                | Default   |
@@ -3813,7 +3819,10 @@ in parallel. To make each batch of a CSV import smaller instead, set
 How long, in seconds, a job, such as an import, a compaction or a
 repartitioning, runs before Cube Store stops it and fails it. The same limit
 applies to statements that change [Iceberg tables][ref-cubestore-iceberg], including
-`optimize`, `optimize_manifests`, `expire_snapshots` and `remove_orphan_files`. For them, only the router's value counts. Streaming imports have no timeout.
+`optimize`, `optimize_manifests`, `expire_snapshots` and `remove_orphan_files`, and to
+`CREATE TABLE ... AS` for Cube Store tables, which includes
+[pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies).
+For them, only the router's value counts. Streaming imports have no timeout.
 
 | Possible values           | Default            |
 | ------------------------- | ------------------ |
@@ -4051,8 +4060,8 @@ its chunks reach
 
 ### `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`
 
-If set, Cube Store marks a table that it loads from files as ready only when
-each of its partitions has at most this many chunks, so that queries don't
+If set, Cube Store marks a table that it loads from files or creates with
+`CREATE TABLE ... AS` as ready only when each of its partitions has at most this many chunks, so that queries don't
 read a table before compaction. It can't be lower than
 [`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold): Cube
 Store then doesn't start. With
@@ -4086,8 +4095,8 @@ See [streaming data and unique keys][ref-cubestore-streaming].
 
 ### `CUBESTORE_MAX_DATA_FRAMES`
 
-The number of batches of rows from CSV imports and inserts that a node writes
-into chunks at once. Further batches wait until one of them finishes. Streaming
+The number of batches of rows from CSV imports, inserts and
+`CREATE TABLE ... AS` that a node writes into chunks at once. Further batches wait until one of them finishes. Streaming
 imports aren't limited by it. A batch holds up to
 [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows, and
 Cube Store writes it into every index of its table. To bound the memory that
@@ -4133,7 +4142,8 @@ partition at its next compaction.
 ### `CUBESTORE_PARTITION_SPLIT_THRESHOLD`
 
 The number of rows past which Cube Store splits a partition at its next
-compaction, for a table loaded with `INSERT`. For a table loaded from files,
+compaction, for a table loaded with `INSERT` or created with
+`CREATE TABLE ... AS`. For a table loaded from files,
 it's the smallest row threshold; see
 [`CUBESTORE_PARTITION_MAX_SPLIT_THRESHOLD`](#cubestore_partition_max_split_threshold).
 
@@ -4191,10 +4201,11 @@ partition][ref-cubestore-partition-splits] into its child partitions:
 ### `CUBESTORE_WAL_SPLIT_SIZE_THRESHOLD`
 
 The estimated in-memory size past which Cube Store ends a batch of rows from a
-CSV import, even before it reaches
+CSV import or a `CREATE TABLE ... AS`, even before it reaches
 [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows. Set
-it to bound the memory of CSV imports of wide rows. Inserts and streams aren't
-limited by it. `0` turns it off.
+it to bound the memory that wide rows take. Inserts and streams aren't
+limited by it. `0` turns it off for CSV imports, and `CREATE TABLE ... AS` then
+uses 128 MiB.
 
 | Possible values                 | Default |
 | ------------------------------- | ------- |
@@ -4202,8 +4213,8 @@ limited by it. `0` turns it off.
 
 ### `CUBESTORE_WAL_SPLIT_THRESHOLD`
 
-The maximum number of rows in one batch that a CSV import, an insert or a
-stream writes into chunks.
+The maximum number of rows in one batch that a CSV import, an insert, a
+stream or a `CREATE TABLE ... AS` writes into chunks.
 
 | Possible values  | Default  |
 | ---------------- | -------- |
@@ -4376,8 +4387,9 @@ can use up to twice this much for one query. Steps that can use the disk continu
 there when they reach the limit, and other steps fail the query. Without a value
 there is no limit.
 Set it on the router and every worker: each node applies its own value. For
-Iceberg tables, set
-[`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit) instead.
+Iceberg tables and for `CREATE TABLE ... AS`, which includes
+[pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
+set [`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit) instead.
 
 | Possible values                   | Default  |
 | --------------------------------- | -------- |
@@ -4420,7 +4432,9 @@ Set the same value on the router and every worker.
 
 These variables set how Cube Store runs [queries and writes on Iceberg
 tables][ref-cubestore-iceberg], how much memory and disk they can use, and how long Cube
-Store has to keep old files of these tables. To make slow queries faster, see
+Store has to keep old files of these tables. `CREATE TABLE ... AS` for Cube Store tables,
+which includes [pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
+counts as a write on an Iceberg table for these variables, whatever tables it reads. To make slow queries faster, see
 [Speed up Iceberg queries in Cube Store][ref-cubestore-iceberg-speed]. In a cluster, set
 the variables on the router and every worker, except
 [`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size),
@@ -4460,14 +4474,14 @@ a query needs them. When it starts, it deletes the files that it kept before.
 
 ### `CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`
 
-How many milliseconds the read of a table waits for the smaller side of a join, so that it
-can [skip rows without a match](/docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops).
-After that, it starts to read, and skips rows once the smaller side is known. `0` turns
-the skipping off. Set the variable on the router.
+How many milliseconds the scan of a table waits for the values of the join side that Cube Store
+[reads first](/docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops), so
+that it can skip rows without a match. After that, the scan starts, and skips rows once the
+values arrive. `0` turns the skipping off. Set the variable on the router.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
-| A non-negative integer | `1000`  |
+| A non-negative integer | `10000` |
 
 ### `CUBESTORE_ICEBERG_JOIN_REORDERING`
 
@@ -4512,7 +4526,8 @@ Set the variable on the router.
 
 The disk space that running Iceberg queries on a node can take together, for data that
 doesn't fit in memory and, in a cluster, for intermediate results that workers store so
-that later queries can [reuse them][ref-cubestore-iceberg-stages]. A query fails if a
+that later queries can [reuse them][ref-cubestore-iceberg-stages].
+A query fails if a
 sort, an aggregation or a join needs more than is left. The intermediate results take at
 most half of the value. If they need more, the query continues more slowly, and Cube Store
 doesn't keep those results for later queries.
@@ -4524,8 +4539,9 @@ doesn't keep those results for later queries.
 ### `CUBESTORE_ICEBERG_MEMORY_LIMIT`
 
 The memory that all Iceberg queries on a node can use together for sorts,
-aggregations, joins, delete files, deletion vectors and results. Sorts, aggregations and most joins that
-reach it continue on disk. A query fails if a step needs more memory than is left and
+aggregations, joins, delete files, deletion vectors and results.
+Sorts, aggregations and most joins that
+reach the limit continue on disk. A query fails if a step needs more memory than is left and
 can't use the disk. Such steps include:
 
 - A join on something other than equal values.
@@ -4546,7 +4562,9 @@ can't use the disk. Such steps include:
   disk, but it treats `NULL` differently. It returns rows whose value is `NULL`, so
   filter them out if you don't want them. It also ignores `NULL` values in the subquery,
   while `NOT IN` returns no rows if the subquery has one.
-- A join in which the smaller side has more rows for a single key than fit in memory.
+- A join in which the side that Cube Store
+  [reads first](/docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops)
+  has more rows for a single key than fit in memory.
 - A scan whose delete files or deletion vectors list more rows than fit in memory. They
   count towards the limit if they or the data files are ORC or Avro. Equality deletes in Parquet files
   also count if they compare a column that the table is partitioned by without a function

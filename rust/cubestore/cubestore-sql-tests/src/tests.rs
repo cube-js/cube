@@ -8,6 +8,7 @@ use crate::iceberg::external_table_tests::*;
 use crate::iceberg::format_tests::*;
 use crate::iceberg::function_tests::*;
 use crate::iceberg::grouping_tests::*;
+use crate::iceberg::new_table_tests::*;
 use crate::iceberg::security_tests::*;
 use crate::iceberg::tests::*;
 use crate::rows::{rows, NULL};
@@ -87,6 +88,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("nested_union_empty_tables", nested_union_empty_tables),
         t("timestamp_select", timestamp_select),
         t("timestamp_seconds_frac", timestamp_seconds_frac),
+        t("timestamp_short_frac", timestamp_short_frac),
         t("column_escaping", column_escaping),
         t("information_schema", information_schema),
         t("system_query_cache", system_query_cache),
@@ -497,6 +499,15 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         ),
         t("iceberg_delete_rows", iceberg_delete_rows),
         t("iceberg_distributed_changes", iceberg_distributed_changes),
+        t("create_table_as_select", create_table_as_select),
+        t(
+            "create_table_as_select_errors",
+            create_table_as_select_errors,
+        ),
+        t(
+            "create_table_as_select_on_workers",
+            create_table_as_select_on_workers,
+        ),
         t("iceberg_cube_store_tables", iceberg_cube_store_tables),
         t(
             "iceberg_writes_from_cube_store_tables",
@@ -597,6 +608,9 @@ lazy_static::lazy_static! {
         "iceberg_hdfs",
         "iceberg_s3_tables",
         "iceberg_distributed_changes",
+        "create_table_as_select",
+        "create_table_as_select_errors",
+        "create_table_as_select_on_workers",
         "iceberg_cube_store_tables",
         "iceberg_writes_from_cube_store_tables",
         "iceberg_partitions_of_cube_store_tables",
@@ -1847,6 +1861,38 @@ async fn timestamp_seconds_frac(service: Box<dyn SqlClient>) -> Result<(), CubeE
             .await?;
         assert_eq!(to_rows(&r), rows(&[TimestampValue::new(123000000)]));
     }
+    Ok(())
+}
+
+/// BigQuery exports drop the trailing zeros of a fraction.
+async fn timestamp_short_frac(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA foo").await?;
+    service
+        .exec_query("CREATE TABLE foo.fractions (id int, t timestamp)")
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO foo.fractions (id, t) VALUES \
+             (1, '1970-01-01 00:00:00 UTC'), \
+             (2, '1970-01-01 00:00:00.9 UTC'), \
+             (3, '1970-01-01 00:00:00.93 UTC'), \
+             (4, '1970-01-01 00:00:00.930 UTC'), \
+             (5, '1970-01-01 00:00:00.930123 UTC')",
+        )
+        .await?;
+    let r = service
+        .exec_query("SELECT t FROM foo.fractions ORDER BY id")
+        .await?;
+    assert_eq!(
+        to_rows(&r),
+        rows(&[
+            TimestampValue::new(0),
+            TimestampValue::new(900000000),
+            TimestampValue::new(930000000),
+            TimestampValue::new(930000000),
+            TimestampValue::new(930123000),
+        ])
+    );
     Ok(())
 }
 

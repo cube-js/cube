@@ -116,9 +116,10 @@ For a [named data source](#next-to-another-data-source), put its name in each va
 
 ## Join tables
 
-The rules in this section are for queries that read only tables of Cube Store itself. A query
-that reads an Iceberg table needs no indexes for its joins, and it can join both kinds of
-tables. See
+The rules in this section are for queries that read only tables of Cube Store itself. Joins need
+no indexes in a query that reads an Iceberg table, in `CREATE TABLE ... AS`, and in
+[pre-aggregations that Cube Store builds by itself](#pre-aggregation-build-strategies). A query
+can also join both kinds of tables. See
 [Join with pre-aggregations and other Cube Store tables](/docs/pre-aggregations/iceberg-tables#join-with-cube-store-tables).
 
 Cube Store joins two tables if each of them has an index that starts with the columns of the
@@ -132,8 +133,8 @@ have at most 4 Cube Store partitions in total, or the query fails with
 [Distributed joins][ref-distributed-joins] for all the rules and how to raise the limit.
 
 Create the indexes together with the tables, because Cube Store can't add an index to a table
-that has data. If a table with data lacks the index, create the table again with the index and
-reload the data. To run these statements, [connect to Cube Store][ref-sql-connecting] with a
+that has data. If a table with data lacks the index, [copy it](#copy-a-table) into a table that
+has the index. To run these statements, [connect to Cube Store][ref-sql-connecting] with a
 MySQL client:
 
 ```sql
@@ -236,6 +237,30 @@ cube(`customers`, {
 
 </CodeGroup>
 
+### Copy a table
+
+To add an index to a table with data, or to keep the result of a query as a table, create a table
+from a query. Run the statement against Cube Store, as described in
+[Connecting][ref-sql-connecting]. In a [Source SQL tab][ref-source-sql], turn on
+**Enable DDL operations in SQL** first. If the schema of the new table doesn't exist, create it with
+`CREATE SCHEMA`. Put the query in parentheses if you add indexes after it:
+
+```sql
+CREATE TABLE shop.customers_by_city AS (SELECT * FROM shop.customers)
+  INDEX by_city (city);
+```
+
+The query can read tables of Cube Store itself, [Iceberg tables][ref-iceberg-model] or both. The new
+table gets its columns from the query, but not the indexes of the tables that the query reads. List
+every index that the new table needs. You can query the table once it has all rows. If
+the query fails, there's no new table. The query fails if it takes longer than
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. It can also reach the
+same memory and disk limits as [pre-aggregation builds](#pre-aggregation-build-strategies).
+
+You can query the copy in SQL, and in Cube Core also from a cube: set `sql_table` of the cube to
+the name of the copy, here `shop.customers_by_city`. Rows
+that you add to `shop.customers` later aren't added to the copy.
+
 ## Large results
 
 By default, Cube loads the whole result of a query into memory before it returns it, and the
@@ -268,23 +293,69 @@ pre-aggregations that Cube builds from Cube Store tables.
 
 ## Pre-aggregation build strategies
 
-Cube builds pre-aggregations from Cube Store tables with the
-[simple][ref-build-strategies] strategy: it loads the whole result of the query into memory,
-and uploads it to Cube Store as a new table. Batching and export buckets aren't supported, so
-a large pre-aggregation needs a lot of memory on the Cube instance. The result of each build
-query must also fit in one message from Cube Store, 100 MiB by default. Otherwise, the build
-fails with `Cube Store response size exceeds the maximum message size`. To make the results
-smaller, split the pre-aggregation into partitions with
+Cube Store builds pre-aggregations from its own tables and from Iceberg tables by itself.
+Depending on how much data the query reads and which nodes have it,
+[workers share the query](/docs/pre-aggregations/iceberg-query-performance#run-queries-on-workers)
+and each writes its part of the rows, or the router does all the work. In both cases, no rows pass
+through Cube. This way, a large pre-aggregation needs no more memory on the Cube instance than a
+small one, and you don't need an [export bucket][ref-export-bucket]. Partitions and
+incremental refresh work as with other data sources, and so do indexes, except with
+[`external: false`](#limitations).
+
+The build of one partition, or of a pre-aggregation without partitions, fails if it takes longer
+than 10 minutes. Split the pre-aggregation into smaller partitions with
+[`partition_granularity`][ref-partition-granularity]. If you run Cube Store yourself, you can also raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the
+router, together with [`CUBEJS_DB_QUERY_TIMEOUT`][ref-query-timeout] in Cube, which has the same
+default. The time that a build waits for memory counts too. If you run Cube Store yourself and builds
+time out while they wait, see
+[Set memory, disk and time limits](/docs/pre-aggregations/iceberg-query-performance#set-memory-disk-and-time-limits).
+
+In Cube Store, these builds share the memory and disk limits of Iceberg queries, even if they
+read no Iceberg table. If a build reaches one of these limits, split the pre-aggregation into smaller
+partitions. If you run Cube Store yourself, you can also raise
+[`CUBESTORE_ICEBERG_MEMORY_LIMIT`](/reference/configuration/environment-variables#cubestore_iceberg_memory_limit)
+for the memory limit, or
+[`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](/reference/configuration/environment-variables#cubestore_iceberg_max_spill_size)
+for the disk limit.
+
+### Builds that load rows into Cube
+
+If the tables are in [a separate Cube Store](#a-separate-cube-store), Cube builds pre-aggregations
+with the [simple][ref-build-strategies] strategy.
+
+Cube loads the whole result of the query into memory, and uploads it to the Cube Store with
+your pre-aggregations, so a large pre-aggregation needs a lot of memory on the Cube instance. The
+result of each build query must also fit in one message from Cube Store, 100 MiB by default.
+Otherwise, the build fails with
+`Cube Store response size exceeds the maximum message size`. To make the results smaller, use
 [`partition_granularity`][ref-partition-granularity]. You can also raise the limit (see
 [Message size limits][ref-message-size]).
 
+Pre-aggregations with [`external: false`][ref-external], the default for `original_sql`, are built
+differently. They stay in the Cube Store that has the tables, which builds them by itself.
+
 ## Limitations
 
-- Pre-aggregations with [`external: false`][ref-external] don't work, because Cube Store can create
-  only Iceberg tables with `CREATE TABLE AS SELECT`. This includes `original_sql`
-  pre-aggregations, which default to `external: false`.
-- If the `sql` of a dimension or measure returns a `DATE`, queries or pre-aggregation builds that
-  read it can fail with `unsupported type Date32`. Use `DATE_TRUNC('day', created_at)` instead of
+- A Cube Store that is older than Cube may not be able to build pre-aggregations by itself. Cube
+  then [loads the rows](#builds-that-load-rows-into-cube), and the build of a pre-aggregation with
+  [`external: false`][ref-external] fails with `does not support CREATE TABLE ... AS SELECT`. To
+  avoid this, upgrade Cube Store to the version of Cube.
+- If a pre-aggregation with [`external: false`][ref-external] has indexes, its build fails with
+  `table already has data`. Remove the indexes. A rollup can keep them if you remove
+  `external: false` instead.
+- By default, a decimal column keeps up to 27 digits. If its type has more than 5 digits after the
+  decimal point, the column keeps 10 there and up to 17 before the point. A pre-aggregation build,
+  or a `CREATE TABLE ... AS`, rounds digits after the point that don't fit. It fails with
+  `Can't store a value of the column` if the digits before the point don't fit. To keep up to 38
+  digits, set
+  [`CUBESTORE_ALLOW_DECIMAL128`](/reference/configuration/environment-variables#cubestore_allow_decimal128)
+  to `true` on every node if you run Cube Store yourself. Otherwise, if a build fails, cast the value
+  to a decimal type with at most 5 digits after the point, such as `DECIMAL(27, 2)`. If the value has
+  too many digits before the point for that, cast it to `DOUBLE`. For a pre-aggregation, add the cast
+  to the `sql` of the dimension or measure. For a `CREATE TABLE ... AS`, add it to the query.
+- If the `sql` of a dimension or measure returns a `DATE`, queries that read it can fail with
+  `unsupported type Date32`, and so can
+  [builds that load rows into Cube](#builds-that-load-rows-into-cube). Use `DATE_TRUNC('day', created_at)` instead of
   `CAST(created_at AS DATE)`. Queries of Iceberg tables don't have this problem, because
   Cube Store returns their dates as timestamps.
 - In the SQL API, a cast to text of an expression with a date in it, such as
@@ -326,6 +397,7 @@ smaller, split the pre-aggregation into partitions with
 [ref-connecting]: /cube-core/running-in-production
 [ref-distributed-joins]: /docs/pre-aggregations/cube-store-architecture#distributed-joins
 [ref-sql-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#simple
@@ -335,6 +407,9 @@ smaller, split the pre-aggregation into partitions with
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
 [ref-driver-factory]: /reference/configuration/config#driver_factory
 [ref-measure-types]: /reference/data-modeling/measures#type
+[ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
+[ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
+[ref-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
 [ref-external]: /reference/data-modeling/pre-aggregations#external
 [ref-pushdown]: /reference/core-data-apis/queries#query-with-pushdown
 [ref-post-processing]: /reference/core-data-apis/queries#query-with-post-processing

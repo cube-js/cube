@@ -7,12 +7,12 @@ use std::time::{Duration, SystemTime};
 
 use crate::telemetry::tracing::{record_result, record_trace_obj};
 use async_trait::async_trait;
-use chrono::format::Fixed::Nanosecond3;
+use chrono::format::Fixed::Nanosecond;
 use chrono::format::Item::{Fixed, Literal, Numeric, Space};
 use chrono::format::Numeric::{Day, Hour, Minute, Month, Second, Year};
 use chrono::format::Pad::Zero;
 use chrono::format::Parsed;
-use chrono::{ParseResult, TimeZone, Utc};
+use chrono::{DateTime, ParseResult, TimeZone, Utc};
 use datafusion::arrow::array::Array;
 use datafusion::arrow::array::*;
 use datafusion::arrow::compute::kernels::cast_utils::string_to_timestamp_nanos;
@@ -89,7 +89,7 @@ pub mod cachestore;
 mod explain_detailed;
 pub mod parser;
 mod result_chunks;
-mod table_creator;
+pub(crate) mod table_creator;
 
 use crate::cluster::rate_limiter::ProcessRateLimiter;
 use crate::sql::cachestore::CacheStoreSqlService;
@@ -97,7 +97,7 @@ use crate::sql::result_chunks::{encode_arrow_ipc, rows_to_batch};
 pub use crate::sql::result_chunks::{ArrowChunk, ArrowChunks};
 use crate::util::metrics;
 use mockall::automock;
-use table_creator::{convert_columns_type, TableCreator};
+use table_creator::{convert_columns_type, TableCreator, TableOfQuery};
 pub use table_creator::{TableExtensionService, TableExtensionServiceImpl};
 
 pub enum QueryResult {
@@ -763,6 +763,33 @@ fn statement_kind(statement: &CubeStoreStatement) -> &'static str {
     }
 }
 
+fn filter_sql_option_key_value(opt: &SqlOption) -> Option<(&Ident, &Expr)> {
+    if let SqlOption::KeyValue { key, value } = opt {
+        Some((key, value))
+    } else {
+        None
+    }
+}
+
+/// Reads the option of `CREATE TABLE` with the end of the time range that the rows are from.
+fn build_range_end(options: &[SqlOption]) -> Result<Option<DateTime<Utc>>, CubeError> {
+    options
+        .iter()
+        .filter_map(filter_sql_option_key_value)
+        .find(|&(name, _)| name.value == "build_range_end")
+        .map_or(Result::Ok(None), |(_, value)| match value {
+            Expr::Value(ValueWithSpan {
+                value: Value::SingleQuotedString(build_range_end),
+                ..
+            }) => {
+                let ts = timestamp_from_string(build_range_end.as_str())?;
+                let utc = Utc.timestamp_nanos(ts.get_time_stamp());
+                Result::Ok(Some(utc))
+            }
+            _ => Result::Err(CubeError::user(format!("Bad build_range_end {}", value))),
+        })
+}
+
 pub fn string_prop(credentials: &Vec<SqlOption>, prop_name: &str) -> Option<String> {
     for credential in credentials {
         let SqlOption::KeyValue { key, value } = credential else {
@@ -1131,6 +1158,7 @@ impl SqlServiceImpl {
                         table_options,
                         if_not_exists,
                         partition_by,
+                        query,
                         ..
                     }),
                 indexes,
@@ -1164,12 +1192,43 @@ impl SqlServiceImpl {
                     &normalize_for_schema_table_or_index_name(nv[0].as_ident().unwrap());
                 let table_name =
                     &normalize_for_schema_table_or_index_name(nv[1].as_ident().unwrap());
-                fn filter_sql_option_key_value(opt: &SqlOption) -> Option<(&Ident, &Expr)> {
-                    if let SqlOption::KeyValue { key, value } = opt {
-                        Some((key, value))
-                    } else {
-                        None
+                if let Some(query) = query {
+                    let not_for_queries = [
+                        (!columns.is_empty(), "a list of columns"),
+                        (locations.is_some(), "LOCATION"),
+                        (unique_key.is_some(), "UNIQUE KEY"),
+                        (partitioned_index.is_some(), "PARTITIONED INDEX"),
+                    ];
+                    if let Some((_, clause)) = not_for_queries.iter().find(|(used, _)| *used) {
+                        return Err(CubeError::user(format!(
+                            "CREATE TABLE ... AS SELECT doesn't support {}",
+                            clause
+                        )));
                     }
+                    let options = with_options.iter();
+                    let mut options = options.filter_map(filter_sql_option_key_value);
+                    if let Some((name, _)) =
+                        options.find(|(name, _)| name.value != "build_range_end")
+                    {
+                        return Err(CubeError::user(format!(
+                            "CREATE TABLE ... AS SELECT doesn't support the option {}",
+                            name
+                        )));
+                    }
+                    let table = TableOfQuery {
+                        schema_name: schema_name.clone(),
+                        table_name: table_name.clone(),
+                        if_not_exists,
+                        query,
+                        inline_tables: context.inline_tables.clone(),
+                        indexes,
+                        aggregates,
+                        build_range_end: build_range_end(&with_options)?,
+                    };
+                    let creator = self.table_creator.clone();
+                    // Boxed, because otherwise every statement takes the stack of this one.
+                    let created = creator.create_table_as(self.iceberg.clone(), table);
+                    return Ok(DataFrame::from(vec![Box::pin(created).await?]).into());
                 }
                 let mut import_format = with_options
                     .iter()
@@ -1251,21 +1310,7 @@ impl SqlServiceImpl {
                         },
                     }
                 }
-                let build_range_end = with_options
-                    .iter()
-                    .filter_map(filter_sql_option_key_value)
-                    .find(|&(name, _)| name.value == "build_range_end")
-                    .map_or(Result::Ok(None), |(_, value)| match value {
-                        Expr::Value(ValueWithSpan {
-                            value: Value::SingleQuotedString(build_range_end),
-                            ..
-                        }) => {
-                            let ts = timestamp_from_string(build_range_end.as_str())?;
-                            let utc = Utc.timestamp_nanos(ts.get_time_stamp());
-                            Result::Ok(Some(utc))
-                        }
-                        _ => Result::Err(CubeError::user(format!("Bad build_range_end {}", value))),
-                    })?;
+                let build_range_end = build_range_end(&with_options)?;
 
                 let seal_at = with_options
                     .iter()
@@ -1553,7 +1598,15 @@ impl SqlServiceImpl {
                             }
                         }
                         for id in ids.into_iter().unique() {
-                            self.db.drop_table(id).await?;
+                            let dropped = self.db.drop_table(id).await;
+                            // Another statement may have dropped it since it was found.
+                            if dropped.is_err()
+                                && if_exists
+                                && self.db.get_table_by_id(id).await.is_err()
+                            {
+                                continue;
+                            }
+                            dropped?;
                         }
                         &"drop_table"
                     }
@@ -2240,8 +2293,9 @@ pub fn timestamp_from_string(v: &str) -> Result<TimestampValue, CubeError> {
     let nanos;
     if v.ends_with("UTC") {
         // TODO this parsed as nanoseconds instead of milliseconds
-        #[rustfmt::skip] // built from "%Y-%m-%d %H:%M:%S%.3f UTC".
-        const FORMAT: [chrono::format::Item; 14] = [Numeric(Year, Zero), Literal("-"), Numeric(Month, Zero), Literal("-"), Numeric(Day, Zero), Space(" "), Numeric(Hour, Zero), Literal(":"), Numeric(Minute, Zero), Literal(":"), Numeric(Second, Zero), Fixed(Nanosecond3), Space(" "), Literal("UTC")];
+        // `%.f` and not `%.3f`, which needs exactly 3 digits: BigQuery drops trailing zeros.
+        #[rustfmt::skip] // built from "%Y-%m-%d %H:%M:%S%.f UTC".
+        const FORMAT: [chrono::format::Item; 14] = [Numeric(Year, Zero), Literal("-"), Numeric(Month, Zero), Literal("-"), Numeric(Day, Zero), Space(" "), Numeric(Hour, Zero), Literal(":"), Numeric(Minute, Zero), Literal(":"), Numeric(Second, Zero), Fixed(Nanosecond), Space(" "), Literal("UTC")];
         match parse_time(v, &FORMAT).and_then(|p| p.to_datetime_with_timezone(&Utc)) {
             Ok(ts) => nanos = timestamp_nanos_or_panic(&ts),
             Err(_) => return Err(CubeError::user(format!("Can't parse timestamp: {}", v))),
@@ -2381,7 +2435,7 @@ mod tests {
     use crate::import::MockImportService;
     use crate::metastore::{BaseRocksStoreFs, RocksMetaStore, RowKey, TableId};
     use crate::queryplanner::query_executor::MockQueryExecutor;
-    use crate::queryplanner::MockQueryPlanner;
+    use crate::queryplanner::{MockQueryPlanner, StateTables};
     use crate::remotefs::{ExtendedRemoteFs, LocalDirRemoteFs, RemoteFile, RemoteFs};
     use crate::store::ChunkStore;
 
@@ -2583,11 +2637,18 @@ mod tests {
                 rows_per_chunk,
             );
             let limits = Arc::new(ConcurrencyLimits::new(4));
+            let cache = Arc::new(SqlResultCache::new(
+                config.config_obj().query_cache_max_capacity_bytes(),
+                config.config_obj().query_cache_time_to_idle_secs(),
+                1000,
+                None,
+            ));
+            let state = StateTables::new(meta_store.clone(), cache_store.clone(), cache.clone());
             let service = SqlServiceImpl::new(
                 meta_store.clone(),
                 cache_store,
-                store,
-                limits,
+                store.clone(),
+                limits.clone(),
                 Arc::new(MockQueryPlanner::new()),
                 Arc::new(MockQueryExecutor::new()),
                 Arc::new(MockCluster::new()),
@@ -2598,12 +2659,7 @@ mod tests {
                 rows_per_chunk,
                 query_timeout,
                 query_timeout,
-                Arc::new(SqlResultCache::new(
-                    config.config_obj().query_cache_max_capacity_bytes(),
-                    config.config_obj().query_cache_time_to_idle_secs(),
-                    1000,
-                    None,
-                )),
+                cache,
                 BasicProcessRateLimiter::new(),
                 crate::iceberg::IcebergServiceImpl::new(
                     meta_store.clone(),
@@ -2612,6 +2668,9 @@ mod tests {
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
                     Arc::new(MockCluster::new()),
+                    store,
+                    limits,
+                    state,
                 ),
             );
             let i = service
@@ -2676,11 +2735,18 @@ mod tests {
                 rows_per_chunk,
             );
             let limits = Arc::new(ConcurrencyLimits::new(4));
+            let cache = Arc::new(SqlResultCache::new(
+                config.config_obj().query_cache_max_capacity_bytes(),
+                config.config_obj().query_cache_time_to_idle_secs(),
+                1000,
+                None,
+            ));
+            let state = StateTables::new(meta_store.clone(), cache_store.clone(), cache.clone());
             let service = SqlServiceImpl::new(
                 meta_store.clone(),
                 cache_store,
-                chunk_store,
-                limits,
+                chunk_store.clone(),
+                limits.clone(),
                 Arc::new(MockQueryPlanner::new()),
                 Arc::new(MockQueryExecutor::new()),
                 Arc::new(MockCluster::new()),
@@ -2691,12 +2757,7 @@ mod tests {
                 rows_per_chunk,
                 query_timeout,
                 query_timeout,
-                Arc::new(SqlResultCache::new(
-                    config.config_obj().query_cache_max_capacity_bytes(),
-                    config.config_obj().query_cache_time_to_idle_secs(),
-                    1000,
-                    None,
-                )),
+                cache,
                 BasicProcessRateLimiter::new(),
                 crate::iceberg::IcebergServiceImpl::new(
                     meta_store.clone(),
@@ -2705,6 +2766,9 @@ mod tests {
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
                     Arc::new(MockCluster::new()),
+                    chunk_store,
+                    limits,
+                    state,
                 ),
             );
             let i = service
@@ -2804,11 +2868,18 @@ mod tests {
                 rows_per_chunk,
             );
             let limits = Arc::new(ConcurrencyLimits::new(4));
+            let cache = Arc::new(SqlResultCache::new(
+                config.config_obj().query_cache_max_capacity_bytes(),
+                config.config_obj().query_cache_time_to_idle_secs(),
+                1000,
+                None,
+            ));
+            let state = StateTables::new(meta_store.clone(), cache_store.clone(), cache.clone());
             let service = SqlServiceImpl::new(
                 meta_store.clone(),
                 cache_store,
-                chunk_store,
-                limits,
+                chunk_store.clone(),
+                limits.clone(),
                 Arc::new(MockQueryPlanner::new()),
                 Arc::new(MockQueryExecutor::new()),
                 Arc::new(MockCluster::new()),
@@ -2819,12 +2890,7 @@ mod tests {
                 rows_per_chunk,
                 query_timeout,
                 query_timeout,
-                Arc::new(SqlResultCache::new(
-                    config.config_obj().query_cache_max_capacity_bytes(),
-                    config.config_obj().query_cache_time_to_idle_secs(),
-                    1000,
-                    None,
-                )),
+                cache,
                 BasicProcessRateLimiter::new(),
                 crate::iceberg::IcebergServiceImpl::new(
                     meta_store.clone(),
@@ -2833,6 +2899,9 @@ mod tests {
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
                     Arc::new(MockCluster::new()),
+                    chunk_store,
+                    limits,
+                    state,
                 ),
             );
             let i = service
