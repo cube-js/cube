@@ -945,6 +945,13 @@ pub async fn iceberg_deep_queries(service: Box<dyn SqlClient>) -> TestResult {
     }
     let sql = format!("SELECT a FROM deep.t WHERE {} OR a = 1", filters(200));
     assert_eq!(query(service, &sql).await, rows(&[1]));
+    // Each of these is short enough. Alone, a statement could be deeper than a debug build can plan.
+    let sum = vec!["a"; 700].join(" + ");
+    let stacked = (0..9).fold("deep.t".to_string(), |from, i| {
+        format!("(SELECT {sum} AS a FROM {from}) t{i}")
+    });
+    let message = query_error(service, &format!("SELECT a FROM {stacked}")).await;
+    assert!(message.contains("on top of each other"), "{}", message);
     // The parser makes a flat tree of a time series, however long it is.
     let point = |i: usize| {
         let time = format!(

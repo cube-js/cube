@@ -253,7 +253,7 @@ impl Depth {
                     }
                     close(&mut level, &mut outer);
                 }
-                Token::Word(_) if word == Keyword::CASE => {
+                Token::Word(_) if word == Keyword::CASE && before != Keyword::AS => {
                     let case = Level {
                         is_case: true,
                         ..Level::default()
@@ -273,6 +273,10 @@ impl Depth {
                     (parts, takes_part) = (0, level.is_in_from);
                 }
                 Token::Word(_) => {
+                    // Then `case` was the name of a column.
+                    while word == Keyword::FROM && level.is_case && before != Keyword::DISTINCT {
+                        close(&mut level, &mut outer);
+                    }
                     level.add_word(word, before);
                     names_iceberg |= creates_iceberg(before, word);
                     // Not that of `EXTRACT(YEAR FROM s.t.a)` or `a IS DISTINCT FROM s.t.a`
@@ -360,6 +364,10 @@ fn comes_before_table(word: Keyword) -> bool {
         Keyword::FROM
             | Keyword::JOIN
             | Keyword::INTO
+            | Keyword::INSERT
+            | Keyword::OVERWRITE
+            | Keyword::MERGE
+            | Keyword::DELETE
             | Keyword::UPDATE
             | Keyword::USING
             | Keyword::TABLE
@@ -418,6 +426,16 @@ fn is_symbol_of_operator(token: &Token) -> bool {
 fn without_time_series(tokens: &[Token]) -> Vec<&Token> {
     let is_space = |token: &&Token| matches!(token, Token::Whitespace(_));
     let tokens: Vec<_> = tokens.iter().filter(|token| !is_space(token)).collect();
+    let is_word =
+        |token: &Token, keyword| matches!(token, Token::Word(word) if word.keyword == keyword);
+    // The parser leaves out the walk of `INSERT ... VALUES` that balances them.
+    if tokens
+        .first()
+        .is_some_and(|token| is_word(token, Keyword::INSERT))
+        && tokens.iter().any(|token| is_word(token, Keyword::VALUES))
+    {
+        return tokens;
+    }
     let mut left = Vec::with_capacity(tokens.len());
     let mut rest = tokens.as_slice();
     while let [token, after @ ..] = rest {
@@ -605,6 +623,10 @@ mod tests {
             "UPDATE lake.s.t SET a = 1",
             "INSERT INTO TABLE lake.s.t SELECT 1",
             "MERGE INTO s.a USING lake.s.t ON a = b WHEN MATCHED THEN DELETE",
+            "INSERT lake.s.t SELECT a FROM s.a",
+            "MERGE lake.s.t USING s.a ON a = b WHEN MATCHED THEN DELETE",
+            "SELECT 1 AS case FROM lake.s.t",
+            "SELECT case + 1 FROM lake.s.t",
             "CREATE TABLE IF NOT EXISTS lake.s.t AS SELECT 1",
             "CREATE OR REPLACE VIEW s.v AS SELECT 1",
             "CREATE EXTERNAL TABLE s.t AS SELECT 1",
@@ -652,6 +674,11 @@ mod tests {
         ] {
             assert!(!query(&series(last)), "{}", last);
         }
+        let insert = format!("INSERT INTO lake.s.t VALUES (({}))", series(point));
+        let tokens = Tokenizer::new(&GenericDialect {}, &insert)
+            .tokenize()
+            .unwrap();
+        assert!(check_depth(&tokens, false).is_err());
         let union = series(point).replacen("UNION ALL", "UNION", 1);
         assert!(!query(&union));
         // Other queries of Cube Store

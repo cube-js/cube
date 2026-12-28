@@ -884,7 +884,9 @@ impl IcebergServiceImpl {
         keep_digits(&mut statement);
         let task = engine.runtime.spawn(async move {
             let statement = DFStatement::Statement(Box::new(statement));
-            let logical = order_grouping_sets(state.statement_to_plan(statement).await?)?;
+            let logical = state.statement_to_plan(statement).await?;
+            views::limits::check_statement_plan(&logical)?;
+            let logical = order_grouping_sets(logical)?;
             Ok::<_, DataFusionError>(PlannedQuery {
                 text,
                 state,

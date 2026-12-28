@@ -4,6 +4,7 @@
 use crate::iceberg::depth::Depth;
 use crate::iceberg::query_error;
 use crate::CubeError;
+use datafusion::common::plan_err;
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion, TreeNodeVisitor};
 use datafusion::error::Result as DFResult;
 use datafusion::logical_expr::{Expr, LogicalPlan};
@@ -19,11 +20,29 @@ const MAX_OPERATORS: usize = 1000;
 /// `UNION` and `JOIN` take more of the stack than an operator of an expression.
 const OPERATORS_OF_JOIN: usize = 4;
 const MAX_TABLES: usize = 500;
-const MAX_PLAN_HEIGHT: usize = 600;
-const MAX_PLAN_NODES: usize = 20_000;
-const MAX_PLAN_EXPRESSIONS: usize = 1_000_000;
-/// More than one view can have, so that it can be read by others.
-const MAX_EXPRESSION_DEPTH: usize = 1200;
+const OF_VIEW: PlanLimits = PlanLimits {
+    height: 600,
+    // More than one view can have, so that it can be read by others.
+    depth: 1200,
+    nodes: 20_000,
+    expressions: 1_000_000,
+};
+/// Of a statement with the views that it reads. What overflows the stack in release builds has a
+/// height of 2600 or a depth of 5600.
+const OF_STATEMENT: PlanLimits = PlanLimits {
+    height: 2400,
+    depth: 5200,
+    nodes: usize::MAX,
+    expressions: usize::MAX,
+};
+
+struct PlanLimits {
+    height: usize,
+    /// Of expressions
+    depth: usize,
+    nodes: usize,
+    expressions: usize,
+}
 
 fn too_long(what: &str, limit: usize) -> ParserError {
     ParserError::ParserError(format!(
@@ -75,12 +94,21 @@ pub fn check_tables(query: &Query) -> Result<(), ParserError> {
 /// The plan has those of the views in it that the query reads, once for each time that it names
 /// them, so a few levels of small views can make it huge.
 pub fn check_plan(plan: &LogicalPlan) -> Result<(), CubeError> {
-    let mut size = PlanSize::default();
-    match size.is_allowed(plan, Position::default()).map_err(query_error)? {
+    match PlanSize::is_allowed(plan, &OF_VIEW).map_err(query_error)? {
         true => Ok(()),
         false => Err(CubeError::user(
             "The query of a view is too long, together with the views that it reads. Read fewer views, or each of them less often".to_string(),
         )),
+    }
+}
+
+/// Subqueries can stack expressions that are short enough each.
+pub fn check_statement_plan(plan: &LogicalPlan) -> DFResult<()> {
+    match PlanSize::is_allowed(plan, &OF_STATEMENT)? {
+        true => Ok(()),
+        false => plan_err!(
+            "The statement has too many operators on top of each other, together with its subqueries and the views that it reads. Divide it into several"
+        ),
     }
 }
 
@@ -92,15 +120,24 @@ struct Position {
     depth: usize,
 }
 
-#[derive(Default)]
-struct PlanSize {
+struct PlanSize<'a> {
+    limits: &'a PlanLimits,
     nodes: usize,
     expressions: usize,
 }
 
-impl PlanSize {
+impl PlanSize<'_> {
+    fn is_allowed(plan: &LogicalPlan, limits: &PlanLimits) -> DFResult<bool> {
+        let mut size = PlanSize {
+            limits,
+            nodes: 0,
+            expressions: 0,
+        };
+        size.add(plan, Position::default())
+    }
+
     /// Stops at the limits, because the plan can have more nodes than there is time to count.
-    fn is_allowed(&mut self, plan: &LogicalPlan, position: Position) -> DFResult<bool> {
+    fn add(&mut self, plan: &LogicalPlan, position: Position) -> DFResult<bool> {
         let mut left = vec![(plan, position)];
         while let Some((plan, above)) = left.pop() {
             let mut depth = ExpressionDepth::default();
@@ -111,17 +148,17 @@ impl PlanSize {
                 height: above.height + 1,
                 depth: above.depth + depth.deepest,
             };
-            if below.height > MAX_PLAN_HEIGHT
-                || below.depth > MAX_EXPRESSION_DEPTH
-                || self.nodes > MAX_PLAN_NODES
-                || self.expressions > MAX_PLAN_EXPRESSIONS
+            if below.height > self.limits.height
+                || below.depth > self.limits.depth
+                || self.nodes > self.limits.nodes
+                || self.expressions > self.limits.expressions
             {
                 return Ok(false);
             }
             left.extend(plan.inputs().into_iter().map(|input| (input, below)));
             let mut is_allowed = true;
             plan.apply_subqueries(|subquery| {
-                is_allowed = self.is_allowed(subquery, below)?;
+                is_allowed = self.add(subquery, below)?;
                 Ok(match is_allowed {
                     true => TreeNodeRecursion::Continue,
                     false => TreeNodeRecursion::Stop,
