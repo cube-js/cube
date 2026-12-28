@@ -574,6 +574,7 @@ impl Parts {
 mod tests {
     use super::*;
     use crate::iceberg::memory_pool::SharedPool;
+    use crate::iceberg::step_wrapper::tests::run_with_memory;
     use datafusion::arrow::array::{Float64Array, Int64Array, StringArray, StringViewArray};
     use datafusion::arrow::util::pretty::pretty_format_batches;
     use datafusion::common::stats::Precision;
@@ -591,7 +592,6 @@ mod tests {
     use datafusion::physical_expr::expressions::{col, lit, BinaryExpr};
     use datafusion::physical_plan::aggregates::LimitOptions;
     use datafusion::physical_plan::statistics::StatisticsContext;
-    use datafusion::prelude::SessionConfig;
 
     const ROWS: i64 = 10_000;
     const UNLIMITED: usize = 1 << 40;
@@ -671,16 +671,7 @@ mod tests {
     }
 
     async fn run(plan: &dyn ExecutionPlan, memory: usize) -> Result<Vec<RecordBatch>> {
-        let pool = Arc::new(SharedPool::new(memory)) as Arc<dyn MemoryPool>;
-        let runtime = RuntimeEnvBuilder::new()
-            .with_memory_pool(pool.clone())
-            .build_arc()?;
-        let context = TaskContext::default()
-            .with_session_config(SessionConfig::new().with_batch_size(1000))
-            .with_runtime(runtime);
-        let batches = plan.execute(0, Arc::new(context))?.try_collect().await;
-        assert_eq!(pool.reserved(), 0);
-        batches
+        run_with_memory(plan, memory, 1000).await
     }
 
     fn sorted(batches: &[RecordBatch]) -> Vec<String> {

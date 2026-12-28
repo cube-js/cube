@@ -694,10 +694,21 @@ impl Sorting {
         Ok(())
     }
 
-    /// A merge makes a copy of the keys, unless it can compare the values of a single column.
+    /// A merge makes a copy of the keys, unless it compares the values of a single column.
     fn keys_size(&self, batch: &RecordBatch) -> Result<usize> {
-        if self.merge.order.len() == 1 {
-            return Ok(0);
+        if let [key] = self.merge.order.as_ref() {
+            let data_type = key.expr.data_type(&self.merge.schema)?;
+            let is_compared = matches!(
+                data_type,
+                DataType::Utf8
+                    | DataType::LargeUtf8
+                    | DataType::Utf8View
+                    | DataType::Binary
+                    | DataType::LargeBinary
+            );
+            if is_compared || data_type.is_primitive() {
+                return Ok(0);
+            }
         }
         let mut keys = RowSizes::empty(batch.num_rows());
         for key in &self.merge.order {
@@ -805,15 +816,12 @@ impl Sorting {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::iceberg::memory_pool::SharedPool;
+    use crate::iceberg::step_wrapper::tests::run_with_memory;
     use datafusion::arrow::array::{Int64Array, StringArray, StringViewArray, StructArray};
     use datafusion::arrow::datatypes::Field;
     use datafusion::datasource::memory::{DataSourceExec, MemorySourceConfig};
-    use datafusion::execution::memory_pool::MemoryPool;
-    use datafusion::execution::runtime_env::RuntimeEnvBuilder;
     use datafusion::physical_expr::expressions::col;
     use datafusion::physical_expr::PhysicalSortExpr;
-    use datafusion::prelude::SessionConfig;
 
     const ROWS: i64 = 10_000;
     const PARTITIONS: i64 = 2;
@@ -881,23 +889,7 @@ mod tests {
     }
 
     async fn run(plan: &dyn ExecutionPlan, memory: usize) -> Result<Vec<RecordBatch>> {
-        let pool = Arc::new(SharedPool::new(memory)) as Arc<dyn MemoryPool>;
-        let runtime = RuntimeEnvBuilder::new()
-            .with_memory_pool(pool.clone())
-            .build_arc()?;
-        let context = TaskContext::default()
-            .with_session_config(SessionConfig::new().with_batch_size(BATCH_SIZE))
-            .with_runtime(runtime);
-        let batches = plan.execute(0, Arc::new(context))?.try_collect().await;
-        // Tasks that read ahead stop a little later than those who wait for them.
-        for _ in 0..1000 {
-            if pool.reserved() == 0 {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-        assert_eq!(pool.reserved(), 0);
-        batches
+        run_with_memory(plan, memory, BATCH_SIZE).await
     }
 
     fn numbers(batches: &[RecordBatch]) -> Vec<i64> {
@@ -1094,6 +1086,24 @@ mod tests {
             let plan = sort(order(keys, false));
             run(&plan, 3 << 20).await.unwrap();
             assert_eq!(spilled_files(&plan) > 0, spills, "{:?}", keys);
+        }
+        // Tables partitioned by a text are sorted by a struct with it.
+        let values = (0..2000).map(|n| format!("{:0>1000}", n));
+        let text = Arc::new(StringArray::from_iter_values(values)) as ArrayRef;
+        let field = Arc::new(Field::new("text", DataType::Utf8, false));
+        let key = StructArray::from(vec![(field, text.clone())]);
+        let rows = [("text", text), ("key", Arc::new(key))];
+        let rows = RecordBatch::try_from_iter(rows).unwrap();
+        for (key, spills) in [("text", false), ("key", true)] {
+            let batches = (0..20)
+                .map(|i| rows.slice(i * 100, 100))
+                .collect::<Vec<_>>();
+            let input = MemorySourceConfig::try_new_exec(&[batches], rows.schema(), None);
+            let key = PhysicalSortExpr::new_default(col(key, &rows.schema()).unwrap());
+            let sort = SortExec::new([key].into(), input.unwrap());
+            let plan = with_sizes(Arc::new(sort), SMALL);
+            run(&plan, 5 << 20).await.unwrap();
+            assert_eq!(spilled_files(&plan) > 0, spills);
         }
     }
 

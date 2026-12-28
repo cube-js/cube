@@ -51,3 +51,41 @@ pub fn child_statistics(children: &[Arc<Statistics>], schema: &SchemaRef) -> Arc
     let child = children.first().cloned();
     child.unwrap_or_else(|| Arc::new(Statistics::new_unknown(schema)))
 }
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use crate::iceberg::memory_pool::SharedPool;
+    use datafusion::arrow::array::RecordBatch;
+    use datafusion::execution::memory_pool::MemoryPool;
+    use datafusion::execution::runtime_env::RuntimeEnvBuilder;
+    use datafusion::execution::TaskContext;
+    use datafusion::prelude::SessionConfig;
+    use futures::TryStreamExt;
+    use std::time::Duration;
+
+    /// Runs the first partition of a step, which must free its memory.
+    pub async fn run_with_memory(
+        plan: &dyn ExecutionPlan,
+        memory: usize,
+        batch_size: usize,
+    ) -> Result<Vec<RecordBatch>> {
+        let pool = Arc::new(SharedPool::new(memory)) as Arc<dyn MemoryPool>;
+        let runtime = RuntimeEnvBuilder::new()
+            .with_memory_pool(pool.clone())
+            .build_arc()?;
+        let context = TaskContext::default()
+            .with_session_config(SessionConfig::new().with_batch_size(batch_size))
+            .with_runtime(runtime);
+        let batches = plan.execute(0, Arc::new(context))?.try_collect().await;
+        // Tasks that read ahead stop a little later than those who wait for them.
+        for _ in 0..1000 {
+            if pool.reserved() == 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(pool.reserved(), 0);
+        batches
+    }
+}
