@@ -668,6 +668,22 @@ describe('ScaffoldingSchema', () => {
       });
     });
 
+    it('should map NUMERIC types to number', () => {
+      const numericSchemas = {
+        public: {
+          test: [
+            { name: 'numeric_col', type: 'numeric', attributes: [] },
+            { name: 'numeric_upper', type: 'NUMERIC', attributes: [] },
+            { name: 'bignumeric_col', type: 'bignumeric', attributes: [] },
+          ]
+        }
+      };
+      const schema = new ScaffoldingSchema(numericSchemas);
+      numericSchemas.public.test.forEach(col => {
+        expect((schema as any).columnType(col)).toBe('number');
+      });
+    });
+
     it('should be case insensitive for type matching', () => {
       const caseSchemas = {
         public: {
