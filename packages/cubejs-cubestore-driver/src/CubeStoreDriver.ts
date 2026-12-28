@@ -53,6 +53,13 @@ type CubeStoreCapability = keyof typeof CubeStoreCapabilityMinVersion;
  */
 const CREATE_TABLE_AS = { feature: 'CREATE TABLE ... AS SELECT', name: 'create_table_as' };
 
+/**
+ * The error of a Cube Store where this deployment may not use the engine that runs the statement.
+ * The feature is listed there too, because the header belongs to the server. The text is
+ * `DISABLED_MESSAGE` in `rust/cubestore/cubestore/src/iceberg/mod.rs`.
+ */
+const ENGINE_DISABLED_MESSAGE = 'Iceberg tables are not enabled for this deployment';
+
 const GenericTypeToCubeStore: Record<string, string> = {
   string: 'varchar(255)',
   text: 'varchar(255)',
@@ -636,6 +643,10 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     try {
       await this.query(createTableSql, params, { ...queryTracingObj, requirement: CREATE_TABLE_AS });
     } catch (e: any) {
+      // Refused before the table is created, so the rows can be downloaded instead
+      if (e.message?.includes(ENGINE_DISABLED_MESSAGE)) {
+        return false;
+      }
       e.message = `Error during create table ${table}: ${e.message}`;
       throw e;
     }
