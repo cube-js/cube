@@ -11,8 +11,9 @@ to activate them for your account.
 
 </Warning>
 
-Create a view to give a query a name, so that everyone who needs its result starts from the same
-definition. A view doesn't store rows: every query on it reads the current rows of its tables.
+Create a view to give a query a name, so that everyone who queries through Cube Store starts from
+the same definition. [Other engines can't read these views](#limitations). A view doesn't store rows:
+every query on it reads the current rows of its tables.
 
 You can create views next to [external tables][ref-external] without connecting a catalog. You can
 also create them in a source with the [built-in catalog][ref-catalog], a REST catalog that supports
@@ -136,7 +137,7 @@ The types of the values matter too:
 - Integers can go with `DECIMAL` values. They can also go with `DOUBLE` values, except in comparisons
 - `+`, `-`, `*`, `sum` and `avg` don't take `REAL` values
 - The result of `+`, `-` and `*` on `DECIMAL` values has to have fewer than 38 digits
-- Floating point values can't be compared. That rules out `GROUP BY`, `DISTINCT`, `min` and `max` on them
+- Floating point values can't be compared. That rules out `GROUP BY`, `DISTINCT`, `min`, `max` and `UNION` without `ALL` on them
 
 Cube Store looks for the tables of a view that Trino or Spark created in the source that has the
 same name as the catalog of these tables.
