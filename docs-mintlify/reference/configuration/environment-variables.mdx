@@ -3040,7 +3040,7 @@ CUBE_XMLA_LANGUAGE=nl-NL
 ### `CUBEJS_DAX_CREATE_DATE_HIERARCHIES`
 
 Which calendar hierarchies the DAX API exposes for each time dimension. Each
-hierarchy has the Year, Quarter, Month, Week and Day levels:
+hierarchy has levels for years, quarters, months, weeks and days:
 
 - `datepart`: a "Date Part Calendar" hierarchy, whose levels are date parts,
   such as the month number.
@@ -3072,9 +3072,10 @@ data source query.
 
 ### `CUBEJS_DAX_SINGLE_PERSPECTIVE`
 
-If `true`, the DAX API exposes all views in a single perspective, so filters on
-one view, such as slicers, apply to the others. Set it to `false` to expose each
-view as a separate perspective.
+If `true`, the DAX API exposes all views in a single perspective, so a filter on
+one view, such as a slicer, can also apply to other views: see [Cross-view
+filtering][ref-dax-cross-view-filter]. Set it to `false` to expose each view as a
+separate perspective.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -4735,6 +4736,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-model-config-limitations]: /docs/data-modeling/configuration#limitations
 [ref-model-config-max-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
 [ref-data-sources-limitations]: /admin/connect-to-data/data-sources#limitations
+[ref-dax-cross-view-filter]: /reference/core-data-apis/dax-api/cross-view-filter
 [ref-model-config-query-timeout]: /docs/data-modeling/configuration#query-timeout
 [ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
 [ref-multi-stage-calculations]: /docs/data-modeling/measures#multi-stage-measures
