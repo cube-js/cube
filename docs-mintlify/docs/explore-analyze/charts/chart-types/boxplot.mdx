@@ -25,10 +25,9 @@ many rows per category:
    splits the categories, pick the other one. The **Y-axis** holds the measure.
 4. Set **Type** under the **X-axis** field to **Ordinal**, so that each value
    gets its own place on the axis. A time dimension with a granularity, such as
-   `Created at` by month, starts as **Temporal** when Cube picks it. Switching
-   its **Type** to **Ordinal** [turns its labels vertical](#limitations). For a
-   custom granularity, such as a fiscal year, use **Temporal** instead (see
-   [Limitations](#limitations)).
+   `Created at` by month or by fiscal year, starts as **Temporal** when Cube
+   picks it. Switching its **Type** to **Ordinal**
+   [turns its labels vertical](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a509d0f7-7885-4bb9-ae8c-86e91043e7a7/-/format/auto/-/quality/smart/boxplot-light.png" alt="Boxplot of average line item price, one box per order status, with whiskers and outlier points, beside the Fields tab" />
@@ -55,8 +54,9 @@ Under the **X-axis** field on the **Fields** tab, you can set how the chart
 reads it:
 
 - **Type** sets the scale. **Ordinal** gives each value its own place on the
-  axis, and suits most boxplots. **Temporal** places dates on a time scale. Use
-  it only for a custom granularity (see [Limitations](#limitations)).
+  axis, and suits most boxplots. **Temporal** places dates on a time scale. Its
+  labels mark regular calendar dates, which may not be the start of each period.
+  To label each period, use **Ordinal**.
   **Quantitative** places numbers on a continuous scale, and is what **Type**
   changes to when you replace the field with a number dimension.
 - **Time unit** is there only for a time dimension queried without a granularity.
@@ -98,14 +98,15 @@ When you show it again, its labels can [look different](#limitations), such as
     with a granularity.
   - **Format** sets how numbers or dates read on the axis. Date labels can
     [differ from the format it shows](#limitations). Text dimensions, and number
-    dimensions set to **Ordinal**, have no **Format**. See
-    [Number formatting][ref-number-formatting].
+    dimensions set to **Ordinal**, have no **Format**. On an **Ordinal** axis,
+    dates with a [custom granularity][ref-custom-granularity], such as a fiscal
+    year, read `2025-02-01 00:00:00` by default. To shorten them, pick another
+    format, such as **Date**. See [Number formatting][ref-number-formatting].
   - **Label overlap** decides what happens when labels would collide. **Auto**
     and **Parity** hide every other label until the rest fit, **Greedy** shows as
     many as fit, and **None** shows them all. On an **Ordinal** axis, **None** is
-    the default for text, for numbers, and for dates with a [custom
-    granularity][ref-custom-granularity] or sorted by the **Y-axis**. Otherwise,
-    the default is **Auto**.
+    the default for text, for numbers, and for dates with a custom granularity
+    or sorted by the **Y-axis**. Otherwise, the default is **Auto**.
 - **Reference lines** marks fixed values. For a target price, expand it in the
   **Y-axis** section and click **Add reference line**. In the line's row, set its
   color, label and value. Click the **Line style** button to make the line solid,
@@ -151,13 +152,9 @@ Click a box or a point to open the [value menu][ref-value-menu], where you can
   click **Reset**.
 - **Format** can show **Year and month** while the labels read `2025` or `March`.
   This happens to a time dimension queried without a granularity, to one you pick
-  for the **X-axis** yourself, and to any dates after you hide their axis and
-  show it again. Pick the format you want. To get **Year and month**, pick
-  another format first.
-- With a [custom granularity][ref-custom-granularity], such as a fiscal year, an
-  **Ordinal** axis can leave the chart blank or show raw timestamps as labels.
-  Set **Type** to **Temporal**. The labels then mark regular calendar dates,
-  which may not be the start of each period.
+  for the **X-axis** yourself, and, after you hide their axis and show it again,
+  to all dates except those with a custom granularity on an **Ordinal** axis. Pick
+  the format you want. To get **Year and month**, pick another format first.
 
 [ref-custom-granularity]: /docs/data-modeling/dimensions#custom-granularities
 [ref-number-formatting]: /docs/explore-analyze/charts/configuration/number-formatting
