@@ -4568,12 +4568,13 @@ can't use the disk. Such steps include:
 - A scan whose delete files or deletion vectors list more rows than fit in memory. They
   count towards the limit if they or the data files are ORC or Avro. Equality deletes in Parquet files
   also count if they compare a column that the table is partitioned by without a function
-  such as `month`, or a column with a default value. If the scan fails, compact the table with
-  the engine that writes it. Other engines can't change a table in the built-in catalog. For
-  such a table, raise the limit first, because the next step reads the delete files too. Then
-  [merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) to
-  remove the delete files, or
-  [copy the table](/docs/pre-aggregations/iceberg-tables#copy-a-table) if it has format version 3.
+  such as `month`, or a column with a default value. If the scan fails, raise the limit, then
+  [merge the files of the table](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files)
+  to remove the delete files and deletion vectors. The merge reads them too, so it needs the
+  higher limit. If you can't raise the limit, compact the table with another engine. If the
+  table is in the built-in catalog,
+  [move it to another catalog](/docs/pre-aggregations/iceberg-table-maintenance#move-a-table-out-of-the-built-in-catalog)
+  first.
 
 A query also fails if its result doesn't fit in the memory that running Iceberg queries
 leave free, unless Cube [streams][ref-sql-api-streaming] the result. It fails too if a sort,
@@ -4584,6 +4585,9 @@ Raise the limit that the query reached, or make the query read or return less.
 Set the limit well below the memory available to the node. Sorts, aggregations and joins
 that start while others hold all of it still get some memory, so the total can go over
 the limit.
+
+Some rows of Cube Store tables, such as pre-aggregations,
+[don't count towards the limit][ref-iceberg-reuse-limits].
 
 The router also uses its own value to decide how many Iceberg queries and writes run at
 the same time. Each takes a share of the limit, by an estimate of the memory it needs on

@@ -42,6 +42,7 @@ use datafusion::physical_plan::{
 };
 use datafusion_distributed::{DistributedLeafExec, NetworkBoundaryExt};
 use futures::{StreamExt, TryStreamExt};
+use itertools::Itertools;
 use serde_derive::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -381,7 +382,8 @@ fn plan_piece(
         all_rows.append_or(RowRange::default());
         (p.partition().get_id(), all_rows)
     });
-    let partitions = partitions.collect();
+    // Workers find a partition in this list by binary search.
+    let partitions = partitions.sorted_by_key(|(id, _)| *id).collect();
     let table = CubeTable::try_new(
         index.clone(),
         HashMap::new(),

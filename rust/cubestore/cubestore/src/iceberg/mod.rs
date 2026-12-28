@@ -1856,10 +1856,7 @@ impl WrittenFiles {
         let paths = paths.collect::<Vec<_>>();
         let change = TableChange::new(table.clone(), Operation::Append).add_data_files(files);
         let result = change.commit(target.catalog().as_ref()).await;
-        if matches!(
-            result,
-            Err(CommitError::Conflict(_)) | Err(CommitError::Failed(_))
-        ) {
+        if matches!(&result, Err(e) if e.leaves_table_unchanged()) {
             delete_files(table, &paths).await;
         }
         result.map(|_| rows)

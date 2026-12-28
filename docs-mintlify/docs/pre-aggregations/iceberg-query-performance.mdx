@@ -446,6 +446,11 @@ sure that each worker can connect to every other worker at its address in
   before the query read them`. This happens if Cube Store compacts the table while the query
   runs. Cube Store repeats the query up to two times, unless it has already started to return
   rows. If you get the error, run the query again.
+- If a node needs rows of a Cube Store table that another node owns, the owner reads all of them
+  into memory before it sends them. This happens, for example, when the router runs the query
+  alone. On the owner, these rows don't count towards
+  [`CUBESTORE_ICEBERG_MEMORY_LIMIT`][ref-memory-limit]. To take less memory there, select only
+  the columns you need, and compare columns with fixed values in `WHERE`.
 - `ANALYZE` works only on Iceberg tables. For a Cube Store table, such as a pre-aggregation,
   Cube Store doesn't know how many distinct values a column has. So a filter with a subquery that
   compares columns of such a table often stays after the joins, even if it drops many rows. To
@@ -454,6 +459,8 @@ sure that each worker can connect to every other worker at its address in
 - A query can return two versions of a row from a Cube Store table with a unique key. This can
   happen shortly after Cube Store splits a partition of the table, if its old and new partitions
   belong to different workers. Queries that read only Cube Store tables have the same limitation.
+  If this happens during a `CREATE TABLE ... AS` or a pre-aggregation build, the new table keeps both
+  versions until you build it again.
 - A join [skips rows](#skip-rows-that-a-join-drops) only of Iceberg tables, not of Cube Store
   tables such as pre-aggregations. To read less of a large Cube Store table, compare the first
   columns of one of its indexes with fixed values in `WHERE`. This doesn't work with an

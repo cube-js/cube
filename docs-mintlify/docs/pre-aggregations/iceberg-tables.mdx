@@ -330,7 +330,8 @@ LEFT JOIN lake.sales.orders AS o
 GROUP BY 1, 2;
 ```
 
-This statement exports the pre-aggregation to an Iceberg table:
+This statement exports the pre-aggregation to an Iceberg table. If the namespace `lake.reports`
+doesn't exist, [create it](#create-tables-and-insert-rows) first:
 
 ```sql
 CREATE TABLE lake.reports.revenue_by_country AS
@@ -363,8 +364,12 @@ read:
 ```
 
 The response has an entry for each partition, in each time zone and security context that you
-listed. The `selector` of an entry names them. If the `status` is `done`, `table` is the name of
-the current table, such as
+listed. If the pre-aggregation uses
+[`use_original_sql_pre_aggregations`](/reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations),
+there are also entries for the `original_sql` pre-aggregation that it's built from. The `selector`
+of an entry names its pre-aggregation, time zone and security context. Use only the entries of the
+pre-aggregation that you want to read. If the `status` is `done`, `table` is the name of the
+current table, such as
 `prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r`. With any other
 `status`, the current version isn't built yet. If the pre-aggregation has a
 `partition_granularity`, combine the tables of all partitions with `UNION ALL` to read all of it.
@@ -373,7 +378,10 @@ same data again.
 
 You can use Cube Store tables wherever a statement reads rows: in joins, unions and subqueries,
 in `INSERT` and `CREATE TABLE ... AS`, as the source of a [`MERGE`](#change-and-delete-rows), and
-in the subqueries of an `UPDATE` or `DELETE`.
+in the subqueries of an `UPDATE` or `DELETE`. `INSERT INTO ... SELECT`, `MERGE`, `UPDATE` and
+`DELETE` can't write to a Cube Store table. To store the rows of a query in Cube Store, use
+[`CREATE TABLE ... AS`](/admin/connect-to-data/data-sources/cube-store#copy-a-table) with the name of
+a new Cube Store table.
 
 ### List tables and columns
 
@@ -609,12 +617,12 @@ To partition by more than plain columns, use
 `truncate(2, country)`.
 
 New tables have format version 2. To let other engines follow a row through its changes, create
-the table with version 3: add `"format-version" = '3'` to `WITH`. A row that you update then
-keeps its row ID, so these engines can tell it from a new row. Cube Store also marks deleted
-rows with [deletion vectors](#how-changes-are-stored) instead of delete files. Use version 3
-only if every engine that reads or writes the table supports it. Cube Store
-[can't merge the small files](#how-changes-are-stored) of a table with version 3. You can't
-create tables of version 1. To change the version of an existing table, see
+the table with version 3: add `"format-version" = '3'` to `WITH`. A row then keeps its row ID
+when you update it or [merge small files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files),
+so these engines can tell it from a new row. Cube Store also marks deleted rows with
+[deletion vectors](#how-changes-are-stored) instead of delete files. Use version 3 only if
+every engine that reads or writes the table supports it. You can't create tables of version 1.
+To change the version of an existing table, see
 [Change table properties](#change-table-properties).
 
 Insert values or the result of a query. The statement returns the number of
@@ -737,9 +745,7 @@ lists the old rows, or a deletion vector in tables of format version 3, and writ
 versions of the rows to new data files. This makes changes fast, also in large files, but
 queries have to read the delete files and deletion vectors too. If queries get slower after many
 changes to a table, [merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files).
-S3 Tables does this itself. Cube Store can't merge the files of tables with format version 3.
-Compact such a table with another engine, such as Spark. If it's in the built-in catalog,
-[copy it](#copy-a-table) instead, because other engines can't compact tables there.
+S3 Tables does this itself.
 
 Cube Store ignores the table properties `write.delete.mode`, `write.update.mode` and
 `write.merge.mode`.
@@ -850,15 +856,14 @@ ALTER TABLE lake.reports.orders SET PROPERTIES
 To upgrade a table to a later format version, set `"format-version"` to `2` or `3`. For example,
 tables of version 1 need this before you can [change their rows](#change-and-delete-rows) or their
 partitioning. A table can't go back to an earlier version, so first make sure that every engine that
-uses the table supports the new one. Cube Store [can't merge the small files](#how-changes-are-stored)
-of a table with version 3. If the table has delete files in the ORC or Avro format, changes of rows
-[can fail](#limitations) after the upgrade to version 3.
+uses the table supports the new one. If the table has delete files in the ORC or Avro format,
+changes of rows [can fail](#limitations) after the upgrade to version 3, until you
+[merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files).
 
 ## Copy a table
 
 Copy a table to write all of its rows again, for example to have them all in new
-[partitions](#change-the-partitioning). If a table of the built-in catalog has format version 3,
-also copy it to merge its small files and get rid of its delete files and deletion vectors:
+[partitions](#change-the-partitioning):
 
 1. Stop all writes to the table, inserts included. The copy lacks rows that are written after
    it starts.
@@ -1042,10 +1047,14 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 - You can't change the rows or the partitioning of tables with format version 1.
   [Upgrade such a table](#change-table-properties) to version 2 first.
 - `DELETE`, `UPDATE` and `MERGE` can fail on a table of format version 3 that has position
-  delete files in the ORC or Avro format from before its upgrade to that version. To avoid this,
+  delete files in the ORC or Avro format from before its upgrade to that version. To remove
+  these delete files,
   [merge the files of the table](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files)
-  before you upgrade it. If the table has version 3 already, compact it with another engine. If
-  it's in the built-in catalog, [copy its rows to a new table](#copy-a-table) instead.
+  first. If `optimize` fails too, see
+  [its limitations](/docs/pre-aggregations/iceberg-table-maintenance#limitations).
+- Cube Store can't open tables that use the table encryption of Iceberg, so queries and changes
+  of them fail. This doesn't apply to encryption by the storage itself, such as server-side
+  encryption in S3.
 - You can't read a column that has the name of an Iceberg metadata column: `_file`, `_pos`,
   `_deleted`, `_spec_id`, `_partition`, `_row_id` or `_last_updated_sequence_number`.
   `SELECT *` fails too, so list the other columns instead. Changes of rows can also fail in
