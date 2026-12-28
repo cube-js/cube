@@ -450,7 +450,7 @@ Each bound is one of:
   - `start of N days|weeks|months|quarters|years ago|from now` — the start of
     that period, for whole-period ranges, such as `start of 1 month ago`.
 - **A fixed ISO date**: `"2026-01-15"`. A range that ends on it includes that
-  whole day.
+  whole day, except [in some reports][ref-workbook-filtering-limitations].
 - **A number**, for numeric members.
 
 Relative values also work with `is` and the open-ended comparison operators —
@@ -1490,6 +1490,7 @@ roles and groups can see which members and rows of the view.
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
 [ref-viz-tools]: /admin/connect-to-data/visualization-tools
 [ref-workbook-filtering]: /docs/explore-analyze/workbooks/filtering
+[ref-workbook-filtering-limitations]: /docs/explore-analyze/workbooks/filtering#limitations
 [ref-workbook-top-n]: /docs/explore-analyze/workbooks/filtering#top-n-and-bottom-n
 [ref-workbook-running]: /docs/explore-analyze/workbooks/querying-data#running-queries
 [ref-configuration-auto-run]: /docs/data-modeling/configuration#auto-run
