@@ -78,7 +78,7 @@ impl QueryCatalog {
         }
         views.load_view(view).await.map_err(|e| {
             DataFusionError::Plan(format!(
-                "Unable to load iceberg view '{}' from source '{}': {}",
+                "Iceberg table '{}' is not found in source '{}', and looking for a view of that name failed: {}",
                 view, self.source, e
             ))
         })

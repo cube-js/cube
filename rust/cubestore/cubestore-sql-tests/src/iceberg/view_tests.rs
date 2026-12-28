@@ -173,6 +173,12 @@ pub async fn iceberg_views(service: Box<dyn SqlClient>) -> TestResult {
     let sql = "SELECT count(t) FROM other.series";
     assert_eq!(query(service, sql).await, rows(&[100]));
     query(service, "DROP VIEW other.series").await;
+    let sql = "CREATE VIEW other.months AS SELECT date_trunc('month', DATE '2024-02-03') AS month";
+    query(service, sql).await;
+    let sql = "SELECT CAST(month AS varchar) FROM other.months WHERE month > DATE '2024-01-31'";
+    let month = query(service, sql).await;
+    assert!(format!("{:?}", month).contains("2024-02-01"), "{:?}", month);
+    query(service, "DROP VIEW other.months").await;
     query(service, "CREATE VIEW other.v AS SELECT 1 AS x").await;
     assert_eq!(query(service, "SELECT v.x FROM other.v").await, rows(&[1]));
     let error = query_error(service, "DROP SCHEMA other").await;
@@ -291,6 +297,15 @@ pub async fn iceberg_views_in_rest_catalog(service: Box<dyn SqlClient>) -> TestR
     let sql = "SELECT table_name FROM lake.information_schema.views";
     let error = query_error(service, sql).await;
     assert!(error.contains("Unable to list"), "{}", error);
+    lake.server.accept_all();
+
+    // A wrong name of a table is still reported as such.
+    lake.server.refuse("/v1/namespaces/db/views/typo", 403);
+    for sql in ["SELECT * FROM lake.db.typo", "DELETE FROM lake.db.typo"] {
+        let error = query_error(service, sql).await;
+        assert!(error.contains("'db.typo' is not found"), "{}", error);
+        assert!(error.contains("403"), "{}", error);
+    }
     lake.server.accept_all();
 
     // Catalogs don't have to support views.
