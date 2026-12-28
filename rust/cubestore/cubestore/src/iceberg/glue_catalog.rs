@@ -176,7 +176,12 @@ impl Catalog for CubeGlueCatalog {
     }
 
     async fn rename_table(&self, src: &TableIdent, dest: &TableIdent) -> Result<()> {
-        self.catalog.rename_table(src, dest).await
+        // The library removes the new name after any failure to remove the old one, also when only
+        // the answer was lost. Then the table would have neither.
+        let table = self.load_table(src).await?;
+        let location = table.metadata_location_result()?.to_string();
+        self.catalog.register_table(dest, location).await?;
+        self.drop_table(src).await
     }
 
     async fn register_table(&self, table: &TableIdent, metadata_location: String) -> Result<Table> {
@@ -212,6 +217,7 @@ impl Catalog for CubeGlueCatalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::alter::rename_table;
     use crate::iceberg::maintenance::tests::table;
     use crate::iceberg::storage::IcebergStorageFactory;
     use bytes::Bytes;
@@ -222,10 +228,12 @@ mod tests {
     use parking_lot::Mutex;
     use serde_json::{json, Value};
     use std::path::Path;
+    use std::time::Duration;
+    use tokio::time::Instant;
     use warp::http::{Response, StatusCode};
     use warp::Filter;
 
-    /// What Glue answers to an update of a table.
+    /// What Glue answers to a change of a table.
     #[derive(Clone, Copy, PartialEq)]
     enum Update {
         Refused,
@@ -239,6 +247,7 @@ mod tests {
         directory: String,
         tables: Mutex<HashMap<String, (Value, usize)>>,
         updates: Mutex<Vec<Update>>,
+        deletes: Mutex<Vec<Update>>,
     }
 
     impl GlueServer {
@@ -247,6 +256,7 @@ mod tests {
                 directory: format!("file://{}", directory.display()),
                 tables: Mutex::default(),
                 updates: Mutex::default(),
+                deletes: Mutex::default(),
             });
             let handler = server.clone();
             let route = warp::header::<String>("x-amz-target")
@@ -304,6 +314,11 @@ mod tests {
                     Ok(json!({ "Table": table }))
                 }
                 "DeleteTable" => {
+                    match self.deletes.lock().pop() {
+                        Some(Update::MadeAndRefused) => drop(tables.remove(&name)),
+                        Some(_) => return Err("InvalidInputException"),
+                        None => {}
+                    }
                     tables.remove(&name).ok_or("EntityNotFoundException")?;
                     Ok(json!({}))
                 }
@@ -385,6 +400,54 @@ mod tests {
         let transaction = set.apply(transaction).unwrap();
         transaction.commit(&catalog).await.unwrap_err();
         assert_eq!(stored(), before + 1);
+    }
+
+    #[tokio::test]
+    async fn glue_tables_are_renamed() {
+        let directory = tempfile::tempdir().unwrap();
+        let (server, catalog) = GlueServer::start(directory.path()).await;
+        let [old, new, third] =
+            ["t", "u", "v"].map(|name| TableIdent::from_strs(["db", name]).unwrap());
+        let field = NestedField::optional(1, "n", Type::Primitive(PrimitiveType::Long));
+        let schema = Schema::builder().with_fields([Arc::new(field)]).build();
+        let creation = TableCreation::builder()
+            .name("t".to_string())
+            .schema(schema.unwrap())
+            .build();
+        let created = catalog.create_table(old.namespace(), creation).await;
+        let created = created.unwrap();
+        let deadline = Instant::now() + Duration::from_secs(60);
+        rename_table(&catalog, &created, &new, deadline)
+            .await
+            .unwrap();
+        assert!(!catalog.table_exists(&old).await.unwrap());
+        let renamed = catalog.load_table(&new).await.unwrap();
+        assert_eq!(renamed.metadata(), created.metadata());
+        assert_eq!(renamed.metadata_location(), created.metadata_location());
+        let error = rename_table(&catalog, &renamed, &new, deadline)
+            .await
+            .unwrap_err();
+        assert!(error.message.contains("already exists"), "{}", error);
+
+        // The old name is gone, but the client only learns that it doesn't exist.
+        server.deletes.lock().push(Update::MadeAndRefused);
+        rename_table(&catalog, &renamed, &old, deadline)
+            .await
+            .unwrap();
+        assert!(!catalog.table_exists(&new).await.unwrap());
+        let renamed = catalog.load_table(&old).await.unwrap();
+        assert_eq!(renamed.metadata_location(), created.metadata_location());
+
+        // Without a clear answer both names stay.
+        server.deletes.lock().push(Update::Failed);
+        let error = rename_table(&catalog, &renamed, &third, deadline)
+            .await
+            .unwrap_err();
+        assert!(error.message.contains("Check which"), "{}", error);
+        for name in [&old, &third] {
+            let table = catalog.load_table(name).await.unwrap();
+            assert_eq!(table.metadata_location(), created.metadata_location());
+        }
     }
 
     #[test]

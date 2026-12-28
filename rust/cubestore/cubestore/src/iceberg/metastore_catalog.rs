@@ -150,11 +150,8 @@ impl MetastoreCatalog {
     async fn purge_directory(&self, table: &TableIdent, is_view: bool) -> Result<()> {
         let directory = self.own_directory(table, is_view).await?;
         self.file_io.delete_prefix(&directory).await?;
-        // Another statement can have replaced the table meanwhile.
-        match self.own_directory(table, is_view).await {
-            Ok(current) if current == directory => self.drop_row(table).await?,
-            Err(e) if e.kind() != ErrorKind::TableNotFound => return Err(e),
-            _ => return Ok(()),
+        if !self.drop_table_in(&directory, table, is_view).await? {
+            return Ok(());
         }
         // Files of statements that wrote to the table until it was dropped.
         if let Err(e) = self.file_io.delete_prefix(&directory).await {
@@ -168,16 +165,65 @@ impl MetastoreCatalog {
         Ok(())
     }
 
+    /// Drops the table that has its files in `directory`. It was `table`, but another statement can
+    /// have renamed, dropped or replaced that one meanwhile. Returns if there was one.
+    async fn drop_table_in(
+        &self,
+        directory: &str,
+        table: &TableIdent,
+        is_view: bool,
+    ) -> Result<bool> {
+        let mut table = table.clone();
+        loop {
+            match self.own_directory(&table, is_view).await {
+                Ok(current) if current == directory => match self.drop_row(&table).await {
+                    Err(e) if e.kind() == ErrorKind::TableNotFound => {}
+                    dropped => return dropped.map(|_| true),
+                },
+                Err(e) if !is_missing(e.kind()) => return Err(e),
+                _ => {}
+            }
+            match self.renamed_table(directory).await? {
+                Some(renamed) => table = renamed,
+                None => return Ok(false),
+            }
+        }
+    }
+
+    async fn renamed_table(&self, directory: &str) -> Result<Option<TableIdent>> {
+        let prefix = format!("{}/metadata/", directory);
+        let namespaces = self.meta_store.iceberg_namespaces(self.name.clone()).await;
+        for namespace in namespaces.map_err(metastore_error)? {
+            let levels = namespace.get_row().levels().clone();
+            let namespace = NamespaceIdent::from_vec(levels.clone())?;
+            let tables = self
+                .meta_store
+                .iceberg_tables(self.name.clone(), levels)
+                .await;
+            let tables = match checked(tables, &namespace) {
+                Err(e) if is_missing(e.kind()) => continue,
+                tables => tables?,
+            };
+            let mut tables = tables.into_iter().map(|table| table.into_row());
+            if let Some(table) = tables.find(|t| t.metadata_location().starts_with(&prefix)) {
+                return Ok(Some(TableIdent::new(namespace, table.name().clone())));
+            }
+        }
+        Ok(None)
+    }
+
     async fn own_directory(&self, table: &TableIdent, is_view: bool) -> Result<String> {
         let row = self.row(table, is_view).await?;
         let directory = row.metadata_location().rsplit_once("/metadata/");
         // All files there get deleted, so it has to be one that `new_table_location` made.
-        let is_of_table = |directory: &str| {
+        let is_own = |directory: &str| {
             let name = directory.rsplit('/').next().unwrap_or_default();
-            name.starts_with(&format!("{}-", path_part(table.name())))
+            // Not compared with the name of the table, which can have changed since.
+            let id = name.rsplit_once('-').map_or("", |(_, id)| id);
+            id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
         };
         match directory {
-            Some((directory, _)) if is_of_table(directory) => Ok(directory.to_string()),
+            Some((directory, _)) if is_own(directory) => Ok(directory.to_string()),
             _ => Err(Error::new(
                 ErrorKind::DataInvalid,
                 format!("Unexpected metadata location of table {}", table),
@@ -556,6 +602,31 @@ mod tests {
         catalog.purge_table(ident).await.unwrap();
         assert!(!catalog.table_exists(ident).await.unwrap());
         assert!(!directory.exists());
+
+        // A table that is renamed while its files are deleted is dropped under its new name.
+        let creation = TableCreation::builder()
+            .name(ident.name().to_string())
+            .schema(Schema::builder().build().unwrap())
+            .build();
+        catalog
+            .create_table(ident.namespace(), creation)
+            .await
+            .unwrap();
+        let directory = catalog.own_directory(ident, false).await.unwrap();
+        let archive = NamespaceIdent::new("archive".to_string());
+        let created = catalog.create_namespace(&archive, HashMap::new()).await;
+        created.unwrap();
+        let renamed = TableIdent::new(archive, "u".to_string());
+        catalog.rename_table(ident, &renamed).await.unwrap();
+        assert!(catalog
+            .drop_table_in(&directory, ident, false)
+            .await
+            .unwrap());
+        assert!(!catalog.table_exists(&renamed).await.unwrap());
+        assert!(!catalog
+            .drop_table_in(&directory, ident, false)
+            .await
+            .unwrap());
         RocksMetaStore::cleanup_test_metastore("iceberg_failed_purge");
     }
 }

@@ -283,3 +283,125 @@ pub async fn iceberg_alter_properties(service: Box<dyn SqlClient>) -> TestResult
     assert!(error.contains("can't be changed"), "{}", error);
     Ok(())
 }
+
+pub async fn iceberg_rename_table(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    create_orders(&lake).await;
+    lake.create_namespace(&["archive"]).await;
+    let rename = |from: &str, to: &str| format!("ALTER TABLE lake.{} RENAME TO {}", from, to);
+    let count = |name: &str| format!("SELECT count(*) FROM lake.{}", name);
+
+    // A name says as much as differs from the old one.
+    let mut old = "db.orders";
+    for (to, new) in [
+        ("sales", "db.sales"),
+        ("archive.sales", "archive.sales"),
+        ("lake.db.old_sales", "db.old_sales"),
+    ] {
+        assert_eq!(query(service, &rename(old, to)).await.len(), 0);
+        assert_eq!(query(service, &count(new)).await, rows(&[4]), "{}", new);
+        query_error(service, &count(old)).await;
+        old = new;
+    }
+    query(service, &rename(old, "orders")).await;
+    query(service, "INSERT INTO lake.db.orders VALUES (5, 'Rome', 50)").await;
+
+    // The name is free, and its new table has nothing of the old one.
+    query(service, "CREATE TABLE lake.db.sales (id bigint)").await;
+    assert_eq!(query(service, &count("db.sales")).await, rows(&[0]));
+    for (from, to, expected) in [
+        ("db.sales", "orders", "'db.orders' already exists"),
+        ("db.sales", "sales", "'db.sales' already exists"),
+        ("db.sales", "gone.sales", "schema 'gone' does not exist"),
+        ("db.sales", "other.db.sales", "can't move to another source"),
+        ("db.sales", "a.b.c.d", "Invalid table name"),
+        ("db.sales", "\"sales$files\"", "is reserved"),
+        ("db.sales", "information_schema.sales", "is reserved"),
+        ("db.\"sales$files\"", "other", "can't be changed"),
+        ("db.gone", "other", "'db.gone' does not exist"),
+    ] {
+        let message = query_error(service, &rename(from, to)).await;
+        assert!(message.contains(expected), "{}: {}", to, message);
+    }
+    let sql = "ALTER TABLE IF EXISTS lake.db.gone RENAME TO other";
+    assert_eq!(query(service, sql).await.len(), 0);
+
+    // It works even if the catalog's answer doesn't say so.
+    lake.server.lose_rename();
+    query(service, &rename("db.sales", "found")).await;
+    assert_eq!(query(service, &count("db.found")).await, rows(&[0]));
+    lake.server.refuse("/v1/tables/rename", 403);
+    let message = query_error(service, &rename("db.found", "sales")).await;
+    assert!(message.contains("Unable to rename"), "{}", message);
+    lake.server.accept_all();
+    assert_eq!(query(service, &count("db.found")).await, rows(&[0]));
+    assert_eq!(query(service, &count("db.orders")).await, rows(&[5]));
+    Ok(())
+}
+
+pub async fn iceberg_truncate(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    let sum = "SELECT count(*), sum(amount) FROM lake.db.orders";
+    let insert = "INSERT INTO lake.db.orders VALUES (5, 'Rome', 50), (6, 'Rome', 60)";
+    for version in [FormatVersion::V2, FormatVersion::V3] {
+        create_orders(&lake).await;
+        lake.upgrade("orders", version).await;
+        let sql = "DELETE FROM lake.db.orders WHERE id = 1";
+        assert_eq!(query(service, sql).await, rows(&[1]));
+        let before = lake.snapshot("orders").await.unwrap();
+        assert_eq!(query(service, sum).await, rows(&[(3, 90)]));
+
+        let sql = "TRUNCATE TABLE lake.db.orders";
+        assert_eq!(query(service, sql).await.len(), 0);
+        assert_eq!(query(service, sum).await, rows(&[(0, NULL)]));
+        assert_eq!(lake.files("orders").await.len(), 0);
+        let table = lake.table("orders").await;
+        let summary = table.metadata().current_snapshot().unwrap().summary();
+        let of_summary = |name: &str| summary.additional_properties[name].clone();
+        for total in ["total-data-files", "total-delete-files", "total-records"] {
+            assert_eq!(of_summary(total), "0", "{}", total);
+        }
+        assert_eq!(of_summary("deleted-records"), "4");
+        assert_eq!(of_summary("removed-delete-files"), "1");
+
+        // An empty table has nothing to remove, and earlier versions keep their rows.
+        let emptied = lake.snapshot("orders").await;
+        query(service, "TRUNCATE lake.db.orders").await;
+        assert_eq!(lake.snapshot("orders").await, emptied);
+        let sql = format!(
+            "SELECT count(*), sum(amount) FROM lake.db.orders FOR VERSION AS OF {}",
+            before
+        );
+        assert_eq!(query(service, &sql).await, rows(&[(3, 90)]));
+
+        assert_eq!(query(service, insert).await, rows(&[2]));
+        assert_eq!(query(service, sum).await, rows(&[(2, 110)]));
+        // Runs again after others that commit at the same time.
+        lake.server.fail_commits(2);
+        query(service, "TRUNCATE TABLE lake.db.orders").await;
+        assert_eq!(query(service, sum).await, rows(&[(0, NULL)]));
+        query(service, "DROP TABLE lake.db.orders").await;
+    }
+
+    query(service, "TRUNCATE TABLE IF EXISTS lake.db.gone").await;
+    for (sql, expected) in [
+        ("TRUNCATE TABLE lake.db.gone", "'db.gone' does not exist"),
+        (
+            "TRUNCATE TABLE lake.db.a, lake.db.b",
+            "takes one table and no options",
+        ),
+        (
+            "TRUNCATE TABLE lake.db.a PARTITION (city = 'Rome')",
+            "takes one table and no options",
+        ),
+        ("TRUNCATE TABLE lake.db.\"a$files\"", "can't be changed"),
+        ("TRUNCATE TABLE gone.t", "Table 'gone.t' does not exist"),
+        ("TRUNCATE TABLE t", "not the name of an iceberg table"),
+    ] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains(expected), "{}: {}", sql, message);
+    }
+    Ok(())
+}

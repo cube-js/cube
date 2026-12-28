@@ -1,6 +1,7 @@
 //! What `ALTER TABLE` makes of the metadata of an Iceberg table. Its files stay as they are.
 
 use crate::iceberg::commit::metadata::MetadataChange;
+use crate::iceberg::commit::Retries;
 use crate::iceberg::ddl;
 use crate::sql::alter_table::{ColumnPosition, NewColumn, TableAlteration};
 use crate::CubeError;
@@ -10,10 +11,12 @@ use iceberg::spec::{
     NestedFieldRef, PartitionField, PrimitiveLiteral, PrimitiveType, Schema, StructType,
     TableMetadata, TableProperties, Transform, Type,
 };
-use iceberg::{TableRequirement, TableUpdate};
+use iceberg::table::Table;
+use iceberg::{Catalog, ErrorKind, TableIdent, TableRequirement, TableUpdate};
 use sqlparser::ast::{Expr, Ident};
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
+use tokio::time::Instant;
 
 /// Stands for the schema or partitioning that was added in the same commit.
 const LAST_ADDED: i32 = -1;
@@ -30,6 +33,65 @@ pub fn change_metadata(
         TableAlteration::SetProperties(properties) => set_properties(table, properties, is_own),
         _ => change_columns(table, alteration),
     }
+}
+
+/// Gives a table a new name. Its files stay where they are.
+pub async fn rename_table(
+    catalog: &dyn Catalog,
+    table: &Table,
+    new_ident: &TableIdent,
+    deadline: Instant,
+) -> Result<(), CubeError> {
+    let ident = table.identifier();
+    let failed = |e: iceberg::Error| CubeError::user(format!("Iceberg catalog error: {}", e));
+    let namespace = new_ident.namespace();
+    if namespace != ident.namespace()
+        && !catalog.namespace_exists(namespace).await.map_err(failed)?
+    {
+        return Err(CubeError::user(format!(
+            "Iceberg schema '{}' does not exist",
+            namespace
+        )));
+    }
+    if catalog.table_exists(new_ident).await.map_err(failed)? {
+        return Err(CubeError::user(format!(
+            "Iceberg table '{}' already exists",
+            new_ident
+        )));
+    }
+    let is_same = |found: &Table| found.metadata().uuid() == table.metadata().uuid();
+    let retries = Retries::new(table.metadata()).unwrap_or_else(|_| Retries::with_defaults());
+    let mut attempt = 0;
+    let error = loop {
+        let Err(error) = catalog.rename_table(ident, new_ident).await else {
+            return Ok(());
+        };
+        // Nothing was changed after a conflict.
+        if error.kind() != ErrorKind::CatalogCommitConflicts {
+            break error;
+        }
+        // Nobody waits for the rename after the deadline.
+        match retries.delay(attempt) {
+            Some(delay) if Instant::now() + delay < deadline => tokio::time::sleep(delay).await,
+            _ => break error,
+        }
+        if !matches!(catalog.load_table(ident).await, Ok(found) if is_same(&found)) {
+            break error;
+        }
+        attempt += 1;
+    };
+    // The answer can be lost, or be to a request that was repeated after the first one worked.
+    let is_there = match catalog.load_table(new_ident).await {
+        Ok(found) => is_same(&found),
+        Err(_) => false,
+    };
+    if is_there && matches!(catalog.table_exists(ident).await, Ok(false)) {
+        return Ok(());
+    }
+    Err(CubeError::user(format!(
+        "Unable to rename iceberg table '{}' to '{}'. Check which of the names exist before you repeat the statement: {}",
+        ident, new_ident, error
+    )))
 }
 
 /// What new ids and names depend on.
@@ -131,7 +193,9 @@ fn change_columns(
                 Ok(())
             })?)
         }
-        TableAlteration::SetPartitioning { .. } | TableAlteration::SetProperties(_) => {
+        TableAlteration::Rename(_)
+        | TableAlteration::SetPartitioning { .. }
+        | TableAlteration::SetProperties(_) => {
             return Err(CubeError::internal(format!(
                 "Not a change of columns: {:?}",
                 alteration
