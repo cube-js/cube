@@ -51,6 +51,13 @@ impl QueryPropertiesCompiler {
 
         let dimensions = self.compile_dimensions(&mut evaluator_compiler, options)?;
         let time_dimensions_raw = self.compile_time_dimensions(&mut evaluator_compiler, options)?;
+        Self::reject_granularity_spelled_twice(
+            &dimensions
+                .iter()
+                .chain(time_dimensions_raw.iter())
+                .cloned()
+                .collect::<Vec<_>>(),
+        )?;
         let measures = self.compile_measures(&mut evaluator_compiler, options)?;
         let segments = self.compile_segments(&mut evaluator_compiler, options)?;
 
@@ -288,6 +295,30 @@ impl QueryPropertiesCompiler {
                 ))
             })
             .collect()
+    }
+
+    // Two spellings of one predefined granularity (`Week`, `week`) are one member
+    // with two aliases, which the planner can't carry as separate columns.
+    fn reject_granularity_spelled_twice(symbols: &[Rc<MemberSymbol>]) -> Result<(), CubeError> {
+        let spellings = symbols
+            .iter()
+            .filter_map(|symbol| symbol.alias_suffix().map(|spelling| (symbol, spelling)))
+            .collect::<Vec<_>>();
+        for (i, (symbol, spelling)) in spellings.iter().enumerate() {
+            let twin = spellings[..i].iter().find(|(other, other_spelling)| {
+                other.id() == symbol.id() && other_spelling != spelling
+            });
+            if let Some((_, twin_spelling)) = twin {
+                return Err(CubeError::user(format!(
+                    "Time dimension {} is requested twice with the same granularity spelled \
+                     differently ({} and {}); use one spelling",
+                    symbol.full_name(),
+                    twin_spelling,
+                    spelling
+                )));
+            }
+        }
+        Ok(())
     }
 
     fn compile_measures(

@@ -936,3 +936,32 @@ async fn date_range_on_a_member_computed_from_the_stored_one() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn predefined_granularity_spelled_in_another_case_matches_rollups() {
+    for pre_agg in ["all_grains", "month_then_day"] {
+        let query = query("Week", "2025-01-01", "2025-02-28");
+        if let Some((rollup, source)) = rollup_vs_source(&query, pre_agg).await {
+            assert_eq!(rollup, source);
+        }
+    }
+}
+
+#[test]
+fn rollup_granularity_spelled_capitalized_is_rejected() {
+    for pre_agg in [
+        "week_spelled_capitalized",
+        "week_spelled_capitalized_single",
+    ] {
+        let ctx = ctx_with(&[pre_agg]);
+        let query = query("week", "2024-12-30", "2025-02-23");
+        let Err(err) = ctx.build_sql_with_used_pre_aggregations(&query) else {
+            panic!("{pre_agg}: a rollup with granularity 'Week' must be rejected");
+        };
+        assert!(
+            err.message.contains("write it as 'week'"),
+            "{pre_agg}: unexpected error: {}",
+            err.message
+        );
+    }
+}

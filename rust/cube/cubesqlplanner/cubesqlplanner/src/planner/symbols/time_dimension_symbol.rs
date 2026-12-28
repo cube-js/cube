@@ -61,11 +61,12 @@ impl TimeDimensionSymbol {
         date_range: Option<(String, String)>,
         alias_override: Option<String>,
     ) -> Rc<Self> {
-        let name_suffix = if let Some(granularity) = &granularity {
-            granularity.clone()
-        } else {
-            "day".to_string()
-        };
+        // The alias keeps the requested spelling (`..._Week`): callers read the result by it.
+        let name_suffix = granularity.clone().unwrap_or_else(|| "day".to_string());
+        let granularity = granularity
+            .as_deref()
+            .map(GranularityHelper::canonical_granularity_name);
+        let canonical_suffix = granularity.clone().unwrap_or_else(|| "day".to_string());
 
         assert!(!alias_override
             .as_ref()
@@ -81,7 +82,7 @@ impl TimeDimensionSymbol {
             id,
             base_symbol.name().clone(),
             alias,
-            format!("{}_{}", base_symbol.canonical_alias(), name_suffix),
+            format!("{}_{}", base_symbol.canonical_alias(), canonical_suffix),
             base_symbol.path().clone(),
         );
         Rc::new(Self {
@@ -185,9 +186,8 @@ impl TimeDimensionSymbol {
         self.compiled_path.id()
     }
 
-    /// Granularity name appended to the base symbol's alias and full
-    /// name (e.g. `day`, `month`). Defaults to `day` when no
-    /// granularity is set.
+    /// Granularity name appended to the default alias, spelled as requested
+    /// (e.g. `day`, `Week`). Defaults to `day` when no granularity is set.
     pub fn alias_suffix(&self) -> String {
         self.alias_suffix.clone()
     }

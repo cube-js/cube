@@ -1,5 +1,5 @@
 use crate::test_fixtures::cube_bridge::MockSchema;
-use crate::test_fixtures::test_utils::TestContext;
+use crate::test_fixtures::test_utils::{table_rows, TestContext};
 use indoc::indoc;
 
 fn create_context() -> TestContext {
@@ -407,4 +407,94 @@ fn test_raw_time_dimension_converted_once() {
         .unwrap();
 
     assert_eq!(sql.matches("AT TIME ZONE").count(), 1, "got: {sql}");
+}
+
+async fn assert_same_rows_as_lowercase(ctx: &TestContext, query: &str, seed: &str, spelled: &str) {
+    let lowercase = query.replace(spelled, &spelled.to_lowercase());
+    let alias = format!("created_at_{spelled}");
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(sql.contains(&alias), "{alias} not in:\n{sql}");
+
+    if let (Some(result), Some(expected)) = (
+        ctx.try_execute_pg(query, seed).await,
+        ctx.try_execute_pg(&lowercase, seed).await,
+    ) {
+        assert_eq!(
+            table_rows(&result),
+            table_rows(&expected),
+            "{spelled}:\n{result}\nlowercase:\n{expected}"
+        );
+        assert!(result.contains(&alias), "{alias} not in:\n{result}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_predefined_granularity_spelled_in_another_case() {
+    let ctx = create_context();
+
+    for spelled in ["Week", "MONTH"] {
+        let query = format!(
+            indoc! {"
+                measures:
+                  - orders.count
+                time_dimensions:
+                  - dimension: orders.created_at
+                    granularity: {}
+                    dateRange:
+                      - \"2024-01-01\"
+                      - \"2024-12-31\"
+                order:
+                  - id: orders.created_at
+            "},
+            spelled
+        );
+        assert_same_rows_as_lowercase(&ctx, &query, "integration_basic_tables.sql", spelled).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_predefined_granularity_in_two_spellings_is_rejected() {
+    let ctx = create_context();
+    let query = indoc! {"
+        measures:
+          - orders.count
+        time_dimensions:
+          - dimension: orders.created_at
+            granularity: Week
+          - dimension: orders.created_at
+            granularity: week
+    "};
+    let err = ctx.build_sql(query).unwrap_err();
+    assert!(
+        err.message.contains("spelled differently"),
+        "unexpected error: {}",
+        err.message
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_granularity_spelled_differently_in_dimensions_and_time_dimensions_is_rejected() {
+    let ctx = TestContext::new(MockSchema::from_yaml_file(
+        "common/integration_derived_time_dim_shift_pre_agg.yaml",
+    ))
+    .unwrap();
+    let query = indoc! {"
+        measures:
+          - pa_customers.total_value_prev_month
+        dimensions:
+          - pa_customers.return_day.MONTH
+        time_dimensions:
+          - dimension: pa_customers.return_day
+            granularity: month
+            dateRange:
+              - \"2024-01-01\"
+              - \"2024-12-31\"
+    "};
+    let err = ctx.build_sql(query).unwrap_err();
+    assert!(
+        err.message.contains("spelled differently"),
+        "unexpected error: {}",
+        err.message
+    );
 }
