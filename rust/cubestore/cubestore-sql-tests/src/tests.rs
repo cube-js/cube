@@ -6,6 +6,7 @@ use crate::iceberg::cleanup_tests::*;
 use crate::iceberg::cube_store_table_tests::*;
 use crate::iceberg::external_table_tests::*;
 use crate::iceberg::format_tests::*;
+use crate::iceberg::function_tests::*;
 use crate::iceberg::grouping_tests::*;
 use crate::iceberg::new_table_tests::*;
 use crate::iceberg::security_tests::*;
@@ -164,6 +165,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("hyperloglog_snowflake", hyperloglog_snowflake),
         t("hyperloglog_databricks", hyperloglog_databricks),
         t("approx_set", approx_set),
+        t("trino_functions", trino_functions),
         t("xirr", xirr),
         t(
             "aggregate_index_hll_databricks",
@@ -489,6 +491,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_shared_stages", iceberg_shared_stages),
         t("iceberg_stage_cache", iceberg_stage_cache),
         t("iceberg_grouping_sets", iceberg_grouping_sets),
+        t("iceberg_trino_functions", iceberg_trino_functions),
         t("iceberg_concurrent_changes", iceberg_concurrent_changes),
         t("iceberg_branches", iceberg_branches),
         t("iceberg_branch_writes", iceberg_branch_writes),
@@ -598,6 +601,7 @@ lazy_static::lazy_static! {
         "iceberg_distributed",
         "iceberg_file_cache",
         "iceberg_grouping_sets",
+        "iceberg_trino_functions",
         "iceberg_file_formats",
         "iceberg_file_format_deletes",
         "iceberg_file_format_changes",

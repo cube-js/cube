@@ -6,6 +6,7 @@ pub mod cleanup_tests;
 pub mod cube_store_table_tests;
 pub mod external_table_tests;
 pub mod format_tests;
+pub mod function_tests;
 pub mod grouping_tests;
 mod hive_server;
 mod lake;

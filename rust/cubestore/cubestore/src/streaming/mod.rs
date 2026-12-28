@@ -1983,6 +1983,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn streaming_kafka_try() {
+        let rows = stream_kafka_select(
+            "streaming_kafka_try",
+            "SELECT `ANONYMOUSID`, `MESSAGEID`, `FILTER_ID`, \
+             CAST(try(CAST(json_extract_scalar(`MESSAGEID`, ''$.id'') AS INT)) IS NULL AS TEXT) AS `VALUE` \
+             FROM `EVENTS_BY_TYPE` WHERE try(CAST(`FILTER_ID` AS INT)) >= 1000 AND `FILTER_ID` < 1400",
+            "SELECT COUNT(*) FROM test.events WHERE `VALUE` = 'true'",
+        )
+        .await;
+        assert_eq!(rows, vec![Row::new(vec![TableValue::Int(800)])]);
+    }
+
+    #[tokio::test]
     async fn streaming_kafka_md5() {
         let rows = stream_kafka_select(
             "streaming_kafka_md5",
