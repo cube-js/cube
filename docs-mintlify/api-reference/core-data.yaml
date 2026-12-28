@@ -139,151 +139,63 @@ paths:
       security:
         - apiToken: []
       x-mint:
-        content: >-
+        content: |-
           Runs a [query](/reference/core-data-apis/rest-api/query-format) and returns the result.
-
           The endpoint needs the `data` [API scope](/reference/core-data-apis/rest-api#api-scopes).
 
-
           `GET /v1/load` takes the same parameters in the query string, with `query` as
-
           URL-encoded JSON. Use `POST` when the query is too long for a URL.
 
-
           To choose the layout of `data`, set `responseFormat` inside the query object, e.g.,
-
           `{"query": {"measures": ["orders.count"], "responseFormat": "compact"}}`. In an array of
-
           queries, it's ignored, and every result has the default layout:
 
-
           - `default`, the default, returns one object per row, keyed by member name.
-
           - `compact` returns `{ members, dataset }`, with one array per row.
-
           - `columnar` returns `{ members, columns }`, with one array per member.
 
-
           If the query takes too long, the response is `{"error": "Continue wait"}`. Send the same
-
           request again, with the same span ID in `x-request-id`, until you get the result (see
-
           [`Continue wait`](/reference/core-data-apis/rest-api#continue-wait)).
 
-
           `/v1/subscribe` takes `GET` and `POST` with the same parameters, needs the same scope, and
-
           returns the same response. The [JavaScript SDK](/reference/javascript-sdk) uses it for
-
           `subscribe()`.
-
 
           ## Response
 
-
-          The response schema shows the response with `queryType` set to `multi`, which puts each
-
-          query's result in `results`. Without `queryType`, the response is one result, with these
-
-          properties:
-
-
-          | Property | Description |
-
-          | --- | --- |
-
-          | `query` | The query as Cube ran it, with defaults filled in, such as `limit` and
-          `timezone` |
-
-          | `data` | The result rows. With the default `responseFormat`, each row is an object keyed
-          by member name |
-
-          | `annotation` | Metadata for each member in the query, under `measures`, `dimensions`,
-          `segments` and `timeDimensions` (see below) |
-
-          | `lastRefreshTime` | When the data was last refreshed, as an ISO 8601 timestamp |
-
-          | `usedPreAggregations` | The pre-aggregations that served the result, keyed by table name
-          (see below). Absent when the query hit no pre-aggregation |
-
-          | `external` | `true` if the result came from a pre-aggregation in Cube Store |
-
-          | `dataSource` | The [data source](/admin/connect-to-data/multiple-data-sources) the query
-          ran against |
-
-          | `dbType` | The type of that data source, e.g., `postgres` |
-
-          | `extDbType` | The type of the pre-aggregation storage, e.g., `cubestore` |
-
-          | `slowQuery` | `true` if the query was too slow to refresh during the request, so the
-          result came from the cache. The [cache
-          control](/reference/core-data-apis/rest-api#cache-control) strategy decides when that
-          happens |
-
-          | `total` | Only when the query sets [`total:
-          true`](/reference/core-data-apis/rest-api/query-format#query-properties): the number of
-          rows the query returns without its `limit` and `offset`. Use it to paginate |
-
+          Without `queryType`, the response is the result of one query. With `queryType` set to
+          `multi`, it has the result of each query in `results`, and `pivotQuery`, the query that
+          the [JavaScript SDK](/reference/javascript-sdk) uses to combine them.
 
           Each member in `annotation` has `title`, `shortTitle` and `type`. When the data model sets
-
           them, it also has `description`, `format`, `currency` and `meta`. Measures have
-
           `drillMembers`, the same list split into `dimensions` and `measures` as
-
           `drillMembersGrouped`, and `drillQueries` when the measure has
-
           [drill queries](/reference/data-modeling/measures#drill_queries). A time dimension with a
-
           granularity is listed under `timeDimensions` both as itself and as
-
           `<member>.<granularity>`, which carries the `granularity` with its `name`, `title` and
-
           `interval`.
 
-
           Each entry in `usedPreAggregations` has `preAggregationId`, the name in the data model
-
           (e.g., `orders.main`), which stays the same across rebuilds, as well as `lastUpdatedAt`
-
           and `type`. A `rollupJoin` or `rollupLambda` pre-aggregation is reported as the rollups
-
           it reads, not as itself.
-
 
           <Note>
 
-
           `usedPreAggregations` names your pre-aggregations, and every API consumer gets it,
-
           including a browser app that holds an API token. The table of one specific build
-
           (`targetTableName`) and `refreshKeyValues` are returned only in
-
           [development mode](/reference/configuration/environment-variables#cubejs_dev_mode) and to
-
           the Playground.
-
 
           </Note>
 
-
           Numbers come back as the database driver returns them. Most drivers return strings, so
-
           that no precision is lost. To get JavaScript numbers, use the `castNumerics` option of the
-
           [JavaScript SDK](/reference/javascript-sdk/reference/cubejs-client-core#loadmethodoptions)
-
           (see [Retrieving numeric values on the front-end](/recipes/core-data-api/cast-numerics)).
-
-
-          With `queryType` set to `multi`, the response is `{ queryType, results, pivotQuery,
-
-          slowQuery }`. `results` holds one response like the above for each query. `queryType` is
-
-          `regularQuery`, `compareDateRangeQuery` or `blendingQuery`, and `pivotQuery` is the query
-
-          that the [JavaScript SDK](/reference/javascript-sdk) uses to combine the results.
   /v1/cubesql:
     post:
       operationId: cubesqlV1
@@ -739,90 +651,23 @@ paths:
       security:
         - apiToken: []
       x-mint:
-        content: >-
+        content: |-
           Returns the cubes and views of the data model with their members. Use it to build a
-
           query UI or to find out what can be queried. It leaves out cubes, views and members that
-
           aren't [public](/reference/data-modeling/cube#public), except in
-
           [development mode](/reference/configuration/environment-variables#cubejs_dev_mode) and to
-
           the Playground. In the Cube cloud platform, the
-
           [Metadata API](/reference/core-data-apis/rest-api#metadata-api) returns the data model
-
           with its data lineage. The endpoint needs the `meta`
-
           [API scope](/reference/core-data-apis/rest-api#api-scopes).
-
 
           ## Response
 
-
-          The response schema lists `compilerId`, which this endpoint doesn't return, and leaves
-
-          out `viewGroups`, which it does. The response has these properties:
-
-
-          | Property | Description |
-
-          | --- | --- |
-
-          | `cubes` | The cubes and views (see below) |
-
-          | `viewGroups` | The top-level [view groups](/reference/data-modeling/view-group). Each
-          has `name`, `title`, `description` when set, `views`, the views it lists directly, and
-          `includes`, its views and nested groups in authoring order: a view as a string, a nested
-          group as an object with these same fields. Views left out of `cubes` are left out here
-          too, and so are groups with no views left. Absent when no group is left, or with
-          `extended` |
-
-
-          Each cube or view has:
-
-
-          | Property | Description |
-
-          | --- | --- |
-
-          | `name` | The name in the data model |
-
-          | `type` | `cube` or `view` |
-
-          | `title` | The human-readable name |
-
-          | `description` | The description, when set |
-
-          | `meta` | The custom [metadata](/reference/data-modeling/cube#meta), when set |
-
-          | `public`, `isVisible` | Whether the cube or view is public. `false` only for a private
-          one, returned in development mode or to the Playground |
-
-          | `viewGroups` | Views only: the names of the view groups that list the view directly.
-          Absent for a view in no group |
-
-          | `connectedComponent` | Cubes only: an integer. Two cubes with the same value have at
-          least one join path between them |
-
-          | `measures`, `dimensions`, `segments` | The members (see below) |
-
-          | `hierarchies` | The [hierarchies](/reference/data-modeling/hierarchies) |
-
-          | `folders`, `nestedFolders` | Views only: the flat and the nested
-          [folders](/reference/data-modeling/view#folders) |
-
-
           Each member has `name` (qualified with the cube or view name), `title`, `shortTitle` and
-
           `type`, as well as `description`, `meta`, `format` and `currency` when the data model sets
-
           them. Segments have no `type`. Like cubes and views, members have `public` and
-
           `isVisible`. A view member also has `aliasMember`, the cube member it comes from. Beyond
-
           that:
-
 
           - **Measures** have `aggType`, the measure type in the data model (e.g., `count`), while
             `type` is the type of the value (e.g., `number`). They also have `cumulative`,
@@ -849,7 +694,6 @@ paths:
             lists its declared values in order, under `values`.
 
           A query UI should leave out members with `synthetic: true`. Cube adds them for its own
-
           use, such as formatting values and building links.
   /v1/sql:
     post:
@@ -3078,14 +2922,18 @@ components:
       properties:
         name:
           type: string
+          description: The name in the data model.
         title:
           type: string
+          description: The human-readable name.
         type:
           $ref: '#/components/schemas/V1CubeMetaType'
         meta:
           type: object
+          description: The custom [metadata](/reference/data-modeling/cube#meta), when set.
         description:
           type: string
+          description: Only when set.
         measures:
           type: array
           items:
@@ -3102,18 +2950,44 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/V1CubeMetaJoin'
+          description: The cube's joins. Only with `extended`.
         folders:
           type: array
           items:
             $ref: '#/components/schemas/V1CubeMetaFolder'
+          description: 'Views only: the flat [folders](/reference/data-modeling/view#folders).'
         nestedFolders:
           type: array
           items:
             $ref: '#/components/schemas/V1CubeMetaNestedFolder'
+          description: 'Views only: the nested [folders](/reference/data-modeling/view#folders).'
         hierarchies:
           type: array
           items:
             $ref: '#/components/schemas/V1CubeMetaHierarchy'
+          description: The [hierarchies](/reference/data-modeling/hierarchies).
+        public:
+          type: boolean
+          description: >-
+            Whether the cube or view is public. `false` only for a private one, returned in
+            development mode or to the Playground.
+        isVisible:
+          type: boolean
+          description: The same as `public`.
+        viewGroups:
+          type: array
+          description: >-
+            Views only: the names of the view groups that list the view directly. Absent for a view
+            in no group.
+          items:
+            type: string
+        connectedComponent:
+          type: integer
+          description: >-
+            Cubes only. Two cubes with the same value have at least one join path between them.
+            Joins with an `alias` don't count, and a cube that no other join connects doesn't have
+            this field.
+      description: A cube or a view. With `extended`, it has more fields, such as `fileName`.
     V1CubeMetaCustomNumericFormat:
       type: object
       description: Custom numeric format for numeric measures and dimensions
@@ -3199,6 +3073,23 @@ components:
             dimensions, whose `type` is reported as `string`
           items:
             type: string
+        primaryKey:
+          type: boolean
+        suggestFilterValues:
+          type: boolean
+        synthetic:
+          type: boolean
+          description: Only `true`, for a dimension that Cube generates from a link.
+        links:
+          type: array
+          description: The dimension's [links](/reference/data-modeling/dimensions#links), when it has any.
+          items:
+            type: object
+        public:
+          type: boolean
+        isVisible:
+          type: boolean
+          description: The same as `public`.
     V1CubeMetaDimensionGranularity:
       type: object
       required:
@@ -3222,6 +3113,41 @@ components:
       enum:
         - asc
         - desc
+    V1CubeMetaDrillQuery:
+      type: object
+      required:
+        - name
+        - title
+        - members
+        - membersGrouped
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        icon:
+          type: string
+        members:
+          type: array
+          items:
+            type: string
+        membersGrouped:
+          $ref: '#/components/schemas/V1CubeMetaMembersGrouped'
+        order:
+          type: object
+          additionalProperties:
+            type: string
+            enum:
+              - asc
+              - desc
+        limit:
+          type: integer
+        filters:
+          type: array
+          items:
+            type: object
     V1CubeMetaFolder:
       type: object
       required:
@@ -3283,6 +3209,8 @@ components:
           type: array
           items:
             type: string
+        public:
+          type: boolean
     V1CubeMetaJoin:
       type: object
       required:
@@ -3324,8 +3252,10 @@ components:
           type: string
         type:
           type: string
+          description: The type of the value, e.g., `number`.
         aggType:
           type: string
+          description: The measure type in the data model, e.g., `count`.
         meta:
           type: object
         format:
@@ -3348,6 +3278,39 @@ components:
             True for members generated from other members, such as the `<measure>___format` measure
             of a dynamic format
           type: boolean
+        cumulativeTotal:
+          type: boolean
+        drillMembers:
+          type: array
+          description: The drill-down members.
+          items:
+            type: string
+        drillMembersGrouped:
+          $ref: '#/components/schemas/V1CubeMetaMembersGrouped'
+        drillQueries:
+          type: array
+          description: >-
+            The measure's [drill queries](/reference/data-modeling/measures#drill_queries), when it
+            has any.
+          items:
+            $ref: '#/components/schemas/V1CubeMetaDrillQuery'
+        public:
+          type: boolean
+        isVisible:
+          type: boolean
+          description: The same as `public`.
+    V1CubeMetaMembersGrouped:
+      type: object
+      description: The same members, split into measures and dimensions.
+      properties:
+        measures:
+          type: array
+          items:
+            type: string
+        dimensions:
+          type: array
+          items:
+            type: string
     V1CubeMetaNestedFolder:
       type: object
       required:
@@ -3380,6 +3343,11 @@ components:
           type: string
         meta:
           type: object
+        public:
+          type: boolean
+        isVisible:
+          type: boolean
+          description: The same as `public`.
     V1CubeMetaSimpleFormat:
       type: string
       description: Simple format
@@ -3414,6 +3382,45 @@ components:
       properties:
         error:
           type: string
+    V1LoadContinueWait:
+      type: object
+      title: Continue wait
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          enum:
+            - Continue wait
+          description: >-
+            The query is still running. Send the same request again: see [`Continue
+            wait`](/reference/core-data-apis/rest-api#continue-wait).
+    V1LoadMultiResult:
+      type: object
+      title: queryType set to multi
+      required:
+        - queryType
+        - results
+      properties:
+        queryType:
+          type: string
+          enum:
+            - regularQuery
+            - compareDateRangeQuery
+            - blendingQuery
+        results:
+          type: array
+          description: The result of each query.
+          items:
+            $ref: '#/components/schemas/V1LoadResult'
+        pivotQuery:
+          type: object
+          description: >-
+            The query that the [JavaScript SDK](/reference/javascript-sdk) uses to combine the
+            results.
+        slowQuery:
+          type: boolean
+          description: '`true` if `slowQuery` is `true` in any of the results.'
     V1LoadRequest:
       type: object
       properties:
@@ -3434,9 +3441,15 @@ components:
           default: stale-if-slow
           description: The [cache control](/reference/core-data-apis/rest-api#cache-control) strategy.
         query:
-          type: object
-          $ref: '#/components/schemas/V1LoadRequestQuery'
           description: A [query](/reference/core-data-apis/rest-api/query-format), or an array of queries.
+          oneOf:
+            - $ref: '#/components/schemas/V1LoadRequestQuery'
+            - type: array
+              title: Several queries
+              items:
+                $ref: '#/components/schemas/V1LoadRequestQuery'
+      required:
+        - query
     V1LoadRequestJoinHint:
       type: array
       items:
@@ -3461,11 +3474,25 @@ components:
           items:
             $ref: '#/components/schemas/V1LoadRequestQueryTimeDimension'
         order:
-          type: array
-          items:
-            type: array
-            items:
-              type: string
+          description: >-
+            The [sort order](/reference/core-data-apis/rest-api/query-format#sort-order), as an
+            object or as an array of pairs.
+          oneOf:
+            - type: object
+              title: Object
+              description: 'A direction for each member, e.g., `{"orders.count": "desc"}`.'
+              additionalProperties:
+                type: string
+                enum:
+                  - asc
+                  - desc
+            - type: array
+              title: Array
+              description: Pairs of a member and a direction, e.g., `[["orders.count", "desc"]]`.
+              items:
+                type: array
+                items:
+                  type: string
         limit:
           type: integer
           format: int32
@@ -3495,6 +3522,13 @@ components:
             - default
             - compact
             - columnar
+        total:
+          type: boolean
+          default: false
+          description: >-
+            Set to `true` to also get the number of rows without `limit` and `offset`, as `total` in
+            the response.
+      title: One query
     V1LoadRequestQueryFilterBase:
       type: object
       properties:
@@ -3505,7 +3539,14 @@ components:
         values:
           type: array
           items:
-            type: string
+            oneOf:
+              - type: string
+                nullable: true
+              - type: number
+              - type: boolean
+          description: >-
+            Strings, numbers, booleans, or `null` for rows with no value. See the
+            [operators](/reference/core-data-apis/rest-api/query-format#filters-operators).
     V1LoadRequestQueryFilterItem:
       oneOf:
         - $ref: '#/components/schemas/V1LoadRequestQueryFilterBase'
@@ -3535,22 +3576,34 @@ components:
         granularity:
           type: string
         dateRange:
-          type: object
-    V1LoadResponse:
-      type: object
-      required:
-        - results
-      properties:
-        pivotQuery:
-          type: object
-        slowQuery:
-          type: boolean
-        queryType:
-          type: string
-        results:
+          description: >-
+            The first and the last date, or a string with one date or a [relative date
+            range](/reference/core-data-apis/rest-api/query-format#relative-date-range).
+          oneOf:
+            - type: array
+              title: Dates
+              items:
+                type: string
+            - type: string
+              title: One date or a relative date range
+        compareDateRange:
           type: array
+          description: >-
+            Date ranges to compare, each in the format of `dateRange`. Used instead of `dateRange`,
+            with `queryType` set to `multi`.
           items:
-            $ref: '#/components/schemas/V1LoadResult'
+            oneOf:
+              - type: array
+                title: Dates
+                items:
+                  type: string
+              - type: string
+                title: One date or a relative date range
+    V1LoadResponse:
+      oneOf:
+        - $ref: '#/components/schemas/V1LoadResult'
+        - $ref: '#/components/schemas/V1LoadMultiResult'
+        - $ref: '#/components/schemas/V1LoadContinueWait'
     V1LoadResult:
       type: object
       required:
@@ -3559,26 +3612,32 @@ components:
       properties:
         dataSource:
           type: string
+          description: The [data source](/admin/connect-to-data/multiple-data-sources) the query ran against.
         annotation:
           $ref: '#/components/schemas/V1LoadResultAnnotation'
+          description: Metadata for each member in the query, keyed by member name.
         data:
           $ref: '#/components/schemas/V1LoadResultData'
         refreshKeyValues:
           type: array
           items:
             type: object
+          description: >-
+            Returned only in [development
+            mode](/reference/configuration/environment-variables#cubejs_dev_mode) and to the
+            Playground.
         lastRefreshTime:
           type: string
+          format: date-time
+          description: When the data was last refreshed.
         external:
           type: boolean
-          description: '`true` when the result was served from an external (CubeStore) pre-aggregation.'
+          description: '`true` if the result came from a pre-aggregation in Cube Store.'
         usedPreAggregations:
           type: object
           description: >-
-            Pre-aggregations this result was served from, keyed by pre-aggregation table name. Each
-            entry carries `preAggregationId`, `lastUpdatedAt` and `type`. Absent when the query hit
-            no pre-aggregation. In dev mode and for the Playground the entries also carry
-            `targetTableName` and `refreshKeyValues`.
+            The pre-aggregations that served the result, keyed by table name. Absent when the query
+            hit no pre-aggregation.
           additionalProperties:
             type: object
             properties:
@@ -3588,6 +3647,28 @@ components:
                 type: integer
               type:
                 type: string
+        query:
+          type: object
+          description: The query as Cube ran it, with defaults filled in, such as `limit` and `timezone`.
+        dbType:
+          type: string
+          description: The type of that data source, e.g., `postgres`.
+        extDbType:
+          type: string
+          description: The type of the pre-aggregation storage, e.g., `cubestore`.
+        slowQuery:
+          type: boolean
+          description: >-
+            `true` if the query was too slow to refresh during the request, so the result came from
+            the cache. The [cache control](/reference/core-data-apis/rest-api#cache-control)
+            strategy decides when that happens.
+        total:
+          type: integer
+          description: >-
+            Only when the query sets [`total:
+            true`](/reference/core-data-apis/rest-api/query-format#query-properties): the number of
+            rows the query returns without its `limit` and `offset`. Use it to paginate.
+      title: One query
     V1LoadResultAnnotation:
       type: object
       required:
@@ -3637,6 +3718,7 @@ components:
           items:
             type: array
             items: {}
+      title: columnar
     V1LoadResultDataCompact:
       type: object
       description: >-
@@ -3659,6 +3741,7 @@ components:
           items:
             type: array
             items: {}
+      title: compact
     V1LoadResultDataRow:
       type: array
       description: >-
@@ -3666,6 +3749,7 @@ components:
         name.
       items:
         type: object
+      title: default
     V1MetaResponse:
       type: object
       properties:
@@ -3673,5 +3757,33 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/V1CubeMeta'
-        compilerId:
+          description: The cubes and views.
+        viewGroups:
+          type: array
+          description: >-
+            The top-level [view groups](/reference/data-modeling/view-group). Views left out of
+            `cubes` are left out here too, and so are groups with no views left. Absent when no
+            group is left, or with `extended`.
+          items:
+            $ref: '#/components/schemas/V1MetaViewGroup'
+    V1MetaViewGroup:
+      type: object
+      properties:
+        name:
           type: string
+        title:
+          type: string
+        description:
+          type: string
+          description: Only when set.
+        views:
+          type: array
+          description: The views the group lists directly.
+          items:
+            type: string
+        includes:
+          type: array
+          description: >-
+            The group's views and nested groups in authoring order: a view as a string, a nested
+            group as an object with these same fields.
+          items: {}
