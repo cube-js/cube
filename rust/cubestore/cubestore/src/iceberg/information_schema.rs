@@ -353,7 +353,6 @@ impl ListingTable {
         Ok(columns_of(ident, table.metadata().current_schema()))
     }
 
-    /// The rows of a view in the listing.
     async fn view_rows(&self, ident: &TableIdent) -> iceberg::Result<Vec<Vec<String>>> {
         let view = match &self.views {
             Some(views) => views.load_view(ident).await?,

@@ -564,6 +564,14 @@ mod tests {
                 "SELECT id FROM lake.db.u NATURAL JOIN lake.db.w",
                 "NATURAL JOIN",
             ),
+            (
+                "SELECT id FROM (lake.db.v JOIN (lake.db.u NATURAL JOIN lake.db.w) ON true)",
+                "NATURAL JOIN",
+            ),
+            (
+                "SELECT a FROM (lake.db.u CROSS JOIN lake.db.w) AS t (a, b)",
+                "a list of names",
+            ),
         ] {
             let error = error(&format!("CREATE VIEW db.v AS {}", query));
             assert!(error.contains(what), "{}", error);

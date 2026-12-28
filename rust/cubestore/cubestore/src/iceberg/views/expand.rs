@@ -195,7 +195,6 @@ impl IcebergServiceImpl {
         }
     }
 
-    /// Looks for a view with the name.
     async fn find_view(
         &self,
         reading: &Reading,

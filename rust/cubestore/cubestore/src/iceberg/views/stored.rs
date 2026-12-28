@@ -232,6 +232,16 @@ pub fn depends_on_columns(query: &Query) -> Option<&'static str> {
                 TableFactor::Derived {
                     alias, subquery, ..
                 } => (alias, has_wildcard(subquery)),
+                // `(a JOIN b)` has its joins here, and not in the query.
+                TableFactor::NestedJoin {
+                    table_with_joins,
+                    alias,
+                } => {
+                    if table_with_joins.joins.iter().any(is_natural) {
+                        return ControlFlow::Break(NATURAL);
+                    }
+                    (alias, true)
+                }
                 _ => return ControlFlow::Continue(()),
             };
             let renames = alias.as_ref().is_some_and(|a| !a.columns.is_empty());
@@ -248,6 +258,7 @@ pub fn depends_on_columns(query: &Query) -> Option<&'static str> {
     }
 }
 
+const NATURAL: &str = "NATURAL JOIN. Use ON or USING";
 const RENAMED: &str = "a list of names for the columns of a table or of *, as in t (a, b). Name the columns in the query with AS";
 
 /// Queries in parentheses are visited on their own.
@@ -262,7 +273,7 @@ fn check_selects(body: &SetExpr) -> ControlFlow<&'static str> {
     };
     let mut joins = select.from.iter().flat_map(|table| &table.joins);
     if joins.any(is_natural) {
-        return ControlFlow::Break("NATURAL JOIN. Use ON or USING");
+        return ControlFlow::Break(NATURAL);
     }
     if !returns_wildcard(body) {
         return ControlFlow::Continue(());
