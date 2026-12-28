@@ -388,7 +388,10 @@ If `skipped_splits` is lower than you expect, find out whether the wait is the r
 
 ## Set memory, disk and time limits
 
-Queries and writes on Iceberg tables share a memory limit on each node. When a sort, a join or an
+Queries and writes on Iceberg tables share a memory limit on each node.
+`CREATE TABLE ... AS` for Cube Store tables, which includes
+[pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
+counts as a write on an Iceberg table here, whatever tables it reads. When a sort, a join or an
 aggregation reaches it, Cube Store moves part of the data to disk, so the query
 gets slower instead of running the node out of memory. Some queries can still
 [fail at the limit][ref-memory-limit], such as those that join large tables on

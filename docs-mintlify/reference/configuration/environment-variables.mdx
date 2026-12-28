@@ -3803,7 +3803,7 @@ its number of columns. Indexes whose share doesn't fit wait for running writes
 to finish. An index whose share is larger than the whole budget runs alone, and
 its memory can go past the budget. Set it to bound the memory of imports into
 tables with many indexes or many columns, at the cost of writing fewer indexes
-in parallel. To make each batch of a CSV import smaller instead, set
+in parallel. To make each batch of a CSV import or a `CREATE TABLE ... AS` smaller instead, set
 [`CUBESTORE_WAL_SPLIT_SIZE_THRESHOLD`](#cubestore_wal_split_size_threshold).
 
 | Possible values                | Default   |
