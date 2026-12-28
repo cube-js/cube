@@ -131,10 +131,10 @@ that joins the results. If a worker's part of a stage took long enough, Cube Sto
 copies its result to its remote storage, with [some exceptions][ref-stage-cache-size].
 
 If a query itself needs the same result more than once, such as a `WITH` query that it uses
-twice, workers compute it once, with [some exceptions](#limitations). This applies to results
-of aggregations and joins. Workers read
-the files of a table again if a query only filters its rows, as many self-joins do, because that
-takes about as long as to write the rows to disk and read them back.
+twice, workers compute it once, with [some exceptions](#limitations). This doesn't apply to
+parts of a query that only read, filter or union rows, or compute columns from them, such as
+both sides of many self-joins. Workers read the files again for those parts, because that takes
+about as long as to write the rows to disk and read them back.
 
 A later query reads a kept result, on any worker, if its files are divided between workers
 in the same way. Cube Store can divide them differently after you add or remove a worker,
