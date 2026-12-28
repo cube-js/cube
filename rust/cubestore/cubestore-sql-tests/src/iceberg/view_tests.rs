@@ -539,6 +539,21 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
             "floating",
         ),
         (
+            "SELECT CAST(x AS varchar) y FROM (SELECT id AS x FROM sales UNION ALL SELECT weight FROM sales) q",
+            ("y", "string"),
+            "CAST",
+        ),
+        (
+            "SELECT DISTINCT x FROM (SELECT NULL AS x UNION ALL SELECT weight FROM sales) q",
+            ("x", "double"),
+            "floating",
+        ),
+        (
+            "SELECT id FROM (SELECT id, CASE WHEN id = 1 THEN id ELSE weight END AS x FROM sales) q WHERE x > 1",
+            ("id", "long"),
+            "floating",
+        ),
+        (
             "SELECT a.id FROM sales a JOIN sales b ON a.weight = b.weight",
             ("id", "long"),
             "floating",

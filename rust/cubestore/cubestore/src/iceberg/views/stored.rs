@@ -109,7 +109,7 @@ impl StoredView {
         options: &ConfigOptions,
     ) -> Result<LogicalPlan, CubeError> {
         if self.dialect != ViewDialect::CubeStore {
-            plan = check_types(plan, self.dialect)?;
+            plan = check_types(plan, self.dialect, options)?;
         }
         // Before that, the types of the results are not final.
         let plan = TypeCoercion::new().analyze(plan, options)?;

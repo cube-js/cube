@@ -5,6 +5,7 @@
 use crate::iceberg::views::stored::ViewDialect;
 use crate::CubeError;
 use datafusion::arrow::datatypes::{DataType, TimeUnit};
+use datafusion::common::config::ConfigOptions;
 use datafusion::common::tree_node::{Transformed, TreeNode};
 use datafusion::common::DFSchema;
 use datafusion::logical_expr::expr::{
@@ -15,6 +16,8 @@ use datafusion::logical_expr::utils::merge_schema;
 use datafusion::logical_expr::{
     Between, BinaryExpr, Case, Cast, Distinct, Expr, ExprSchemable, Like, LogicalPlan, Operator,
 };
+use datafusion::optimizer::analyzer::type_coercion::TypeCoercion;
+use datafusion::optimizer::AnalyzerRule;
 
 /// Decimals from this precision on can be results that the engines round in different ways.
 const LARGE_DECIMAL: u8 = 38;
@@ -53,26 +56,23 @@ fn kind_of(data_type: &DataType) -> Kind {
     }
 }
 
-/// Returns the plan with the few expressions replaced that need other types here.
-pub fn check_types(plan: LogicalPlan, dialect: ViewDialect) -> Result<LogicalPlan, CubeError> {
-    let checker = Checker { dialect };
-    checker.plan(&plan)?;
-    let truncated = plan.transform_down(|node| {
-        if is_checked_already(&node) {
-            // The rest is a view of its own.
-            return Ok(Transformed::new(
-                node,
-                false,
-                datafusion::common::tree_node::TreeNodeRecursion::Jump,
-            ));
-        }
-        let schema = merge_schema(&node.inputs());
-        let names = NamePreserver::new(&node);
-        node.map_expressions(|expr| {
-            let name = names.save(&expr);
-            let expr = expr.transform_up(|expr| truncate_dates(expr, &schema))?;
-            Ok(expr.update_data(|expr| name.restore(expr)))
-        })
+/// Returns the plan with matching types, and with the few expressions replaced that need other types
+/// here.
+pub fn check_types(
+    plan: LogicalPlan,
+    dialect: ViewDialect,
+    options: &ConfigOptions,
+) -> Result<LogicalPlan, CubeError> {
+    Checker { dialect, options }.plan(&plan)
+}
+
+fn with_truncated_dates(plan: LogicalPlan) -> datafusion::error::Result<LogicalPlan> {
+    let schema = merge_schema(&plan.inputs());
+    let names = NamePreserver::new(&plan);
+    let truncated = plan.map_expressions(|expr| {
+        let name = names.save(&expr);
+        let expr = expr.transform_up(|expr| truncate_dates(expr, &schema))?;
+        Ok(expr.update_data(|expr| name.restore(expr)))
     })?;
     Ok(truncated.data)
 }
@@ -107,13 +107,14 @@ fn is_checked_already(plan: &LogicalPlan) -> bool {
     }
 }
 
-struct Checker {
+struct Checker<'a> {
     dialect: ViewDialect,
+    options: &'a ConfigOptions,
 }
 
 type Checked<T = ()> = Result<T, CubeError>;
 
-impl Checker {
+impl Checker<'_> {
     fn refuse<T>(&self, what: impl std::fmt::Display) -> Checked<T> {
         Err(CubeError::user(format!(
             "Its SQL is in the dialect '{}', and Cube Store can't be sure to return the same for {}. Create the view again from Cube Store.",
@@ -122,15 +123,22 @@ impl Checker {
         )))
     }
 
-    fn plan(&self, plan: &LogicalPlan) -> Checked {
+    /// Until its types match, a `UNION` or `CASE` says that it has the type of its first values. So
+    /// the types of a query are made to match before the query around it is checked.
+    fn plan(&self, plan: &LogicalPlan) -> Checked<LogicalPlan> {
         if is_checked_already(plan) {
-            return Ok(());
+            // The rest is a view of its own.
+            return Ok(plan.clone());
         }
-        let inputs = plan.inputs();
-        for input in &inputs {
-            self.plan(input)?;
-        }
-        let schema = merge_schema(&inputs);
+        let inputs = plan.inputs().into_iter().map(|input| self.plan(input));
+        let inputs = inputs.collect::<Checked<Vec<_>>>()?;
+        let plan = plan.with_new_exprs(plan.expressions(), inputs)?;
+        self.operation(&plan)?;
+        Ok(TypeCoercion::new().analyze(with_truncated_dates(plan)?, self.options)?)
+    }
+
+    fn operation(&self, plan: &LogicalPlan) -> Checked {
+        let schema = merge_schema(&plan.inputs());
         match plan {
             LogicalPlan::Projection(_)
             | LogicalPlan::Filter(_)
