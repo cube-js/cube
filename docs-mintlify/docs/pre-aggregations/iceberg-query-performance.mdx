@@ -309,9 +309,10 @@ after it reads them, if that saves more time than it takes. Cube Store skips and
 way for equality conditions of inner joins, and of outer joins and subqueries such as `IN` that
 drop rows of the large table.
 
-If one side is a `GROUP BY` that includes the join columns, Cube Store can read the other side
-first, even if that side is larger than the result of the `GROUP BY`. It can then drop rows
-without a match before it groups them. Cube Store does this only if all of these are true:
+If one side is a `GROUP BY` that includes the join columns and Cube Store reads the other side
+first, it can drop rows without a match before it groups them. If Cube Store estimates the other
+side to be larger than the result of the `GROUP BY`, it reads that side first only if all of
+these are true:
 
 - No condition, such as `HAVING`, filters the results of the `GROUP BY`.
 - The join has [`mode=Partitioned`](#speed-up-joins).
