@@ -102,6 +102,15 @@ describe('CubeStoreDriver.createTableFromQuery', () => {
       .rejects.toThrow(`Error during create table pre.orders: ${answeredBy(0)}`);
   });
 
+  it('leaves the rows to be downloaded if the deployment may not use the engine', async () => {
+    await start(FEATURES);
+    server.handler = (message, connection) => {
+      connection.ws.send(buildErrorMessage(message.messageId, 'Iceberg tables are not enabled for this deployment'));
+    };
+
+    expect(await driver.createTableFromQuery(driver, 'pre.orders', 'SELECT 1', [])).toBe(false);
+  });
+
   // That one would create an empty table
   it('does not re-send the statement to an older Cube Store after a reconnect', async () => {
     await start(FEATURES);
