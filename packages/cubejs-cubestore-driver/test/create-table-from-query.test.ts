@@ -1,0 +1,124 @@
+import type { DriverInterface } from '@cubejs-backend/base-driver';
+
+import { CubeStoreDriver } from '../src/CubeStoreDriver';
+import { answeredBy, buildErrorMessage, buildResultMessage, MockCubeStoreServer } from './mock-cubestore-server';
+
+jest.mock('@cubejs-backend/native', () => ({
+  parseCubestoreResultMessage: jest.fn(async () => []),
+}));
+
+describe('CubeStoreDriver.createTableFromQuery', () => {
+  const FEATURES = 'something_else, create_table_as';
+
+  let server: MockCubeStoreServer;
+  let driver: CubeStoreDriver;
+
+  const start = async (features?: string) => {
+    server = await MockCubeStoreServer.start('1.8.48');
+    server.features = features;
+    server.handler = (message, connection) => connection.ws.send(buildResultMessage(message.messageId));
+    driver = new CubeStoreDriver({ url: server.url });
+  };
+
+  const sentQueries = () => server.received.map(message => message.query);
+
+  afterEach(async () => {
+    await driver.release();
+    await server.stop();
+  });
+
+  it('creates the table with one statement', async () => {
+    await start(FEATURES);
+
+    expect(await driver.createTableFromQuery(driver, 'pre.orders', 'SELECT * FROM t WHERE a = ?', ['x'], { requestId: '1' }))
+      .toBe(true);
+    expect(sentQueries()).toEqual([
+      'CREATE TABLE pre.orders AS (SELECT * FROM t WHERE a = \'x\')',
+    ]);
+  });
+
+  it('keeps indexes, aggregations and the end of the build range', async () => {
+    await start(FEATURES);
+
+    await driver.createTableFromQuery(driver, 'pre.orders', 'SELECT 1', [], { buildRangeEnd: '2024-01-31T23:59:59.999' }, {
+      aggregationsColumns: ['sum(`amount`)', 'merge(`rates`)'],
+      createTableIndexes: [
+        { indexName: 'by_code', type: 'regular', columns: ['`code`'] },
+        { indexName: 'totals', type: 'aggregate', columns: ['`paid`'] },
+      ],
+    });
+    expect(sentQueries()).toEqual([
+      'CREATE TABLE pre.orders WITH (build_range_end = \'2024-01-31T23:59:59.999\') AS (SELECT 1) '
+        + 'AGGREGATIONS (sum("amount"), merge("rates")) INDEX by_code ("code") AGGREGATE INDEX totals ("paid")',
+    ]);
+  });
+
+  it('works from another driver of the same Cube Store', async () => {
+    await start(FEATURES);
+
+    expect(await driver.createTableFromQuery(new CubeStoreDriver({ url: server.url }), 'pre.orders', 'SELECT 1', [])).toBe(true);
+  });
+
+  it('does nothing if the source is something else', async () => {
+    await start(FEATURES);
+
+    const anotherStore = new CubeStoreDriver({ url: 'ws://127.0.0.1:1' });
+    const anotherDatabase = {} as DriverInterface;
+
+    expect(await driver.createTableFromQuery(anotherStore, 'pre.orders', 'SELECT 1', [])).toBe(false);
+    expect(await driver.createTableFromQuery(anotherDatabase, 'pre.orders', 'SELECT 1', [])).toBe(false);
+    expect(sentQueries()).toEqual([]);
+  });
+
+  it.each([undefined, 'something_else'])('does nothing if Cube Store lists the features %s', async (features) => {
+    await start(features);
+
+    expect(await driver.createTableFromQuery(driver, 'pre.orders', 'SELECT 1', [])).toBe(false);
+    expect(sentQueries()).toEqual([]);
+  });
+
+  it('builds a pre-aggregation in the data source only if Cube Store keeps its rows', async () => {
+    const sql = 'CREATE TABLE pre.orders AS SELECT 1';
+
+    await start(FEATURES);
+    await driver.loadPreAggregationIntoTable('pre.orders', sql, [], { requestId: '1' });
+    expect(sentQueries()).toEqual([sql]);
+
+    await driver.release();
+    await server.stop();
+    await start();
+    await expect(driver.loadPreAggregationIntoTable('pre.orders', sql, [], { requestId: '1' }))
+      .rejects.toThrow('Cube Store 1.8.48 does not support CREATE TABLE ... AS SELECT');
+    expect(sentQueries()).toEqual([]);
+  });
+
+  it('names the table in an error', async () => {
+    await start(FEATURES);
+    server.handler = (message, connection) => {
+      connection.ws.send(buildErrorMessage(message.messageId, answeredBy(connection.index)));
+    };
+
+    await expect(driver.createTableFromQuery(driver, 'pre.orders', 'SELECT 1', []))
+      .rejects.toThrow(`Error during create table pre.orders: ${answeredBy(0)}`);
+  });
+
+  // That one would create an empty table
+  it('does not re-send the statement to an older Cube Store after a reconnect', async () => {
+    await start(FEATURES);
+    server.handler = (_message, connection) => {
+      server.features = undefined;
+      connection.ws.terminate();
+    };
+
+    await expect(driver.createTableFromQuery(driver, 'pre.orders', 'SELECT 1', []))
+      .rejects.toThrow('Cube Store 1.8.48 does not support CREATE TABLE ... AS SELECT');
+    expect(server.received.map(message => message.connectionIndex)).toEqual([0]);
+  });
+
+  it('drops a table that another cleanup may have dropped', async () => {
+    await start(FEATURES);
+
+    await driver.dropTable('pre.orders');
+    expect(sentQueries()).toEqual(['DROP TABLE IF EXISTS pre.orders']);
+  });
+});

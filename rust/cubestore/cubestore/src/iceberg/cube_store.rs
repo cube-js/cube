@@ -4,6 +4,7 @@
 
 use crate::cluster::{Cluster, WorkerPlanningParams, ROWS_MOVED};
 use crate::iceberg::distributed::Workers;
+use crate::iceberg::new_table::ChunkWriter;
 use crate::metastore::table::TablePath;
 use crate::metastore::MetaStore;
 use crate::queryplanner::metadata_cache::NoopParquetMetadataCache;
@@ -14,6 +15,7 @@ use crate::queryplanner::query_executor::CubeTable;
 use crate::queryplanner::serialized_plan::{
     IndexSnapshot, PartitionSnapshot, PreSerializedPlan, RowFilter, RowRange, SerializedPlan,
 };
+use crate::queryplanner::StateTables;
 use async_trait::async_trait;
 use datafusion::arrow::array::{RecordBatch, RecordBatchOptions};
 use datafusion::arrow::datatypes::{Field, Schema, SchemaRef};
@@ -52,8 +54,6 @@ use tokio::sync::Semaphore;
 use tokio_util::task::AbortOnDropHandle;
 use url::Url;
 
-/// Schemas of Cube Store that show its state. They have no partitions to read.
-const STATE_SCHEMAS: [&str; 2] = ["information_schema", "system"];
 /// Pieces that a scan opens together. Their files may have to be downloaded.
 const OPENED_AT_ONCE: usize = 8;
 const PARAMS: WorkerPlanningParams = WorkerPlanningParams {
@@ -64,12 +64,13 @@ const PARAMS: WorkerPlanningParams = WorkerPlanningParams {
 /// Bytes of a value whose type doesn't tell its size.
 const ASSUMED_WIDTH: usize = 32;
 
-/// Finds and reads Cube Store's own tables.
+/// Finds and reads Cube Store's own tables, and writes new ones.
 #[derive(Clone)]
 pub struct CubeStoreTables {
     meta_store: Arc<dyn MetaStore>,
     cluster: Arc<dyn Cluster>,
     workers: Workers,
+    writer: ChunkWriter,
 }
 
 impl Debug for CubeStoreTables {
@@ -83,12 +84,18 @@ impl CubeStoreTables {
         meta_store: Arc<dyn MetaStore>,
         cluster: Arc<dyn Cluster>,
         workers: Workers,
+        writer: ChunkWriter,
     ) -> Self {
         Self {
             meta_store,
             cluster,
             workers,
+            writer,
         }
+    }
+
+    pub fn writer(&self) -> &ChunkWriter {
+        &self.writer
     }
 
     /// Names are compared as in queries on Cube Store's tables alone.
@@ -102,11 +109,17 @@ impl CubeStoreTables {
 }
 
 /// Names of one and two parts: inline tables and Cube Store's own tables.
-#[derive(Debug)]
 pub struct LocalCatalog {
     inline_name: &'static str,
     inline: Arc<MemorySchemaProvider>,
     tables: CubeStoreTables,
+    state: StateTables,
+}
+
+impl Debug for LocalCatalog {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "LocalCatalog")
+    }
 }
 
 impl LocalCatalog {
@@ -115,11 +128,13 @@ impl LocalCatalog {
         inline_name: &'static str,
         inline: Arc<MemorySchemaProvider>,
         tables: CubeStoreTables,
+        state: StateTables,
     ) -> Self {
         Self {
             inline_name,
             inline,
             tables,
+            state,
         }
     }
 }
@@ -137,14 +152,21 @@ impl CatalogProvider for LocalCatalog {
         Some(Arc::new(CubeStoreSchema {
             name: name.to_string(),
             tables: self.tables.clone(),
+            state: self.state.clone(),
         }))
     }
 }
 
-#[derive(Debug)]
 struct CubeStoreSchema {
     name: String,
     tables: CubeStoreTables,
+    state: StateTables,
+}
+
+impl Debug for CubeStoreSchema {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "CubeStoreSchema: {}", self.name)
+    }
 }
 
 #[async_trait]
@@ -160,12 +182,9 @@ impl SchemaProvider for CubeStoreSchema {
                 self.tables.clone(),
             ))));
         }
-        if STATE_SCHEMAS.contains(&self.name.to_lowercase().as_str()) {
-            return plan_err!(
-                "Table '{}.{}' can't be used in one query with iceberg tables",
-                self.name,
-                name
-            );
+        let state = self.state.table(&self.name, name);
+        if state.is_some() {
+            return Ok(state);
         }
         plan_err!("Table '{}.{}' is not found", self.name, name)
     }
@@ -945,6 +964,7 @@ mod tests {
             c.long_term_job_runners_count = 0;
             c
         });
+        let config_obj = config.config_obj();
         let test = |services: CubeServices| async move {
             for sql in [
                 "CREATE SCHEMA s",
@@ -956,10 +976,16 @@ mod tests {
                 services.sql_service.exec_query(sql).await?;
             }
             let store = services.meta_store.clone();
+            let writer = ChunkWriter::new(
+                services.injector.get_service_typed().await,
+                services.injector.get_service_typed().await,
+                config_obj.as_ref(),
+            );
             let tables = CubeStoreTables::new(
                 store.clone(),
                 services.cluster.clone(),
                 Workers::new(&[], TcpWorkerConnector::new()),
+                writer,
             );
             let chunk_of = async |name: &str| {
                 let table = store.get_table("s".to_string(), name.to_string()).await;

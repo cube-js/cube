@@ -68,6 +68,10 @@ const MESSAGE_TOO_BIG_CLOSE_CODE: u16 = 1009;
 /// needs it should reconnect rather than report a transport failure.
 const CONNECTION_EVICTED_CLOSE_CODE: u16 = 1013;
 
+/// Comma-separated features. Clients can't rely on the version: an older server may misread a
+/// statement instead of rejecting it.
+const FEATURES: &str = "create_table_as";
+
 /// How long the server waits for an evicted connection's close frame to go out.
 ///
 /// The connection's entry leaves the counter when it is evicted, not when its
@@ -648,6 +652,7 @@ impl HttpServer {
                                 trace_obj: None,
                                 process_id,
                                 dialect: SqlDialect::Legacy,
+                                stream_result: false,
                             }),
                             Err(_) => Err(warp::reject::custom(CubeRejection::NotAuthorized)),
                         }
@@ -835,7 +840,8 @@ impl HttpServer {
                         };
                     };
                 });
-                Result::<_, Rejection>::Ok(warp::reply::with_header(reply, "X-CubeStore-Version", env!("CARGO_PKG_VERSION")))
+                let reply = warp::reply::with_header(reply, "X-CubeStore-Version", env!("CARGO_PKG_VERSION"));
+                Result::<_, Rejection>::Ok(warp::reply::with_header(reply, "X-CubeStore-Features", FEATURES))
             });
 
         let auth_filter_to_move = auth_filter.clone();
@@ -1184,7 +1190,7 @@ impl HttpServer {
         command: HttpCommand,
     ) -> Result<HttpCommand, CubeError> {
         let (query_result, response_format, _) =
-            HttpServer::run_query(sql_service, sql_query_context, command).await?;
+            HttpServer::run_query(sql_service, sql_query_context, command, false).await?;
         HttpServer::gather_result(query_result, response_format).await
     }
 
@@ -1195,11 +1201,8 @@ impl HttpServer {
         command: HttpCommand,
     ) -> Result<Answer, CubeError> {
         let (query_result, response_format, stream_window) =
-            HttpServer::run_query(sql_service, sql_query_context, command).await?;
-        if stream_window == 0
-            || response_format != QueryResultFormat::Arrow
-            || query_result.schema().fields().is_empty()
-        {
+            HttpServer::run_query(sql_service, sql_query_context, command, true).await?;
+        if stream_window == 0 || query_result.schema().fields().is_empty() {
             let command = HttpServer::gather_result(query_result, response_format).await?;
             return Ok(Answer::Complete(command));
         }
@@ -1215,10 +1218,12 @@ impl HttpServer {
         )))
     }
 
+    /// The window it returns is 0 if the result must be gathered.
     async fn run_query(
         sql_service: Arc<dyn SqlService>,
         sql_query_context: SqlQueryContext,
         command: HttpCommand,
+        can_stream: bool,
     ) -> Result<(QueryResult, QueryResultFormat, u32), CubeError> {
         match command {
             HttpCommand::Query {
@@ -1237,16 +1242,20 @@ impl HttpServer {
                         return Err(CubeError::user(format!("Unsupported dialect: {:?}", other)))
                     }
                 };
+                let stream_result =
+                    can_stream && stream_window > 0 && response_format == QueryResultFormat::Arrow;
                 let query_result = sql_service
                     .exec_query_with_context(
                         sql_query_context
                             .with_trace_obj(trace_obj)
                             .with_inline_tables(&inline_tables)
                             .with_parameters(&parameters)
-                            .with_dialect(dialect),
+                            .with_dialect(dialect)
+                            .with_stream_result(stream_result),
                         &query,
                     )
                     .await?;
+                let stream_window = if stream_result { stream_window } else { 0 };
                 Ok((query_result, response_format, stream_window))
             }
             x => Err(CubeError::user(format!("Unexpected command: {:?}", x))),

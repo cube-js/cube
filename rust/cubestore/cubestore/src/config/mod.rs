@@ -27,7 +27,7 @@ use crate::metastore::{
 use crate::mysql::{MySqlServer, SqlAuthDefaultImpl, SqlAuthService};
 use crate::queryplanner::metadata_cache::BasicMetadataCacheFactory;
 use crate::queryplanner::query_executor::{QueryExecutor, QueryExecutorImpl};
-use crate::queryplanner::{QueryPlanner, QueryPlannerImpl};
+use crate::queryplanner::{QueryPlanner, QueryPlannerImpl, StateTables};
 use crate::remotefs::cleanup::RemoteFsCleanup;
 use crate::remotefs::gcs::GCSRemoteFs;
 use crate::remotefs::minio::MINIORemoteFs;
@@ -3486,6 +3486,7 @@ impl Config {
             })
             .await;
 
+        let query_cache_to_move = query_cache.clone();
         self.injector
             .register_typed::<dyn IcebergService, _, _, _>(async move |i| {
                 IcebergServiceImpl::new(
@@ -3495,6 +3496,13 @@ impl Config {
                     i.get_service_typed().await,
                     i.get_service_typed().await,
                     i.get_service_typed().await,
+                    i.get_service_typed().await,
+                    i.get_service_typed().await,
+                    StateTables::new(
+                        i.get_service_typed().await,
+                        i.get_service_typed().await,
+                        query_cache_to_move,
+                    ),
                 )
             })
             .await;
