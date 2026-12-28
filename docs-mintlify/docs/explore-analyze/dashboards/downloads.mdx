@@ -107,7 +107,8 @@ arrive (see [CSV of a chart](#csv-of-a-chart)). In the dialog, choose:
 
 The file carries your current control selections and
 [cross-filters][ref-cross-filtering], so the dialog has no **Control values**
-row. For a PNG or PDF made after you switched a filter's operator, see
+row. For a PNG or PDF made after you switched a filter's operator or picked a preset
+of [your own parent control][ref-viewer-parent-controls], see
 [Limitations of control values in links][ref-control-values-limitations].
 
 {/* TODO: video — the Download settings dialog for charts and workbook tabs */}
@@ -179,9 +180,10 @@ each region:
 
 - **Current**, the default: the selections you applied, including the controls
   you [added to the Dynamic controls widget][ref-dynamic-controls], and your
-  [cross-filters][ref-cross-filtering]. If you switched a filter's operator, its
-  value can land on another filter on the same field: see [Limitations of control
-  values in links][ref-control-values-limitations].
+  [cross-filters][ref-cross-filtering]. If you switched a filter's operator, or
+  picked a preset of [your own parent control][ref-viewer-parent-controls], some
+  filters in the file can show other values: see [Limitations of control values in
+  links][ref-control-values-limitations].
 - **Default**: every control takes the dashboard's published default, as if you
   had just opened it. None of your selections, added controls or cross-filters
   is in the file.
@@ -307,7 +309,7 @@ pick **Print version** under **Layout**. Only tables, including a table inside a
 The file is the same A4 document with that table alone: the dashboard's title,
 the line of control values, then the table's rows up to its row limit. A table
 in a tab prints under that tab's heading and the line of its controls. The table uses your
-current control selections, with the exception in
+current control selections, with the exceptions in
 [Limitations of control values in links][ref-control-values-limitations], and the file is named after the table's title.
 Automations and the API print the whole dashboard only.
 
@@ -353,3 +355,4 @@ Automations and the API print the whole dashboard only.
 [ref-table-pagination]: /docs/explore-analyze/charts/chart-types/table#pagination
 [ref-csv-settings]: /docs/explore-analyze/workbooks/downloading-results#download-as-csv
 [ref-export-api]: /api-reference/dashboard-exports/export-a-dashboard-as-png-or-pdf
+[ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls

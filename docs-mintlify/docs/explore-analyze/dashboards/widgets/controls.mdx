@@ -49,7 +49,7 @@ A Dynamic controls widget lets viewers add their own controls, such as filters a
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1b6a1605-8484-4e99-8a39-0b7ec4272476/-/format/auto/-/quality/smart/control-visibility-dropdown-dark.png" alt="Configure filter sidebar with the Visibility dropdown open on Visible, Hidden and Disabled, each with its description" />
 </Frame>
 
-**Visibility** doesn't limit the data a viewer can see: a [link][ref-control-values-in-links] can still set the value of a Hidden filter, or of a Hidden or Disabled switcher. To limit the data, use [row-level security][ref-row-level-security].
+**Visibility** doesn't limit the data a viewer can see: a [link][ref-control-values-in-links] can still set the value of a Hidden filter, or of a Hidden or Disabled switcher. It can also set a Disabled filter to [a value that a preset gives it][ref-links-carry]. To limit the data, use [row-level security][ref-row-level-security].
 
 <Warning>
 Don't rely on **Hidden** to keep a value from viewers. Viewers who download the [print version][ref-print-version] of a dashboard can read the values of Hidden controls in it, such as a region taken from the viewer's [user attribute][ref-filters-user-attribute]. To leave them out of a file you download yourself, choose the **Snapshot** layout.
@@ -172,6 +172,7 @@ A chart on an advanced semantic query takes filters on members only when its que
 [ref-filters-required]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
 [ref-filters-sql-parameter]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
 [ref-filters-user-attribute]: /docs/explore-analyze/dashboards/widgets/filters#user-attribute-default
+[ref-links-carry]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#what-a-link-carries
 [ref-links-limitations]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations
 [ref-links-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
 [ref-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls

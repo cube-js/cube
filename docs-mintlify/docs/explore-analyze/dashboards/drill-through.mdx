@@ -140,7 +140,7 @@ When the field has several filters, step 1 applies the value to the filters that
 The dashboard drops a value from the URL and shows the message "Unable to filter by", followed by the field's title (a calculated dimension's too), once for each field where:
 
 - none of the steps above takes the value;
-- every filter on the field has its [visibility][ref-visibility] set to **Disabled**, so none takes a value;
+- every filter on the field has its [visibility][ref-visibility] set to **Disabled**, so none takes a value from a drill-through;
 - every enabled filter on the field is in a closed tab;
 - no enabled filter on the field outside closed tabs can apply the value: their [**Allowed values**][ref-allowed-values] keep none of it, their [**Allowed operators**][ref-allowed-operators] leave out its condition, or they can't take its condition, such as a [Top N][ref-top-n] value on a filter over a [calculated dimension][ref-calculated-dimensions].
 
