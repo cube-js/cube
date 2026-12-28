@@ -205,6 +205,11 @@ const RETRY_INTERVAL: Duration = Duration::from_millis(500);
 const MAX_PLAN_AGE: Duration = Duration::from_secs(5);
 const TOP_CONSUMERS: NonZeroUsize = NonZeroUsize::new(5).unwrap();
 
+/// The error of an `IcebergService` that refuses everything, for servers where a deployment may not
+/// use this engine. `CubeStoreDriver` matches this text in `createTableFromQuery` and downloads the
+/// rows instead, so released drivers rely on the wording.
+pub const DISABLED_MESSAGE: &str = "Iceberg tables are not enabled for this deployment";
+
 #[async_trait]
 pub trait IcebergService: DIService + Send + Sync {
     /// Starts a query and returns its results as they are produced.

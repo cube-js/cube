@@ -55,7 +55,8 @@ const CREATE_TABLE_AS = { feature: 'CREATE TABLE ... AS SELECT', name: 'create_t
 
 /**
  * The error of a Cube Store where this deployment may not use the engine that runs the statement.
- * The feature is listed there too, because the header belongs to the server.
+ * The feature is listed there too, because the header belongs to the server. The text is
+ * `DISABLED_MESSAGE` in `rust/cubestore/cubestore/src/iceberg/mod.rs`.
  */
 const ENGINE_DISABLED_MESSAGE = 'Iceberg tables are not enabled for this deployment';
 

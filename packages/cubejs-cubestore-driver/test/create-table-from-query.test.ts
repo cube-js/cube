@@ -1,3 +1,6 @@
+import fs from 'fs';
+import path from 'path';
+
 import type { DriverInterface } from '@cubejs-backend/base-driver';
 
 import { CubeStoreDriver } from '../src/CubeStoreDriver';
@@ -103,9 +106,13 @@ describe('CubeStoreDriver.createTableFromQuery', () => {
   });
 
   it('leaves the rows to be downloaded if the deployment may not use the engine', async () => {
+    // The text of the server, because the driver relies on it. Tests run from `dist/test`.
+    const service = fs.readFileSync(path.resolve(__dirname, '../../../../rust/cubestore/cubestore/src/iceberg/mod.rs'), 'utf8');
+    const [, error] = service.match(/const DISABLED_MESSAGE: &str = "([^"]+)"/)!;
+
     await start(FEATURES);
     server.handler = (message, connection) => {
-      connection.ws.send(buildErrorMessage(message.messageId, 'Iceberg tables are not enabled for this deployment'));
+      connection.ws.send(buildErrorMessage(message.messageId, error));
     };
 
     expect(await driver.createTableFromQuery(driver, 'pre.orders', 'SELECT 1', [])).toBe(false);
