@@ -1649,8 +1649,19 @@ pub async fn iceberg_information_schema_failures(service: Box<dyn SqlClient>) ->
     ] {
         service.exec_query(statement).await?;
     }
-    let columns = "SELECT column_name FROM own.information_schema.columns";
+    let columns = "SELECT column_name FROM own.information_schema.columns ORDER BY 1";
     assert_eq!(query(service, columns).await, rows(&["id"]));
+    // A table without its files doesn't stop the listing of the others.
+    query(service, "CREATE TABLE own.sales.broken (x int)").await;
+    assert_eq!(query(service, columns).await, rows(&["id", "x"]));
+    for entry in std::fs::read_dir(warehouse.path().join("sales"))? {
+        let entry = entry?;
+        if entry.file_name().to_string_lossy().starts_with("broken-") {
+            std::fs::remove_dir_all(entry.path())?;
+        }
+    }
+    assert_eq!(query(service, columns).await, rows(&["id"]));
+    query(service, "DROP TABLE own.sales.broken").await;
     warehouse.close()?;
     assert_eq!(
         query(

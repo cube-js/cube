@@ -28,6 +28,11 @@ async fn views_work(service: &dyn SqlClient, s: &str) {
     let cities = "SELECT city, n, CAST(total AS text) FROM $s.cities ORDER BY city";
     let expected = rows(&[("Oslo", 1, "10.50"), ("Rome", 2, "20.00")]);
     assert_eq!(run(cities).await, expected);
+    if let Some((source, schema)) = s.split_once('.') {
+        let sql = format!("SELECT table_name, table_type FROM {source}.information_schema.tables WHERE table_schema = '{schema}' AND table_name IN ('orders', 'cities') ORDER BY 1");
+        let expected = rows(&[("cities", "VIEW"), ("orders", "BASE TABLE")]);
+        assert_eq!(run(&sql).await, expected);
+    }
     // Later rows are there, and the plan reads only what the query needs.
     run("INSERT INTO $s.orders VALUES (4, 'Bern', 1)").await;
     let sql = "SELECT v.n, o.id FROM $s.cities AS v JOIN $s.orders o ON v.city = o.city WHERE v.city = 'Bern'";
@@ -334,8 +339,14 @@ pub async fn iceberg_views_in_rest_catalog(service: Box<dyn SqlClient>) -> TestR
 
     query(service, "CREATE VIEW lake.db.w AS SELECT 1 AS x").await;
     let schema = "WHERE table_schema = 'db' ORDER BY table_name";
-    let sql = format!("SELECT table_name FROM lake.information_schema.tables {schema}");
-    assert_eq!(query(service, &sql).await, rows(&["orders", "v", "w"]));
+    let sql = format!("SELECT table_name, table_type FROM lake.information_schema.tables {schema}");
+    for views_as_tables in [true, false] {
+        lake.server.list_views_as_tables(views_as_tables);
+        assert_eq!(
+            query(service, &sql).await,
+            rows(&[("orders", "BASE TABLE"), ("v", "VIEW"), ("w", "VIEW")])
+        );
+    }
     let sql =
         format!("SELECT table_name, view_definition FROM lake.information_schema.views {schema}");
     assert_eq!(

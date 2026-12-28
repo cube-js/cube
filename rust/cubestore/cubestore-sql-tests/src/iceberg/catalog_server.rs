@@ -30,6 +30,8 @@ struct State {
     namespaces: BTreeMap<Vec<String>, HashMap<String, String>>,
     tables: BTreeMap<TableKey, Entry>,
     views: BTreeMap<TableKey, ViewMetadata>,
+    /// Whether the list of tables has the views too, as in some catalogs.
+    lists_views_as_tables: bool,
     /// Views that are sent with a version of the format that no client knows.
     unknown_views: HashSet<TableKey>,
     /// How many times each table was loaded.
@@ -219,6 +221,10 @@ impl CatalogServer {
         state.refused.insert(url.to_string(), status);
     }
 
+    pub fn list_views_as_tables(&self, list: bool) {
+        self.state.lock().unwrap().lists_views_as_tables = list;
+    }
+
     /// Renames the next table and answers with an error.
     pub fn lose_rename(&self) {
         self.state.lock().unwrap().loses_rename = true;
@@ -329,7 +335,9 @@ impl CatalogServer {
             ("POST", ["v1", "tables", "rename"]) => self.rename_table(&mut state, body),
             ("GET", ["v1", "namespaces", namespace, "tables"]) => {
                 let namespace = levels(namespace);
-                let tables = state.tables.keys().filter(|key| key.0 == namespace);
+                let views = state.views.keys().filter(|_| state.lists_views_as_tables);
+                let tables = state.tables.keys().chain(views);
+                let tables = tables.filter(|key| key.0 == namespace);
                 let identifiers = tables
                     .map(|key| json!({"namespace": key.0, "name": key.1}))
                     .collect::<Vec<_>>();

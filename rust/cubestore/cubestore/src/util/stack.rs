@@ -8,9 +8,8 @@ const LARGE_STACK_SIZE: usize = 64 << 20;
 const STACK_BEFORE_PLANNING: usize = 512 << 10;
 
 /// DataFusion moves on to a new stack when it runs out, but clones and visits of expressions stay
-/// on the one they start on. By default that can have 128 KiB left, enough for 100 terms of `OR`.
-/// This leaves as much as threads with a stack of `stack_size` have when planning starts, so that
-/// small queries don't need a new stack.
+/// on the one they start on. So this leaves as much as threads with a stack of `stack_size` have
+/// when planning starts. With more, small queries would need a new stack too.
 pub fn keep_stack_free(stack_size: usize) {
     let min_free = stack_size.saturating_sub(STACK_BEFORE_PLANNING);
     recursive::set_minimum_stack_size(min_free);
