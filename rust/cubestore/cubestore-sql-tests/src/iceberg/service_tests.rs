@@ -506,26 +506,39 @@ async fn joins_of_large_tables_spill() {
     .await;
 }
 
+const LONG_ROWS: i64 = 40_000;
+const LONG_LENGTH: usize = 2000;
+
+/// `lake.db.queries` has a text for each `id`, in the same order.
+async fn with_long_values<F: Future<Output = ()> + Send>(
+    name: &str,
+    limit: usize,
+    test: impl FnOnce(BasicSqlClient) -> F + Send,
+) {
+    let set = move |c: &mut ConfigObjImpl| c.iceberg.memory_limit = limit;
+    with_service(&format!("{}_{}", name, limit), set, |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        let columns = vec![("id", long()), ("text", string())];
+        lake.create_table("queries", columns, None).await;
+        for part in 0..4 {
+            let ids = part * LONG_ROWS / 4..(part + 1) * LONG_ROWS / 4;
+            let texts = ids.clone().map(|id| format!("{:0>1$}", id, LONG_LENGTH));
+            let texts = Arc::new(StringArray::from_iter_values(texts));
+            lake.append("queries", vec![longs(ids), texts]).await;
+        }
+        test(service).await;
+        Ok(())
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn groups_with_long_values_spill() {
-    const ROWS: i64 = 40_000;
-    const LENGTH: usize = 2000;
     // With the first, all groups fit, but not a second copy of them.
     for limit in [110 << 20, 16 << 20] {
-        let set = move |c: &mut ConfigObjImpl| c.iceberg.memory_limit = limit;
-        let name = format!("iceberg_long_values_{}", limit);
-        with_service(&name, set, |service| async move {
-            let service = client(&service);
-            let lake = Lake::connect(&service).await;
-            let columns = vec![("id", long()), ("text", string())];
-            lake.create_table("queries", columns, None).await;
-            for part in 0..4 {
-                let ids = part * ROWS / 4..(part + 1) * ROWS / 4;
-                let texts = ids.clone().map(|id| format!("{:0>1$}", id, LENGTH));
-                let texts = Arc::new(StringArray::from_iter_values(texts));
-                lake.append("queries", vec![longs(ids), texts]).await;
-            }
-            let expected = [ROWS, ROWS * LENGTH as i64].map(TableValue::Int);
+        with_long_values("iceberg_long_groups", limit, |service| async move {
+            let expected = [LONG_ROWS, LONG_ROWS * LONG_LENGTH as i64].map(TableValue::Int);
             for (key, value) in [
                 ("id", "any_value(text)"),
                 ("id", "max(text)"),
@@ -539,7 +552,32 @@ async fn groups_with_long_values_spill() {
                 );
                 assert_eq!(query(&service, &sql).await, [expected.clone()], "{}", sql);
             }
-            Ok(())
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn sorts_with_long_values_spill() {
+    for limit in [110 << 20, 16 << 20] {
+        with_long_values("iceberg_long_sorts", limit, |service| async move {
+            let sorted = "SELECT id FROM lake.db.queries ORDER BY text DESC";
+            let expected = (0..LONG_ROWS).rev().map(|id| vec![TableValue::Int(id)]);
+            assert_eq!(query(&service, sorted).await, expected.collect::<Vec<_>>());
+            // The number of rows before each, and the length of the text next to it.
+            for (window, expected) in [("", "id"), ("PARTITION BY id % 4", "id / 4")] {
+                let sql = format!(
+                    "SELECT count(*), sum(length(next)) FROM \
+                     (SELECT id, row_number() OVER ({0} ORDER BY text) AS n, \
+                      lead(text) OVER ({0} ORDER BY text) AS next FROM lake.db.queries) t \
+                     WHERE n = {1} + 1",
+                    window, expected
+                );
+                let windows = if window.is_empty() { 1 } else { 4 };
+                let length = (LONG_ROWS - windows) * LONG_LENGTH as i64;
+                let expected = [LONG_ROWS, length].map(TableValue::Int);
+                assert_eq!(query(&service, &sql).await, [expected], "{}", sql);
+            }
         })
         .await;
     }
