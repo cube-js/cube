@@ -1,3 +1,4 @@
+use crate::iceberg::cube_store::{open_tables, CubeStoreTables};
 use crate::iceberg::distributed::channels::Channels;
 use crate::iceberg::distributed::codec::IcebergCodec;
 use crate::iceberg::distributed::connector::{NodeStream, ServedStream, WorkerConnector};
@@ -8,7 +9,10 @@ use crate::queryplanner::QueryPlannerImpl;
 use crate::CubeError;
 use datafusion::error::DataFusionError;
 use datafusion::execution::runtime_env::RuntimeEnv;
-use datafusion_distributed::{DistributedExt, Worker, WorkerQueryContext};
+use datafusion_distributed::{
+    DistributedExt, Worker, WorkerPlanRewriteEvent, WorkerPlanRewriteEventResponse,
+    WorkerQueryContext,
+};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -32,18 +36,30 @@ impl WorkerServer {
         storage: Arc<IcebergStorageFactory>,
         runtime: iceberg::Runtime,
         stages: Option<Arc<StageStore>>,
+        tables: CubeStoreTables,
         batch_size: usize,
         connector: Arc<dyn WorkerConnector>,
     ) -> Self {
         let channels = Channels::new(connector);
         let worker = Worker::from_session_builder(move |context: WorkerQueryContext| {
-            let codec = IcebergCodec::new(storage.clone(), runtime.clone(), stages.clone());
+            let codec = IcebergCodec::new(
+                storage.clone(),
+                runtime.clone(),
+                stages.clone(),
+                tables.clone(),
+            );
             let channels = channels.clone();
             async move {
                 let mut builder = context
                     .builder
                     .with_distributed_user_codec(codec)
-                    .with_distributed_channel_resolver(channels);
+                    .with_distributed_channel_resolver(channels)
+                    .with_distributed_worker_plan_rewrite_handler(
+                        |event: WorkerPlanRewriteEvent<'_>| {
+                            open_tables(event.plan.as_ref());
+                            Ok(WorkerPlanRewriteEventResponse::new(event.plan))
+                        },
+                    );
                 QueryPlannerImpl::register_functions(&mut builder);
                 register_functions(&mut builder);
                 let config = builder.config().take().unwrap_or_default();

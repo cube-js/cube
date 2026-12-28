@@ -12,7 +12,7 @@ to activate them for your account.
 </Warning>
 
 Cube Store can read and write [Apache Iceberg][link-iceberg] tables straight in
-object storage. You can use it to query data that other engines, such as Spark or
+object storage or HDFS. You can use it to query data that other engines, such as Spark or
 Trino, already write to your data lake, without loading a copy of it into
 Cube Store first. You can also build cubes on that data, and store results in a
 catalog where those engines can read them.
@@ -108,6 +108,9 @@ Cube Store locks a table in the metastore while it commits, like Spark and Trino
 all of them can write to the same tables. If the metastore doesn't answer a commit, the
 table stays locked until the metastore releases the lock, by default after 5 minutes.
 
+If the metastore needs TLS, a password or Kerberos, see
+[Sign in to a Hive Metastore](#sign-in-to-a-hive-metastore).
+
 </Tab>
 </Tabs>
 
@@ -124,7 +127,8 @@ When Cube Store takes credentials from its environment, it ignores the
 `CUBESTORE_AWS_*` and `CUBESTORE_GCP_*` variables. If your keys are in those
 variables, set them in the source too.
 
-Tables can be in S3, Google Cloud Storage or Azure Data Lake Storage, or on the
+Tables can be in S3, Google Cloud Storage, Azure Data Lake Storage or
+[HDFS](#keep-tables-in-hdfs), or on the
 local filesystem if [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] is on.
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] has to allow the hosts of Azure
 storage accounts and of every endpoint that the source sets, such as `uri` and
@@ -135,6 +139,97 @@ Tables of the built-in catalog belong to the name of the source: they stay when
 you change its options, but a source with another name doesn't have them. Cube Store
 keeps the built-in catalog in its metastore, so
 [`SYS METASTORE TRUNCATE`][ref-metastore] erases it.
+
+### Sign in to a Hive Metastore
+
+To connect to a metastore that uses TLS, turn it on in the source. If the certificate of the
+metastore is from a private authority, add the certificate of that authority, as the text of its
+PEM file. If the metastore also asks for a user and a password, set
+`hive.metastore.authentication.type` to `PLAIN` and add both:
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'hive',
+  uri = 'thrift://metastore.example.com:9083',
+  warehouse = 's3a://my-bucket/warehouse',
+  "s3.region" = 'us-east-1',
+  "hive.metastore.thrift.client.ssl.enabled" = 'true',
+  "hive.metastore.thrift.client.ssl.trust-certificate" = '-----BEGIN CERTIFICATE-----
+MIIDCTCCAfGgAwIBAgIUb...
+-----END CERTIFICATE-----',
+  "hive.metastore.authentication.type" = 'PLAIN',
+  "hive.metastore.username" = 'cube',
+  "hive.metastore.password" = 'my-password'
+);
+```
+
+To sign in with Kerberos, set the principal of the metastore, and the principal and the keytab
+that Cube Store signs in with. The keytab is the content of the file as one line of base64, which
+`base64 -w0 cube.keytab` prints on Linux. The `hdfs.client.*` options in this example sign in to
+HDFS, where the `warehouse` is. Leave them out if your tables aren't in an HDFS cluster that uses
+Kerberos:
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'hive',
+  uri = 'thrift://metastore.example.com:9083',
+  warehouse = 'hdfs://namenode.example.com:8020/warehouse',
+  "hive.metastore.authentication.type" = 'KERBEROS',
+  "hive.metastore.service.principal" = 'hive/_HOST@EXAMPLE.COM',
+  "hive.metastore.client.principal" = 'cube@EXAMPLE.COM',
+  "hive.metastore.client.keytab" = 'BQIAAABD...',
+  "hdfs.client.principal" = 'cube@EXAMPLE.COM',
+  "hdfs.client.keytab" = 'BQIAAABD...'
+);
+```
+
+For Kerberos, the router needs the library and the file below. If the tables are in an HDFS cluster
+that uses Kerberos, every worker needs them too:
+
+- The library of MIT Kerberos. The Docker image of Cube Store has it. If you run Cube Store without
+  the image, install the package `libgssapi-krb5-2` on Debian and Ubuntu, or `krb5-libs` on Red Hat.
+  They have the file `libgssapi_krb5.so.2`. On macOS, Cube Store looks for `libgssapi_krb5.dylib`, and
+  on Windows for `gssapi64.dll`. The Cube Store build for Linux with musl, such as Alpine, can't use Kerberos.
+- The file `/etc/krb5.conf` with your realm and its Kerberos servers, or another file that the
+  environment variable `KRB5_CONFIG` names.
+
+### Keep tables in HDFS
+
+Use an `hdfs://` address as the `warehouse` or as the `location` of a table. This works
+with sources of type `cubestore` and `hive`, and with a REST catalog that supports HDFS:
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'cubestore',
+  warehouse = 'hdfs://namenode.example.com:8020/warehouse',
+  "hdfs.username" = 'cube'
+);
+```
+
+If the cluster uses Kerberos, set `hdfs.client.principal` and `hdfs.client.keytab` instead of
+`hdfs.username`, as in the Kerberos example in
+[Sign in to a Hive Metastore](#sign-in-to-a-hive-metastore). The router and every worker also need
+the Kerberos library and the configuration file that are listed there.
+
+If the cluster has several NameNodes under one name, tell Cube Store their addresses with the
+settings of Hadoop:
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'cubestore',
+  warehouse = 'hdfs://mycluster/warehouse',
+  "hdfs.username" = 'cube',
+  "dfs.ha.namenodes.mycluster" = 'nn1,nn2',
+  "dfs.namenode.rpc-address.mycluster.nn1" = 'namenode1.example.com:8020',
+  "dfs.namenode.rpc-address.mycluster.nn2" = 'namenode2.example.com:8020'
+);
+```
+
+The router and every worker need to reach the NameNodes and all DataNodes. If the cluster has
+encryption zones, they also need to reach its key servers (Hadoop KMS).
+[`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] and
+[`CUBESTORE_LOCATION_DENY_PRIVATE_IPS`][ref-private-ips] apply to the [NameNodes](#storage), but not
+to the DataNodes and key servers that a NameNode names.
 
 ## Query tables
 
@@ -216,6 +311,78 @@ column for which `grouping` alone would return `1` adds a number to the result: 
 column adds 1, the one before it adds 2, the one before that adds 4, and so on. So here
 `level` is `0` for a city, `1` for a country and `3` for the grand total. With `CUBE`,
 it's also `2` for the total of a city name in all countries.
+
+### Join with pre-aggregations and other Cube Store tables {#join-with-cube-store-tables}
+
+To add detail from your data lake to results that Cube already keeps in Cube Store, or to
+export a pre-aggregation to a catalog where Spark or Trino can read it, name both kinds of
+tables in one statement. Iceberg tables have names of three parts, `source.namespace.table`,
+and Cube Store tables of two, `schema.table`. The exception is
+[external tables](/docs/pre-aggregations/iceberg-external-tables), which are Iceberg tables with
+names of two parts.
+
+This query adds the number of open orders in the data lake to the revenue of each country in a
+pre-aggregation:
+
+```sql
+SELECT r.orders__country, r.orders__revenue, count(o.id) AS open_orders
+FROM prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r AS r
+LEFT JOIN lake.sales.orders AS o
+  ON o.country = r.orders__country AND o.status = 'open'
+GROUP BY 1, 2;
+```
+
+This statement exports the pre-aggregation to an Iceberg table. If the namespace `lake.reports`
+doesn't exist, [create it](#create-tables-and-insert-rows) first:
+
+```sql
+CREATE TABLE lake.reports.revenue_by_country AS
+SELECT orders__country AS country, orders__revenue AS revenue
+FROM prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r;
+```
+
+The columns of a pre-aggregation are named after the cube and the member, such as
+`orders__country`. The column of a time dimension also has the granularity, such as
+`orders__created_at_day`.
+
+Every build of a pre-aggregation is a new table, and older builds can still be there. Each
+partition, time zone and security context can have tables of its own too. To find the current
+ones, send a [pre-aggregation jobs](/api-reference/data/pre-aggregation-jobs) request with
+`"dryRun": true`, which builds nothing. The request needs the `jobs`
+[API scope](/reference/core-data-apis/rest-api#api-scopes), which isn't granted by default. In
+`contexts` and `timezones`, list the security contexts and time zones whose tables you want to
+read:
+
+```json
+{
+  "action": "post",
+  "selector": {
+    "contexts": [{ "securityContext": {} }],
+    "timezones": ["UTC"],
+    "preAggregations": ["orders.revenue_by_country"],
+    "dryRun": true
+  }
+}
+```
+
+The response has an entry for each partition, in each time zone and security context that you
+listed. If the pre-aggregation uses
+[`use_original_sql_pre_aggregations`](/reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations),
+there are also entries for the `original_sql` pre-aggregation that it's built from. The `selector`
+of an entry names its pre-aggregation, time zone and security context. Use only the entries of the
+pre-aggregation that you want to read. If the `status` is `done`, `table` is the name of the
+current table, such as
+`prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r`. With any other
+`status`, the current version isn't built yet. If the pre-aggregation has a
+`partition_granularity`, combine the tables of all partitions with `UNION ALL` to read all of it.
+Combine only entries with the same time zone and security context, because others can have the
+same data again.
+
+You can use Cube Store tables wherever a statement reads rows: in joins, unions and subqueries,
+in `INSERT` and `CREATE TABLE ... AS`, as the source of a [`MERGE`](#change-and-delete-rows), and
+in the subqueries of an `UPDATE` or `DELETE`. The table that the statement writes to has to be an
+Iceberg table. `INSERT INTO ... SELECT`, `CREATE TABLE ... AS`, `MERGE`, `UPDATE` and `DELETE`
+can't write to a Cube Store table.
 
 ### List tables and columns
 
@@ -449,12 +616,12 @@ To partition by more than plain columns, use
 `truncate(2, country)`.
 
 New tables have format version 2. To let other engines follow a row through its changes, create
-the table with version 3: add `"format-version" = '3'` to `WITH`. A row that you update then
-keeps its row ID, so these engines can tell it from a new row. Cube Store also marks deleted
-rows with [deletion vectors](#how-changes-are-stored) instead of delete files. Use version 3
-only if every engine that reads or writes the table supports it. Cube Store
-[can't merge the small files](#how-changes-are-stored) of a table with version 3. You can't
-create tables of version 1. To change the version of an existing table, see
+the table with version 3: add `"format-version" = '3'` to `WITH`. A row then keeps its row ID
+when you update it or [merge small files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files),
+so these engines can tell it from a new row. Cube Store also marks deleted rows with
+[deletion vectors](#how-changes-are-stored) instead of delete files. Use version 3 only if
+every engine that reads or writes the table supports it. You can't create tables of version 1.
+To change the version of an existing table, see
 [Change table properties](#change-table-properties).
 
 Insert values or the result of a query. The statement returns the number of
@@ -578,9 +745,7 @@ lists the old rows, or a deletion vector in tables of format version 3, and writ
 versions of the rows to new data files. This makes changes fast, also in large files, but
 queries have to read the delete files and deletion vectors too. If queries get slower after many
 changes to a table, [merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files).
-S3 Tables does this itself. Cube Store can't merge the files of tables with format version 3.
-Compact such a table with another engine, such as Spark. If it's in the built-in catalog,
-[copy it](#copy-a-table) instead, because other engines can't compact tables there.
+S3 Tables does this itself.
 
 Cube Store ignores the table properties `write.delete.mode`, `write.update.mode` and
 `write.merge.mode`.
@@ -695,15 +860,14 @@ ALTER TABLE lake.reports.orders SET PROPERTIES
 To upgrade a table to a later format version, set `"format-version"` to `2` or `3`. For example,
 tables of version 1 need this before you can [change their rows](#change-and-delete-rows) or their
 partitioning. A table can't go back to an earlier version, so first make sure that every engine that
-uses the table supports the new one. Cube Store [can't merge the small files](#how-changes-are-stored)
-of a table with version 3. If the table has delete files in the ORC or Avro format, changes of rows
-[can fail](#limitations) after the upgrade to version 3.
+uses the table supports the new one. If the table has delete files in the ORC or Avro format,
+changes of rows [can fail](#limitations) after the upgrade to version 3, until you
+[merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files).
 
 ## Copy a table
 
 Copy a table to write all of its rows again, for example to have them all in new
-[partitions](#change-the-partitioning). If a table of the built-in catalog has format version 3,
-also copy it to merge its small files and get rid of its delete files and deletion vectors:
+[partitions](#change-the-partitioning):
 
 1. Stop all writes to the table, inserts included. The copy lacks rows that are written after
    it starts.
@@ -795,7 +959,7 @@ catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenance].
 | --- | --- |
 | `type` | `cubestore`, `rest`, `glue`, `s3tables` or `hive`. Required |
 | `uri` | Address of the catalog. Required for `rest` and `hive`. A Hive Metastore can have several, separated by commas. For `glue` and `s3tables`, set it only to use an endpoint other than the AWS default. For `s3tables`, include the path, as in the default `https://s3tables.us-east-1.amazonaws.com/iceberg` |
-| `warehouse` | Where the catalog keeps its tables. Required for `cubestore`, `glue` and `s3tables`. For `rest`, the name or address that the catalog has for the warehouse, if it asks for one. For `cubestore`, the storage location for tables, such as `s3://my-bucket/warehouse`. For `glue`, the storage location for new tables in databases that have no location of their own. For `s3tables`, the ARN of the table bucket. For `hive`, the storage location for new namespaces, and for new tables in namespaces that aren't in object storage |
+| `warehouse` | Where the catalog keeps its tables. Required for `cubestore`, `glue` and `s3tables`. For `rest`, the name or address that the catalog has for the warehouse, if it asks for one. For `cubestore`, the storage location for tables, such as `s3://my-bucket/warehouse`. For `glue`, the storage location for new tables in databases that have no location of their own. For `s3tables`, the ARN of the table bucket. For `hive`, the storage location for new namespaces, and for new tables in namespaces that aren't in object storage or HDFS |
 | `credential` | OAuth client of a REST catalog, as `id:secret` |
 | `token` | Bearer token for a REST catalog, instead of `credential` |
 | `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from. The default address is `<uri>/v1/oauth/tokens`, where `<uri>` is the address of the catalog |
@@ -809,9 +973,16 @@ catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenance].
 | `catalog_id` | AWS account of the Glue catalog, if it isn't the one of the credentials |
 | `region_name` | AWS region of the Glue catalog |
 | `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue or S3 Tables, and to table files if there are no `s3` keys. Without keys, Cube Store uses the AWS credentials of its environment |
-| `hive.metastore.username` | User to connect to the Hive Metastore as, if it checks who changes a table. Cube Store also takes locks as this user, and records it as the owner of the tables it creates or adds. Without the option, Cube Store names no user when it connects, and uses `cubestore` for locks and as the owner |
+| `hive.metastore.username` | User that Cube Store takes locks as, and that it records as the owner of the tables it creates or adds. Set it if the Hive Metastore checks who changes a table. The rest depends on `hive.metastore.authentication.type`. With `NONE`, Cube Store also connects as this user. Without the option, it names no user when it connects, and uses `cubestore` for locks and as the owner. With `PLAIN`, the option is required, and Cube Store signs in as this user. With `KERBEROS`, Cube Store signs in as `hive.metastore.client.principal` instead. The option then defaults to the first part of that principal, such as `cube` for `cube@EXAMPLE.COM`, or to `cubestore` if you set no client principal |
 | `iceberg.engine.hive.lock-enabled` | With `false`, Cube Store changes tables without locks, which takes Hive Metastore 4 or later. Set it only if all engines that write to these tables do the same. The table property `engine.hive.lock-enabled` sets this for one table, and wins over the option |
-| `thrift_transport` | `buffered` or `framed`, as the Hive Metastore is set up. The default is `buffered` |
+| `hive.metastore.authentication.type` | How to sign in to the Hive Metastore: `NONE`, `PLAIN` with a user and a password, or `KERBEROS`. The default is `NONE` |
+| `hive.metastore.password` | Password of `hive.metastore.username`, for `PLAIN`. Cube Store sends it only over TLS |
+| `hive.metastore.service.principal` | Principal of the Hive Metastore, for `KERBEROS`. `_HOST` in it stands for the host in `uri` |
+| `hive.metastore.client.principal`, `hive.metastore.client.keytab` | Principal to sign in as, and the content of its keytab encoded as base64, for `KERBEROS`. Without both, Cube Store uses the Kerberos identity of its environment, such as the keytab that `KRB5_CLIENT_KTNAME` names |
+| `hive.metastore.thrift.client.ssl.enabled` | With `true`, Cube Store connects to the Hive Metastore over TLS. The default is `false` |
+| `hive.metastore.thrift.client.ssl.trust-certificate` | Text of a PEM file with the certificates to trust. Without it, Cube Store trusts those of its operating system |
+| `hive.metastore.thrift.client.ssl.key` | Text of a PEM file with a private key and its certificate, if the Hive Metastore asks clients for a certificate |
+| `thrift_transport` | `buffered` or `framed`, as the Hive Metastore is set up. The default is `buffered`, which `PLAIN` and `KERBEROS` require |
 
 ### Storage
 
@@ -821,6 +992,9 @@ catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenance].
 | `gcs.credentials-json`, `gcs.oauth2.token` | Access to table files in Google Cloud Storage: the key of a service account encoded as base64, or an access token. Other kinds of credential files, such as those of workload identity federation, are refused here. Without either option, Cube Store uses the credentials the catalog sends, then those of its environment |
 | `adls.account-name` with `adls.account-key` or `adls.sas-token` | Access to table files in Azure Data Lake Storage by account key or shared access signature |
 | `adls.tenant-id`, `adls.client-id`, `adls.client-secret` | Access to table files in Azure Data Lake Storage by service principal. Without any `adls` credentials, Cube Store uses those the catalog sends, then those of its environment |
+| `hdfs.username` | User to read and write table files in HDFS as. In a cluster without Kerberos, the default is the value of the environment variable `HADOOP_USER_NAME`, or the operating system user that Cube Store runs as. In a cluster with Kerberos, it's the user to act for, which the cluster has to allow for the principal. If you don't set it there, Cube Store acts as the principal itself |
+| `hdfs.client.principal`, `hdfs.client.keytab` | Principal to sign in to HDFS as, and the content of its keytab encoded as base64. To use the Kerberos identity of the environment instead, set `hadoop.security.authentication` to `kerberos` |
+| `dfs.*`, `hadoop.security.*`, `hadoop.rpc.*` | Settings of Hadoop, such as `dfs.replication`, with the names that they have in `hdfs-site.xml` and `core-site.xml`. If the environment variable `HADOOP_CONF_DIR` names a directory with these files on the router and every worker, Cube Store reads them too, and the options of the source win. If only `HADOOP_HOME` is set, it reads them from `etc/hadoop` there. With either variable, Cube Store uses the timeouts and defaults of Hadoop instead of its own shorter ones. NameNodes that are only in these files aren't checked against `CUBESTORE_LOCATION_ALLOW_HOSTS`. The list has to allow the cluster name in the `hdfs://` address instead, such as `mycluster` |
 
 ## Troubleshooting
 
@@ -890,10 +1064,14 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 - You can't change the rows or the partitioning of tables with format version 1.
   [Upgrade such a table](#change-table-properties) to version 2 first.
 - `DELETE`, `UPDATE` and `MERGE` can fail on a table of format version 3 that has position
-  delete files in the ORC or Avro format from before its upgrade to that version. To avoid this,
+  delete files in the ORC or Avro format from before its upgrade to that version. To remove
+  these delete files,
   [merge the files of the table](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files)
-  before you upgrade it. If the table has version 3 already, compact it with another engine. If
-  it's in the built-in catalog, [copy its rows to a new table](#copy-a-table) instead.
+  first. If `optimize` fails too, see
+  [its limitations](/docs/pre-aggregations/iceberg-table-maintenance#limitations).
+- Cube Store can't open tables that use the table encryption of Iceberg, so queries and changes
+  of them fail. This doesn't apply to encryption by the storage itself, such as server-side
+  encryption in S3.
 - You can't read a column that has the name of an Iceberg metadata column: `_file`, `_pos`,
   `_deleted`, `_spec_id`, `_partition`, `_row_id` or `_last_updated_sequence_number`.
   `SELECT *` fails too, so list the other columns instead. Changes of rows can also fail in
@@ -906,8 +1084,8 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 - `ALTER TABLE` can't rename a table, move a column that exists, or change the sort order.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
-- `FILTER (WHERE ...)` works for Iceberg tables only. In queries of pre-aggregations and
-  other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
+- `FILTER (WHERE ...)` works only in statements that use an Iceberg table. In queries that read
+  only pre-aggregations and other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
   `count(CASE WHEN amount > 1000 THEN 1 END)` instead of
   `count(*) FILTER (WHERE amount > 1000)`.
 - Cube Store can't list or query the tables of a top-level namespace named
@@ -981,10 +1159,10 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   this, [set the table property](#change-table-properties) `write.datafusion.fanout.enabled` to
   `false`. Cube Store does so for the partitioned tables it creates, and when you change the
   partitioning of a table that doesn't have the property.
-- A statement can't use Cube Store tables and Iceberg tables together. For example,
-  you can't insert rows from a pre-aggregation into an Iceberg table.
-- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in queries of Iceberg tables. For
-  pre-aggregations and other Cube Store tables, compute each level of grouping in a
+- A statement that uses Iceberg tables can't read the `information_schema` or `system` tables of
+  Cube Store, which are those without the name of a source. Query them in a statement of their own.
+- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in statements that use an Iceberg table. In
+  queries that read only pre-aggregations and other Cube Store tables, compute each level of grouping in a
   separate query with a plain `GROUP BY`.
 - Cube Store writes only Parquet files. `INSERT`, `UPDATE`, `MERGE` and `optimize` fail on a table with the
   property `write.format.default` set to `orc` or `avro`. To use them,
@@ -993,8 +1171,9 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 - A table that you add by its metadata file keeps the location that the file has. If
   that's an `s3://` address, a Hive Metastore that knows only `s3a://` addresses can't
   add the table. Set up the metastore for `s3://` addresses first.
-- Cube Store can't connect to a Hive Metastore that requires Kerberos, TLS or a
-  password, and doesn't read files in HDFS.
+- An insert or another statement that writes a file larger than one HDFS block can fail while a
+  DataNode is down. Run the statement again after the DataNode is back, or after the NameNode
+  has marked it as dead and no longer chooses it for new blocks.
 - A query can fail when it returns a date or timestamp before September 21, 1677
   or after April 11, 2262, such as `0001-01-01` or `9999-12-31`. Cast the column
   to `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`.
@@ -1004,6 +1183,7 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 [ref-external]: /docs/pre-aggregations/iceberg-external-tables
 [ref-views]: /docs/pre-aggregations/iceberg-views
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
+[ref-private-ips]: /reference/configuration/environment-variables#cubestore_location_deny_private_ips
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
 [ref-data-source]: /reference/data-modeling/cube#data_source
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources#under-the-hood

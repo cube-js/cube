@@ -30,9 +30,9 @@ The credentials that Cube Store uses for these files have to allow both. On S3, 
 
 ## Merge small files
 
-Every insert adds at least one data file, and `UPDATE`, `DELETE` and `MERGE` add delete files
-that queries have to read too. Many small files make queries slow. Merge them after many
-small writes:
+Every insert adds at least one data file, and `UPDATE`, `DELETE` and `MERGE` add delete files or
+[deletion vectors](/docs/pre-aggregations/iceberg-tables#how-changes-are-stored) that queries have
+to read too. Many small files make queries slow. Merge them after many small writes:
 
 ```sql
 ALTER TABLE lake.reports.orders EXECUTE optimize;
@@ -40,10 +40,10 @@ ALTER TABLE lake.reports.orders EXECUTE optimize;
 
 The statement merges data files that are smaller than 100 MB with others of their partition.
 New files can be as large as the table property `write.target-file-size-bytes` says, 512 MB
-by default. The statement also rewrites every data file that a delete file
-[applies to](/docs/pre-aggregations/iceberg-query-performance#limitations), whatever its size.
-The new files lack the deleted rows, and the delete files are removed from the table. Some
-tables [can't be merged](#limitations).
+by default. The statement also rewrites every data file that has a deletion vector or that a delete
+file [applies to](/docs/pre-aggregations/iceberg-query-performance#limitations), whatever its size.
+The new files lack the deleted rows, and the delete files and deletion vectors are removed from the
+table. Some tables [can't be merged](#limitations).
 To merge only smaller files, set a limit:
 
 ```sql
@@ -53,8 +53,8 @@ ALTER TABLE lake.reports.orders EXECUTE optimize(file_size_threshold => '10MB');
 `file_size_threshold` is a number with the unit `B`, `KB`, `MB`, `GB` or `TB`.
 
 The statement returns what it did as rows with a `metric_name` and a `metric_value`:
-`rewritten_data_files_count`, `added_data_files_count` and `removed_delete_files_count`. If
-all of them are `0`, there was nothing to merge.
+`rewritten_data_files_count`, `added_data_files_count` and `removed_delete_files_count`, which
+also counts deletion vectors. If all of them are `0`, there was nothing to merge.
 
 Queries and inserts can go on meanwhile. `UPDATE`, `DELETE` and `MERGE` can
 [conflict with the statement](/docs/pre-aggregations/iceberg-tables#when-others-write-to-the-table),
@@ -213,7 +213,7 @@ The built-in catalog puts the files of a new table in
 the namespace. For a new table in Glue or a Hive Metastore, Cube Store uses
 `<location of the database>/<table>-<random id>`. If the database has no location, it uses
 `<warehouse>/<namespace>.db/<table>-<random id>`. In a Hive Metastore, it also does so if the
-location of the database isn't in object storage. In `<table>`, and in the `<namespace>` of
+location of the database isn't in object storage or HDFS. In `<table>`, and in the `<namespace>` of
 the built-in catalog and of a Hive Metastore, characters other than ASCII letters, digits, `-`
 and `_` become `_`.
 
@@ -322,9 +322,6 @@ catalog, see [Limitations](#limitations).
 
 ## Limitations
 
-- `optimize` and `optimize_manifests` don't work on encrypted tables and on tables with format
-  version 3. For what to do with a table of format version 3, see
-  [How changes are stored](/docs/pre-aggregations/iceberg-tables#how-changes-are-stored).
 - `optimize` fails on a table with the property `write.format.default` set to `orc` or `avro`,
   because Cube Store writes only Parquet files. To use it,
   [change the property](/docs/pre-aggregations/iceberg-tables#change-table-properties) to `parquet`. Small

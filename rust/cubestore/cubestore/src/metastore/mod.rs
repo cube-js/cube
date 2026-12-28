@@ -5880,6 +5880,13 @@ pub async fn deactivate_table_on_corrupt_data_res<'a, T: 'static>(
             //Firstly check if chunk and partition exists in metastore now, because they could have been deleted due to compaction and similar things
             if let Some(chunk_id) = chunk_id {
                 match meta_store.get_chunk(chunk_id).await {
+                    Ok(chunk) if chunk.get_row().deactivated_at().is_some() => {
+                        log::info!(
+                            "Chunk {} was replaced so deactivation is not required",
+                            chunk_id
+                        );
+                        return Ok(());
+                    }
                     Ok(_) => {}
                     Err(_) => {
                         log::info!(
@@ -5891,6 +5898,16 @@ pub async fn deactivate_table_on_corrupt_data_res<'a, T: 'static>(
                 };
             } else {
                 match meta_store.get_partition(partition.get_id()).await {
+                    // The file of a partition that compaction replaced is deleted before its row.
+                    Ok(current)
+                        if partition.get_row().is_active() && !current.get_row().is_active() =>
+                    {
+                        log::info!(
+                            "Partition {} was replaced so deactivation is not required",
+                            partition.get_id()
+                        );
+                        return Ok(());
+                    }
                     Ok(_) => {}
                     Err(_) => {
                         log::info!(

@@ -11,18 +11,19 @@ pub const ENUM_MIN_HTTP_COMMAND: u8 = 0;
     since = "2.0.0",
     note = "Use associated constants instead. This will no longer be generated in 2021."
 )]
-pub const ENUM_MAX_HTTP_COMMAND: u8 = 4;
+pub const ENUM_MAX_HTTP_COMMAND: u8 = 5;
 #[deprecated(
     since = "2.0.0",
     note = "Use associated constants instead. This will no longer be generated in 2021."
 )]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_HTTP_COMMAND: [HttpCommand; 5] = [
+pub const ENUM_VALUES_HTTP_COMMAND: [HttpCommand; 6] = [
     HttpCommand::NONE,
     HttpCommand::HttpQuery,
     HttpCommand::HttpResultSet,
     HttpCommand::HttpError,
     HttpCommand::HttpQueryResult,
+    HttpCommand::HttpResultControl,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -35,15 +36,17 @@ impl HttpCommand {
     pub const HttpResultSet: Self = Self(2);
     pub const HttpError: Self = Self(3);
     pub const HttpQueryResult: Self = Self(4);
+    pub const HttpResultControl: Self = Self(5);
 
     pub const ENUM_MIN: u8 = 0;
-    pub const ENUM_MAX: u8 = 4;
+    pub const ENUM_MAX: u8 = 5;
     pub const ENUM_VALUES: &'static [Self] = &[
         Self::NONE,
         Self::HttpQuery,
         Self::HttpResultSet,
         Self::HttpError,
         Self::HttpQueryResult,
+        Self::HttpResultControl,
     ];
     /// Returns the variant's name or "" if unknown.
     pub fn variant_name(self) -> Option<&'static str> {
@@ -53,6 +56,7 @@ impl HttpCommand {
             Self::HttpResultSet => Some("HttpResultSet"),
             Self::HttpError => Some("HttpError"),
             Self::HttpQueryResult => Some("HttpQueryResult"),
+            Self::HttpResultControl => Some("HttpResultControl"),
             _ => None,
         }
     }
@@ -656,6 +660,21 @@ impl<'a> HttpMessage<'a> {
             None
         }
     }
+
+    #[inline]
+    #[allow(non_snake_case)]
+    pub fn command_as_http_result_control(&self) -> Option<HttpResultControl<'a>> {
+        if self.command_type() == HttpCommand::HttpResultControl {
+            self.command().map(|t| {
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid union in this slot
+                unsafe { HttpResultControl::init_from_table(t) }
+            })
+        } else {
+            None
+        }
+    }
 }
 
 impl ::flatbuffers::Verifiable for HttpMessage<'_> {
@@ -691,6 +710,11 @@ impl ::flatbuffers::Verifiable for HttpMessage<'_> {
                     HttpCommand::HttpQueryResult => v
                         .verify_union_variant::<::flatbuffers::ForwardsUOffset<HttpQueryResult>>(
                             "HttpCommand::HttpQueryResult",
+                            pos,
+                        ),
+                    HttpCommand::HttpResultControl => v
+                        .verify_union_variant::<::flatbuffers::ForwardsUOffset<HttpResultControl>>(
+                            "HttpCommand::HttpResultControl",
                             pos,
                         ),
                     _ => Ok(()),
@@ -811,6 +835,16 @@ impl ::core::fmt::Debug for HttpMessage<'_> {
             }
             HttpCommand::HttpQueryResult => {
                 if let Some(x) = self.command_as_http_query_result() {
+                    ds.field("command", &x)
+                } else {
+                    ds.field(
+                        "command",
+                        &"InvalidFlatbuffer: Union discriminant does not match value.",
+                    )
+                }
+            }
+            HttpCommand::HttpResultControl => {
+                if let Some(x) = self.command_as_http_result_control() {
                     ds.field("command", &x)
                 } else {
                     ds.field(
@@ -1807,6 +1841,7 @@ impl<'a> HttpQuery<'a> {
     pub const VT_PARAMETERS: ::flatbuffers::VOffsetT = 10;
     pub const VT_RESPONSE_FORMAT: ::flatbuffers::VOffsetT = 12;
     pub const VT_DIALECT: ::flatbuffers::VOffsetT = 14;
+    pub const VT_STREAM_WINDOW: ::flatbuffers::VOffsetT = 16;
 
     #[inline]
     pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -1823,6 +1858,7 @@ impl<'a> HttpQuery<'a> {
         args: &'args HttpQueryArgs<'args>,
     ) -> ::flatbuffers::WIPOffset<HttpQuery<'bldr>> {
         let mut builder = HttpQueryBuilder::new(_fbb);
+        builder.add_stream_window(args.stream_window);
         if let Some(x) = args.parameters {
             builder.add_parameters(x);
         }
@@ -1911,6 +1947,17 @@ impl<'a> HttpQuery<'a> {
                 .unwrap()
         }
     }
+    #[inline]
+    pub fn stream_window(&self) -> u32 {
+        // Safety:
+        // Created from valid Table for this object
+        // which contains a valid value in this slot
+        unsafe {
+            self._tab
+                .get::<u32>(HttpQuery::VT_STREAM_WINDOW, Some(0))
+                .unwrap()
+        }
+    }
 }
 
 impl ::flatbuffers::Verifiable for HttpQuery<'_> {
@@ -1934,6 +1981,7 @@ impl ::flatbuffers::Verifiable for HttpQuery<'_> {
             >>("parameters", Self::VT_PARAMETERS, false)?
             .visit_field::<QueryResultFormat>("response_format", Self::VT_RESPONSE_FORMAT, false)?
             .visit_field::<SqlDialect>("dialect", Self::VT_DIALECT, false)?
+            .visit_field::<u32>("stream_window", Self::VT_STREAM_WINDOW, false)?
             .finish();
         Ok(())
     }
@@ -1953,6 +2001,7 @@ pub struct HttpQueryArgs<'a> {
     >,
     pub response_format: QueryResultFormat,
     pub dialect: SqlDialect,
+    pub stream_window: u32,
 }
 impl<'a> Default for HttpQueryArgs<'a> {
     #[inline]
@@ -1964,6 +2013,7 @@ impl<'a> Default for HttpQueryArgs<'a> {
             parameters: None,
             response_format: QueryResultFormat::Legacy,
             dialect: SqlDialect::Legacy,
+            stream_window: 0,
         }
     }
 }
@@ -2019,6 +2069,11 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> HttpQueryBuilder<'a, 'b, A> {
             .push_slot::<SqlDialect>(HttpQuery::VT_DIALECT, dialect, SqlDialect::Legacy);
     }
     #[inline]
+    pub fn add_stream_window(&mut self, stream_window: u32) {
+        self.fbb_
+            .push_slot::<u32>(HttpQuery::VT_STREAM_WINDOW, stream_window, 0);
+    }
+    #[inline]
     pub fn new(
         _fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
     ) -> HttpQueryBuilder<'a, 'b, A> {
@@ -2044,6 +2099,139 @@ impl ::core::fmt::Debug for HttpQuery<'_> {
         ds.field("parameters", &self.parameters());
         ds.field("response_format", &self.response_format());
         ds.field("dialect", &self.dialect());
+        ds.field("stream_window", &self.stream_window());
+        ds.finish()
+    }
+}
+pub enum HttpResultControlOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct HttpResultControl<'a> {
+    pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for HttpResultControl<'a> {
+    type Inner = HttpResultControl<'a>;
+    #[inline]
+    unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+        Self {
+            _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+        }
+    }
+}
+
+impl<'a> HttpResultControl<'a> {
+    pub const VT_CREDIT: ::flatbuffers::VOffsetT = 4;
+    pub const VT_CANCEL: ::flatbuffers::VOffsetT = 6;
+
+    #[inline]
+    pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+        HttpResultControl { _tab: table }
+    }
+    #[allow(unused_mut)]
+    pub fn create<
+        'bldr: 'args,
+        'args: 'mut_bldr,
+        'mut_bldr,
+        A: ::flatbuffers::Allocator + 'bldr,
+    >(
+        _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+        args: &'args HttpResultControlArgs,
+    ) -> ::flatbuffers::WIPOffset<HttpResultControl<'bldr>> {
+        let mut builder = HttpResultControlBuilder::new(_fbb);
+        builder.add_credit(args.credit);
+        builder.add_cancel(args.cancel);
+        builder.finish()
+    }
+
+    #[inline]
+    pub fn credit(&self) -> u32 {
+        // Safety:
+        // Created from valid Table for this object
+        // which contains a valid value in this slot
+        unsafe {
+            self._tab
+                .get::<u32>(HttpResultControl::VT_CREDIT, Some(0))
+                .unwrap()
+        }
+    }
+    #[inline]
+    pub fn cancel(&self) -> bool {
+        // Safety:
+        // Created from valid Table for this object
+        // which contains a valid value in this slot
+        unsafe {
+            self._tab
+                .get::<bool>(HttpResultControl::VT_CANCEL, Some(false))
+                .unwrap()
+        }
+    }
+}
+
+impl ::flatbuffers::Verifiable for HttpResultControl<'_> {
+    #[inline]
+    fn run_verifier(
+        v: &mut ::flatbuffers::Verifier,
+        pos: usize,
+    ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+        v.visit_table(pos)?
+            .visit_field::<u32>("credit", Self::VT_CREDIT, false)?
+            .visit_field::<bool>("cancel", Self::VT_CANCEL, false)?
+            .finish();
+        Ok(())
+    }
+}
+pub struct HttpResultControlArgs {
+    pub credit: u32,
+    pub cancel: bool,
+}
+impl<'a> Default for HttpResultControlArgs {
+    #[inline]
+    fn default() -> Self {
+        HttpResultControlArgs {
+            credit: 0,
+            cancel: false,
+        }
+    }
+}
+
+pub struct HttpResultControlBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+    fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+    start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> HttpResultControlBuilder<'a, 'b, A> {
+    #[inline]
+    pub fn add_credit(&mut self, credit: u32) {
+        self.fbb_
+            .push_slot::<u32>(HttpResultControl::VT_CREDIT, credit, 0);
+    }
+    #[inline]
+    pub fn add_cancel(&mut self, cancel: bool) {
+        self.fbb_
+            .push_slot::<bool>(HttpResultControl::VT_CANCEL, cancel, false);
+    }
+    #[inline]
+    pub fn new(
+        _fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+    ) -> HttpResultControlBuilder<'a, 'b, A> {
+        let start = _fbb.start_table();
+        HttpResultControlBuilder {
+            fbb_: _fbb,
+            start_: start,
+        }
+    }
+    #[inline]
+    pub fn finish(self) -> ::flatbuffers::WIPOffset<HttpResultControl<'a>> {
+        let o = self.fbb_.end_table(self.start_);
+        ::flatbuffers::WIPOffset::new(o.value())
+    }
+}
+
+impl ::core::fmt::Debug for HttpResultControl<'_> {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        let mut ds = f.debug_struct("HttpResultControl");
+        ds.field("credit", &self.credit());
+        ds.field("cancel", &self.cancel());
         ds.finish()
     }
 }

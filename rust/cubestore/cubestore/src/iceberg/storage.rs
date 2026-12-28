@@ -1,5 +1,6 @@
-use crate::iceberg::catalog::{check_endpoints, check_token_host};
+use crate::iceberg::catalog::{check_endpoints, check_token_host, check_unresolved_host};
 use crate::iceberg::file_cache::{CachedFile, FileCache, Key, OpenFile};
+use crate::iceberg::hdfs::{self, HdfsStorage};
 use crate::iceberg::own_storage::{OwnStorage, OWN_STORAGE};
 use crate::iceberg::vended::{current_settings, VendedStorage, VENDED_ACCESS};
 use crate::import::host_filter::LocationHostFilter;
@@ -82,6 +83,14 @@ impl IcebergStorageFactory {
         LocationHostFilter::new(&self.allow_hosts, self.deny_private_ips).map_err(denied)
     }
 
+    /// Refuses a server that the node may not connect to. `name` tells where its address is from.
+    pub fn check_server(&self, name: &str, address: &str) -> Result<()> {
+        let filter = self.filter()?;
+        let url = format!("http://{}", address);
+        filter.check(&url).map_err(denied)?;
+        check_unresolved_host(&filter, name, &url).map_err(denied)
+    }
+
     fn check_path(&self, path: &str) -> Result<()> {
         if !self.allow_local_fs {
             check_is_remote(path)?;
@@ -135,6 +144,7 @@ pub fn is_storage_property(name: &str) -> bool {
     ["s3.", "gcs.", "adls.", "client."]
         .iter()
         .any(|prefix| name.starts_with(prefix))
+        || hdfs::is_option(name)
 }
 
 /// Tells who may read the files, so that nobody gets files that others have read. Doesn't have the
@@ -194,7 +204,85 @@ pub fn open_storage(
     properties: HashMap<String, String>,
 ) -> Result<Arc<dyn Storage>> {
     check_endpoints(&factory.filter()?, &properties).map_err(denied)?;
-    OpenDalResolvingStorageFactory::new().build(&StorageConfig::from_props(properties))
+    let hdfs = HdfsStorage::new(factory, &properties);
+    let config = StorageConfig::from_props(properties);
+    Ok(Arc::new(StorageByScheme {
+        hdfs: Arc::new(hdfs),
+        other: OpenDalResolvingStorageFactory::new().build(&config)?,
+    }))
+}
+
+/// Opens HDFS with a client of its own, because that of the library can't sign in with a keytab.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StorageByScheme {
+    hdfs: Arc<dyn Storage>,
+    other: Arc<dyn Storage>,
+}
+
+impl StorageByScheme {
+    fn of(&self, path: &str) -> &Arc<dyn Storage> {
+        match hdfs::is_hdfs(path) {
+            true => &self.hdfs,
+            false => &self.other,
+        }
+    }
+}
+
+#[async_trait]
+#[typetag::serde(name = "CubeStoreStorageByScheme")]
+impl Storage for StorageByScheme {
+    async fn exists(&self, path: &str) -> Result<bool> {
+        self.of(path).exists(path).await
+    }
+
+    async fn metadata(&self, path: &str) -> Result<FileMetadata> {
+        self.of(path).metadata(path).await
+    }
+
+    async fn read(&self, path: &str) -> Result<Bytes> {
+        self.of(path).read(path).await
+    }
+
+    async fn reader(&self, path: &str) -> Result<Box<dyn FileRead>> {
+        self.of(path).reader(path).await
+    }
+
+    async fn write(&self, path: &str, bs: Bytes) -> Result<()> {
+        self.of(path).write(path, bs).await
+    }
+
+    async fn writer(&self, path: &str) -> Result<Box<dyn FileWrite>> {
+        self.of(path).writer(path).await
+    }
+
+    async fn delete(&self, path: &str) -> Result<()> {
+        self.of(path).delete(path).await
+    }
+
+    async fn delete_prefix(&self, path: &str) -> Result<()> {
+        self.of(path).delete_prefix(path).await
+    }
+
+    async fn delete_stream(&self, paths: BoxStream<'static, String>) -> Result<()> {
+        let paths = paths.collect::<Vec<_>>().await;
+        let (hdfs, other): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| hdfs::is_hdfs(p));
+        let mut deleted = Ok(());
+        for (storage, paths) in [(&self.hdfs, hdfs), (&self.other, other)] {
+            if !paths.is_empty() {
+                let paths = futures::stream::iter(paths).boxed();
+                deleted = deleted.and(storage.delete_stream(paths).await);
+            }
+        }
+        deleted
+    }
+
+    fn new_input(&self, path: &str) -> Result<InputFile> {
+        self.of(path).new_input(path)
+    }
+
+    fn new_output(&self, path: &str) -> Result<OutputFile> {
+        self.of(path).new_output(path)
+    }
 }
 
 #[typetag::serde(name = "CubeStoreIcebergStorageFactory")]
@@ -432,6 +520,22 @@ mod tests {
             );
         }
         assert!(check_is_remote("s3://bucket/f").is_ok());
+    }
+
+    #[tokio::test]
+    async fn files_are_deleted_if_those_in_other_storage_can_not_be() {
+        let hosts = vec!["other.example.com".to_string()];
+        let factory = IcebergStorageFactory::new(true, hosts, false);
+        let storage = open_storage(&factory, HashMap::new()).unwrap();
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let paths = [
+            "hdfs://nn.example.com/w/f".to_string(),
+            format!("file://{}", file.path().display()),
+        ];
+        let paths = futures::stream::iter(paths).boxed();
+        let error = storage.delete_stream(paths).await.unwrap_err();
+        assert!(error.to_string().contains("ALLOW_HOSTS"), "{}", error);
+        assert!(!file.path().exists());
     }
 
     #[test]

@@ -181,6 +181,12 @@ pub async fn iceberg_views(service: Box<dyn SqlClient>) -> TestResult {
     query(service, "DROP VIEW other.months").await;
     query(service, "CREATE VIEW other.v AS SELECT 1 AS x").await;
     assert_eq!(query(service, "SELECT v.x FROM other.v").await, rows(&[1]));
+    query(service, "INSERT INTO other.local (id) VALUES (1), (2)").await;
+    let sql = "SELECT l.id, v.x FROM other.local l LEFT JOIN other.v ON v.x = l.id ORDER BY 1";
+    assert_eq!(query(service, sql).await, rows(&[(1, Some(1)), (2, None)]));
+    let sql = "CREATE VIEW other.w AS SELECT id FROM other.local";
+    let error = query_error(service, sql).await;
+    assert!(error.contains("views can read only"), "{}", error);
     let error = query_error(service, "DROP SCHEMA other").await;
     assert!(error.contains("other"), "{}", error);
     query(service, "DROP TABLE other.local").await;

@@ -812,7 +812,7 @@ export class QueryCache {
 
     try {
       if (client.stream) {
-        tableData = await client.stream(this.traceQuery(q), q.values, q);
+        tableData = await client.stream(this.traceQuery(q), q.values, { ...q, forImport: true });
         const errors: Error[] = [];
         await pipeline(tableData.rowStream, writer, (err) => {
           if (err) {

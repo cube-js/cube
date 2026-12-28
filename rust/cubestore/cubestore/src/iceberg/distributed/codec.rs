@@ -1,4 +1,5 @@
 use crate::iceberg::changes::ChangeWriteExec;
+use crate::iceberg::cube_store::{CubeStoreScan, CubeStoreScanExec, CubeStoreTables};
 use crate::iceberg::join_filters::{FileBounds, ScanFilters};
 use crate::iceberg::scan::IcebergScan;
 use crate::iceberg::spilling_join::SpillingJoinExec;
@@ -8,6 +9,7 @@ use crate::iceberg::splits::{
 use crate::iceberg::stages::{MaterializeExec, StageStore, StageTask};
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::write::{PartitionSharesExec, PartitionValuesExec, WriteInputExec};
+use datafusion::arrow::datatypes::SchemaRef;
 use datafusion::common::{internal_err, DataFusionError};
 use datafusion::datasource::source::DataSourceExec;
 use datafusion::error::Result;
@@ -41,6 +43,7 @@ pub struct IcebergCodec {
     storage: Arc<IcebergStorageFactory>,
     runtime: iceberg::Runtime,
     stages: Option<Arc<StageStore>>,
+    tables: CubeStoreTables,
 }
 
 impl IcebergCodec {
@@ -48,11 +51,13 @@ impl IcebergCodec {
         storage: Arc<IcebergStorageFactory>,
         runtime: iceberg::Runtime,
         stages: Option<Arc<StageStore>>,
+        tables: CubeStoreTables,
     ) -> Self {
         Self {
             storage,
             runtime,
             stages,
+            tables,
         }
     }
 
@@ -74,6 +79,14 @@ enum Step {
     WriteChanges(ChangeStep),
     SpillingJoin,
     Materialize(Vec<StageTask>),
+    CubeStoreScan(CubeStoreScanStep),
+}
+
+#[derive(Serialize, Deserialize)]
+struct CubeStoreScanStep {
+    #[serde(with = "serde_bytes")]
+    schema: Vec<u8>,
+    scan: CubeStoreScan,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -139,6 +152,12 @@ fn encode<T: SerializeTrait>(value: &T) -> Result<Vec<u8>> {
 fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     let decoder = zstd::Decoder::new(bytes)?;
     rmp_serde::from_read(decoder).map_err(encode_error)
+}
+
+fn decode_schema(bytes: &[u8]) -> Result<SchemaRef> {
+    let schema = protobuf::Schema::decode(bytes).map_err(encode_error)?;
+    let schema = datafusion::arrow::datatypes::Schema::try_from(&schema)?;
+    Ok(Arc::new(schema))
 }
 
 fn encode_scan(
@@ -226,8 +245,7 @@ impl IcebergCodec {
         ctx: &TaskContext,
         converter: &dyn PhysicalProtoConverterExtension,
     ) -> Result<Arc<dyn ExecutionPlan>> {
-        let schema = protobuf::Schema::decode(step.schema.as_slice()).map_err(encode_error)?;
-        let schema = datafusion::arrow::datatypes::Schema::try_from(&schema)?;
+        let schema = decode_schema(&step.schema)?;
         put_decimals(&mut step.groups, step.decimals)?;
         let shared = step.groups.iter().flatten().next().map(|s| s.schema_ref());
         let groups = match shared {
@@ -253,7 +271,7 @@ impl IcebergCodec {
         let filters = filters.collect::<Result<Vec<_>>>()?;
         let source = IcebergScan::new(
             ctx.session_config(),
-            Arc::new(schema),
+            schema,
             file_io.clone(),
             ArrowReaderBuilder::new(file_io, self.runtime.clone()),
             Arc::new(IcebergSplits::from_groups(groups)),
@@ -367,6 +385,11 @@ impl PhysicalExtensionCodec for IcebergCodec {
                 let stage = MaterializeExec::new(input, tasks, self.stages.clone());
                 Ok(Arc::new(stage.for_worker()?))
             }
+            Step::CubeStoreScan(step) => {
+                let schema = decode_schema(&step.schema)?;
+                let scan = CubeStoreScanExec::new(step.scan, schema, self.tables.clone());
+                Ok(Arc::new(scan))
+            }
             Step::SpillingJoin => Ok(Arc::new(SpillingJoinExec::try_new(only_input(inputs)?)?)),
         }
     }
@@ -398,6 +421,11 @@ impl PhysicalExtensionCodec for IcebergCodec {
             Step::WriteInput(encode_write_input(input))
         } else if let Some(stage) = node.downcast_ref::<MaterializeExec>() {
             Step::Materialize(stage.tasks().to_vec())
+        } else if let Some(scan) = node.downcast_ref::<CubeStoreScanExec>() {
+            Step::CubeStoreScan(CubeStoreScanStep {
+                schema: protobuf::Schema::try_from(scan.schema().as_ref())?.encode_to_vec(),
+                scan: scan.scan().clone(),
+            })
         } else if node.is::<SpillingJoinExec>() {
             Step::SpillingJoin
         } else {

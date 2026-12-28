@@ -14,6 +14,7 @@ use crate::iceberg::files::deletes::{DeleteFiles, RowFilter};
 use crate::iceberg::files::source::FileSource;
 use crate::iceberg::splits::{can_split, is_partition_value, with_columns_and_deletes};
 use datafusion::arrow::array::RecordBatch;
+use datafusion::arrow::compute::cast;
 use datafusion::arrow::datatypes::{Field, Schema, SchemaRef};
 use datafusion::common::{exec_datafusion_err, exec_err, not_impl_err};
 use datafusion::error::Result;
@@ -25,8 +26,9 @@ use iceberg::arrow::{type_to_arrow_type, ArrowReader, ArrowReaderBuilder};
 use iceberg::expr::BoundPredicate;
 use iceberg::io::FileIO;
 use iceberg::metadata_columns::{
-    is_metadata_field, RESERVED_FIELD_ID_FILE, RESERVED_FIELD_ID_LAST_UPDATED_SEQUENCE_NUMBER,
-    RESERVED_FIELD_ID_POS, RESERVED_FIELD_ID_ROW_ID, RESERVED_FIELD_ID_SPEC_ID,
+    is_metadata_field, RESERVED_COL_NAME_LAST_UPDATED_SEQUENCE_NUMBER, RESERVED_FIELD_ID_FILE,
+    RESERVED_FIELD_ID_LAST_UPDATED_SEQUENCE_NUMBER, RESERVED_FIELD_ID_POS,
+    RESERVED_FIELD_ID_ROW_ID, RESERVED_FIELD_ID_SPEC_ID,
 };
 use iceberg::scan::{FileScanTask, FileScanTaskDeleteFile};
 use iceberg::spec::{
@@ -86,7 +88,10 @@ impl FileReader {
     ) -> Result<BatchStream> {
         let path = split.data_file_path().to_string();
         let opened = match split.data_file_format() {
-            DataFileFormat::Parquet => self.open_parquet(split, memory).await,
+            DataFileFormat::Parquet => {
+                let batches = self.open_parquet(split, memory).await;
+                batches.map(|batches| with_plain_sequence_numbers(batches, schema))
+            }
             DataFileFormat::Avro | DataFileFormat::Orc => {
                 self.open_other(split, schema, memory).await
             }
@@ -226,6 +231,22 @@ fn table_field(split: &FileScanTask, id: i32) -> Result<&NestedFieldRef> {
     fields
         .find(|f| f.id == id)
         .ok_or_else(|| exec_datafusion_err!("The table has no top-level column with the id {}", id))
+}
+
+/// The Parquet reader returns `_last_updated_sequence_number` run-end encoded, which writers can't
+/// take. A cast in the plan would let the optimizer divide the rows of one writer between several.
+fn with_plain_sequence_numbers(batches: BatchStream, schema: &SchemaRef) -> BatchStream {
+    let Some((i, field)) = schema.column_with_name(RESERVED_COL_NAME_LAST_UPDATED_SEQUENCE_NUMBER)
+    else {
+        return batches;
+    };
+    let (data_type, schema) = (field.data_type().clone(), schema.clone());
+    let batches = batches.map(move |batch| {
+        let mut columns = batch?.columns().to_vec();
+        columns[i] = cast(&columns[i], &data_type)?;
+        Ok(RecordBatch::try_new(schema.clone(), columns)?)
+    });
+    batches.boxed()
 }
 
 fn arrow_field(split: &FileScanTask, id: i32) -> Result<Field> {

@@ -6,7 +6,7 @@ mod deletes;
 mod exec;
 mod rewrite;
 
-pub use exec::{ChangeWriteExec, WrittenChanges};
+pub use exec::{with_stored_metadata, ChangeWriteExec, WrittenChanges};
 pub use rewrite::{changed_table, TARGET};
 
 use crate::iceberg::changes::deletes::{write_deletes, Deletes};
@@ -179,10 +179,7 @@ impl Change {
         let rows = changes.rows;
         let mut written = Vec::new();
         let result = self.try_commit(changes, &mut written).await;
-        if matches!(
-            result,
-            Err(CommitError::Conflict(_)) | Err(CommitError::Failed(_))
-        ) {
+        if matches!(&result, Err(e) if e.leaves_table_unchanged()) {
             delete_files(table, &written).await;
         }
         result.map(|()| rows)

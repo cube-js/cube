@@ -2,9 +2,11 @@ use crate::files::{serve_file, write_tmp_file};
 use crate::iceberg::alter_tests::*;
 use crate::iceberg::change_tests::*;
 use crate::iceberg::cleanup_tests::*;
+use crate::iceberg::cube_store_table_tests::*;
 use crate::iceberg::external_table_tests::*;
 use crate::iceberg::format_tests::*;
 use crate::iceberg::grouping_tests::*;
+use crate::iceberg::security_tests::*;
 use crate::iceberg::tests::*;
 use crate::iceberg::view_tests::*;
 use crate::rows::{rows, NULL};
@@ -477,6 +479,8 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_ddl", iceberg_ddl),
         t("iceberg_built_in_catalog", iceberg_built_in_catalog),
         t("iceberg_hive_catalog", iceberg_hive_catalog),
+        t("iceberg_hive_security", iceberg_hive_security),
+        t("iceberg_hdfs", iceberg_hdfs),
         t("iceberg_s3_tables", iceberg_s3_tables),
         t("iceberg_distributed", iceberg_distributed),
         t("iceberg_stage_cache", iceberg_stage_cache),
@@ -484,6 +488,15 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_concurrent_changes", iceberg_concurrent_changes),
         t("iceberg_delete_rows", iceberg_delete_rows),
         t("iceberg_distributed_changes", iceberg_distributed_changes),
+        t("iceberg_cube_store_tables", iceberg_cube_store_tables),
+        t(
+            "iceberg_writes_from_cube_store_tables",
+            iceberg_writes_from_cube_store_tables,
+        ),
+        t(
+            "iceberg_partitions_of_cube_store_tables",
+            iceberg_partitions_of_cube_store_tables,
+        ),
         t("iceberg_external_tables", iceberg_external_tables),
         t("iceberg_merge", iceberg_merge),
         t("iceberg_row_ids", iceberg_row_ids),
@@ -496,6 +509,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_optimize_formats", iceberg_optimize_formats),
         t("iceberg_optimize_manifests", iceberg_optimize_manifests),
         t("iceberg_optimize_busy_table", iceberg_optimize_busy_table),
+        t("iceberg_optimize_row_ids", iceberg_optimize_row_ids),
         t(
             "iceberg_optimize_deleted_rows",
             iceberg_optimize_deleted_rows,
@@ -577,8 +591,13 @@ lazy_static::lazy_static! {
         "iceberg_file_format_deletes",
         "iceberg_file_format_changes",
         "iceberg_hive_catalog",
+        "iceberg_hive_security",
+        "iceberg_hdfs",
         "iceberg_s3_tables",
         "iceberg_distributed_changes",
+        "iceberg_cube_store_tables",
+        "iceberg_writes_from_cube_store_tables",
+        "iceberg_partitions_of_cube_store_tables",
         "iceberg_external_tables",
         "iceberg_information_schema",
         "iceberg_information_schema_failures",
@@ -609,6 +628,7 @@ lazy_static::lazy_static! {
         "iceberg_optimize_formats",
         "iceberg_optimize_manifests",
         "iceberg_optimize_busy_table",
+        "iceberg_optimize_row_ids",
         "iceberg_optimize_deleted_rows",
         "iceberg_optimize_changed_table",
         "iceberg_snapshots",

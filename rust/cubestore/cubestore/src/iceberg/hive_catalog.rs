@@ -1,9 +1,9 @@
+use crate::iceberg::hive_connection::{connect, is_metastore_option, Connection};
 use crate::iceberg::maintenance::purge;
 use crate::iceberg::staged_commit::{
     discard_metadata, new_table_location, path_part, write_new_metadata, StagedCommit,
 };
 use crate::iceberg::views::{dialect_of, read_metadata, write_metadata, NewView, ViewCatalog};
-use crate::CubeError;
 use async_trait::async_trait;
 use futures::future::{BoxFuture, FutureExt};
 use hive_metastore::lock::{
@@ -13,9 +13,8 @@ use hive_metastore::model::{
     AlterTableRequest, Database, EnvironmentContext, FieldSchema, SerDeInfo, StorageDescriptor,
     Table as HiveTable,
 };
-use hive_metastore::transport::Framing;
 use hive_metastore::txn::ShowLocksRequest;
-use hive_metastore::{Client, DropDatabaseOptions, Endpoint};
+use hive_metastore::{Client, DropDatabaseOptions};
 use iceberg::io::{FileIO, FileIOBuilder, StorageConfig, StorageFactory};
 use iceberg::spec::{PrimitiveType, Schema, TableMetadata, Type, ViewMetadata};
 use iceberg::table::Table;
@@ -32,16 +31,9 @@ use tokio::time::Instant;
 use url::Url;
 use uuid::Uuid;
 
-const URI: &str = "uri";
 const WAREHOUSE: &str = "warehouse";
-const TRANSPORT: &str = "thrift_transport";
-const USER_NAME: &str = "hive.metastore.username";
 const LOCK_ENABLED: &str = "iceberg.engine.hive.lock-enabled";
-/// Options for the metastore, which clients of storage have no use for.
-const METASTORE_OPTIONS: &[&str] = &[URI, TRANSPORT, USER_NAME, LOCK_ENABLED];
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 /// As other engines wait. A lock that nobody renews is released after 5 minutes.
 const LOCK_TIMEOUT: Duration = Duration::from_secs(180);
 const MIN_LOCK_POLL: Duration = Duration::from_millis(50);
@@ -80,22 +72,6 @@ impl fmt::Debug for HiveCatalog {
     }
 }
 
-/// Hosts and ports from `thrift://host:9083,thrift://host2`.
-pub fn metastore_addresses(
-    properties: &BTreeMap<String, String>,
-) -> std::result::Result<Vec<String>, CubeError> {
-    let uri = properties.get(URI).map_or("", |uri| uri);
-    uri.split(',')
-        .map(|uri| match uri.trim().parse::<Endpoint>() {
-            Ok(endpoint) if uri.trim().starts_with("thrift://") => Ok(endpoint.authority()),
-            _ => Err(CubeError::user(
-                "uri of an iceberg source of type 'hive' has to be the address of a metastore, such as 'thrift://host:9083', or a list of them with commas"
-                    .to_string(),
-            )),
-        })
-        .collect()
-}
-
 fn is_disabled(properties: &BTreeMap<String, String>, name: &str) -> bool {
     properties
         .get(name)
@@ -108,31 +84,11 @@ impl HiveCatalog {
         storage: Arc<dyn StorageFactory>,
         runtime: Runtime,
     ) -> Result<Self> {
-        let invalid = |message: String| Error::new(ErrorKind::DataInvalid, message);
-        let framing = match properties.get(TRANSPORT).map(|t| t.as_str()) {
-            None | Some("buffered") => Framing::Buffered,
-            Some("framed") => Framing::Framed,
-            Some(x) => {
-                return Err(invalid(format!(
-                    "Unsupported {} '{}', expected 'buffered' or 'framed'",
-                    TRANSPORT, x
-                )))
-            }
-        };
-        let addresses = metastore_addresses(properties).map_err(|e| invalid(e.message))?;
-        let mut client = Client::builder()
-            .uris(addresses.iter().map(|a| format!("thrift://{}", a)))
-            .framing(framing)
-            .connect_timeout(CONNECT_TIMEOUT)
-            .attempt_timeout(REQUEST_TIMEOUT)
-            .request_timeout(REQUEST_TIMEOUT);
-        let user = properties.get(USER_NAME);
-        if let Some(user) = user {
-            client = client.ugi(user, Vec::<String>::new());
-        }
+        let Connection { client, user } =
+            connect(properties).map_err(|e| Error::new(ErrorKind::DataInvalid, e.message))?;
         let storage_properties = properties
             .iter()
-            .filter(|(name, _)| !METASTORE_OPTIONS.contains(&name.as_str()))
+            .filter(|(name, _)| !is_metastore_option(name) && *name != LOCK_ENABLED)
             .map(|(name, value)| (name.clone(), value.clone()));
         let file_io = FileIOBuilder::new(storage)
             .with_props(storage_properties)
@@ -140,8 +96,8 @@ impl HiveCatalog {
         Ok(Self {
             metastore: Metastore {
                 file_io: file_io.clone(),
-                client: client.build().map_err(hive_error)?,
-                user: user.map_or("cubestore", |user| user).to_string(),
+                client,
+                user,
                 locks: !is_disabled(properties, LOCK_ENABLED),
             },
             warehouse: properties
@@ -179,16 +135,13 @@ impl HiveCatalog {
 
     fn new_table_location(&self, namespace: &Namespace, name: &str) -> Result<String> {
         let own = namespace.properties().get(LOCATION).cloned();
-        let default = || self.database_location(database(namespace.name()).ok()?);
-        let base = match own {
-            Some(own) if is_object_storage(&own) => own,
-            own => default().or(own).ok_or_else(|| {
-                Error::new(
-                    ErrorKind::DataInvalid,
-                    format!("Namespace {} has no location", namespace.name()),
-                )
-            })?,
-        };
+        let default = self.database_location(database(namespace.name())?);
+        let base = base_location(own, default).ok_or_else(|| {
+            Error::new(
+                ErrorKind::DataInvalid,
+                format!("Namespace {} has no location", namespace.name()),
+            )
+        })?;
         Ok(new_table_location(&base, name))
     }
 
@@ -796,14 +749,22 @@ fn set_namespace_properties(database: &mut Database, mut properties: HashMap<Str
     database.parameters = properties.into_iter().collect();
 }
 
-/// Databases can be in the file system of a Hadoop cluster, which Cube Store doesn't read.
-fn is_object_storage(location: &str) -> bool {
+/// Databases can be in the local file system of the metastore.
+fn is_shared_storage(location: &str) -> bool {
     Url::parse(location).is_ok_and(|url| {
         matches!(
             url.scheme(),
-            "s3" | "s3a" | "s3n" | "gs" | "gcs" | "abfs" | "abfss" | "wasb" | "wasbs"
+            "s3" | "s3a" | "s3n" | "gs" | "gcs" | "abfs" | "abfss" | "wasb" | "wasbs" | "hdfs"
         )
     })
+}
+
+/// Where the tables of a database go. `default` is the place for it in the warehouse of the source.
+fn base_location(own: Option<String>, default: Option<String>) -> Option<String> {
+    match own {
+        Some(own) if is_shared_storage(&own) => Some(own),
+        own => default.or(own),
+    }
 }
 
 #[async_trait]
@@ -1095,6 +1056,22 @@ impl ViewCatalog for HiveCatalog {
 mod tests {
     use super::*;
     use iceberg::spec::{ListType, MapType, NestedField, StructType};
+
+    #[test]
+    fn tables_go_to_the_location_of_the_database() {
+        let default = "s3a://bucket/warehouse/x.db";
+        for (own, expected) in [
+            (Some("hdfs://nn:8020/x.db"), "hdfs://nn:8020/x.db"),
+            (Some("s3a://other/x.db"), "s3a://other/x.db"),
+            (Some("file:/hive/x.db"), default),
+            (None, default),
+        ] {
+            let base = base_location(own.map(str::to_string), Some(default.to_string()));
+            assert_eq!(base.as_deref(), Some(expected));
+        }
+        let local = Some("file:/hive/x.db".to_string());
+        assert_eq!(base_location(local.clone(), None), local);
+    }
 
     #[test]
     fn types_of_hive() {

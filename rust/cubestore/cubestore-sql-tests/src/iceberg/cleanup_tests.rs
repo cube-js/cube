@@ -10,6 +10,7 @@ use iceberg::spec::{
     Transform, Type,
 };
 use pretty_assertions::assert_eq;
+use std::collections::HashSet;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -1093,16 +1094,6 @@ pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestR
     assert_eq!(query(service, sql).await, rows(&[1, 2, 3, 4]));
     assert_eq!(count_files(&lake, "old").await, (3, 0));
 
-    // Rows of version 3 would lose their ids.
-    lake.upgrade("old", FormatVersion::V3).await;
-    let snapshot = lake.snapshot("old").await;
-    for statement in ["optimize", "optimize_manifests"] {
-        let sql = format!("ALTER TABLE lake.db.old EXECUTE {}", statement);
-        let message = query_error(service, &sql).await;
-        assert!(message.contains("can't be merged"), "{}", message);
-    }
-    assert_eq!(lake.snapshot("old").await, snapshot);
-
     // Someone deletes a row while the files are merged.
     let table = "lake.db.numbers";
     let file = lake.append("numbers", vec![longs([1, 2])]).await;
@@ -1121,6 +1112,147 @@ pub async fn iceberg_optimize_deleted_rows(service: Box<dyn SqlClient>) -> TestR
         optimized(2, 1, 0)
     );
     assert_eq!(query(service, sql).await, rows(&[2, 3, 4]));
+    Ok(())
+}
+
+/// Merged files keep which row is which, and when it was changed last.
+pub async fn iceberg_optimize_row_ids(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    for (name, partition) in [
+        ("whole", None),
+        ("divided", Some(("part", Transform::Identity))),
+    ] {
+        let table = &format!("lake.db.{}", name);
+        let columns = vec![("id", long()), ("part", long()), ("n", long())];
+        lake.create_table(name, columns, partition).await;
+        for id in [0, 10] {
+            let ids = longs(id..id + 4);
+            lake.append(name, vec![ids, longs([1, 2, 1, 2]), longs([0; 4])])
+                .await;
+        }
+        let update = |ids: &str| format!("UPDATE {} SET n = n + 1 WHERE id IN ({})", table, ids);
+        query(service, &update("0")).await;
+        lake.upgrade(name, FormatVersion::V3).await;
+        let sql = &format!("SELECT * FROM {} ORDER BY id", table);
+
+        // The rows have no ids yet. Others give them some while the first files are merged.
+        let expected = query(service, sql).await;
+        let insert = format!("INSERT INTO {} VALUES (20, 1, 0)", table);
+        let mut with_ids = Vec::new();
+        execute_while(service, &lake, table, "optimize", async {
+            query(service, &insert).await;
+            with_ids = lake.row_lineage(name).await;
+        })
+        .await;
+        assert_eq!(with_ids.len(), 9);
+        assert_eq!(lake.row_lineage(name).await, with_ids);
+        let now = query(service, sql).await;
+        assert_eq!(now[..8], expected[..]);
+
+        // Files with ids in them, with ids from the place of the row, and with deletion vectors.
+        for sql in [
+            update("1, 20"),
+            format!("INSERT INTO {} VALUES (30, 1, 0), (31, 2, 0)", table),
+            format!("DELETE FROM {} WHERE id IN (2, 30)", table),
+            update("1, 3, 31"),
+        ] {
+            query(service, &sql).await;
+        }
+        for _ in 0..2 {
+            let (rows, lineage) = (query(service, sql).await, lake.row_lineage(name).await);
+            assert_eq!(rows.len(), 9);
+            let merged = execute(service, table, "optimize").await;
+            assert_eq!(merged[1].1, if partition.is_some() { 2 } else { 1 });
+            assert_eq!(query(service, sql).await, rows);
+            assert_eq!(lake.row_lineage(name).await, lineage);
+            let files = if partition.is_some() { (2, 0) } else { (1, 0) };
+            assert_eq!(count_files(&lake, name).await, files);
+
+            execute(service, table, "optimize_manifests").await;
+            assert_eq!(lake.row_lineage(name).await, lineage);
+            query(service, &update("0, 1, 13")).await;
+        }
+
+        // Manifests alone.
+        for id in [40, 41, 42] {
+            query(
+                service,
+                &format!("INSERT INTO {} VALUES ({}, 1, 0)", table, id),
+            )
+            .await;
+        }
+        let lineage = lake.row_lineage(name).await;
+        let merged = execute(service, table, "optimize_manifests").await;
+        assert!(merged[0].1 > 2, "{:?}", merged);
+        assert_eq!(lake.row_lineage(name).await, lineage);
+
+        // Someone changes a row while the files are merged.
+        let mut lineage = Vec::new();
+        execute_while(service, &lake, table, "optimize", async {
+            query(service, &update("0, 40")).await;
+            lineage = lake.row_lineage(name).await;
+        })
+        .await;
+        assert_eq!(lake.row_lineage(name).await, lineage);
+        // New rows get ids that no other had.
+        query(service, &format!("INSERT INTO {} VALUES (50, 1, 0)", table)).await;
+        let ids = lake.row_lineage(name).await;
+        let ids = ids.iter().map(|(_, id, _)| id.unwrap());
+        assert_eq!(ids.collect::<HashSet<_>>().len(), lineage.len() + 1);
+    }
+
+    // The same for manifests alone.
+    lake.create_table("manifests", vec![("n", long())], None)
+        .await;
+    for n in 0..4 {
+        lake.append("manifests", vec![longs([n])]).await;
+    }
+    lake.upgrade("manifests", FormatVersion::V3).await;
+    let table = "lake.db.manifests";
+    let mut with_ids = Vec::new();
+    let merged = execute_while(service, &lake, table, "optimize_manifests", async {
+        query(service, "INSERT INTO lake.db.manifests VALUES (4)").await;
+        with_ids = lake.row_lineage("manifests").await;
+    })
+    .await;
+    assert!(merged[0].1 > 2, "{:?}", merged);
+    assert_eq!(with_ids.len(), 5);
+    assert_eq!(lake.row_lineage("manifests").await, with_ids);
+
+    // Rows without ids, in all formats.
+    lake.create_table("formats", vec![("n", long())], None)
+        .await;
+    let formats = [
+        DataFileFormat::Orc,
+        DataFileFormat::Avro,
+        DataFileFormat::Parquet,
+    ];
+    for (n, format) in formats.into_iter().enumerate() {
+        let n = n as i64;
+        let file = lake
+            .append_as("formats", format, vec![longs([n, n + 10, n + 30])])
+            .await;
+        // Such deletes can't be turned into deletion vectors.
+        lake.delete_positions_as("formats", format, &file, vec![2])
+            .await;
+    }
+    lake.upgrade("formats", FormatVersion::V3).await;
+    let table = "lake.db.formats";
+    query(service, "INSERT INTO lake.db.formats VALUES (20)").await;
+    let delete = "DELETE FROM lake.db.formats WHERE n = 1";
+    let message = query_error(service, delete).await;
+    assert!(message.contains("files can't be changed"), "{}", message);
+    execute(service, table, "optimize").await;
+    query(service, delete).await;
+    let lineage = lake.row_lineage("formats").await;
+    let ids = lineage.iter().map(|(_, id, _)| id.unwrap());
+    assert_eq!(ids.collect::<HashSet<_>>().len(), 6);
+    let changed = lineage.iter().map(|(n, _, changed)| (*n, changed.unwrap()));
+    assert_eq!(
+        changed.collect::<Vec<_>>(),
+        [(0, 1), (2, 5), (10, 1), (11, 3), (12, 5), (20, 7)]
+    );
     Ok(())
 }
 

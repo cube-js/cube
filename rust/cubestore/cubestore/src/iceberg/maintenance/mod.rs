@@ -229,6 +229,11 @@ fn place(path: &str) -> (&str, String) {
             let host = host.replacen(".blob.", ".dfs.", 1);
             ("abfss", format!("{}/{}", host, path))
         }
+        "hdfs" => {
+            let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+            let host = host.strip_suffix(":8020").unwrap_or(host);
+            ("hdfs", format!("{}/{}", host, path))
+        }
         // The library's client takes any number of slashes at the start for one.
         "file" => match rest.trim_start_matches('/') {
             "" => ("file", String::new()),
@@ -477,6 +482,16 @@ pub mod tests {
             (
                 "abfss://other@a.dfs.core.windows.net/t/metadata/1.json",
                 "abfss://fs@a.dfs.core.windows.net/t/metadata",
+                false,
+            ),
+            (
+                "hdfs://nn:8020/t/metadata/1.json",
+                "hdfs://nn/t/metadata",
+                true,
+            ),
+            (
+                "hdfs://nn:9000/t/metadata/1.json",
+                "hdfs://nn/t/metadata",
                 false,
             ),
             ("file:/t/metadata/1.json", "file:///t/metadata", true),
