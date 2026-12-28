@@ -1,12 +1,14 @@
 //! Functions with Trino's names. Unless a comment says otherwise, the results are those of Trino 444.
 
 use super::lake::Lake;
-use super::tests::{is_cluster, long, longs, plan, query, query_error, string, TestResult};
+use super::tests::{
+    is_cluster, long, longs, plan, query, query_error, scanned, string, TestResult,
+};
 use crate::rows::{rows, NULL};
 use crate::SqlClient;
 use cubestore::table::TableValue;
-use datafusion::arrow::array::{ArrayRef, StringArray, TimestampMicrosecondArray};
-use iceberg::spec::{DataFileFormat, Literal, PrimitiveType, Transform, Type};
+use datafusion::arrow::array::{ArrayRef, Date32Array, StringArray, TimestampMicrosecondArray};
+use iceberg::spec::{PrimitiveType, Transform, Type};
 use pretty_assertions::assert_eq;
 use std::sync::Arc;
 
@@ -185,6 +187,12 @@ pub async fn trino_functions(service: Box<dyn SqlClient>) -> TestResult {
             "Can't add 'hour' to a date",
         ),
         ("date_add('day', 9999999999, NOW())", "out of range"),
+        ("date_add('day', 2000000000, DATE '2024-01-01')", "overflow"),
+        ("date_add('month', 2000000000, NOW())", "out of range"),
+        (
+            "date_diff('day', DATE '2024-01-01', DATE '9999-12-31')",
+            "exceeds",
+        ),
         (
             "from_iso8601_timestamp('2024-05-06 07:08:09')",
             "is not an ISO 8601 timestamp",
@@ -294,6 +302,7 @@ pub async fn iceberg_trino_functions(service: Box<dyn SqlClient>) -> TestResult 
         ("event", string()),
         ("context", string()),
         ("hour", string()),
+        ("day", Type::Primitive(PrimitiveType::Date)),
     ];
     let by_hour = Some(("hour", Transform::Identity));
     lake.create_table("events", columns, by_hour).await;
@@ -313,22 +322,18 @@ pub async fn iceberg_trino_functions(service: Box<dyn SqlClient>) -> TestResult 
             .clone()
             .map(|id| (id % 5 > 0).then(|| format!(r#"{{"id":{id}}}"#)));
         let hour = format!("2026-12-22T{}", 10 + file % 2);
-        let columns = vec![
-            ("request", longs(ids.clone().map(|id| id % REQUESTS))),
-            (
-                "at",
-                Arc::new(TimestampMicrosecondArray::from_iter_values(at)) as ArrayRef,
-            ),
-            ("event", Arc::new(StringArray::from_iter(events))),
-            ("context", Arc::new(StringArray::from_iter(contexts))),
-            (
-                "hour",
-                Arc::new(StringArray::from_iter_values(ids.map(|_| &hour))),
-            ),
+        let columns: Vec<ArrayRef> = vec![
+            longs(ids.clone().map(|id| id % REQUESTS)),
+            Arc::new(TimestampMicrosecondArray::from_iter_values(at)),
+            Arc::new(StringArray::from_iter(events)),
+            Arc::new(StringArray::from_iter(contexts)),
+            Arc::new(StringArray::from_iter_values(ids.clone().map(|_| &hour))),
+            // 2026-12-22 or the day after it.
+            Arc::new(Date32Array::from_iter_values(
+                ids.map(|_| 20_809 + (file % 2) as i32),
+            )),
         ];
-        let partition = Some(Literal::string(&hour));
-        lake.append_to_partition("events", DataFileFormat::Parquet, partition, columns)
-            .await;
+        lake.append("events", columns).await;
     }
 
     let results = |aggregates: &str| {
@@ -356,10 +361,14 @@ pub async fn iceberg_trino_functions(service: Box<dyn SqlClient>) -> TestResult 
     let sql = "SELECT count_if(request < 0), max_by(event, at), approx_percentile(request, 0.5) \
                FROM lake.db.events WHERE request < 0";
     assert_eq!(query(service, sql).await, rows(&[(0, NULL, NULL)]));
-    let sql = "SELECT approx_percentile(request, 0.5) FROM lake.db.events WHERE request < 100";
-    match query(service, sql).await[0][0] {
-        TableValue::Float(median) => assert!((47.0..52.0).contains(&median.0)),
-        ref value => panic!("Expected a number, got {:?}", value),
+    let sql = "SELECT approx_percentile(request, 0.5), approx_percentile(request, 0.9) \
+               FROM lake.db.events WHERE request < 100";
+    match query(service, sql).await[0][..] {
+        [TableValue::Float(median), TableValue::Float(high)] => {
+            assert!((47.0..52.0).contains(&median.0), "{}", median);
+            assert!((87.0..92.0).contains(&high.0), "{}", high);
+        }
+        ref row => panic!("Expected two numbers, got {:?}", row),
     }
 
     let sql = "SELECT count(*), max(try(json_extract_scalar(context, '$.id'))) FROM lake.db.events \
@@ -369,5 +378,19 @@ pub async fn iceberg_trino_functions(service: Box<dyn SqlClient>) -> TestResult 
         query(service, sql).await,
         rows(&[(FILES / 2 * ROWS, "7999")])
     );
+
+    // Files are skipped only by a filter of the column itself with a constant of its type.
+    for (filter, files) in [
+        ("from_iso8601_timestamp(concat(hour, ':00:00')) >= from_iso8601_timestamp('2026-12-22T11')", FILES),
+        ("hour >= '2026-12-22T11'", FILES / 2),
+        ("day >= from_iso8601_timestamp('2026-12-23')", FILES),
+        ("day >= CAST(from_iso8601_timestamp('2026-12-23') AS DATE)", FILES / 2),
+    ] {
+        let sql = format!("SELECT count(*) FROM lake.db.events WHERE {filter}");
+        // Before the query, whose results workers can use again.
+        let plan = plan(service, &sql).await;
+        assert_eq!(scanned(&plan, "files"), files as usize, "{}: {}", filter, plan);
+        assert_eq!(query(service, &sql).await, rows(&[FILES / 2 * ROWS]), "{}", filter);
+    }
     Ok(())
 }

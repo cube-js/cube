@@ -47,9 +47,9 @@ use std::fmt::{Debug, Formatter};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// Expands `coalesce`, `nvl` and `nvl2` to `CASE`, as DataFusion's optimizer does.
+/// Expands `coalesce`, `nvl` and `nvl2` to `CASE`, and `try` to `TRY_CAST`, as the optimizer does.
 ///
-/// DataFusion 55 can't execute them any more, so plans that skip the optimizer need this. Those are
+/// They can't be executed (the first three since DataFusion 55), so plans that skip the optimizer need this. Those are
 /// the plans that workers get from a router on an older version, while a cluster is being upgraded,
 /// and the plans that process streamed rows.
 pub(crate) fn expand_functions_without_execution(
@@ -77,7 +77,7 @@ pub(crate) fn expand_expr_without_execution(
     let context = SimplifyContext::default();
     expr.transform_up(|expr| match expr {
         Expr::ScalarFunction(ScalarFunction { func, args })
-            if matches!(func.name(), "coalesce" | "nvl" | "nvl2") =>
+            if matches!(func.name(), "coalesce" | "nvl" | "nvl2" | "try") =>
         {
             Ok(match func.simplify(args, &context)? {
                 ExprSimplifyResult::Simplified(expr) => Transformed::yes(expr),
