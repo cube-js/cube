@@ -1116,6 +1116,9 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 
   If nothing that a query asks for is accessible or readable, the query can
   [fail](#tables-cant-be-listed) instead.
+- A query can have up to 4,000 operators such as `+`, `AND` or `OR` in a row, and up to 2,000 `UNION`
+  or `JOIN` in a row. To compare a column with many values, use `IN` with a list instead of a chain of
+  `OR`. The queries of views have [lower limits](/docs/pre-aggregations/iceberg-views#limitations).
 - You can't change the rows or the partitioning of tables with format version 1, or create
   branches and tags in them. [Upgrade such a table](#change-table-properties) to version 2 first.
 - `DELETE`, `UPDATE` and `MERGE` can fail on a table of format version 3 that has position

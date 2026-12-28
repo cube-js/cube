@@ -2,6 +2,7 @@ use crate::cachestore::{
     CacheRemoveKey, QueueItemStatus, QueueKey, QUEUE_ITEM_EXTERNAL_ID_MAX_LEN,
 };
 use crate::config::env_parse_positive_lenient;
+use crate::iceberg::depth::check_depth;
 use crate::iceberg::views::limits::{check_operators, check_size, check_tables};
 use crate::iceberg::{names_iceberg, writes_iceberg, OWN_SOURCE};
 use crate::sql::alter_table::{parse_alter_table, TableAlteration};
@@ -536,6 +537,11 @@ impl StatementTokens {
             dialect: SqlDialect::Legacy,
             backslash_escapes: false,
         })
+    }
+
+    /// Before the statement is parsed, because every walk of it could overflow the stack.
+    pub fn check_depth(&self, own_tables: &TwoPartNames) -> Result<(), ParserError> {
+        check_depth(&self.tokens, !own_tables.is_empty())
     }
 
     /// Everything that can be the name of a table in a schema. Columns such as `orders.id` look the

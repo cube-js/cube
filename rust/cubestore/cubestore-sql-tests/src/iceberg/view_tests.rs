@@ -921,3 +921,29 @@ pub async fn iceberg_nested_views(service: Box<dyn SqlClient>) -> TestResult {
     assert_eq!(query(service, sql).await, rows(&[4]));
     Ok(())
 }
+
+pub async fn iceberg_deep_queries(service: Box<dyn SqlClient>) -> TestResult {
+    let service = &*service;
+    query(service, "CREATE SCHEMA deep").await;
+    query(service, "CREATE EXTERNAL TABLE deep.t (a bigint, b text)").await;
+    query(service, "INSERT INTO deep.t VALUES (1, 'x')").await;
+    let filters = |n: usize| vec!["b LIKE '%y%'"; n].join(" OR ");
+    // Far more than enough to overflow the stack, if anything walked them.
+    let n = 100_000;
+    let unions = vec!["SELECT a FROM cubestore.deep.t"; n].join(" UNION ALL ");
+    let deep = filters(n);
+    for sql in [
+        &unions,
+        &format!("SELECT a FROM deep.t WHERE {deep}"),
+        &format!("SELECT a FROM cubestore.deep.t WHERE {deep}"),
+        &format!("EXPLAIN SELECT a FROM deep.t WHERE {deep}"),
+        &format!("DELETE FROM deep.t WHERE {deep}"),
+        &format!("CREATE VIEW deep.v AS SELECT 1 AS a WHERE {deep}"),
+    ] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains("operators in a row"), "{}", message);
+    }
+    let sql = format!("SELECT a FROM deep.t WHERE {} OR a = 1", filters(200));
+    assert_eq!(query(service, &sql).await, rows(&[1]));
+    Ok(())
+}
