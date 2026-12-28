@@ -281,6 +281,18 @@ pub async fn iceberg_views_in_rest_catalog(service: Box<dyn SqlClient>) -> TestR
     }
     query(service, "DROP VIEW lake.db.joined").await;
 
+    // A field of a struct, after the full name of its column
+    let create =
+        "CREATE TABLE lake.db.nested AS SELECT named_struct('a', id) AS s FROM lake.db.orders";
+    query(service, create).await;
+    let fields = "SELECT sum(lake.db.nested.s.a) AS total FROM lake.db.nested";
+    query(service, &format!("CREATE VIEW lake.db.fields AS {fields}")).await;
+    for sql in [fields, "SELECT total FROM sea.db.fields"] {
+        assert_eq!(query(service, sql).await, rows(&[10]), "{}", sql);
+    }
+    query(service, "DROP VIEW lake.db.fields").await;
+    query(service, "DROP TABLE lake.db.nested").await;
+
     // Others can replace the view at the same time.
     lake.server.fail_commits(2);
     let replace = "CREATE OR REPLACE VIEW lake.db.v AS SELECT id + 1 AS id FROM lake.db.orders";

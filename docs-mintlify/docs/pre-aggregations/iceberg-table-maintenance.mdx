@@ -203,6 +203,9 @@ catalog.
 2. Drop the table from the built-in catalog without `PURGE`.
 3. [Add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to the
    other catalog, with the file from step 1 as its `metadata_location`.
+4. Use the name that the table has in the other source in your queries, data models and writes.
+   [Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the
+   table, with this name in their queries.
 
 ## Find the files of a table
 

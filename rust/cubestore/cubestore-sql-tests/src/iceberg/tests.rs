@@ -2459,6 +2459,15 @@ pub async fn iceberg_s3_tables(service: Box<dyn SqlClient>) -> TestResult {
     assert_eq!(query(service, count).await, rows(&[5]));
     rows_can_be_changed(service, "buckets.db.changed").await?;
 
+    // The service has no views, though its catalog is a REST catalog.
+    for sql in [
+        "CREATE VIEW buckets.db.v AS SELECT id FROM buckets.db.orders",
+        "DROP VIEW buckets.db.v",
+    ] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains("can't keep Iceberg views"), "{}", message);
+    }
+
     // Names don't lead to other tables.
     for name in ["copy?x", "copy#x", "x/../copy", "%63opy", ".."] {
         for (statement, purge) in [("SELECT * FROM", ""), ("DROP TABLE", " PURGE")] {

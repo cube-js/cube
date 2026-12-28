@@ -75,20 +75,6 @@ To list the views of a source with their SQL, query
 To change the query of a view, replace the view. Replace it too if queries on it fail because a
 column that it reads was renamed, removed or got another type.
 
-To see the current SQL and column names of a view, query `views` and `columns` in the
-[`information_schema`][ref-list] of its source. Comments aren't in these listings. In the built-in
-catalog and a Hive Metastore, you find them in the
-[metadata file of the view](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone). With a REST catalog, the catalog
-chooses where that file is.
-
-Before you use this SQL in a statement, [add the missing sources and double the backslashes][ref-list].
-
-If the query of the view names a renamed column, use the new name there. If the view has no list
-of columns, it takes their names from the query. To keep the old name for queries on the view, set it
-with `AS`, as in `SELECT region AS country`. If the query selects `*`, replace the `*` with the names
-of the columns first. If the query names a removed column, take that out of the query, and out of the
-list of columns if it's there.
-
 Repeat the list of columns and the comments that you want to keep, because the new view has only those in the statement:
 
 ```sql
@@ -102,6 +88,20 @@ SELECT country, sum(amount) FROM lake.sales.orders GROUP BY 1;
 ```
 
 Properties that you set in `WITH` stay unless the new statement sets them to another value.
+
+To see the current SQL and column names of a view, query `views` and `columns` in the
+[`information_schema`][ref-list] of its source. Comments aren't in these listings. In the built-in
+catalog and a Hive Metastore, you find them in the
+[metadata file of the view](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone). With a REST catalog, the catalog
+chooses where that file is.
+
+Before you use this SQL in a statement, [add the missing sources and double the backslashes][ref-list].
+
+If the query of the view names a renamed column, use the new name there. If the view has no list
+of columns, it takes their names from the query. To keep the old name for queries on the view, set it
+with `AS`, as in `SELECT region AS country`. If the query selects `*`, replace the `*` with the names
+of the columns first. If the query names a removed column, take that out of the query, and out of the
+list of columns if it's there.
 
 To replace a view that another engine created, [use that engine](#limitations).
 

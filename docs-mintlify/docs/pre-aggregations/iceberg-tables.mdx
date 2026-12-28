@@ -801,7 +801,7 @@ ALTER TABLE lake.reports.orders DROP COLUMN channel;
 [Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the column, because
 queries on them fail. `DROP COLUMN` leaves the values in the files until those are written again. A new column
 with the same name doesn't show them. You can't drop the only column, or a column that the table is
-sorted or partitioned by, or was partitioned by before. Both statements also take
+sorted or partitioned by, or was partitioned by before. `RENAME COLUMN` and `DROP COLUMN` also take
 `IF EXISTS` before the name of the column.
 
 To change the type of a column:

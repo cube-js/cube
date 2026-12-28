@@ -579,8 +579,9 @@ fn add_source(name: &mut ObjectName, source: &str) {
     name.0.insert(0, source);
 }
 
-/// Adds the source to columns such as `sales.orders.id`, if the query reads that table of `source`.
-/// Without it, they could be those of a table with the same name in another source.
+/// Adds the source to columns such as `sales.orders.id`, and to fields of structs in them, if the
+/// query reads that table of `source`. Without it, they could be those of a table with the same name
+/// in another source.
 pub fn add_source_to_columns(query: &mut Query, source: &str) {
     struct AddSource<'a>(&'a str, TwoPartNames);
 
@@ -589,7 +590,7 @@ pub fn add_source_to_columns(query: &mut Query, source: &str) {
 
         fn post_visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<()> {
             if let Expr::CompoundIdentifier(names) = expr {
-                if let [schema, table, _] = names.as_slice() {
+                if let [schema, table, _, ..] = names.as_slice() {
                     let key = (schema.value.clone(), table.value.clone());
                     if self.1.contains(&key) {
                         names.insert(0, Ident::new(self.0));

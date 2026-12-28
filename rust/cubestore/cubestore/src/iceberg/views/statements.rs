@@ -353,7 +353,8 @@ impl VisitorMut for Rewrite<'_> {
 
     fn post_visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<CubeError> {
         if let Expr::CompoundIdentifier(names) = expr {
-            if names.len() == 4 && names[0].value == self.source {
+            // Longer ones name a field of a struct.
+            if names.len() >= 4 && names[0].value == self.source {
                 names.remove(0);
                 if !self.is_stored {
                     names.insert(0, Ident::new(self.source));
