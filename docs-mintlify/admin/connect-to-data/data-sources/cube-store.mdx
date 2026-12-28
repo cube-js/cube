@@ -257,7 +257,8 @@ the query fails, there's no new table. The query fails if it takes longer than
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. It can also reach the
 same memory and disk limits as [pre-aggregation builds](#pre-aggregation-build-strategies).
 
-To query the copy, set `sql_table` of the cube to its name, here `shop.customers_by_city`. Rows
+You can query the copy in SQL, and in Cube Core also from a cube: set `sql_table` of the cube to
+the name of the copy, here `shop.customers_by_city`. Rows
 that you add to `shop.customers` later aren't added to the copy.
 
 ## Large results
