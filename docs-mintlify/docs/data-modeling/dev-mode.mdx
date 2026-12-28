@@ -56,18 +56,22 @@ environment, so its API serves the new version right away.
 In [Visual Model][ref-visual-model-save], your first save enters development mode
 for you.
 
-To exit, click **×** on **Dev mode** and confirm with **Exit**. Your
-development environment stops. The changes you saved but didn't commit stay on
-your personal development branch: you get them back when you enter development
-mode on the same branch again.
+To exit, click **×** on **Dev mode** and confirm with **Exit**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/af2ecbfe-a78c-4364-835c-4ae84432a554/-/format/auto/-/quality/smart/exit-dev-mode-dialog-light.png" alt="Exit development mode confirmation with the Don't show this message again checkbox and the Cancel and Exit buttons" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/91af6aa6-69d8-4ff9-ab99-019f4944b9ab/-/format/auto/-/quality/smart/exit-dev-mode-dialog-dark.png" alt="Exit development mode confirmation with the Don't show this message again checkbox and the Cancel and Exit buttons" />
 </Frame>
 
-To switch branches, use the branch picker in the top bar (see [Git
-integration][ref-ide-git]).
+If you have unsaved edits, Cube asks [what to do with them](#save-changes)
+instead: once you save or discard them, you exit.
+
+When you exit, your development environment stops. The changes you saved but
+didn't commit stay on your personal development branch: you get them back when
+you enter development mode on the same branch again.
+
+To switch branches, use the branch picker in the top bar (see [Work with Git
+branches][ref-ide-git]).
 
 To enter or exit development mode from a script, use the ID in the
 deployment's URL as `DEPLOYMENT_ID` and the shared branch to work on as
@@ -109,13 +113,18 @@ compiles the data model and reloads your development environment.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ac39c491-42ac-4039-a938-47a5cb2bde8e/-/format/auto/-/quality/smart/save-all-dark.png" alt="IDE in development mode with an unsaved file, and the Save all icon and the Commit button above the editor" />
 </Frame>
 
-If you leave the IDE with unsaved edits, Cube asks what to do with them: **Save
-changes**, **Discard changes**, or **Go back** to the editor.
+If you open another page in Cube, switch branches or exit development mode with
+unsaved edits, Cube asks what to do with them: **Save changes**, **Discard
+changes**, or **Go back** to the editor.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/unsaved-changes-dialog-light.png" alt="You have unsaved changes dialog with the Go back, Discard changes and Save changes buttons" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/unsaved-changes-dialog-dark.png" alt="You have unsaved changes dialog with the Go back, Discard changes and Save changes buttons" />
 </Frame>
+
+If you can't save your edits after you switch branches or exit development mode in
+another browser tab or from a script, see [Save all is missing or says "Nothing
+was saved"](#nothing-was-saved).
 
 To save a file from a script:
 
@@ -247,8 +256,8 @@ you confirm. Unsaved edits are saved first. In the popover:
 </Frame>
 
 - **Delete … after merging** appears when you merge a shared branch into the
-  branch it was created from. It's selected by default; clear it to keep the
-  branch.
+  branch it was created from. If that's the deploy branch, it reads **Delete …
+  after publishing**. It's selected by default; clear it to keep the branch.
 - If you haven't marked every changed file as **Viewed** in the [**Changes**
   view][ref-ide-reviewing], you see how many are left. Click **View files** to
   review them first.
@@ -547,6 +556,25 @@ with the CLI][ref-deploy-with-cli-dev-mode].
 
 While the branch picker shows **Last CLI deploy**, **Dev mode** is unavailable.
 Pick a branch to edit.
+
+## Troubleshooting
+
+### Save all is missing or says "Nothing was saved" {#nothing-was-saved}
+
+**Save all** shows only in development mode. It says **Nothing was saved** if you
+moved to another branch outside the tab with the edits. Either can happen when you
+switch branches or exit development mode in another browser tab or from a script.
+Creating a branch from a script does both. Your unsaved edits stay in the editor. To
+save them:
+
+1. If the tab with the edits is now on another branch, switch back to the branch
+   you made them on. Cube doesn't ask what to do with the edits this time: they
+   stay in the editor.
+2. If development mode is off, click **Dev mode**.
+3. Click **Save all**.
+
+If that branch was deleted, copy the edits from the editor before you close the tab,
+then add them on another branch.
 
 ## Limitations
 
