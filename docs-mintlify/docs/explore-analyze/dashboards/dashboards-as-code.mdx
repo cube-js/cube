@@ -48,8 +48,8 @@ Three assets are involved, each with its own identity:
 
 - A **report** is a saved query plus its visualization. Its identifier is
   a **`publicId`**: a 12-character alphanumeric (`[0-9A-Za-z]`) id that is unique
-  across your account. You mint it when you author the report and keep it fixed
-  for the report's lifetime.
+  across your account. Cube generates it when the report is created, unless you
+  supply your own, and it can't be changed after that.
 - A **workbook** is the container that holds a dashboard. Its identifier
   is a **slug**: a human-readable, deployment-scoped id (the same slug a data
   model targets with `links: [{ dashboard: <slug> }]` for drill-in, and that a
@@ -226,9 +226,10 @@ because clients may already have stored it. You can supply a `publicId`:
 
 - **On create** — pass it in the body to [`POST /reports`][ref-create-report], or
   just call the [upsert endpoint][ref-upsert-report] with the id in the path.
-- **On an existing report** — assign one with
-  [`PUT /reports/{reportId}`][ref-update-report]. This is how you bring a report
-  that was authored in the UI under as-code management.
+- **On an existing report that has only a [placeholder
+  id](#reports-created-before-stable-ids)** — assign one with
+  [`PUT /reports/{reportId}`][ref-update-report]. If the report already has a
+  `publicId`, use that one.
 
 Pick any distinct 12-character `[0-9A-Za-z]` id. You can't assign a [placeholder
 id](#reports-created-before-stable-ids): `POST /reports` and `PUT /reports/{reportId}`
