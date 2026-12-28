@@ -14,8 +14,8 @@ On a bar, line, area or scatter chart, a measure draws one series per value of i
 by** field on the **Fields** tab (see [Series mapping](/docs/explore-analyze/charts/configuration/series-mapping)).
 Each series takes a color from the measure's palette. To change it, find the measure's row on the
 **Style** tab, in the section of the axis it's on, and open its **Palette** chip. The chip appears only on
-a measure with a **Break down by** field. You can't pin a color on one of its series; a measure
-without a **Break down by** field has a single color swatch instead (see [Pick a color](#pick-a-color)).
+a measure with a **Break down by** field. You can't pin a color on one of its series. For a measure
+without a **Break down by** field, see [Pick a color](#pick-a-color).
 
 <Frame>
   <img
@@ -53,6 +53,8 @@ custom palette in **Admin → Customization → Chart palettes**. Creating one n
 palettes** permission. Custom palettes are listed first in every palette menu in the account, and an admin can
 make one the default, which charts use until you pick another palette. See [Chart palettes](/admin/customization/chart-palettes).
 
+A color scale doesn't use custom palettes: [set the color on a stop](#color-scale) instead.
+
 ## Pick a color
 
 A measure without a **Break down by** field draws one series, and its row on the **Style** tab has a
@@ -75,8 +77,9 @@ other color swatches in the configuration panel open the same picker, except the
 </Frame>
 
 - **Palette swatches.** Click one to use that color. The dropdown above them switches the swatches
-  to another palette; it doesn't change the chart's palette. The picker opens on the palette you
-  chose last.
+  to another palette; it doesn't change the chart's palette. The picker opens on your account's
+  default [custom palette](#custom-palettes) if an admin set one, and on the palette you chose last
+  otherwise.
 - **Default.** The tile after the swatches returns to the color the chart picks on its own. Where the default is no color at all, such as a cell
   background in conditional formatting, the tile is crossed out and named **No fill (default)**.
 - **Custom color.** The last tile opens a panel for any color: drag across the area to set
@@ -144,28 +147,39 @@ one's, and values in between blend. To change the gradient, click the **Color sc
   />
 </Frame>
 
-- **Scale family** offers ready-made gradients. **Sequential (2-stop)** runs from a light color to a
-  strong one, for values with no meaningful midpoint, such as order counts. **Diverging (3-stop)**
-  runs through a middle color, for values above and below a midpoint, such as a red–amber–green status.
-  **Scientific (5-stop)** offers widely used scientific gradients, such as Viridis. Picking a
-  family applies its first gradient.
+To put your own color in a gradient, such as a brand color:
+
+1. Pick a family in **Scale family**. Keep **Link colors** on and click any swatch in the column of
+   the gradient you want.
+2. Click **+** until the gradient has as many stops as you need.
+3. Click the last tile in a stop's row and set the color.
+
+The popover has these controls:
+
+- **Scale family** offers ready-made gradients. **Sequential (2-stop)** blends two colors, most
+  often white and a strong one, for values with no meaningful midpoint, such as order counts.
+  **Diverging (3-stop)** runs through a middle color, for values above and below a midpoint, such as a red–amber–green status.
+  **Scientific (5-stop)** offers widely used scientific gradients, such as Viridis. Switching
+  to another family applies its first gradient.
 - **Stops.** Each row is one stop of the gradient: **Start** and **End** on a 2-stop scale,
   **Start**, **Center** and **End** on a 3-stop scale, and **Stop 1** to **Stop N** with more
   stops. Each column of swatches, read from top to bottom, is one of
-  the family's ready-made gradients. The last tile in a row opens the custom color panel.
+  the family's ready-made gradients.
 - **Link colors** is on by default, so clicking a swatch applies the whole gradient of its column.
   For example, to go from red for low values through amber to green for high ones, pick
-  **Diverging (3-stop)** and click the amber swatch in the **Center** row. Turn **Link colors** off
-  to change only one stop.
+  **Diverging (3-stop)** and click the amber swatch in the **Center** row.
+  To change only one stop, turn **Link colors** off or use the last tile in the stop's row.
 - The **+** (**More stops**) and **−** (**Fewer stops**) buttons change the number of stops, from 2
-  to 10. A stop you add blends the colors around it, so the gradient keeps its look.
+  to 10. A ready-made gradient spreads over the new number of stops and keeps its first and last
+  colors. Once you change a single stop, **+** adds a blend of the last two colors at the end and
+  **−** removes the last color, so the highest value changes color.
 - **Reverse** flips the gradient, so the lowest value takes the last color.
-- **Reset** appears once you change the gradient. It goes back to the chart's default gradient if
-  that gradient is in the selected family, or to the family's first gradient otherwise, with the
-  family's number of stops and not reversed.
+- **Reset** appears when the gradient differs from the default of the selected family, and goes back
+  to that default, with the family's number of stops and not reversed. The default is the chart's
+  own default gradient if it's in the family, and the family's first gradient otherwise.
 
-On a map or a table, you can also pin each stop to a value, such as the median; see
-[Map](/docs/explore-analyze/charts/chart-types/map) and
+On a map colored by a measure or on a table, you can also pin each stop to a value, such as the
+median; see [Map](/docs/explore-analyze/charts/chart-types/map) and
 [Table](/docs/explore-analyze/charts/chart-types/table/conditional-formatting#color-scale).
 
 ## Stack series {#stacking-options}
@@ -174,9 +188,10 @@ On a bar or area chart, the series of a measure with a **Break down by** field s
 the dimension axis. You decide how they share it with the icons next to **Break down by** on the
 **Fields** tab. The icons are disabled until you choose a **Break down by** field.
 
-When you switch a chart whose query has two dimensions to the **Bar** chart type, the chart breaks
-the measure down by the second dimension and places its series **Side by side**. On an area chart, and on any **Break down by**
-field you add yourself, series start as **Stacked**.
+When you add a **Break down by** field to a bar chart, its series start as **Stacked**. If the field
+is already set when you pick **Bar** in the chart type picker, or Cube sets it then, its series start
+**Side by side** on a chart with one measure and **Stacked** on a chart with several. On an area
+chart, series start as **Stacked**.
 
 | Placement | Bar | Area | What you see |
 |---|---|---|---|
@@ -222,10 +237,8 @@ Each bar can still stack its measure's series, which gives clusters of stacked b
   />
 </Frame>
 
-**Side by side** comes back once the measure is the only bar measure on its axis, for example
-after you move the other one to the
-[right axis](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis)
-or draw it as a line.
+To use **Side by side**, leave only one bar measure on the chart, for example by drawing the other
+one as a line.
 
 ## Place the legend {#legend}
 
@@ -267,7 +280,7 @@ bottom. It starts on the right.
   />
 </Frame>
 
-Sankey and boxplot charts have no legend.
+Maps, sankey charts and boxplots have no legend.
 
 <iframe
   width="100%"
@@ -287,6 +300,9 @@ in the legend, dimmed. Click the same entry again to show all series.
 To show or hide one series without affecting the others, <kbd>Cmd</kbd>+click it on macOS or
 <kbd>Ctrl</kbd>+click it on Windows and Linux. The last visible series can't be hidden.
 
-A chart can have several legends, such as one for a measure with a **Break down by** field and one
-for a measure without. A click affects only the legend you click. What you show or hide
-isn't saved: reloading the page or changing the chart's fields or settings shows all series again.
+On a bar, line, area or scatter chart, clicking the legend of a measure without a **Break down by**
+field does nothing. When several measures have the same **Break down by** field, a click affects all
+of them.
+
+What you show or hide isn't saved: reloading the page or changing the chart's fields or settings
+shows all series again.
