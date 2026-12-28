@@ -9,7 +9,7 @@ use datafusion::error::Result;
 use datafusion::logical_expr::expr_rewriter::NamePreserver;
 use datafusion::logical_expr::utils::merge_schema;
 use datafusion::logical_expr::{
-    cast, lit, Cast, Distinct, Expr as LogicalExpr, ExprSchemable, LogicalPlan, Operator, TryCast,
+    cast, Cast, Distinct, Expr as LogicalExpr, ExprSchemable, LogicalPlan, Operator, TryCast,
 };
 use datafusion::optimizer::AnalyzerRule;
 use datafusion::scalar::ScalarValue;
@@ -95,11 +95,9 @@ impl AnalyzerRule for DecimalComparisons {
     fn analyze(&self, plan: LogicalPlan, _config: &ConfigOptions) -> Result<LogicalPlan> {
         plan.transform_up_with_subqueries(|plan| {
             let schema = merge_schema(&plan.inputs());
-            let names = NamePreserver::new(&plan);
+            // Casts don't change the names of expressions, by which other plans find them.
             plan.map_expressions(|expr| {
-                let name = names.save(&expr);
-                let expr = expr.transform_up(|expr| Ok(compare_decimals(expr, &schema)))?;
-                Ok(expr.update_data(|expr| name.restore(expr)))
+                expr.transform_up(|expr| Ok(compare_decimals(expr, &schema)))
             })
         })
         .data()
@@ -125,7 +123,7 @@ fn compare_decimals(mut expr: LogicalExpr, schema: &DFSchema) -> Transformed<Log
     if !types.iter().any(DataType::is_decimal) {
         return Transformed::no(expr);
     }
-    let numbers = operands.iter().map(|e| digits(e)).collect::<Vec<_>>();
+    let numbers = operands.iter().map(|e| number(e)).collect::<Vec<_>>();
     // Digits before and after the point that the common type needs.
     let known = types.iter().filter_map(|t| match t {
         DataType::Decimal128(p, s) | DataType::Decimal256(p, s) => {
@@ -134,10 +132,8 @@ fn compare_decimals(mut expr: LogicalExpr, schema: &DFSchema) -> Transformed<Log
         t if t.is_integer() => Some((MAX_INTEGER_DIGITS, 0)),
         _ => None,
     });
-    let used = numbers.iter().flatten().map(|number| {
-        let (whole, fraction) = whole_and_fraction(number);
-        (whole as i32, fraction as i32)
-    });
+    let used = numbers.iter().flatten();
+    let used = used.map(|number| (number.whole as i32, number.fraction as i32));
     let (whole, fraction) = known.chain(used).fold((0, 0), |(w, f), (whole, fraction)| {
         (w.max(whole), f.max(fraction))
     });
@@ -149,32 +145,64 @@ fn compare_decimals(mut expr: LogicalExpr, schema: &DFSchema) -> Transformed<Log
 
     let mut changed = false;
     for (operand, number) in operands.into_iter().zip(numbers) {
-        if let Some(number) = number.map(|number| decimal(number, fits_128)) {
-            *operand = number;
+        if let Some(number) = number {
+            *operand = number.decimal(fits_128);
             changed = true;
         }
     }
     Transformed::new_transformed(expr, changed)
 }
 
-/// The digits before and after the point.
-fn whole_and_fraction(number: &str) -> (usize, usize) {
-    let number = number.trim_start_matches('-');
-    let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
-    (whole.trim_start_matches('0').len(), fraction.len())
+/// A number of the query that is a double.
+struct Number {
+    /// The double, or the text with all digits.
+    value: LogicalExpr,
+    is_text: bool,
+    /// The digits before and after the point.
+    whole: usize,
+    fraction: usize,
 }
 
-/// The number as the smallest decimal that holds it. A `Decimal256` makes the common type one too.
-fn decimal(digits: String, fits_128: bool) -> LogicalExpr {
-    let (whole, fraction) = whole_and_fraction(&digits);
-    let precision = (whole + fraction).max(1) as u8;
-    let scale = fraction as i8;
-    let data_type = if fits_128 {
-        DataType::Decimal128(precision, scale)
-    } else {
-        DataType::Decimal256(precision, scale)
-    };
-    cast(lit(digits), data_type)
+impl Number {
+    fn new(value: &LogicalExpr, digits: &str, is_text: bool) -> Self {
+        let digits = digits.trim_start_matches('-');
+        let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+        Self {
+            value: value.clone(),
+            is_text,
+            whole: whole.trim_start_matches('0').len(),
+            fraction: fraction.len(),
+        }
+    }
+
+    fn precision(&self) -> usize {
+        (self.whole + self.fraction).max(1)
+    }
+
+    /// The number as the smallest decimal that holds it. A double that has at most 15 digits is
+    /// exact in it, which it isn't with a larger scale. A `Decimal256` makes the common type of a
+    /// comparison one too.
+    fn decimal(self, fits_128: bool) -> LogicalExpr {
+        let precision = self.precision() as u8;
+        let scale = self.fraction as i8;
+        let data_type = if fits_128 {
+            DataType::Decimal128(precision, scale)
+        } else {
+            DataType::Decimal256(precision, scale)
+        };
+        cast(self.value, data_type)
+    }
+
+    /// What to cast to a decimal in place of the double.
+    fn exact(self) -> Option<LogicalExpr> {
+        if self.is_text {
+            Some(self.value)
+        } else if self.precision() <= DECIMAL128_MAX_PRECISION as usize {
+            Some(self.decimal(true))
+        } else {
+            None
+        }
+    }
 }
 
 fn is_comparison(op: Operator) -> bool {
@@ -185,7 +213,7 @@ fn is_comparison(op: Operator) -> bool {
     )
 }
 
-/// Casts numbers of the query to `DECIMAL` by their digits. A cast of the double multiplies it by
+/// Casts numbers of the query to `DECIMAL` with all of their digits. A cast of the double multiplies it by
 /// the scale, which changes the last digits. Runs after the rule that adds casts.
 #[derive(Debug)]
 pub struct ExactDecimals;
@@ -205,7 +233,7 @@ impl AnalyzerRule for ExactDecimals {
             let names = NamePreserver::new(&plan);
             plan.map_expressions(|expr| {
                 let name = names.save(&expr);
-                let expr = expr.transform_up(|expr| Ok(cast_digits(expr, input.as_deref())))?;
+                let expr = expr.transform_up(|expr| Ok(cast_number(expr, input.as_deref())))?;
                 Ok(expr.update_data(|expr| name.restore(expr)))
             })
         })
@@ -213,7 +241,7 @@ impl AnalyzerRule for ExactDecimals {
     }
 }
 
-fn cast_digits(mut expr: LogicalExpr, input: Option<&LogicalPlan>) -> Transformed<LogicalExpr> {
+fn cast_number(mut expr: LogicalExpr, input: Option<&LogicalPlan>) -> Transformed<LogicalExpr> {
     let (LogicalExpr::Cast(Cast {
         expr: number,
         field,
@@ -228,25 +256,25 @@ fn cast_digits(mut expr: LogicalExpr, input: Option<&LogicalPlan>) -> Transforme
     if !field.data_type().is_decimal() {
         return Transformed::no(expr);
     }
-    let digits = match (number.as_ref(), input) {
-        (LogicalExpr::Column(column), Some(input)) => selected_digits(input, column),
-        (number, _) => digits(number),
+    let found = match (number.as_ref(), input) {
+        (LogicalExpr::Column(column), Some(input)) => selected_number(input, column),
+        (value, _) => self::number(value),
     };
-    let Some(digits) = digits else {
+    let Some(exact) = found.and_then(Number::exact) else {
         return Transformed::no(expr);
     };
-    **number = lit(digits);
+    **number = exact;
     Transformed::yes(expr)
 }
 
-/// The digits if the column has the same number of the query in each row.
-fn selected_digits(plan: &LogicalPlan, column: &Column) -> Option<String> {
+/// The number of the query that the column has in each row.
+fn selected_number(plan: &LogicalPlan, column: &Column) -> Option<Number> {
     let index = plan.schema().maybe_index_of_column(column)?;
     match plan {
         LogicalPlan::Projection(projection) => {
             match projection.expr[index].clone().unalias_nested().data {
-                LogicalExpr::Column(column) => selected_digits(&projection.input, &column),
-                expr => digits(&expr),
+                LogicalExpr::Column(column) => selected_number(&projection.input, &column),
+                expr => number(&expr),
             }
         }
         LogicalPlan::SubqueryAlias(_)
@@ -256,25 +284,24 @@ fn selected_digits(plan: &LogicalPlan, column: &Column) -> Option<String> {
         | LogicalPlan::Limit(_) => {
             let input = plan.inputs()[0];
             let column = Column::from(input.schema().qualified_field(index));
-            selected_digits(input, &column)
+            selected_number(input, &column)
         }
         _ => None,
     }
 }
 
-/// The digits of a number of the query that is a double.
-fn digits(number: &LogicalExpr) -> Option<String> {
-    match number {
+fn number(expr: &LogicalExpr) -> Option<Number> {
+    match expr {
         // The shortest text that gives this double, never with an exponent.
-        LogicalExpr::Literal(ScalarValue::Float64(Some(number)), _) if number.is_finite() => {
-            Some(number.to_string())
+        LogicalExpr::Literal(ScalarValue::Float64(Some(double)), _) if double.is_finite() => {
+            Some(Number::new(expr, &double.to_string(), false))
         }
         LogicalExpr::Cast(Cast { expr, field }) if field.data_type() == &DataType::Float64 => {
             let LogicalExpr::Literal(ScalarValue::Utf8(Some(text)), _) = expr.as_ref() else {
                 return None;
             };
-            let number = text.strip_prefix('-').unwrap_or(text);
-            is_plain_number(number).then(|| text.clone())
+            let digits = text.strip_prefix('-').unwrap_or(text);
+            is_plain_number(digits).then(|| Number::new(expr, digits, true))
         }
         _ => None,
     }

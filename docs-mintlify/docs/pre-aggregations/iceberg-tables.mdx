@@ -1156,12 +1156,15 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 - An insert or another statement that writes a file larger than one HDFS block can fail while a
   DataNode is down. Run the statement again after the DataNode is back, or after the NameNode
   has marked it as dead and no longer chooses it for new blocks.
-- Cube Store can round a number with a decimal point to about 15 digits, unless you write the
-  number itself to a `DECIMAL` column, compare it with a `DECIMAL`, or cast it to `DECIMAL`. This
-  happens in arithmetic, function calls and `CASE`, and when the number comes from a subquery, a
-  `UNION`, or a `VALUES` list after `FROM` or `USING`. To keep all digits, cast each such number
-  where you write it, to a `DECIMAL` with enough precision and scale, such as
-  `CAST(9007199254740993.25 AS DECIMAL(18, 2))`.
+- Cube Store can round a number to about 15 digits if it has a decimal point, or if it's a whole
+  number of 20 or more digits. This happens in arithmetic, function calls and `CASE`, and when the
+  number comes from a subquery, a `UNION`, or a `VALUES` list after `FROM` or `USING`. To keep all
+  digits there, put a cast around the number itself, for example inside the subquery. Use a `DECIMAL`
+  with enough precision and scale, such as `CAST(9007199254740993.25 AS DECIMAL(18, 2))`. You don't
+  need the cast for a number that you write directly to a `DECIMAL` column or compare with a
+  `DECIMAL`. Arithmetic with such a number also rounds the `DECIMAL` columns in it, unless you cast
+  the number. Always write such numbers without an exponent, because Cube Store can round
+  `9.00719925474099325e15` even in a cast.
 - A query can fail when it returns a date or timestamp before September 21, 1677
   or after April 11, 2262, such as `0001-01-01` or `9999-12-31`. Cast the column
   to `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`.

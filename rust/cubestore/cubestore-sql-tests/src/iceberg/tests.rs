@@ -1993,6 +1993,27 @@ pub async fn iceberg_decimal_numbers(service: Box<dyn SqlClient>) -> TestResult 
     let above = format!("{found} a > 9007199254740993.24 AND a < 9007199254740993.26");
     assert_eq!(query(service, &above).await, rows(&[0_i64]));
 
+    // Nor do they fail because of numbers with many digits after the point.
+    for filter in [
+        "a > 1e-25",
+        "a > 0.3333333333333333333333333 AND c > 0.555",
+        "a IN (1, 0.3333333333333333333333333, 9007199254740993.25)",
+        "a BETWEEN 1e-25 AND 9007199254740993.2500000000000000000000001 AND c > 1",
+        "c > 1234567890123456789012345678.2499999999999 AND c < 1234567890123456789012345678.2500000000001",
+    ] {
+        let sql = format!("{found} {filter} AND id = 0");
+        assert_eq!(query(service, &sql).await, rows(&[0_i64]), "{sql}");
+    }
+    let rolled_up = "SELECT a > 0.5, count(*), count(CASE WHEN a > 0.5 THEN 1 END), count(DISTINCT id) FROM lake.db.numbers GROUP BY ROLLUP (a > 0.5) ORDER BY 2, 3";
+    assert_eq!(
+        query(service, rolled_up).await,
+        rows(&[
+            (Some(true), 1_i64, 1_i64, 1_i64),
+            (Some(false), 2, 0, 2),
+            (None, 3, 1, 3)
+        ])
+    );
+
     query(
         service,
         "UPDATE lake.db.numbers SET a = 9007199254740995.75 WHERE a = 9007199254740993.25",
@@ -2034,6 +2055,11 @@ pub async fn iceberg_decimal_numbers(service: Box<dyn SqlClient>) -> TestResult 
         ])
     );
 
+    let product = "SELECT a * 1.0 FROM lake.db.numbers WHERE id = 8";
+    assert_eq!(
+        query(service, product).await,
+        rows(&[9007199254740993.25_f64])
+    );
     // Types stay: a number with a point is a double.
     assert_eq!(
         query(
