@@ -4,9 +4,9 @@ description: "Query your data model from a GraphQL client, with filters, time gr
 ---
 
 Use the GraphQL API to query Cube from an application that already uses
-[GraphQL][graphql], such as a front end with a GraphQL client. Each cube and
-view is a field in the schema, and so is each of its measures and dimensions, so
-your client can validate queries and generate types.
+[GraphQL][graphql], such as a front end with a GraphQL client. Each public cube
+and view is a field in the schema, and so is each of its public measures and
+dimensions, so your client can validate queries and generate types.
 
 If your application doesn't use GraphQL, use the [REST (JSON) API][ref-rest-api].
 It has features that the GraphQL API lacks (see [Limitations](#limitations)).
@@ -389,10 +389,16 @@ setting it to `meta,data,sql`. To turn it off only for some users, see
 browser, see [CORS][ref-cors].
 
 Each user gets a schema with only the members that they can see. A member that's
-hidden by `public: false` or by an [access policy][ref-mls] isn't in the schema,
-so a query that uses it fails with `400`. If a user can't see any members,
-the schema has only the [`no_queries_available`][ref-no-queries-available]
-field.
+hidden by [`public: false`][ref-public] or by an [access policy][ref-mls] isn't in
+the schema. Neither is a cube's primary key, such as `id` in the cubes above,
+unless you set `public: true` on it. A query that uses a member that isn't in the
+schema fails with `400`, or with `500` if the member is in a variable. If a user
+can't see any members, the schema has only the
+[`no_queries_available`][ref-no-queries-available] field.
+
+`public` on a cube's member doesn't apply to views. A public view has every member
+it includes, even a primary key, unless an access policy hides it. To keep a member
+out of a view, leave it out of the view's [`includes`][ref-view-includes].
 
 ## Limitations
 
@@ -405,6 +411,8 @@ These features need the [REST (JSON) API][ref-rest-api]:
 - [Data model metadata][ref-metadata], such as the titles of members that aren't
   in a query.
 - The [pivot config][ref-pivot-config] of the JavaScript SDK.
+- Turning off the [default order][ref-default-order], which applies when a query
+  has no `orderBy`.
 
 These queries return a wrong result without an error:
 
@@ -464,8 +472,11 @@ These queries fail:
 [ref-relative-date-range]: /reference/core-data-apis/rest-api/query-format#relative-date-range
 [ref-joins]: /docs/data-modeling/joins
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
+[ref-public]: /reference/data-modeling/dimensions#public
+[ref-view-includes]: /reference/data-modeling/view#includes-and-excludes
 [ref-segments]: /reference/data-modeling/segments
 [ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
+[ref-default-order]: /reference/core-data-apis/queries#order
 [ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
 [ref-total-query]: /reference/core-data-apis/queries#total-query
 [ref-metadata]: /api-reference/data/load-metadata

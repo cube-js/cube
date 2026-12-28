@@ -71,7 +71,7 @@ result:
 | Key | Schema | Description |
 | --- | --- | --- |
 | `where` | [`RootWhereInput`](#rootwhereinput) | Filters on any cube or view |
-| `orderBy` | [`RootOrderByInput`](#rootorderbyinput) | The sort order, by members of any cube or view |
+| `orderBy` | [`RootOrderByInput`](#rootorderbyinput) | The sort order, by members of any cube or view. If the query has no `orderBy`, the [default order][ref-default-order] applies |
 | `limit` | `Int` | The [row limit][ref-row-limit], 10,000 rows by default |
 | `offset` | `Int` | The number of rows to skip, `0` by default |
 | `timezone` | `String` | The [time zone][ref-time-zone] of the query, as a [TZ Database Name][link-tz], e.g., `America/Los_Angeles`. `UTC` by default |
@@ -190,6 +190,7 @@ Where an operator takes a list, you can write a single value, such as
 [ref-load]: /api-reference/data/json-query
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-measure-type]: /reference/data-modeling/measures#type
+[ref-default-order]: /reference/core-data-apis/queries#order
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit
 [ref-time-zone]: /reference/core-data-apis/queries#time-zone
 [ref-ungrouped-query]: /reference/core-data-apis/queries#ungrouped-query
