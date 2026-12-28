@@ -35,10 +35,10 @@ policies][ref-dap] are only for groups. With the [authentication
 integration][ref-auth-integration] on, anyone who has the credentials can also [run
 queries as any Cube user][ref-switch-user], so share them only with services you trust.
 
-To query with your own permissions, sign in with your Cube email as the user name and your
-[personal Core Data API token][ref-personal-token] as the password. The deployment needs
-the authentication integration for this, and has to [accept personal
-tokens][ref-refuse-personal-tokens].
+To query with your own permissions, sign in with your Cube email as the user name. As the
+password, use the one you sign in to Cube with, or your [personal Core Data API
+token][ref-personal-token]. Both need the authentication integration. The token also
+needs a deployment that [accepts personal tokens][ref-refuse-personal-tokens].
 
 Each environment of a deployment has [its own database name][ref-environments]. The
 port is always `5432`, and connections can use TLS: set `sslmode=require` in your

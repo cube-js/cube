@@ -22,6 +22,8 @@ database. To ask for a guide to another tool,
   </Card>
   <Card title="Metabase" img="https://static.cube.dev/icons/metabase.svg" href="/admin/connect-to-data/visualization-tools/metabase">
   </Card>
+  <Card title="Microsoft Power BI" img="https://static.cube.dev/icons/powerbi.svg" href="/docs/integrations/power-bi">
+  </Card>
   <Card title="Qlik Sense" img="https://static.cube.dev/icons/qlik-sense.svg" href="/admin/connect-to-data/visualization-tools/qlik-sense">
   </Card>
   <Card title="Sigma" img="https://static.cube.dev/icons/sigma.svg" href="/admin/connect-to-data/visualization-tools/sigma">
@@ -122,8 +124,10 @@ framework:
 
 To build your own integration, use the Core Data APIs directly. SQL clients
 connect through the SQL API, and applications query the REST (JSON) or GraphQL
-API. Excel's native PivotTable on Windows connects through the MDX API, which is in
-preview and available on the [Enterprise plan](https://cube.dev/pricing).
+API. Power BI connects through the DAX API, and Excel's native PivotTable on Windows
+through the MDX API (preview). The DAX and MDX APIs are available on the [Enterprise
+plan](https://cube.dev/pricing) and need the Large [deployment
+size](/admin/account-billing/pricing#deployment-tiers).
 
 <CardGroup cols={2}>
   <Card title="SQL API" img="https://static.cube.dev/icons/sql.svg" href="/reference/core-data-apis/sql-api">
@@ -131,6 +135,8 @@ preview and available on the [Enterprise plan](https://cube.dev/pricing).
   <Card title="REST (JSON) API" img="https://static.cube.dev/icons/rest.svg" href="/reference/core-data-apis/rest-api">
   </Card>
   <Card title="GraphQL API" img="https://static.cube.dev/icons/graphql.svg" href="/reference/core-data-apis/graphql-api">
+  </Card>
+  <Card title="DAX API" icon="chart-column" href="/reference/core-data-apis/dax-api">
   </Card>
   <Card title="MDX API" img="https://static.cube.dev/icons/mdx.svg" href="/reference/core-data-apis/mdx-api">
   </Card>

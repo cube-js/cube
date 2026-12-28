@@ -50,8 +50,10 @@ Three assets are involved, each with its own identity:
   workbook. Each chart widget references a report.
 
 The identifiers you control (`publicId`, `slug`) are what make a definition
-portable. The numeric ids that `POST` responses return are per-deployment and are
-resolved at apply time — you never store them in Git.
+portable. The numeric ids that `POST` responses return are per-deployment. An
+exported `dashboardDraft` refers to reports by these ids, so [rewrite
+them](#3-upsert-the-workbook-and-its-dashboard) before you apply it to another
+deployment.
 
 ## Authenticating
 
@@ -80,6 +82,9 @@ over the API and commit the results:
   report's definition.
 - [`GET /deployments/{deploymentId}/workbooks/{workbookId}`][ref-get-workbook]
   returns the workbook, including its `dashboardDraft`.
+
+With the [Cube CLI][ref-cli-workspace], `cube reports get DEPLOYMENT_ID REPORT_ID`
+and `cube workbooks get DEPLOYMENT_ID WORKBOOK_ID` print the same definitions.
 
 Assign each report a `publicId` and the workbook a `slug` of your choosing, store
 those alongside the exported definitions in your repository, and treat that as the
@@ -132,11 +137,35 @@ the same deployment needs no rewriting — the ids are stable there.
 ### 4. Publish
 
 Upserting the workbook writes the dashboard **draft**. Publish it to make it
-visible to viewers with [`POST /workbooks/{workbookId}/publish`][ref-publish],
-using the workbook id returned in step&nbsp;3. Publishing is itself idempotent per
-workbook, so it is safe to run on every apply. A dashboard that requires
-[review](/docs/explore-analyze/dashboards/reviews) can't be published this way:
-the call answers `400` with "This dashboard requires review before publishing".
+visible to viewers, using the workbook id returned in step&nbsp;3:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube workbooks publish DEPLOYMENT_ID WORKBOOK_ID
+```
+
+</Tab>
+<Tab title="API">
+
+The body of [Publish a dashboard][ref-publish] repeats the workbook id from the path:
+
+```bash
+curl -X POST \
+  "$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/workbooks/WORKBOOK_ID/publish" \
+  -H "Authorization: Bearer $CUBE_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"workbookId": WORKBOOK_ID}'
+```
+
+</Tab>
+</Tabs>
+
+Publishing is itself idempotent per workbook, so it is safe to run on every apply. A
+dashboard that requires [review](/docs/explore-analyze/dashboards/reviews) can't be
+published this way: the call answers `400` with "This dashboard requires review before
+publishing".
 
 ## Idempotency and conflicts
 
@@ -195,6 +224,7 @@ don't rely on a synthesized id — assign a `publicId` you chose and key on that
 [ref-reports]: /docs/explore-analyze/workbooks/querying-data
 [ref-api]: /api-reference/introduction
 [ref-auth]: /api-reference/authentication
+[ref-cli-workspace]: /reference/cli/workspace
 [ref-upsert-workbook]: /api-reference/workbooks/create-or-update-a-workbook-by-slug
 [ref-upsert-report]: /api-reference/reports/create-or-update-a-report-by-publicid
 [ref-create-report]: /api-reference/reports/create-a-report

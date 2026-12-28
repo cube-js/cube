@@ -369,7 +369,8 @@ All three versions of `user_profiles` return the same result.
 - In a YAML data model, `user_attributes` and `groups` also stand for the
   [user attributes][ref-user-attributes] and groups of the user who runs the
   query. So a reference to a cube with one of these names, such as
-  `{user_attributes.user_id}`, compiles to empty SQL, and the query fails. Give
+  `{user_attributes.user_id}`, never reads the cube. The query fails, or returns
+  the user's own attribute if they have one with that name. Give
   the cube another name, such as `user_profiles`, or define it in JavaScript.
 
 [wiki-eav]: https://en.wikipedia.org/wiki/Entity%E2%80%93attribute%E2%80%93value_model
