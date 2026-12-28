@@ -567,46 +567,6 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
             }
         }
     }
-    if let Ok(probe) = std::env::var("PROBE") {
-        let (shape, n) = probe.split_once(':').unwrap();
-        let n: usize = n.parse().unwrap();
-        let rep = |part: &str, between: &str| vec![part; n].join(between);
-        let sql = match shape {
-            "plus" => format!("SELECT {} AS a FROM grows", rep("a", " + ")),
-            "union" => rep("SELECT a FROM grows", " UNION ALL "),
-            "and" => format!("SELECT a FROM grows WHERE {}", rep("a = 1", " AND ")),
-            "or" => format!("SELECT a FROM grows WHERE {}", rep("a = 1", " OR ")),
-            "join" => format!(
-                "SELECT g0.a FROM grows g0 {}",
-                (1..n)
-                    .map(|i| format!("JOIN grows g{i} ON g0.a = g{i}.a"))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
-            "cross" => format!(
-                "SELECT g0.a FROM {}",
-                (0..n)
-                    .map(|i| format!("(SELECT 1 AS a) g{i}"))
-                    .collect::<Vec<_>>()
-                    .join(" CROSS JOIN ")
-            ),
-            _ => panic!(),
-        };
-        let dialect = std::env::var("PROBE_DIALECT").unwrap();
-        let ty = if shape == "cross" { "int" } else { "long" };
-        add("probe", &dialect, &sql, &[("a", ty)]);
-        let start = std::time::Instant::now();
-        let r = service
-            .exec_query("SELECT count(a) FROM lake.db.probe")
-            .await;
-        println!(
-            "PROBE {probe} {dialect} {:?} {:?}",
-            start.elapsed(),
-            r.map(|_| ())
-                .map_err(|e| e.message.chars().take(150).collect::<String>())
-        );
-        return Ok(());
-    }
     // Long queries take neither the stack nor the time of all.
     let repeat = |part: &str, between: &str| vec![part; 100].join(between);
     let nested = |start: &str, end: &str| format!("{}a{}", start.repeat(20), end.repeat(20));
@@ -650,6 +610,17 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
                 format!("SELECT {} AS a FROM grows", vec!["a"; 100_000].join(" + ")),
             ),
             (
+                "joins",
+                format!(
+                    "SELECT 1 AS a FROM {}",
+                    vec!["grows"; 100_000].join(" JOIN ")
+                ),
+            ),
+            (
+                "intervals",
+                format!("SELECT {} '1' DAY AS a", "INTERVAL ".repeat(100_000)),
+            ),
+            (
                 "tables",
                 format!("SELECT 1 AS a FROM {}", vec!["grows"; 100_000].join(", ")),
             ),
@@ -658,6 +629,20 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
             let message = query_error(service, &format!("SELECT a FROM lake.db.{name}")).await;
             assert!(message.contains("can have up to"), "{}: {}", name, message);
         }
+    }
+    // The parser recurses over these too, and refuses them.
+    for (name, sql) in [
+        (
+            "joins",
+            format!("SELECT 1 AS a FROM {}", vec!["grows"; 250].join(" JOIN ")),
+        ),
+        (
+            "intervals",
+            format!("SELECT {} '1' DAY AS a", "INTERVAL ".repeat(40)),
+        ),
+    ] {
+        add(name, "trino", &sql, &[("a", "long")]);
+        query_error(service, &format!("SELECT a FROM lake.db.{name}")).await;
     }
     add("wide0", "trino", "SELECT a FROM grows", &[("a", "long")]);
     for i in 1..10 {

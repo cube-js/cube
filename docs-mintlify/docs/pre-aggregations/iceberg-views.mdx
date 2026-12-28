@@ -173,10 +173,10 @@ The types of the values matter too:
   longer read it. Replace the view with the engine that created it, or drop it first.
 - Views can read other views up to 16 deep, counting the first one. If you need more, combine the
   queries of some of them into one view. A view can't read itself, directly or through other views.
-- The query of a view can have up to 1,000,000 bytes, 500 tables and subqueries, and 1,000 operators in
-  one expression, where `a = 1 OR` counts as two. One `SELECT` can have up to 249 others added with
-  `UNION`, `INTERSECT` or `EXCEPT`. If you need more, divide the query into several views. Cube Store
-  also refuses a view that becomes too long together with the views that it reads.
+- The query of a view can have up to 1,000,000 bytes, and up to 500 tables and subqueries. Long
+  expressions, and long chains of `JOIN`, `UNION`, `INTERSECT` or `EXCEPT`, have a limit too, which the
+  error names. If a query reaches one of these limits, divide it into several views. Cube Store also
+  refuses a view that becomes too long together with the views that it reads.
 - A new view can't have SQL whose result could change without an error when a table gets other columns:
   - `*` in a query of `UNION`, `INTERSECT` or `EXCEPT`, or together with `DISTINCT`. Name the columns
   - the number of a column in `ORDER BY` or `GROUP BY` if the query selects `*`. Use the name of the column

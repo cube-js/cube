@@ -16,8 +16,11 @@ use std::ops::ControlFlow;
 const MAX_SQL_SIZE: usize = 1_000_000;
 /// Operators in a row, counted with those in parentheses.
 const MAX_OPERATORS: usize = 1000;
-/// `UNION` takes more of the stack than an operator of an expression.
-const OPERATORS_OF_UNION: usize = 4;
+/// `UNION` and `JOIN` take more of the stack than an operator of an expression.
+const OPERATORS_OF_JOIN: usize = 4;
+/// `INTERVAL INTERVAL '1' DAY` is no valid query, but the parser recurses without its own limit.
+const OPERATORS_OF_INTERVAL: usize = 25;
+const INTERVALS: (Keyword, Keyword) = (Keyword::INTERVAL, Keyword::INTERVAL);
 const MAX_TABLES: usize = 500;
 const MAX_PLAN_HEIGHT: usize = 600;
 const MAX_PLAN_NODES: usize = 20_000;
@@ -58,7 +61,7 @@ impl Level {
 
     fn depth(mut self) -> usize {
         self.end_expression();
-        self.deepest + self.unions * OPERATORS_OF_UNION + 1
+        self.deepest + self.unions * OPERATORS_OF_JOIN + 1
     }
 }
 
@@ -67,7 +70,9 @@ impl Level {
 pub fn check_operators<'a>(tokens: impl IntoIterator<Item = &'a Token>) -> Result<(), ParserError> {
     let mut outer = Vec::new();
     let mut level = Level::default();
-    for token in tokens {
+    let tokens = tokens.into_iter();
+    let mut before = Keyword::NoKeyword;
+    for token in tokens.filter(|token| !matches!(token, Token::Whitespace(_))) {
         match token {
             Token::LParen | Token::LBracket | Token::LBrace => {
                 // Subscripts follow each other without an operator.
@@ -88,21 +93,35 @@ pub fn check_operators<'a>(tokens: impl IntoIterator<Item = &'a Token>) -> Resul
                 level.unions += 1;
             }
             token => {
-                level.has_type |= *token == Token::Lt;
-                level.operators += usize::from(is_operator(token));
+                level.has_type |= *token == Token::Lt && takes_types(before);
+                level.operators += match token {
+                    Token::Word(word) if word.keyword == Keyword::JOIN => OPERATORS_OF_JOIN,
+                    Token::Word(word) if (word.keyword, before) == INTERVALS => {
+                        OPERATORS_OF_INTERVAL
+                    }
+                    token => usize::from(is_operator(token)),
+                };
             }
         }
+        before = match token {
+            Token::Word(word) => word.keyword,
+            _ => Keyword::NoKeyword,
+        };
     }
     let depth = outer.into_iter().rev().fold(level.depth(), |depth, outer| {
         outer.depth().saturating_add(depth)
     });
     match depth > MAX_OPERATORS {
         true => Err(too_long(
-            "operators in a row, or 250 times UNION",
+            "operators in a row, or 250 times UNION or JOIN",
             MAX_OPERATORS,
         )),
         false => Ok(()),
     }
+}
+
+fn takes_types(keyword: Keyword) -> bool {
+    matches!(keyword, Keyword::STRUCT | Keyword::ARRAY | Keyword::MAP)
 }
 
 fn is_set_operator(keyword: Keyword) -> bool {
@@ -234,6 +253,9 @@ mod tests {
             ("SELECT a, b FROM t", " UNION ALL ", 249),
             ("(SELECT a, b + 1 FROM t)", " EXCEPT ", 240),
             ("(", "", 998),
+            ("INTERVAL", " ", 40),
+            ("a - INTERVAL '1' DAY", " + ", 499),
+            ("t", " JOIN ", 249),
         ] {
             assert!(is_accepted(&chain(part, between, limit)), "{}", part);
             let longer = chain(part, between, limit * 11 / 10);
@@ -243,7 +265,7 @@ mod tests {
             assert!(!is_accepted(&format!("a{}", postfix.repeat(1100))));
         }
         // Operators that are not on top of each other
-        let columns = chain("a + 1 AS b", ", ", 5000);
+        let columns = chain("CASE WHEN a < 1 AND b > 2 THEN 1 END AS b", ", ", 5000);
         let sql = format!(
             "SELECT {columns} FROM t WHERE a IN ({})",
             chain("1", ",", 5000)
