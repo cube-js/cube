@@ -337,7 +337,7 @@ both:
 | Property | Description |
 | --- | --- |
 | `dimension` | The time dimension |
-| `granularity` | The period to group by: a [default granularity][ref-default-granularities], such as `week` or `month`, or a [custom one][ref-custom-granularities]. Without it, the time dimension only filters. Default granularity names are case-insensitive: `Week` groups by week, and the response names the column as you spelled it, `stories.time.Week`. A custom granularity name must match its definition exactly. A query that asks for one time dimension at one granularity spelled two ways, such as `Week` and `week`, fails with an error |
+| `granularity` | The period to group by: a [default granularity][ref-default-granularities], such as `week` or `month`, or a [custom one][ref-custom-granularities]. Without it, the time dimension only filters. Default granularity names are case-insensitive (for the JavaScript SDK, see [Limitations](#limitations)): `Week` groups by week, and the response names the column as you spelled it, `stories.time.Week`. A custom granularity name must match its definition exactly. A query that asks for one time dimension at one granularity spelled two ways, such as `Week` and `week`, fails with an error |
 | `dateRange` | An array with the first and the last date, or a string with one date or a [relative date range](#relative-date-range). A relative date range can't be in an array here |
 | `compareDateRange` | An array of date ranges to compare, instead of `dateRange`. Only one time dimension in a query can have it. See [Compare date ranges](#compare-date-ranges) |
 
@@ -419,6 +419,9 @@ The JavaScript SDK does it for you. The response has a result for each range. Se
 
 ## Limitations
 
+- In the JavaScript SDK, write default granularity names in lowercase. After a
+  query with `Week`, `chartPivot()` fails, because the SDK can't fill in the
+  missing dates.
 - Sorting by a dimension that the query doesn't return has no effect. Neither does
   sorting by a measure that the query doesn't return, when a pre-aggregation
   serves the query. For a measure, add it to `measures`
