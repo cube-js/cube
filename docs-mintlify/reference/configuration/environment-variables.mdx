@@ -2446,8 +2446,9 @@ tables lasts after it was last written.
 If the refresh worker can't check every partition within this timeout, Cube
 drops the partitions it didn't reach. For pre-aggregations you build through
 the [Orchestration API][ref-orchestration-api], trigger a build job with
-`"force": false` in the `selector` for each one at least once within this
-timeout: it touches a current table without rebuilding it.
+`"force": false` in the `selector` for each one more often than every 12
+hours (by default, half of this timeout), such as every 6 hours: it touches a
+current table without rebuilding it.
 
 </Warning>
 

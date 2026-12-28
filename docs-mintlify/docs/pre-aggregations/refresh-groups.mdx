@@ -361,7 +361,7 @@ default. Grant it only to the token that runs this schedule: put a marker such
 as `"orchestrator": true` in its security context, and return `jobs` for that
 marker from
 [`context_to_api_scopes`](/reference/configuration/config#context_to_api_scopes),
-as in [the Airflow example](/reference/orchestration-api/airflow#configuration).
+as in [this example](/reference/orchestration-api#configuration).
 Don't add `jobs` to
 [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes):
 that grants it to every token, including the ones in browsers.

@@ -1293,8 +1293,10 @@ other ways:
 
 When you use the Orchestration API, [trigger a build
 job](/api-reference/data/pre-aggregation-jobs) with
-`"force": false` in the `selector` for the pre-aggregation at least once per
-[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
+`"force": false` in the `selector` for the pre-aggregation more often than every 12 hours
+(by default, half of
+[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)),
+such as every 6 hours.
 Such a job touches the table without rebuilding it when the table is current.
 By default, Cube drops a table that nothing touched within that timeout (see
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch)).

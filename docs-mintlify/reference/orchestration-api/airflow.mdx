@@ -1,115 +1,63 @@
 ---
 title: Integration with Apache Airflow
-description: Pair Airflow (including Astro) with Cube using `airflow-provider-cube` operators for loads, pre-aggregations, and orchestration triggers.
+description: Build Cube pre-aggregations and run Cube queries from Airflow DAGs, on Astro or your own Airflow.
 ---
 
-[Apache Airflow][airflow] is an open-source workflow scheduler used for data
-orchestration. [Astro][astro] is a fully managed service for
-Airflow by [Astronomer][astro].
+[Apache Airflow][airflow] is an open-source workflow scheduler, and [Astro][astro] is a
+managed service for it. With the Cube provider package, the last task of a DAG that loads
+data can rebuild the [pre-aggregations][ref-pre-aggs] that depend on it, through the
+[Orchestration API][ref-orchestration-api]. A DAG can also query Cube, for example to
+send a daily report.
 
-Set up Cube and Airflow so that Airflow can push changes from upstream data
-sources to Cube through the [Orchestration API][ref-orchestration-api].
+## Install the provider
 
-## Tasks
+The [`apache-airflow-providers-cube`][provider-pypi] package needs Airflow 2.11 or later
+and Python 3.10 or later. Install it where your Airflow runs:
 
-Integration between Cube and Airflow is enabled by the
-[`airflow-provider-cube`][github-airflow-provider-cube] package that provides
-the following operators.
-
-### CubeQueryOperator
-
-`CubeQueryOperator` is used to query Cube via the
-[`/v1/load`][ref-load-endpoint] endpoint of the [REST (JSON) API][ref-rest-api].
-
-It supports the following options:
-
-| Option         | Type     | Default        | Description                              |
-| -------------- | -------- | -------------- | ---------------------------------------- |
-| `cube_conn_id` | `string` | `cube_default` | Airflow connection name.                 |
-| `headers`      | `dict`   |                | HTTP headers to be added to the request. |
-| `query`        | `dict`   |                | Cube query object.                       |
-| `timeout`      | `int`    | 30             | Response wait timeout in seconds.        |
-| `wait`         | `int`    | 10             | Interval between API calls in seconds.   |
-
-### CubeBuildOperator
-
-`CubeBuildOperator` is used to trigger pre-aggregation builds and check their
-status via the [`/v1/pre-aggregations/jobs`][ref-ref-jobs-endpoint] endpoint of
-the [Orchestration API][ref-orchestration-api].
-
-It supports the following options:
-
-| Option         | Type     | Default        | Description                                                    |
-| -------------- | -------- | -------------- | -------------------------------------------------------------- |
-| `cube_conn_id` | `string` | `cube_default` | Airflow connection name.                                       |
-| `headers`      | `dict`   |                | HTTP headers to be added to the request.                       |
-| `selector`     | `dict`   |                | [`/v1/pre-aggregations/jobs`][ref-ref-jobs-endpoint] selector. |
-| `complete`     | `bool`   | `False`        | Whether a task should wait for builds to complete or not.      |
-| `wait`         | `int`    | 10             | Interval between API calls in seconds.                         |
-
-## Installation
-
-Install the [Astro CLI][astro-cli].
-
-Create a new directory and [initialize][astro-cli-dev-init] a new Astro project:
+<Tabs>
+<Tab title="Airflow">
 
 ```bash
-mkdir cube-astro
-cd cube-astro
-astro dev init
+pip install apache-airflow-providers-cube
 ```
 
-Add the integration package to `requirements.txt`:
+</Tab>
+<Tab title="Astro">
+
+Add the package to `requirements.txt` of your Astro project. To start a new project,
+install the [Astro CLI][astro-cli] and run `astro dev init` in an empty directory first:
 
 ```bash
-echo "airflow-provider-cube" >> ./requirements.txt
+echo "apache-airflow-providers-cube" >> requirements.txt
 ```
 
-## Configuration
+</Tab>
+</Tabs>
 
-Pre-aggregation builds need the `jobs` API scope, which no request has by
-default. Grant it only to your orchestrator: put a marker, such as
-`"orchestrator": true`, in the security context of the orchestrator's token,
-and return `jobs` for it from
-[`context_to_api_scopes`][ref-context-to-api-scopes] in the configuration file
-of your Cube deployment:
+## Connect Airflow to Cube {#configuration}
 
-<CodeGroup>
+To build pre-aggregations, first [let your orchestrator start
+builds][ref-orchestration-config] in the configuration of your Cube deployment. The
+connection below sends the marker `"orchestrator": true` from that example.
 
-```python title="Python"
-from cube import config
+Create an Airflow connection with the ID `cube_default`:
 
-@config('context_to_api_scopes')
-def context_to_api_scopes(context: dict, default_scopes: list[str]) -> list[str]:
-  if context.get('orchestrator'):
-    return [*default_scopes, 'jobs']
-  return default_scopes
+<Tabs>
+<Tab title="Airflow">
+
+```bash
+airflow connections add cube_default \
+  --conn-type generic \
+  --conn-host "https://awesome-ecom.gcp-us-central1.cubecloudapp.dev" \
+  --conn-password "$CUBEJS_API_SECRET" \
+  --conn-extra '{"security_context": {"orchestrator": true}}'
 ```
 
-```javascript title="JavaScript"
-module.exports = {
-  contextToApiScopes: (securityContext, defaultScopes) => {
-    return securityContext.orchestrator
-      ? [...defaultScopes, 'jobs']
-      : defaultScopes
-  }
-}
-```
+</Tab>
+<Tab title="Astro">
 
-</CodeGroup>
-
-Don't add `jobs` to [`CUBEJS_DEFAULT_API_SCOPES`][ref-env-api-scopes]. That
-grants it to every token, including the ones in browsers, and lets any holder
-start builds that query your data source.
-
-The connection below sends the marker in `security_context`. The marker goes in
-the token, not in `contexts` of the selector, which sets the security context of
-each build.
-
-### Connection
-
-Create an Airflow connection via the web console or by adding the following
-contents to the `airflow_settings.yaml` file:
+For local development, add the connection to `airflow_settings.yaml` of your Astro
+project:
 
 ```yaml
 airflow:
@@ -117,123 +65,179 @@ airflow:
     - conn_id: cube_default
       conn_type: generic
       conn_host: https://awesome-ecom.gcp-us-central1.cubecloudapp.dev
-      conn_schema:
-      conn_login:
       conn_password: SECRET
-      conn_port:
       conn_extra:
         security_context:
           orchestrator: true
 ```
 
-- Use the `generic` connection type.
-- Set `conn_host` to the URL of your Cube deployment.
-- Set `conn_password` to the value of the [`CUBEJS_API_SECRET`](/reference/configuration/environment-variables#cubejs_api_secret)
-  environment variable.
-- Set `security_context` in `conn_extra` to the security context to send with
-  API requests.
+</Tab>
+</Tabs>
 
-### DAGs
+In the Airflow UI, for example of a deployed Astro environment, you can create the
+connection with the same fields under **Admin → Connections**.
 
-Create a new DAG named `cube_query.py` in the `dags` subdirectory with the
-following contents:
+- The host is the [URL of your Cube deployment][ref-endpoints] with its scheme, and
+  without `/cubejs-api/v1`.
+- The password is the deployment's [`CUBEJS_API_SECRET`][ref-api-secret]. The
+  provider signs its tokens with it.
+- `security_context` in the extra fields is the security context of the tokens. It's
+  required, even when it's empty.
 
-```python
-from typing import Any
-from pendulum import datetime
-from airflow.decorators import dag, task
-from cube_provider.operators.cube import CubeQueryOperator
+## Build pre-aggregations
 
-@dag(
-  start_date=datetime(2023, 6, 1),
-  schedule='*/1 * * * *',
-  max_active_runs=1,
-  concurrency=1,
-  default_args={"retries": 1, "cube_conn_id": "cube_default"},
-  tags=["cube"],
-)
-def cube_query_workflow():
-  query_op = CubeQueryOperator(
-    task_id="query_op",
-    query={
-      "measures": ["Orders.count"],
-      "dimensions": ["Orders.status"]
-    }
-  )
+`CubeBuildOperator` starts the builds through
+[`/v1/pre-aggregations/jobs`][ref-jobs-endpoint]. With `complete=True`, the task waits until
+every build is done, and fails when a build fails, so the tasks after it run on fresh data.
 
-  @task()
-  def print_op(data: Any):
-    print(f"Result: {data}")
-
-  print_op(query_op.output)
-
-cube_query_workflow()
-```
-
-Create a new DAG named `cube_build.py` in the `dags` subdirectory with the
-following contents:
+This DAG rebuilds the pre-aggregations of the `orders` cube every day. Save it as
+`cube_build.py` in your `dags` folder. On Airflow 2.11, import `dag` and `task` from
+`airflow.decorators` instead of `airflow.sdk`, in every DAG on this page:
 
 ```python
-from typing import Any
-from pendulum import datetime
-from airflow.decorators import dag, task
+from datetime import datetime, timedelta
+
+from airflow.sdk import dag
 from cube_provider.operators.cube import CubeBuildOperator
 
 @dag(
-  start_date=datetime(2023, 6, 1),
-  schedule='*/1 * * * *',
-  max_active_runs=1,
-  concurrency=1,
-  default_args={"retries": 1, "cube_conn_id": "cube_default"},
+  schedule="@daily",
+  start_date=datetime(2026, 1, 1),
+  catchup=False,
+  default_args={"retries": 5, "retry_delay": timedelta(seconds=10)},
   tags=["cube"],
 )
 def cube_build_workflow():
-  build_op = CubeBuildOperator(
-      task_id="build_op",
-      selector={
-        "contexts": [
-          {"securityContext": {}}
-        ],
-        "timezones": ["UTC"]
-      },
-      complete=True,
-      wait=10,
+  CubeBuildOperator(
+    task_id="build",
+    selector={
+      "contexts": [{"securityContext": {}}],
+      "timezones": ["UTC"],
+      "cubes": ["orders"]
+    },
+    complete=True
   )
-
-  @task()
-  def print_op(data: Any):
-    print(f"Result: {data}")
-
-  print_op(build_op.output)
 
 cube_build_workflow()
 ```
 
-## Running workflows
+To build after your pipeline loads new data, create the operator in the DAG that loads it,
+after the load task. Here, `load_orders` is a `@task` function in that DAG. Import
+`CubeBuildOperator` and `timedelta` as in the example above:
 
-Run the DAGs:
-
-```bash
-astro run cube_query_workflow
-astro run cube_build_workflow
+```python
+load_orders() >> CubeBuildOperator(
+  task_id="build",
+  selector={
+    "contexts": [{"securityContext": {}}],
+    "timezones": ["UTC"],
+    "cubes": ["orders"]
+  },
+  complete=True,
+  retries=5,
+  retry_delay=timedelta(seconds=10)
+)
 ```
 
-Alternatively, you can run Airflow and navigate to the web console at
-[`localhost:8080`](http://localhost:8080) (use `admin`/`admin` to authenticate):
+`CubeBuildOperator` takes these options, besides the ones of every Airflow operator:
 
-```bash
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `selector` | `dict` | | What to build. See [Choose what to build][ref-selector]. |
+| `complete` | `bool` | `False` | Whether the task waits for the builds. With `False`, it returns the job tokens as soon as the builds are queued. |
+| `wait` | `int` | `10` | Seconds between the status checks. |
+| `cube_conn_id` | `str` | `cube_default` | ID of the Airflow connection. |
+| `headers` | `dict` | `{}` | HTTP headers to add to the requests. |
+
+## Run a query
+
+`CubeQueryOperator` runs a query and returns the response of
+[`/v1/load`][ref-load-endpoint], with the rows in `data`. This DAG prints the number of
+orders by status. Save it as `cube_query.py` in your `dags` folder:
+
+```python
+from datetime import datetime
+
+from airflow.sdk import dag, task
+from cube_provider.operators.cube import CubeQueryOperator
+
+@dag(
+  schedule="@daily",
+  start_date=datetime(2026, 1, 1),
+  catchup=False,
+  default_args={"retries": 1},
+  tags=["cube"],
+)
+def cube_query_workflow():
+  query = CubeQueryOperator(
+    task_id="query",
+    query={
+      "measures": ["orders.count"],
+      "dimensions": ["orders.status"]
+    }
+  )
+
+  @task
+  def print_rows(result):
+    print(result["data"])
+
+  print_rows(query.output)
+
+cube_query_workflow()
+```
+
+`CubeQueryOperator` takes these options, besides the ones of every Airflow operator:
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `query` | `dict` | | What to query, in the [REST (JSON) API query format][ref-query-format]. |
+| `timeout` | `int` | `30` | The task fails once its waits between requests add up to more seconds than this. `0` means no limit. |
+| `wait` | `int` | `10` | Seconds between requests while the query runs. |
+| `cube_conn_id` | `str` | `cube_default` | ID of the Airflow connection. |
+| `headers` | `dict` | `{}` | HTTP headers to add to the requests. |
+
+## Try the DAGs
+
+Run each DAG once, without waiting for its schedule:
+
+<CodeGroup>
+
+```bash title="Airflow"
+airflow dags test cube_build_workflow
+airflow dags test cube_query_workflow
+```
+
+```bash title="Astro"
 astro dev start
+astro dev run dags test cube_build_workflow
+astro dev run dags test cube_query_workflow
 ```
+
+</CodeGroup>
+
+## Limitations
+
+- When Cube needs more than about 10 seconds to queue the builds, for example because a
+  refresh key query is slow, `CubeBuildOperator` mistakes the `Continue wait` response for
+  job tokens ([#3](https://github.com/cube-js/airflow-provider-cube/issues/3)). With
+  `complete=False`, the task succeeds although the builds may not have started. Set
+  `complete=True`, several `retries` and a `retry_delay` of a few seconds, as in the
+  example: the task then fails and tries again. Raise `retries` if the refresh key query
+  is still running at the last attempt.
+- If a build stops before it finishes, for example because its Cube instance restarts, a
+  task with `complete=True` can wait forever. Set `execution_timeout` on
+  `CubeBuildOperator` to a time that your builds never need.
 
 [airflow]: https://airflow.apache.org
 [astro]: https://www.astronomer.io
-[astro-cli]: https://docs.astronomer.io/astro/cli/overview
-[astro-cli-dev-init]: https://docs.astronomer.io/astro/cli/astro-dev-init
-[github-airflow-provider-cube]:
-  https://github.com/cube-js/airflow-provider-cube/
-[ref-load-endpoint]: /api-reference/data/json-query
-[ref-ref-jobs-endpoint]: /api-reference/data/pre-aggregation-jobs
-[ref-rest-api]: /reference/core-data-apis/rest-api
+[astro-cli]: https://www.astronomer.io/docs/astro/cli/overview
+[provider-pypi]: https://pypi.org/project/apache-airflow-providers-cube/
+[ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-orchestration-api]: /reference/orchestration-api
-[ref-env-api-scopes]: /reference/configuration/environment-variables#cubejs_default_api_scopes
-[ref-context-to-api-scopes]: /reference/configuration/config#context_to_api_scopes
+[ref-orchestration-config]: /reference/orchestration-api#configuration
+[ref-api-secret]: /reference/orchestration-api#api-secret
+[ref-selector]: /reference/orchestration-api#choose-what-to-build
+[ref-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-jobs-endpoint]: /api-reference/data/pre-aggregation-jobs
+[ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-load-endpoint]: /api-reference/data/json-query
