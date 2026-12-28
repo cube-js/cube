@@ -465,7 +465,8 @@ fn is_outage(error: &iceberg::Error) -> bool {
         // Object storage
         "RateLimited (",
         "(temporary) at ",
-        "(persistent) at ",
+        // Every error after the retries is persistent, also a file that isn't there.
+        "Unexpected (persistent) at ",
     ]
     .iter()
     .any(|reason| text.contains(reason))
