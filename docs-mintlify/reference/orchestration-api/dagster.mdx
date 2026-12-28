@@ -28,7 +28,7 @@ pip install dagster_cube dagster-webserver PyJWT
 
 To build pre-aggregations, first [let your orchestrator start
 builds][ref-orchestration-config] in the configuration of your Cube deployment. The
-assets below send the marker `"orchestrator": True` from that example.
+`cube_build_workflow` asset below sends the marker `"orchestrator": True` from that example.
 
 Set `CUBEJS_API_SECRET` to the [API secret][ref-api-secret] of your Cube deployment,
 which signs the tokens:
@@ -78,7 +78,10 @@ def call_cube(endpoint, data, security_context={}):
 
 This asset rebuilds the pre-aggregations of the `orders` cube. It starts the builds, checks
 them every 10 seconds, and fails if one of them isn't built, so the assets that depend on it
-use fresh data. Add it to `cube_assets.py`:
+use fresh data. If a pre-aggregation has partitions, first check [its build
+range][ref-orchestration-limitations], or a build can miss rows that were just loaded.
+
+Add the asset to `cube_assets.py`:
 
 ```python
 PENDING = {"scheduled", "processing", "stalled", "orphaned"}
@@ -160,6 +163,7 @@ Open the Dagster UI at [localhost:3000](http://localhost:3000), go to the assets
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-orchestration-config]: /reference/orchestration-api#configuration
+[ref-orchestration-limitations]: /reference/orchestration-api#limitations
 [ref-api-secret]: /reference/orchestration-api#api-secret
 [ref-selector]: /reference/orchestration-api#choose-what-to-build
 [ref-endpoints]: /admin/deployment/environments#find-an-environments-endpoints

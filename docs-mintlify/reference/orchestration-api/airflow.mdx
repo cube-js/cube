@@ -89,7 +89,8 @@ connection with the same fields under **Admin → Connections**.
 `CubeBuildOperator` starts the builds through
 [`/v1/pre-aggregations/jobs`][ref-jobs-endpoint]. With `complete=True`, the task waits until
 every build is done, and fails when a build fails, so the tasks after it run on fresh data
-(see [Limitations](#limitations)).
+(see [Limitations](#limitations)). If a pre-aggregation has partitions, first check [its build
+range][ref-orchestration-limitations], or a build can miss rows that were just loaded.
 
 This DAG rebuilds the pre-aggregations of the `orders` cube every day. Save it as
 `cube_build.py` in your `dags` folder. On Airflow 2.11, import `dag` and `task` from
@@ -236,6 +237,7 @@ astro dev run dags test cube_query_workflow
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-orchestration-config]: /reference/orchestration-api#configuration
+[ref-orchestration-limitations]: /reference/orchestration-api#limitations
 [ref-api-secret]: /reference/orchestration-api#api-secret
 [ref-selector]: /reference/orchestration-api#choose-what-to-build
 [ref-endpoints]: /admin/deployment/environments#find-an-environments-endpoints

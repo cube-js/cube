@@ -57,7 +57,8 @@ Then import `Secret` in both flow files below, and add
 [`/v1/pre-aggregations/jobs`][ref-jobs-endpoint]. With
 `wait_for_job_run_completion=True`, the task waits until every build is done, and fails
 when a build fails, so the tasks after it run on fresh data (see
-[Limitations](#limitations)).
+[Limitations](#limitations)). If a pre-aggregation has partitions, first check [its build
+range][ref-orchestration-limitations], or a build can miss rows that were just loaded.
 
 This flow rebuilds the pre-aggregations of the `orders` cube. Save it as `cube_build.py`:
 
@@ -145,6 +146,7 @@ python cube_query.py
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-orchestration-config]: /reference/orchestration-api#configuration
+[ref-orchestration-limitations]: /reference/orchestration-api#limitations
 [ref-api-secret]: /reference/orchestration-api#api-secret
 [ref-selector]: /reference/orchestration-api#choose-what-to-build
 [ref-endpoints]: /admin/deployment/environments#find-an-environments-endpoints

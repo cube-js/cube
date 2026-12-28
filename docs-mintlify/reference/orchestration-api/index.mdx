@@ -6,8 +6,9 @@ description: "Rebuild pre-aggregations from Airflow, Dagster, Prefect or your ow
 With the Orchestration API, your data pipeline tells Cube when to rebuild
 [pre-aggregations][ref-pre-aggs]. Use it when an orchestrator already knows when
 the source data changes: the last step of the pipeline starts the builds, so queries
-get the new data as soon as it's ready. By default, Cube checks for changes on the
-schedule of each pre-aggregation's [`refresh_key`][ref-refresh-key].
+get the new data as soon as it's ready (see [Limitations](#limitations)). By default, Cube
+checks for changes on the schedule of each pre-aggregation's
+[`refresh_key`][ref-refresh-key].
 
 ```mermaid actions={false}
 flowchart TB
@@ -241,12 +242,28 @@ option and job status.
 
 - Right after the data changes, a job with `"force": false` can report `done` without
   rebuilding the table, because it can use a `refresh_key` result that is up to an hour
-  old. To build right after your pipeline loads data, leave out `"force": false`.
+  old. To avoid this, leave out `"force": false`.
+- A job for a [partitioned][ref-partitioning] pre-aggregation can miss rows that your
+  pipeline just loaded and still report `done`, with or without `"force": false`. Cube
+  caches the pre-aggregation's [build range][ref-build-range] for up to 24 hours, and a job
+  can leave out rows outside it. By default, the range runs from the earliest to the latest
+  value of the time dimension.
+  - To include newer rows, end the range at least two days ahead, such as with a
+    `build_range_end` of `SELECT CURRENT_DATE + INTERVAL '2 day'`. An end one day ahead isn't
+    enough, because it can pass while the range is cached. Use a later end if the time
+    dimension holds future dates, or local times east of UTC.
+  - To include rows older than the earliest value, set `build_range_start` to a date before
+    them.
+  - Don't move the end ahead for a rollup that a [`rollup_lambda`][ref-lambda] combines with
+    newer data, from the data source or from a later rollup. There, `build_range_end` sets
+    where the newer data begins.
 
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-scheduled-refresh]: /reference/data-modeling/pre-aggregations#scheduled_refresh
 [ref-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
+[ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
+[ref-lambda]: /docs/pre-aggregations/lambda-pre-aggregations
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-api-scopes]: /reference/core-data-apis/rest-api#api-scopes
 [ref-jobs-endpoint]: /api-reference/data/pre-aggregation-jobs
