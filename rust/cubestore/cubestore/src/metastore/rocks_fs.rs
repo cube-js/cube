@@ -1,7 +1,7 @@
 use crate::config::ConfigObj;
 use crate::metastore::snapshot_info::SnapshotInfo;
 use crate::metastore::{RocksStore, RocksStoreDetails, WriteBatchContainer};
-use crate::remotefs::ExtendedRemoteFs;
+use crate::remotefs::{ExtendedRemoteFs, RemoteFile};
 use crate::CubeError;
 use async_trait::async_trait;
 use datafusion::cube_ext;
@@ -52,9 +52,10 @@ pub trait MetaStoreFs: Send + Sync {
     /// Id of the snapshot that a restart would restore, read from the remote storage.
     async fn get_current_snapshot_id(&self) -> Result<Option<u128>, CubeError>;
     async fn write_metastore_current(&self, remote_path: &str) -> Result<(), CubeError>;
-    /// What the main node that started last has written, read from the remote storage.
-    async fn read_owner(&self) -> Result<Option<String>, CubeError>;
-    async fn write_owner(&self, content: &str) -> Result<(), CubeError>;
+    /// Files that say which main node owns the store, with the times of their last writes.
+    async fn list_owner_files(&self) -> Result<Vec<RemoteFile>, CubeError>;
+    async fn write_owner_file(&self, name: &str) -> Result<(), CubeError>;
+    async fn delete_owner_file(&self, name: &str) -> Result<(), CubeError>;
 }
 
 #[derive(Clone)]
@@ -585,33 +586,28 @@ impl MetaStoreFs for BaseRocksStoreFs {
             .await
     }
 
-    async fn read_owner(&self) -> Result<Option<String>, CubeError> {
-        let name = self.owner_file();
-        if self.remote_fs.list(name.clone()).await?.is_empty() {
-            return Ok(None);
-        }
-        // A local copy would be taken for the remote file.
-        let local = self.remote_fs.local_file(name.clone()).await?;
-        if fs::metadata(&local).await.is_ok() {
-            fs::remove_file(&local).await?;
-        }
-        let local = self.remote_fs.download_file(name, None).await?;
-        Ok(Some(fs::read_to_string(local).await?))
+    async fn list_owner_files(&self) -> Result<Vec<RemoteFile>, CubeError> {
+        self.remote_fs.list_with_metadata(self.owner_file("")).await
     }
 
-    async fn write_owner(&self, content: &str) -> Result<(), CubeError> {
-        self.write_remote_file(self.owner_file(), content).await
+    async fn write_owner_file(&self, name: &str) -> Result<(), CubeError> {
+        // Some storages refuse empty files.
+        self.write_remote_file(self.owner_file(name), name).await
+    }
+
+    async fn delete_owner_file(&self, name: &str) -> Result<(), CubeError> {
+        self.remote_fs.delete_file(self.owner_file(name)).await
     }
 }
 
 impl BaseRocksStoreFs {
-    fn owner_file(&self) -> String {
-        format!("{}-owner", self.name)
+    fn owner_file(&self, name: &str) -> String {
+        format!("{}-owner/{}", self.name, name)
     }
 
     async fn write_remote_file(&self, name: String, content: &str) -> Result<(), CubeError> {
         let uploads_dir = self.remote_fs.uploads_dir().await?;
-        let prefix = name.clone();
+        let prefix = name.replace('/', "-");
         let (file, file_path) = cube_ext::spawn_blocking(move || {
             tempfile::Builder::new()
                 .prefix(&prefix)

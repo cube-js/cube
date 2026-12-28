@@ -1,5 +1,5 @@
 use crate::config::ConfigObj;
-use crate::metastore::ownership::Ownership;
+use crate::metastore::ownership::{Confirmation, Ownership};
 use crate::metastore::{MetaStoreEvent, MetaStoreFs};
 use crate::util::time_span::warn_long;
 
@@ -1120,8 +1120,10 @@ pub struct RocksStore {
     upload_lock: Arc<AsyncMutex<()>>,
     /// Set if other nodes can take over the store.
     ownership: Arc<OnceLock<Arc<Ownership>>>,
-    /// Whether there may be old snapshots to delete. It takes long, so it is done without locks.
+    /// Whether there may be old snapshots to delete. It takes long, so uploads don't wait for it.
     has_old_snapshots: Arc<AtomicBool>,
+    /// Held while old snapshots are deleted, or one of them is made current.
+    cleanup_lock: Arc<AsyncMutex<()>>,
     pub(crate) rw_loop_default_cf: RocksStoreRWLoop,
     details: Arc<dyn RocksStoreDetails>,
 }
@@ -1180,6 +1182,7 @@ impl RocksStore {
             upload_lock: Arc::new(AsyncMutex::new(())),
             ownership: Arc::new(OnceLock::new()),
             has_old_snapshots: Arc::new(AtomicBool::new(false)),
+            cleanup_lock: Arc::new(AsyncMutex::new(())),
             config,
             rw_loop_default_cf: RocksStoreRWLoop::new(details.get_name(), "default"),
             details,
@@ -1411,11 +1414,12 @@ impl RocksStore {
     /// Has to be called with what `Ownership::claim` returned before the store was loaded.
     pub(crate) fn set_ownership(self: &Arc<Self>, ownership: Arc<Ownership>) {
         let store = Arc::downgrade(self);
-        let interval = ownership.beat_interval();
+        let timing = ownership.timing();
         let _ = self.ownership.set(ownership.clone());
         cube_ext::spawn(async move {
-            loop {
-                tokio::time::sleep(interval).await;
+            let started = Instant::now();
+            while started.elapsed() < timing.beat_for {
+                tokio::time::sleep(timing.beat).await;
                 match store.upgrade() {
                     Some(store) if !store.snapshot_uploaded().await => ownership.beat().await,
                     _ => break,
@@ -1453,10 +1457,53 @@ impl RocksStore {
         let Some(ownership) = self.ownership.get() else {
             return Ok(true);
         };
+        let mut confirmation = self.confirm_changes(ownership, last_seq).await?;
+        if confirmation == Confirmation::SnapshotReplaced {
+            self.make_snapshot().await?;
+            confirmation = self.confirm_changes(ownership, last_seq).await?;
+        }
+        match confirmation {
+            Confirmation::Confirmed => Ok(true),
+            Confirmation::Overtaken => Ok(false),
+            Confirmation::SnapshotReplaced => Err(CubeError::internal(format!(
+                "Another node replaces the snapshots of {}",
+                self.details.get_name()
+            ))),
+        }
+    }
+
+    async fn confirm_changes(
+        &self,
+        ownership: &Ownership,
+        uploaded_seq: u64,
+    ) -> Result<Confirmation, CubeError> {
         // Held, because a snapshot would change what is current in the meantime.
         let checkpoint_time = self.last_checkpoint_time.read().await;
         let snapshot = self.own_snapshot(&checkpoint_time).await;
-        ownership.confirm(last_seq, snapshot).await
+        ownership.confirm(uploaded_seq, snapshot).await
+    }
+
+    /// Whether no other main node has started since this one did.
+    pub(crate) async fn is_owner(&self) -> Result<bool, CubeError> {
+        match self.ownership.get() {
+            Some(ownership) => ownership.is_owner().await,
+            None => Ok(true),
+        }
+    }
+
+    async fn check_snapshot_allowed(&self, checkpoint_time: &SystemTime) -> Result<(), CubeError> {
+        let Some(ownership) = self.ownership.get() else {
+            return Ok(());
+        };
+        let snapshot = self.own_snapshot(checkpoint_time).await;
+        if ownership.can_make_snapshot(snapshot).await? {
+            return Ok(());
+        }
+        Err(CubeError::internal(format!(
+            "No snapshot of {} is made, because another main node has taken over. If this is the \
+             only one that still runs, restart it",
+            self.details.get_name()
+        )))
     }
 
     /// The last snapshot that this process made current.
@@ -1482,7 +1529,11 @@ impl RocksStore {
     }
 
     async fn remove_old_snapshots(&self) {
-        if self.has_old_snapshots.swap(false, Ordering::AcqRel) {
+        let _cleanup = self.cleanup_lock.lock().await;
+        // A snapshot that `set_current_snapshot` chose may be old.
+        if !self.snapshots_upload_stopped.load(Ordering::Acquire)
+            && self.has_old_snapshots.swap(false, Ordering::AcqRel)
+        {
             self.metastore_fs.remove_old_snapshots().await;
         }
     }
@@ -1746,6 +1797,9 @@ impl RocksStore {
         remote_path: String,
         checkpoint_path: PathBuf,
     ) -> Result<(), CubeError> {
+        // Checked again later, but a snapshot that can't be used shouldn't be uploaded.
+        let checkpoint_time = *self.last_checkpoint_time.read().await;
+        self.check_snapshot_allowed(&checkpoint_time).await?;
         self.prepare_checkpoint(checkpoint_path.clone()).await?;
 
         let details = self.details.clone();
@@ -1763,20 +1817,14 @@ impl RocksStore {
 
         // Logs wait from here on, because they belong to the snapshot that is current.
         let mut last_checkpoint_time = self.last_checkpoint_time.write().await;
-        if let Some(ownership) = self.ownership.get() {
-            let snapshot = self.own_snapshot(&last_checkpoint_time).await;
-            if !ownership.can_make_snapshot(snapshot).await? {
-                return Err(CubeError::internal(format!(
-                    "Snapshot of {} is not made current, because another main node has taken over",
-                    self.details.get_name()
-                )));
-            }
-        }
         let last_log_seq = if self.details.log_enabled() {
             self.upload_logs_of_new_snapshot(&time, last_seq).await?
         } else {
             last_seq
         };
+        // Right before the snapshot becomes current, because nothing keeps another node from taking
+        // over in between.
+        self.check_snapshot_allowed(&last_checkpoint_time).await?;
         let snapshot = UploadedSnapshot {
             time,
             last_seq,
@@ -2032,6 +2080,7 @@ impl RocksStore {
 
     pub async fn set_current_snapshot(&self, snapshot_id: u128) -> Result<(), CubeError> {
         let _snapshot = self.snapshot_lock.lock().await;
+        let _cleanup = self.cleanup_lock.lock().await;
 
         let snapshots = self.get_snapshots_list().await?;
         let snapshot = snapshots.iter().find(|info| info.id == snapshot_id);
@@ -2722,6 +2771,7 @@ mod tests {
                 config: Config::test(name),
                 timing: OwnershipTiming {
                     beat: Duration::from_millis(50),
+                    beat_for: Duration::from_secs(600),
                     dead_after,
                     no_snapshots,
                 },
@@ -2736,7 +2786,9 @@ mod tests {
 
         /// The first step of a start. Nothing else follows if the node dies.
         async fn claim(&self, node: &str) -> Arc<Ownership> {
-            Ownership::claim(self.metastore_fs(node), self.timing).await
+            Ownership::claim(self.metastore_fs(node), self.timing)
+                .await
+                .unwrap()
         }
 
         async fn load(&self, node: &str) -> Arc<RocksStore> {
@@ -2815,7 +2867,8 @@ mod tests {
         old.upload_check_point().await?;
         // It isn't the owner any more, even if it was only slow.
         dead.beat().await;
-        assert!(!dead.confirm(1, None).await?);
+        assert!(!dead.is_owner().await?);
+        assert!(!dead.can_make_snapshot(None).await?);
         write_test_data(&old, "last".to_string()).await;
         assert!(old.persist_changes().await?);
 
@@ -2833,7 +2886,101 @@ mod tests {
         nodes.claim("other").await;
         write_test_data(&old, "second".to_string()).await;
         old.upload_check_point().await?;
+        // From here on, a snapshot can have changes that a client knows to be saved.
         assert!(!old.persist_changes().await?);
+        assert!(old.upload_check_point().await.is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn replaced_node_without_a_snapshot_confirms_nothing() -> Result<(), CubeError> {
+        let day = Duration::from_secs(86400);
+        let nodes = MainNodes::new("replaced_idle_node", day, day);
+        let old = nodes.start("old").await;
+        nodes.start("new").await;
+        write_test_data(&old, "lost".to_string()).await;
+        assert!(old.persist_changes().await.is_err());
+        assert!(!old.is_owner().await?);
+        // Nothing of the refused snapshot is uploaded.
+        let remote = nodes.metastore_fs("any").remote_fs();
+        let files = remote.list("metastore-".to_string()).await?;
+        assert!(files.iter().all(|f| f.starts_with("metastore-owner/")));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn idle_node_takes_the_metastore_back() -> Result<(), CubeError> {
+        let nodes = MainNodes::new("idle_node", Duration::ZERO, Duration::from_secs(600));
+        let old = nodes.start("old").await;
+        nodes.claim("dead").await;
+        write_test_data(&old, "first".to_string()).await;
+        assert!(old.persist_changes().await?);
+        Ok(())
+    }
+
+    /// Versions without claims do that.
+    #[tokio::test]
+    async fn owner_repeats_a_snapshot_that_another_node_replaced() -> Result<(), CubeError> {
+        let day = Duration::from_secs(86400);
+        let nodes = MainNodes::new("replaced_snapshot", day, day);
+        let older = nodes.load("older").await;
+        write_test_data(&older, "before".to_string()).await;
+        older.run_upload().await?;
+        let new = nodes.start("new").await;
+        write_test_data(&new, "first".to_string()).await;
+        assert!(new.persist_changes().await?);
+        older.upload_check_point().await?;
+        write_test_data(&new, "second".to_string()).await;
+        assert!(new.persist_changes().await?);
+
+        let restored = schema_names(&nodes.load("next").await).await;
+        assert_eq!(restored, vec!["before", "first", "second"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn nodes_that_start_at_once_have_one_owner() -> Result<(), CubeError> {
+        let day = Duration::from_secs(86400);
+        let nodes = MainNodes::new("nodes_at_once", day, day);
+        let claims = futures::future::join_all(["a", "b", "c"].map(|node| nodes.claim(node))).await;
+        let mut owners = 0;
+        for claim in &claims {
+            owners += claim.is_owner().await? as u32;
+        }
+        assert_eq!(owners, 1);
+        let last = nodes.claim("d").await;
+        assert!(last.is_owner().await?);
+        // Claims don't pile up.
+        let files = nodes.metastore_fs("any").list_owner_files().await?;
+        assert_eq!(files.len(), 1);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn chosen_snapshot_is_not_deleted() -> Result<(), CubeError> {
+        let config = Config::test("chosen_snapshot").update_config(|mut c| {
+            c.minimum_metastore_snapshots_count = 1;
+            c.metastore_snapshots_lifetime = 0;
+            c
+        });
+        let dirs = UploadTestDirs::new("chosen_snapshot");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::Cleanup);
+        let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
+        for name in ["first", "second"] {
+            write_test_data(&store, name.to_string()).await;
+            store.upload_check_point().await?;
+        }
+        remote_fs.set_fault(Fault::None);
+        store.has_old_snapshots.store(true, Ordering::Release);
+        let chosen = store.get_snapshots_list().await?[0].id;
+        store.set_current_snapshot(chosen).await?;
+        store.run_upload().await?;
+        store.remove_old_snapshots().await;
+        assert!(store
+            .get_snapshots_list()
+            .await?
+            .iter()
+            .any(|s| s.id == chosen));
         Ok(())
     }
 

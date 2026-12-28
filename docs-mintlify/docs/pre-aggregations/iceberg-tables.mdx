@@ -143,12 +143,6 @@ you change its options, but a source with another name doesn't have them. Cube S
 keeps the built-in catalog in its metastore, so
 [`SYS METASTORE TRUNCATE`][ref-metastore] erases it.
 
-When an update of Cube Store replaces the router, the new one can start before the old one stops.
-From then on, changes to tables of the built-in catalog that go through the old router fail with
-the error `Another main node of Cube Store has taken over`. Such a change may be lost: check
-whether it was made, and repeat it if not. If the new router fails to start, the old one accepts
-changes again after about a minute. If the error goes on, restart the router.
-
 ### Sign in to a Hive Metastore
 
 To connect to a metastore that uses TLS, turn it on in the source. If the certificate of the
@@ -1262,6 +1256,16 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   "s3.region" = 'us-east-1'
 );
 ```
+
+### Changes fail during an update of Cube Store {#changes-fail-during-an-update}
+
+When an update replaces the router, the new one can start before the old one stops. From then on,
+changes to namespaces, tables and views of the built-in catalog that go through the old router fail
+with the error `Another main node of Cube Store has taken over`.
+
+1. Wait until only one router is left. Until then, the old router can show a change that will be lost.
+2. Check whether your change was made, and repeat it if not.
+3. If the router that is left goes on to refuse changes for more than a few minutes, restart it.
 
 ## Limitations
 

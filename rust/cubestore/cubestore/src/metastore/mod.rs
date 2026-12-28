@@ -1885,7 +1885,7 @@ impl RocksMetaStore {
             let store = metastore_fs.load_from_remote(path, config, details).await?;
             return Ok(Self::new_from_store(store));
         }
-        let ownership = Ownership::claim(metastore_fs.clone(), OwnershipTiming::default()).await;
+        let ownership = Ownership::claim(metastore_fs.clone(), OwnershipTiming::default()).await?;
         let store = ownership
             .beat_during(metastore_fs.load_from_remote(path, config, details))
             .await?;
@@ -1971,14 +1971,7 @@ impl RocksMetaStore {
             let error = match tokio::time::timeout(ICEBERG_CATALOG_UPLOAD_TIMEOUT, upload).await {
                 Ok(Ok(Ok(true))) => None,
                 // The files of the change stay, as after any error with an unknown outcome.
-                Ok(Ok(Ok(false))) => {
-                    return Err(CubeError::user(
-                        "Another main node of Cube Store has taken over, so this change may be \
-                         lost. Check whether it was made, and repeat it if not. If this goes on, \
-                         restart the main node"
-                            .to_string(),
-                    ));
-                }
+                Ok(Ok(Ok(false))) => return Err(Self::change_may_be_lost(None)),
                 Ok(Ok(Err(e))) => Some(e.to_string()),
                 Ok(Err(e)) => Some(e.to_string()),
                 Err(_) => Some("timed out".to_string()),
@@ -1986,6 +1979,13 @@ impl RocksMetaStore {
             // The change is made, so an error would only make the client repeat it. The upload loop
             // tries again.
             if let Some(error) = error {
+                let is_owner = self.store.is_owner();
+                match tokio::time::timeout(Duration::from_secs(5), is_owner).await {
+                    Ok(Ok(true)) => {}
+                    Ok(Ok(false)) => return Err(Self::change_may_be_lost(None)),
+                    Ok(Err(e)) => return Err(Self::change_may_be_lost(Some(e))),
+                    Err(e) => return Err(Self::change_may_be_lost(Some(e.into()))),
+                }
                 log::error!(
                     "Change of the Iceberg catalog ({}) is not uploaded yet: {}",
                     op_name,
@@ -1994,6 +1994,23 @@ impl RocksMetaStore {
             }
         }
         Ok(result)
+    }
+
+    /// `unknown` is the reason if it isn't known which node is the main one.
+    fn change_may_be_lost(unknown: Option<CubeError>) -> CubeError {
+        let reason = match unknown {
+            Some(e) => format!(
+                "Cube Store can't find out which main node is in charge ({})",
+                e
+            ),
+            None => "Another main node of Cube Store has taken over".to_string(),
+        };
+        CubeError::user(format!(
+            "{}, so this change may be lost. When only one main node is left, check whether the \
+             change was made, and repeat it if not. If that node goes on to refuse changes, \
+             restart it",
+            reason
+        ))
     }
 
     pub async fn run_upload(&self) -> Result<(), CubeError> {
