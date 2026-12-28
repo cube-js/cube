@@ -31,8 +31,10 @@ The SQL panel has two tabs:
   sources, in Cube Store or in its own post-processing; see [Where each part
   runs](#where-each-part-runs). In a workbook, the tab shows only to users with
   the [**Query data sources with SQL**][ref-custom-roles-deployment] permission.
-  Playground can show it without the permission, and in embedded apps it
-  follows the [**Show generated SQL**][ref-creator-mode-sql] setting instead.
+  Playground can show it without the permission.
+
+In embedded apps, the [**Show Semantic SQL** and **Show generated
+SQL**][ref-creator-mode-sql] settings decide which of the two tabs show.
 
 To edit and run the generated SQL against the data source yourself, click
 **Open in new tab** on **Generated SQL**. It opens the SQL in a new [Source SQL
@@ -40,12 +42,30 @@ tab][ref-source-sql-tabs]. It needs edit access to the workbook.
 
 **Copy** copies the query in the format on screen.
 
-To see a tab's query with its [lineage][ref-chart-lineage], pick **Inspect** in
-the tab's menu (the chevron on the tab in the footer). To show a colleague the
-same query or lineage, copy the page's address while the dialog is open. The
-link opens the dialog only for people who can edit the workbook. If the tab is on
-a published dashboard, send anyone else who [gets **Inspect**][ref-chart-inspect]
-a link copied from **Inspect** on that dashboard.
+If you can edit the workbook, pick **Inspect** in the tab's menu (the chevron on
+the tab in the footer) to see the tab's query with its
+[lineage][ref-chart-lineage].
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/14885989-a213-4b4b-a37b-0ab3c398a71c/-/format/auto/-/quality/smart/inspect-dialog-lineage-light.png" alt="Lineage tab of the Inspect dialog with the Fields, Views, Cubes and Source tables columns, and a filter on Users State" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dc9e9def-c3ba-4fb3-98b0-a7e3fb0ceb8c/-/format/auto/-/quality/smart/inspect-dialog-lineage-dark.png" alt="Lineage tab of the Inspect dialog with the Fields, Views, Cubes and Source tables columns, and a filter on Users State" />
+</Frame>
+
+### Sharing a query
+
+To show a colleague a tab's query, whatever their access, click **Copy** on
+**Semantic SQL** and send them the text.
+
+To share the query together with its lineage, send a link that opens **Inspect**
+on **Query** or **Lineage**, whichever you have open:
+
+- **If you can both edit the workbook,** open **Inspect** in the tab's menu and
+  copy the page's address.
+- **If either of you can't edit the workbook,** use a published dashboard that
+  shows the tab's chart. Open **Inspect** in the chart's menu (`⋮`) and copy the
+  page's address. The link works for people who [get
+  **Inspect**][ref-chart-inspect] on the dashboard. It shows the query as last
+  published, with the filters that reach the chart.
 
 ### Where each part runs
 
@@ -79,7 +99,7 @@ Cube's post-processing. The **Generated SQL** tab shows where each part runs.
   is gray and listed as **Unknown data source**. When Cube can't name any place,
   there's no legend.
 - A data source shows its logo only to users with the **Query data sources with SQL**
-  permission. Other users see a generic database icon.
+  permission.
 
 **Copy** keeps a comment line before each part that names its place, such as
 `-- <executed in data source: default>` or
