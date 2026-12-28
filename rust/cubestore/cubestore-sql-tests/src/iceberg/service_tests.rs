@@ -574,6 +574,15 @@ async fn sorts_with_long_values_spill() {
             let sorted = "SELECT id FROM lake.db.queries ORDER BY text DESC";
             let expected = (0..LONG_ROWS).rev().map(|id| vec![TableValue::Int(id)]);
             assert_eq!(query(&service, sorted).await, expected.collect::<Vec<_>>());
+            // The rows that a limit leaves don't fit in memory either.
+            let first = LONG_ROWS * 3 / 4;
+            let sql = format!(
+                "SELECT count(*), sum(length(text)), max(id) FROM \
+                 (SELECT id, text FROM lake.db.queries ORDER BY text LIMIT {}) t",
+                first
+            );
+            let expected = [first, first * LONG_LENGTH as i64, first - 1].map(TableValue::Int);
+            assert_eq!(query(&service, &sql).await, [expected]);
             // The number of rows before each, and the length of the text next to it.
             for (window, expected) in [("", "id"), ("PARTITION BY id % 4", "id / 4")] {
                 let sql = format!(

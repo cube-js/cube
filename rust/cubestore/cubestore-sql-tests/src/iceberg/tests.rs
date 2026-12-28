@@ -1757,6 +1757,17 @@ pub async fn iceberg_spilling(service: Box<dyn SqlClient>) -> TestResult {
         rows(&[(total, total * (total + 1) / 2)])
     );
 
+    // The first of these limits leaves few enough rows to keep them in memory.
+    for limit in [2000, total * 3 / 4] {
+        let sql = format!(
+            "SELECT count(*), min(n), sum(length(text)) FROM \
+             (SELECT n, text FROM lake.db.wide ORDER BY text DESC LIMIT {}) t",
+            limit
+        );
+        let expected = rows(&[(limit, total - limit, limit * 200)]);
+        assert_eq!(query(service, &sql).await, expected);
+    }
+
     let sql =
         "SELECT count(*), max(c) FROM (SELECT text, count(*) c FROM lake.db.wide GROUP BY text) t";
     assert_eq!(query(service, sql).await, rows(&[(total, 1)]));
