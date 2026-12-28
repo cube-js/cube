@@ -391,7 +391,8 @@ enum Lost {
     Worker,
     /// All workers answer the router, but a connection between two nodes broke.
     Connection,
-    /// The file with the kept result of a stage isn't there.
+    /// The file with the kept result of a stage isn't there, or the disk has no space for a result
+    /// that several stages read.
     KeptResult,
     /// Compaction replaced files or chunks of a Cube Store table before they were read.
     Rows,
@@ -950,7 +951,7 @@ impl IcebergServiceImpl {
                 drop(admitted);
             }
             if lost == Lost::KeptResult {
-                // Others may be gone too.
+                // Others may be gone or lack space too.
                 reuse = false;
             } else {
                 tokio::time::sleep(jittered(RETRY_INTERVAL * attempt as u32)).await;

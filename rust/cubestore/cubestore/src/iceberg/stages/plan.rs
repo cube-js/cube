@@ -254,25 +254,48 @@ fn describe(
         inputs,
         content: None,
     };
-    stage.content = content_of(plan, task_count, &stage.inputs, stages)?;
+    let input = without_exchange(plan).unwrap_or(plan);
+    let (Some(all), Some(steps)) = (Steps::of(plan)?, Steps::of(input)?) else {
+        return Ok(stage);
+    };
+    let partitions = input.properties().partitioning.partition_count();
+    let tasks_of = |steps: &Steps, inputs: &[String]| {
+        let tasks = (0..task_count).map(|task| {
+            let key = steps.key(task, task_count, inputs)?;
+            Ok(key.map(|key| hash(&[key, partitions.to_string()])))
+        });
+        tasks.collect::<Result<Option<Vec<_>>>>()
+    };
+    let contents = stage
+        .inputs
+        .iter()
+        .map(|input| stages[*input].content.as_ref());
+    if let Some(contents) = contents.collect::<Option<Vec<_>>>() {
+        let inputs = contents.iter().map(|input| input.whole.clone());
+        if let Some(tasks) = tasks_of(&steps, &inputs.collect::<Vec<_>>())? {
+            let filters = contents
+                .iter()
+                .flat_map(|input| input.filters.iter().copied());
+            let mut filters = filters.chain(steps.filters()).collect::<HashSet<_>>();
+            let own = filters_set_by(plan)?;
+            filters.retain(|filter| !own.contains(filter));
+            stage.content = Some(Content {
+                whole: hash(&[all.steps_key(), tasks.concat()]),
+                tasks,
+                filters,
+                is_simple: !is_worth_keeping(input)?,
+            });
+        }
+    }
     let keys = stage.inputs.iter().map(|input| stages[*input].key.clone());
     let Some(keys) = keys.collect::<Option<Vec<_>>>() else {
         return Ok(stage);
     };
-    let input = without_exchange(plan).unwrap_or(plan);
-    let mut steps_of = |plan| match Steps::of(plan)? {
-        Some(steps) => steps.with_filters(|id| filters.key(id, stages)),
-        None => Ok(None),
-    };
-    let (Some(all), Some(steps)) = (steps_of(plan)?, steps_of(input)?) else {
+    let mut with_filters = |steps: Steps| steps.with_filters(|id| filters.key(id, stages));
+    let (Some(all), Some(steps)) = (with_filters(all)?, with_filters(steps)?) else {
         return Ok(stage);
     };
-    let partitions = input.properties().partitioning.partition_count();
-    let tasks = (0..task_count).map(|task| {
-        let key = steps.key(task, task_count, &keys)?;
-        Ok(key.map(|key| hash(&[key, partitions.to_string()])))
-    });
-    let Some(tasks) = tasks.collect::<Result<Option<Vec<_>>>>()? else {
+    let Some(tasks) = tasks_of(&steps, &keys)? else {
         return Ok(stage);
     };
     stage.key = Some(hash(&[all.steps_key(), tasks.concat()]));
@@ -285,44 +308,6 @@ fn describe(
         }
     }
     Ok(stage)
-}
-
-fn content_of(
-    plan: &Arc<dyn ExecutionPlan>,
-    task_count: usize,
-    inputs: &[usize],
-    stages: &[Stage],
-) -> Result<Option<Content>> {
-    let inputs = inputs.iter().map(|input| stages[*input].content.as_ref());
-    let Some(inputs) = inputs.collect::<Option<Vec<_>>>() else {
-        return Ok(None);
-    };
-    let input = without_exchange(plan).unwrap_or(plan);
-    let (Some(all), Some(steps)) = (Steps::of(plan)?, Steps::of(input)?) else {
-        return Ok(None);
-    };
-    let keys = inputs.iter().map(|input| input.whole.clone());
-    let keys = keys.collect::<Vec<_>>();
-    let partitions = input.properties().partitioning.partition_count();
-    let tasks = (0..task_count).map(|task| {
-        let key = steps.key(task, task_count, &keys)?;
-        Ok(key.map(|key| hash(&[key, partitions.to_string()])))
-    });
-    let Some(tasks) = tasks.collect::<Result<Option<Vec<_>>>>()? else {
-        return Ok(None);
-    };
-    let filters = inputs
-        .iter()
-        .flat_map(|input| input.filters.iter().copied());
-    let mut filters = filters.chain(steps.filters()).collect::<HashSet<_>>();
-    let own = filters_set_by(plan)?;
-    filters.retain(|filter| !own.contains(filter));
-    Ok(Some(Content {
-        whole: hash(&[all.steps_key(), tasks.concat()]),
-        tasks,
-        filters,
-        is_simple: !is_worth_keeping(input)?,
-    }))
 }
 
 /// Whether steps return the same rows in each run if they read the same. Rows come in any order, so

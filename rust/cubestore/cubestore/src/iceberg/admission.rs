@@ -13,6 +13,7 @@ use datafusion::physical_plan::sorts::sort::SortExec;
 use datafusion::physical_plan::statistics::{StatisticsArgs, StatisticsContext};
 use datafusion::physical_plan::{ExecutionPlan, InputOrderMode};
 use datafusion_distributed::{DistributedLeafExec, NetworkBoundaryExt};
+use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -91,7 +92,29 @@ async fn acquire(
 
 /// Estimates the bytes that the steps of a plan hold together on one node.
 fn needed_memory(plan: &Arc<dyn ExecutionPlan>) -> usize {
-    measure(plan.as_ref(), 1, &StatisticsContext::new()).held
+    let mut shared = HashMap::new();
+    find_shared(plan.as_ref(), &mut shared);
+    measure(plan.as_ref(), 1, &StatisticsContext::new(), &mut shared).held
+}
+
+/// A stage whose result others read.
+enum SharedStage<'a> {
+    Steps(&'a dyn ExecutionPlan),
+    /// What its steps read, once that is known.
+    Scanned(usize),
+}
+
+/// By the id that the readers have too.
+type SharedStages<'a> = HashMap<&'a str, SharedStage<'a>>;
+
+fn find_shared<'a>(plan: &'a dyn ExecutionPlan, found: &mut SharedStages<'a>) {
+    let stage = plan.downcast_ref::<MaterializeExec>();
+    if let Some(shared) = stage.and_then(|s| s.shared()).filter(|s| !s.is_reader) {
+        found.insert(&shared.id, SharedStage::Steps(plan));
+    }
+    for input in plan.children() {
+        find_shared(input.as_ref(), found);
+    }
 }
 
 #[derive(Default)]
@@ -102,9 +125,14 @@ struct Measure {
 }
 
 /// `nodes` divide the work of the step.
-fn measure(plan: &dyn ExecutionPlan, nodes: usize, statistics: &StatisticsContext) -> Measure {
+fn measure<'a>(
+    plan: &'a dyn ExecutionPlan,
+    nodes: usize,
+    statistics: &StatisticsContext,
+    shared: &mut SharedStages<'a>,
+) -> Measure {
     if let Some(leaf) = plan.downcast_ref::<DistributedLeafExec>() {
-        return measure(leaf.original().as_ref(), nodes, statistics);
+        return measure(leaf.original().as_ref(), nodes, statistics, shared);
     }
     if let Some((_, splits)) = iceberg_scan(plan) {
         let files = usize::try_from(splits.total_size()).unwrap_or(usize::MAX);
@@ -118,6 +146,20 @@ fn measure(plan: &dyn ExecutionPlan, nodes: usize, statistics: &StatisticsContex
             return Measure { scanned, held: 0 };
         }
     }
+    let stage = plan.downcast_ref::<MaterializeExec>();
+    if let Some(reader) = stage.and_then(|s| s.shared()).filter(|s| s.is_reader) {
+        let id = reader.id.as_str();
+        let scanned = match shared.get(id) {
+            Some(SharedStage::Steps(steps)) => {
+                let scanned = measure(*steps, nodes, statistics, shared).scanned;
+                shared.insert(id, SharedStage::Scanned(scanned));
+                scanned
+            }
+            Some(SharedStage::Scanned(scanned)) => *scanned,
+            None => 0,
+        };
+        return Measure { scanned, held: 0 };
+    }
     if plan.children().is_empty() {
         let scanned = known_size(plan, statistics).unwrap_or(0);
         return Measure { scanned, held: 0 };
@@ -128,7 +170,12 @@ fn measure(plan: &dyn ExecutionPlan, nodes: usize, statistics: &StatisticsContex
     };
     let inputs = plan.children().into_iter();
     let inputs = inputs
-        .map(|input| (input, measure(input.as_ref(), input_nodes, statistics)))
+        .map(|input| {
+            (
+                input,
+                measure(input.as_ref(), input_nodes, statistics, shared),
+            )
+        })
         .collect::<Vec<_>>();
     let first = inputs.first().map_or(0, |(input, measure)| {
         size(input.as_ref(), measure.scanned, statistics)
@@ -189,7 +236,7 @@ fn known_size(plan: &dyn ExecutionPlan, statistics: &StatisticsContext) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::iceberg::stages::StageTask;
+    use crate::iceberg::stages::{Shared, StageTask};
     use datafusion::arrow::array::{ArrayRef, Int64Array, RecordBatch};
     use datafusion::arrow::datatypes::{DataType, Field};
     use datafusion::datasource::MemTable;
@@ -197,6 +244,7 @@ mod tests {
     use datafusion::physical_expr::expressions::Column;
     use datafusion::physical_expr::PhysicalSortExpr;
     use datafusion::physical_plan::empty::EmptyExec;
+    use datafusion::physical_plan::union::UnionExec;
     use datafusion::prelude::{SessionConfig, SessionContext};
     use datafusion_distributed::{
         DesiredTaskCountEvent, DesiredTaskCountEventResponse, DistributedExt, ScaleUpLeafNodeEvent,
@@ -315,6 +363,47 @@ mod tests {
         assert_eq!(needed([Some(1000), Some(500)]), 1500 * DECODED_SIZE);
         // The input tells how much there is if a task has to run.
         assert_eq!(needed([Some(1000), None]), 0);
+    }
+
+    #[test]
+    fn readers_need_as_much_as_the_stage_that_runs() {
+        let schema = Schema::new(vec![Field::new("n", DataType::Int64, true)]);
+        let empty = Arc::new(EmptyExec::new(Arc::new(schema)));
+        let stage = |input: Arc<dyn ExecutionPlan>, kept, shared: Option<(&str, bool)>| {
+            let task = StageTask {
+                key: String::new(),
+                run_id: String::new(),
+                inputs: String::new(),
+                kept,
+                is_wanted: false,
+                parts: None,
+                can_keep: true,
+                shared: shared.map(|(id, is_reader)| Shared {
+                    id: id.to_string(),
+                    is_reader,
+                }),
+            };
+            let stage = MaterializeExec::new(input, vec![task], None);
+            Arc::new(stage) as Arc<dyn ExecutionPlan>
+        };
+        let sort = |input| {
+            let order = PhysicalSortExpr::new_default(Arc::new(Column::new("n", 0)));
+            Arc::new(SortExec::new([order].into(), input)) as Arc<dyn ExecutionPlan>
+        };
+        let runs = stage(
+            stage(empty.clone(), Some(1000), None),
+            None,
+            Some(("a", false)),
+        );
+        let readers = [(); 2].map(|_| sort(stage(empty.clone(), None, Some(("a", true)))));
+        let [first, second] = readers;
+        let union = UnionExec::try_new(vec![first, runs, second]).unwrap();
+        assert_eq!(needed_memory(&union), 2 * 1000 * DECODED_SIZE);
+        // Its stage isn't in the plan.
+        assert_eq!(
+            needed_memory(&sort(stage(empty, None, Some(("b", true))))),
+            0
+        );
     }
 
     #[tokio::test]

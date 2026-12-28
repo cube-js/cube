@@ -260,6 +260,11 @@ impl MaterializeExec {
         self.tasks.iter().map(|task| task.kept).sum()
     }
 
+    /// If other stages of the query return the same.
+    pub fn shared(&self) -> Option<&Shared> {
+        self.tasks.iter().find_map(|task| task.shared.as_ref())
+    }
+
     pub fn tasks(&self) -> &[StageTask] {
         &self.tasks
     }
@@ -430,7 +435,7 @@ impl DisplayAs for MaterializeExec {
             0 => {}
             splits => write!(f, ", kept_splits={}", splits)?,
         }
-        match self.tasks.iter().find_map(|task| task.shared.as_ref()) {
+        match self.shared() {
             Some(Shared {
                 is_reader: true,
                 id,

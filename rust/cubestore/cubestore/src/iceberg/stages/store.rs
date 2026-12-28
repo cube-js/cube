@@ -67,7 +67,7 @@ impl KeptFile {
     }
 }
 
-/// A file that the metastore names is not there.
+/// A file that the metastore names is not there, or one for several stages of a query is not whole.
 #[derive(Debug)]
 struct MissingFile(String);
 
@@ -81,7 +81,7 @@ impl std::fmt::Display for MissingFile {
 
 impl std::error::Error for MissingFile {}
 
-/// Whether a query can run without the kept results that made it fail.
+/// Whether a query can run without the kept or shared results that made it fail.
 pub fn is_missing_file(error: &DataFusionError) -> bool {
     match error.find_root() {
         // Workers send the text only.
@@ -90,7 +90,7 @@ pub fn is_missing_file(error: &DataFusionError) -> bool {
     }
 }
 
-/// Makes the query run again without kept results.
+/// Makes the query run again without kept and shared results.
 pub fn missing_file(reason: String) -> DataFusionError {
     DataFusionError::External(Box::new(MissingFile(reason)))
 }

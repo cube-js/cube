@@ -818,6 +818,40 @@ async fn finished_tasks_do_not_run_again() {
 }
 
 #[tokio::test]
+async fn queries_compute_results_again_if_the_disk_is_full() {
+    const ROWS: i64 = 50_000;
+    const SQL: &str = "WITH p AS (SELECT n, count(*) c FROM lake.db.numbers GROUP BY n) \
+        SELECT count(*), sum(a.c + b.c) FROM p a JOIN p b ON a.n = b.n";
+    const WORKER: &str = "localhost:52562";
+    // One worker counts as two, so that they divide the rows.
+    const PROXIES: [&str; 2] = ["localhost:52563", "localhost:52564"];
+    for (name, size, is_shared) in [
+        ("iceberg_large_disk", 1 << 30, true),
+        ("iceberg_small_disk", 100_000, false),
+    ] {
+        let test = move |service| async move {
+            let _first = proxy(PROXIES[0], WORKER).await;
+            let _second = proxy(PROXIES[1], WORKER).await;
+            let service = client(&service);
+            let lake = Lake::connect(&service).await;
+            lake.create_table("numbers", vec![("n", long())], None)
+                .await;
+            for _ in 0..2 {
+                lake.append("numbers", vec![longs(1..=ROWS)]).await;
+            }
+            assert_eq!(query(&service, SQL).await, rows(&[(ROWS, 4 * ROWS)]));
+            let sql = SQL.replace("GROUP BY", "WHERE n > 0 GROUP BY");
+            let plan = plan(&service, &sql).await;
+            assert_eq!(scanned(&plan, "shared_tasks") > 0, is_shared, "{}", plan);
+            Ok(())
+        };
+        let set = move |c: &mut ConfigObjImpl| c.iceberg.max_spill_size = size;
+        let addresses = PROXIES.map(|p| p.to_string()).to_vec();
+        with_worker(name, 52561, addresses, set, set, test).await;
+    }
+}
+
+#[tokio::test]
 async fn queries_run_without_workers_that_lose_each_other() {
     const PROXIES: [&str; 2] = ["localhost:52463", "localhost:52464"];
     let addresses = PROXIES.map(|p| p.to_string()).to_vec();

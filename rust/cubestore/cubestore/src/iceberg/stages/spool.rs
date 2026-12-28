@@ -1,10 +1,10 @@
 //! A file that several partitions write at the same time, and that can be read meanwhile.
 
+use crate::iceberg::stages::store::missing_file;
 use datafusion::arrow::array::RecordBatch;
 use datafusion::arrow::ipc::reader::StreamReader;
 use datafusion::arrow::ipc::writer::{IpcWriteOptions, StreamWriter};
 use datafusion::arrow::ipc::CompressionType;
-use datafusion::common::resources_err;
 use datafusion::error::{DataFusionError, Result};
 use datafusion::execution::{SpillFile, SpillWriter, TaskContext};
 use serde_derive::{Deserialize, Serialize};
@@ -77,9 +77,8 @@ struct Reserved {
 }
 
 impl Reserved {
-    /// `is_needed` if the query can't go on without it.
-    fn grow(&self, bytes: u64, is_needed: bool) -> bool {
-        let has_space = |used: &u64| is_needed || *used <= self.space.limit;
+    fn grow(&self, bytes: u64) -> bool {
+        let has_space = |used: &u64| *used <= self.space.limit;
         let grow = |used: u64| Some(used + bytes).filter(has_space);
         let relaxed = Ordering::Relaxed;
         let grown = self.space.used.fetch_update(relaxed, relaxed, grow).is_ok();
@@ -154,10 +153,11 @@ impl Spool {
     }
 
     /// Returns `None` if there is no space left. The query can go on without it, unless there are
-    /// several readers: one of them may have to read all rows before the other starts.
+    /// several readers: one of them may have to read all rows before the other starts. The error
+    /// makes the query run again without them.
     fn write_file(&self, partition: usize, batch: &RecordBatch) -> Result<Option<Place>> {
         let no_space = || match self.is_shared {
-            true => resources_err!("No disk space for a result that a query reads several times"),
+            true => Err(missing_file("no disk space is left for it".to_string())),
             false => Ok(None),
         };
         if self.output().writer.is_none() {
@@ -169,8 +169,8 @@ impl Spool {
         let Some(mut writer) = output.writer.take() else {
             return no_space();
         };
-        if !self.reserved.grow(bytes.len() as u64, self.is_shared) {
-            return Ok(None);
+        if !self.reserved.grow(bytes.len() as u64) {
+            return no_space();
         }
         if let Err(e) = writer.write_all(&bytes) {
             log::warn!("Can't store all of the result of an Iceberg stage: {}", e);
@@ -376,6 +376,7 @@ pub fn read_chunk(file: &mut File, place: Place) -> Result<RecordBatch> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::stages::is_missing_file;
     use datafusion::arrow::array::{ArrayRef, Int64Array};
     use datafusion::execution::runtime_env::RuntimeEnvBuilder;
 
@@ -474,14 +475,12 @@ mod tests {
 
     #[tokio::test]
     async fn several_readers_do_not_wait_for_each_other() {
-        let space = SpoolSpace::new(0);
-        let of_size = |max_size| {
+        let of_size = |space, max_size| {
             let runtime = RuntimeEnvBuilder::new().with_max_temp_directory_size(max_size);
             let context = TaskContext::default().with_runtime(runtime.build_arc().unwrap());
-            Arc::new(Spool::new(1, &context, &space, true).unwrap())
+            Arc::new(Spool::new(1, &context, &SpoolSpace::new(space), true).unwrap())
         };
-        // Takes more than the limit, since the query can't go on without it.
-        let spool = of_size(1 << 30);
+        let spool = of_size(1 << 30, 1 << 30);
         let last = spool.reader(0).unwrap();
         for n in 0..10 {
             spool.write(0, batch(n)).await.unwrap().unwrap();
@@ -491,13 +490,13 @@ mod tests {
         assert_eq!(read_all(spool.reader(0).unwrap()).await, all);
         assert_eq!(read_all(last).await, all);
 
-        let spool = of_size(5_000);
-        let mut error = None;
-        for n in 0..10 {
-            error = error.or(spool.write(0, batch(n)).await.err());
+        for spool in [of_size(1 << 30, 5_000), of_size(5_000, 1 << 30)] {
+            let mut error = None;
+            for n in 0..10 {
+                error = error.or(spool.write(0, batch(n)).await.err());
+            }
+            assert!(is_missing_file(&error.unwrap()));
         }
-        let message = error.unwrap().to_string();
-        assert!(message.contains("No disk space"), "{}", message);
     }
 
     #[tokio::test]

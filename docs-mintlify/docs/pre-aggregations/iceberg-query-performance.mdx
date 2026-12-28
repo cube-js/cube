@@ -131,7 +131,8 @@ that joins the results. If a worker's part of a stage took long enough, Cube Sto
 copies its result to its remote storage, with [some exceptions][ref-stage-cache-size].
 
 If a query itself needs the same result more than once, such as a `WITH` query that it uses
-twice, workers compute it once. This applies to results of aggregations and joins. Workers read
+twice, workers compute it once, with [some exceptions](#limitations). This applies to results
+of aggregations and joins. Workers read
 the files of a table again if a query only filters its rows, as many self-joins do, because that
 takes about as long as to write the rows to disk and read them back.
 
@@ -186,9 +187,9 @@ number of files or ranges that they read. The `files` of a scan include those wh
 results were reused. A step with `reads_stage` takes its rows from the step of the same query
 that has the same value as `shared_as`.
 
-If all tasks of a stage reused a result, the plan leaves out the steps that didn't have to
-run, such as scans and joins. With `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` set to `0`, the
-plan always has all steps, and workers compute results that a query needs more than once each time.
+If all tasks of a stage reused a result, or if its `MaterializeExec` step has `reads_stage`,
+the plan leaves out the steps that didn't have to run, such as scans and joins. With `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` set to `0`, the
+plan always has all steps, and workers compute a result again each time the query needs it.
 
 ## Speed up joins
 
@@ -483,6 +484,12 @@ sure that each worker can connect to every other worker at its address in
   columns of one of its indexes with fixed values in `WHERE`. This doesn't work with an
   [aggregating index](/docs/pre-aggregations/indexing-pre-aggregations#aggregating-indexes),
   because queries that also read Iceberg tables don't use it.
+- Workers compute a result that a query needs more than once each time, in these cases:
+  - It is computed from a Cube Store table.
+  - It uses `random()` or the value of a subquery.
+  - The query uses it in joins that [skip](#skip-rows-that-a-join-drops) different rows of it.
+  - It doesn't fit on the disk of a worker, within
+    [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`][ref-spill-size].
 - When a query needs fewer workers than there are, Cube Store picks them by the text of the
   query and by how busy they are. So a query that is large enough to
   [run on workers](#run-queries-on-workers), but reads less than about
