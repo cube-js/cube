@@ -67,6 +67,7 @@ impl<W: io::Write + Send> AsyncMysqlShim<W> for Backend {
                     process_id: None,
                     parameters: None,
                     dialect: SqlDialect::Legacy,
+                    stream_result: false,
                 },
                 query,
             )

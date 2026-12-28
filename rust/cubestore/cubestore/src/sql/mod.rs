@@ -342,6 +342,10 @@ pub struct SqlQueryContext {
     pub parameters: Option<QueryParameters>,
     #[serde(default)]
     pub dialect: SqlDialect,
+    /// The caller reads a large result in parts, as the query makes them. Services that run
+    /// queries in other processes gather the whole result where the query runs otherwise.
+    #[serde(default)]
+    pub stream_result: bool,
 }
 
 impl SqlQueryContext {
@@ -378,6 +382,12 @@ impl SqlQueryContext {
     pub fn with_dialect(&self, dialect: SqlDialect) -> Self {
         let mut res = self.clone();
         res.dialect = dialect;
+        res
+    }
+
+    pub fn with_stream_result(&self, stream_result: bool) -> Self {
+        let mut res = self.clone();
+        res.stream_result = stream_result;
         res
     }
 }
