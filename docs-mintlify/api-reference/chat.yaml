@@ -549,8 +549,8 @@ paths:
         '200':
           description: >-
             Cube refused the abort, and the turn goes on. The body is a JSON-RPC error whose
-            `error.message` gives the reason: the credential isn't valid, a request with an API key has
-            no `sessionSettings`, or the thread belongs to another user.
+            `error.message` gives the reason. For example, the credential isn't valid, a request with
+            an API key has no `sessionSettings`, or the thread belongs to another user.
           content:
             application/json:
               schema:

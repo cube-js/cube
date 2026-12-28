@@ -133,7 +133,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/User'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          $ref: '#/components/responses/UserBadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -175,7 +175,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/UserNotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
     put:
@@ -226,25 +226,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/User'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          $ref: '#/components/responses/UserBadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/UserNotFound'
         '409':
-          description: |
-            One of these conflicts:
-
-            - The alternate username matches another user's email, username or one of their
-              **User aliases**.
-            - The owner of the API key isn't an admin, and someone else signs in with the
-              new username or email.
-          content:
-            application/scim+json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          $ref: '#/components/responses/UserConflict'
         '422':
           $ref: '#/components/responses/NameTaken'
         '429':
@@ -284,25 +274,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/User'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          $ref: '#/components/responses/UserBadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/UserNotFound'
         '409':
-          description: |
-            One of these conflicts:
-
-            - The alternate username matches another user's email, username or one of their
-              **User aliases**.
-            - The owner of the API key isn't an admin, and someone else signs in with the
-              new username or email.
-          content:
-            application/scim+json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          $ref: '#/components/responses/UserConflict'
         '422':
           $ref: '#/components/responses/NameTaken'
         '429':
@@ -326,7 +306,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/UserNotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /scim/v2/Groups:
@@ -382,7 +362,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Group'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          $ref: '#/components/responses/GroupBadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -425,7 +405,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/GroupNotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
     put:
@@ -462,7 +442,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Group'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          $ref: '#/components/responses/GroupBadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -507,7 +487,7 @@ paths:
         '204':
           description: The group was updated or deleted. The response has no body.
         '400':
-          $ref: '#/components/responses/BadRequest'
+          $ref: '#/components/responses/GroupBadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -534,7 +514,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/GroupNotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /scim/v2/ServiceProviderConfig:
@@ -756,7 +736,7 @@ components:
         application/scim+json:
           schema:
             $ref: '#/components/schemas/Error'
-    BadRequest:
+    UserBadRequest:
       description: The request misses a required attribute or has a value that Cube can't save. `detail` names it.
       content:
         application/scim+json:
@@ -765,8 +745,31 @@ components:
           example:
             schemas:
               - urn:ietf:params:scim:api:messages:2.0:Error
-            detail: userName is required
+            detail: Attribute 'seats' must be a number, received string
             status: "400"
+    GroupBadRequest:
+      description: The request misses a required attribute or has a value that Cube can't save. `detail` names it.
+      content:
+        application/scim+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            schemas:
+              - urn:ietf:params:scim:api:messages:2.0:Error
+            detail: Group member value is required
+            status: "400"
+    UserConflict:
+      description: |
+        One of these conflicts:
+
+        - The alternate username matches another user's email, username or one of their
+          **User aliases**.
+        - The owner of the API key isn't an admin, and someone else signs in with the
+          new username or email.
+      content:
+        application/scim+json:
+          schema:
+            $ref: '#/components/schemas/Error'
     Forbidden:
       description: |
         The API key can't use SCIM, or can't make this change. `detail` gives the reason:
@@ -789,8 +792,8 @@ components:
               - urn:ietf:params:scim:api:messages:2.0:Error
             detail: SCIM provisioning is not enabled for this account. Enable SCIM provisioning in account settings.
             status: "403"
-    NotFound:
-      description: No resource has this `id`.
+    UserNotFound:
+      description: No user has this `id`.
       content:
         application/scim+json:
           schema:
@@ -799,6 +802,17 @@ components:
             schemas:
               - urn:ietf:params:scim:api:messages:2.0:Error
             detail: User 42 not found
+            status: "404"
+    GroupNotFound:
+      description: No group has this `id`.
+      content:
+        application/scim+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            schemas:
+              - urn:ietf:params:scim:api:messages:2.0:Error
+            detail: Group group-7 not found
             status: "404"
     TooManyRequests:
       description: |
