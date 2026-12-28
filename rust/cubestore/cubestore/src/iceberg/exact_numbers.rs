@@ -60,12 +60,16 @@ impl VisitorMut for KeepDigits {
                 array: false,
                 format: None,
             };
-        } else if is_negative {
-            // Without brackets, it's planned as a negative number and not as a negation.
+        } else {
+            // Without brackets and other signs, it's planned as a number and not as a negation.
             let number = Expr::value(Value::Number(number.to_string(), false));
-            *expr = Expr::UnaryOp {
-                op: UnaryOperator::Minus,
-                expr: Box::new(number),
+            *expr = if is_negative {
+                Expr::UnaryOp {
+                    op: UnaryOperator::Minus,
+                    expr: Box::new(number),
+                }
+            } else {
+                number
             };
         }
         ControlFlow::Continue(())
@@ -226,9 +230,8 @@ impl Number {
         (self.whole + self.fraction).max(1)
     }
 
-    /// The number as the smallest decimal that holds it. A double that has at most 15 digits, which
-    /// all others are kept as text for, is exact in it, but isn't with a larger scale. A `Decimal256` makes the common type of a
-    /// comparison one too.
+    /// The smallest decimal that holds the number. Casting a double to a larger scale changes its
+    /// last digits.
     fn decimal(self, fits_128: bool) -> LogicalExpr {
         let precision = self.precision() as u8;
         let scale = self.fraction as i8;
@@ -260,8 +263,8 @@ fn is_comparison(op: Operator) -> bool {
     )
 }
 
-/// Casts numbers of the query to `DECIMAL` with all of their digits. A cast of the double multiplies it by
-/// the scale, which changes the last digits. Runs after the rule that adds casts.
+/// Casts numbers of the query to `DECIMAL` with all of their digits. A cast of the double
+/// multiplies it by the scale, which changes the last digits. Runs after the rule that adds casts.
 #[derive(Debug)]
 pub struct ExactDecimals;
 

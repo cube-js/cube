@@ -2007,6 +2007,11 @@ pub async fn iceberg_decimal_numbers(service: Box<dyn SqlClient>) -> TestResult 
     let negated =
         format!("{found} a = -(9007199254740993.25) AND b = -(+(0.12345678901234567891))");
     assert_eq!(query(service, &negated).await, rows(&[1_i64]));
+    let negated_twice = "SELECT CAST(CAST(-(-123456.789) AS DECIMAL(38, 20)) AS VARCHAR) FROM lake.db.numbers LIMIT 1";
+    assert_eq!(
+        query(service, negated_twice).await,
+        rows(&["123456.78900000000000000000"])
+    );
     let rolled_up = "SELECT a > 0.5, count(*), count(CASE WHEN a > 0.5 THEN 1 END), count(DISTINCT id) FROM lake.db.numbers GROUP BY ROLLUP (a > 0.5) ORDER BY 2, 3";
     assert_eq!(
         query(service, rolled_up).await,
