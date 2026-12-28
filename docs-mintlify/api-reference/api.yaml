@@ -3341,7 +3341,7 @@ paths:
 
 
           The `security_context` selects the compiled data model under your multi-tenancy
-          configuration, and [data access policies](/docs/data-modeling/data-access-policies)
+          configuration, and [access policies](/docs/data-modeling/data-access-policies)
           evaluate it to decide which members are visible. The token carries it only if you can edit
           the deployment, as [Query an environment from a
           script](/admin/deployment/environments#query-an-environment-from-a-script) explains.
@@ -3358,7 +3358,7 @@ paths:
 
           With an [API key](/admin/account-billing/api-keys), the token is issued for the key's
           owner. So a personal key gets `meta-private` only if its owner has **View data model** on
-          the deployment, and data access policies hide from the token whatever they hide from that
+          the deployment, and access policies hide from the token whatever they hide from that
           user. The key must be scoped to this deployment or to all deployments. A dedicated user
           for the integration keeps what the catalog sees independent of any one person's access.
   /api/v1/deployments/{deploymentId}/folders:
@@ -5104,9 +5104,8 @@ paths:
         - Reports
       x-mint:
         content: >-
-          Idempotent create-or-update ("upsert") of a report keyed by its portable `publicId` — the
-          stable identity for managing dashboards as code (CI/CD pipelines re-applying the same
-          definition against any environment).
+          Idempotent create-or-update ("upsert") of a report keyed by its `publicId`, so a
+          CI/CD pipeline can re-apply the same definition to a deployment on every run.
 
 
           If a report with this `publicId` exists in the deployment, it is updated with the fields
@@ -6274,9 +6273,8 @@ paths:
         - Workbooks
       x-mint:
         content: >-
-          Idempotent create-or-update ("upsert") of a workbook keyed by its deployment-scoped slug —
-          the portable identity for managing dashboards as code (CI/CD pipelines re-applying the
-          same definition against any environment).
+          Idempotent create-or-update ("upsert") of a workbook keyed by its deployment-scoped slug,
+          so a CI/CD pipeline can re-apply the same definition to a deployment on every run.
 
 
           If a workbook with this slug exists in the deployment, it is updated: only the fields you
@@ -20038,7 +20036,7 @@ components:
             environment enabled, a shared branch, or a personal dev branch. The branch must be
             served when the session is generated, otherwise the request is rejected: a branch
             without a staging environment runs only while someone has it open in Cube (dev mode or
-            the branch switcher), so enable its staging environment for a branch an embedded app
+            the branch picker), so enable its staging environment for a branch an embedded app
             should be able to reach at any time. A name that is not a branch of the deployment
             returns `404`. Content (dashboards, workbooks, reports) is not branch-scoped — the same
             saved content is rendered against the branch’s data model.

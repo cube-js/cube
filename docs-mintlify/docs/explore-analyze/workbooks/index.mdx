@@ -6,7 +6,9 @@ title: Workbooks
 A workbook holds one analysis: a set of tabs, each with its own query and chart,
 and one [dashboard][ref-dashboards] built from them. Use a workbook to explore a
 question from several angles, with the agent or by hand, and to turn the
-results into a dashboard that you share with your team.
+results into a dashboard that you share with your team. When the data model lacks
+a measure or dimension you need, add a [calculated
+field](/docs/explore-analyze/workbooks/calculated-fields) to a tab.
 
 A tab inside a workbook and a standalone
 [exploration](/docs/explore-analyze/explore#saving-explorations) are the same
@@ -224,7 +226,7 @@ resets the query, after you confirm.
 ### Semantic query
 
 A [semantic query](/docs/explore-analyze/workbooks/querying-data) runs against
-your data model, with its metrics, access control policies and pre-aggregations.
+your data model, with its metrics, access policies and pre-aggregations.
 Build it by picking measures and dimensions, by asking the agent, or by writing
 semantic SQL.
 

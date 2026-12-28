@@ -1396,7 +1396,8 @@ It needs the dimension's [`sql`](#sql): a dimension with `case` can't have it.
 | `keep_only` | Members whose filters the inner stage keeps. It drops all other filters, and any `or` group that has one of those as a branch. |
 | `include` | Filters that the inner stage adds, whatever the query filters by. |
 
-`exclude` and `keep_only` take dimensions and segments of the cube, and treat
+`exclude` and `keep_only` take dimensions and segments of the cube or of cubes it
+joins, and treat
 `or` groups as the [`filter`][ref-measure-filter] of measures does. They can't be
 combined, but each can be combined with `include`. Each `include` entry is a
 filter in the [query format][ref-filters-query], with the member named with its
@@ -1762,7 +1763,7 @@ cube(`fiscal_calendar`, {
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
-[ref-apis]: /reference
+[ref-apis]: /reference/core-data-apis
 [link-date-time-string]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date#date_time_string_format
 [ref-custom-granularity-recipe]: /recipes/data-modeling/custom-granularity
 [ref-rest-api]: /reference/core-data-apis/rest-api

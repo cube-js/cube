@@ -1877,11 +1877,11 @@ paths:
       summary: Export the data model
       description: |-
         Exports the whole data model for catalog integrations that need lineage through base
-        cubes that data access policies hide. The request's security context selects the data
+        cubes that access policies hide. The request's security context selects the data
         model. The export includes private definitions and those that
-        [data access policies](/docs/data-modeling/data-access-policies) hide from metadata
-        requests, with source-table and column lineage, member references, and join SQL. Data
-        access policies still apply to queries. It's part of the
+        [access policies](/docs/data-modeling/data-access-policies) hide from metadata
+        requests, with source-table and column lineage, member references, and join SQL. Access
+        policies still apply to queries. It's part of the
         [Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in Cube, not
         in Cube Core.
 
@@ -2670,7 +2670,7 @@ components:
           description: >-
             Cubes only. The cube's [joins](/reference/data-modeling/joins) to other cubes, sorted
             by `cube`. `sql` is the join condition in the same form as member `sql`. It's omitted
-            when a [data access policy](/docs/data-modeling/data-access-policies) governs either
+            when an [access policy](/docs/data-modeling/data-access-policies) governs either
             cube, because the condition can name columns the policy hides, or when Cube can't tell
             whether a policy applies. [Model export](/api-reference/data/export-the-data-model)
             always includes it.

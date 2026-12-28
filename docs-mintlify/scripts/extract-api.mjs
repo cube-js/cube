@@ -584,6 +584,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
   // docs, so upstream words them as instructions to the agent ("tell the user"); reword them
   // for an API caller.
   const PROP_PROSE = [
+    ['GenerateSession', 'branchName', /branch\s+switcher/, 'branch picker'],
     ['AutomationTriggerInput', 'params', /^The\s+trigger's\s+settings,\s+e\.g\.\s+`\{\s*cron,\s+timezone\s*\}`,\s+or\s+`\{\s*at,\s+timezone\s*\}`\s+for\s+a\s+single\s+run\.$/,
       "The trigger's settings, e.g. `{ cron, timezone }` for `schedule.cron`, or `{ at, timezone }` for `schedule.once`, which runs the automation a single time. `at` is a local date and time to the minute, such as `2027-03-15T09:00`, in the next five years. `timezone` is a name such as `Europe/Berlin`."],
     ['AutomationLimitsSettings', 'maxRunsPerDay', /^Event\s+runs\s+it\s+may\s+start\s+in\s+24\s+hours,\s+under\s+its\s+trigger['’]s\s+own\s+cap\.$/,
@@ -686,6 +687,14 @@ const OFFSET_PARAMS = ['offset', 'limit'];
   }
   // Operation descriptions to complete with rules stated only on the docs pages.
   const OP_PROSE = [
+    // The same body doesn't work in a second deployment: a report's `publicId` is unique across
+    // the account, and a dashboard draft holds the report ids of its own deployment.
+    ['/api/v1/deployments/{deploymentId}/reports/by-public-id/{publicId}', 'put',
+      /keyed\s+by\s+its\s+portable\s+`publicId`\s+—\s+the\s+stable\s+identity\s+for\s+managing\s+dashboards\s+as\s+code\s+\(CI\/CD\s+pipelines\s+re-applying\s+the\s+same\s+definition\s+against\s+any\s+environment\)\./,
+      'keyed by its `publicId`, so a CI/CD pipeline can re-apply the same definition to a deployment on every run.'],
+    ['/api/v1/deployments/{deploymentId}/workbooks/by-slug/{slug}', 'put',
+      /keyed\s+by\s+its\s+deployment-scoped\s+slug\s+—\s+the\s+portable\s+identity\s+for\s+managing\s+dashboards\s+as\s+code\s+\(CI\/CD\s+pipelines\s+re-applying\s+the\s+same\s+definition\s+against\s+any\s+environment\)\./,
+      'keyed by its deployment-scoped slug, so a CI/CD pipeline can re-apply the same definition to a deployment on every run.'],
     ['/api/v1/embed/dashboard/{publicId}', 'get', /^Returns\s+the\s+dashboard\s+identified\s+by[\s\S]*$/, [
       'Returns a published dashboard with its widgets, their queries and chart settings. Use it to read a dashboard\'s contents in your application as an embed user. To show the dashboard itself, [embed it with an iframe](/embedding/iframe/dashboards).',
       '',
@@ -898,9 +907,9 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "Lists the tokens you created for the environment that haven't expired yet."],
     ...[
       'Creates a JWT for the [Metadata API](/reference/core-data-apis/rest-api#metadata-api), for integrations such as data catalogs and lineage tools that read the data model but don\'t query data. The token always carries the `meta` scope, which reads metadata but can\'t query data through the [REST (JSON) API](/reference/core-data-apis/rest-api).',
-      'The `security_context` selects the compiled data model under your multi-tenancy configuration, and [data access policies](/docs/data-modeling/data-access-policies) evaluate it to decide which members are visible. The token carries it only if you can edit the deployment, as [Query an environment from a script](/admin/deployment/environments#query-an-environment-from-a-script) explains.',
+      'The `security_context` selects the compiled data model under your multi-tenancy configuration, and [access policies](/docs/data-modeling/data-access-policies) evaluate it to decide which members are visible. The token carries it only if you can edit the deployment, as [Query an environment from a script](/admin/deployment/environments#query-an-environment-from-a-script) explains.',
       'To also read [private cubes, views, and members](/reference/core-data-apis/rest-api#private-cubes-and-members) and call [model export](/api-reference/data/export-the-data-model), pass `"scopes": ["meta-private"]`. The scope is granted to admins and, on an account that enforces [roles and permissions](/admin/users-and-permissions/roles-and-permissions), to users with the **View data model** permission on the deployment. For anyone else it is left out rather than refused, so check `data.scopes` in the response. Any other scope you request is ignored.',
-      "With an [API key](/admin/account-billing/api-keys), the token is issued for the key's owner. So a personal key gets `meta-private` only if its owner has **View data model** on the deployment, and data access policies hide from the token whatever they hide from that user. The key must be scoped to this deployment or to all deployments. A dedicated user for the integration keeps what the catalog sees independent of any one person's access.",
+      "With an [API key](/admin/account-billing/api-keys), the token is issued for the key's owner. So a personal key gets `meta-private` only if its owner has **View data model** on the deployment, and access policies hide from the token whatever they hide from that user. The key must be scoped to this deployment or to all deployments. A dedicated user for the integration keeps what the catalog sees independent of any one person's access.",
     ].map((p) => ['/api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens-for-meta-sync', 'post', p]),
     ['/api/v1/audit-logs/export', 'get',
       'Use it to keep [audit log](/admin/monitoring/audit-log) events for compliance reviews or to send them to a SIEM tool. An API key [limited to specific endpoints](/admin/account-billing/api-keys#endpoint-scope) must include this one. For a SIEM integration, use a key limited to this endpoint only.'],

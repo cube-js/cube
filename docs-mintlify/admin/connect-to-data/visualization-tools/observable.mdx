@@ -41,7 +41,7 @@ The **REST API** tab shows the endpoint for `fetch`, which ends in
 ### Query as yourself
 
 Sign in with a [personal Core Data API token][ref-personal-token] to query as
-yourself: your [groups][ref-groups] and user attributes, and the [data access
+yourself: your [groups][ref-groups] and user attributes, and the [access
 policies][ref-dap] that use them, apply to your queries. Go to **Preferences →
 Personal Core Data API token** and click **Generate token**. Copy the token
 right away: the page shows it only once. In the database connection, use your
@@ -228,7 +228,7 @@ cube environments create-token <deployment-id> <environment-id> \
   --security-context '{}' --expires-in 3600
 ```
 
-The token keeps your own groups and user attributes, so [data access
+The token keeps your own groups and user attributes, so [access
 policies][ref-dap] apply to the notebook's queries as they do to yours. Until
 the token expires, anyone who gets it from the notebook or the site can query
 Cube as you. If the queries need other claims, such as `tenant_id`, pass them

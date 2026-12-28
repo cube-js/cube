@@ -27,6 +27,8 @@ entities depend on the tool:
 | Cube, view                  | Dataset, table, data source, model |
 | Measure, dimension          | Column, dimension, metric          |
 
+ThoughtSpot gets only the views of your data model, not its cubes.
+
 Queries from the BI tool go through the SQL API, so they use the same
 definitions, caching and access control as every other query to Cube.
 
@@ -308,9 +310,9 @@ sync before you commit it.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dde717e8-d17d-41be-89e7-8d4988ec93ad/-/format/auto/-/quality/smart/semantic-layer-syncs-dark.png" alt="Semantic Layer Sync dialog listing two syncs with their last activity, the Start sync and Show history buttons, and the More actions menu" />
 </Frame>
 
-## Data access policies
+## Access policies {#data-access-policies}
 
-What a sync publishes under [data access policies][ref-dap] depends on who it
+What a sync publishes under [access policies][ref-dap] depends on who it
 runs as:
 
 - **A manual sync** publishes what the user who starts it can see. Outside
@@ -328,7 +330,7 @@ runs as:
 
 Everyone who can open the synced dataset, data source or model in the BI tool
 sees the names and descriptions of the published members. Queries still go
-through the SQL API, which applies data access policies to the user that the BI
+through the SQL API, which applies access policies to the user that the BI
 tool queries as.
 
 To hide these members from some users of the BI tool, restrict their access to
