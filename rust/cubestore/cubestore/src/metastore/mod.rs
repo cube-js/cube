@@ -6,6 +6,7 @@ pub mod index;
 pub mod job;
 pub mod listener;
 pub mod multi_index;
+mod ownership;
 pub mod partition;
 pub mod replay_handle;
 mod rocks_fs;
@@ -54,6 +55,7 @@ use crate::metastore::multi_index::{
     MultiIndexIndexKey, MultiPartition, MultiPartitionIndexKey, MultiPartitionRocksIndex,
     MultiPartitionRocksTable,
 };
+use crate::metastore::ownership::{Ownership, OwnershipTiming};
 use crate::metastore::partition::PartitionIndexKey;
 use crate::metastore::replay_handle::{
     validate_seq_pointers_by_location, ReplayHandle, ReplayHandleIndexKey, ReplayHandleRocksIndex,
@@ -1878,10 +1880,16 @@ impl RocksMetaStore {
         metastore_fs: Arc<dyn MetaStoreFs>,
         config: Arc<dyn ConfigObj>,
     ) -> Result<Arc<Self>, CubeError> {
-        let store = metastore_fs
-            .load_from_remote(&path, config, Arc::new(RocksMetaStoreDetails {}))
+        let details = Arc::new(RocksMetaStoreDetails {});
+        if !config.upload_to_remote() {
+            let store = metastore_fs.load_from_remote(path, config, details).await?;
+            return Ok(Self::new_from_store(store));
+        }
+        let ownership = Ownership::claim(metastore_fs.clone(), OwnershipTiming::default()).await;
+        let store = ownership
+            .beat_during(metastore_fs.load_from_remote(path, config, details))
             .await?;
-
+        store.set_ownership(ownership);
         Ok(Self::new_from_store(store))
     }
 
@@ -1961,7 +1969,16 @@ impl RocksMetaStore {
             // A task of its own, because an upload must not stop halfway when the client leaves.
             let upload = cube_ext::spawn(async move { store.persist_changes().await });
             let error = match tokio::time::timeout(ICEBERG_CATALOG_UPLOAD_TIMEOUT, upload).await {
-                Ok(Ok(Ok(()))) => None,
+                Ok(Ok(Ok(true))) => None,
+                // The files of the change stay, as after any error with an unknown outcome.
+                Ok(Ok(Ok(false))) => {
+                    return Err(CubeError::user(
+                        "Another main node of Cube Store has taken over, so this change may be \
+                         lost. Check whether it was made, and repeat it if not. If this goes on, \
+                         restart the main node"
+                            .to_string(),
+                    ));
+                }
                 Ok(Ok(Err(e))) => Some(e.to_string()),
                 Ok(Err(e)) => Some(e.to_string()),
                 Err(_) => Some("timed out".to_string()),
@@ -7614,6 +7631,43 @@ mod tests {
         let left = left.iter().map(|s| (s.get_id(), *s.get_row().used_at()));
         assert_eq!(left.collect::<Vec<_>>(), [(ids[1], later)]);
         RocksMetaStore::cleanup_test_metastore("iceberg_stages");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn replaced_main_node_confirms_no_catalog_changes() -> Result<(), CubeError> {
+        let config = Config::test("replaced_main_node");
+        let root = tempfile::tempdir()?;
+        let start = async |node: &str| {
+            let local = root.path().join(node);
+            let fs = LocalDirRemoteFs::new(Some(root.path().join("remote")), local.clone());
+            RocksMetaStore::load_from_remote(
+                local.join("metastore").to_str().unwrap(),
+                BaseRocksStoreFs::new_for_metastore(fs, config.config_obj()),
+                config.config_obj(),
+            )
+            .await
+        };
+        let create = async |store: &Arc<RocksMetaStore>, name: &str| {
+            let levels = vec![name.to_string()];
+            store
+                .create_iceberg_namespace("lake".to_string(), levels, BTreeMap::new())
+                .await
+        };
+        let old = start("old").await?;
+        create(&old, "before").await?.unwrap();
+        let new = start("new").await?;
+        let error = create(&old, "during").await.unwrap_err();
+        assert!(error.message.contains("has taken over"), "{}", error);
+        create(&new, "after").await?.unwrap();
+
+        let next = start("next").await?;
+        let namespaces = next.iceberg_namespaces("lake".to_string()).await?;
+        let names = namespaces.iter().map(|n| n.get_row().levels()[0].as_str());
+        assert_eq!(
+            names.collect::<std::collections::BTreeSet<_>>(),
+            ["after", "before"].into()
+        );
         Ok(())
     }
 

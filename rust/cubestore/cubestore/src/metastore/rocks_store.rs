@@ -1,4 +1,5 @@
 use crate::config::ConfigObj;
+use crate::metastore::ownership::Ownership;
 use crate::metastore::{MetaStoreEvent, MetaStoreFs};
 use crate::util::time_span::warn_long;
 
@@ -26,7 +27,7 @@ use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use cuberockstore::rocksdb;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 use std::{env, mem, time};
 use tokio::fs;
@@ -1117,6 +1118,10 @@ pub struct RocksStore {
     snapshot_lock: Arc<AsyncMutex<()>>,
     /// Logs are named after their first change, so two uploads at once could replace each other's.
     upload_lock: Arc<AsyncMutex<()>>,
+    /// Set if other nodes can take over the store.
+    ownership: Arc<OnceLock<Arc<Ownership>>>,
+    /// Whether there may be old snapshots to delete. It takes long, so it is done without locks.
+    has_old_snapshots: Arc<AtomicBool>,
     pub(crate) rw_loop_default_cf: RocksStoreRWLoop,
     details: Arc<dyn RocksStoreDetails>,
 }
@@ -1173,6 +1178,8 @@ impl RocksStore {
             snapshots_upload_stopped: Arc::new(AtomicBool::new(false)),
             snapshot_lock: Arc::new(AsyncMutex::new(())),
             upload_lock: Arc::new(AsyncMutex::new(())),
+            ownership: Arc::new(OnceLock::new()),
+            has_old_snapshots: Arc::new(AtomicBool::new(false)),
             config,
             rw_loop_default_cf: RocksStoreRWLoop::new(details.get_name(), "default"),
             details,
@@ -1401,10 +1408,27 @@ impl RocksStore {
         Ok(spawn_res)
     }
 
-    /// Uploads the changes made so far, so that they survive the loss of this node's disk.
-    pub async fn persist_changes(&self) -> Result<(), CubeError> {
+    /// Has to be called with what `Ownership::claim` returned before the store was loaded.
+    pub(crate) fn set_ownership(self: &Arc<Self>, ownership: Arc<Ownership>) {
+        let store = Arc::downgrade(self);
+        let interval = ownership.beat_interval();
+        let _ = self.ownership.set(ownership.clone());
+        cube_ext::spawn(async move {
+            loop {
+                tokio::time::sleep(interval).await;
+                match store.upgrade() {
+                    Some(store) if !store.snapshot_uploaded().await => ownership.beat().await,
+                    _ => break,
+                }
+            }
+        });
+    }
+
+    /// Uploads the changes made so far, so that they survive the loss of this node's disk. Returns
+    /// false if another node has taken over and may not know them.
+    pub async fn persist_changes(&self) -> Result<bool, CubeError> {
         if !self.config.upload_to_remote() {
-            return Ok(());
+            return Ok(true);
         }
         let last_seq = self.db.latest_sequence_number();
         loop {
@@ -1426,7 +1450,19 @@ impl RocksStore {
                 self.details.get_name()
             )));
         }
-        Ok(())
+        let Some(ownership) = self.ownership.get() else {
+            return Ok(true);
+        };
+        // Held, because a snapshot would change what is current in the meantime.
+        let checkpoint_time = self.last_checkpoint_time.read().await;
+        let snapshot = self.own_snapshot(&checkpoint_time).await;
+        ownership.confirm(last_seq, snapshot).await
+    }
+
+    /// The last snapshot that this process made current.
+    async fn own_snapshot(&self, checkpoint_time: &SystemTime) -> Option<u128> {
+        let is_uploaded = self.snapshot_uploaded().await;
+        is_uploaded.then(|| Self::snapshot_id(checkpoint_time))
     }
 
     fn has_changes_between(&self, after: u64, until: u64) -> Result<bool, CubeError> {
@@ -1440,7 +1476,15 @@ impl RocksStore {
     }
 
     pub async fn run_upload(&self) -> Result<(), CubeError> {
-        self.upload_changes(true).await
+        self.upload_changes(true).await?;
+        self.remove_old_snapshots().await;
+        Ok(())
+    }
+
+    async fn remove_old_snapshots(&self) {
+        if self.has_old_snapshots.swap(false, Ordering::AcqRel) {
+            self.metastore_fs.remove_old_snapshots().await;
+        }
     }
 
     /// Without `with_snapshots`, takes only the snapshot that logs can't do without.
@@ -1465,7 +1509,7 @@ impl RocksStore {
             if self.snapshot_retry.lock().unwrap().is_waiting() {
                 return Ok(());
             }
-            self.upload_check_point().await?;
+            self.make_snapshot().await?;
             // Still false when uploads are stopped by `set_current_snapshot`.
             if self.snapshot_uploaded().await {
                 info!(
@@ -1515,7 +1559,7 @@ impl RocksStore {
             (retry.is_waiting(), retry.is_due())
         };
         if retry_due || interval_passed && !retry_waiting {
-            self.upload_check_point().await?;
+            self.make_snapshot().await?;
         }
 
         info!(
@@ -1646,6 +1690,12 @@ impl RocksStore {
     }
 
     pub async fn upload_check_point(&self) -> Result<(), CubeError> {
+        self.make_snapshot().await?;
+        self.remove_old_snapshots().await;
+        Ok(())
+    }
+
+    async fn make_snapshot(&self) -> Result<(), CubeError> {
         info!("Uploading {} check point", self.details.get_name());
         let _snapshot = self.snapshot_lock.lock().await;
         if !self.snapshots_upload_stopped.load(Ordering::Acquire) {
@@ -1674,7 +1724,7 @@ impl RocksStore {
             .await;
         match res {
             Ok(()) => {
-                self.metastore_fs.remove_old_snapshots().await;
+                self.has_old_snapshots.store(true, Ordering::Release);
                 Ok(())
             }
             Err(e) => {
@@ -1713,6 +1763,15 @@ impl RocksStore {
 
         // Logs wait from here on, because they belong to the snapshot that is current.
         let mut last_checkpoint_time = self.last_checkpoint_time.write().await;
+        if let Some(ownership) = self.ownership.get() {
+            let snapshot = self.own_snapshot(&last_checkpoint_time).await;
+            if !ownership.can_make_snapshot(snapshot).await? {
+                return Err(CubeError::internal(format!(
+                    "Snapshot of {} is not made current, because another main node has taken over",
+                    self.details.get_name()
+                )));
+            }
+        }
         let last_log_seq = if self.details.log_enabled() {
             self.upload_logs_of_new_snapshot(&time, last_seq).await?
         } else {
@@ -2004,6 +2063,7 @@ impl RocksStore {
 mod tests {
     use super::*;
     use crate::config::Config;
+    use crate::metastore::ownership::OwnershipTiming;
     use crate::metastore::rocks_table::RocksTable;
     use crate::metastore::schema::SchemaRocksTable;
     use crate::metastore::Schema;
@@ -2492,6 +2552,8 @@ mod tests {
         None,
         /// The listing that the cleanup of old snapshots starts with fails.
         Cleanup,
+        /// That listing waits while it has this fault.
+        SlowCleanup,
         /// One of the files of a snapshot fails to upload.
         SnapshotFile,
         /// Files of a snapshot don't get to the storage while it has this fault.
@@ -2620,8 +2682,159 @@ mod tests {
             if self.has_fault(Fault::Cleanup) {
                 return Err(CubeError::internal("test listing error".to_string()));
             }
+            while self.has_fault(Fault::SlowCleanup) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
             self.base.list_by_page(remote_prefix).await
         }
+    }
+
+    #[tokio::test]
+    async fn changes_are_uploaded_while_old_snapshots_are_deleted() -> Result<(), CubeError> {
+        let config = Config::test("changes_during_cleanup");
+        let dirs = UploadTestDirs::new("changes_during_cleanup");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::SlowCleanup);
+        let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
+        write_test_data(&store, "first".to_string()).await;
+        let uploading = store.clone();
+        let upload = cube_ext::spawn(async move { uploading.run_upload().await });
+        while !store.snapshot_uploaded().await {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        write_test_data(&store, "second".to_string()).await;
+        tokio::time::timeout(Duration::from_secs(5), store.persist_changes()).await??;
+        assert!(!upload.is_finished());
+        remote_fs.set_fault(Fault::None);
+        upload.await?
+    }
+
+    /// Main nodes that share the remote storage, each with a disk of its own.
+    struct MainNodes {
+        root: tempfile::TempDir,
+        config: Config,
+        timing: OwnershipTiming,
+    }
+
+    impl MainNodes {
+        fn new(name: &str, dead_after: Duration, no_snapshots: Duration) -> Self {
+            Self {
+                root: tempfile::tempdir().unwrap(),
+                config: Config::test(name),
+                timing: OwnershipTiming {
+                    beat: Duration::from_millis(50),
+                    dead_after,
+                    no_snapshots,
+                },
+            }
+        }
+
+        fn metastore_fs(&self, node: &str) -> Arc<BaseRocksStoreFs> {
+            let remote = self.root.path().join("remote");
+            let remote_fs = LocalDirRemoteFs::new(Some(remote), self.root.path().join(node));
+            BaseRocksStoreFs::new_for_metastore(remote_fs, self.config.config_obj())
+        }
+
+        /// The first step of a start. Nothing else follows if the node dies.
+        async fn claim(&self, node: &str) -> Arc<Ownership> {
+            Ownership::claim(self.metastore_fs(node), self.timing).await
+        }
+
+        async fn load(&self, node: &str) -> Arc<RocksStore> {
+            let path = self.root.path().join(node).join("metastore");
+            self.metastore_fs(node)
+                .load_from_remote(
+                    path.to_str().unwrap(),
+                    self.config.config_obj(),
+                    Arc::new(RocksMetaStoreDetails {}),
+                )
+                .await
+                .unwrap()
+        }
+
+        async fn start(&self, node: &str) -> Arc<RocksStore> {
+            let ownership = self.claim(node).await;
+            let store = self.load(node).await;
+            store.set_ownership(ownership);
+            store
+        }
+    }
+
+    #[tokio::test]
+    async fn replaced_node_confirms_nothing_and_makes_no_snapshot() -> Result<(), CubeError> {
+        let nodes = MainNodes::new("replaced_node", Duration::ZERO, Duration::from_secs(600));
+        let old = nodes.start("old").await;
+        write_test_data(&old, "before".to_string()).await;
+        assert!(old.persist_changes().await?);
+        write_test_data(&old, "last".to_string()).await;
+        assert!(old.persist_changes().await?);
+
+        let new = nodes.start("new").await;
+        write_test_data(&new, "after".to_string()).await;
+        assert!(new.persist_changes().await?);
+        // The new node has a snapshot, so the old one can't take the metastore back, however long
+        // the new one is silent.
+        for name in ["lost", "lost_too"] {
+            write_test_data(&old, name.to_string()).await;
+            assert!(!old.persist_changes().await?);
+        }
+        assert!(old.upload_check_point().await.is_err());
+
+        let restored = schema_names(&nodes.load("next").await).await;
+        assert_eq!(restored, vec!["before", "last", "after"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn node_takes_the_metastore_back_from_a_dead_one() -> Result<(), CubeError> {
+        let dead_after = Duration::from_millis(500);
+        let nodes = MainNodes::new("dead_node", dead_after, Duration::from_secs(600));
+        let old = nodes.start("old").await;
+        write_test_data(&old, "before".to_string()).await;
+        assert!(old.persist_changes().await?);
+
+        let dead = nodes.claim("dead").await;
+        // Alive as long as it loads the snapshot.
+        let loading = dead.beat_during(tokio::time::sleep(dead_after * 3));
+        let changes = async {
+            write_test_data(&old, "during".to_string()).await;
+            for _ in 0..5 {
+                assert!(!old.persist_changes().await?);
+                tokio::time::sleep(dead_after / 2).await;
+            }
+            Ok::<_, CubeError>(())
+        };
+        let (_, refused) = tokio::join!(loading, changes);
+        refused?;
+
+        // Sees the last sign of life, and nothing new after it.
+        assert!(!old.persist_changes().await?);
+        tokio::time::sleep(dead_after).await;
+        assert!(old.persist_changes().await?);
+        write_test_data(&old, "after".to_string()).await;
+        assert!(old.persist_changes().await?);
+        old.upload_check_point().await?;
+        // It isn't the owner any more, even if it was only slow.
+        dead.beat().await;
+        assert!(!dead.confirm(1, None).await?);
+        write_test_data(&old, "last".to_string()).await;
+        assert!(old.persist_changes().await?);
+
+        let restored = schema_names(&nodes.load("next").await).await;
+        assert_eq!(restored, vec!["before", "during", "after", "last"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn replaced_node_makes_snapshots_again_if_it_stays() -> Result<(), CubeError> {
+        let nodes = MainNodes::new("node_stays", Duration::from_secs(600), Duration::ZERO);
+        let old = nodes.start("old").await;
+        write_test_data(&old, "first".to_string()).await;
+        old.run_upload().await?;
+        nodes.claim("other").await;
+        write_test_data(&old, "second".to_string()).await;
+        old.upload_check_point().await?;
+        assert!(!old.persist_changes().await?);
+        Ok(())
     }
 
     #[tokio::test]

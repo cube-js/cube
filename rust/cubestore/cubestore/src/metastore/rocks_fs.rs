@@ -52,6 +52,9 @@ pub trait MetaStoreFs: Send + Sync {
     /// Id of the snapshot that a restart would restore, read from the remote storage.
     async fn get_current_snapshot_id(&self) -> Result<Option<u128>, CubeError>;
     async fn write_metastore_current(&self, remote_path: &str) -> Result<(), CubeError>;
+    /// What the main node that started last has written, read from the remote storage.
+    async fn read_owner(&self) -> Result<Option<String>, CubeError>;
+    async fn write_owner(&self, content: &str) -> Result<(), CubeError>;
 }
 
 #[derive(Clone)]
@@ -578,8 +581,37 @@ impl MetaStoreFs for BaseRocksStoreFs {
         self.load_current_snapshot_id().await
     }
     async fn write_metastore_current(&self, remote_path: &str) -> Result<(), CubeError> {
+        self.write_remote_file(format!("{}-current", self.name), remote_path)
+            .await
+    }
+
+    async fn read_owner(&self) -> Result<Option<String>, CubeError> {
+        let name = self.owner_file();
+        if self.remote_fs.list(name.clone()).await?.is_empty() {
+            return Ok(None);
+        }
+        // A local copy would be taken for the remote file.
+        let local = self.remote_fs.local_file(name.clone()).await?;
+        if fs::metadata(&local).await.is_ok() {
+            fs::remove_file(&local).await?;
+        }
+        let local = self.remote_fs.download_file(name, None).await?;
+        Ok(Some(fs::read_to_string(local).await?))
+    }
+
+    async fn write_owner(&self, content: &str) -> Result<(), CubeError> {
+        self.write_remote_file(self.owner_file(), content).await
+    }
+}
+
+impl BaseRocksStoreFs {
+    fn owner_file(&self) -> String {
+        format!("{}-owner", self.name)
+    }
+
+    async fn write_remote_file(&self, name: String, content: &str) -> Result<(), CubeError> {
         let uploads_dir = self.remote_fs.uploads_dir().await?;
-        let prefix = format!("{}-current", self.name);
+        let prefix = name.clone();
         let (file, file_path) = cube_ext::spawn_blocking(move || {
             tempfile::Builder::new()
                 .prefix(&prefix)
@@ -589,16 +621,13 @@ impl MetaStoreFs for BaseRocksStoreFs {
         .into_parts();
 
         let mut file = fs::File::from_std(file);
-        tokio::io::AsyncWriteExt::write_all(&mut file, remote_path.as_bytes()).await?;
+        tokio::io::AsyncWriteExt::write_all(&mut file, content.as_bytes()).await?;
         // `write_all` returns before the data is in the file, and an upload would read it empty.
         tokio::io::AsyncWriteExt::flush(&mut file).await?;
         drop(file);
 
         self.remote_fs
-            .upload_file(
-                file_path.keep()?.to_str().unwrap().to_string(),
-                format!("{}-current", self.name),
-            )
+            .upload_file(file_path.keep()?.to_str().unwrap().to_string(), name)
             .await?;
         Ok(())
     }
