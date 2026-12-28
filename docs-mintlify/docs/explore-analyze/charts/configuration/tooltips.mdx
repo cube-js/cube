@@ -45,12 +45,6 @@ count such as **2 fields**, or **None**.
   />
 </Frame>
 
-On a bar, line, area or scatter chart, or on a heatmap colored by a measure, one mark can combine
-several rows of the results, for example when the query has a dimension that the chart doesn't draw.
-Check that dimension to list its values in the tooltip. The list is sorted and shows up to four
-values. A longer list shows the first three and how many more there are, such as
-`Alaska, Iowa, Ohio, +2 more`.
-
 A new chart starts with every field it draws checked. Three chart types start differently:
 
 - A [pie chart](/docs/explore-analyze/charts/chart-types/pie) checks every field of the query,
@@ -59,6 +53,18 @@ A new chart starts with every field it draws checked. Three chart types start di
   value, and checks both.
 - A [sankey chart](/docs/explore-analyze/charts/chart-types/sankey) checks every field except the
   source, target and value it already draws.
+
+## List the values behind one mark {#list-values}
+
+On a bar, line or area chart, or on a heatmap colored by a measure, one mark can combine several
+rows of the results, for example when the query has a dimension that the chart doesn't draw. Check
+that dimension in **Tooltips** to list its values. The list is sorted and shows up to four values. A
+longer list shows the first three and how many more there are, such as
+`Alaska, Iowa, Ohio, +2 more`.
+
+On a scatter chart, each point is one row by default, so there is nothing to list. A point combines
+several rows once you pick dimensions in
+[**One point per**](/docs/explore-analyze/charts/chart-types/scatter#points).
 
 ## Turn tooltips off
 
