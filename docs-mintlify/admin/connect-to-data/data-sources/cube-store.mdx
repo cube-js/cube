@@ -240,7 +240,10 @@ cube(`customers`, {
 ### Copy a table
 
 To add an index to a table with data, or to keep the result of a query as a table, create a table
-from a query. Put the query in parentheses if you add indexes after it:
+from a query. Run the statement against Cube Store, as described in
+[Connecting][ref-sql-connecting]. In a [Source SQL tab][ref-source-sql], turn on
+**Enable DDL operations in SQL** first. If the schema of the new table doesn't exist, create it with
+`CREATE SCHEMA`. Put the query in parentheses if you add indexes after it:
 
 ```sql
 CREATE TABLE shop.customers_by_city AS (SELECT * FROM shop.customers)
@@ -393,6 +396,7 @@ differently. They stay in the Cube Store that has the tables, which builds them 
 [ref-connecting]: /cube-core/running-in-production
 [ref-distributed-joins]: /docs/pre-aggregations/cube-store-architecture#distributed-joins
 [ref-sql-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#simple
