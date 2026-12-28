@@ -1164,15 +1164,6 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 
 ## Limitations
 
-- The lists in `information_schema` leave out:
-  - in `tables` and `columns`, the tables of namespaces that the credentials of the source have no
-    access to
-  - in `tables`, `columns` and `views`, the views of namespaces where the credentials can't list views
-  - in `columns` and `views`, tables and views whose metadata Cube Store can't read, such as tables in
-    AWS Glue that aren't Iceberg tables. `tables` still lists them
-
-  If nothing that a query asks for is accessible or readable, the query can
-  [fail](#tables-cant-be-listed) instead.
 - Cube Store refuses a statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a
   row. Each `JOIN`, `UNION`, `INTERSECT`, `EXCEPT` or query of a `WITH` clause counts as two of them.
   - To compare a column with many values, use `IN` with a list instead of a chain of `OR`. Divide other
@@ -1187,6 +1178,15 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
     [limit on the levels of their plan](/admin/connect-to-data/data-sources/cube-store#limitations).
   - The query that defines a view has
     [a lower limit on operators](/docs/pre-aggregations/iceberg-views#limitations).
+- The lists in `information_schema` leave out:
+  - in `tables` and `columns`, the tables of namespaces that the credentials of the source have no
+    access to
+  - in `tables`, `columns` and `views`, the views of namespaces where the credentials can't list views
+  - in `columns` and `views`, tables and views whose metadata Cube Store can't read, such as tables in
+    AWS Glue that aren't Iceberg tables. `tables` still lists them
+
+  If nothing that a query asks for is accessible or readable, the query can
+  [fail](#tables-cant-be-listed) instead.
 - You can't change the rows or the partitioning of tables with format version 1, or create
   branches and tags in them. [Upgrade such a table](#change-table-properties) to version 2 first.
 - Of the tables in a Hive Metastore that aren't Iceberg tables, Cube Store reads only those
