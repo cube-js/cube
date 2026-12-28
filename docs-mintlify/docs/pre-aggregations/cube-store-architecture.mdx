@@ -180,9 +180,11 @@ one of these is true:
 - it has more than
   [`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](/reference/configuration/environment-variables#cubestore_chunks_count_threshold)
   chunks, 4 by default;
-- its chunks hold more than `CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD` rows,
-  2,097,152 by default;
-- its oldest chunk is older than `CUBESTORE_CHUNKS_MAX_LIFETIME_THRESHOLD`,
+- its chunks hold more than
+  [`CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD`](/reference/configuration/environment-variables#cubestore_chunks_total_size_threshold)
+  rows, 2,097,152 by default;
+- its oldest chunk is older than
+  [`CUBESTORE_CHUNKS_MAX_LIFETIME_THRESHOLD`](/reference/configuration/environment-variables#cubestore_chunks_max_lifetime_threshold),
   600 seconds by default.
 
 A compaction pass works like this:
@@ -232,8 +234,9 @@ where queries can read them right away.
 
 Every 5 seconds, Cube Store checks each partition's in-memory chunks and
 compacts them when there are more than
-`CUBESTORE_IN_MEMORY_CHUNKS_COUNT_THRESHOLD` of them, 10 by default, or the
-oldest row is older than `CUBESTORE_IN_MEMORY_CHUNKS_MAX_LIFETIME_THRESHOLD`,
+[`CUBESTORE_IN_MEMORY_CHUNKS_COUNT_THRESHOLD`](/reference/configuration/environment-variables#cubestore_in_memory_chunks_count_threshold)
+of them, 10 by default, or the oldest row is older than
+[`CUBESTORE_IN_MEMORY_CHUNKS_MAX_LIFETIME_THRESHOLD`](/reference/configuration/environment-variables#cubestore_in_memory_chunks_max_lifetime_threshold),
 60 seconds by default. Small, young chunks are merged into in-memory chunks
 of about 65,536 rows each. Chunks with more than 65,536 rows, or older than
 the lifetime threshold, are written to Parquet. So streamed rows reach durable storage within about a
@@ -348,14 +351,16 @@ To bring a worker under the limit, reduce what the pre-aggregations store:
 
 On the Cube cloud platform, the limit is set for your deployment. When you
 run Cube Store yourself, you set it with
-`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`, in gibibytes; it's `0` by default,
-which means no limit. You can also add
+[`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](/reference/configuration/environment-variables#cubestore_max_disk_space_per_worker_gb),
+in gibibytes; it's `0` by default, which means no limit. You can also add
 workers, which spreads partitions over more of them, but moves most
 partitions to other workers, which download them again (see
 [Router and workers](#router-and-workers)).
 
-A second setting, `CUBESTORE_MAX_DISK_SPACE_GB`, caps the total across all
-workers. Cube Store checks it when it creates a table and fails with
+A second setting,
+[`CUBESTORE_MAX_DISK_SPACE_GB`](/reference/configuration/environment-variables#cubestore_max_disk_space_gb),
+caps the total across all workers. Cube Store checks it when it creates a
+table and fails with
 `Exceeded available storage space: <used> GB out of <limit> GB allowed`
 followed by the same advice. It's also `0`, no limit, by default.
 
