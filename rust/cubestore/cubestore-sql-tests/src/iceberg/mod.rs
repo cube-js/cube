@@ -1,4 +1,5 @@
 pub mod alter_tests;
+pub mod branch_tests;
 mod catalog_server;
 pub mod change_tests;
 pub mod cleanup_tests;

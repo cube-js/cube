@@ -83,6 +83,7 @@ use datafusion::cube_ext::catch_unwind::async_try_with_catch_unwind;
 use deepsize::DeepSizeOf;
 
 pub mod alter_table;
+pub mod branches;
 pub mod cache;
 pub mod cachestore;
 mod explain_detailed;
@@ -738,6 +739,12 @@ fn statement_kind(statement: &CubeStoreStatement) -> &'static str {
         CubeStoreStatement::CreateSource { .. } => "create_source",
         CubeStoreStatement::ExecuteProcedure { .. } => "execute_procedure",
         CubeStoreStatement::AlterTable { .. } => "alter_table",
+        CubeStoreStatement::ChangeReference { .. } => "change_reference",
+        CubeStoreStatement::WriteToBranch {
+            statement: Statement::Insert(_),
+            ..
+        } => "insert",
+        CubeStoreStatement::WriteToBranch { .. } => "other",
         CubeStoreStatement::Cache(_) => "cache",
         CubeStoreStatement::Queue(_) => "queue",
         CubeStoreStatement::System(_) => "system",
@@ -1054,6 +1061,25 @@ impl SqlServiceImpl {
                     .write(statement, &context.inline_tables)
                     .await?;
                 Ok(written.into())
+            }
+            CubeStoreStatement::WriteToBranch { statement, branch } => {
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag("command", "write_iceberg")]),
+                );
+                let written = self
+                    .iceberg
+                    .write_to_branch(statement, &branch.value, &context.inline_tables)
+                    .await?;
+                Ok(written.into())
+            }
+            CubeStoreStatement::ChangeReference { table, change } => {
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag("command", "write_iceberg")]),
+                );
+                self.iceberg.change_reference(&table, change).await?;
+                Ok(DataFrame::empty().into())
             }
             CubeStoreStatement::ExecuteProcedure {
                 table,

@@ -54,6 +54,19 @@ pub async fn iceberg_cube_store_tables(service: Box<dyn SqlClient>) -> TestResul
     let shown = query(service, &format!("EXPLAIN {}", sql)).await;
     assert!(format!("{:?}", shown).contains("cities"), "{:?}", shown);
 
+    // Writes to a branch read them too.
+    run(
+        service,
+        &[
+            "CREATE BRANCH audit IN TABLE lake.db.orders",
+            "INSERT INTO lake.db.orders @ audit (id, city) SELECT people, city FROM pre.cities WHERE country = 'IT'",
+            "DELETE FROM lake.db.orders @ audit WHERE city IN (SELECT city FROM pre.cities WHERE country = 'FR')",
+        ],
+    )
+    .await;
+    let sql = "SELECT id FROM lake.db.orders FOR VERSION AS OF 'audit' ORDER BY id";
+    assert_eq!(query(service, sql).await, rows(&[3, 4, 1400, 2800]));
+
     for (sql, expected) in [
         (
             "SELECT city FROM lake.db.orders UNION SELECT city FROM pre.cities ORDER BY 1",

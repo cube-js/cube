@@ -154,7 +154,7 @@ fn invalid(name: &str, expected: &str) -> CubeError {
 }
 
 /// Reads a duration in the format of Trino, such as `7d`, `1.5h` or `30m`.
-fn parse_duration(text: &str) -> Option<Duration> {
+pub fn parse_duration(text: &str) -> Option<Duration> {
     let text = text.trim();
     let unit = text.find(|c: char| c.is_ascii_alphabetic())?;
     let (number, unit) = text.split_at(unit);

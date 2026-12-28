@@ -211,6 +211,7 @@ impl Change {
         };
         let moves_rows = !data_files.is_empty();
         let mut change = TableChange::new(table.clone(), operation)
+            .on_branch(self.target.branch())
             .add_data_files(data_files)
             .remove_data_files(removed_data_files)
             .remove_delete_files(removed_delete_files)
