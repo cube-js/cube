@@ -2011,8 +2011,8 @@ pub async fn iceberg_decimal_numbers(service: Box<dyn SqlClient>) -> TestResult 
         .await,
         rows(&[(0_i64, "9007199254740995.75"), (2, "0.10")])
     );
-    query(service, "MERGE INTO lake.db.numbers AS t USING (SELECT 0 AS id UNION ALL SELECT 5) AS s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = -9007199254740993.25 WHEN NOT MATCHED THEN INSERT (id, a) VALUES (s.id, 9007199254740997.75)").await;
-    query(service, "INSERT INTO lake.db.numbers (id, a) SELECT id + 1, 9007199254740999.25 FROM lake.db.numbers WHERE id = 5").await;
+    query(service, "MERGE INTO lake.db.numbers AS t USING (SELECT 0 AS id UNION ALL SELECT 5) AS s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = -9007199254740993.25 WHEN NOT MATCHED THEN INSERT (id, a) VALUES (s.id, (+9007199254740997.75))").await;
+    query(service, "INSERT INTO lake.db.numbers (id, a) SELECT DISTINCT id + 1, 9007199254740999.25 FROM lake.db.numbers WHERE id = 5").await;
     query(
         service,
         "INSERT INTO lake.db.numbers (a, id) VALUES (0.25, 7), (9007199254740993.25, 8)",

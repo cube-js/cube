@@ -1,7 +1,7 @@
 //! Numbers with a decimal point are doubles, as in the rest of Cube Store, but keep all of their
 //! digits where they become a `DECIMAL`: in a column, a cast or a comparison.
 
-use datafusion::arrow::datatypes::{DataType, DECIMAL128_MAX_PRECISION};
+use datafusion::arrow::datatypes::{DataType, DECIMAL128_MAX_PRECISION, DECIMAL256_MAX_PRECISION};
 use datafusion::common::config::ConfigOptions;
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode};
 use datafusion::common::{Column, DFSchema};
@@ -9,7 +9,7 @@ use datafusion::error::Result;
 use datafusion::logical_expr::expr_rewriter::NamePreserver;
 use datafusion::logical_expr::utils::merge_schema;
 use datafusion::logical_expr::{
-    cast, lit, Cast, Expr as LogicalExpr, ExprSchemable, LogicalPlan, Operator, TryCast,
+    cast, lit, Cast, Distinct, Expr as LogicalExpr, ExprSchemable, LogicalPlan, Operator, TryCast,
 };
 use datafusion::optimizer::AnalyzerRule;
 use datafusion::scalar::ScalarValue;
@@ -22,6 +22,8 @@ use std::ops::ControlFlow;
 
 /// A double keeps this many digits of any number.
 const DOUBLE_DIGITS: usize = 15;
+/// What type coercion takes for the largest integers.
+const MAX_INTEGER_DIGITS: i32 = 20;
 
 /// Writes numbers that a double can't hold as text that is cast to a double, so that
 /// `ExactDecimals` still finds their digits.
@@ -118,18 +120,61 @@ fn compare_decimals(mut expr: LogicalExpr, schema: &DFSchema) -> Transformed<Log
         }
         _ => return Transformed::no(expr),
     };
-    let is_decimal = |e: &LogicalExpr| e.get_type(schema).is_ok_and(|t| t.is_decimal());
-    if !operands.iter().any(|operand| is_decimal(operand)) {
+    let types = operands.iter().filter_map(|e| e.get_type(schema).ok());
+    let types = types.collect::<Vec<_>>();
+    if !types.iter().any(DataType::is_decimal) {
         return Transformed::no(expr);
     }
+    let numbers = operands.iter().map(|e| digits(e)).collect::<Vec<_>>();
+    // Digits before and after the point that the common type needs.
+    let known = types.iter().filter_map(|t| match t {
+        DataType::Decimal128(p, s) | DataType::Decimal256(p, s) => {
+            Some((i32::from(*p) - i32::from(*s), i32::from(*s)))
+        }
+        t if t.is_integer() => Some((MAX_INTEGER_DIGITS, 0)),
+        _ => None,
+    });
+    let used = numbers.iter().flatten().map(|number| {
+        let (whole, fraction) = whole_and_fraction(number);
+        (whole as i32, fraction as i32)
+    });
+    let (whole, fraction) = known.chain(used).fold((0, 0), |(w, f), (whole, fraction)| {
+        (w.max(whole), f.max(fraction))
+    });
+    let precision = whole + fraction;
+    if precision > i32::from(DECIMAL256_MAX_PRECISION) {
+        return Transformed::no(expr);
+    }
+    let fits_128 = precision <= i32::from(DECIMAL128_MAX_PRECISION);
+
     let mut changed = false;
-    for operand in operands {
-        if let Some(number) = digits(operand).and_then(decimal) {
+    for (operand, number) in operands.into_iter().zip(numbers) {
+        if let Some(number) = number.map(|number| decimal(number, fits_128)) {
             *operand = number;
             changed = true;
         }
     }
     Transformed::new_transformed(expr, changed)
+}
+
+/// The digits before and after the point.
+fn whole_and_fraction(number: &str) -> (usize, usize) {
+    let number = number.trim_start_matches('-');
+    let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
+    (whole.trim_start_matches('0').len(), fraction.len())
+}
+
+/// The number as the smallest decimal that holds it. A `Decimal256` makes the common type one too.
+fn decimal(digits: String, fits_128: bool) -> LogicalExpr {
+    let (whole, fraction) = whole_and_fraction(&digits);
+    let precision = (whole + fraction).max(1) as u8;
+    let scale = fraction as i8;
+    let data_type = if fits_128 {
+        DataType::Decimal128(precision, scale)
+    } else {
+        DataType::Decimal256(precision, scale)
+    };
+    cast(lit(digits), data_type)
 }
 
 fn is_comparison(op: Operator) -> bool {
@@ -138,19 +183,6 @@ fn is_comparison(op: Operator) -> bool {
         op,
         Eq | NotEq | Lt | LtEq | Gt | GtEq | IsDistinctFrom | IsNotDistinctFrom
     )
-}
-
-/// The number as the smallest `DECIMAL` that holds it.
-fn decimal(digits: String) -> Option<LogicalExpr> {
-    let number = digits.trim_start_matches('-');
-    let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
-    let whole = whole.trim_start_matches('0').len();
-    let precision = (whole + fraction.len()).max(1);
-    if precision > DECIMAL128_MAX_PRECISION as usize {
-        return None;
-    }
-    let data_type = DataType::Decimal128(precision as u8, fraction.len() as i8);
-    Some(cast(lit(digits), data_type))
 }
 
 /// Casts numbers of the query to `DECIMAL` by their digits. A cast of the double multiplies it by
@@ -218,6 +250,7 @@ fn selected_digits(plan: &LogicalPlan, column: &Column) -> Option<String> {
             }
         }
         LogicalPlan::SubqueryAlias(_)
+        | LogicalPlan::Distinct(Distinct::All(_))
         | LogicalPlan::Filter(_)
         | LogicalPlan::Sort(_)
         | LogicalPlan::Limit(_) => {

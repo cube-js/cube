@@ -358,9 +358,10 @@ fn binary(left: Expr, op: BinaryOperator, right: Expr) -> Expr {
 fn is_number(value: &Expr) -> bool {
     match value {
         Expr::UnaryOp {
-            op: UnaryOperator::Minus,
+            op: UnaryOperator::Minus | UnaryOperator::Plus,
             expr,
-        } => is_number(expr),
+        }
+        | Expr::Nested(expr) => is_number(expr),
         Expr::Value(value) => matches!(value.value, sqlparser::ast::Value::Number(_, _)),
         _ => false,
     }
