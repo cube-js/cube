@@ -639,9 +639,6 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       '`false` when the request is not open, or when only **Allow merging to this branch** is off.'],
     ['RoleUpdateBody', 'ownQueryHistory', /Omitted,\s+a\s+role\s+that\s+already\s+limits\s+Query\s+History\s+this\s+way\s+keeps\s+the\s+policies\s+as\s+sent,\s+and\s+any\s+other\s+role\s+gets\s+`QueryHistoryReadAll`\.$/,
       'When you omit it, a role that already limits Query History this way keeps the policies as sent. For any other role, `QueryHistoryReadAll` is added to each policy with `APMRead`.'],
-    // Creator Mode has no slug field, and the panel also has cross-filtering and live refresh.
-    ['EmbedSessionSettings', 'showDashboardSettings', /That\s+panel\s+is\s+the\s+ONLY\s+place[\s\S]*withdraws\s+all\s+of\s+them\s+together\./,
-      "The panel sets the dashboard's time zone, agent, cross-filtering, live refresh and theme, and the builder's grid behavior, so `false` hides all of these."],
     // The Chat API agent never saves, so the setting isn't for headless chat integrations.
     ['EmbedSessionSettings', 'allowChatWorkspaceAuthoring', /Set\s+to\s+`false`\s+for\s+headless\s+chat\s+integrations\s+that\s+render\s+answers\s+in\s+their\s+own\s+UI:\s+ad-hoc/,
       'With `false`, ad-hoc'],
@@ -764,9 +761,6 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       'Admins can email any active workspace member, and the other built-in roles can email only themselves. Custom roles set who you can send to with the [email permissions](/admin/users-and-permissions/custom-roles#global-permissions). The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
     // Without `embedTenantName`, a session uses the default embed tenant, which takes tenant groups too.
     ['/api/v1/embed/generate-session', 'post', /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`;/, 'Requires `creatorMode: true`;'],
-    // An enabled staging environment still suspends when idle; a disabled one needs the branch selected.
-    ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put', /keeps its staging environment always active and accessible at (`[^`]+`); disabled \(the default\) it is only active while the branch is viewed in Cube Cloud\./,
-      'keeps its staging environment available at $1 even when nobody has the branch selected in Cube Cloud. It still suspends after 10 minutes without requests and resumes on the next one. Disabled (the default), it is available only while someone has the branch selected.'],
     ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put', /has\s+the\s+branch\s+selected\s+in\s+Cube\s+Cloud\./, 'has the branch selected in Cube.'],
     ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put', /Enabled\s+branches\s+are\s+the\s+ones\s+listed\s+by\s+`GET\s+\/api\/v1\/deployments\/\{deploymentId\}\/environments\?type=staging`\./,
       'Enabled branches are the ones that [Get deployment environments](/api-reference/environments/get-deployment-environments) lists with `type=staging`, along with their endpoints.'],
