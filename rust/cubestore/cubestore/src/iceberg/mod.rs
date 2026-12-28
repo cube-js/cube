@@ -750,6 +750,19 @@ impl IcebergServiceImpl {
         self.engine().await?.catalogs.get(name, &settings).await
     }
 
+    /// For statements that change something, which can turn out to be there already.
+    async fn open_catalog_to_change(&self, name: &str) -> Result<OpenedCatalog, CubeError> {
+        self.check_changes_are_saved(name).await?;
+        self.open_catalog(name).await
+    }
+
+    async fn check_changes_are_saved(&self, source: &str) -> Result<(), CubeError> {
+        if self.source_settings(source).await?.catalog_type == "cubestore" {
+            self.meta_store.check_iceberg_changes_are_saved().await?;
+        }
+        Ok(())
+    }
+
     async fn source_settings(&self, name: &str) -> Result<IcebergCatalogSettings, CubeError> {
         if name == OWN_SOURCE {
             return self.own.catalog_settings();
@@ -794,7 +807,7 @@ impl IcebergServiceImpl {
             parse_namespace(&identifier(namespace)?)?,
             identifier(table)?,
         );
-        Ok((self.open_catalog(&source).await?, ident))
+        Ok((self.open_catalog_to_change(&source).await?, ident))
     }
 
     /// Resolves `source.namespace` if `source` is an Iceberg source.
@@ -825,7 +838,8 @@ impl IcebergServiceImpl {
             )));
         };
         let namespace = parse_namespace(&identifier(namespace)?)?;
-        Ok(Some((self.open_catalog(&source).await?.catalog, namespace)))
+        let opened = self.open_catalog_to_change(&source).await?;
+        Ok(Some((opened.catalog, namespace)))
     }
 
     async fn plan(
@@ -1143,6 +1157,9 @@ impl IcebergServiceImpl {
     ) -> Result<(Change, PlannedQuery), CubeError> {
         let name = changed_table(&statement).cloned();
         let name = name.ok_or_else(|| CubeError::internal("No table to change".to_string()))?;
+        if let Some(source) = source_name(&name)? {
+            self.check_changes_are_saved(&source).await?;
+        }
         let catalogs = self.open_catalogs(source_names(&statement)?).await?;
         let target = self.find_branch(&catalogs, &name, branch).await?;
         let state = self
@@ -1346,6 +1363,7 @@ impl IcebergServiceImpl {
         let Ok(namespace) = parse_namespace(&schema) else {
             return Ok(false);
         };
+        self.meta_store.check_iceberg_changes_are_saved().await?;
         let dropped = self
             .meta_store
             .drop_iceberg_namespace(OWN_SOURCE.to_string(), namespace.clone().inner())
@@ -2647,6 +2665,52 @@ mod tests {
         let exists = catalog.table_exists(created.identifier()).await;
         assert!(!exists.unwrap());
         assert!(path.exists());
+    }
+
+    /// A replaced main node shows changes that the next one may not know.
+    #[tokio::test]
+    async fn repeated_statements_do_not_hide_lost_changes() {
+        let warehouse = tempfile::tempdir().unwrap();
+        let config = Config::test("iceberg_repeated_statements");
+        let remote = config.remote_dir().clone();
+        config
+            .start_test(async move |services| {
+                let sql = services.sql_service;
+                for name in ["lake", "other"] {
+                    sql.exec_query(&format!(
+                        "CREATE SOURCE OR UPDATE {} AS 'iceberg' VALUES (type = 'cubestore', warehouse = 'file://{}')",
+                        name,
+                        warehouse.path().display()
+                    ))
+                    .await?;
+                }
+                for query in [
+                    "CREATE SCHEMA lake.db",
+                    "CREATE TABLE lake.db.t (id int)",
+                    "INSERT INTO lake.db.t VALUES (1)",
+                ] {
+                    sql.exec_query(query).await?;
+                }
+                let claim = format!("999999_start_{}", uuid::Uuid::new_v4());
+                std::fs::write(remote.join("metastore-owner").join(claim), "claim")?;
+                // Nothing to do, and nothing was refused yet.
+                sql.exec_query("CREATE SCHEMA IF NOT EXISTS lake.db").await?;
+                for query in [
+                    "ALTER TABLE lake.db.t SET PROPERTIES a = '1'",
+                    "CREATE SCHEMA IF NOT EXISTS lake.new",
+                    "CREATE TABLE IF NOT EXISTS lake.db.new (id int)",
+                    "DELETE FROM lake.db.t WHERE id = 1",
+                    "DROP TABLE IF EXISTS lake.db.t",
+                ] {
+                    for _ in 0..2 {
+                        let error = sql.exec_query(query).await.unwrap_err();
+                        let is_told = error.message.contains("has taken over");
+                        assert!(is_told, "{}: {}", query, error);
+                    }
+                }
+                Ok(())
+            })
+            .await
     }
 
     #[tokio::test]

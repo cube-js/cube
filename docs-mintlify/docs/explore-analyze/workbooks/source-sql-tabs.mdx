@@ -138,9 +138,9 @@ storage**. Pick it to query the [pre-aggregations][ref-pre-aggregations] Cube
 has built, for example to check that one holds the rows you expect, or to see
 how Cube Store plans a query with [`EXPLAIN`][ref-cubestore-explain].
 
-Its schemas and tables list the pre-aggregations that are built, and the tables
-and views of [Iceberg sources][ref-iceberg-tables], which are in preview, if there are any, except
-[external tables and the views in their schemas](/docs/pre-aggregations/iceberg-external-tables#limitations). If the list fails with
+Its schemas and tables list the pre-aggregations that are built. If you have
+[Iceberg sources][ref-iceberg-tables] (in preview), they also list the tables and views of these
+sources, except [external tables and the views in their schemas](/docs/pre-aggregations/iceberg-external-tables#limitations). If the list fails with
 an error about an Iceberg source, see
 [Tables can't be listed](/docs/pre-aggregations/iceberg-tables#tables-cant-be-listed).
 With an empty list, you can still run queries such as `EXPLAIN`.

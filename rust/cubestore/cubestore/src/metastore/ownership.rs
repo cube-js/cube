@@ -261,7 +261,7 @@ impl Ownership {
         match others.filter(|claim| claim.id != id).max() {
             Some(highest) if !owners.contains(&highest.id) => {}
             Some(highest) => owners = vec![highest.id, id],
-            None => owners = vec![id],
+            None => owners.push(id),
         }
         let owners = owners.iter().map(Uuid::to_string).collect::<Vec<_>>();
         tokio::fs::write(owner_path(path), owners.join("\n")).await?;
@@ -296,6 +296,10 @@ impl Ownership {
     /// To be called once the metastore at `path` is loaded, or an outdated one would be kept after a
     /// crash.
     pub async fn remember(&self, path: &str) -> Result<(), CubeError> {
+        // The next start doesn't find this one then, but still the one before.
+        if self.state.lock().await.claim.is_none() {
+            return Ok(());
+        }
         tokio::fs::write(owner_path(path), self.id.to_string()).await?;
         Ok(())
     }
@@ -435,6 +439,14 @@ impl Ownership {
             id,
         };
         self.fs.write_owner_file(&claim.file_name()).await?;
+        // The other node may have confirmed a change right before the claim was written. From now on,
+        // it can't.
+        let still_current = self.fs.get_current_snapshot_id().await.map(Some);
+        if still_current != Ok(current) {
+            log::warn!("The main node that took over is not gone, leaving the metastore to it");
+            self.fs.delete_owner_file(&claim.file_name()).await?;
+            return Ok((false, claims));
+        }
         state.claim = Some(claim);
         state.back_from = current;
         state.needs_snapshot = true;

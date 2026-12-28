@@ -1930,7 +1930,6 @@ impl RocksStore {
         *self.last_check_seq.read().await
     }
 
-    #[cfg(test)]
     pub fn last_seq(&self) -> u64 {
         self.db.latest_sequence_number()
     }
@@ -2641,6 +2640,8 @@ mod tests {
         SlowCurrentReported,
         /// The same, and `metastore-current` can't be read either.
         CurrentUnknown,
+        /// The new main node makes a snapshot right before the old one claims the metastore back.
+        SnapshotDuringTakeover,
     }
 
     #[derive(Debug)]
@@ -2706,6 +2707,12 @@ mod tests {
             let is_slow_current = is_current && self.has_fault(Fault::SlowCurrentReported);
             while is_slow_current && self.has_fault(Fault::SlowCurrentReported) {
                 tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            if to.contains("_back_") && self.has_fault(Fault::SnapshotDuringTakeover) {
+                let other = self.base.uploads_dir().await? + "/other";
+                fs::write(&other, "metastore-1")?;
+                let current = "metastore-current".to_string();
+                self.base.upload_file(other, current).await?;
             }
             let size = self.base.upload_file(from, to).await?;
             if is_snapshot_file && self.has_fault(Fault::SnapshotFile)
@@ -3008,7 +3015,7 @@ mod tests {
         assert!(store.persist_changes().await?);
         assert_eq!(store.confirm_later().await?, Confirmation::Confirmed);
 
-        Ownership::claim(metastore_fs, timing, "").await;
+        Ownership::claim(metastore_fs.clone(), timing, "").await;
         remote_fs.set_fault(Fault::SnapshotFile);
         write_test_data(&store, "second".to_string()).await;
         assert!(store.persist_changes().await.is_err());
@@ -3020,6 +3027,16 @@ mod tests {
         assert!(changes.into_iter().all(|change| change == Ok(true)));
         assert_eq!(store.get_snapshots_list().await?.len(), before + 1);
         assert_eq!(store.confirm_later().await?, Confirmation::Confirmed);
+
+        Ownership::claim(metastore_fs.clone(), timing, "").await;
+        remote_fs.set_fault(Fault::SnapshotDuringTakeover);
+        write_test_data(&store, "third".to_string()).await;
+        for _ in 0..2 {
+            assert!(!store.persist_changes().await?);
+            assert!(store.upload_check_point().await.is_err());
+        }
+        assert_eq!(metastore_fs.get_current_snapshot_id().await?, Some(1));
+        assert_eq!(metastore_fs.list_owner_files().await?.len(), 2);
         Ok(())
     }
 
