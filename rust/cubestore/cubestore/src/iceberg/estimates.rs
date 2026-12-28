@@ -4,6 +4,7 @@
 
 use crate::iceberg::cube_store::CubeStoreScanExec;
 use crate::iceberg::distributed::iceberg_scan;
+use crate::iceberg::spilling_aggregate::SpillingAggregateExec;
 use datafusion::arrow::datatypes::DataType;
 use datafusion::common::stats::Precision;
 use datafusion::common::{ColumnStatistics, JoinSide, JoinType, ScalarValue, Statistics};
@@ -163,6 +164,8 @@ impl StatisticsProvider for Estimates {
                 kept: 1.0,
             };
             return Ok(with_extension(grouped, Some(groups)));
+        } else if let (true, [input]) = (plan.is::<SpillingAggregateExec>(), inputs) {
+            Some(input.clone())
         } else if let (Some(filter), [input]) = (plan.downcast_ref::<FilterExec>(), inputs) {
             filtered(filter, input)
         } else if let (Some(join), [left, right]) = (plan.downcast_ref::<HashJoinExec>(), inputs) {
@@ -688,7 +691,10 @@ mod tests {
                 rows.clone(),
                 schema.clone(),
             );
-            let groups = Arc::new(groups.unwrap()) as Arc<dyn ExecutionPlan>;
+            let mut groups = Arc::new(groups.unwrap()) as Arc<dyn ExecutionPlan>;
+            if SpillingAggregateExec::supports(groups.as_ref()) {
+                groups = Arc::new(SpillingAggregateExec::try_new(groups).unwrap());
+            }
             let schema = groups.schema();
             let unknown = binary(
                 col("a", &schema).unwrap(),

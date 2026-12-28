@@ -2,6 +2,7 @@
 //! only new files.
 
 use crate::config::jittered;
+use crate::iceberg::branches::{on_branch, references};
 use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt};
 use iceberg::expr::Predicate;
@@ -9,11 +10,12 @@ use iceberg::metadata_columns::RESERVED_FIELD_ID_DELETE_FILE_PATH;
 use iceberg::spec::{
     DataContentType, DataFile, DataFileFormat, FormatVersion, Manifest, ManifestContentType,
     ManifestFile, ManifestListWriter, ManifestWriter, ManifestWriterBuilder, Operation,
-    PartitionSpec, PrimitiveLiteral, SchemaRef, Snapshot, SnapshotReference, SnapshotRetention,
-    SnapshotSummaryCollector, Summary, TableMetadata, TableProperties, MAIN_BRANCH,
+    PartitionSpec, PrimitiveLiteral, SchemaRef, Snapshot, SnapshotRef, SnapshotReference,
+    SnapshotRetention, SnapshotSummaryCollector, Summary, TableMetadata, TableProperties,
+    MAIN_BRANCH,
 };
 use iceberg::table::Table;
-use iceberg::{Catalog, Error, ErrorKind, TableCommit, TableRequirement, TableUpdate};
+use iceberg::{Catalog, Error, ErrorKind, Runtime, TableCommit, TableRequirement, TableUpdate};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::time::{Duration, Instant};
@@ -97,7 +99,7 @@ impl From<Error> for CommitError {
 
 pub type Result<T> = std::result::Result<T, CommitError>;
 
-fn conflict<T>(reason: impl Into<String>) -> Result<T> {
+pub fn conflict<T>(reason: impl Into<String>) -> Result<T> {
     Err(CommitError::Conflict(reason.into()))
 }
 
@@ -105,6 +107,7 @@ fn conflict<T>(reason: impl Into<String>) -> Result<T> {
 /// that others add in the meantime, unless they changed the same rows.
 pub struct TableChange {
     base: Table,
+    branch: String,
     operation: Operation,
     removed_data_files: Vec<DataFile>,
     removed_delete_files: Vec<DataFile>,
@@ -122,6 +125,7 @@ impl TableChange {
     pub fn new(base: Table, operation: Operation) -> Self {
         Self {
             base,
+            branch: MAIN_BRANCH.to_string(),
             operation,
             removed_data_files: Vec::new(),
             removed_delete_files: Vec::new(),
@@ -133,6 +137,12 @@ impl TableChange {
             read_rows: None,
             reads_table: false,
         }
+    }
+
+    /// Makes the change on a branch. The table that it was made from has to be `on_branch` too.
+    pub fn on_branch(mut self, branch: &str) -> Self {
+        self.branch = branch.to_string();
+        self
     }
 
     /// Takes out data files. Their rows are gone or are in the added files.
@@ -206,7 +216,7 @@ impl TableChange {
             && !self.reads_table
     }
 
-    /// Commits to the main branch. Returns the table with the change.
+    /// Commits to the branch. Returns the table with the change.
     pub async fn commit(self, catalog: &dyn Catalog) -> Result<Table> {
         if self.is_empty() {
             return Ok(self.base);
@@ -218,11 +228,12 @@ impl TableChange {
             )));
         }
         let base = self.base.clone();
+        let branch = self.branch.clone();
         let change = RowChange {
             change: self,
             rewritten: RewrittenManifests::default(),
         };
-        commit(catalog, &base, change).await
+        commit_to(catalog, &branch, &base, change).await
     }
 
     async fn apply(
@@ -575,20 +586,32 @@ impl SnapshotChange for RowChange {
     }
 }
 
-/// Commits a change to the main branch, again if others commit at the same time. Files that were
-/// written for it and aren't needed are deleted.
+/// Commits a change to the main branch.
 pub async fn commit(
     catalog: &dyn Catalog,
+    base: &Table,
+    change: impl SnapshotChange,
+) -> Result<Table> {
+    commit_to(catalog, MAIN_BRANCH, base, change).await
+}
+
+/// Commits a change to a branch, again if others commit at the same time. Files that were written
+/// for it and aren't needed are deleted.
+async fn commit_to(
+    catalog: &dyn Catalog,
+    branch: &str,
     base: &Table,
     mut change: impl SnapshotChange,
 ) -> Result<Table> {
     let retries = Retries::new(base.metadata())?;
-    let mut writer = SnapshotWriter::new(base);
+    let mut writer = SnapshotWriter::new(base, branch);
     let mut attempt = 0;
     loop {
         // The answer to an earlier attempt may be lost, or be wrong after a retry on the way.
         let committed = match catalog.load_table(base.identifier()).await {
-            Ok(table) if writer.is_committed(&table) => return Ok(writer.finish(table).await),
+            Ok(table) if writer.is_committed(table.metadata()) => {
+                return Ok(writer.finish(table).await)
+            }
             Ok(table) => try_commit(catalog, &table, &mut change, &mut writer).await,
             Err(e) => Err(e.into()),
         };
@@ -597,12 +620,13 @@ pub async fn commit(
                 writer.discard_except(&table, &kept).await;
                 return Ok(table);
             }
-            Err(CommitError::Unknown(e)) => {
-                return match catalog.load_table(base.identifier()).await {
-                    Ok(table) if writer.is_committed(&table) => Ok(writer.finish(table).await),
-                    _ => Err(CommitError::Unknown(e)),
+            Err(CommitError::Unknown(e)) => match catalog.load_table(base.identifier()).await {
+                Ok(table) if writer.is_committed(table.metadata()) => {
+                    return Ok(writer.finish(table).await)
                 }
-            }
+                Ok(table) if writer.is_outdated(table.metadata()) => outdated(e).into(),
+                _ => return Err(CommitError::Unknown(e)),
+            },
             Err(e) => e,
         };
         let is_retryable = matches!(&error, CommitError::Failed(e) if e.retryable());
@@ -616,7 +640,9 @@ pub async fn commit(
         if writer.is_sent {
             // A conflict can come from a repeated request after the first one was committed.
             match catalog.load_table(base.identifier()).await {
-                Ok(table) if writer.is_committed(&table) => return Ok(writer.finish(table).await),
+                Ok(table) if writer.is_committed(table.metadata()) => {
+                    return Ok(writer.finish(table).await)
+                }
                 Ok(_) => {}
                 Err(e) => return Err(CommitError::Unknown(e)),
             }
@@ -637,6 +663,8 @@ async fn try_commit(
     change: &mut impl SnapshotChange,
     writer: &mut SnapshotWriter,
 ) -> Result<(Table, HashSet<String>)> {
+    let mut requirements = other_branches(table.metadata(), &writer.branch)?;
+    let table = &on_branch(table, &writer.branch, Runtime::try_current()?)?;
     let Some(snapshot) = change.apply(table, writer).await? else {
         return Ok((table.clone(), HashSet::new()));
     };
@@ -651,10 +679,11 @@ async fn try_commit(
         .write_snapshot(table, operation, changes, manifests)
         .await?;
     kept.insert(update.manifest_list);
+    requirements.extend(update.requirements);
     let commit = TableCommit::builder()
         .ident(table.identifier().clone())
         .updates(update.updates)
-        .requirements(update.requirements)
+        .requirements(requirements)
         .build();
     writer.is_sent = true;
     let committed = catalog.update_table(commit).await.map_err(|e| {
@@ -794,8 +823,11 @@ pub struct SnapshotUpdate {
 
 /// Writes the metadata files of one new snapshot, in as many attempts as it takes.
 pub struct SnapshotWriter {
+    branch: String,
     commit_id: Uuid,
     snapshot_id: i64,
+    /// That of the last attempt.
+    sequence_number: Option<i64>,
     /// Every file gets another name, also those of later attempts.
     written: Vec<String>,
     /// The catalog got the snapshot, so whether the files are in use has to be looked up.
@@ -803,12 +835,14 @@ pub struct SnapshotWriter {
 }
 
 impl SnapshotWriter {
-    pub fn new(table: &Table) -> Self {
+    pub fn new(table: &Table, branch: &str) -> Self {
         let is_free = |id: &i64| *id > 0 && table.metadata().snapshot_by_id(*id).is_none();
         let ids = std::iter::repeat_with(|| rand::random::<i64>() & i64::MAX);
         Self {
+            branch: branch.to_string(),
             commit_id: Uuid::new_v4(),
             snapshot_id: { ids }.find(is_free).unwrap_or(1),
+            sequence_number: None,
             written: Vec::new(),
             is_sent: false,
         }
@@ -847,8 +881,8 @@ impl SnapshotWriter {
         })
     }
 
-    /// Writes the list of `manifests`, which are all that the table has from then on. `changes`
-    /// are the parts of the summary that tell what the snapshot adds and removes.
+    /// Writes the list of `manifests`, which are all that the branch has from then on. `table` has the
+    /// latest snapshot of the branch as the current one. `changes` are the parts of the summary that tell what the snapshot adds and removes.
     pub async fn write_snapshot(
         &mut self,
         table: &Table,
@@ -860,6 +894,7 @@ impl SnapshotWriter {
         let id = self.snapshot_id;
         let parent = metadata.current_snapshot_id();
         let sequence_number = metadata.next_sequence_number();
+        self.sequence_number = Some(sequence_number);
         let first_row_id = metadata.next_row_id();
         let manifest_list = format!(
             "{}/snap-{}-{}-{}.avro",
@@ -899,12 +934,12 @@ impl SnapshotWriter {
                 .build(),
             None => snapshot.build(),
         };
-        let retention = metadata.retention_for_ref(MAIN_BRANCH).cloned();
+        let retention = metadata.retention_for_ref(&self.branch).cloned();
         let retention = retention.unwrap_or(SnapshotRetention::branch(None, None, None));
         let updates = vec![
             TableUpdate::AddSnapshot { snapshot },
             TableUpdate::SetSnapshotRef {
-                ref_name: MAIN_BRANCH.to_string(),
+                ref_name: self.branch.clone(),
                 reference: SnapshotReference::new(id, retention),
             },
         ];
@@ -913,7 +948,7 @@ impl SnapshotWriter {
                 uuid: metadata.uuid(),
             },
             TableRequirement::RefSnapshotIdMatch {
-                r#ref: MAIN_BRANCH.to_string(),
+                r#ref: self.branch.clone(),
                 snapshot_id: parent,
             },
         ];
@@ -924,8 +959,18 @@ impl SnapshotWriter {
         })
     }
 
-    fn is_committed(&self, table: &Table) -> bool {
-        let snapshot = table.metadata().snapshot_by_id(self.snapshot_id);
+    /// Whether catalogs refuse the last snapshot from now on, because another branch that wasn't there
+    /// before has got one with its sequence number.
+    pub fn is_outdated(&self, metadata: &TableMetadata) -> bool {
+        metadata.format_version() >= FormatVersion::V2
+            && !self.is_committed(metadata)
+            && self
+                .sequence_number
+                .is_some_and(|number| metadata.last_sequence_number() >= number)
+    }
+
+    pub fn is_committed(&self, metadata: &TableMetadata) -> bool {
+        let snapshot = metadata.snapshot_by_id(self.snapshot_id);
         snapshot.is_some()
     }
 
@@ -957,7 +1002,7 @@ impl SnapshotWriter {
 }
 
 /// Waits between attempts, as the properties of the table say.
-struct Retries {
+pub struct Retries {
     max_retries: usize,
     min_wait: Duration,
     max_wait: Duration,
@@ -965,7 +1010,7 @@ struct Retries {
 }
 
 impl Retries {
-    fn new(metadata: &TableMetadata) -> iceberg::Result<Self> {
+    pub fn new(metadata: &TableMetadata) -> iceberg::Result<Self> {
         let properties = metadata.table_properties();
         let total = Duration::from_millis(properties.commit_total_retry_timeout_ms()?);
         // More than the default wait of any table, and far from what an `Instant` can hold.
@@ -979,7 +1024,7 @@ impl Retries {
     }
 
     /// None if the last attempt was made.
-    fn delay(&self, attempt: usize) -> Option<Duration> {
+    pub fn delay(&self, attempt: usize) -> Option<Duration> {
         let factor = 1 << attempt.min(16);
         let delay = jittered(self.min_wait.saturating_mul(factor).min(self.max_wait));
         (attempt < self.max_retries && Instant::now() + delay < self.deadline).then_some(delay)
@@ -1030,13 +1075,56 @@ fn has_other_rows(since: Option<i64>, metadata: &TableMetadata) -> bool {
     false
 }
 
+/// The latest snapshot of a branch or tag.
+pub fn head_of(metadata: &TableMetadata, name: &str) -> Option<i64> {
+    metadata.snapshot_for_ref(name).map(|s| s.snapshot_id())
+}
+
+/// Snapshots of all branches share their sequence numbers, so catalogs refuse one made before a
+/// commit to another branch, but not as a conflict. These requirements make it one that can be tried
+/// again. A branch that isn't there yet can't be named, see `is_outdated`.
+pub fn other_branches(metadata: &TableMetadata, branch: &str) -> Result<Vec<TableRequirement>> {
+    let references = references(metadata)?;
+    let main = (MAIN_BRANCH.to_string(), metadata.current_snapshot_id());
+    let others = references
+        .into_iter()
+        .filter(|(name, reference)| reference.is_branch() && name != MAIN_BRANCH)
+        .map(|(name, reference)| (name, Some(reference.snapshot_id)));
+    Ok(std::iter::once(main)
+        .chain(others)
+        .filter(|(name, _)| name != branch)
+        .map(|(name, snapshot_id)| TableRequirement::RefSnapshotIdMatch {
+            r#ref: name,
+            snapshot_id,
+        })
+        .collect())
+}
+
+/// The conflict that a catalog reported as another error.
+pub fn outdated(error: Error) -> Error {
+    Error::new(
+        ErrorKind::CatalogCommitConflicts,
+        "Another branch got a snapshot at the same time",
+    )
+    .with_retryable(true)
+    .with_source(error)
+}
+
 /// Whether the current snapshot comes from the given one through commits only.
 fn is_ancestor(snapshot_id: Option<i64>, metadata: &TableMetadata) -> bool {
+    descends_from(metadata.current_snapshot(), snapshot_id, metadata)
+}
+
+/// Whether a snapshot is the one with the given id or comes from it through commits only.
+pub fn descends_from<'a>(
+    mut current: Option<&'a SnapshotRef>,
+    snapshot_id: Option<i64>,
+    metadata: &'a TableMetadata,
+) -> bool {
     let Some(snapshot_id) = snapshot_id else {
         // Everything comes after an empty table.
         return true;
     };
-    let mut current = metadata.current_snapshot();
     while let Some(snapshot) = current {
         if snapshot.snapshot_id() == snapshot_id {
             return true;

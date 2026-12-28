@@ -2,8 +2,9 @@ use crate::cachestore::{
     CacheRemoveKey, QueueItemStatus, QueueKey, QUEUE_ITEM_EXTERNAL_ID_MAX_LEN,
 };
 use crate::config::env_parse_positive_lenient;
-use crate::iceberg::{names_iceberg, OWN_SOURCE};
+use crate::iceberg::{names_iceberg, writes_iceberg, OWN_SOURCE};
 use crate::sql::alter_table::{parse_alter_table, TableAlteration};
+use crate::sql::branches::{parse_reference_statement, take_branch, ReferenceStatement};
 use crate::sql::{QueryParameter, QueryParameters, SqlDialect};
 use sqlparser::ast::helpers::stmt_create_table::CreateTableBuilder;
 use sqlparser::ast::{
@@ -294,6 +295,16 @@ pub enum Statement {
         if_exists: bool,
         alteration: TableAlteration,
     },
+    ChangeReference {
+        table: ObjectName,
+        change: ReferenceStatement,
+    },
+    /// `INSERT INTO table @ branch`, or `UPDATE`, `DELETE` or `MERGE` with it. The statement comes
+    /// without the branch.
+    WriteToBranch {
+        statement: SQLStatement,
+        branch: Ident,
+    },
     Cache(CacheCommand),
     Queue(QueueCommand),
     System(SystemCommand),
@@ -557,6 +568,8 @@ pub struct CubeStoreParser<'a> {
     grouping_sets: bool,
     /// Tables created with `CREATE EXTERNAL TABLE` that the statement can name.
     own_tables: TwoPartNames,
+    /// The branch of the table that the statement changes.
+    branch: Option<Ident>,
     dialect: SqlDialect,
 }
 
@@ -894,6 +907,7 @@ impl<'a> CubeStoreParser<'a> {
         let aggregate_filters = may_have_aggregate_filters(&tokens);
         let grouping_sets = find_grouping_sets(&mut tokens);
         let table_versions = rewrite_table_versions(&mut tokens, &own_tables);
+        let branch = take_branch(&mut tokens);
         let parser_dialect: &'static dyn Dialect = match dialect {
             SqlDialect::Legacy => {
                 MySqlDialectWithBackTicks::with(aggregate_filters, grouping_sets, table_versions)
@@ -912,6 +926,7 @@ impl<'a> CubeStoreParser<'a> {
             dialect,
             grouping_sets,
             own_tables,
+            branch,
         }
     }
 
@@ -980,6 +995,11 @@ impl<'a> CubeStoreParser<'a> {
         if self.dialect == SqlDialect::Postgres {
             self.expect_end_of_query(&rest)?;
             rest = self.parser.peek_token();
+        } else if rest.token == Token::AtSign {
+            // Without the branch, the statement would change the main one.
+            return Err(ParserError::ParserError(
+                "A branch has to follow the name of the table that INSERT, UPDATE, DELETE or MERGE changes, as in 'DELETE FROM source.namespace.table @ branch'".to_string(),
+            ));
         }
         if !self.own_tables.is_empty() {
             match &mut statement {
@@ -999,9 +1019,9 @@ impl<'a> CubeStoreParser<'a> {
                 Statement::Dump(query) | Statement::ExplainAnalyzeDetailed(query) => {
                     self.resolve_own_tables(query)
                 }
-                Statement::ExecuteProcedure { table, .. } | Statement::AlterTable { table, .. } => {
-                    self.resolve_own_table(table)
-                }
+                Statement::ExecuteProcedure { table, .. }
+                | Statement::AlterTable { table, .. }
+                | Statement::ChangeReference { table, .. } => self.resolve_own_table(table),
                 _ => {}
             }
         }
@@ -1016,7 +1036,16 @@ impl<'a> CubeStoreParser<'a> {
             }
             _ => {}
         }
-        Ok(statement)
+        match (self.branch.take(), statement) {
+            (None, statement) => Ok(statement),
+            (Some(branch), Statement::Statement(statement)) if writes_iceberg(&statement) => {
+                Ok(Statement::WriteToBranch { statement, branch })
+            }
+            (Some(branch), _) => Err(ParserError::ParserError(format!(
+                "Only Iceberg tables have branches, but '@ {}' follows the name of another table",
+                branch
+            ))),
+        }
     }
 
     fn expect_end_of_query(&mut self, rest: &TokenWithSpan) -> Result<(), ParserError> {
@@ -1081,6 +1110,9 @@ impl<'a> CubeStoreParser<'a> {
     }
 
     fn parse_any_statement(&mut self) -> Result<Statement, ParserError> {
+        if let Some(statement) = parse_reference_statement(&mut self.parser)? {
+            return Ok(statement);
+        }
         match self.parser.peek_token().token {
             Token::Word(w) => match w.keyword {
                 _ if w.value.eq_ignore_ascii_case("sys") => {
