@@ -320,8 +320,8 @@ these are true:
   of that table, not expressions such as `lower(email)`.
 - The join doesn't convert these columns to another type, as it does with an `INT` column when
   the other side is `BIGINT`.
-- Cube Store estimates that a filter leaves the other side with far fewer rows than the
-  `GROUP BY` reads.
+- Cube Store estimates that filters or joins on the other side drop some of its rows, and that
+  far fewer rows are left than the `GROUP BY` reads.
 - Cube Store estimates that most groups have no match on the other side.
 
 To benefit most, keep nearby values of the join column in the same files, so that each file
