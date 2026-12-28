@@ -399,6 +399,10 @@ pub async fn iceberg_trino_functions(service: Box<dyn SqlClient>) -> TestResult 
         rows(&[(FILES / 2 * ROWS, "7999")])
     );
 
+    let sql = "SELECT max(to_iso8601(date_add('day', 1, at))) FROM lake.db.events";
+    let last = "2026-12-23T10:00:11.999";
+    assert_eq!(query(service, sql).await, rows(&[last]));
+
     // Files are skipped only by a filter of the column itself with a constant of its type.
     for (filter, files) in [
         ("from_iso8601_timestamp(concat(hour, ':00:00')) >= from_iso8601_timestamp('2026-12-22T11')", FILES),
