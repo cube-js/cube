@@ -60,9 +60,6 @@ paths:
                       timezone: UTC
                       filters: []
                       rowLimit: 10000
-                      order:
-                        - id: orders.count
-                          desc: true
                     lastRefreshTime: '2025-03-06T10:00:00.000Z'
                     usedPreAggregations:
                       prod_pre_aggregations.orders_main:
@@ -170,14 +167,13 @@ paths:
           `multi`, it has the result of each query in `results`, and `pivotQuery`, the query that
           the [JavaScript SDK](/reference/javascript-sdk) uses to combine them.
 
-          Each member in `annotation` has `title`, `shortTitle` and `type`. When the data model sets
-          them, it also has `description`, `format`, `currency` and `meta`. Measures have
-          `drillMembers`, the same list split into `dimensions` and `measures` as
-          `drillMembersGrouped`, and `drillQueries` when the measure has
-          [drill queries](/reference/data-modeling/measures#drill_queries). A time dimension with a
-          granularity is listed under `timeDimensions` both as itself and as
-          `<member>.<granularity>`, which carries the `granularity` with its `name`, `title` and
-          `interval`.
+          Each member in `annotation` has `title`, `shortTitle` and `type`, except segments, which
+          have no `type`. When the data model sets them, it also has `description`, `format`,
+          `currency` and `meta`. Measures have `drillMembers`, and the same list split into
+          `dimensions` and `measures` as `drillMembersGrouped`. A time dimension with a granularity
+          is listed under `timeDimensions` as `<member>.<granularity>`, which carries the
+          `granularity` with its `name`, `title` and `interval`, as well as `offset` or `origin`
+          when set. It's also listed there as itself, unless the query has it in `dimensions` too.
 
           Each entry in `usedPreAggregations` has `preAggregationId`, the name in the data model
           (e.g., `orders.main`), which stays the same across rebuilds, as well as `lastUpdatedAt`
@@ -564,9 +560,10 @@ paths:
           required: false
           allowEmptyValue: true
           description: >-
-            A flag with no value. Adds the source of each cube and view: its file name, `sql`,
-            `extends` and `refreshKey`, the `sql` of each member, `joins` and `preAggregations`. The
-            response then has no top-level `viewGroups`.
+            A flag with no value. Adds the source of each cube and view: its file name, `extends`,
+            `refreshKey`, `joins` and `preAggregations`, and the `sql` of the cubes and members that
+            define it. A cube with `sql_table` has no `sql`. The response then has no top-level
+            `viewGroups`.
           schema:
             type: string
       responses:
@@ -653,25 +650,46 @@ paths:
       security:
         - apiToken: []
       x-mint:
-        content: |-
+        content: >-
           Returns the cubes and views of the data model with their members. Use it to build a
+
           query UI or to find out what can be queried. It leaves out cubes, views and members that
-          aren't [public](/reference/data-modeling/cube#public), except in
+
+          aren't [public](/reference/data-modeling/cube#public) or that an
+
+          [access policy](/docs/data-modeling/data-access-policies) hides, and cubes and views with
+
+          no members left, except in
+
           [development mode](/reference/configuration/environment-variables#cubejs_dev_mode) and to
+
           the Playground. In the Cube cloud platform, the
+
           [Metadata API](/reference/core-data-apis/rest-api#metadata-api) returns the data model
+
           with its data lineage. The endpoint needs the `meta`
+
           [API scope](/reference/core-data-apis/rest-api#api-scopes).
+
 
           ## Response
 
-          Each member has `name` (qualified with the cube or view name), `title`, `shortTitle` and
-          `type`, as well as `description`, `meta`, `format` and `currency` when the data model sets
-          them. Segments have no `type`. Like cubes and views, members have `public` and
-          `isVisible`. A view member also has `aliasMember`, the cube member it comes from. Beyond
-          that:
 
-          - **Measures** have `aggType`, the measure type in the data model (e.g., `count`), while
+          Each member has `name` (qualified with the cube or view name), `title`, `shortTitle` and
+
+          `type`, as well as `description`, `meta`, `format` and `currency` when the data model sets
+
+          them. Segments have no `type`. Like cubes and views, members have `public` and
+
+          `isVisible`. Measures and dimensions of a view also have `aliasMember`, the cube member
+
+          they come from, except `geo` and `switch` dimensions, and members included through a
+
+          [join alias](/reference/data-modeling/joins#alias). Beyond that:
+
+
+          - **Measures** have `aggType`, the measure type in camel case (e.g., `countDistinct`),
+          while
             `type` is the type of the value (e.g., `number`). They also have `cumulative`,
             `cumulativeTotal`, and the drill-down members as `drillMembers` and
             `drillMembersGrouped`. A measure also has `formatDescription`, unless its `type` is
@@ -685,7 +703,7 @@ paths:
             `dimensions` and `measures` as `membersGrouped`. `description`, `icon`, `order`, `limit`
             and `filters` appear when set, in the query format.
           - **Dimensions** have `primaryKey` and `suggestFilterValues`. A `number` dimension also
-            has `formatDescription`, unless its format is dynamic. A time dimension with
+            has `formatDescription`. A time dimension with
             [custom granularities](/reference/data-modeling/dimensions#granularities) lists them
             under `granularities`, each with `name` and `title`, as well as `interval`, `offset` or
             `origin` when set. `order` and `links` appear when set. A dimension with a
@@ -696,6 +714,7 @@ paths:
             lists its declared values in order, under `values`.
 
           A query UI should leave out members with `synthetic: true`. Cube adds them for its own
+
           use, such as formatting values and building links.
   /v1/sql:
     post:
@@ -2957,12 +2976,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/V1CubeMetaFolder'
-          description: 'Views only: the flat [folders](/reference/data-modeling/view#folders).'
+          description: The flat [folders](/reference/data-modeling/view#folders) of a view. Empty for a cube.
         nestedFolders:
           type: array
           items:
             $ref: '#/components/schemas/V1CubeMetaNestedFolder'
-          description: 'Views only: the nested [folders](/reference/data-modeling/view#folders).'
+          description: The nested [folders](/reference/data-modeling/view#folders) of a view. Empty for a cube.
         hierarchies:
           type: array
           items:
@@ -3215,6 +3234,9 @@ components:
             type: string
         public:
           type: boolean
+          description: >-
+            Whether the hierarchy is public. Private ones are returned too: see
+            [Limitations](/reference/data-modeling/hierarchies#limitations).
     V1CubeMetaJoin:
       type: object
       required:
@@ -3259,7 +3281,7 @@ components:
           description: The type of the value, e.g., `number`.
         aggType:
           type: string
-          description: The measure type in the data model, e.g., `count`.
+          description: The measure type in camel case, e.g., `count` or `countDistinct`.
         meta:
           type: object
         format:
@@ -3619,7 +3641,9 @@ components:
           description: The [data source](/admin/connect-to-data/multiple-data-sources) the query ran against.
         annotation:
           $ref: '#/components/schemas/V1LoadResultAnnotation'
-          description: Metadata for each member in the query, keyed by member name.
+          description: >-
+            Metadata for the members that the query returns and for its segments, keyed by member
+            name. Members used only in filters aren't included.
         data:
           $ref: '#/components/schemas/V1LoadResultData'
         refreshKeyValues:
@@ -3777,6 +3801,7 @@ components:
           type: string
         title:
           type: string
+          description: Only when set.
         description:
           type: string
           description: Only when set.
