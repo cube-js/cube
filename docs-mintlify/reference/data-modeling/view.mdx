@@ -461,8 +461,10 @@ for example, `after` with `value: 7 days ago`. An equality with `now` or
 Outside a range or a period comparison, a fixed date is midnight at the start of
 that day. If the member has a time of day, `is` with `"2026-01-15"` matches only
 the rows at exactly midnight. To match the whole day, use `between` with
-`["2026-01-15", "2026-01-15"]`. For what this means for `is not`, `after` and
-`before or on`, see the [limitations of dashboard filters][ref-filter-limitations].
+`["2026-01-15", "2026-01-15"]`, or two filters [in some
+reports][ref-workbook-filtering-limitations]. For what this means for `is not`,
+`after` and `before or on`, see the [limitations of dashboard
+filters][ref-filter-limitations].
 
 Relative bounds resolve when a query runs, not when the filter is seeded:
 `["7 days ago", "today"]` produces SQL based on the current date, such as
