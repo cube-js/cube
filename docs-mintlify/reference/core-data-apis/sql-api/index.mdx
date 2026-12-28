@@ -11,7 +11,8 @@ notebooks][ref-dataviz-tools] and any other application that connects to
 dimensions and segments are the columns.
 
 To write queries, see the [query format][ref-sql-query-format] and the [list of
-commands, functions and operators][ref-ref-sql-api]. To give each user their own
+commands, functions and operators][ref-ref-sql-api]. To combine two views in one
+query, see [Joins][ref-sql-joins]. To give each user their own
 sign-in and data, see [Authentication and authorization][ref-sql-api-auth].
 
 ## Get the connection details {#configuration}
@@ -34,10 +35,11 @@ policies][ref-dap] are only for groups. With the [authentication
 integration][ref-auth-integration] on, anyone who has the credentials can also [run
 queries as any Cube user][ref-switch-user], so share them only with services you trust.
 
-To query with your own permissions, sign in with your Cube email as the user name and your
-[personal Core Data API token][ref-personal-token] as the password. The deployment needs
-the authentication integration for this, and has to [accept personal
-tokens][ref-refuse-personal-tokens].
+To query with your own permissions, sign in with your Cube email as the user name. As the
+password, use your Cube password or your [personal Core Data API
+token][ref-personal-token]. Both need the authentication integration. A Cube password
+also needs [password authentication][ref-password-auth] to be on, and a token needs a
+deployment that [accepts personal tokens][ref-refuse-personal-tokens].
 
 Each environment of a deployment has [its own database name][ref-environments]. The
 port is always `5432`, and connections can use TLS: set `sslmode=require` in your
@@ -349,6 +351,7 @@ Increase the limit that the error names:
 [ref-environments]: /admin/deployment/environments#find-an-environments-endpoints
 [ref-explain]: /reference/core-data-apis/sql-api/reference#explain
 [ref-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials
+[ref-password-auth]: /admin/sso#choose-how-users-sign-in
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-queries-row-limit]: /reference/core-data-apis/queries#row-limit
 [ref-queries-wpd]: /reference/core-data-apis/queries#query-with-pushdown
@@ -365,3 +368,4 @@ Increase the limit that the error names:
 [ref-sql-dialect]: /reference/core-data-apis/sql-api/query-format#sql-dialect
 [ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
 [ref-switch-user]: /reference/core-data-apis/sql-api/security#virtual-user-filter
+[ref-sql-joins]: /reference/core-data-apis/sql-api/joins

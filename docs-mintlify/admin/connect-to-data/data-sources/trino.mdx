@@ -72,7 +72,7 @@ CUBEJS_DB_NAME=my_trino_schema
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The user's password. Don't set it together with `CUBEJS_DB_PRESTO_AUTH_TOKEN`. | A valid password | ❌ |
 | [`CUBEJS_DB_PRESTO_AUTH_TOKEN`](/reference/configuration/environment-variables#cubejs_db_presto_auth_token) | A token to authenticate with instead of the password (see [Token authentication](#token-authentication)) | A valid token | ❌ |
 | [`CUBEJS_DB_PRESTO_CATALOG`](/reference/configuration/environment-variables#cubejs_db_presto_catalog) | The catalog to query. In Cube, **Catalog** in the connection form sets this variable. | A valid catalog name | ✅ |
-| [`CUBEJS_DB_PRESTO_HEADERS`](/reference/configuration/environment-variables#cubejs_db_presto_headers) | The HTTP headers to send on every request to the coordinator (see [Custom headers](#custom-headers)) | A JSON object of header names and values | ❌ |
+| [`CUBEJS_DB_PRESTO_HEADERS`](/reference/configuration/environment-variables#cubejs_db_presto_headers) | The HTTP headers to send on every request to the coordinator (see [Custom headers](#custom-headers)) | A JSON object of header names and string values | ❌ |
 | [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The schema to run queries in. In Cube, **Schema** in the connection form sets this variable. Default: `default`. | A valid schema name | ❌ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`](/reference/configuration/environment-variables#cubejs_db_ssl_reject_unauthorized) | If `true`, Cube verifies the coordinator's certificate and connects over HTTPS. If `false`, Cube accepts any certificate. Default: `false`. | `true`, `false` | ❌ |
@@ -230,20 +230,22 @@ You can send your own HTTP headers on every request to the Trino coordinator,
 such as `X-Trino-Client-Tags`, or a header that a proxy in front of the
 coordinator expects, such as Trino Gateway's `X-Trino-Routing-Group`. The [Trino
 client protocol][trino-docs-client-protocol] lists the headers that Trino
-accepts.
+accepts. The dbt integration doesn't send your headers (see
+[Limitations](#limitations)).
 
-Set `CUBEJS_DB_PRESTO_HEADERS` to a JSON object of header names and values. For
-a [named data source][ref-multiple-data-sources], set
+Set `CUBEJS_DB_PRESTO_HEADERS` to a JSON object of header names and string
+values. For a [named data source][ref-multiple-data-sources], set
 `CUBEJS_DS_<NAME>_DB_PRESTO_HEADERS` instead, where `<NAME>` is the data
 source's name in upper case.
 
 In Cube, add the variable on the deployment's
-[**Environment variables**][ref-env-vars-page] page. Enter only the JSON object
-as the value, without the single quotes around it. In Cube Core, add the
-variable to your `.env` file:
+[**Environment variables**][ref-env-vars-page] page. If a header carries a
+credential, mark the variable as
+[**Secret**](/admin/deployment/settings#keep-a-value-secret). In Cube Core, add
+the variable to your `.env` file, without quotes around the JSON object:
 
 ```dotenv
-CUBEJS_DB_PRESTO_HEADERS='{"X-Trino-Routing-Group": "etl", "X-Trino-Client-Tags": "team=analytics,app=cube"}'
+CUBEJS_DB_PRESTO_HEADERS={"X-Trino-Routing-Group": "etl", "X-Trino-Client-Tags": "team=analytics,app=cube"}
 ```
 
 Cube sets some headers itself, and you can't replace them: see
@@ -491,6 +493,9 @@ needs a publicly trusted certificate (see [Limitations](#limitations)).
   coordinator a publicly trusted certificate that matches its host name.
   Setting `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `false` turns verification off
   for both Cube and dbt.
+- The [dbt integration](/docs/integrations/dbt#limitations) doesn't send the
+  headers from `CUBEJS_DB_PRESTO_HEADERS`. If a proxy in front of the
+  coordinator requires a header, dbt can't connect through it.
 
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency

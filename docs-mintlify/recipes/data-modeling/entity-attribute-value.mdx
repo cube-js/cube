@@ -366,11 +366,13 @@ All three versions of `user_profiles` return the same result.
   returns a new value, so new attributes don't appear
   ([#10383](https://github.com/cube-js/cube/issues/10383)). Use the JavaScript
   form to load the attributes from the database.
-- In a YAML data model, `user_attributes` and `groups` also stand for the
+- In a YAML data model, `user_attributes`, `userAttributes` and `groups` also stand for the
   [user attributes][ref-user-attributes] and groups of the user who runs the
   query. So a reference to a cube with one of these names, such as
-  `{user_attributes.user_id}`, compiles to empty SQL, and the query fails. Give
-  the cube another name, such as `user_profiles`, or define it in JavaScript.
+  `{user_attributes.user_id}`, never reads the cube. The query fails, or uses
+  the user's own attribute if they have one named like the member, here `user_id`. Give
+  the cube another name, such as `user_profiles`, or define the cubes that
+  reference it in JavaScript.
 
 [wiki-eav]: https://en.wikipedia.org/wiki/Entity%E2%80%93attribute%E2%80%93value_model
 [ref-joins]: /docs/data-modeling/joins

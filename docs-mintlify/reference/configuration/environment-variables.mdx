@@ -2068,9 +2068,14 @@ See *Custom headers* for
 [Presto](/admin/connect-to-data/data-sources/presto#custom-headers) or
 [Trino](/admin/connect-to-data/data-sources/trino#custom-headers).
 
-| Possible values                          | Default |
-| ---------------------------------------- | ------- |
-| A JSON object of header names and values | None    |
+A [dedicated pre-aggregation connection][ref-preagg-data-source] doesn't inherit
+these headers. Set `CUBEJS_PRE_AGGREGATIONS_DB_PRESTO_HEADERS` for the default
+data source's connection, or `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_PRESTO_HEADERS`
+for a named data source's.
+
+| Possible values                                 | Default |
+| ----------------------------------------------- | ------- |
+| A JSON object of header names and string values | None    |
 
 ## Snowflake
 

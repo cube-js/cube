@@ -214,7 +214,7 @@ config: {
 
 Each sync to Tableau Cloud or Tableau Server publishes to the top-level project
 one data source for each cube and view that the sync can see under your
-[data access policies][ref-sls-dap]. A data source that a sync published
+[access policies][ref-sls-dap]. A data source that a sync published
 before is overwritten, so workbooks built on it get the change. A sync from a
 branch other than the production branch publishes to a separate project, with
 the branch name added to the project name.
@@ -282,7 +282,7 @@ If your account authenticates SQL API connections with Cube users, give each
 Tableau user a matching Cube user: provision your Tableau users in Cube with
 SCIM from [Microsoft Entra ID][ref-entra-scim] or [Okta][ref-okta-scim]. Then
 use [user attributes][ref-user-attributes] and [user groups][ref-user-groups]
-with [data access policies][ref-dap] to decide which data each user gets.
+with [access policies][ref-dap] to decide which data each user gets.
 
 **Who can open the data sources.** Unless you use
 [least-privilege mode](#least-privilege-mode), each sync gives the users in

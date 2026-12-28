@@ -384,7 +384,9 @@ matches the coordinator's hostname. To keep a private certificate authority,
 turn verification off as described in [Limitations](#limitations).
 
 For any other connection error, check that **SSL** is selected and **Port** is
-the Trino coordinator's HTTPS port.
+the Trino coordinator's HTTPS port. If a proxy in front of the coordinator
+requires a custom header, dbt can't connect through it: see
+[Limitations](#limitations).
 
 If the TLS handshake fails during
 [catalog generation](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog),
@@ -446,6 +448,13 @@ wrong, see
   [**Settings → Environment variables**](/admin/deployment/settings#environment-variables).
   Leaving it unset isn't enough: Cube then skips verification, but dbt doesn't.
   Setting it to `false` leaves both Cube's and dbt's connections unverified.
+- On **Trino**, dbt doesn't send the
+  [custom headers](/admin/connect-to-data/data-sources/trino#custom-headers) from
+  `CUBEJS_DB_PRESTO_HEADERS`. If a proxy in front of the coordinator requires a
+  header, dbt can't connect through it. Pulls still work, but without [column
+  types from the dbt catalog](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog),
+  so declare each column's `data_type` in dbt. For pushes, set **Validation
+  level** to [**Parse only**](/docs/integrations/dbt/push#turn-on-push).
 - A deployment has one dbt project connection. The Git source, webhooks and
   manual pulls use that project; bring other projects in as manifest uploads
   (see [Multiple dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects)).

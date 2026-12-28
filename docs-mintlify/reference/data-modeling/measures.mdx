@@ -644,7 +644,9 @@ over period, percent of total and ranking. Defaults to `false`.
 
 [`time_shift`](#time_shift), [`grain`](#grain), [`filter`](#filter),
 [`order_by`](#order_by), [`case`](#case), and the `number_agg` and `rank`
-[types](#type) need `multi_stage: true`. A measure with
+[types](#type) need `multi_stage: true`. So does a cube's measure that references
+a measure of another cube when neither cube has a join path to the other, as in
+[combining facts in one measure][ref-multi-fact-combine]. A measure with
 [`rolling_window`](#rolling_window) is computed in stages without it.
 
 <CodeGroup>
@@ -700,7 +702,8 @@ cube(`orders`, {
 The dimensions that the inner stage of a [multi-stage](#multi_stage) measure
 groups by: the _grain_ at which Cube computes the measures it references before
 it aggregates them to the dimensions of the query. `grain` takes one or two of
-these keys, each a list of dimensions of the cube:
+these keys, each a list of dimensions of the cube or of cubes it joins, such as
+`products.category`:
 
 - `keep_only`: only those dimensions of the query that are listed. A listed
   dimension that isn't in the query is ignored. Time dimensions count too: to
@@ -870,8 +873,8 @@ filter of the query: see [share of total][ref-share-of-total].
 | `include` | Filters that the inner stage adds, whatever the query filters by. |
 | `mode` | How the change combines with the filters of a multi-stage measure that references this one: `relative`, the default, or `fixed`. |
 
-`exclude` and `keep_only` take dimensions and segments of the cube. They can't be
-combined, but each can be combined with `include` and `mode`.
+`exclude` and `keep_only` take dimensions and segments of the cube or of cubes it
+joins, such as `products.category`. They can't be combined, but each can be combined with `include` and `mode`.
 
 Dropping a filter never makes the inner stage stricter than the query. When a
 dropped filter is a branch of an `or` group, the inner stage drops the whole
@@ -1952,7 +1955,7 @@ the primary key. Set `public: true` on those members. Members used only in
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
-[ref-apis]: /reference
+[ref-apis]: /reference/core-data-apis
 [ref-access-control]: /docs/data-modeling/access-control
 [ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-rolling-window]: /docs/data-modeling/measures#rolling-windows
@@ -1988,3 +1991,4 @@ the primary key. Set `public: true` on those members. Members used only in
 [ref-mysql]: /admin/connect-to-data/data-sources/mysql
 [link-tabler-icons]: https://tabler.io/icons
 [ref-join-alias]: /reference/data-modeling/joins#alias
+[ref-multi-fact-combine]: /docs/data-modeling/multi-fact-views#combining-facts-in-one-measure

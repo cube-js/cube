@@ -34,13 +34,13 @@ but it never applies a type for you.
   allowFullScreen
 />
 
-To change the type later, click **Design** to open the chart settings, then
-click the chart type button at the top of them. The button shows the current
+To change the type later, click **Design** to open the configuration panel,
+then click the chart type button at the top of it. The button shows the current
 type, such as **Pie**, and opens the same picker.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6db30c1e-e814-47ba-ae0f-bf0b9282953c/-/format/auto/-/quality/smart/chart-type-picker-light.png" alt="Chart type picker opened from the Pie button in the chart settings, with a search field and the Basics, Flow and Other groups" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/57498383-1bb7-46aa-9079-a4160e19cf5d/-/format/auto/-/quality/smart/chart-type-picker-dark.png" alt="Chart type picker opened from the Pie button in the chart settings, with a search field and the Basics, Flow and Other groups" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6db30c1e-e814-47ba-ae0f-bf0b9282953c/-/format/auto/-/quality/smart/chart-type-picker-light.png" alt="Chart type picker opened from the Pie button in the configuration panel, with a search field and the Basics, Flow and Other groups" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/57498383-1bb7-46aa-9079-a4160e19cf5d/-/format/auto/-/quality/smart/chart-type-picker-dark.png" alt="Chart type picker opened from the Pie button in the configuration panel, with a search field and the Basics, Flow and Other groups" />
 </Frame>
 
 A greyed-out type needs a different query: hover over it to see what's
@@ -88,7 +88,7 @@ picker takes the chart's place. To fix the chart, do one of these:
 
 ## Configure a chart
 
-Click **Design** to open the chart settings, where you set up the chart type
+Click **Design** to open the configuration panel, where you set up the chart type
 you chose. On most chart types, the **Fields** tab sets what the chart draws and
 the **Style** tab sets how it looks. A table adds a **Formatting** tab, a KPI
 chart has **Data** and **Style** tabs on each of its blocks, and an HTML chart
@@ -115,8 +115,8 @@ several chart types share:
 - [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting):
   how numbers read in labels and on axes.
 
-Once you change a section of the chart settings, it shows **Reset**, which
-returns that section's settings to their defaults. Some sections keep part of
+Many sections of the configuration panel, such as the axes, show **Reset** once you
+change them. It returns that section's settings to their defaults. Some sections keep part of
 what you set, such as an axis's reference lines, and each section's page says
 what. Resetting keeps the chart type you chose.
 
@@ -124,12 +124,12 @@ what. Resetting keeps the chart type you chose.
   <img
     className="block dark:hidden"
     src="https://lgo0ecceic.ucarecd.net/0dd9a5bf-97c4-41f5-b8e3-6592902cf9e5/-/format/auto/-/quality/smart/chart-settings-reset-light.png"
-    alt="Chart settings of a bar chart on the Style tab, with Reset on the Y-axis and X-axis sections"
+    alt="Configuration panel of a bar chart on the Style tab, with Reset on the Y-axis and X-axis sections"
   />
   <img
     className="hidden dark:block"
     src="https://lgo0ecceic.ucarecd.net/d196d790-31e8-48a7-9c7e-1c2c0becdf43/-/format/auto/-/quality/smart/chart-settings-reset-dark.png"
-    alt="Chart settings of a bar chart on the Style tab, with Reset on the Y-axis and X-axis sections"
+    alt="Configuration panel of a bar chart on the Style tab, with Reset on the Y-axis and X-axis sections"
   />
 </Frame>
 
@@ -138,8 +138,8 @@ what. Resetting keeps the chart type you chose.
 You can also ask the [Workbook Agent](/docs/explore-analyze/workbooks/workbook-agent)
 for a chart, for example _"Show this as a stacked bar chart: order count by
 year, stacked by status"_. The agent chooses the chart type and sets it up, and
-you can keep editing the result in the chart settings. If the agent's chart
-uses Vega-Lite features that the chart settings can't edit, ask the agent to
+you can keep editing the result in the configuration panel. If the agent's chart
+uses Vega-Lite features that the configuration panel can't edit, ask the agent to
 change it or edit its spec yourself (see
 [Custom visualizations](/docs/explore-analyze/charts/custom#charts-that-only-the-spec-editor-can-edit)).
 
@@ -187,7 +187,7 @@ Some values get a shorter menu:
 - A region of a region map offers only the drill-through, comment and cross-filter items, with no title and no **Copy value**. Where none of them applies, such as in a workbook or in Analytics Chat, a click on a region opens no menu.
 - A KPI value opens no menu while you edit a dashboard.
 
-On a published or embedded dashboard with cross-filtering on, you can also drag across the plot of a chart whose horizontal axis is a date or a number to [select a range](/docs/explore-analyze/dashboards/cross-filtering#selecting-a-range). The menu then has one item, **Filter dashboard by these points** (**Filter tab by these points** on a chart in a tab). Once a chart's cross-filter holds values rather than a dragged range, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click [adds a value](/docs/explore-analyze/dashboards/cross-filtering#adding-and-removing-values) to it without opening the menu.
+On a published or embedded dashboard with cross-filtering on, you can also drag across the plot of a line, area, vertical bar or composite chart whose horizontal axis is a date or a number, except in small multiples, to [select a range](/docs/explore-analyze/dashboards/cross-filtering#selecting-a-range). The menu then has one item, **Filter dashboard by these points** (**Filter tab by these points** on a chart in a tab). Once a chart's cross-filter holds values rather than a dragged range, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click [adds a value](/docs/explore-analyze/dashboards/cross-filtering#adding-and-removing-values) to it without opening the menu.
 
 An item that can't run on the value you clicked, such as **Filter dashboard by this point** on an empty value, is greyed out, with the reason under its label.
 
