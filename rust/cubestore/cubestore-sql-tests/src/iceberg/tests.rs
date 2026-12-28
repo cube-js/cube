@@ -2004,6 +2004,9 @@ pub async fn iceberg_decimal_numbers(service: Box<dyn SqlClient>) -> TestResult 
         let sql = format!("{found} {filter} AND id = 0");
         assert_eq!(query(service, &sql).await, rows(&[0_i64]), "{sql}");
     }
+    let negated =
+        format!("{found} a = -(9007199254740993.25) AND b = -(+(0.12345678901234567891))");
+    assert_eq!(query(service, &negated).await, rows(&[1_i64]));
     let rolled_up = "SELECT a > 0.5, count(*), count(CASE WHEN a > 0.5 THEN 1 END), count(DISTINCT id) FROM lake.db.numbers GROUP BY ROLLUP (a > 0.5) ORDER BY 2, 3";
     assert_eq!(
         query(service, rolled_up).await,
@@ -2060,6 +2063,17 @@ pub async fn iceberg_decimal_numbers(service: Box<dyn SqlClient>) -> TestResult 
         query(service, product).await,
         rows(&[9007199254740993.25_f64])
     );
+    query(
+        service,
+        "INSERT INTO lake.db.numbers (id, a, b) VALUES (9, -(9007199254740993.25), -(123456.789))",
+    )
+    .await;
+    let sql = "SELECT CAST(a AS VARCHAR), CAST(b AS VARCHAR) FROM lake.db.numbers WHERE id = 9";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[("-9007199254740993.25", "-123456.78900000000000000000")])
+    );
+
     // Types stay: a number with a point is a double.
     assert_eq!(
         query(

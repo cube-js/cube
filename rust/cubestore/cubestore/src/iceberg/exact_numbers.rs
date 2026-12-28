@@ -37,41 +37,60 @@ impl VisitorMut for KeepDigits {
     type Break = Infallible;
 
     fn pre_visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<Infallible> {
-        let digits = match expr {
-            Expr::UnaryOp {
-                op: UnaryOperator::Minus,
-                expr,
-            } => long_number(expr).map(|number| format!("-{}", number)),
-            _ => long_number(expr).map(str::to_string),
+        let Some((is_negative, number)) = signed_number(expr) else {
+            return ControlFlow::Continue(());
         };
-        if let Some(digits) = digits {
+        let sign = if is_negative { "-" } else { "" };
+        if is_long(number) {
+            let digits = Value::SingleQuotedString(format!("{}{}", sign, number));
             *expr = Expr::Cast {
                 kind: CastKind::Cast,
-                expr: Box::new(Expr::value(Value::SingleQuotedString(digits))),
+                expr: Box::new(Expr::value(digits)),
                 data_type: SqlType::Double(ExactNumberInfo::None),
                 array: false,
                 format: None,
+            };
+        } else if is_negative {
+            // Without brackets, it's planned as a negative number and not as a negation.
+            let number = Expr::value(Value::Number(number.to_string(), false));
+            *expr = Expr::UnaryOp {
+                op: UnaryOperator::Minus,
+                expr: Box::new(number),
             };
         }
         ControlFlow::Continue(())
     }
 }
 
-/// The number if it's planned as a double and has too many digits for it.
-fn long_number(expr: &Expr) -> Option<&str> {
-    let Expr::Value(value) = expr else {
-        return None;
-    };
-    let Value::Number(number, _) = &value.value else {
-        return None;
-    };
-    let is_integer = number.parse::<i64>().is_ok() || number.parse::<u64>().is_ok();
-    if is_integer || !is_plain_number(number) {
-        return None;
+/// A number that is planned as a double, with whether it's negative.
+fn signed_number(expr: &Expr) -> Option<(bool, &str)> {
+    match expr {
+        Expr::Nested(expr) => signed_number(expr),
+        Expr::UnaryOp { op, expr } => {
+            let (is_negative, number) = signed_number(expr)?;
+            match op {
+                UnaryOperator::Minus => Some((!is_negative, number)),
+                UnaryOperator::Plus => Some((is_negative, number)),
+                _ => None,
+            }
+        }
+        Expr::Value(value) => match &value.value {
+            Value::Number(number, _)
+                if number.parse::<i64>().is_err() && number.parse::<u64>().is_err() =>
+            {
+                Some((false, number))
+            }
+            _ => None,
+        },
+        _ => None,
     }
+}
+
+/// Whether a double can't hold all digits.
+fn is_long(number: &str) -> bool {
     let digits = number.trim_start_matches(['0', '.']).bytes();
     let digits = digits.filter(u8::is_ascii_digit).count();
-    (digits > DOUBLE_DIGITS).then_some(number)
+    is_plain_number(number) && digits > DOUBLE_DIGITS
 }
 
 /// Whether it has only digits and at most one point, so no exponent.
