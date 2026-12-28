@@ -56,7 +56,8 @@ Then import `Secret` in both flow files below, and add
 `build_pre_aggregations` starts the builds through
 [`/v1/pre-aggregations/jobs`][ref-jobs-endpoint]. With
 `wait_for_job_run_completion=True`, the task waits until every build is done, and fails
-when a build fails, so the tasks after it run on fresh data.
+when a build fails, so the tasks after it run on fresh data (see
+[Limitations](#limitations)).
 
 This flow rebuilds the pre-aggregations of the `orders` cube. Save it as `cube_build.py`:
 

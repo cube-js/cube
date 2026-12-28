@@ -136,6 +136,8 @@ The security contexts in `contexts` are the ones the builds run with. They're se
 from the security context of the request's token, which carries the
 [marker](#configuration).
 
+## Build only from your pipeline
+
 To keep the refresh worker from building a pre-aggregation that your pipeline builds,
 set its [`scheduled_refresh`][ref-scheduled-refresh] to `false`. Then start a job for it with
 `"force": false` more often than every 12 hours, such as every 6 hours, even if its data
