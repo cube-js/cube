@@ -562,16 +562,38 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     });
   }
 
+  /**
+   * Statements have the names of schemas without quotes, so the Postgres dialect creates them in
+   * lowercase.
+   */
+  protected createdSchemaName(schemaName: string) {
+    return this.dialect === SqlDialect.Postgres ? schemaName.toLowerCase() : schemaName;
+  }
+
+  public override async createSchemaIfNotExists(schemaName: string) {
+    return super.createSchemaIfNotExists(this.createdSchemaName(schemaName));
+  }
+
+  public async getTablesQuery(schemaName: string) {
+    return this.listTables(this.createdSchemaName(schemaName));
+  }
+
+  public async getPrefixTablesQuery(schemaName: string, tablePrefixes: string[]) {
+    return this.listPrefixTables(this.createdSchemaName(schemaName), tablePrefixes);
+  }
+
+  /** Can run on the driver that `asDataSource` was called on, as the decorator binds the method. */
   @AsyncDebounce()
-  public async getTablesQuery(schemaName) {
+  protected async listTables(schemaName: string) {
     return this.query(
       `SELECT table_name, build_range_end FROM information_schema.tables WHERE table_schema = ${this.param(0)}`,
       [schemaName]
     );
   }
 
+  /** Can run on the driver that `asDataSource` was called on, as the decorator binds the method. */
   @AsyncDebounce()
-  public async getPrefixTablesQuery(schemaName, tablePrefixes) {
+  protected async listPrefixTables(schemaName: string, tablePrefixes: string[]) {
     const prefixWhere = tablePrefixes.map((_, i) => `table_name LIKE CONCAT(${this.param(i + 1)}, '%')`).join(' OR ');
     return this.query(
       `SELECT table_name, build_range_end FROM information_schema.tables WHERE table_schema = ${this.param(0)} AND (${prefixWhere})`,

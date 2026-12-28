@@ -72,6 +72,16 @@ describe('CubeStoreDriver.createTableFromQuery', () => {
     }]);
   });
 
+  it('finds the tables of a data source in the schema that the Postgres dialect creates', async () => {
+    await start(FEATURES);
+
+    await driver.getTablesQuery('Pre');
+    await driver.asDataSource().getTablesQuery('Pre');
+    expect(server.received.map(m => m.query)).toEqual([
+      expect.stringContaining('table_schema = \'Pre\''), expect.stringContaining('table_schema = \'pre\'')
+    ]);
+  });
+
   it('needs both the dialect and the statement for a pre-aggregation in the data source', async () => {
     await start(FEATURES);
     server.version = '1.8.47';

@@ -144,7 +144,8 @@ describe.each([
       externalDbType: 'cubestore',
       externalDriverFactory: () => new CubeStoreDriver({}),
       cacheAndQueueDriver: 'memory',
-      preAggregationsSchema: `pre_aggs_${suffix}`,
+      // The Postgres dialect of the source has it in lowercase, pre-aggregations as it is
+      preAggregationsSchema: `Pre_aggs_${suffix}`,
       orchestratorOptions: { preAggregationsOptions: { externalRefresh: false } },
       repositoryFactory: () => ({
         localPath: () => '',

@@ -420,10 +420,12 @@ differently. They stay in the Cube Store that has the tables, which builds them 
 
 ## Limitations
 
-- A Cube Store that is older than Cube may not be able to build pre-aggregations by itself. Cube
-  then [loads the rows](#builds-that-load-rows-into-cube), and the build of a pre-aggregation with
-  [`external: false`][ref-external] fails with `does not support CREATE TABLE ... AS SELECT`. To
-  avoid this, upgrade Cube Store to the version of Cube.
+- If Cube Store is older than Cube, upgrade it to the version of Cube. With a Cube Store before
+  1.8.48, queries that read your tables fail with `does not support the Postgres dialect`, and
+  pre-aggregation builds fail too. A later Cube Store may still not be able to build
+  pre-aggregations by itself. Cube then [loads the rows](#builds-that-load-rows-into-cube), and the
+  build of a pre-aggregation with [`external: false`][ref-external] fails with
+  `does not support CREATE TABLE ... AS SELECT`.
 - If a pre-aggregation with [`external: false`][ref-external] has indexes, its build fails with
   `table already has data`. Remove the indexes. A rollup can keep them if you remove
   `external: false` instead.
