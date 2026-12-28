@@ -21,7 +21,7 @@ use itertools::Itertools;
 use sqlparser::ast::{
     visit_expressions, ColumnOption, ColumnOptions, CreateTableOptions, CreateView, Expr, Ident,
     ObjectName, ObjectNamePart, Query, Select, SelectItem, SelectItemQualifiedWildcardKind,
-    TableFactor, TableVersion, Value, ValueWithSpan, ViewColumnDef, VisitMut, VisitorMut,
+    SetExpr, TableFactor, TableVersion, Value, ValueWithSpan, ViewColumnDef, VisitMut, VisitorMut,
 };
 use std::collections::HashMap;
 use std::ops::ControlFlow;
@@ -368,17 +368,31 @@ impl VisitorMut for Rewrite<'_> {
 /// Next to `*`, the columns are found by their names when the view is read. The names of expressions
 /// have the full names of the tables in them, and the source can have another name then.
 fn check_names(statement: &CreateView, source: &str, found: &ArrowSchema) -> Result<(), CubeError> {
-    if !has_wildcard(&statement.query) {
+    // A column can have such a name of its own, but then `AS` can't help.
+    if !has_wildcard(&statement.query) || !has_unnamed_expression(&statement.query.body) {
         return Ok(());
     }
     let sources = [format!("{}.", source), format!("\"{}\".", source)];
     let mut names = found.fields().iter().map(|field| field.name());
     match names.find(|name| sources.iter().any(|source| name.contains(source))) {
         Some(name) => Err(CubeError::user(format!(
-            "Give the column '{}' a name with AS, because the query has a * too",
+            "Give each expression next to * a name with AS, because '{}' has the name of the source in it",
             name
         ))),
         None => Ok(()),
+    }
+}
+
+fn has_unnamed_expression(body: &SetExpr) -> bool {
+    match body {
+        SetExpr::Select(select) => select.projection.iter().any(|item| match item {
+            SelectItem::UnnamedExpr(expr) => {
+                !matches!(expr, Expr::Identifier(_) | Expr::CompoundIdentifier(_))
+            }
+            _ => false,
+        }),
+        SetExpr::Query(query) => has_unnamed_expression(&query.body),
+        _ => false,
     }
 }
 

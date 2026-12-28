@@ -142,10 +142,11 @@ In views of Trino and Spark, Cube Store supports:
 `HAVING` can't use a name that `SELECT` gives to a result, as in
 `SELECT sum(amount) AS revenue ... HAVING revenue > 1000`.
 
-If a view selects `*` and combines it with `DISTINCT` or `UNION`, Cube Store can't read it after its
-tables get other columns. Create the view again in the engine that created it. If only a subquery does
-this, as in `SELECT count(*) FROM (SELECT DISTINCT * FROM orders)`, the view stays readable and takes
-the new columns into account, as in Trino and Spark.
+If a view selects `*`, and the view or one of its subqueries combines `*` with `DISTINCT` or `UNION`,
+Cube Store can't read the view after its tables get other columns. Create the view again in the engine
+that created it. If the view itself doesn't select `*`, as in
+`SELECT count(*) FROM (SELECT DISTINCT * FROM orders)`, it stays readable and takes the new columns
+into account, as in Trino and Spark.
 
 The SQL of a Spark view can't have a double quote or a backslash anywhere, so strings in it have to
 be in single quotes. The strings themselves can't have a single quote, because Spark leaves out the
