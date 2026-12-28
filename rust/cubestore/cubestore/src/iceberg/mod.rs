@@ -1895,6 +1895,10 @@ fn query_error(error: DataFusionError) -> CubeError {
         // Values that the query or the table doesn't allow. Failures of storage are `External`.
         | DataFusionError::Execution(_)
         | DataFusionError::NotImplemented(_) => CubeError::user(error.strip_backtrace()),
+        _ if is_disconnected(&error) => CubeError::internal(format!(
+            "Iceberg query lost the connection to a worker, which may have restarted. Run the query again. {}",
+            error.strip_backtrace()
+        )),
         _ => error.into(),
     }
 }

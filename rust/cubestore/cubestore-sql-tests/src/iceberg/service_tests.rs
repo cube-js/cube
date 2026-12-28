@@ -904,7 +904,8 @@ async fn results_are_not_cut_short_by_a_lost_worker() {
                 None => panic!("The result ends after {} rows", rows),
             }
         };
-        assert!(!error.message.contains("timed out"), "{}", error);
+        let expected = "lost the connection to a worker";
+        assert!(error.message.contains(expected), "{}", error);
         Ok(())
     };
     with_worker("iceberg_cut_result", 52471, addresses, |_| {}, |_| {}, test).await;
