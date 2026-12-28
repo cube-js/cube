@@ -95,7 +95,8 @@ statement also deletes the files that only these snapshots used. Inserts into th
 only add data files, so on a table that gets nothing else, these are metadata files. Expiring old
 snapshots also frees the storage of data files and delete files that were replaced or removed, for
 example because you merged small files or another engine compacted the table. The same goes for the
-files of a [branch](/docs/pre-aggregations/iceberg-branches) that you dropped or started over without publishing it.
+files of a [branch](/docs/pre-aggregations/iceberg-branches) that you dropped or started over without
+publishing it, with an [exception](#limitations).
 
 If you ran `ANALYZE` on the table, expiring snapshots can remove
 [the numbers that it added](/docs/pre-aggregations/iceberg-query-performance#limitations). Run
@@ -353,9 +354,11 @@ its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspe
   [run `remove_orphan_files`](#delete-files-that-no-snapshot-has) once `retention_threshold`
   has passed since the branch or tag was removed.
 - If a branch or tag was moved or removed, `expire_snapshots` can remove the snapshot
-  that it pointed to, also if the change was less than `retention_threshold` ago. The files of
-  that snapshot stay if the branch or tag pointed to it at the start of that period. Otherwise,
-  queries that still read the snapshot can fail.
+  that it pointed to, also if the change was less than `retention_threshold` ago. If the branch
+  or tag already pointed to that snapshot `retention_threshold` ago, the files of the snapshot
+  stay in storage. To delete them, [run `remove_orphan_files`](#delete-files-that-no-snapshot-has)
+  once `retention_threshold` has passed since the change. If it didn't point to the snapshot
+  then, queries that still read the snapshot can fail.
 - If the table property `write.metadata.delete-after-commit.enabled` is `true`, the catalog
   deletes old metadata files. `expire_snapshots` and `remove_orphan_files` then can't find out
   about branches and tags that were removed before the oldest remaining metadata file was written. Queries that still read

@@ -74,7 +74,8 @@ to be on.
 
    If you drop a branch without publishing it, or start it over, the files of its changes stay in
    storage until you
-   [delete old snapshots](/docs/pre-aggregations/iceberg-table-maintenance#delete-old-snapshots).
+   [delete old snapshots](/docs/pre-aggregations/iceberg-table-maintenance#delete-old-snapshots),
+   with an [exception](/docs/pre-aggregations/iceberg-table-maintenance#limitations).
 
 Writes use the columns that the table has now, also if the branch is older. Put the name of a
 branch in double quotes if it has characters such as `-`.
@@ -128,8 +129,11 @@ CREATE OR REPLACE BRANCH main IN TABLE lake.reports.orders FROM "before-import";
 ```
 
 The branch then lacks its later changes. To bring them back, move the branch to the snapshot it had
-before. Its ID is in [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table) until the
-snapshot expires. Without `FROM`, the branch or tag moves to the latest snapshot of `main`.
+before, unless that snapshot has expired. For `main`, find the ID in
+[`$history`](/docs/pre-aggregations/iceberg-tables#inspect-a-table), which lists the snapshots that
+`main` had, in order. For another branch, look in
+[`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table), which lists the snapshots of
+all branches together. Without `FROM`, the branch or tag moves to the latest snapshot of `main`.
 
 ## Choose how long branches and tags stay
 

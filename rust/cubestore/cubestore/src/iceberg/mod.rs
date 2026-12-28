@@ -1811,12 +1811,8 @@ impl WrittenFiles {
             [commit] if is_distributed => (*commit).clone(),
             _ => plan.clone(),
         };
-        let step = commit.downcast_ref::<IcebergCommitExec>();
-        let (write, table, catalog) = match (commit.children().as_slice(), step) {
-            ([write], Some(step)) => {
-                let (table, catalog) = (step.table().clone(), step.catalog().clone());
-                ((*write).clone(), table, catalog)
-            }
+        let write = match commit.children().as_slice() {
+            [write] if commit.is::<IcebergCommitExec>() => (*write).clone(),
             _ => {
                 return Err(DataFusionError::Internal(format!(
                     "Unexpected last step of an insert: {}",
