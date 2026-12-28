@@ -28,6 +28,47 @@ class CubeStoreFilter extends BaseFilter {
   }
 }
 
+/**
+ * What Cube Store lacks or does in its own way, whatever dialect it reads the query in
+ */
+export function applyCubeStoreEngineTemplates(templates: ReturnType<BaseQuery['sqlTemplates']>) {
+  // CubeStore has no native FULL OUTER JOIN (it is emulated via LEFT JOIN chains), and its
+  // distributed join executor assumes the left-most table is the split root, so RIGHT/FULL
+  // across partitioned tables is unsafe. Don't push those join types down to CubeStore.
+  delete templates.join_types.full;
+  delete templates.join_types.right;
+  templates.functions.SIGN = 'SIGNUM({{ args_concat }})';
+  // STRING_AGG returns a large string, which Cube Store can't send in a result
+  templates.functions.STRING_AGG = 'CAST(STRING_AGG({% if distinct %}DISTINCT {% endif %}{{ args_concat }}) AS VARCHAR)';
+  // Takes strftime patterns, so it would return a Postgres pattern as is
+  delete templates.functions.TO_CHAR;
+  delete templates.functions.DATEDIFF;
+  delete templates.functions.WIDTH_BUCKET;
+  // Not VALUES, which Cube Store can't join with a table
+  templates.statements.time_series_select = '{% for time_item in seria  %}' +
+    'select to_timestamp(\'{{ time_item[0] }}\') date_from, to_timestamp(\'{{ time_item[1] }}\') date_to \n' +
+    '{% if not loop.last %} UNION ALL\n{% endif %}' +
+    '{% endfor %}';
+  // Multi-stage results are combined as UNION ALL + GROUP BY instead of a keys
+  // grid LEFT JOINed to every measure subquery: CTEs are inlined, so the grid
+  // would read each of them twice. A bare NULL unifies with any column type.
+  templates.tesseract.full_key_aggregate_union_null = 'NULL';
+}
+
+/**
+ * DATE_BIN mixes no month component with a day or time one, unlike DATE_ADD / DATE_SUB.
+ */
+export function assertDateBinInterval(interval: string) {
+  const intervalParsed = parseSqlInterval(interval);
+  const firstDayTimeUnit = SQL_INTERVAL_UNITS.indexOf('week');
+  const hasMonths = SQL_INTERVAL_UNITS.slice(0, firstDayTimeUnit).some(unit => intervalParsed[unit]);
+  const hasDayTime = SQL_INTERVAL_UNITS.slice(firstDayTimeUnit).some(unit => intervalParsed[unit]);
+
+  if (hasMonths && hasDayTime) {
+    throw new Error(`Cannot transform interval expression "${interval}" to CubeStore dialect`);
+  }
+}
+
 export class CubeStoreQuery extends BaseQuery {
   protected readonly cubeStoreRollingWindowJoin: boolean;
 
@@ -105,16 +146,7 @@ export class CubeStoreQuery extends BaseQuery {
    * intervals relative to origin timestamp point.
    */
   public dateBin(interval: string, source: string, origin: string): string {
-    const intervalParsed = parseSqlInterval(interval);
-    const months = SQL_INTERVAL_UNITS.slice(0, SQL_INTERVAL_UNITS.indexOf('week'));
-    const hasMonths = months.some(unit => intervalParsed[unit]);
-    const hasDayTime = SQL_INTERVAL_UNITS.slice(SQL_INTERVAL_UNITS.indexOf('week'))
-      .some(unit => intervalParsed[unit]);
-
-    // DATE_BIN mixes no month component with a day or time one, unlike DATE_ADD / DATE_SUB.
-    if (hasMonths && hasDayTime) {
-      throw new Error(`Cannot transform interval expression "${interval}" to CubeStore dialect`);
-    }
+    assertDateBinInterval(interval);
 
     return `DATE_BIN(INTERVAL ${this.formatInterval(interval)}, ${this.dateTimeCast(source)}, ${this.dateTimeCast(`'${origin}'`)})`;
   }
@@ -355,10 +387,7 @@ export class CubeStoreQuery extends BaseQuery {
 
   public sqlTemplates() {
     const templates = super.sqlTemplates();
-    templates.statements.time_series_select = '{% for time_item in seria  %}' +
-    'select to_timestamp(\'{{ time_item[0] }}\') date_from, to_timestamp(\'{{ time_item[1] }}\') date_to \n' +
-    '{% if not loop.last %} UNION ALL\n{% endif %}' +
-    '{% endfor %}';
+    applyCubeStoreEngineTemplates(templates);
     templates.operators.is_not_distinct_from = 'IS NOT DISTINCT FROM';
     // Cube Store has no `IF` function
     templates.expressions.wrap_segment_select = 'CASE WHEN {{ expr }} THEN 1 ELSE 0 END';
@@ -369,24 +398,8 @@ export class CubeStoreQuery extends BaseQuery {
     // ILIKE is already case-insensitive in Cube Store, so the value isn't wrapped in LOWER.
     templates.expressions.concat_strings = 'CONCAT({{ strings | join(\', \' ) }})';
     templates.filters.like_pattern = 'CONCAT({% if start_wild %}\'%\'{% else %}\'\'{% endif %}, {{ value }}, {% if end_wild %}\'%\'{% else %}\'\'{% endif %})';
-    // CubeStore has no native FULL OUTER JOIN (it is emulated via LEFT JOIN chains), and its
-    // distributed join executor assumes the left-most table is the split root, so RIGHT/FULL
-    // across partitioned tables is unsafe. Don't push those join types down to CubeStore.
-    delete templates.join_types.full;
-    delete templates.join_types.right;
     templates.functions.SPLITPART = 'SPLIT_PART({{ args_concat }})';
-    templates.functions.SIGN = 'SIGNUM({{ args_concat }})';
     templates.functions.DATE = 'DATE_TRUNC(\'day\', {{ args_concat }})';
-    // STRING_AGG returns a large string, which Cube Store can't send in a result
-    templates.functions.STRING_AGG = 'CAST(STRING_AGG({% if distinct %}DISTINCT {% endif %}{{ args_concat }}) AS VARCHAR)';
-    // Takes strftime patterns, so it would return a Postgres pattern as is
-    delete templates.functions.TO_CHAR;
-    delete templates.functions.DATEDIFF;
-    delete templates.functions.WIDTH_BUCKET;
-    // Multi-stage results are combined as UNION ALL + GROUP BY instead of a keys
-    // grid LEFT JOINed to every measure subquery: CTEs are inlined, so the grid
-    // would read each of them twice. A bare NULL unifies with any column type.
-    templates.tesseract.full_key_aggregate_union_null = 'NULL';
     return templates;
   }
 

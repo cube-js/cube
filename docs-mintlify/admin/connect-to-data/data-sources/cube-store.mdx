@@ -85,6 +85,54 @@ Cube uses the address only if a variable sets the type to `cubestore`, as in the
 [`driver_factory`][ref-driver-factory] sets the type instead, return the `host` and `port`
 from it too.
 
+## Write SQL for your cubes
+
+Write the SQL of cubes on Cube Store tables in the Postgres dialect. Put a name in double quotes
+if it has uppercase letters, because Cube Store reads an unquoted `customerId` as `customerid`.
+Backticks don't work.
+
+<CodeGroup>
+
+```yaml title="YAML"
+dimensions:
+  - name: customer
+    sql: '{CUBE}."customerId"'
+    type: string
+```
+
+```javascript title="JavaScript"
+dimensions: {
+  customer: {
+    sql: `${CUBE}."customerId"`,
+    type: `string`
+  }
+}
+```
+
+</CodeGroup>
+
+Statements that you run through a MySQL client, such as the ones in [Join tables](#join-tables),
+use a different dialect. It keeps the case of unquoted names, so a column that you create there
+as `customerId` needs double quotes in your cubes.
+
+Cube Store differs from Postgres in these ways:
+
+- Give `TO_CHAR` strftime patterns, such as `'%Y-%m'`. It returns a Postgres pattern, such as
+  `'YYYY-MM'`, as is, with no error.
+- If the `sql` of a dimension or measure returns a `DATE`, queries and pre-aggregation builds that
+  read it can fail with `unsupported type Date32`, because Cube Store can't return dates. Use
+  `DATE_TRUNC('day', created_at)` instead of `created_at::date` or `CAST(created_at AS DATE)`.
+- Cast the result of `STRING_AGG` to text, as in `STRING_AGG(status, ',')::text`. Without the cast,
+  the query fails, because Cube Store can't return the type of the result.
+- To get the time between two timestamps, use `EXTRACT(EPOCH FROM (shipped_at - created_at))`,
+  which returns seconds. Cube Store can't return the difference itself, and comparing it with an
+  interval, as in `NOW() - created_at > INTERVAL '1 day'`, gives a wrong result with no error.
+  Write `created_at < NOW() - INTERVAL '1 day'` instead.
+- You can't multiply an interval, as in `INTERVAL '1 day' * days`. Calculate with seconds
+  instead: `TO_TIMESTAMP(EXTRACT(EPOCH FROM created_at) + days * 86400)`.
+- Cube Store doesn't have some functions of Postgres, such as `MOD` (use `%`), `AGE` and
+  `PERCENTILE_DISC`. A query that calls one fails with an error such as `Invalid function 'mod'`.
+
 ## Environment variables
 
 For a [named data source](#next-to-another-data-source), put its name in each variable, as in
@@ -238,9 +286,6 @@ smaller, split the pre-aggregation into partitions with
 - Pre-aggregations with [`external: false`][ref-external] don't work, because Cube Store has no
   `CREATE TABLE AS SELECT`. This includes `original_sql` pre-aggregations, which default to
   `external: false`.
-- If the `sql` of a dimension or measure returns a `DATE`, queries or pre-aggregation builds that
-  read it can fail with `unsupported type Date32`. Use `DATE_TRUNC('day', created_at)` instead of
-  `CAST(created_at AS DATE)`.
 - In the SQL API, a cast to text of an expression with a date in it, such as
   `MAX(created_at::date)::text`, includes the time. A cast of the date itself, such as
   `created_at::date::text`, doesn't.
