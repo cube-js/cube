@@ -175,6 +175,19 @@ listed.
 To rebuild only some partitions, select their checkboxes. The button then
 becomes **Build N selected**:
 
+A queued or running build reports each step it completes. If a build sends no
+update for 10 minutes, its status shows as **No longer reporting**. This status
+appears here, on the build's page, and in the pre-aggregation's
+[partitions](#partitions). In the build history and on the build's page, hover
+over the status to see when the build last sent an update.
+
+**No longer reporting** doesn't mean that the build failed. A build sends no
+updates while the data source runs its query, so a build whose query runs for
+longer than 10 minutes shows this status while it's still running. A build also
+stops reporting if its query is cancelled in the data source. When the build
+reports again, its status changes back to **Processing**, or to its final
+status if the build has finished.
+
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1fdb54f4-a54a-49f8-bd76-8256b9bd04df/-/format/auto/-/quality/smart/build-selected-light.png" alt="Partitions tab with three partitions selected and the Build 3 selected button" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1d927b5b-fb0c-4751-a358-d91431b62363/-/format/auto/-/quality/smart/build-selected-dark.png" alt="Partitions tab with three partitions selected and the Build 3 selected button" />
