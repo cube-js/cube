@@ -2743,6 +2743,10 @@ and then gets that user's security context.
 | --------------- | ------- |
 | A user name     | None    |
 
+On the Cube cloud platform, the [authentication
+integration](/docs/data-modeling/access-control/context#authentication-integration)
+sets it to the deployment's SQL API user.
+
 The [`sql_super_user` configuration option][ref-config-sql-super-user] takes
 precedence over it. The [`can_switch_sql_user` configuration
 option][ref-config-can-switch-sql-user], when set, takes precedence over both.
