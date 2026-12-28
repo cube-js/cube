@@ -36,9 +36,10 @@ integration][ref-auth-integration] on, anyone who has the credentials can also [
 queries as any Cube user][ref-switch-user], so share them only with services you trust.
 
 To query with your own permissions, sign in with your Cube email as the user name. As the
-password, use the one you sign in to Cube with, or your [personal Core Data API
-token][ref-personal-token]. Both need the authentication integration. The token also
-needs a deployment that [accepts personal tokens][ref-refuse-personal-tokens].
+password, use your Cube password or your [personal Core Data API
+token][ref-personal-token]. Both need the authentication integration. A Cube password
+also needs [password authentication][ref-password-auth] to be on, and a token needs a
+deployment that [accepts personal tokens][ref-refuse-personal-tokens].
 
 Each environment of a deployment has [its own database name][ref-environments]. The
 port is always `5432`, and connections can use TLS: set `sslmode=require` in your
@@ -350,6 +351,7 @@ Increase the limit that the error names:
 [ref-environments]: /admin/deployment/environments#find-an-environments-endpoints
 [ref-explain]: /reference/core-data-apis/sql-api/reference#explain
 [ref-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials
+[ref-password-auth]: /admin/sso#choose-how-users-sign-in
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-queries-row-limit]: /reference/core-data-apis/queries#row-limit
 [ref-queries-wpd]: /reference/core-data-apis/queries#query-with-pushdown

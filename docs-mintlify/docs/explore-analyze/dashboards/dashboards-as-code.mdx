@@ -1,6 +1,6 @@
 ---
 title: Dashboards as code
-description: Manage workbooks, dashboards, and reports as code with idempotent REST endpoints keyed by portable identifiers, so a CI/CD pipeline can apply the same definitions across deployments.
+description: Manage workbooks, dashboards, and reports as code with idempotent REST endpoints keyed by portable identifiers, so a CI/CD pipeline can apply them on every run.
 ---
 
 **Dashboards as code** lets you manage the reporting assets in a deployment —
@@ -21,8 +21,17 @@ like:
 | [`PUT /deployments/{deploymentId}/reports/by-public-id/{publicId}`][ref-upsert-report] | an account-unique **`publicId`** | a report |
 
 Because the identifier is stable and lives in your repository, applying the same
-definition twice is a no-op, and applying it to a second deployment (staging →
-production) reproduces the same assets there.
+definition twice is a no-op.
+
+To apply the definitions to a second deployment of the same account, such as
+production after staging, change two things for that deployment:
+
+- **Each report's `publicId`:** it's unique across the account, so the second
+  deployment needs its own. Reusing one fails with a `409`.
+- **The report ids in the exported dashboard:** they belong to one deployment, so
+  [rewrite them](#3-upsert-the-workbook-and-its-dashboard).
+
+The workbook's slug can stay the same.
 
 <Note>
 
@@ -49,11 +58,9 @@ Three assets are involved, each with its own identity:
   workbook as `meta.dashboardDraft` and is made visible by **publishing** the
   workbook. Each chart widget references a report.
 
-The identifiers you control (`publicId`, `slug`) are what make a definition
-portable. The numeric ids that `POST` responses return are per-deployment. An
-exported `dashboardDraft` refers to reports by these ids, so [rewrite
-them](#3-upsert-the-workbook-and-its-dashboard) before you apply it to another
-deployment.
+The identifiers you control (`publicId`, `slug`) let your pipeline find each asset
+again. The numeric ids that `POST` responses return are per-deployment, and an
+exported `dashboardDraft` refers to reports by them.
 
 ## Authenticating
 

@@ -813,8 +813,8 @@ dimensions][ref-recipe-string-time-dimensions].
 - In a YAML model, `user_attributes`, `userAttributes` and `groups` stand for the
   [user attributes][ref-user-attributes] and groups of the user who runs the
   query. So a reference to a cube with one of these names, such as
-  `{user_attributes.user_id}`, never reads the cube. The query fails, or returns
-  the user's own attribute if they have one with that name. Give
+  `{user_attributes.user_id}`, never reads the cube. The query fails, or uses
+  the user's own attribute if they have one named like the member, here `user_id`. Give
   the cube another name, such as `user_profiles`, or define the cubes that
   reference it in JavaScript. For a member with one of these names, write
   `{CUBE.groups}` instead of `{groups}`.
