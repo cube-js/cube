@@ -921,3 +921,61 @@ pub async fn iceberg_nested_views(service: Box<dyn SqlClient>) -> TestResult {
     assert_eq!(query(service, sql).await, rows(&[4]));
     Ok(())
 }
+
+pub async fn iceberg_deep_queries(service: Box<dyn SqlClient>) -> TestResult {
+    let service = &*service;
+    query(service, "CREATE SCHEMA deep").await;
+    query(service, "CREATE EXTERNAL TABLE deep.t (a bigint, b text)").await;
+    query(service, "INSERT INTO deep.t VALUES (1, 'x')").await;
+    let filters = |n: usize| vec!["b LIKE '%y%'"; n].join(" OR ");
+    // Far more than enough to overflow the stack, if anything walked them.
+    let n = 100_000;
+    let unions = vec!["SELECT a FROM cubestore.deep.t"; n].join(" UNION ALL ");
+    // `zone` can also be the name of a column, as in `a AT TIME ZONE union`.
+    let aliases = vec!["SELECT 1, a AS zone FROM cubestore.deep.t"; n].join(" UNION ALL ");
+    let deep = filters(n);
+    query(service, "CREATE TABLE deep.plain (a int, b text)").await;
+    for sql in [
+        &unions,
+        &aliases,
+        &unions.replace("cubestore.deep.t", "deep.plain"),
+        &format!("SELECT a FROM deep.plain WHERE {deep}"),
+        &format!("SELECT a FROM deep.t WHERE {deep}"),
+        &format!("SELECT a FROM cubestore.deep.t WHERE {deep}"),
+        &format!("EXPLAIN SELECT a FROM deep.t WHERE {deep}"),
+        &format!("DELETE FROM deep.t WHERE {deep}"),
+        &format!("CREATE VIEW deep.v AS SELECT 1 AS a WHERE {deep}"),
+    ] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains("operators in a row"), "{}", message);
+    }
+    let sql = format!("SELECT a FROM deep.t WHERE {} OR a = 1", filters(200));
+    assert_eq!(query(service, &sql).await, rows(&[1]));
+    // Each of these is short enough. Alone, a statement could be deeper than a debug build can plan.
+    let sum = vec!["a"; 700].join(" + ");
+    let stacked = (0..9).fold("deep.t".to_string(), |from, i| {
+        format!("(SELECT {sum} AS a FROM {from}) t{i}")
+    });
+    let message = query_error(service, &format!("SELECT a FROM {stacked}")).await;
+    assert!(message.contains("on top of each other"), "{}", message);
+    // The parser makes flat trees of the partitions of a pre-aggregation and of a time series,
+    // however long they are.
+    for table in ["deep.plain", "deep.t"] {
+        let partitions = vec![format!("SELECT * FROM {table}"); 2100].join(" UNION ALL ");
+        let sql = format!("EXPLAIN SELECT count(*) FROM ({partitions}) p WHERE a = 1");
+        query(service, &sql).await;
+    }
+    let point = |i: usize| {
+        let time = format!(
+            "2026-01-01T{:02}:{:02}:{:02}.000",
+            i / 3600,
+            i / 60 % 60,
+            i % 60
+        );
+        format!("SELECT to_timestamp('{time}') date_from, to_timestamp('{time}') date_to")
+    };
+    let series = (0..2500).map(point).collect::<Vec<_>>().join(" UNION ALL ");
+    let sql = format!("WITH ts AS ({series}) SELECT count(*), sum(t.a) FROM ts LEFT JOIN deep.t t ON ts.date_from >= CAST('2026-01-01T00:00:01.000' AS timestamp)");
+    assert_eq!(query(service, &sql).await, rows(&[(2500, 2499)]));
+    Ok(())
+}

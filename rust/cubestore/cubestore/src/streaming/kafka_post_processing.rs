@@ -3,6 +3,7 @@ use crate::queryplanner::metadata_cache::MetadataCacheFactory;
 use crate::queryplanner::pretty_printers::{pp_plan_ext, PPOptions};
 use crate::queryplanner::serialized_plan::expand_functions_without_execution;
 use crate::queryplanner::{sql_to_rel_options, try_make_memory_data_source, QueryPlannerImpl};
+use crate::sql::depth::check_depth_without_balancing;
 use crate::sql::parser::sql_parser_recursion_limit;
 use crate::sql::MySqlDialectWithBackTicks;
 use crate::streaming::topic_table_provider::TopicTableProvider;
@@ -252,6 +253,7 @@ impl KafkaPostProcessPlanner {
         let dialect = &MySqlDialectWithBackTicks {};
         let mut tokenizer = Tokenizer::new(dialect, &select_statement);
         let tokens = tokenizer.tokenize().unwrap();
+        check_depth_without_balancing(&tokens)?;
         let statement = Parser::new(dialect)
             .with_recursion_limit(sql_parser_recursion_limit())
             .with_tokens(tokens)
@@ -670,5 +672,32 @@ impl KafkaPostProcessPlanner {
                 CubeError::user(format!("Column {} not found in source table", source_name))
             })
             .map(|c| c.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::metastore::ColumnType;
+    use crate::queryplanner::metadata_cache::BasicMetadataCacheFactory;
+
+    #[test]
+    fn deep_select_statements() {
+        let column = |name: &str, index| Column::new(name.to_string(), ColumnType::Int, index);
+        let planner = KafkaPostProcessPlanner::new(
+            "t".to_string(),
+            vec![column("a", 0)],
+            column("seq", 1),
+            vec![column("a", 0)],
+            None,
+            Arc::new(BasicMetadataCacheFactory::new()),
+        );
+        let plan = |terms: usize| {
+            let sum = vec!["a"; terms].join(" + ");
+            planner.make_logical_plan(&format!("SELECT {sum} AS a FROM t"))
+        };
+        assert!(plan(10).is_ok());
+        let message = plan(100_000).unwrap_err().to_string();
+        assert!(message.contains("operators in a row"), "{}", message);
     }
 }

@@ -137,6 +137,7 @@ use crate::sql::parser::TwoPartNames;
 use crate::sql::{InlineTables, QueryResult};
 use crate::store::{ChunkDataStore, DataFrame};
 use crate::table::{Row, TableValue};
+use crate::util::stack::poll_on_large_stack;
 use crate::{metastore, CubeError};
 use async_trait::async_trait;
 use chrono::Utc;
@@ -202,7 +203,7 @@ const BATCH_SIZE: usize = 8192;
 /// that can lose a worker, rows of a Cube Store table or files of a Hive table.
 const GATHERED_SIZE: usize = 16 << 20;
 /// Planning and expression evaluation recurse over deep queries.
-const THREAD_STACK_SIZE: usize = 8 << 20;
+pub const THREAD_STACK_SIZE: usize = 8 << 20;
 /// Time to undo a write that failed.
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
 /// Bytes in a row of a join input whose columns are not known.
@@ -904,7 +905,9 @@ impl IcebergServiceImpl {
         keep_digits(&mut statement);
         let task = engine.runtime.spawn(async move {
             let statement = DFStatement::Statement(Box::new(statement));
-            let logical = order_grouping_sets(state.statement_to_plan(statement).await?)?;
+            let logical = poll_on_large_stack(state.statement_to_plan(statement)).await?;
+            views::limits::check_statement_plan(&logical)?;
+            let logical = order_grouping_sets(logical)?;
             Ok::<_, DataFusionError>(PlannedQuery {
                 text,
                 state,

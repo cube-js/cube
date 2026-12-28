@@ -12,6 +12,7 @@ pub mod memory;
 pub mod metrics;
 #[cfg(not(target_os = "windows"))]
 pub mod respawn;
+pub mod stack;
 pub mod strings;
 pub mod time_span;
 

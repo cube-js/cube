@@ -6,8 +6,9 @@ use cubestore::telemetry::process::start_process_metrics;
 use cubestore::telemetry::{init_agent_sender, track_event};
 use cubestore::util::logger::init_cube_logger;
 use cubestore::util::metrics::init_metrics;
+use cubestore::util::stack::keep_stack_free;
 use cubestore::util::{metrics, spawn_malloc_trim_loop};
-use cubestore::{app_metrics, CubeError};
+use cubestore::{app_metrics, iceberg, CubeError};
 use datafusion::cube_ext;
 use log::debug;
 use serde_json::Value;
@@ -105,7 +106,9 @@ fn main() {
             MIN_MAIN_STACK_SIZE
         );
     }
-    tokio_builder.thread_stack_size(main_stack_size.max(MIN_MAIN_STACK_SIZE));
+    let main_stack_size = main_stack_size.max(MIN_MAIN_STACK_SIZE);
+    tokio_builder.thread_stack_size(main_stack_size);
+    keep_stack_free(main_stack_size.min(iceberg::THREAD_STACK_SIZE));
     let runtime = tokio_builder.build().unwrap();
     runtime.block_on(async move {
         init_agent_sender().await;

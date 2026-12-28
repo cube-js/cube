@@ -560,6 +560,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             iceberg_views_of_other_engines,
         ),
         t("iceberg_nested_views", iceberg_nested_views),
+        t("iceberg_deep_queries", iceberg_deep_queries),
     ];
 
     let test_list = if prefix == "migration" {
@@ -687,6 +688,7 @@ lazy_static::lazy_static! {
         "iceberg_views_in_hive",
         "iceberg_views_of_other_engines",
         "iceberg_nested_views",
+        "iceberg_deep_queries",
         "iceberg_widened_columns",
 
         // These are confirmed to fail if you backport migration tests to old cube (thus making

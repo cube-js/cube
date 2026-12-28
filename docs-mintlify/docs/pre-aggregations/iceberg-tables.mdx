@@ -1249,6 +1249,20 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 
 ## Limitations
 
+- Cube Store refuses a statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a
+  row. Each `JOIN`, `UNION`, `INTERSECT`, `EXCEPT` or query of a `WITH` clause counts as two of them.
+  - To compare a column with many values, use `IN` with a list instead of a chain of `OR`. Divide other
+    statements that reach the limit into several.
+  - A `UNION ALL` of 1,000 to 100,000 tables, such as the partitions of a pre-aggregation, doesn't count
+    if it's in parentheses and each of its queries is only `SELECT * FROM` and the name of a table. Put
+    conditions, `ORDER BY` and `LIMIT` after the parentheses, as in
+    `SELECT * FROM (SELECT * FROM s.a UNION ALL SELECT * FROM s.b) AS t WHERE amount > 0`.
+  - Cube Store can also refuse a statement whose parts are each below the limit, because its subqueries,
+    `WITH` queries and views add up. Divide such a statement into several too.
+  - Queries that read only tables of Cube Store itself also have a
+    [limit on the levels of their plan](/admin/connect-to-data/data-sources/cube-store#limitations).
+  - The query that defines a view has
+    [a lower limit on operators](/docs/pre-aggregations/iceberg-views#limitations).
 - The lists in `information_schema` leave out:
   - in `tables` and `columns`, the tables of namespaces that the credentials of the source have no
     access to
