@@ -10,6 +10,7 @@ mod hive_server;
 mod lake;
 pub mod new_table_tests;
 mod s3_server;
+pub mod security_tests;
 #[cfg(test)]
 mod service_tests;
 pub mod tests;

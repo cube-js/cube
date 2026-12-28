@@ -213,7 +213,7 @@ The built-in catalog puts the files of a new table in
 the namespace. For a new table in Glue or a Hive Metastore, Cube Store uses
 `<location of the database>/<table>-<random id>`. If the database has no location, it uses
 `<warehouse>/<namespace>.db/<table>-<random id>`. In a Hive Metastore, it also does so if the
-location of the database isn't in object storage. In `<table>`, and in the `<namespace>` of
+location of the database isn't in object storage or HDFS. In `<table>`, and in the `<namespace>` of
 the built-in catalog and of a Hive Metastore, characters other than ASCII letters, digits, `-`
 and `_` become `_`.
 

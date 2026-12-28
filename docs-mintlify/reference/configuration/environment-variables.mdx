@@ -3507,7 +3507,7 @@ of them.
 
 The local directory where a node keeps its copies of partition files and of
 [kept results of Iceberg queries][ref-cubestore-iceberg-stages], the
-[files of Iceberg tables that it read from object storage][ref-cubestore-iceberg-files],
+[files of Iceberg tables that it read from object storage or HDFS][ref-cubestore-iceberg-files],
 its metastore or cache and queue store, and files being uploaded. Data that Iceberg
 queries move to disk goes there too, unless you set
 [`CUBESTORE_ICEBERG_SPILL_DIR`](#cubestore_iceberg_spill_dir). Each node needs
@@ -3855,7 +3855,7 @@ The hosts that `http://` and `https://` locations in
 [Iceberg tables][ref-cubestore-iceberg], the list applies to endpoints that are
 set in the source or sent by its catalog, and to Azure storage accounts, such as
 `myaccount.dfs.core.windows.net`. It also applies to the default endpoint of Amazon S3 Tables, such as
-`s3tables.us-east-1.amazonaws.com`, and to Hive Metastores. It doesn't apply to the
+`s3tables.us-east-1.amazonaws.com`, and to Hive Metastores and [HDFS NameNodes](/docs/pre-aggregations/iceberg-tables#storage). It doesn't apply to the
 default endpoints of AWS Glue, Amazon S3 and Google Cloud Storage. With `*`, storage endpoints for Google
 Cloud Storage and Azure, and
 [REST catalogs with `google` sign-in](/docs/pre-aggregations/iceberg-tables#options-of-a-source),
@@ -3920,7 +3920,8 @@ don't use HTTP proxies from the environment.
 The same applies to REST catalogs and Amazon S3 Tables, when you use them for
 [Iceberg tables][ref-cubestore-iceberg].
 Cube Store can't check what the host of an Iceberg storage endpoint, an
-AWS Glue endpoint or a Hive Metastore resolves or redirects to. List each such host in
+AWS Glue endpoint, a Hive Metastore or an
+[HDFS NameNode](/docs/pre-aggregations/iceberg-tables#storage) resolves or redirects to. List each such host in
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`](#cubestore_location_allow_hosts), whether the
 source sets the endpoint or its catalog sends it. `*` is not enough, except for
 Google's and Azure's own hosts.
@@ -4458,11 +4459,11 @@ router.
 ### `CUBESTORE_ICEBERG_FILE_CACHE`
 
 If `true`, each node [keeps the files of Iceberg tables that it reads from object
-storage][ref-cubestore-iceberg-files] on its local disk, in `iceberg-files` in
+storage or HDFS][ref-cubestore-iceberg-files] on its local disk, in `iceberg-files` in
 [`CUBESTORE_DATA_DIR`](#cubestore_data_dir). To set how much space they can take, use
 [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb).
 
-If `false`, a node doesn't keep these files, so it reads them from object storage each time
+If `false`, a node doesn't keep these files, so it reads them from object storage or HDFS each time
 a query needs them. When it starts, it deletes the files that it kept before.
 
 | Possible values | Default |

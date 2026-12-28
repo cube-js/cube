@@ -39,7 +39,13 @@ datafusion-proto-common = { git = "https://github.com/cube-js/arrow-datafusion.g
 iceberg = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
 iceberg-catalog-rest = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414", features = ["sigv4"] }
 iceberg-catalog-glue = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
-hive_metastore = "0.4.0"
+hive_metastore = { version = "0.4.0", features = ["tls"] }
+# The TLS of hive_metastore, which leaves the choice of cryptography to its users.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+hdfs-native = { version = "0.16.1", features = ["kms-rustls-tls"] }
+# Loads the Kerberos library of the system when a source needs it.
+libloading = "0.9"
 aws-config = "1.8.12"
 aws-credential-types = "1.2.11"
 reqsign-core = "3.3.4"
