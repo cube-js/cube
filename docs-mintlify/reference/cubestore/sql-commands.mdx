@@ -461,10 +461,9 @@ The sources of Iceberg tables, whatever catalog they use, and the built-in Icebe
 go back to the same state, which includes the replayed changes. Sources, namespaces,
 tables and views created after that state are gone, and older ones are as they were then.
 [Create later sources again](/docs/pre-aggregations/iceberg-tables#connect-a-catalog). To
-recover later tables and rows of the built-in catalog, see
+recover later tables, rows and views of the built-in catalog, and later versions of views that were
+replaced, see
 [Tables of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone).
-The same section shows how to get back views that were created or
-replaced later, from their files.
 
 `SYS METASTORE TRUNCATE` deletes the keys of the store as one range, without
 reading them, so it works even when the metastore is too damaged to read.

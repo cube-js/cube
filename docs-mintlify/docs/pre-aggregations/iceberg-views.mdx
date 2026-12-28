@@ -76,12 +76,20 @@ To change the query of a view, replace the view. Replace it too if queries on it
 column that it reads was renamed, removed or got another type.
 
 To see the current SQL and column names of a view, query `views` and `columns` in the
-[`information_schema`][ref-list] of its source. Comments aren't in these listings.
+[`information_schema`][ref-list] of its source. Comments aren't in these listings. In the built-in
+catalog and a Hive Metastore, you find them in the
+[metadata file of the view](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone). With a REST catalog, the catalog
+chooses where that file is.
+
 Before you use this SQL in a statement, [add the missing sources and double the backslashes][ref-list].
 
-If the query of the view names a renamed column, use the new name there. If it names a removed column,
-take that out of the query, and out of the list of columns if it's there. Repeat the list of columns and the comments that you want
-to keep, because the new view has only those in the statement:
+If the query of the view names a renamed column, use the new name there. If the view has no list
+of columns, it takes their names from the query. To keep the old name for queries on the view, set it
+with `AS`, as in `SELECT region AS country`. If the query selects `*`, replace the `*` with the names
+of the columns first. If the query names a removed column, take that out of the query, and out of the
+list of columns if it's there.
+
+Repeat the list of columns and the comments that you want to keep, because the new view has only those in the statement:
 
 ```sql
 CREATE OR REPLACE VIEW lake.sales.revenue_by_country (
@@ -125,9 +133,9 @@ only SQL that gives the same result in Cube Store:
 - `SELECT` with `DISTINCT`, `WHERE`, `GROUP BY` and `HAVING`, `WITH`, subqueries in `FROM`, inner and outer joins with `ON`, `CROSS JOIN` and `UNION`. `ORDER BY` is accepted too, but doesn't order the rows of the view
 - `+`, `-` and `*`, comparisons, `AND`, `OR`, `NOT`, `IN` with a list of values, `BETWEEN`, `IS NULL`, `||`, and `LIKE` without `ESCAPE` if the pattern is a string without a backslash
 - `CASE`, `coalesce`, `nullif`, and `CAST` of integer columns to `INTEGER`, `BIGINT`, `DOUBLE` or `VARCHAR` (`STRING` in Spark), of `DECIMAL` columns with a precision of up to 15 to `DOUBLE`, and of `TIMESTAMP` columns without a time zone to `DATE`
-- Dates such as `DATE '2026-01-01'`, and in views of Trino also times without a time zone, such as `TIMESTAMP '2026-01-01 00:00:00'`
+- Dates such as `DATE '2026-01-01'`, and in views of Trino also timestamps without a time zone, such as `TIMESTAMP '2026-01-01 00:00:00'`
 - `count`, `sum`, `min` and `max`, and `avg` of integers and `DOUBLE` values
-- In views of Trino, `date_trunc` of dates and of times without a time zone, to `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter` or `year`
+- In views of Trino, `date_trunc` of dates and of timestamps without a time zone, to `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter` or `year`
 
 `HAVING` can't use a name that `SELECT` gives to a result, as in
 `SELECT sum(amount) AS revenue ... HAVING revenue > 1000`.

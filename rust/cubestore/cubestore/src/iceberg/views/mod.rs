@@ -28,6 +28,8 @@ const DIALECT: &str = "cubestore";
 const ENGINE_NAME: &str = "engine-name";
 const ENGINE_VERSION: &str = "engine-version";
 pub const COMMENT: &str = "comment";
+/// Files of other engines are read in the process that serves all queries.
+const MAX_METADATA_SIZE: u64 = 32 * 1024 * 1024;
 const GZIP_MAGIC: &[u8] = &[0x1f, 0x8b];
 
 /// Requests about views, which the library's catalogs don't have. Views share their names with
@@ -166,14 +168,31 @@ pub fn no_view(view: &TableIdent) -> Error {
 }
 
 pub async fn read_metadata(file_io: &FileIO, location: &str) -> Result<ViewMetadata> {
-    let content = file_io.new_input(location)?.read().await?;
+    let input = file_io.new_input(location)?;
+    check_size(input.metadata().await?.size, location)?;
+    let content = input.read().await?;
     if !content.starts_with(GZIP_MAGIC) {
         return Ok(serde_json::from_slice(&content)?);
     }
     let mut unpacked = Vec::new();
-    let mut decoder = GzipDecoder::new(content.as_ref());
+    let decoder = GzipDecoder::new(content.as_ref());
+    let mut decoder = decoder.take(MAX_METADATA_SIZE + 1);
     decoder.read_to_end(&mut unpacked).await?;
+    check_size(unpacked.len() as u64, location)?;
     Ok(serde_json::from_slice(&unpacked)?)
+}
+
+fn check_size(size: u64, location: &str) -> Result<()> {
+    if size <= MAX_METADATA_SIZE {
+        return Ok(());
+    }
+    Err(Error::new(
+        ErrorKind::DataInvalid,
+        format!(
+            "The metadata file {} of a view has more than {} bytes",
+            location, MAX_METADATA_SIZE
+        ),
+    ))
 }
 
 /// Writes the metadata of a view to a new file and returns its location. `base` is the one that
@@ -229,6 +248,13 @@ mod tests {
         representations.map(dialect_of).collect()
     }
 
+    async fn gzip(content: &[u8]) -> Vec<u8> {
+        let mut encoder = GzipEncoder::new(Vec::new());
+        encoder.write_all(content).await.unwrap();
+        encoder.shutdown().await.unwrap();
+        encoder.into_inner()
+    }
+
     #[tokio::test]
     async fn metadata_files() {
         let directory = tempfile::tempdir().unwrap();
@@ -259,13 +285,18 @@ mod tests {
 
         // Other engines can compress it.
         let path = directory.path().join("v/metadata/packed.gz.metadata.json");
-        let mut encoder = GzipEncoder::new(Vec::new());
+        let packed = format!("file://{}", path.display());
         let content = serde_json::to_vec(&first).unwrap();
-        encoder.write_all(&content).await.unwrap();
-        encoder.shutdown().await.unwrap();
-        std::fs::write(&path, encoder.into_inner()).unwrap();
-        let read = read_metadata(&file_io, &format!("file://{}", path.display())).await;
+        std::fs::write(&path, gzip(&content).await).unwrap();
+        let read = read_metadata(&file_io, &packed).await;
         assert_eq!(read.unwrap(), first);
+
+        let large = vec![b' '; MAX_METADATA_SIZE as usize + 1];
+        for content in [gzip(&large).await, large] {
+            std::fs::write(&path, content).unwrap();
+            let error = read_metadata(&file_io, &packed).await.unwrap_err();
+            assert!(error.to_string().contains("has more than"), "{}", error);
+        }
     }
 
     #[test]
