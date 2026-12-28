@@ -1,6 +1,7 @@
 use crate::iceberg::catalog::{check_endpoints, check_token_host, check_unresolved_host};
 use crate::iceberg::file_cache::{CachedFile, FileCache, Key, OpenFile};
 use crate::iceberg::hdfs::{self, HdfsStorage};
+use crate::iceberg::maintenance::listing::{root_of, FileVersion, OpenStorage};
 use crate::iceberg::own_storage::{OwnStorage, OWN_STORAGE};
 use crate::iceberg::vended::{current_settings, VendedStorage, VENDED_ACCESS};
 use crate::import::host_filter::LocationHostFilter;
@@ -307,6 +308,8 @@ impl StorageFactory for IcebergStorageFactory {
             inner,
             allowed: self.clone(),
             kept,
+            config: config.clone(),
+            clients: Default::default(),
         }))
     }
 }
@@ -335,6 +338,17 @@ pub async fn with_outputs<T>(write: impl Future<Output = T>) -> (T, Vec<String>)
     OUTPUTS.scope(Default::default(), write).await
 }
 
+tokio::task_local! {
+    static VERSION: Option<i64>;
+}
+
+/// Runs `open`, which opens a file whose content can be replaced by another one. `version` tells its
+/// contents apart, as `ListedFile::version` does. Reading fails if the file has another version. A
+/// file whose version is not known is not checked, and not kept.
+pub async fn with_version<T>(version: Option<i64>, open: impl Future<Output = T>) -> T {
+    VERSION.scope(version, open).await
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct CheckedStorage {
     inner: Inner,
@@ -342,11 +356,55 @@ struct CheckedStorage {
     /// Where files are kept that were read, and the scope of these.
     #[serde(skip)]
     kept: Option<(Arc<FileCache>, Key)>,
+    config: StorageConfig,
+    #[serde(skip)]
+    clients: VersionClients,
+}
+
+/// By the part of paths that names the storage. A new client can have to sign in first.
+#[derive(Clone, Default)]
+struct VersionClients(Arc<tokio::sync::Mutex<HashMap<String, Arc<OpenStorage>>>>);
+
+impl std::fmt::Debug for VersionClients {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("VersionClients")
+    }
+}
+
+/// Opens one version of files whose content can be replaced by another one.
+struct VersionedStorage {
+    storage: CheckedStorage,
+    version: i64,
+}
+
+#[async_trait]
+impl OpenFile for VersionedStorage {
+    async fn open(&self, path: &str) -> Result<Box<dyn FileRead>> {
+        let client = self.storage.client(path).await?;
+        let file: FileVersion = client.open_version(path, self.version).await?;
+        Ok(Box::new(file))
+    }
+
+    async fn size(&self, path: &str) -> Result<u64> {
+        let client = self.storage.client(path).await?;
+        Ok(client.check_version(path, self.version).await?.size)
+    }
 }
 
 impl CheckedStorage {
     fn cache_for(&self, path: &str) -> Option<&(Arc<FileCache>, Key)> {
         self.kept.as_ref().filter(|_| can_be_kept(path))
+    }
+
+    async fn client(&self, path: &str) -> Result<Arc<OpenStorage>> {
+        self.check_path(path)?;
+        let mut clients = self.clients.0.lock().await;
+        if let Some(client) = clients.get(root_of(path)) {
+            return Ok(client.clone());
+        }
+        let client = Arc::new(OpenStorage::of(&self.allowed, &self.config, path).await?);
+        clients.insert(root_of(path).to_string(), client.clone());
+        Ok(client)
     }
 
     fn check_path(&self, path: &str) -> Result<()> {
@@ -390,6 +448,11 @@ impl Storage for CheckedStorage {
     }
 
     async fn metadata(&self, path: &str) -> Result<FileMetadata> {
+        if let Ok(Some(version)) = VERSION.try_with(|version| *version) {
+            let storage = self.clone();
+            let size = VersionedStorage { storage, version }.size(path).await?;
+            return Ok(FileMetadata { size });
+        }
         self.for_path(path).await?.metadata(path).await
     }
 
@@ -405,12 +468,29 @@ impl Storage for CheckedStorage {
     }
 
     async fn reader(&self, path: &str) -> Result<Box<dyn FileRead>> {
-        let Some((cache, scope)) = self.cache_for(path) else {
-            return self.open(path).await;
-        };
         self.check_path(path)?;
-        let source = Box::new(self.clone());
-        let file = CachedFile::new(cache.clone(), *scope, path.to_string(), source);
+        let source: Box<dyn OpenFile>;
+        let version = VERSION.try_with(|version| *version);
+        match version {
+            // Files of Iceberg tables have one content.
+            Err(_) => source = Box::new(self.clone()),
+            Ok(Some(version)) => {
+                let storage = self.clone();
+                source = Box::new(VersionedStorage { storage, version });
+            }
+            Ok(None) => return self.open(path).await,
+        }
+        let Some((cache, scope)) = self.cache_for(path) else {
+            return source.open(path).await;
+        };
+        let scope = match version {
+            Ok(Some(version)) => {
+                let scope = Sha256::new().chain_update(scope);
+                scope.chain_update(version.to_le_bytes()).finalize().into()
+            }
+            _ => *scope,
+        };
+        let file = CachedFile::new(cache.clone(), scope, path.to_string(), source);
         Ok(Box::new(file))
     }
 
@@ -457,12 +537,13 @@ impl Storage for CheckedStorage {
         failed.map_or(Ok(()), Err)
     }
 
-    // The files returned here have only `inner` if it never changes and the cache doesn't take
-    // them: their path was checked and doesn't change either.
+    // The files returned here have only `inner` if it never changes, the cache doesn't take them,
+    // and nobody replaces them: their path was checked and doesn't change either.
     fn new_input(&self, path: &str) -> Result<InputFile> {
         self.check_path(path)?;
+        let is_plain = self.cache_for(path).is_none() && VERSION.try_with(|_| ()).is_err();
         match &self.inner {
-            Inner::Fixed(storage) if self.cache_for(path).is_none() => storage.new_input(path),
+            Inner::Fixed(storage) if is_plain => storage.new_input(path),
             _ => Ok(InputFile::new(Arc::new(self.clone()), path.to_string())),
         }
     }

@@ -803,7 +803,7 @@ async fn statistics_file(table: &Table, file_type: &str) -> String {
     path
 }
 
-fn encode(batch: &RecordBatch, format: DataFileFormat) -> Vec<u8> {
+pub(super) fn encode(batch: &RecordBatch, format: DataFileFormat) -> Vec<u8> {
     let mut bytes = Vec::new();
     match format {
         DataFileFormat::Avro => {

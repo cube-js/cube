@@ -1,11 +1,13 @@
-//! Tells whether two stages return the same rows. Data and delete files never change, so the names
-//! of those that a stage reads are enough to know their rows.
+//! Tells whether two stages return the same rows, by the names of the files that they read. A file
+//! of an Iceberg table never changes. One of a Hive table can be replaced under the same name, so
+//! the key has its version too, which the split carries as the data sequence number.
 
 use crate::iceberg::broadcast_join::BroadcastJoinExec;
 use crate::iceberg::distributed::iceberg_scan;
 use crate::iceberg::join_filters::filters_set_by;
 use crate::iceberg::spilling_aggregate::SpillingAggregateExec;
 use crate::iceberg::spilling_join::SpillingJoinExec;
+use crate::iceberg::spilling_sort::SpillingSortExec;
 use crate::iceberg::splits::IcebergSplits;
 use datafusion::arrow::datatypes::Schema;
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode, TreeNodeRecursion};
@@ -74,6 +76,7 @@ impl Steps {
                     } else if !plan.is::<SpillingJoinExec>()
                         && !plan.is::<SpillingAggregateExec>()
                         && !plan.is::<BroadcastJoinExec>()
+                        && !plan.is::<SpillingSortExec>()
                     {
                         break;
                     }

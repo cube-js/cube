@@ -243,7 +243,10 @@ that source instead of `lake`. Then run the query above for each table. The list
 has [views](/docs/pre-aggregations/iceberg-views) too, and the query fails for them. In the built-in
 catalog and Hive Metastores, a view has a directory of the same form as a table. To see which names
 belong to views, query `information_schema.views` of the source, and keep every directory that
-starts with the name of a view. Also keep every directory whose table you can't identify.
+starts with the name of a view. In a Hive Metastore, the list also has
+[Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables). For these, the query fails
+with an error that says that the table is a Hive table. Keep their directories, which
+`DESCRIBE FORMATTED` shows in Hive. Also keep every directory whose table you can't identify.
 
 The directory `iceberg-tables` in the storage of Cube Store has the files of
 [external tables](/docs/pre-aggregations/iceberg-external-tables) and of the views in their schemas.

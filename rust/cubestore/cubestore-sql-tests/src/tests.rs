@@ -8,6 +8,7 @@ use crate::iceberg::external_table_tests::*;
 use crate::iceberg::format_tests::*;
 use crate::iceberg::function_tests::*;
 use crate::iceberg::grouping_tests::*;
+use crate::iceberg::hive_table_tests::iceberg_hive_tables;
 use crate::iceberg::new_table_tests::*;
 use crate::iceberg::security_tests::*;
 use crate::iceberg::tests::*;
@@ -486,6 +487,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_built_in_catalog", iceberg_built_in_catalog),
         t("iceberg_hive_catalog", iceberg_hive_catalog),
         t("iceberg_hive_security", iceberg_hive_security),
+        t("iceberg_hive_tables", iceberg_hive_tables),
         t("iceberg_hdfs", iceberg_hdfs),
         t("iceberg_s3_tables", iceberg_s3_tables),
         t("iceberg_distributed", iceberg_distributed),
@@ -620,6 +622,7 @@ lazy_static::lazy_static! {
         "iceberg_file_format_changes",
         "iceberg_hive_catalog",
         "iceberg_hive_security",
+        "iceberg_hive_tables",
         "iceberg_hdfs",
         "iceberg_s3_tables",
         "iceberg_distributed_changes",

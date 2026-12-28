@@ -406,7 +406,7 @@ fn column_of(expr: &Arc<dyn PhysicalExpr>, data_type: &DataType, schema: &Schema
     (is_ordered(data_type) && is_same).then_some(column)
 }
 
-fn datum(value: &ScalarValue) -> Option<Datum> {
+pub fn datum(value: &ScalarValue) -> Option<Datum> {
     Some(match value {
         ScalarValue::Boolean(Some(v)) => Datum::bool(*v),
         ScalarValue::Int32(Some(v)) => Datum::int(*v),

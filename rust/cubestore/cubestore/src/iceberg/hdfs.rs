@@ -431,8 +431,19 @@ impl HdfsStorage {
         Ok(self.existing(path).await?.modification_time as i64)
     }
 
-    /// Lists all files under a directory. There are none if it doesn't exist.
-    pub async fn list(&self, location: &str) -> Result<BoxStream<'static, Result<ListedFile>>> {
+    /// `None` if there is no such file.
+    pub async fn size_and_time(&self, path: &str) -> Result<Option<(u64, i64)>> {
+        let file = self.status(path).await?;
+        Ok(file.map(|file| (file.length as u64, file.modification_time as i64)))
+    }
+
+    /// Lists the files in a directory, and those in directories below it if `is_recursive`. There
+    /// are none if it doesn't exist.
+    pub async fn list(
+        &self,
+        location: &str,
+        is_recursive: bool,
+    ) -> Result<BoxStream<'static, Result<ListedFile>>> {
         let (cluster, directory) = self.open(location).await?;
         let Some(root) = listed_root(location, &directory) else {
             return Err(Error::new(
@@ -445,7 +456,7 @@ impl HdfsStorage {
         }
         let (sender, receiver) = tokio::sync::mpsc::channel(1000);
         let listing = RUNTIME.spawn(async move {
-            let files = cluster.client.list_status_iter(&directory, true);
+            let files = cluster.client.list_status_iter(&directory, is_recursive);
             let mut files = files.into_stream();
             while let Some(file) = files.next().await {
                 let file = match file {
@@ -453,6 +464,8 @@ impl HdfsStorage {
                     Ok(file) => Ok(ListedFile {
                         path: format!("{}{}", root, file.path),
                         modified_at: Some(file.modification_time as i64),
+                        size: file.length as u64,
+                        etag: None,
                     }),
                     Err(e) => Err(hdfs_error(e)),
                 };

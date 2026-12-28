@@ -105,6 +105,14 @@ impl IcebergSplits {
         self
     }
 
+    /// For files that don't tell their rows before they are opened.
+    pub fn with_estimated_rows(mut self, rows: Option<usize>) -> Self {
+        if let (Precision::Absent, Some(rows)) = (self.num_rows, rows) {
+            self.num_rows = Precision::Inexact(rows);
+        }
+        self
+    }
+
     pub fn table_rows(&self) -> Option<u64> {
         self.table_rows
     }

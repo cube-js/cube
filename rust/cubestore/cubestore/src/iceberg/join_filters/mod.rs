@@ -11,5 +11,6 @@ mod useful;
 
 pub use bloom::bloom_function;
 pub use build::{filter_types, finish_without_run, BuildKeys, MAX_VALUES};
+pub use keys::{datum, is_ordered};
 pub use running::{load_bounds, FileBounds, JoinFilterWait, RunningFilters, ScanFilters};
 pub use useful::{filters_set_by, without_unsent_filters, UsefulFilters};

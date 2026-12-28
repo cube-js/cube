@@ -1746,7 +1746,7 @@ pub async fn iceberg_spilling(service: Box<dyn SqlClient>) -> TestResult {
     }
 
     let total = ROWS * FILES;
-    let sql = "SELECT count(*), sum(rn) FROM (SELECT n, row_number() OVER (ORDER BY text) rn FROM lake.db.wide) t WHERE n + 1 = rn";
+    let sql = "SELECT count(*), sum(rn) FROM (SELECT n, row_number() OVER (ORDER BY text, n) rn FROM lake.db.wide) t WHERE n + 1 = rn";
     let sorted = plan(service, sql).await;
     // Workers of a cluster have a limit each, and sort less than that.
     if !sorted.contains("DistributedExec") {
@@ -2974,12 +2974,15 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
 
         // Tables in other formats are left alone.
         server.add_other_table("sales", "logs");
-        for sql in [
-            "SELECT * FROM hive.sales.logs",
-            "DROP TABLE hive.sales.logs",
+        for (sql, expected) in [
+            (
+                "SELECT * FROM hive.sales.logs",
+                "only tables of Parquet files",
+            ),
+            ("DROP TABLE hive.sales.logs", "not an Iceberg table"),
         ] {
             let message = query_error(service, sql).await;
-            assert!(message.contains("not an Iceberg table"), "{}", message);
+            assert!(message.contains(expected), "{}", message);
         }
         let tables = "SELECT table_name FROM hive.information_schema.tables WHERE table_name IN ('kept', 'logs')";
         assert_eq!(query(service, tables).await, rows(&["kept"]));

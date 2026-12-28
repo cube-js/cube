@@ -3135,7 +3135,7 @@ after reconnecting. Cube Store doesn't keep results that it
 ### `CUBESTORE_EVENT_LOOP_WORKER_THREADS`
 
 The number of threads that run Cube Store's work in the main process and in
-each select worker. Queries over Iceberg tables run on threads of their own, set with
+each select worker. Queries over Iceberg and Hive tables run on threads of their own, set with
 [`CUBESTORE_ICEBERG_TARGET_PARTITIONS`](#cubestore_iceberg_target_partitions). To keep
 Cube Store within a CPU limit you give its container, lower both.
 
@@ -3167,7 +3167,7 @@ the router; workers ignore it.
 ### `CUBESTORE_MAIN_STACK_SIZE`
 
 The stack size, in bytes, of each thread of the main Cube Store process, except the
-threads that run queries over Iceberg tables, whose stack is always 8 MiB. This
+threads that run queries over Iceberg and Hive tables, whose stack is always 8 MiB. This
 stack holds the query nesting that
 [`CUBESTORE_SQL_PARSER_RECURSION_LIMIT`](#cubestore_sql_parser_recursion_limit)
 and [`CUBESTORE_MAX_QUERY_PLAN_DEPTH`](#cubestore_max_query_plan_depth) allow,
@@ -3507,7 +3507,7 @@ of them.
 
 The local directory where a node keeps its copies of partition files and of
 [kept results of Iceberg queries][ref-cubestore-iceberg-stages], the
-[files of Iceberg tables that it read from object storage or HDFS][ref-cubestore-iceberg-files],
+[files of Iceberg and Hive tables that it read from object storage or HDFS][ref-cubestore-iceberg-files],
 its metastore or cache and queue store, and files being uploaded. Data that Iceberg
 queries move to disk goes there too, unless you set
 [`CUBESTORE_ICEBERG_SPILL_DIR`](#cubestore_iceberg_spill_dir). Each node needs
@@ -3588,7 +3588,7 @@ The maximum size, in GiB, of the data stored for the partitions of one worker.
 Past it, a build that writes to that worker fails. See [storage
 limits][ref-cubestore-storage-limits]. `0` turns the limit off.
 
-The [files of Iceberg tables that a node keeps on its disk][ref-cubestore-iceberg-files]
+The [files of Iceberg and Hive tables that a node keeps on its disk][ref-cubestore-iceberg-files]
 can use what the partitions on that disk leave of this limit. They never make a build
 fail: Cube Store deletes them when partitions need the space. To limit them on the router
 too, set the variable there as well.
@@ -3852,7 +3852,7 @@ and the file location, regardless of load.
 
 The hosts that `http://` and `https://` locations in
 `CREATE TABLE ... LOCATION` can point to. For
-[Iceberg tables][ref-cubestore-iceberg], the list applies to endpoints that are
+[Iceberg and Hive tables][ref-cubestore-iceberg], the list applies to endpoints that are
 set in the source or sent by its catalog, and to Azure storage accounts, such as
 `myaccount.dfs.core.windows.net`. It also applies to the default endpoint of Amazon S3 Tables, such as
 `s3tables.us-east-1.amazonaws.com`, and to Hive Metastores and [HDFS NameNodes](/docs/pre-aggregations/iceberg-tables#storage). It doesn't apply to the
@@ -3891,7 +3891,7 @@ it again.
 ### `CUBESTORE_LOCATION_ALLOW_LOCAL_FS`
 
 If `true`, a location in `CREATE TABLE ... LOCATION`, or the files of an
-[Iceberg table][ref-cubestore-iceberg], can be on the local filesystem of the
+[Iceberg or Hive table][ref-cubestore-iceberg], can be on the local filesystem of the
 Cube Store node. If `false`, Cube Store rejects local
 paths, except for
 [external tables](/docs/pre-aggregations/iceberg-external-tables#use-a-table),
@@ -4387,7 +4387,7 @@ can use up to twice this much for one query. Steps that can use the disk continu
 there when they reach the limit, and other steps fail the query. Without a value
 there is no limit.
 Set it on the router and every worker: each node applies its own value. For
-Iceberg tables and for `CREATE TABLE ... AS`, which includes
+Iceberg and Hive tables, and for `CREATE TABLE ... AS`, which includes
 [pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
 set [`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit) instead.
 
@@ -4432,7 +4432,8 @@ Set the same value on the router and every worker.
 
 These variables set how Cube Store runs [queries and writes on Iceberg
 tables][ref-cubestore-iceberg], how much memory and disk they can use, and how long Cube
-Store has to keep old files of these tables. `CREATE TABLE ... AS` for Cube Store tables,
+Store has to keep old files of these tables. The variables for queries also apply to queries
+of [Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables). `CREATE TABLE ... AS` for Cube Store tables,
 which includes [pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
 counts as a write on an Iceberg table for these variables, whatever tables it reads. To make slow queries faster, see
 [Speed up Iceberg queries in Cube Store][ref-cubestore-iceberg-speed]. In a cluster, set
@@ -4460,7 +4461,7 @@ router.
 
 ### `CUBESTORE_ICEBERG_FILE_CACHE`
 
-If `true`, each node [keeps the files of Iceberg tables that it reads from object
+If `true`, each node [keeps the files of Iceberg and Hive tables that it reads from object
 storage or HDFS][ref-cubestore-iceberg-files] on its local disk, in `iceberg-files` in
 [`CUBESTORE_DATA_DIR`](#cubestore_data_dir). To set how much space they can take, use
 [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb).
@@ -4503,7 +4504,9 @@ the tables. Some joins and filters can stay after the joins written before them:
   let it move,
   [run `ANALYZE`](/docs/pre-aggregations/iceberg-query-performance#improve-the-estimates-with-analyze)
   on both the table that you filter and the table in the subquery. `ANALYZE` works only on
-  [Iceberg tables][ref-iceberg-reuse-limits].
+  [Iceberg tables][ref-iceberg-reuse-limits]. Copy the rows that you need from a Hive table into an Iceberg table with
+  [`CREATE TABLE ... AS`](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows),
+  run `ANALYZE` on that one and query it instead.
 - In a query that joins more than 64 tables, the joins and filters after the first 64
   tables. The subquery of a filter counts as a table.
 

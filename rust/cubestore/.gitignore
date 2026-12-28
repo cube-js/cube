@@ -15,3 +15,5 @@ cubestore/db-tmp
 /cubestore/test-*-upstream/
 cubestore/*-local-store
 cubestore/*-upstream
+cubestore-sql-tests/*-local-store
+cubestore-sql-tests/*-upstream

@@ -140,13 +140,11 @@ impl ColumnBounds {
         value(min).zip(value(max))
     }
 
-    #[cfg(test)]
     pub fn between(min: Datum, max: Datum, has_nulls: bool) -> Self {
         let bounds = Bounds::Between(min, max);
         Self { bounds, has_nulls }
     }
 
-    #[cfg(test)]
     pub fn only_nulls() -> Self {
         Self {
             bounds: Bounds::OnlyNulls,
@@ -343,7 +341,7 @@ fn shortest_width(column: &Column) -> usize {
     }
 }
 
-fn scalar(value: &Datum) -> Option<ScalarValue> {
+pub fn scalar(value: &Datum) -> Option<ScalarValue> {
     to_scalar(value.literal(), value.data_type())
 }
 

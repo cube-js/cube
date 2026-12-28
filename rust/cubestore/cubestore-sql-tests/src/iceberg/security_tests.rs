@@ -1,6 +1,7 @@
 //! Tests of Hive Metastores that need TLS or a password, and of tables in HDFS.
 
 use super::hive_server::HiveServer;
+use super::hive_table_tests::PARQUET;
 use super::tests::{query, query_error, TestResult};
 use crate::rows::rows;
 use crate::SqlClient;
@@ -237,6 +238,10 @@ pub async fn iceberg_hdfs(service: Box<dyn SqlClient>) -> TestResult {
         );
         service.exec_query(&source).await?;
         hdfs_works(service, &format!("{}.db", name)).await?;
+        // The metastore of the test has no sign-in.
+        if !options.contains("hive.metastore.") {
+            hive_tables_in_hdfs(service, &format!("{}.raw", name), options).await?;
+        }
     }
     Ok(())
 }
@@ -306,6 +311,66 @@ async fn hdfs_works(service: &dyn SqlClient, schema: &str) -> TestResult {
         let drop = format!("DROP TABLE {table} PURGE");
         service.exec_query(&drop).await?;
     }
+    service.exec_query(&format!("DROP SCHEMA {schema}")).await?;
+    Ok(())
+}
+
+/// Reads the files of Iceberg tables as those of Hive tables.
+async fn hive_tables_in_hdfs(service: &dyn SqlClient, schema: &str, options: &str) -> TestResult {
+    let (server, uri) = HiveServer::start(3).await;
+    let options = match options.split_once("uri = '") {
+        Some((before, after)) => {
+            let after = after.split_once('\'').unwrap().1;
+            format!("{before}uri = '{uri}'{after}")
+        }
+        None => options.replace(
+            "type = 'cubestore'",
+            &format!("type = 'hive', uri = '{uri}'"),
+        ),
+    };
+    for (name, more) in [
+        ("flat", ""),
+        ("deep", ", \"hive.recursive-directories\" = 'true'"),
+    ] {
+        let source =
+            format!("CREATE SOURCE OR UPDATE {name} AS 'iceberg' VALUES ({options}{more})");
+        service.exec_query(&source).await?;
+    }
+    service.exec_query("CREATE SCHEMA flat.raw").await?;
+    service
+        .exec_query(&format!("CREATE SCHEMA {schema}"))
+        .await?;
+    let columns = [("id", "bigint"), ("city", "string")];
+    let values = "VALUES (1, 'Oslo'), (2, 'Rome')";
+    for (table, partitions) in [("plain", ""), ("parts", "PARTITION BY (city)")] {
+        let name = format!("{schema}.{table}");
+        let create = format!("CREATE TABLE {name} (id bigint, city text) {partitions}");
+        service.exec_query(&create).await?;
+        query(service, &format!("INSERT INTO {name} {values}")).await;
+        let files = format!("SELECT file_path FROM {schema}.\"{table}$files\"");
+        let files = query(service, &files).await;
+        let TableValue::String(file) = &files[0][0] else {
+            panic!("Expected a path, got {:?}", files);
+        };
+        let directory = &file[..file.find("/data/").unwrap() + "/data".len()];
+        server.add_file_table(&format!("raw.{table}"), &columns, &[], PARQUET, directory);
+    }
+    let sum = |source: &str, table: &str| format!("SELECT sum(id) FROM {source}.raw.{table}");
+    assert_eq!(query(service, &sum("flat", "plain")).await, rows(&[3]));
+    // Each file is in a directory of its own.
+    let count = "SELECT count(*) FROM flat.raw.parts";
+    assert_eq!(query(service, count).await, rows(&[0]));
+    assert_eq!(query(service, &sum("deep", "parts")).await, rows(&[3]));
+    let insert = format!("INSERT INTO {schema}.plain VALUES (4, 'Bern')");
+    query(service, &insert).await;
+    assert_eq!(query(service, &sum("flat", "plain")).await, rows(&[7]));
+
+    for table in ["plain", "parts"] {
+        let drop = format!("DROP TABLE {schema}.{table} PURGE");
+        service.exec_query(&drop).await?;
+    }
+    let count = "SELECT count(*) FROM flat.raw.plain";
+    assert_eq!(query(service, count).await, rows(&[0]));
     service.exec_query(&format!("DROP SCHEMA {schema}")).await?;
     Ok(())
 }

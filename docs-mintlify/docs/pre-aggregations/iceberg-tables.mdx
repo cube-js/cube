@@ -1,12 +1,12 @@
 ---
 title: Query and write Iceberg tables with Cube Store
-description: Connect Cube Store to an Apache Iceberg catalog, query and write its tables with SQL, and build cubes on them.
+description: Connect Cube Store to an Apache Iceberg catalog or a Hive Metastore, query and write its tables with SQL, and build cubes on them.
 ---
 
 <Warning>
 
-Iceberg tables in Cube Store are currently in preview, and the SQL may still
-change. Reach out to the [Cube support team](/admin/account-billing/support)
+Iceberg and Hive tables in Cube Store are currently in preview, and the SQL may
+still change. Reach out to the [Cube support team](/admin/account-billing/support)
 to activate them for your account.
 
 </Warning>
@@ -16,6 +16,9 @@ object storage or HDFS. You can use it to query data that other engines, such as
 Trino, already write to your data lake, without loading a copy of it into
 Cube Store first. You can also build cubes on that data, and store results in a
 catalog where those engines can read them.
+
+Cube Store can also query the plain Parquet tables of a Hive Metastore. See
+[Query Hive tables](#query-hive-tables).
 
 To create Iceberg tables that only Cube Store uses, you don't need to connect a catalog or set up
 a bucket. See [Create Iceberg tables in the storage of Cube Store][ref-external].
@@ -427,6 +430,58 @@ the rows of a query in Cube Store, use
 [`CREATE TABLE ... AS`](/admin/connect-to-data/data-sources/cube-store#copy-a-table) with the name of
 a new Cube Store table.
 
+### Query Hive tables
+
+A Hive Metastore often also has tables that aren't in the Iceberg format: Parquet files in one
+directory per partition, such as those that Kafka Connect, Hive or Spark write. You can query
+them through a source of type `hive`, which the **Hive Metastore** tab in
+[Connect a catalog](#connect-a-catalog) shows how to create. You can also join them with Iceberg
+tables and [tables of Cube Store](#join-with-cube-store-tables), and [build cubes on them](#build-a-data-model-on-iceberg-tables), without changing how
+they are written:
+
+```sql
+SELECT status, count(*) AS requests
+FROM lake.logs.requests
+WHERE day >= '2026-01-01' AND hour = '2026-01-01T14'
+GROUP BY 1;
+```
+
+Filter by partition columns, here `day` and `hour`, to read only the files of the
+partitions that match. This also works with expressions, such as
+`concat(hour, ':00:00') >= '2026-01-01T14:00:00'`. It doesn't work if a filter compares a
+partition column with the value of a subquery, as in
+`day = (SELECT max(day) FROM lake.logs.requests)`. Run the subquery on its own first, and write
+its result in the filter. Conditions on other columns can also skip parts
+of files, but [not with every filter](/docs/pre-aggregations/iceberg-query-performance#limitations). A join by a partition column can also
+[skip the partitions][ref-join-skips] that the other side has no rows for.
+
+Cube Store lists the directories of the table to find its files, so the
+[credentials for table files](#storage) have to allow that. On S3, it takes `s3:ListBucket` on
+the bucket.
+
+Other programs can add and delete files while you query the table:
+
+- Cube Store lists the files anew for every query, so it reads files added to a known
+  partition right away, with [an exception](#limitations). It reads a new partition once the metastore has it. If the program
+  that writes the files doesn't add partitions to the metastore, run `MSCK REPAIR TABLE` in
+  Hive or `system.sync_partition_metadata` in Trino.
+- If a file is deleted or replaced while a query runs, Cube Store lists the files again and
+  repeats the query, up to two times. The query fails if it loses a file once more, or if Cube
+  Store has already returned a part of the result. Repeat the query in that case.
+
+Cube Store finds columns in files by name, whatever the case of the letters. In
+queries, write column names in lower case, because the metastore keeps them that way: a column
+`userId` in the files is `userid` in a query. A column that a file lacks is `NULL`.
+
+If the table has files in directories below those of its partitions, or below its own
+directory if it has no partitions, set
+[`hive.recursive-directories`](#catalog) in the source. Otherwise, Cube Store leaves these
+files out.
+
+You can't change Hive tables with Cube Store. To change their rows, create an Iceberg table from
+the Hive table with [`CREATE TABLE ... AS`](#create-tables-and-insert-rows), and change that one.
+It doesn't get rows that are written to the Hive table later. For the tables that Cube Store can't read, see [Limitations](#limitations).
+
 ### List tables and columns
 
 To find out what a source has, query its `information_schema`. It has the tables
@@ -455,7 +510,7 @@ The lists leave out what the credentials of the source have no access to, and wh
 read: see [Limitations](#limitations).
 
 The `information_schema` of Cube Store, without the name of a source, doesn't have
-Iceberg tables or views. To list external tables and the views in their schemas, see
+Iceberg or Hive tables, or their views. To list external tables and the views in their schemas, see
 [Limitations of external tables](/docs/pre-aggregations/iceberg-external-tables#limitations).
 
 To list the sources that you created, query `system.sources`:
@@ -571,7 +626,8 @@ If partitions have many small files,
 
 ## Build a data model on Iceberg tables
 
-A cube can read an Iceberg table if Cube Store is its data source. By default, that is the
+A cube can read an Iceberg table or a [Hive table](#query-hive-tables) if Cube Store is its
+data source. By default, that is the
 Cube Store that Cube also uses for pre-aggregations. In Cube, the deployment is already
 connected to it. In Cube Core, set its address with
 [`CUBEJS_CUBESTORE_HOST`](/reference/configuration/environment-variables#cubejs_cubestore_host)
@@ -1038,6 +1094,7 @@ the built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maint
 | `hive.metastore.thrift.client.ssl.trust-certificate` | Text of a PEM file with the certificates to trust. Without it, Cube Store trusts those of its operating system |
 | `hive.metastore.thrift.client.ssl.key` | Text of a PEM file with a private key and its certificate, if the Hive Metastore asks clients for a certificate |
 | `thrift_transport` | `buffered` or `framed`, as the Hive Metastore is set up. The default is `buffered`, which `PLAIN` and `KERBEROS` require |
+| `hive.recursive-directories` | With `true`, queries on [Hive tables](#query-hive-tables) also read files in directories below that of a partition, or of a table without partitions. The default is `false` |
 
 ### Storage
 
@@ -1079,8 +1136,8 @@ generating cubes fails, even if the credentials have access to every table. Unti
 them that permission, you can list the tables of a namespace that you name in the query,
 for example with `WHERE table_schema = 'sales'`.
 
-With AWS Glue, a Hive Metastore or the built-in catalog, Cube Store reads the columns of a table from its
-metadata file in storage. In a Hive Metastore and the built-in catalog, it reads the columns and the
+With AWS Glue, a Hive Metastore or the built-in catalog, Cube Store reads the columns of an Iceberg table
+from its metadata file in storage. In a Hive Metastore and the built-in catalog, it reads the columns and the
 SQL of a view the same way. The error also appears if the credentials for storage can't
 read any of these files. Give them read access to the files, or set other credentials for
 table files in the [options of the source](#storage).
@@ -1132,6 +1189,31 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
     [a lower limit on operators](/docs/pre-aggregations/iceberg-views#limitations).
 - You can't change the rows or the partitioning of tables with format version 1, or create
   branches and tags in them. [Upgrade such a table](#change-table-properties) to version 2 first.
+- Of the tables in a Hive Metastore that aren't Iceberg tables, Cube Store reads only those
+  with Parquet files. It refuses transactional tables, Delta and Hudi tables, tables in other
+  formats, such as ORC or text, and [views][ref-views] that aren't in the Iceberg format. `information_schema` leaves them out. In AWS Glue,
+  Cube Store reads only Iceberg tables.
+- If a [Hive table](#query-hive-tables) with Parquet files has partitions in another format, for
+  example from before it was changed to Parquet, a query that reads one of them fails. Filter by
+  partition columns to leave them out.
+- In a [Hive table](#query-hive-tables), Cube Store leaves out files whose name starts with `_` or
+  `.`, as Hive does, because other programs use such names for files that aren't finished. The same
+  goes for files in directories with such a name below that of a partition, or of a
+  table without partitions. If these files have rows of the table, rename the files or directories.
+- A query on a [Hive table](#query-hive-tables) fails if it reads a column that has another kind
+  of type in a file than in the metastore, for example text instead of a number, or a number that
+  is too large for the type in the metastore. To fix it, change the type of the column in the
+  metastore to one that fits all files. If no type does, for example because some files have text
+  and others have numbers, or some have `DECIMAL` and others `DOUBLE`, leave the column out of the
+  query, or filter by partition columns so that the query reads only files that fit. A `DECIMAL`
+  with more digits after the point than the metastore has for the column is rounded instead.
+- Cube Store leaves out columns of a [Hive table](#query-hive-tables) whose type it can't read,
+  such as `uniontype`. `SELECT *` and `information_schema` don't have them, and a query that names
+  one fails.
+- [Earlier versions](#query-an-earlier-version-of-a-table), [metadata tables](#inspect-a-table),
+  [`ANALYZE`](/docs/pre-aggregations/iceberg-query-performance#improve-the-estimates-with-analyze),
+  [branches and tags][ref-branches] and
+  [merging small files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) aren't available for Hive tables.
 - `DELETE`, `UPDATE` and `MERGE` can fail on a table of format version 3 that has position
   delete files in the ORC or Avro format from before its upgrade to that version. To remove
   these delete files,
@@ -1150,10 +1232,11 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   [copy a table](#copy-a-table) that has columns of the Iceberg type `timestamp_ns` or
   `timestamptz_ns`, or read such columns in a `CREATE TABLE ... AS`, the new table lacks the
   nanoseconds.
-- A condition in `WHERE` that calls a function on a column can keep Cube Store from skipping
-  files. So does one that compares a `DATE` column with a timestamp. The result is right, but the
-  query reads more files. Compare the column itself with a constant of its type instead. For
-  example, take a string column `hour` with values such as `2026-12-22T11`, and a `DATE` column
+- A condition in `WHERE` that calls a function on a column, or that compares a `DATE` column with
+  a timestamp, can keep Cube Store from skipping files. The result is right, but the query reads
+  more files. This doesn't apply to conditions that use only
+  [partition columns of a Hive table](#query-hive-tables). For other columns, compare the column
+  itself with a constant of its type instead. For example, take a string column `hour` with values such as `2026-12-22T11`, and a `DATE` column
   `day`. Write
   `hour >= '2026-12-22T11'` instead of
   `from_iso8601_timestamp(concat(hour, ':00:00')) >= from_iso8601_timestamp('2026-12-22T11')`, and
@@ -1164,7 +1247,7 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 - `ALTER TABLE` can't rename a table, move a column that exists, or change the sort order.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
-- `FILTER (WHERE ...)` works only in statements that use an Iceberg table. In queries that read
+- `FILTER (WHERE ...)` works only in statements that use an Iceberg or Hive table. In queries that read
   only pre-aggregations and other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
   `count(CASE WHEN amount > 1000 THEN 1 END)` instead of
   `count(*) FILTER (WHERE amount > 1000)`.
@@ -1239,7 +1322,7 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   this, [set the table property](#change-table-properties) `write.datafusion.fanout.enabled` to
   `false`. Cube Store does so for the partitioned tables it creates, and when you change the
   partitioning of a table that doesn't have the property.
-- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in statements that use an Iceberg table. In
+- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in statements that use an Iceberg or Hive table. In
   queries that read only pre-aggregations and other Cube Store tables, compute each level of grouping in a
   separate query with a plain `GROUP BY`.
 - Cube Store writes only Parquet files. `INSERT`, `UPDATE`, `MERGE` and `optimize` fail on a table with the
@@ -1252,8 +1335,8 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 - An insert or another statement that writes a file larger than one HDFS block can fail while a
   DataNode is down. Run the statement again after the DataNode is back, or after the NameNode
   has marked it as dead and no longer chooses it for new blocks.
-- In statements on Iceberg tables, Cube Store treats some numbers as a `DOUBLE`, which keeps only
-  about 15 digits. These are numbers with a decimal point or an exponent, and whole numbers below
+- In statements on Iceberg or Hive tables, Cube Store treats some numbers as a `DOUBLE`, which
+  keeps only about 15 digits. These are numbers with a decimal point or an exponent, and whole numbers below
   `-9223372036854775808` or above `18446744073709551615`. Such a number keeps all of its digits only
   where you write it directly to a `DECIMAL` column, compare it with a `DECIMAL`, or cast it to
   `DECIMAL`. Everywhere else, Cube Store can round it, for example in arithmetic, function calls,

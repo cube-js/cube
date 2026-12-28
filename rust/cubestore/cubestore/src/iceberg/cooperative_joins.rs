@@ -1,5 +1,6 @@
 use crate::iceberg::broadcast_join::BroadcastJoinExec;
 use crate::iceberg::spilling_join::SpillingJoinExec;
+use crate::iceberg::step_wrapper::WrappedStep;
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode};
 use datafusion::config::ConfigOptions;
 use datafusion::error::Result;

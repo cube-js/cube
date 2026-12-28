@@ -66,7 +66,8 @@ AS
 SELECT * FROM lake.sales.orders WHERE status = 'paid';
 ```
 
-A view can read Iceberg tables and other Iceberg views, also those of other sources that are
+A view can read Iceberg tables,
+[Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables) and other Iceberg views, also those of other sources that are
 connected to Cube Store, but not pre-aggregations or other Cube Store tables. You can use it in queries like a table, for example as the
 [`sql_table` of a cube][ref-model]. To change rows, change the tables that the view reads.
 

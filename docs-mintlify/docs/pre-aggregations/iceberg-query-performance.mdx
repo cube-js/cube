@@ -5,8 +5,8 @@ description: Share queries over Iceberg tables between workers, keep their files
 
 <Warning>
 
-Iceberg tables in Cube Store are currently in preview, and the SQL may still
-change. Reach out to the [Cube support team](/admin/account-billing/support)
+Iceberg and Hive tables in Cube Store are currently in preview, and the SQL may
+still change. Reach out to the [Cube support team](/admin/account-billing/support)
 to activate them for your account.
 
 </Warning>
@@ -15,6 +15,10 @@ Use this page to make queries over Iceberg tables faster: let workers share them
 table files on local disks, reuse results and speed up joins. If a table has many small files,
 [merge them](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) first. You can
 also set how much memory, disk and time queries and writes can use.
+
+The settings on this page also apply to queries of
+[Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables), but `ANALYZE` and merging
+small files [work only on Iceberg tables](/docs/pre-aggregations/iceberg-tables#limitations).
 
 To connect a catalog, or to query, create, fill and change tables, start with
 [Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
@@ -73,8 +77,10 @@ Each node keeps the parts of table files that it reads from object storage or HD
 local disk, so later queries that need the same columns of the same files read them from there.
 This also helps queries that filter or aggregate the data in another way, which can't
 [reuse results](#reuse-results-between-queries). Workers get the same files in every query
-where possible (see [Limitations](#limitations)). Queries never see outdated rows, because the files of an Iceberg table
-don't change: a write adds new ones.
+where possible (see [Limitations](#limitations)). Queries never see outdated rows. The files
+of an Iceberg table don't change, because a write adds new ones. In a
+[Hive table](/docs/pre-aggregations/iceberg-tables#query-hive-tables), another program can replace a
+file under the same name, and Cube Store then reads the new file.
 
 To set how much space the files can take, set
 [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`][ref-max-disk-space] on the router and every
@@ -111,7 +117,7 @@ A repeated query that still shows a high `storage_bytes` can mean that
 mean that the tables you query need more space than the limit or the disk leaves for Iceberg
 files, or that the disk was too slow to keep all that earlier queries read.
 
-To stop Cube Store from keeping rows of Iceberg tables on the nodes, set
+To stop Cube Store from keeping rows of Iceberg and Hive tables on the nodes, set
 [`CUBESTORE_ICEBERG_FILE_CACHE`][ref-file-cache] to `false` and
 [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on the router and every
 worker. Queries and writes that reach the memory limit still
@@ -170,7 +176,7 @@ same values on the router and every worker:
 
 - [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] sets the size of all kept
   results together, 10 GiB by default. Set it to `0` to turn this off, for example if
-  rows of Iceberg tables must not be copied to the remote storage of Cube Store. To keep
+  rows of Iceberg or Hive tables must not be copied to the remote storage of Cube Store. To keep
   rows off the disks of the nodes too, see
   [Keep files on local disks](#keep-files-on-local-disks).
 - [`CUBESTORE_ICEBERG_STAGE_CACHE_TTL_SECS`][ref-stage-cache-ttl] sets how long an unused
@@ -351,7 +357,9 @@ A join can skip files by a column only if all of these are true:
 - The column on the other side of the join has the same type. `INT` and `BIGINT` also work
   together. For `DECIMAL`, use the same precision and scale on both sides.
 - The metadata of the table has the lowest and highest value of the column in each file. Without
-  them, Cube Store opens the file, even if the table is partitioned by that column.
+  them, Cube Store opens the file, even if an Iceberg table is partitioned by that column. In a
+  [Hive table](/docs/pre-aggregations/iceberg-tables#query-hive-tables), only partition columns let
+  a join skip files, because the metastore has their values.
 
 To see what a query skipped, run it with `EXPLAIN ANALYZE` and look at the
 `DataSourceExec` step of the large table. If the query [reuses results](#reuse-results-between-queries),
@@ -479,11 +487,11 @@ sure that each worker can connect to every other worker at its address in
   belong to different workers. Queries that read only Cube Store tables have the same limitation.
   If this happens during a `CREATE TABLE ... AS` or a pre-aggregation build, the new table keeps both
   versions until you build it again.
-- A join [skips rows](#skip-rows-that-a-join-drops) only of Iceberg tables, not of Cube Store
-  tables such as pre-aggregations. To read less of a large Cube Store table, compare the first
+- A join [skips rows](#skip-rows-that-a-join-drops) only of Iceberg and Hive tables, not of
+  Cube Store tables such as pre-aggregations. To read less of a large Cube Store table, compare the first
   columns of one of its indexes with fixed values in `WHERE`. This doesn't work with an
   [aggregating index](/docs/pre-aggregations/indexing-pre-aggregations#aggregating-indexes),
-  because queries that also read Iceberg tables don't use it.
+  because queries that also read Iceberg or Hive tables don't use it.
 - In these cases, workers compute a result again each time the query needs it:
   - It is computed from a Cube Store table.
   - It uses `random()` or the value of a subquery.
@@ -527,7 +535,10 @@ sure that each worker can connect to every other worker at its address in
   of the file, even those it doesn't need. If queries on large Avro tables are slow, copy
   the tables into Parquet ones with [`CREATE TABLE ... AS`][ref-create]. Cube Store can
   skip parts of Parquet and ORC files, but not with every filter. For example, comparing a
-  `DOUBLE` or `DECIMAL` column doesn't let it skip parts of an ORC file.
+  `DOUBLE` or `DECIMAL` column doesn't let it skip parts of an ORC file. In the Parquet files of
+  a Hive table, a condition on a `FLOAT` or `DOUBLE` column doesn't let it skip parts of the file
+  either. The same goes for a timestamp column stored as `INT96`, which is how Hive writes
+  timestamps.
 - A join by a `DECIMAL` column doesn't let Cube Store skip parts of a file in any format, but it
   can still skip whole files.
 - Cube Store can't divide an Avro data file between workers if position deletes or a
@@ -552,7 +563,7 @@ sure that each worker can connect to every other worker at its address in
   true:
   - No condition, such as `HAVING`, filters the results of the `GROUP BY`.
   - The join has [`mode=Partitioned`](#speed-up-joins).
-  - The `GROUP BY` includes the join columns and reads a single Iceberg table without a `LIMIT`.
+  - The `GROUP BY` includes the join columns and reads a single Iceberg or Hive table without a `LIMIT`.
     The join columns are columns of that table, not expressions such as `lower(email)`.
   - The join doesn't convert these columns to another type, as it does with an `INT` column when
     the other side is `BIGINT`.
