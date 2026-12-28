@@ -681,11 +681,13 @@ paths:
 
           them. Segments have no `type`. Like cubes and views, members have `public` and
 
-          `isVisible`. Measures and dimensions of a view also have `aliasMember`, the cube member
+          `isVisible`. A measure or dimension that a view includes from a cube also has
 
-          they come from, except `geo` and `switch` dimensions, and members included through a
+          `aliasMember`, the cube member it comes from. `geo` and `switch` dimensions, and members
 
-          [join alias](/reference/data-modeling/joins#alias). Beyond that:
+          included through a [join alias](/reference/data-modeling/joins#alias), don't have it.
+
+          Beyond that:
 
 
           - **Measures** have `aggType`, the measure type in camel case (e.g., `countDistinct`),
@@ -3069,7 +3071,10 @@ components:
         type:
           type: string
         aliasMember:
-          description: 'When dimension is defined in View, it keeps the original path: Cube.dimension'
+          description: >-
+            For a dimension that a view includes from a cube: its original path, e.g.,
+            `orders.status`. Not set for `geo` and `switch` dimensions, or for dimensions included
+            through a [join alias](/reference/data-modeling/joins#alias).
           type: string
         granularities:
           type: array
@@ -3292,7 +3297,10 @@ components:
           type: string
           description: ISO 4217 currency code in uppercase (3 characters, e.g. USD, EUR)
         aliasMember:
-          description: 'When measure is defined in View, it keeps the original path: Cube.measure'
+          description: >-
+            For a measure that a view includes from a cube: its original path, e.g., `orders.count`.
+            Not set for a measure included through a [join
+            alias](/reference/data-modeling/joins#alias).
           type: string
         cumulative:
           description: >-

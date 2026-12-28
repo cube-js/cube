@@ -160,9 +160,10 @@ overlays:
       Each member has `name` (qualified with the cube or view name), `title`, `shortTitle` and
       `type`, as well as `description`, `meta`, `format` and `currency` when the data model sets
       them. Segments have no `type`. Like cubes and views, members have `public` and
-      `isVisible`. Measures and dimensions of a view also have `aliasMember`, the cube member
-      they come from, except `geo` and `switch` dimensions, and members included through a
-      [join alias](/reference/data-modeling/joins#alias). Beyond that:
+      `isVisible`. A measure or dimension that a view includes from a cube also has
+      `aliasMember`, the cube member it comes from. `geo` and `switch` dimensions, and members
+      included through a [join alias](/reference/data-modeling/joins#alias), don't have it.
+      Beyond that:
 
       - **Measures** have `aggType`, the measure type in camel case (e.g., `countDistinct`), while
         `type` is the type of the value (e.g., `number`). They also have `cumulative`,
@@ -2396,6 +2397,11 @@ components:
           description: The measure type in camel case, e.g., `count` or `countDistinct`.
         type:
           description: The type of the value, e.g., `number`.
+        aliasMember:
+          description: >-
+            For a measure that a view includes from a cube: its original path, e.g.,
+            `orders.count`. Not set for a measure included through a
+            [join alias](/reference/data-modeling/joins#alias).
         cumulativeTotal:
           type: boolean
         drillMembers:
@@ -2460,6 +2466,11 @@ components:
             type: object
     V1CubeMetaDimension:
       properties:
+        aliasMember:
+          description: >-
+            For a dimension that a view includes from a cube: its original path, e.g.,
+            `orders.status`. Not set for `geo` and `switch` dimensions, or for dimensions
+            included through a [join alias](/reference/data-modeling/joins#alias).
         primaryKey:
           type: boolean
         suggestFilterValues:
