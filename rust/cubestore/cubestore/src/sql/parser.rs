@@ -14,7 +14,8 @@ use sqlparser::ast::{
     CreateTable, CreateView, Expr, Function, FunctionArg, FunctionArgExpr, FunctionArguments,
     Ident, ObjectName, ObjectNamePart, ObjectType, Query, Select, SelectItem,
     SelectItemQualifiedWildcardKind, SetExpr, SetOperator, SetQuantifier, SqlOption,
-    Statement as SQLStatement, Value, ValueWithSpan, Values, ViewColumnDef, VisitMut, VisitorMut,
+    Statement as SQLStatement, TableFactor, TableWithJoins, Value, ValueWithSpan, Values,
+    ViewColumnDef, VisitMut, VisitorMut,
 };
 use sqlparser::ast::{CreateTableLike, CreateTableLikeKind, CreateTableOptions, IndexColumn};
 use sqlparser::derive_dialect;
@@ -696,17 +697,21 @@ pub(crate) fn sql_parser_recursion_limit() -> usize {
 
 // Shorter time series keep the shape the parser gave them.
 pub(crate) const BALANCED_TIME_SERIES_MIN_POINTS: usize = 64;
+// Regrouping tables can only change the types of a union that has more than two different ones in
+// a column, which partitions of a pre-aggregation don't. So only unions this long are regrouped.
+pub(crate) const BALANCED_TABLES_MIN_COUNT: usize = 1000;
 
-// Rebuilds the left-deep `UNION ALL` chain of a generated time series into a tree of logarithmic
-// depth: every walk of the chain after parsing recurses once per branch and overflows the stack.
-struct BalanceTimeSeries;
+// Rebuilds the left-deep `UNION ALL` chain of a generated time series, or of the partitions of a
+// pre-aggregation, into a tree of logarithmic depth: every walk of the chain after parsing
+// recurses once per branch and overflows the stack.
+struct BalanceUnions;
 
-impl VisitorMut for BalanceTimeSeries {
+impl VisitorMut for BalanceUnions {
     type Break = ();
 
     // The walk visits a query's body only after this returns, so it never descends the chain.
     fn pre_visit_query(&mut self, query: &mut Query) -> ControlFlow<()> {
-        if is_time_series(&query.body) {
+        if is_union_to_balance(&query.body) {
             balance_union_all(&mut query.body);
         }
         ControlFlow::Continue(())
@@ -717,10 +722,11 @@ fn is_union_all(op: &SetOperator, quantifier: &SetQuantifier) -> bool {
     *op == SetOperator::Union && *quantifier == SetQuantifier::All
 }
 
-// Whether `body` is a long `UNION ALL` of `SELECT to_timestamp('...'), ...` points. Every column
-// of such a union is a timestamp, so regrouping it cannot change how the branches are coerced.
-fn is_time_series(mut body: &SetExpr) -> bool {
-    let mut points = Vec::new();
+// Whether `body` is a long `UNION ALL` of `SELECT to_timestamp('...'), ...` points, or a very long
+// one of `SELECT * FROM table`. Every column of a time series is a timestamp, so regrouping it
+// cannot change how the branches are coerced.
+fn is_union_to_balance(mut body: &SetExpr) -> bool {
+    let mut branches = Vec::new();
     while let SetExpr::SetOperation {
         op,
         set_quantifier,
@@ -731,18 +737,34 @@ fn is_time_series(mut body: &SetExpr) -> bool {
         if !is_union_all(op, set_quantifier) {
             return false;
         }
-        points.push(right.as_ref());
+        branches.push(right.as_ref());
         body = left;
     }
-    points.push(body);
-    if points.len() < BALANCED_TIME_SERIES_MIN_POINTS {
+    branches.push(body);
+    if branches.len() >= BALANCED_TABLES_MIN_COUNT && is_whole_table(body) {
+        return branches.into_iter().all(is_whole_table);
+    }
+    if branches.len() < BALANCED_TIME_SERIES_MIN_POINTS {
         return false;
     }
     let width = time_series_point_width(body);
     width.is_some()
-        && points
+        && branches
             .iter()
-            .all(|point| time_series_point_width(point) == width)
+            .all(|branch| time_series_point_width(branch) == width)
+}
+
+fn is_whole_table(branch: &SetExpr) -> bool {
+    let SetExpr::Select(select) = branch else {
+        return false;
+    };
+    match select.from.as_slice() {
+        [TableWithJoins {
+            relation: TableFactor::Table { name, .. },
+            ..
+        }] => select.to_string() == format!("SELECT * FROM {}", name),
+        _ => false,
+    }
 }
 
 fn time_series_point_width(point: &SetExpr) -> Option<usize> {
@@ -872,7 +894,7 @@ fn is_cachestore_command(tokens: &[Token]) -> bool {
 
 // Replaces every `$n` with its value as a literal. A value stays one token, so it cannot change
 // the structure of the statement. Done before parsing rather than on the AST: walking a wide
-// `UNION ALL` before `BalanceTimeSeries` has regrouped it overflows the stack.
+// `UNION ALL` before `BalanceUnions` has regrouped it overflows the stack.
 fn bind_parameters(
     tokens: Vec<Token>,
     parameters: &[QueryParameterHolder],
@@ -1263,14 +1285,14 @@ impl<'a> CubeStoreParser<'a> {
         let inserts_values = matches!(&statement, SQLStatement::Insert(insert)
             if insert.source.as_ref().is_some_and(|query| matches!(*query.body, SetExpr::Values(_))));
         if !inserts_values {
-            let _ = statement.visit(&mut BalanceTimeSeries);
+            let _ = statement.visit(&mut BalanceUnions);
         }
         Ok(statement)
     }
 
     fn parse_sql_query(&mut self) -> Result<Box<Query>, ParserError> {
         let mut query = self.parser.parse_query()?;
-        let _ = query.visit(&mut BalanceTimeSeries);
+        let _ = query.visit(&mut BalanceUnions);
         Ok(query)
     }
 
@@ -3142,6 +3164,31 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+
+    #[test]
+    fn parse_union_of_many_partitions_into_a_shallow_tree() {
+        let partitions = |n: usize| {
+            (0..n)
+                .map(|i| format!("SELECT * FROM pre.`orders{}` UNION ALL ", i))
+                .collect::<String>()
+        };
+        let query = |last: &str| format!("{}{}", partitions(999), last);
+        assert_eq!(depth_of(&query("SELECT * FROM pre.lambda")), 10);
+        // Far more than a tree that isn't balanced could have.
+        let long = format!("{}SELECT * FROM pre.lambda", partitions(20_000));
+        assert!(depth_of(&long) <= 15);
+        for last in [
+            "SELECT a FROM pre.lambda",
+            "SELECT * FROM pre.lambda WHERE 1 = 0",
+            "SELECT * FROM pre.lambda l",
+            "SELECT DISTINCT * FROM pre.lambda",
+            "SELECT * FROM pre.lambda, pre.other",
+        ] {
+            assert_eq!(depth_of(&query(last)), 999, "{}", last);
+        }
+        let short = format!("{}SELECT * FROM pre.lambda", partitions(998));
+        assert_eq!(depth_of(&short), 998);
     }
 
     #[test]

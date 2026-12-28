@@ -958,7 +958,13 @@ pub async fn iceberg_deep_queries(service: Box<dyn SqlClient>) -> TestResult {
     });
     let message = query_error(service, &format!("SELECT a FROM {stacked}")).await;
     assert!(message.contains("on top of each other"), "{}", message);
-    // The parser makes a flat tree of a time series, however long it is.
+    // The parser makes flat trees of the partitions of a pre-aggregation and of a time series,
+    // however long they are.
+    for table in ["deep.plain", "deep.t"] {
+        let partitions = vec![format!("SELECT * FROM {table}"); 2100].join(" UNION ALL ");
+        let sql = format!("EXPLAIN SELECT count(*) FROM ({partitions}) p WHERE a = 1");
+        query(service, &sql).await;
+    }
     let point = |i: usize| {
         let time = format!(
             "2026-01-01T{:02}:{:02}:{:02}.000",

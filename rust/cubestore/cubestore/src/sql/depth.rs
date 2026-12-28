@@ -1,7 +1,7 @@
 //! How deep a statement gets. Most of what works on a query recurses over it, so a long chain such as
 //! `a + b + c` can overflow the stack, which ends the process.
 
-use crate::sql::parser::BALANCED_TIME_SERIES_MIN_POINTS;
+use crate::sql::parser::{BALANCED_TABLES_MIN_COUNT, BALANCED_TIME_SERIES_MIN_POINTS};
 use sqlparser::keywords::Keyword;
 use sqlparser::parser::ParserError;
 use sqlparser::tokenizer::Token;
@@ -17,7 +17,7 @@ const DEPTH_OF_INTERVAL: usize = 100;
 /// Refuses statements that could overflow the stack.
 pub fn check_depth(tokens: &[Token]) -> Result<(), ParserError> {
     if Depth::of(tokens, DEPTH_OF_JOIN).levels <= MAX_DEPTH
-        || Depth::of(without_time_series(tokens), DEPTH_OF_JOIN).levels <= MAX_DEPTH
+        || Depth::of(without_balanced_unions(tokens), DEPTH_OF_JOIN).levels <= MAX_DEPTH
     {
         return Ok(());
     }
@@ -407,8 +407,9 @@ fn is_symbol_of_operator(token: &Token) -> bool {
     )
 }
 
-/// Leaves out the points of generated time series, because the parser makes a flat tree of them.
-fn without_time_series(tokens: &[Token]) -> Vec<&Token> {
+/// Leaves out generated time series and the partitions of pre-aggregations, because the parser makes
+/// flat trees of them.
+fn without_balanced_unions(tokens: &[Token]) -> Vec<&Token> {
     let is_space = |token: &&Token| matches!(token, Token::Whitespace(_));
     let tokens: Vec<_> = tokens.iter().filter(|token| !is_space(token)).collect();
     let is_word =
@@ -423,38 +424,48 @@ fn without_time_series(tokens: &[Token]) -> Vec<&Token> {
     }
     let mut left = Vec::with_capacity(tokens.len());
     let mut rest = tokens.as_slice();
-    rest = skip_time_series(rest).unwrap_or(rest);
+    rest = skip_balanced_union(rest).unwrap_or(rest);
     while let [token, after @ ..] = rest {
         left.push(*token);
         rest = match **token {
             // Or the end of a `WITH` clause, or of the columns of an `INSERT`
-            Token::LParen | Token::RParen => skip_time_series(after).unwrap_or(after),
+            Token::LParen | Token::RParen => skip_balanced_union(after).unwrap_or(after),
             _ => after,
         };
     }
     left
 }
 
-/// Skips `SELECT to_timestamp('...') a, to_timestamp('...') b UNION ALL ...` up to the end of the query.
-/// Has to accept nothing that `BalanceTimeSeries` of the parser leaves as it is.
-fn skip_time_series<'a, 'b>(mut tokens: &'a [&'b Token]) -> Option<&'a [&'b Token]> {
-    let mut points = 0;
-    let mut first_width = None;
+#[derive(Clone, Copy, PartialEq)]
+enum Branch {
+    /// Of a time series, with this number of columns
+    Point(usize),
+    WholeTable,
+}
+
+/// Skips `SELECT to_timestamp('...') a, to_timestamp('...') b UNION ALL ...`, or `SELECT * FROM s.t
+/// UNION ALL ...`, up to the end of the query. Has to accept nothing that `BalanceUnions` of the
+/// parser leaves as it is.
+fn skip_balanced_union<'a, 'b>(mut tokens: &'a [&'b Token]) -> Option<&'a [&'b Token]> {
+    let mut branches = 0;
+    let mut first = None;
     loop {
-        let (width, after) = skip_point(tokens)?;
-        points += 1;
-        if *first_width.get_or_insert(width) != width {
+        let (branch, after) = skip_whole_table(tokens).or_else(|| skip_point(tokens))?;
+        branches += 1;
+        if *first.get_or_insert(branch) != branch {
             return None;
         }
+        let min_count = match branch {
+            Branch::Point(_) => BALANCED_TIME_SERIES_MIN_POINTS,
+            Branch::WholeTable => BALANCED_TABLES_MIN_COUNT,
+        };
         match after {
             [Token::Word(union), Token::Word(all), after @ ..]
                 if (union.keyword, all.keyword) == (Keyword::UNION, Keyword::ALL) =>
             {
                 tokens = after
             }
-            [] | [Token::RParen | Token::SemiColon | Token::EOF, ..]
-                if points >= BALANCED_TIME_SERIES_MIN_POINTS =>
-            {
+            [] | [Token::RParen | Token::SemiColon | Token::EOF, ..] if branches >= min_count => {
                 return Some(after)
             }
             _ => return None,
@@ -462,7 +473,22 @@ fn skip_time_series<'a, 'b>(mut tokens: &'a [&'b Token]) -> Option<&'a [&'b Toke
     }
 }
 
-fn skip_point<'a, 'b>(tokens: &'a [&'b Token]) -> Option<(usize, &'a [&'b Token])> {
+fn skip_whole_table<'a, 'b>(tokens: &'a [&'b Token]) -> Option<(Branch, &'a [&'b Token])> {
+    let mut tokens = match tokens {
+        [Token::Word(select), Token::Mul, Token::Word(from), Token::Word(_), after @ ..]
+            if (select.keyword, from.keyword) == (Keyword::SELECT, Keyword::FROM) =>
+        {
+            after
+        }
+        _ => return None,
+    };
+    while let [Token::Period, Token::Word(_), after @ ..] = tokens {
+        tokens = after;
+    }
+    Some((Branch::WholeTable, tokens))
+}
+
+fn skip_point<'a, 'b>(tokens: &'a [&'b Token]) -> Option<(Branch, &'a [&'b Token])> {
     let mut tokens = match tokens {
         [Token::Word(select), after @ ..] if select.keyword == Keyword::SELECT => after,
         _ => return None,
@@ -490,7 +516,7 @@ fn skip_point<'a, 'b>(tokens: &'a [&'b Token]) -> Option<(usize, &'a [&'b Token]
         }
         match tokens {
             [Token::Comma, after @ ..] => tokens = after,
-            _ => return Some((width, tokens)),
+            _ => return Some((Branch::Point(width), tokens)),
         }
     }
 }
@@ -660,6 +686,17 @@ mod tests {
             "INSERT INTO s.t VALUES (({}))",
             series(point)
         )));
+        let partitions = "SELECT * FROM s.t UNION ALL ".repeat(5000);
+        let sum = |last: &str| format!("SELECT sum(a) FROM ({partitions}{last}) x");
+        assert!(is_allowed(&sum("SELECT * FROM lake.s.t")));
+        for last in [
+            point,
+            "SELECT a FROM s.t",
+            "SELECT * FROM s.t t",
+            "SELECT * FROM s.t LIMIT 1",
+        ] {
+            assert!(!is_allowed(&sum(last)), "{}", last);
+        }
         let union = series(point).replacen("UNION ALL", "UNION", 1);
         assert!(!query(&union));
     }
