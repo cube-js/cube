@@ -209,8 +209,9 @@ Each control limits what the agent can pick:
   leaves the filter as it is and tells you which operators it allows.
 - A string filter on `is` or `is not` takes only its [**Allowed
   values**][ref-allowed-values], if any are checked. Any other value is left
-  out. If that leaves none, the filter ends up empty, or on its default if it's
-  [required][ref-required-filters].
+  out. If that leaves none, the filter keeps the value it has. The exception is a
+  field with several filters, where [one filter can end up empty when another
+  takes the value][ref-several-filters].
 - A field switcher takes only a field it offers: one of its
   [**Alternatives**][ref-field-switcher] or the field it replaces.
 - A parent control takes only one of its presets. The agent can add presets only
