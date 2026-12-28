@@ -576,22 +576,11 @@ mod tests {
         let name = "iceberg_change_may_be_lost";
         let config = crate::config::Config::test(name);
         let root = tempfile::tempdir().unwrap();
-        let start = async |node: &str| {
-            let local = root.path().join(node);
-            let remote = Some(root.path().join("remote"));
-            let fs = crate::remotefs::LocalDirRemoteFs::new(remote, local.clone());
-            RocksMetaStore::load_from_remote(
-                local.join("metastore").to_str().unwrap(),
-                crate::metastore::BaseRocksStoreFs::new_for_metastore(fs, config.config_obj()),
-                config.config_obj(),
-            )
-            .await
-            .unwrap()
-        };
+        let start = |node| RocksMetaStore::start_test_node(root.path(), node, &config);
         let catalog = MetastoreCatalog::new(
             "lake".to_string(),
             &format!("file://{}", root.path().join("tables").display()),
-            start("old").await,
+            start("old").await.unwrap(),
             FileIOBuilder::new(Arc::new(IcebergStorageFactory::new(true, vec![], false))).build(),
             Runtime::current(),
         );
@@ -605,7 +594,7 @@ mod tests {
             .build();
         let table = catalog.create_table(&namespace, creation).await.unwrap();
 
-        start("new").await;
+        start("new").await.unwrap();
         let file = iceberg::spec::DataFileBuilder::default()
             .content(iceberg::spec::DataContentType::Data)
             .file_path(format!("{}/data/a.parquet", table.metadata().location()))
@@ -626,14 +615,35 @@ mod tests {
         let set = |key: &str| iceberg::TableUpdate::SetProperties {
             updates: HashMap::from([(key.to_string(), "1".to_string())]),
         };
-        let changed = crate::iceberg::commit::metadata::commit_metadata(&catalog, table, |_| {
-            Ok(Some(crate::iceberg::commit::metadata::MetadataChange {
-                updates: vec![set("a")],
-                requirements: vec![],
-            }))
-        });
+        let changed =
+            crate::iceberg::commit::metadata::commit_metadata(&catalog, table.clone(), |_| {
+                Ok(Some(crate::iceberg::commit::metadata::MetadataChange {
+                    updates: vec![set("a")],
+                    requirements: vec![],
+                }))
+            });
         let error = changed.await.unwrap_err();
         assert!(error.message.contains("has taken over"), "{}", error);
+
+        let branch = crate::sql::branches::ReferenceStatement::Create {
+            kind: crate::sql::branches::ReferenceKind::Branch,
+            name: "audit".into(),
+            or_replace: false,
+            if_not_exists: false,
+            retention: Vec::new(),
+            from: None,
+        };
+        let ident = table.identifier();
+        let created = crate::iceberg::branches::change_reference(&catalog, ident, &branch).await;
+        let error = created.unwrap_err();
+        assert!(error.to_string().contains("has taken over"), "{}", error);
+
+        let new_ident = TableIdent::new(namespace, "renamed".to_string());
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
+        let renamed = crate::iceberg::alter::rename_table(&catalog, &table, &new_ident, deadline);
+        let error = renamed.await.unwrap_err();
+        assert!(error.message.contains("has taken over"), "{}", error);
+        assert!(catalog.table_exists(&new_ident).await.unwrap());
     }
 
     #[tokio::test]

@@ -1919,6 +1919,21 @@ impl RocksMetaStore {
         self.store.add_listener(listener).await;
     }
 
+    /// Starts one of several main nodes that share the remote storage in `root`, each with a disk of
+    /// its own.
+    #[cfg(test)]
+    pub async fn start_test_node(
+        root: &Path,
+        node: &str,
+        config: &Config,
+    ) -> Result<Arc<Self>, CubeError> {
+        let local = root.join(node);
+        let path = local.join("metastore");
+        let fs = LocalDirRemoteFs::new(Some(root.join("remote")), local);
+        let metastore_fs = BaseRocksStoreFs::new_for_metastore(fs, config.config_obj());
+        Self::load_from_remote(path.to_str().unwrap(), metastore_fs, config.config_obj()).await
+    }
+
     pub fn prepare_test_metastore(test_name: &str) -> (Arc<LocalDirRemoteFs>, Arc<Self>) {
         let config = Config::test(test_name);
         let store_path = env::current_dir()
@@ -1981,8 +1996,8 @@ impl RocksMetaStore {
             // The change is made, so an error would only make the client repeat it. The upload loop
             // tries again.
             if let Some(error) = error {
-                let is_owner = self.store.is_owner();
-                match tokio::time::timeout(Duration::from_secs(5), is_owner).await {
+                let can_upload_later = self.store.can_upload_later();
+                match tokio::time::timeout(Duration::from_secs(5), can_upload_later).await {
                     Ok(Ok(true)) => {}
                     Ok(Ok(false)) => return Err(Self::change_may_be_lost(None)),
                     Ok(Err(e)) => return Err(Self::change_may_be_lost(Some(e))),
@@ -7657,16 +7672,7 @@ mod tests {
     async fn replaced_main_node_confirms_no_catalog_changes() -> Result<(), CubeError> {
         let config = Config::test("replaced_main_node");
         let root = tempfile::tempdir()?;
-        let start = async |node: &str| {
-            let local = root.path().join(node);
-            let fs = LocalDirRemoteFs::new(Some(root.path().join("remote")), local.clone());
-            RocksMetaStore::load_from_remote(
-                local.join("metastore").to_str().unwrap(),
-                BaseRocksStoreFs::new_for_metastore(fs, config.config_obj()),
-                config.config_obj(),
-            )
-            .await
-        };
+        let start = |node| RocksMetaStore::start_test_node(root.path(), node, &config);
         let create = async |store: &Arc<RocksMetaStore>, name: &str| {
             let levels = vec![name.to_string()];
             store
@@ -7694,16 +7700,7 @@ mod tests {
     async fn outdated_local_metastore_is_not_used() -> Result<(), CubeError> {
         let config = Config::test("outdated_local_metastore");
         let root = tempfile::tempdir()?;
-        let start = async |node: &str| {
-            let local = root.path().join(node);
-            let fs = LocalDirRemoteFs::new(Some(root.path().join("remote")), local.clone());
-            RocksMetaStore::load_from_remote(
-                local.join("metastore").to_str().unwrap(),
-                BaseRocksStoreFs::new_for_metastore(fs, config.config_obj()),
-                config.config_obj(),
-            )
-            .await
-        };
+        let start = |node| RocksMetaStore::start_test_node(root.path(), node, &config);
         let old = start("old").await?;
         old.create_schema("not_uploaded".to_string(), false).await?;
         drop(old);
@@ -7721,6 +7718,14 @@ mod tests {
         let old = start("old").await?;
         old.create_schema("kept".to_string(), false).await?;
         drop(old);
+        // A start that fails while it loads the metastore.
+        let local = root.path().join("old");
+        let fs = LocalDirRemoteFs::new(Some(root.path().join("remote")), local.clone());
+        let fs = BaseRocksStoreFs::new_for_metastore(fs, config.config_obj());
+        Ownership::claim(fs, OwnershipTiming::default())
+            .await
+            .set_aside_outdated(local.join("metastore").to_str().unwrap())
+            .await?;
         let old = start("old").await?;
         old.get_schema("kept".to_string()).await?;
 

@@ -923,7 +923,9 @@ Queries, data models and other engines have to use the new name from then on.
 [Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the table. Statements that
 still write to it under the old name fail.
 
-If a rename fails, check which of the two names exists. If it's only the old one, run the statement
+If a rename fails with an error about the main node of Cube Store, follow
+[Changes fail during an update of Cube Store](#changes-fail-during-an-update). After any other error,
+check which of the two names exists. If it's only the old one, run the statement
 again. If it keeps failing, the catalog may not be able to [rename tables](#limitations). If it's only the new one, the table was renamed. If both exist, compare their
 [directories](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table):
 
@@ -1269,15 +1271,21 @@ old router with the error `Another main node of Cube Store has taken over`.
    [contact support](/admin/account-billing/support) if Cube runs Cube Store for you. Then repeat
    step 2, because the router can lose the changes that it refused, even if it showed them before.
 
-The error `Cube Store can't find out which main node is in charge` means that the router can't reach
-its storage. Restore the access, then check whether your change was made.
+The same error appears without an update if the router couldn't list or write files in its storage
+when it started. Its log then has the error `Unable to own the metastore`. Make sure that the router
+can list and write files there, restart it, and check whether your change was made.
+
+The error `Cube Store can't find out which main node is in charge` means that the router can't read
+its storage, or that the storage answers too slowly. Restore the access, then follow steps 1 to 3,
+because another router can have taken over in the meantime.
 
 ## Limitations
 
-- A change to the built-in catalog succeeds when the router has uploaded it to its storage. If that takes
-  more than 20 seconds, the change succeeds without it, and the router uploads it later. It's lost if the
-  router is replaced or loses its disk before that. The log of the router then has the error
-  `Change of the Iceberg catalog (...) is not uploaded yet`.
+- A change to the built-in catalog normally succeeds only after the router has uploaded it to its
+  storage. If the upload fails or takes more than 20 seconds, the change can still succeed, and the
+  router uploads it later. Until then, it's lost if the router is replaced or loses its disk. The log
+  of the router has the error `Change of the Iceberg catalog (...) is not uploaded yet` for each
+  such change.
 - Cube Store refuses a statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a
   row. Each `JOIN`, `UNION`, `INTERSECT`, `EXCEPT` or query of a `WITH` clause counts as two of them.
   - To compare a column with many values, use `IN` with a list instead of a chain of `OR`. Divide other
@@ -1379,7 +1387,9 @@ its storage. Restore the access, then check whether your change was made.
   [`remove_orphan_files`](/docs/pre-aggregations/iceberg-table-maintenance#delete-files-that-no-snapshot-has).
 - A failed `CREATE TABLE ... AS` can leave its table in the catalog. The next
   attempt then says that the table already exists. With `IF NOT EXISTS`, the next
-  attempt succeeds but adds no rows. Check the table before you drop it. If it's
+  attempt succeeds but adds no rows. After an error about the main node of Cube Store, first follow
+  [Changes fail during an update of Cube Store](#changes-fail-during-an-update).
+  Check the table before you drop it. If it's
   empty, drop it, delete the files that the failed attempt left in its `location` if you
   set one, and repeat the statement. If it has rows, keep it: either the
   earlier attempt added its whole result, or another statement created the table or

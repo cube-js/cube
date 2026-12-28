@@ -1483,10 +1483,10 @@ impl RocksStore {
         ownership.confirm(uploaded_seq, snapshot).await
     }
 
-    /// Whether no other main node has started since this one did.
-    pub(crate) async fn is_owner(&self) -> Result<bool, CubeError> {
+    /// Whether changes that couldn't be uploaded are only late, and not lost for the next main node.
+    pub(crate) async fn can_upload_later(&self) -> Result<bool, CubeError> {
         match self.ownership.get() {
-            Some(ownership) => ownership.is_owner().await,
+            Some(ownership) => ownership.can_upload_later().await,
             None => Ok(true),
         }
     }
@@ -2914,7 +2914,7 @@ mod tests {
         nodes.start("new").await;
         write_test_data(&old, "lost".to_string()).await;
         assert!(old.persist_changes().await.is_err());
-        assert!(!old.is_owner().await?);
+        assert!(!old.can_upload_later().await?);
         // Nothing of the refused snapshot is uploaded.
         let remote = nodes.metastore_fs("any").remote_fs();
         let files = remote.list("metastore-".to_string()).await?;
@@ -2971,6 +2971,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn changes_need_a_snapshot_after_a_takeover() -> Result<(), CubeError> {
+        let config = Config::test("snapshot_after_takeover");
+        let dirs = UploadTestDirs::new("snapshot_after_takeover");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::None);
+        let metastore_fs =
+            BaseRocksStoreFs::new_for_metastore(remote_fs.clone(), config.config_obj());
+        let timing = OwnershipTiming {
+            dead_after: Duration::ZERO,
+            ..Default::default()
+        };
+        let ownership = Ownership::claim(metastore_fs.clone(), timing).await;
+        let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
+        store.set_ownership(ownership);
+        write_test_data(&store, "first".to_string()).await;
+        assert!(store.persist_changes().await?);
+        assert!(store.can_upload_later().await?);
+
+        Ownership::claim(metastore_fs, timing).await;
+        remote_fs.set_fault(Fault::SnapshotFile);
+        write_test_data(&store, "second".to_string()).await;
+        assert!(store.persist_changes().await.is_err());
+        assert!(!store.can_upload_later().await?);
+        remote_fs.set_fault(Fault::None);
+        assert!(store.persist_changes().await?);
+        assert!(store.can_upload_later().await?);
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn changes_are_confirmed_without_a_remote_storage() -> Result<(), CubeError> {
         let config = Config::test("no_remote_storage");
         let root = tempfile::tempdir()?;
@@ -3009,7 +3038,7 @@ mod tests {
         store.run_upload().await?;
         write_test_data(&store, "second".to_string()).await;
         assert!(!store.persist_changes().await?);
-        assert!(!store.is_owner().await?);
+        assert!(!store.can_upload_later().await?);
         assert!(store.upload_check_point().await.is_err());
         Ok(())
     }

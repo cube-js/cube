@@ -149,6 +149,8 @@ struct State {
     confirms_changes: bool,
     /// What was current when this node took the metastore back.
     back_from: Option<Option<u128>>,
+    /// Changes in logs are not safe until a new snapshot is current.
+    needs_snapshot: bool,
     overtaken: Option<Overtaken>,
 }
 
@@ -198,6 +200,7 @@ impl Ownership {
                 confirmed_seq: 0,
                 confirms_changes: false,
                 back_from: None,
+                needs_snapshot: false,
                 overtaken: None,
             }),
         })
@@ -246,7 +249,8 @@ impl Ownership {
         }
         let last_used = tokio::fs::read_to_string(owner_path(path)).await.ok();
         if last_used == Some(previous.to_string()) {
-            return Ok(());
+            // Now, because the next start has to know it also if this one fails.
+            return self.remember(path).await;
         }
         let outdated = format!("{}-outdated", path);
         log::warn!(
@@ -292,6 +296,14 @@ impl Ownership {
         }
     }
 
+    /// Whether a change that isn't uploaded yet will be there for the next node once it is.
+    pub async fn can_upload_later(&self) -> Result<bool, CubeError> {
+        let state = self.state.lock().await;
+        let claims = Claims::read(&self.fs).await?;
+        Ok(claims.is_highest(&state.claim) && !state.needs_snapshot)
+    }
+
+    #[cfg(test)]
     pub async fn is_owner(&self) -> Result<bool, CubeError> {
         let state = self.state.lock().await;
         let claims = Claims::read(&self.fs).await?;
@@ -320,13 +332,16 @@ impl Ownership {
         // Others that started from the same snapshot could also take the metastore back. They see that
         // it isn't theirs only if another snapshot is current.
         if state.back_from == Some(snapshot) {
+            state.needs_snapshot = true;
             return Ok(Confirmation::NeedsSnapshot);
         }
         // Versions without claims make snapshots whenever they want.
         if self.fs.get_current_snapshot_id().await? != snapshot {
+            state.needs_snapshot = true;
             return Ok(Confirmation::NeedsSnapshot);
         }
         state.confirmed_seq = uploaded_seq;
+        state.needs_snapshot = false;
         Ok(Confirmation::Confirmed)
     }
 
@@ -388,6 +403,7 @@ impl Ownership {
         self.fs.write_owner_file(&claim.file_name()).await?;
         state.claim = Some(claim);
         state.back_from = current;
+        state.needs_snapshot = true;
         // A node may have started in the meantime.
         let claims = Claims::read(&self.fs).await?;
         let is_owner = claims.is_highest(&state.claim);

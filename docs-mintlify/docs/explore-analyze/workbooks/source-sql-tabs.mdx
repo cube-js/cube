@@ -139,7 +139,7 @@ has built, for example to check that one holds the rows you expect, or to see
 how Cube Store plans a query with [`EXPLAIN`][ref-cubestore-explain].
 
 Its schemas and tables list the pre-aggregations that are built, and the tables
-and views of [Iceberg sources][ref-iceberg-tables] if there are any, except
+and views of [Iceberg sources][ref-iceberg-tables], which are in preview, if there are any, except
 [external tables and the views in their schemas](/docs/pre-aggregations/iceberg-external-tables#limitations). If the list fails with
 an error about an Iceberg source, see
 [Tables can't be listed](/docs/pre-aggregations/iceberg-tables#tables-cant-be-listed).
@@ -164,7 +164,7 @@ the deployment's **Settings → Configuration**.
 With **Enable DDL operations in SQL** on, everyone with the **Query data
 sources with SQL** permission, and the agent working for them, can change and
 drop tables in your data sources, as far as the data source credentials allow. In Cube Store, they can
-drop the tables of built pre-aggregations. In [Iceberg tables](/docs/pre-aggregations/iceberg-tables),
+drop the tables of built pre-aggregations. In [Iceberg tables](/docs/pre-aggregations/iceberg-tables), which are in preview,
 they can add, change and delete rows, change the name, columns, partitioning and properties of these tables,
 create, move and drop [branches and tags](/docs/pre-aggregations/iceberg-branches), delete old
 snapshots and files, and drop the tables. They can create, replace and drop
