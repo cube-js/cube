@@ -487,6 +487,8 @@ sure that each worker can connect to every other worker at its address in
 - Workers compute a result that a query needs more than once each time, in these cases:
   - It is computed from a Cube Store table.
   - It uses `random()` or the value of a subquery.
+  - The parts of the query that use it need different columns of it, or filter it by different
+    values of its `GROUP BY` columns. Cube Store then computes only what each part needs.
   - The query uses it in joins that [skip](#skip-rows-that-a-join-drops) different rows of it.
   - It doesn't fit on the disk of a worker, within
     [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`][ref-spill-size].
