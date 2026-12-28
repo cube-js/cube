@@ -1,5 +1,6 @@
 //! Turns statements that change rows into queries that return these rows with their new values.
 
+use crate::iceberg::exact_numbers::signed_number;
 use crate::CubeError;
 use datafusion::sql::sqlparser::dialect::GenericDialect;
 use datafusion::sql::sqlparser::parser::Parser;
@@ -10,7 +11,7 @@ use sqlparser::ast::{
     visit_expressions, visit_expressions_mut, AssignmentTarget, BinaryOperator, CaseWhen, Delete,
     Expr, FromTable, Ident, Join, JoinConstraint, JoinOperator, Merge, MergeAction,
     MergeClauseKind, MergeInsertKind, ObjectName, Query, Select, SelectItem, SetExpr, Statement,
-    TableAlias, TableFactor, TableWithJoins, UnaryOperator, Update, Visit, Visitor,
+    TableAlias, TableFactor, TableWithJoins, Update, Visit, Visitor,
 };
 use std::ops::ControlFlow;
 
@@ -355,18 +356,6 @@ fn binary(left: Expr, op: BinaryOperator, right: Expr) -> Expr {
     }
 }
 
-fn is_number(value: &Expr) -> bool {
-    match value {
-        Expr::UnaryOp {
-            op: UnaryOperator::Minus | UnaryOperator::Plus,
-            expr,
-        }
-        | Expr::Nested(expr) => is_number(expr),
-        Expr::Value(value) => matches!(value.value, sqlparser::ast::Value::Number(_, _)),
-        _ => false,
-    }
-}
-
 fn case(conditions: Vec<CaseWhen>, otherwise: Option<Expr>) -> Result<Expr> {
     let mut select = parse("SELECT CASE WHEN true THEN 1 END")?;
     match select.projection.pop() {
@@ -619,7 +608,7 @@ fn rewrite_merge(
         // Others may fail for the row, such as a division by zero. Numbers can't, and only keep all
         // digits for a DECIMAL column as they are.
         let guard = |value: Expr| {
-            if is_number(&value) {
+            if signed_number(&value).is_some() {
                 return Ok(value);
             }
             let condition = binary(action.clone(), BinaryOperator::Eq, number(i + 1));

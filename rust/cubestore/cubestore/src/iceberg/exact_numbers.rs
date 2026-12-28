@@ -68,7 +68,7 @@ impl VisitorMut for KeepDigits {
 }
 
 /// The digits of a number, with whether it's negative.
-fn signed_number(expr: &Expr) -> Option<(bool, &str)> {
+pub fn signed_number(expr: &Expr) -> Option<(bool, &str)> {
     match expr {
         Expr::Nested(expr) => signed_number(expr),
         Expr::UnaryOp { op, expr } => {

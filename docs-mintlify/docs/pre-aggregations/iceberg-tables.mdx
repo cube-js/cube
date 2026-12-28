@@ -1158,19 +1158,21 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 - An insert or another statement that writes a file larger than one HDFS block can fail while a
   DataNode is down. Run the statement again after the DataNode is back, or after the NameNode
   has marked it as dead and no longer chooses it for new blocks.
-- In statements on Iceberg tables, Cube Store treats a number as a `DOUBLE`, which keeps only about
-  15 digits, if the number has a decimal point or an exponent, or is a whole number of 20 or more
-  digits. The number keeps all of its digits only where you write it directly to a `DECIMAL` column,
-  compare it with a `DECIMAL`, or cast it to `DECIMAL`. Everywhere else, Cube Store can round it, for
-  example in arithmetic, function calls, `CASE`, a subquery, a `UNION`, a `VALUES` list after `FROM`
-  or `USING`, or the query of a `CREATE TABLE ... AS`.
+- In statements on Iceberg tables, Cube Store treats some numbers as a `DOUBLE`, which keeps only
+  about 15 digits. These are numbers with a decimal point or an exponent, and whole numbers below
+  `-9223372036854775808` or above `18446744073709551615`. Such a number keeps all of its digits only
+  where you write it directly to a `DECIMAL` column, compare it with a `DECIMAL`, or cast it to
+  `DECIMAL`. Everywhere else, Cube Store can round it, for example in arithmetic, function calls,
+  `CASE`, a subquery, a `UNION`, a `VALUES` list after `FROM` or `USING`, or the query of a
+  `CREATE TABLE ... AS`.
   - To keep all digits, cast the number itself where you write it, for example inside the subquery.
     Use a `DECIMAL` with enough precision and scale, such as
     `CAST(9007199254740993.25 AS DECIMAL(18, 2))`.
-  - Arithmetic with a number that has a decimal point, even a short one as in `amount * 1.2`, also
-    rounds the `DECIMAL` columns in it. To avoid this in an addition, subtraction or multiplication,
-    cast the number: `amount * CAST(1.2 AS DECIMAL(2, 1))`. Don't cast it in a division, because a
-    division of two `DECIMAL` values keeps only a few digits after the point.
+  - Arithmetic with a number that Cube Store treats as a `DOUBLE`, even a short one as in
+    `amount * 1.2`, also rounds the `DECIMAL` values in the calculation and its result to about
+    15 digits. To avoid this in an addition, subtraction or multiplication, cast the number:
+    `amount * CAST(1.2 AS DECIMAL(2, 1))`. Don't cast it in a division, because a division of two
+    `DECIMAL` values keeps only a few digits after the point.
   - Cube Store can round a long number with an exponent even in a cast. Write `9007199254740993.25`
     instead of `9.00719925474099325e15`.
 - A query can fail when it returns a date or timestamp before September 21, 1677
