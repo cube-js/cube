@@ -52,7 +52,8 @@ Under each axis field, you can set how the chart reads it:
     cell.
   - **Temporal** places dates on a time scale, and is the default for a time
     dimension with a granularity. It shows a gap for a period with no data. The
-    axis labels and data labels sit on the edges of the cells.
+    axis labels sit on the edges of the cells, and so do the [data
+    labels](#limitations).
   - **Quantitative** doesn't suit a heatmap: its cells cover each other.
 - **Time unit** is there for a time dimension queried without a granularity. It
   groups the dates by a period, from **Year** down to seconds, and **Month** is
@@ -85,9 +86,9 @@ on the **Fields** tab, and expand the section to set:
   [Number formatting][ref-number-formatting].
 - **Font size**, 12 px by default.
 
-On a **Temporal** axis, labels [sit on the edges of the cells](#limitations).
-With the default color scale, they can be [hard to read](#limitations),
-especially in the dark theme.
+On a **Temporal** axis, data labels [sit on the edges of the
+cells](#limitations). On any axis, the default color scale can make data labels
+[hard to read](#limitations), especially in the dark theme.
 
 ## Color
 
@@ -182,7 +183,8 @@ chart has [data labels or reference lines](#limitations). See
 ## Limitations
 
 - On a **Temporal** axis, data labels sit on the edges of the cells, not in
-  their centers. Set the axis's **Type** to **Ordinal** to center them.
+  their centers. To center them, set the axis's **Type** to **Ordinal**, which
+  leaves out a period with no data in any cell.
 - If you change the **Color** field when several rows fall in one cell, the
   chart stops adding up their values. Query only the two dimensions on the axes,
   and pick a granularity for a time dimension.
