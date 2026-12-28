@@ -80,6 +80,29 @@ pub fn kept_keys(statistics: &ExtendedStatistics, keys: &[Option<usize>]) -> f64
     groups.map_or(1.0, |groups| groups.kept)
 }
 
+/// How many different values the join's `keys` have on a side with all results of a `GROUP BY` that
+/// has them among its columns. `None` for other sides, or if it isn't known.
+pub fn grouped_keys(statistics: &ExtendedStatistics, keys: &[Option<usize>]) -> Option<f64> {
+    let groups = statistics.get_extension::<Groups>()?;
+    let is_column = |key: &Option<usize>| key.is_some_and(|key| groups.columns.contains(&key));
+    if groups.kept != 1.0 || !keys.iter().all(is_column) {
+        return None;
+    }
+    let rows = rows(statistics.base())?;
+    let is_key = |column: &usize| keys.contains(&Some(*column));
+    if groups.columns.iter().all(is_key) {
+        return Some(rows);
+    }
+    let columns = &statistics.base().column_statistics;
+    Some(distinct_rows(columns, keys)?.min(rows))
+}
+
+/// The most different values that `keys` can have together, if it's known for each of them.
+pub fn distinct_rows(columns: &[ColumnStatistics], keys: &[Option<usize>]) -> Option<f64> {
+    let counts = keys.iter().map(|key| distinct(columns.get((*key)?)?));
+    counts.product()
+}
+
 pub fn table_rows(statistics: &ExtendedStatistics) -> Option<f64> {
     let rows = rows(statistics.base())?;
     let table = statistics.get_extension::<TableRows>();

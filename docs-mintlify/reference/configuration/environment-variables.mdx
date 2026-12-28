@@ -4474,14 +4474,14 @@ a query needs them. When it starts, it deletes the files that it kept before.
 
 ### `CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`
 
-How many milliseconds the read of a table waits for the smaller side of a join, so that it
-can [skip rows without a match](/docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops).
-After that, it starts to read, and skips rows once the smaller side is known. `0` turns
-the skipping off. Set the variable on the router.
+How many milliseconds the scan of a table waits for the values of the join side that Cube Store
+[reads first](/docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops), so
+that it can skip rows without a match. After that, the scan starts, and skips rows once the
+values arrive. `0` turns the skipping off. Set the variable on the router.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
-| A non-negative integer | `1000`  |
+| A non-negative integer | `10000` |
 
 ### `CUBESTORE_ICEBERG_JOIN_REORDERING`
 
@@ -4562,7 +4562,9 @@ can't use the disk. Such steps include:
   disk, but it treats `NULL` differently. It returns rows whose value is `NULL`, so
   filter them out if you don't want them. It also ignores `NULL` values in the subquery,
   while `NOT IN` returns no rows if the subquery has one.
-- A join in which the smaller side has more rows for a single key than fit in memory.
+- A join in which the side that Cube Store
+  [reads first](/docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops)
+  has more rows for a single key than fit in memory.
 - A scan whose delete files or deletion vectors list more rows than fit in memory. They
   count towards the limit if they or the data files are ORC or Avro. Equality deletes in Parquet files
   also count if they compare a column that the table is partitioned by without a function

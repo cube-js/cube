@@ -1,4 +1,4 @@
-use crate::iceberg::join_filters::bloom::{hash_keys, is_in_bloom, Bloom};
+use crate::iceberg::join_filters::bloom::{hash_keys, is_in_bloom, Bloom, Share};
 use crate::iceberg::join_filters::keys::is_ordered;
 use datafusion::arrow::array::{Array, ArrayRef, BooleanArray, RecordBatch};
 use datafusion::arrow::compute::{concat, filter, is_not_null};
@@ -29,12 +29,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// them.
 pub const MAX_VALUES: usize = 1000;
 /// Bytes of the sets of keys that all tasks of a join make together. Each scan gets all of them.
-const MAX_SIZE: usize = 4 << 20;
+const MAX_SIZE: usize = 16 << 20;
+/// The same if the set that can have a key is not known, so keys are looked up in all of them.
+const MAX_WHOLE_SIZE: usize = 4 << 20;
 /// What one task can use at most. Adding keys gets slow when a set is larger than the CPU's cache.
 const MAX_TASK_SIZE: usize = 1 << 20;
 
-/// Makes a filter of the keys on the build side of a partitioned join, once all its partitions in
-/// a task have read theirs.
+/// Makes a filter of the keys on the build side of a join, once all its partitions in a task have
+/// read theirs.
 pub struct BuildKeys {
     filter: Arc<DynamicFilterPhysicalExpr>,
     build_keys: Vec<Arc<dyn PhysicalExpr>>,
@@ -44,6 +46,8 @@ pub struct BuildKeys {
     probe_schema: SchemaRef,
     null_equality: NullEquality,
     partitions: usize,
+    /// Each task reads all rows of the build side, and the keys of one are enough.
+    is_broadcast: bool,
     parts: Mutex<Parts>,
 }
 
@@ -114,16 +118,14 @@ impl BuildKeys {
             return Ok(None);
         }
         let (build_keys, probe_keys) = join.on().iter().cloned().unzip::<_, _, Vec<_>, Vec<_>>();
-        let build_schema = join.left().schema();
-        let types = build_keys.iter().map(|key| key.data_type(&build_schema));
-        let types = types.collect::<Result<Vec<_>>>()?;
         let probe_schema = join.right().schema();
-        let probe_types = probe_keys.iter().map(|key| key.data_type(&probe_schema));
-        let probe_types = probe_types.collect::<Result<Vec<_>>>()?;
-        if !types.iter().all(has_one_form) || types != probe_types {
-            set(filter, lit(true))?;
+        let Some(types) = filter_types(join)? else {
+            // A broadcast join then sets the filter itself.
+            if *join.partition_mode() != PartitionMode::CollectLeft {
+                set(filter, lit(true))?;
+            }
             return Ok(None);
-        }
+        };
         let fields = types.into_iter().enumerate();
         let fields = fields.map(|(n, t)| Field::new(n.to_string(), t, true));
         let partitions = join.left().output_partitioning().partition_count();
@@ -135,6 +137,7 @@ impl BuildKeys {
             probe_schema,
             null_equality: join.null_equality(),
             partitions,
+            is_broadcast: *join.partition_mode() == PartitionMode::CollectLeft,
             parts: Mutex::new(Parts {
                 left: partitions,
                 done: Some(vec![]),
@@ -151,7 +154,12 @@ impl BuildKeys {
         context: &Arc<TaskContext>,
     ) -> Result<SendableRecordBatchStream> {
         let schema = rows.schema();
-        let tasks = DistributedTaskContext::from_ctx(context).task_count.max(1);
+        let task = DistributedTaskContext::from_ctx(context);
+        let tasks = match self.is_broadcast {
+            true => 1,
+            false => task.task_count.max(1),
+        };
+        let share = Share::of_task(task.task_index, tasks, self.partitions);
         let max_size = (MAX_SIZE / tasks).min(MAX_TASK_SIZE);
         let reservation = MemoryConsumer::new(format!("JoinFilter[{}]", partition));
         let part = Part {
@@ -159,10 +167,12 @@ impl BuildKeys {
                 &self,
                 max_size,
                 tasks,
+                share,
                 reservation.register(context.memory_pool()),
             )?),
             max_size,
             tasks,
+            share,
             config: context.session_config().options().clone(),
             keys: self,
         };
@@ -202,6 +212,7 @@ impl BuildKeys {
         parts: Vec<PartKeys>,
         max_size: usize,
         tasks: usize,
+        share: Share,
         config: Arc<ConfigOptions>,
     ) -> Result<Arc<dyn PhysicalExpr>> {
         let parts = parts.into_iter().filter(|part| part.rows > 0);
@@ -263,13 +274,14 @@ impl BuildKeys {
             filters.push(or_null(filter, key));
         }
         if let Some(keys) = keys {
-            let mut bloom = Bloom::with_size(max_size);
+            let mut bloom = Bloom::with_size(max_size, share);
             for keys in keys {
                 match keys {
                     Keys::Few(columns) => bloom.insert(&hash_rows(columns)?),
                     Keys::Many(other) => bloom.insert_all(other),
                 }
             }
+            bloom.limit_whole(MAX_WHOLE_SIZE / tasks);
             if !bloom.is_too_dense(1, tasks) {
                 let bloom = bloom.shrink(tasks);
                 filters.push(is_in_bloom(&bloom, self.probe_keys.clone(), config));
@@ -297,6 +309,20 @@ fn set(filter: &DynamicFilterPhysicalExpr, value: Arc<dyn PhysicalExpr>) -> Resu
     Ok(())
 }
 
+/// The types of a join's keys, or `None` if no filter can be made for them.
+pub fn filter_types(join: &HashJoinExec) -> Result<Option<Vec<DataType>>> {
+    let (build, probe) = (join.left().schema(), join.right().schema());
+    let mut types = Vec::with_capacity(join.on().len());
+    for (build_key, probe_key) in join.on() {
+        let data_type = build_key.data_type(&build)?;
+        if !has_one_form(&data_type) || data_type != probe_key.data_type(&probe)? {
+            return Ok(None);
+        }
+        types.push(data_type);
+    }
+    Ok(Some(types))
+}
+
 /// Whether equal values of a type always have the same bytes, unlike the zeros of floats.
 fn has_one_form(data_type: &DataType) -> bool {
     use DataType::*;
@@ -310,6 +336,7 @@ struct Part {
     collector: Option<Collector>,
     max_size: usize,
     tasks: usize,
+    share: Share,
     config: Arc<ConfigOptions>,
 }
 
@@ -333,9 +360,10 @@ impl Part {
         if let Some(parts) = self.keys.add(Some(part)) {
             let config = self.config.clone();
             let filter = match parts {
-                Some(parts) => self
-                    .keys
-                    .has_match(parts, self.max_size, self.tasks, config)?,
+                Some(parts) => {
+                    self.keys
+                        .has_match(parts, self.max_size, self.tasks, self.share, config)?
+                }
                 None => lit(true),
             };
             set(&self.keys.filter, filter)?;
@@ -362,6 +390,8 @@ struct Collector {
     /// How many of them are put together. Each has other keys.
     partitions: usize,
     tasks: usize,
+    /// The keys that the exchange below the join sends to this task.
+    share: Share,
     reservation: MemoryReservation,
 }
 
@@ -385,6 +415,7 @@ impl Collector {
         keys: &BuildKeys,
         max_size: usize,
         tasks: usize,
+        share: Share,
         reservation: MemoryReservation,
     ) -> Result<Self> {
         let columns = keys.schema.fields().iter().map(|field| {
@@ -412,6 +443,7 @@ impl Collector {
             max_size,
             partitions: keys.partitions,
             tasks,
+            share,
             reservation,
         })
     }
@@ -435,7 +467,7 @@ impl Collector {
                 if few.len() > MAX_VALUES || size > MAX_TASK_SIZE {
                     let few = few.emit(EmitTo::All)?;
                     self.keys = if self.reservation.try_resize(self.max_size).is_ok() {
-                        let mut bloom = Bloom::with_size(self.max_size);
+                        let mut bloom = Bloom::with_size(self.max_size, self.share);
                         bloom.insert(&hash_rows(&few)?);
                         KeyCollector::Many(bloom, self.max_size / 4)
                     } else {
