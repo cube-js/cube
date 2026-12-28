@@ -45,6 +45,9 @@ const MAX_FILES: usize = 128;
 /// next one, which is read ahead.
 const COPIES_OF_BATCH: usize = 3;
 
+/// Merging fewer rows at once is slow.
+const MIN_ROWS: usize = 64;
+
 #[derive(Debug, Clone, Copy)]
 struct Sizes {
     /// This much is always sorted in memory, so that a full pool can't lead to tiny files.
@@ -215,12 +218,7 @@ impl SpillingSortExec {
                     lengths.add_all(&rows.lengths());
                     size = size.max(rows.total());
                 }
-                // Longer rows may follow. Sorts have seen them all, and return as many rows at once
-                // as are always possible. Batches of other steps may be small by chance.
-                if let [Some(first), Some(second)] = &start {
-                    let rows = first.num_rows().max(second.num_rows()).max(1);
-                    merge.batch_size = merge.batch_size.min(rows);
-                }
+                merge.batch_size = merge.batch_size.min(rows_to_expect(&start));
                 let start = start.into_iter().flatten().map(Ok);
                 merge.stream(stream::iter(start.collect::<Vec<_>>()).chain(input))
             });
@@ -311,6 +309,16 @@ impl ExecutionPlan for SpillingSortExec {
         _args: &StatisticsArgs,
     ) -> Result<Arc<Statistics>> {
         Ok(child_statistics(input_stats, &self.schema()))
+    }
+}
+
+/// How many rows of an input to merge at once, as longer ones than those of its first batches may
+/// follow. Sorts have seen them all, and return as many at once as are always possible. Batches of
+/// other steps may be small by chance, so a few rows are always merged.
+fn rows_to_expect(start: &[Option<RecordBatch>; 2]) -> usize {
+    match start {
+        [Some(first), Some(second)] => first.num_rows().max(second.num_rows()).max(MIN_ROWS),
+        _ => usize::MAX,
     }
 }
 
@@ -994,7 +1002,7 @@ mod tests {
     #[tokio::test]
     async fn small_first_batches_do_not_make_all_batches_small() {
         let rows = texts(&vec!["short".to_string(); 5000]);
-        let batches = [0..1, 1..900, 900..1700, 1700..2500, 2500..5000];
+        let batches = [0..1, 1..2, 2..900, 900..1700, 1700..2500, 2500..5000];
         let batches = batches.map(|r| rows.slice(r.start, r.len())).to_vec();
         let schema = rows.schema();
         let order = order(&["n"], false);
@@ -1009,6 +1017,18 @@ mod tests {
         let merged = merged.unwrap();
         assert_eq!(numbers(&merged).len(), 10_000);
         assert!(merged.len() < 25, "{}", merged.len());
+    }
+
+    #[test]
+    fn small_first_batches_do_not_make_merges_slow() {
+        let rows = texts(&vec!["short".to_string(); 1000]);
+        let start = |first, second| [first, second].map(|n: Option<usize>| Some(rows.slice(0, n?)));
+        assert_eq!(rows_to_expect(&start(Some(1), Some(1))), MIN_ROWS);
+        assert_eq!(rows_to_expect(&start(Some(1), Some(900))), 900);
+        assert_eq!(rows_to_expect(&start(Some(500), Some(100))), 500);
+        // All rows are known.
+        assert_eq!(rows_to_expect(&start(Some(1), None)), usize::MAX);
+        assert_eq!(rows_to_expect(&start(None, None)), usize::MAX);
     }
 
     #[tokio::test]
