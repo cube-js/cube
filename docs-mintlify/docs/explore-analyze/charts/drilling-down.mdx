@@ -16,16 +16,21 @@ or a [chart value](/docs/explore-analyze/charts#clicking-a-value), and choose:
   dimension.
 
 The result opens in a dialog over the report. There, you can
-[sort, chart and download it](#working-with-the-result), drill into a finer period, or break
-out a value again. Close the dialog to return to the report. To add or change a filter, a
-measure or a dimension, [open the result in Explore](#exploring-from-a-drill-down).
+[sort, chart and download it](#working-with-the-result). From a finer period or a break-out,
+you can also [go deeper](#working-with-the-result). Close the dialog to return to the
+report. To add or change a filter, a measure or a dimension,
+[open the result in Explore](#exploring-from-a-drill-down).
 
 You can drill down in table cells, pivots included, in the **Results** table of a workbook,
 and on chart values: bars, line and area points, pie slices, scatter points, heatmap cells,
 funnel stages, boxes and outliers of a boxplot, Sankey ribbons, map markers, and the value
-of a KPI chart's **Number** or **Sparkline** block. Drilling works in workbooks, on
-dashboards, published and embedded, and on the results of [Analytics
-Chat](/docs/explore-analyze/analytics-chat#reading-a-query-result).
+of a KPI chart's **Number** or **Sparkline** block. Drilling works in workbooks, in
+Explore, and on dashboards, published and embedded. In [Analytics
+Chat](/docs/explore-analyze/analytics-chat#reading-a-query-result), you can drill
+down into a value or break it out on a result's **Chart** view, but not in its **Results**
+table. On a result that you [asked the agent to query under another security
+context](/docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context),
+you can do neither.
 
 ## Seeing the rows behind a value
 
@@ -34,6 +39,8 @@ offered when the measure has [`drill_members`](/reference/data-modeling/measures
 defined in the data model, and the dialog shows the members it lists for each row. Some
 chart values, such as the **Other** slice of a pie chart,
 [never offer it](/docs/explore-analyze/charts#clicking-a-value).
+
+{/* TODO: screenshot — Drill down dialog opened from a Count value, with the orders behind it listed one per row */}
 
 ## Drilling into a finer period
 
@@ -94,8 +101,8 @@ and dimensions that a filter holds to one value.
 The dialog shows the query's measures grouped by the dimension you picked, sorted by the
 measure you clicked, from the largest. It keeps the clicked value's dimension values, the
 query's filters and, on a dashboard, the dashboard's filters and
-[cross-filters](/docs/explore-analyze/dashboards/cross-filtering), so it splits exactly the
-value you clicked.
+[cross-filters](/docs/explore-analyze/dashboards/cross-filtering). If the query filters on a
+measure, [some rows can be missing](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a609f383-4eec-4c91-877e-98d55964caf6/-/format/auto/-/quality/smart/drill-down-dialog-results-light.png" alt="Break out: Count by Status dialog with the Results and Chart tabs, SQL, Order &amp; limit, Download and Explore in its toolbar, the Created at filter, and four statuses sorted by Count" />
@@ -109,7 +116,7 @@ Some values can't be broken out, so their menu has no **Break out by**:
 - a measure that the break-out would drop, such as a calculated field that needs a
   dimension the break-out no longer groups by;
 - the **Other** slice of a pie chart, a Sankey ribbon that touches a grouped **Other** node,
-  and a region of a region map.
+  a region of a region map, and a marker of a point map with no measure in **Size by**.
 
 ## Working with the result
 
@@ -141,15 +148,15 @@ In the dialog's toolbar, you can:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6702a25c-26ad-479f-a29b-1876fde745c9/-/format/auto/-/quality/smart/drill-down-dialog-chart-dark.png" alt="Break out: Count by Status dialog on the Chart tab, with a bar chart of Count by status and the Design button in the toolbar" />
 </Frame>
 
-The filters above the result show which values it covers, and they're read-only. In a
-workbook, you can still change the values of the
-[SQL parameters](/docs/explore-analyze/workbooks/sql-parameters#exploring-a-report-with-parameters)
+The filters above the result are read-only. In a workbook, you can still change the values
+of the [SQL parameters](/docs/explore-analyze/workbooks/sql-parameters#exploring-a-report-with-parameters)
 next to them. To add or change a filter, a measure or a dimension,
 [open the result in Explore](#exploring-from-a-drill-down).
 
-To go deeper, drill a time dimension cell of the dialog into a finer period, or break out a
-measure value in its table or chart. To see the rows behind a measure value, drill down from
-the report.
+To go deeper from a finer period or a break-out, drill a time dimension cell of the dialog
+into a finer period, or break out a measure value in its table or chart. You can't go deeper
+in the dialog from the rows behind a value. To see the rows behind a measure value, drill
+down from the report.
 
 ## Exploring from a drill-down
 
@@ -195,6 +202,12 @@ In an [embed](/embedding/iframe/dashboards):
 
 ## Limitations
 
+- When you drill down or break out a measure value for a year, quarter, month or week,
+  the dialog's filter names only the first day of that period, such as **Created at is Jan 1,
+  2028** for all of 2028. The result still covers the whole period.
+- A filter on a measure, such as **Count > 100**, applies again to each row of the result, so
+  rows can be missing or the result can be empty. To see them, click **Explore** in the
+  dialog, if [it's available to you](#who-can-drill-down), and clear that filter.
 - After you drill again in the dialog, you can't go back to the previous result. Close the
   dialog and drill down from the report again.
 - On a row at a custom granularity, if the data source can't say which rows the row's
