@@ -1272,7 +1272,7 @@ views of the built-in catalog, inserts included, fails on the old router with th
 A router that refused a change still shows it, although the change may be lost. To find out whether a change
 was made:
 
-1. Wait until only one router is left.
+1. Wait until only one router is left. If Cube runs Cube Store for you, wait a few minutes.
 2. Run `CREATE SCHEMA IF NOT EXISTS` for a schema that exists in the built-in catalog, such as
    `lake.reports`. If you have only external tables, repeat the `CREATE EXTERNAL TABLE` statement of an
    existing one with `IF NOT EXISTS`. Either statement succeeds only if all earlier changes that the
@@ -1288,8 +1288,8 @@ Make sure that the router can list and write files there, then restart it. If Cu
 you, [contact support](/admin/account-billing/support) instead. Then follow the steps from step 2.
 
 The error `Cube Store can't find out which main node is in charge` means that the router can't read
-the persistent storage of Cube Store, or that this storage answers too slowly. Restore the access, or
-contact support. Then follow all steps, because another router can have taken over in the meantime.
+or write files in the persistent storage of Cube Store, or that this storage answers too slowly.
+Restore the access, or contact support. Then follow all steps, because another router can have taken over in the meantime.
 
 The error `Cube Store can't save its metastore` gives the reason in parentheses. After
 [`SYS METASTORE SET_CURRENT`][ref-metastore], changes fail with it until you finish the steps to roll

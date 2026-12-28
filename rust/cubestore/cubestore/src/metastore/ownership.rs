@@ -183,8 +183,9 @@ impl Ownership {
             };
             if attempt == CLAIM_ATTEMPTS {
                 log::error!(
-                    "Unable to own the metastore. Changes of the built-in Iceberg catalog fail \
-                     until this node is restarted: {}",
+                    "Unable to own the metastore. Until this node is restarted, changes of the \
+                     built-in Iceberg catalog fail. If there were any before, no changes of the \
+                     metastore are saved: {}",
                     error
                 );
                 break (None, None);
@@ -383,8 +384,9 @@ impl Ownership {
             state.needs_snapshot = true;
             return Ok(Confirmation::NeedsSnapshot);
         }
-        // Versions without claims make snapshots whenever they want.
-        if self.fs.get_current_snapshot_id().await? != snapshot {
+        // Versions without claims make snapshots whenever they want. Changes that were on the local
+        // disk at the start are only in a snapshot of this node.
+        if snapshot.is_none() || self.fs.get_current_snapshot_id().await? != snapshot {
             state.needs_snapshot = true;
             return Ok(Confirmation::NeedsSnapshot);
         }
