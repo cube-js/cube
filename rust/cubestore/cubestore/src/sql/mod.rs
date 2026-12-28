@@ -86,6 +86,7 @@ pub mod alter_table;
 pub mod branches;
 pub mod cache;
 pub mod cachestore;
+pub(crate) mod depth;
 mod explain_detailed;
 pub mod parser;
 mod result_chunks;
@@ -4809,6 +4810,95 @@ SELECT "m", count(*) "keys" FROM keys GROUP BY 1{}"#,
             .join()
             // Re-raise the original panic so the assertion diff is what gets reported.
             .unwrap_or_else(|e| std::panic::resume_unwind(e));
+    }
+
+    /// Each expression is short enough, but the optimizer makes one of them all.
+    #[test]
+    fn stacked_expressions_are_refused() {
+        // Debug builds need far more stack than the 8 MiB of the threads in production.
+        const STACK_SIZE: usize = 64 * 1024 * 1024;
+        let test = async move |services: CubeServices| {
+            let service = services.sql_service;
+            for sql in ["CREATE SCHEMA s", "CREATE TABLE s.t (a int)"] {
+                service.exec_query(sql).await?.collect().await?;
+            }
+            let sum = format!("a{}", " + 1".repeat(700));
+            let stacked = (0..9).fold("s.t".to_string(), |from, i| {
+                format!("(SELECT {sum} AS a FROM {from}) t{i}")
+            });
+            let sql = format!("SELECT a FROM {stacked}");
+            let error = service.exec_query(&sql).await.err().unwrap();
+            let message = error.to_string();
+            assert!(message.contains("on top of each other"), "{}", message);
+            Ok::<(), CubeError>(())
+        };
+        std::thread::Builder::new()
+            .stack_size(STACK_SIZE)
+            .spawn(move || {
+                tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .thread_stack_size(STACK_SIZE)
+                    .build()
+                    .unwrap()
+                    .block_on(Config::test("stacked_expressions_are_refused").start_test(test))
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn unions_with_long_filters() {
+        // As in the main process
+        const STACK_SIZE: usize = 8 * 1024 * 1024;
+        struct RestoreSizes(usize, usize);
+        impl Drop for RestoreSizes {
+            fn drop(&mut self) {
+                recursive::set_minimum_stack_size(self.0);
+                recursive::set_stack_allocation_size(self.1);
+            }
+        }
+        // Other tests need the sizes of the workers.
+        let _restore = RestoreSizes(
+            recursive::get_minimum_stack_size(),
+            recursive::get_stack_allocation_size(),
+        );
+        crate::util::stack::keep_stack_free(STACK_SIZE);
+        let test = async move |services: CubeServices| {
+            let service = services.sql_service;
+            for sql in [
+                "CREATE SCHEMA s",
+                "CREATE TABLE s.t (a int)",
+                "INSERT INTO s.t (a) VALUES (1)",
+            ] {
+                service.exec_query(sql).await?.collect().await?;
+            }
+            let filters = vec!["a > 0"; 600].join(" OR ");
+            let unions = " UNION ALL SELECT a FROM s.t".repeat(600);
+            for sql in [
+                format!("SELECT a FROM s.t WHERE {filters}{unions}"),
+                format!(
+                    "WITH x AS (SELECT a FROM s.t WHERE {filters}), y AS (SELECT a FROM x{unions}) SELECT a FROM y"
+                ),
+            ] {
+                let result = service.exec_query(&sql).await?.collect().await?;
+                assert_eq!(result.len(), 601);
+            }
+            Ok::<(), CubeError>(())
+        };
+        std::thread::Builder::new()
+            .stack_size(STACK_SIZE)
+            .spawn(move || {
+                tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .thread_stack_size(STACK_SIZE)
+                    .build()
+                    .unwrap()
+                    .block_on(Config::test("unions_with_long_filters").start_test(test))
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     /// Regression test for https://github.com/cube-js/cube/issues/11545.
