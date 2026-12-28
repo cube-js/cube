@@ -17,9 +17,11 @@ two dimensions at once, such as which months and statuses have the most orders.
 3. If the configuration panel is closed, click **Design**. On the **Fields**
    tab, check the fields Cube picked: the dimensions in **X-axis** and
    **Y-axis**, and the measure in **Color**.
-4. Under a time dimension with a [built-in granularity](#limitations), such as
+4. Under a time dimension with a built-in granularity, such as
    `Created at (Month)`, set **Type** to **Ordinal**. This centers the labels on
-   the cells. Keep **Temporal** to show a gap for a period with no data.
+   the cells. Keep **Temporal** to show a gap for a period with no data. A
+   [custom granularity][ref-custom-granularity], such as a fiscal year, is already
+   **Ordinal**.
 5. To show the numbers in the cells, turn on **Data labels**. Then, on the
    **Style** tab, turn off **Grid** for both axes, so that the grid lines don't
    cross out the numbers.
@@ -41,25 +43,26 @@ both axes:
   example because the query has a third dimension, the chart adds up their
   values. The total is correct only for a count or a sum. For any other measure,
   such as a distinct count, an average or a ratio, query only the two dimensions
-  on the axes, and pick a [built-in granularity](#limitations) for a time
-  dimension.
+  on the axes, and pick a granularity for a time dimension.
 
 Under each axis field, you can set how the chart reads it:
 
 - **Type** sets how the axis places its values:
   - **Ordinal** gives each value its own row or column. Use it for categories,
-    numbers and periods, except those of a [custom granularity](#limitations).
-    **Ordinal** is the default for everything except a time dimension with a
-    granularity. It leaves out a period with no data in any cell.
+    numbers and periods. **Ordinal** is the default for everything except a time
+    dimension with a built-in granularity, such as **Month**. It leaves out a
+    period with no data in any cell.
   - **Temporal** places dates on a time scale, and is the default for a time
-    dimension with a granularity. It shows a gap for a period with no data. The
-    axis labels and data labels sit on the edges of the cells.
+    dimension with a built-in granularity. It shows a gap for a period with no
+    data. The axis labels and data labels sit on the edges of the cells.
+    **Temporal** isn't available for a custom granularity, because a time scale
+    can't tell where its periods end.
   - **Quantitative** doesn't suit a heatmap: its cells cover each other.
 - **Time unit** is there for a time dimension queried without a granularity. It
   groups the dates by a period, from **Year** down to seconds, and **Month** is
   the default. The chart adds up the measure's values in each period. That total
   is correct only for a count or a sum. For any other measure, pick a
-  [built-in granularity](#limitations) in the query instead.
+  granularity in the query instead.
 - **Sort** orders the rows or columns of an **Ordinal** axis. To order them
   by their highest cell, set the measure to **DESC** in the query's
   [**Order & limit**][ref-order-limit], drag it above any other sorted member,
@@ -128,14 +131,16 @@ When you show it again, its labels can [look different](#limitations).
     with a granularity.
   - **Format** sets how the dates of a time dimension read on the axis, such as
     **Month and year**. The labels can
-    [differ from the format it shows](#limitations). See
+    [differ from the format it shows](#limitations). Dates with a custom
+    granularity read `2025-02-01 00:00:00` by default. To shorten them, pick
+    another format, such as **Date**. See
     [Number formatting][ref-number-formatting].
   - **Label overlap** sets which labels to hide when they would collide. **Auto**
     and **Parity** hide every other label until the rest fit. **Greedy** keeps as
     many labels as fit, and **None** shows them all. An **Ordinal** axis starts at
     **None**, and any other axis at **Auto**. Dates on an **Ordinal** axis start
-    at **Auto** too, except dates with a [custom
-    granularity][ref-custom-granularity] or sorted by the other axis.
+    at **Auto** too, except dates with a custom granularity or sorted by the
+    other axis.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/87849d5f-a042-43fa-93b0-9981dad93ea2/-/format/auto/-/quality/smart/heatmap-light.png" alt="Heatmap of monthly order count by status, beside the Style tab with the Color section and, in the X-axis and Y-axis sections, Title, Grid, and Labels with Label angle, Format and Label overlap" />
@@ -152,7 +157,8 @@ can also change the line's color, label and **Line style**. To remove the line,
 choose **Remove reference line** in the **⋮** menu of its row.
 
 On an **Ordinal** axis, turn off **Grid**, so that a grid line doesn't
-[cover the reference line](#limitations).
+[cover the reference line](#limitations). On an axis of dates with a custom
+granularity, a line [may not mark a period](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1ad7d837-4eb3-4daa-a396-464ff19a1e2a/-/format/auto/-/quality/smart/heatmap-reference-lines-light.png" alt="Heatmap of monthly order count by status with a dashed line labeled Launch at 2025-07, beside the Style tab with Reference lines expanded to the line's color, style, label and date, and Add reference line" />
@@ -192,16 +198,15 @@ by** to split its value by another dimension. See
   the dark theme, and on the darkest cells in the light theme. Hover a cell to
   see its value.
 - Text and number labels on the **X-axis** turn vertical when you pick another
-  field, or hide the axis and show it again. To slant them, set **Label angle**
-  to `-45`.
+  field, or hide the axis and show it again. Dates with a custom granularity are
+  vertical from the start. To slant the labels, set **Label angle** to `-45`.
+- A reference line on an axis of dates with a custom granularity can add an empty
+  row or column instead of marking a period.
 - **Format** can show **Year and month** while the labels read `Jan 2025` or
   `2025 W08`. This happens to a time dimension queried without a granularity, and
-  to any dates after you hide their axis and show it again. Pick the format you
-  want. To get **Year and month**, pick another format first.
-- A heatmap doesn't draw a [custom granularity][ref-custom-granularity], such as
-  a fiscal year, correctly. On a **Temporal** axis, the cells stretch over other
-  periods, and the first period has no cells. On an **Ordinal** axis, the chart
-  can lose its axes. Pick a built-in granularity, such as **Month**, instead.
+  to dates with a built-in granularity after you hide their axis and show it
+  again. Pick the format you want. To get **Year and month**, pick another
+  format first.
 
 [ref-custom-granularity]: /docs/data-modeling/dimensions#custom-granularities
 [ref-bins]: /docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups
