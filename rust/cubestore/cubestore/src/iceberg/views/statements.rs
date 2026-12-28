@@ -16,7 +16,7 @@ use crate::CubeError;
 use datafusion::arrow::datatypes::{Field, Schema as ArrowSchema};
 use datafusion::catalog::{CatalogProviderList, MemoryCatalogProviderList};
 use iceberg::spec::{NestedField, Schema};
-use iceberg::{ErrorKind, TableIdent};
+use iceberg::{Error, ErrorKind, TableIdent};
 use itertools::Itertools;
 use sqlparser::ast::{
     visit_expressions, ColumnOption, ColumnOptions, CreateTableOptions, CreateView, Expr, Ident,
@@ -30,6 +30,18 @@ use std::sync::Arc;
 
 /// How often to replace a view that others replace at the same time.
 const MAX_ATTEMPTS: u32 = 5;
+
+/// Whether a statement can replace a view after this error. Others can have changed the view in the
+/// meantime, or still have it locked.
+fn can_try_again(error: &Error) -> bool {
+    let is_outdated = matches!(
+        error.kind(),
+        ErrorKind::CatalogCommitConflicts
+            | ErrorKind::TableAlreadyExists
+            | ErrorKind::TableNotFound
+    );
+    is_outdated || error.retryable()
+}
 
 impl IcebergServiceImpl {
     pub(in crate::iceberg) async fn create_view(
@@ -83,16 +95,10 @@ impl IcebergServiceImpl {
                 Ok(()) => break,
                 Err(e) => e,
             };
-            let is_outdated = matches!(
-                error.kind(),
-                ErrorKind::CatalogCommitConflicts
-                    | ErrorKind::TableAlreadyExists
-                    | ErrorKind::TableNotFound
-            );
             if statement.if_not_exists && error.kind() == ErrorKind::TableAlreadyExists {
                 break;
             }
-            if !statement.or_replace || !is_outdated || attempt == MAX_ATTEMPTS {
+            if !statement.or_replace || !can_try_again(&error) || attempt == MAX_ATTEMPTS {
                 return Err(catalog_error(error));
             }
             let existed = std::mem::replace(&mut exists, find(views.as_ref(), &ident).await?);
@@ -635,5 +641,15 @@ mod tests {
         assert_eq!(properties["owner"], "me");
         assert_eq!(comment_of(&view.columns[0]).unwrap(), Some("One"));
         assert_eq!(comment_of(&view.columns[1]).unwrap(), None);
+    }
+
+    #[test]
+    fn views_are_replaced_again_after_conflicts_and_locks() {
+        let error = |kind| Error::new(kind, "");
+        assert!(can_try_again(&error(ErrorKind::CatalogCommitConflicts)));
+        // What the Hive catalog gives if the lock of another change stays.
+        let locked = error(ErrorKind::Unexpected).with_retryable(true);
+        assert!(can_try_again(&locked));
+        assert!(!can_try_again(&error(ErrorKind::Unexpected)));
     }
 }

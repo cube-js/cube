@@ -912,7 +912,7 @@ Queries, data models and other engines have to use the new name from then on.
 still write to it under the old name fail.
 
 If a rename fails, check which of the two names exists. If it's only the old one, run the statement
-again. If it's only the new one, the table was renamed. If both exist, compare their
+again. If it keeps failing, the catalog may not be able to [rename tables](#limitations). If it's only the new one, the table was renamed. If both exist, compare their
 [directories](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table):
 
 - Different directories mean that the new name belongs to another table. Choose another name.
@@ -1049,7 +1049,8 @@ Copy a table to write all of its rows again, for example to have them all in new
    For a copy of format version 3, add `"format-version" = '3'` to `WITH`. Timestamps with
    nanoseconds [lose precision](#limitations) in the copy.
 4. Copy the rows with `INSERT INTO ... SELECT`.
-5. Compare the number of rows in both tables. If the new table is in another source, or the
+5. Compare the number of rows in both tables. If they differ, stop the remaining writes to the old
+   table, drop the new one, and go back to step 3. If the new table is in another source, or the
    catalog [can't rename tables](#limitations), use the name of the new table in your queries and
    writes, [replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that
    read the old table, and skip to step 6. Otherwise, rename the old table:

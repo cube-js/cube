@@ -102,7 +102,7 @@ you, keep the statement that creates the view.
 
 Before you use the SQL from `views` in a statement, [add the missing sources and double the backslashes][ref-list].
 
-If the query of the view names a renamed column, use the new name there. If the view has no list
+If a table that the view reads was renamed, use its new name in the query. If the query names a renamed column, use the new name there. If the view has no list
 of columns, it takes their names from the query. To keep the old name for queries on the view, set it
 with `AS`, as in `SELECT region AS country`. If the query selects `*`, replace the `*` with the names
 of the columns first. If the query names a removed column, take that out of the query, and out of the
