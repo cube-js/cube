@@ -130,7 +130,10 @@ pick deployments they have access to.
 </Frame>
 
 A key limited to specific deployments works only on requests for those
-deployments. A request for another deployment is rejected with `403 Forbidden`.
+deployments. A request for another deployment is rejected with `403 Forbidden`. The
+exception is [revoking an embed
+session](/reference/embed-apis/generate-session#revoke-a-session), which works for
+sessions of any deployment.
 
 These endpoints act on the whole account, with no deployment to check the key
 against. They need a key with **All deployments** and reject any other key with

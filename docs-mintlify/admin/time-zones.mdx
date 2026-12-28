@@ -87,11 +87,11 @@ is grayed out, and the **Preferences** page has no time zone picker.
 While **Allow personal time zones** is on, each user can pick a time zone on the
 [Preferences](/docs/preferences#time-zone) page. It applies to that user's own work in the
 Cube app: unsaved explorations, workbook reports and Analytics Chat. It also applies when
-they view a dashboard or a saved exploration set to **Viewer time zone** in the Cube app.
-Embedded content never uses it (see
-[embedded time zones](/embedding/iframe/time-zones#how-the-zone-is-resolved)). Cube never
-applies the time zone of a user's device on its own. When the device is in another time
-zone, Cube suggests it.
+they view a dashboard or a saved exploration set to **Viewer time zone** in the Cube app,
+and in [Chat API sessions](#time-zones-in-apis) for that user. Embedded content never uses
+it (see [embedded time zones](/embedding/iframe/time-zones#how-the-zone-is-resolved)).
+Cube never applies the time zone of a user's device on its own. When the device is in
+another time zone, Cube suggests it.
 
 When you turn **Allow personal time zones** off, personal time zones stop applying.
 In the Cube app, unsaved explorations, workbook reports and Analytics Chat then run in the account-wide time zone for
