@@ -1,6 +1,7 @@
 //! Lists files in storage, which the `Storage` of iceberg-rust can't do.
 
 use crate::iceberg::client_storage::ClientStorage;
+use crate::iceberg::hdfs::{is_hdfs, HdfsStorage};
 use crate::iceberg::storage::{azure_endpoint, IcebergStorageFactory};
 use crate::remotefs::IcebergAccess;
 use futures::stream::{BoxStream, StreamExt};
@@ -41,6 +42,10 @@ pub async fn list_files(
         ));
     }
     let operator = match access {
+        IcebergAccess::Properties(properties) if is_hdfs(location) => {
+            let storage = HdfsStorage::new(storage, &properties);
+            return storage.list(location).await;
+        }
         IcebergAccess::Properties(properties) => {
             open(&StorageConfig::from_props(properties), location)?
         }
@@ -76,6 +81,10 @@ pub async fn modified_at(
     path: &str,
 ) -> Result<Option<i64>> {
     match storage.access_for(config, path).await? {
+        IcebergAccess::Properties(properties) if is_hdfs(path) => {
+            let storage = HdfsStorage::new(storage, &properties);
+            storage.modified_at(path).await.map(Some)
+        }
         IcebergAccess::Properties(properties) => {
             let operator = open(&StorageConfig::from_props(properties), path)?;
             let metadata = operator.stat(&path[root_of(path).len()..]).await;
