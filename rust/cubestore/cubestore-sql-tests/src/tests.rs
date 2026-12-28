@@ -1654,6 +1654,35 @@ async fn timestamp_seconds_frac(service: Box<dyn SqlClient>) -> Result<(), CubeE
             .await?;
         assert_eq!(to_rows(&r), rows(&[TimestampValue::new(123000000)]));
     }
+
+    // BigQuery exports drop the trailing zeros of a fraction.
+    service.exec_query("CREATE SCHEMA foo").await?;
+    service
+        .exec_query("CREATE TABLE foo.fractions (id int, t timestamp)")
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO foo.fractions (id, t) VALUES \
+             (1, '1970-01-01 00:00:00 UTC'), \
+             (2, '1970-01-01 00:00:00.9 UTC'), \
+             (3, '1970-01-01 00:00:00.93 UTC'), \
+             (4, '1970-01-01 00:00:00.930 UTC'), \
+             (5, '1970-01-01 00:00:00.930123 UTC')",
+        )
+        .await?;
+    let r = service
+        .exec_query("SELECT t FROM foo.fractions ORDER BY id")
+        .await?;
+    assert_eq!(
+        to_rows(&r),
+        rows(&[
+            TimestampValue::new(0),
+            TimestampValue::new(900000000),
+            TimestampValue::new(930000000),
+            TimestampValue::new(930000000),
+            TimestampValue::new(930123000),
+        ])
+    );
     Ok(())
 }
 

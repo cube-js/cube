@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::telemetry::tracing::{record_result, record_trace_obj};
 use async_trait::async_trait;
-use chrono::format::Fixed::Nanosecond3;
+use chrono::format::Fixed::Nanosecond;
 use chrono::format::Item::{Fixed, Literal, Numeric, Space};
 use chrono::format::Numeric::{Day, Hour, Minute, Month, Second, Year};
 use chrono::format::Pad::Zero;
@@ -2009,8 +2009,9 @@ pub fn timestamp_from_string(v: &str) -> Result<TimestampValue, CubeError> {
     let nanos;
     if v.ends_with("UTC") {
         // TODO this parsed as nanoseconds instead of milliseconds
-        #[rustfmt::skip] // built from "%Y-%m-%d %H:%M:%S%.3f UTC".
-        const FORMAT: [chrono::format::Item; 14] = [Numeric(Year, Zero), Literal("-"), Numeric(Month, Zero), Literal("-"), Numeric(Day, Zero), Space(" "), Numeric(Hour, Zero), Literal(":"), Numeric(Minute, Zero), Literal(":"), Numeric(Second, Zero), Fixed(Nanosecond3), Space(" "), Literal("UTC")];
+        // `%.f` and not `%.3f`, which needs exactly 3 digits: BigQuery drops trailing zeros.
+        #[rustfmt::skip] // built from "%Y-%m-%d %H:%M:%S%.f UTC".
+        const FORMAT: [chrono::format::Item; 14] = [Numeric(Year, Zero), Literal("-"), Numeric(Month, Zero), Literal("-"), Numeric(Day, Zero), Space(" "), Numeric(Hour, Zero), Literal(":"), Numeric(Minute, Zero), Literal(":"), Numeric(Second, Zero), Fixed(Nanosecond), Space(" "), Literal("UTC")];
         match parse_time(v, &FORMAT).and_then(|p| p.to_datetime_with_timezone(&Utc)) {
             Ok(ts) => nanos = timestamp_nanos_or_panic(&ts),
             Err(_) => return Err(CubeError::user(format!("Can't parse timestamp: {}", v))),
