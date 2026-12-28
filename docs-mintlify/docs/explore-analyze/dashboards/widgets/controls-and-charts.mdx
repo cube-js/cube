@@ -56,7 +56,8 @@ A control applies to a chart only when it can change what the chart shows:
   you picked counts. For the exceptions, see [When a chart can't take the
   switch][ref-cant-take-the-switch].
 
-A chart on an [advanced query](#advanced-queries) takes only filters.
+A chart on an advanced query takes only filters, with [one
+exception](#advanced-queries).
 
 ### Turn a control off from its settings {#applies-to-charts}
 
@@ -173,8 +174,8 @@ chart, and they also work on published and embedded dashboards.
   />
 </Frame>
 
-These controls don't apply to it, and its controls icon counts them as not
-applied:
+These controls don't apply to a chart on an advanced query, and its controls icon
+counts them as not applied:
 
 - [Time granularity switchers][ref-time-granularity-switcher] and [field
   switchers][ref-field-switcher]
@@ -195,6 +196,11 @@ version, or when Cube fails to add even one filter that isn't in the list above,
 the chart skips every filter on a member. It shows unfiltered data and a [warning
 icon](#incompatible-controls), both in the builder and on the published dashboard.
 Filters that fill a parameter still apply.
+
+There's one exception: a query that's advanced only because of a **Number** [SQL
+parameter][ref-sql-parameter-in-sql] on its own in `LIMIT` or `OFFSET`, such as
+`LIMIT :top_customers`. Its chart takes the same controls as a chart on a query that
+isn't advanced, switchers included, and nothing else in this section applies to it.
 
 ## Give a tab its own controls {#controls-in-a-tab}
 
@@ -235,8 +241,9 @@ mapping](#controls-mapping):
   a parameter that the chart's SQL doesn't use, or it uses a calculated dimension
   of another semantic view. A [parent control][ref-parent-controls] never has a
   card: check the controls it drives instead.
-- **The chart is on an advanced query.** Switchers and some filters never apply to
-  it. See [Filter charts on advanced queries](#advanced-queries).
+- **The chart is on an advanced query.** Switchers and some filters don't apply to
+  it, with one exception. See [Filter charts on advanced
+  queries](#advanced-queries).
 
 Before you publish, set values in the filters and switchers, and look for warning
 icons in the dashboard builder. A chart that skips a control usually still shows
@@ -287,6 +294,7 @@ leave in the builder. Then publish the dashboard.
 [ref-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls
 [ref-period-comparisons]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-period-comparisons
 [ref-python-charts]: /docs/explore-analyze/workbooks/python-analysis
+[ref-sql-parameter-in-sql]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-sql
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#using-a-source-sql-tab-on-a-dashboard
 [ref-switcher-opens-on]: /docs/explore-analyze/dashboards/widgets/switchers#which-value-a-switcher-opens-on
 [ref-time-granularity-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher

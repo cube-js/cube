@@ -263,8 +263,8 @@ or create it again.
 ## Using a parameter in SQL
 
 Write `:name` anywhere the SQL takes a value: in a `WHERE` or `HAVING`
-condition, in `LIMIT`, in a select expression, or inside a CTE. Parameters work
-in tabs built on a semantic view and in [advanced semantic
+condition, in `LIMIT` or `OFFSET`, in a select expression, or inside a CTE.
+Parameters work in tabs built on a semantic view and in [advanced semantic
 queries][ref-advanced-queries]. [Edit the Semantic SQL][ref-edit-sql] to add
 one.
 
@@ -277,6 +277,14 @@ GROUP BY 1
 ORDER BY 2 DESC
 LIMIT :top_customers
 ```
+
+A parameter in `LIMIT` or `OFFSET` makes the query an [advanced
+query][ref-advanced-queries], so you edit the query in the SQL panel. You
+still [set the parameter's value](#setting-a-reports-value) from its chip.
+If a **Number** parameter on its own, as in the example above, is all that makes the
+query advanced, the chart takes the [same filters and
+switchers][ref-charts-on-advanced-queries] on a dashboard as a chart on a query that
+isn't advanced.
 
 To check which value the tab runs with, hover over the placeholder in the editor.
 
@@ -527,6 +535,7 @@ parameter](#sql-expression-parameters).
 [ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
 [ref-filter-parameter]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters
+[ref-charts-on-advanced-queries]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-api-list-parameters]: /api-reference/workbooks/list-workbook-parameters
 [ref-api-create-parameter]: /api-reference/workbooks/create-a-workbook-parameter
