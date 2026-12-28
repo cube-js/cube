@@ -32,7 +32,7 @@ import { AsyncDebounce, escapeStringMySql, formatCubeStore, formatPostgres, getE
 import fetch from 'node-fetch';
 
 import { ConnectionConfig } from './types';
-import { QueryParameter, WebSocketConnection, WebSocketQueryOptions } from './WebSocketConnection';
+import { QueryParameter, ServerRequirement, WebSocketConnection, WebSocketQueryOptions } from './WebSocketConnection';
 import { QueryResultFormat, SqlDialect } from '../codegen';
 
 const CubeStoreCapabilityMinVersion = {
@@ -46,6 +46,12 @@ const CubeStoreCapabilityMinVersion = {
   postgresDialect: '1.8.48',
 } satisfies Record<string, string>;
 type CubeStoreCapability = keyof typeof CubeStoreCapabilityMinVersion;
+
+/**
+ * An older Cube Store creates an empty table from `CREATE TABLE ... AS SELECT`. Versions don't tell
+ * which ones, as not all branches that releases are made from have it.
+ */
+const CREATE_TABLE_AS = { feature: 'CREATE TABLE ... AS SELECT', name: 'create_table_as' };
 
 const GenericTypeToCubeStore: Record<string, string> = {
   string: 'varchar(255)',
@@ -153,6 +159,7 @@ type CubeStoreQueryOptions = QueryOptions & {
   responseFormat?: QueryResultFormat,
   /** Dialect `query` is written in, `Legacy` by default. `Postgres` needs a Cube Store that supports it. */
   dialect?: SqlDialect,
+  requirement?: ServerRequirement,
 };
 
 export class CubeStoreDriver extends BaseDriver implements DriverInterface {
@@ -248,7 +255,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     values?: any[],
     options?: CubeStoreQueryOptions
   ): Promise<[string, QueryParameter[], WebSocketQueryOptions]> {
-    const { inlineTables, sendParameters, responseFormat, dialect, ...queryTracingObj } = options ?? {};
+    const { inlineTables, sendParameters, responseFormat, dialect, requirement, ...queryTracingObj } = options ?? {};
 
     if (!sendParameters) {
       const format = dialect === SqlDialect.Postgres ? formatPostgres : formatCubeStore;
@@ -268,7 +275,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
       requirement: dialect === SqlDialect.Postgres ? {
         feature: 'the Postgres dialect',
         minVersion: CubeStoreCapabilityMinVersion.postgresDialect,
-      } : undefined,
+      } : requirement,
     }];
   }
 
@@ -277,8 +284,8 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   }
 
   /**
-   * Cubes over Cube Store build pre-aggregations from query results: Cube Store has no
-   * `CREATE TABLE AS SELECT` for a temporary table in the data source.
+   * Cubes over Cube Store build pre-aggregations straight from their queries, see
+   * `createTableFromQuery`. A temporary table in the data source would only be a second copy.
    */
   public readOnly() {
     return true;
@@ -581,17 +588,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   }
 
   public async uploadTableWithIndexes(table: string, columns: Column[], tableData: any, indexesSql: IndexesSQL, uniqueKeyColumns: string[] | null, queryTracingObj?: any, externalOptions?: ExternalCreateTableOptions) {
-    const createTableIndexes = externalOptions?.createTableIndexes;
-    const aggregationsColumns = externalOptions?.aggregationsColumns;
-
-    const indexes = createTableIndexes?.length ? createTableIndexes.map(this.createIndexString).join(' ') : '';
-
-    let hasAggregatingIndexes = false;
-    if (createTableIndexes?.length) {
-      hasAggregatingIndexes = createTableIndexes.some((index) => index.type === 'aggregate');
-    }
-
-    const aggregations = hasAggregatingIndexes && aggregationsColumns?.length ? ` AGGREGATIONS (${aggregationsColumns.join(', ')})` : '';
+    const { indexes, aggregations } = this.indexOptions(externalOptions);
 
     if (tableData.rowStream) {
       await this.importStream(columns, tableData, table, indexes, aggregations, queryTracingObj);
@@ -604,6 +601,72 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     } else {
       throw new Error(`Unsupported table data passed to ${this.constructor}`);
     }
+  }
+
+  /**
+   * Cube Store runs the query and keeps its rows, so they don't pass through Cube. The table can be
+   * listed only once it has all of them.
+   */
+  public async createTableFromQuery(
+    source: DriverInterface,
+    table: string,
+    sql: string,
+    params: unknown[],
+    queryTracingObj?: any,
+    externalOptions?: ExternalCreateTableOptions
+  ): Promise<boolean> {
+    const isSameStore = source instanceof CubeStoreDriver && source.baseUrl === this.baseUrl;
+    if (!isSameStore || !await this.connection.hasFeature(CREATE_TABLE_AS.name)) {
+      return false;
+    }
+
+    const { indexes, aggregations } = this.indexOptions(externalOptions);
+    // The query is in the dialect of the data source, and all dialects have double quotes
+    const quoted = (clause: string) => clause.replace(/`/g, '"');
+    const buildRangeEnd = queryTracingObj?.buildRangeEnd;
+    // The parentheses keep the clauses after the query from being read as a part of it
+    const createTableSql = [
+      `CREATE TABLE ${table}`,
+      buildRangeEnd && `WITH (build_range_end = '${buildRangeEnd}')`,
+      `AS (${sql})`,
+      quoted(aggregations),
+      quoted(indexes),
+    ].filter(Boolean).join(' ');
+
+    try {
+      await this.query(createTableSql, params, { ...queryTracingObj, requirement: CREATE_TABLE_AS });
+    } catch (e: any) {
+      e.message = `Error during create table ${table}: ${e.message}`;
+      throw e;
+    }
+
+    return true;
+  }
+
+  /**
+   * Pre-aggregations that stay in the data source, such as `original_sql` ones. The statement is a
+   * `CREATE TABLE ... AS SELECT` too.
+   */
+  public async loadPreAggregationIntoTable(_preAggregationTableName: string, loadSql: string, params: any, options: any) {
+    return this.query(loadSql, params, { ...options, requirement: CREATE_TABLE_AS });
+  }
+
+  /**
+   * Orphaned tables of the data source and of external pre-aggregations are cleaned up under
+   * different locks. Both can be in one schema here, so another cleanup may have dropped the table.
+   */
+  public dropTable(tableName: string, options?: QueryOptions) {
+    return this.query(`DROP TABLE IF EXISTS ${tableName}`, [], options);
+  }
+
+  protected indexOptions(externalOptions?: ExternalCreateTableOptions) {
+    const { createTableIndexes = [], aggregationsColumns = [] } = externalOptions ?? {};
+    const hasAggregatingIndexes = createTableIndexes.some((index) => index.type === 'aggregate');
+
+    return {
+      indexes: createTableIndexes.map(this.createIndexString).join(' '),
+      aggregations: hasAggregatingIndexes && aggregationsColumns.length ? `AGGREGATIONS (${aggregationsColumns.join(', ')})` : '',
+    };
   }
 
   private createIndexString(index: CreateTableIndex) {

@@ -1,8 +1,10 @@
 //! Tells whether two stages return the same rows. Data and delete files never change, so the names
 //! of those that a stage reads are enough to know their rows.
 
+use crate::iceberg::broadcast_join::BroadcastJoinExec;
 use crate::iceberg::distributed::iceberg_scan;
 use crate::iceberg::join_filters::filters_set_by;
+use crate::iceberg::spilling_aggregate::SpillingAggregateExec;
 use crate::iceberg::spilling_join::SpillingJoinExec;
 use crate::iceberg::splits::IcebergSplits;
 use datafusion::arrow::datatypes::Schema;
@@ -62,18 +64,22 @@ impl Steps {
         let mut read = Vec::new();
         let steps = plan
             .clone()
-            .transform_down(|plan| {
-                let plan = match plan.children().as_slice() {
-                    // Uses the disk but returns the same.
-                    [join] if plan.is::<SpillingJoinExec>() => (*join).clone(),
-                    // Has no encoded form.
-                    [input] if plan.is::<BroadcastExec>() => {
+            .transform_down(|mut plan| {
+                // One of these can be right below another.
+                while let [input] = plan.children().as_slice() {
+                    if plan.is::<BroadcastExec>() {
+                        // Has no encoded form.
                         let partitions = plan.properties().partitioning.partition_count();
                         read.push(format!("{} {}", plan.name(), partitions));
-                        (*input).clone()
+                    } else if !plan.is::<SpillingJoinExec>()
+                        && !plan.is::<SpillingAggregateExec>()
+                        && !plan.is::<BroadcastJoinExec>()
+                    {
+                        break;
                     }
-                    _ => plan,
-                };
+                    // The others use the disk or set a filter for other stages, but return the same.
+                    plan = (*input).clone();
+                }
                 if let Some(boundary) = plan.as_network_boundary() {
                     let partitioning = &boundary.properties().partitioning;
                     read.push(format!("{} {:?}", plan.name(), partitioning));

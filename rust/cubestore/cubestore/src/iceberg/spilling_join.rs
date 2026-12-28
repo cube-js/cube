@@ -1,5 +1,5 @@
 use crate::iceberg::join_filters::BuildKeys;
-use datafusion::arrow::array::{Array, RecordBatch, UInt32Array};
+use datafusion::arrow::array::{Array, ArrayRef, RecordBatch, UInt32Array};
 use datafusion::arrow::compute::{take_record_batch, BatchCoalescer};
 use datafusion::arrow::datatypes::SchemaRef;
 use datafusion::common::hash_utils::{create_hashes, RandomState};
@@ -26,10 +26,11 @@ use futures::{FutureExt, Stream, StreamExt, TryFutureExt, TryStreamExt};
 use std::fmt::Formatter;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-/// Parts that both sides of a join are divided into when the build side doesn't fit in memory.
-const PARTS: usize = 16;
+/// Parts that both sides of a join are divided into when the build side doesn't fit in memory, and
+/// groups when they don't.
+pub(super) const PARTS: usize = 16;
 /// How often a part that still doesn't fit is divided again.
-const MAX_LEVEL: u64 = 4;
+pub(super) const MAX_LEVEL: u64 = 4;
 /// Rows of a part to collect before they are written.
 const SPILL_BATCH_ROWS: usize = 2048;
 /// Bytes of all parts to collect before they are written.
@@ -170,11 +171,11 @@ struct PartsJoin {
     partition: usize,
 }
 
-type Spilled = Option<Arc<dyn SpillFile>>;
+pub(super) type Spilled = Option<Arc<dyn SpillFile>>;
 
 /// What the rows of a part have as their keys.
 #[derive(Default, Clone)]
-struct PartKeys {
+pub(super) struct PartKeys {
     hash: Option<u64>,
     has_others: bool,
     rows: usize,
@@ -188,7 +189,7 @@ impl PartKeys {
     }
 
     /// Rows of a single key all go to the same part again.
-    fn can_be_divided(&self) -> bool {
+    pub fn can_be_divided(&self) -> bool {
         self.has_others || self.nulls >= self.rows
     }
 }
@@ -342,6 +343,43 @@ fn build_size(bytes: usize, rows: usize) -> Result<usize> {
     Ok(2 * bytes + table)
 }
 
+/// Not the hash that divided the rows into partitions, or into parts at the level before. Those
+/// rows all have the same rest there.
+pub(super) fn part_hash(level: u64) -> RandomState {
+    RandomState::with_seed(level + 1)
+}
+
+/// The rows of each part, `None` if it gets none. Equal keys are in the same part. Rows with
+/// `is_null` match nothing and can be in any, so they don't all go to one.
+pub(super) fn divide_rows(
+    batch: &RecordBatch,
+    keys: &[ArrayRef],
+    random_state: &RandomState,
+    part_keys: &mut [PartKeys],
+    is_null: impl Fn(usize) -> bool,
+) -> Result<Vec<Option<RecordBatch>>> {
+    let mut hashes = vec![0; batch.num_rows()];
+    create_hashes(keys, random_state, &mut hashes)?;
+    let mut indices = vec![Vec::new(); PARTS];
+    for (row, hash) in hashes.into_iter().enumerate() {
+        let is_null = is_null(row);
+        let part = (if is_null { row as u64 } else { hash } % PARTS as u64) as usize;
+        indices[part].push(row as u32);
+        if is_null {
+            part_keys[part].nulls += 1;
+        } else {
+            part_keys[part].add(hash);
+        }
+    }
+    let parts = indices.into_iter().map(|indices| {
+        let rows = (!indices.is_empty()).then(|| UInt32Array::from(indices));
+        Ok(rows
+            .map(|rows| take_record_batch(batch, &rows))
+            .transpose()?)
+    });
+    parts.collect()
+}
+
 /// Writes rows to a file for each part. Equal keys are in the same part. `buffer` counts the rows
 /// that wait to be written.
 async fn divide(
@@ -352,8 +390,7 @@ async fn divide(
     null_equality: NullEquality,
     buffer: &MemoryReservation,
 ) -> Result<(Vec<Spilled>, Vec<PartKeys>)> {
-    // Not the hash that divided the rows into partitions, which all have the same rest here.
-    let random_state = RandomState::with_seed(level + 1);
+    let random_state = part_hash(level);
     let mut parts = (0..PARTS)
         .map(|_| {
             let coalescer = BatchCoalescer::new(spills.schema().clone(), SPILL_BATCH_ROWS);
@@ -361,31 +398,18 @@ async fn divide(
         })
         .collect::<Result<Vec<_>>>()?;
     let mut part_keys = vec![PartKeys::default(); PARTS];
-    let mut hashes = Vec::new();
     while let Some(batch) = rows.try_next().await? {
         let keys = keys
             .iter()
             .map(|key| key.evaluate(&batch)?.into_array(batch.num_rows()))
             .collect::<Result<Vec<_>>>()?;
-        hashes.clear();
-        hashes.resize(batch.num_rows(), 0);
-        create_hashes(&keys, &random_state, &mut hashes)?;
-        let mut indices = vec![Vec::new(); PARTS];
-        for (row, hash) in hashes.iter().enumerate() {
-            let is_null = null_equality == NullEquality::NullEqualsNothing
-                && keys.iter().any(|key| key.is_null(row));
-            // Rows that match nothing can be in any part, so they don't all go to one.
-            let part = (if is_null { row as u64 } else { *hash } % PARTS as u64) as usize;
-            indices[part].push(row as u32);
-            if is_null {
-                part_keys[part].nulls += 1;
-            } else {
-                part_keys[part].add(*hash);
-            }
-        }
-        for ((coalescer, _), indices) in parts.iter_mut().zip(indices) {
-            if !indices.is_empty() {
-                let rows = take_record_batch(&batch, &UInt32Array::from(indices))?;
+        let is_null = |row| {
+            null_equality == NullEquality::NullEqualsNothing
+                && keys.iter().any(|key| key.is_null(row))
+        };
+        let divided = divide_rows(&batch, &keys, &random_state, &mut part_keys, is_null)?;
+        for ((coalescer, _), rows) in parts.iter_mut().zip(divided) {
+            if let Some(rows) = rows {
                 // There is no way back when memory runs out here, so this doesn't ask for it.
                 buffer.grow(rows.get_array_memory_size());
                 coalescer.push_batch(rows)?;
@@ -416,7 +440,7 @@ async fn divide(
     Ok((files?, part_keys))
 }
 
-fn read_part(spills: &SpillManager, file: Spilled) -> Result<SendableRecordBatchStream> {
+pub(super) fn read_part(spills: &SpillManager, file: Spilled) -> Result<SendableRecordBatchStream> {
     match file {
         Some(file) => spills.read_spill_as_stream(file, None),
         None => Ok(Box::pin(RecordBatchStreamAdapter::new(

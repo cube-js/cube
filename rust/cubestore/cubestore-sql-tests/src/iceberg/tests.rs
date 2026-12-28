@@ -73,11 +73,15 @@ pub(super) async fn plan(service: &dyn SqlClient, sql: &str) -> String {
 /// Files or splits that all scans of a plan read together, on any node.
 pub(super) fn scanned(plan: &str, what: &str) -> usize {
     let name = format!(" {}=", what);
-    plan.split(&name)
-        .skip(1)
-        .filter_map(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
-        .filter_map(|count| count.parse::<usize>().ok())
-        .sum()
+    let counts = plan.split(&name).skip(1).filter_map(|rest| {
+        let count = rest.split([',', ']']).next()?;
+        // Counts from 1,000 on are shortened.
+        match count.strip_suffix(" K") {
+            Some(thousands) => Some((thousands.parse::<f64>().ok()? * 1000.0) as usize),
+            None => count.parse().ok(),
+        }
+    });
+    counts.sum()
 }
 
 /// `orders(id, city, amount)`, partitioned by city.
@@ -3493,7 +3497,7 @@ pub async fn iceberg_join_filters(service: Box<dyn SqlClient>) -> TestResult {
         let ids = Arc::new(Int64Array::from(ids)) as ArrayRef;
         lake.append(table, vec![ids, names]).await
     };
-    for table in ["visits", "few", "many", "none", "all"] {
+    for table in ["visits", "few", "many", "none", "all", "scattered"] {
         lake.create_table(table, vec![("id", long()), ("name", string())], None)
             .await;
     }
@@ -3654,6 +3658,17 @@ pub async fn iceberg_join_filters(service: Box<dyn SqlClient>) -> TestResult {
     // A filter goes through the join below.
     let sql = "SELECT count(*), max(v.id) FROM lake.db.visits v JOIN lake.db.many m ON v.id = m.id JOIN lake.db.few f ON m.id = f.id";
     assert_eq!(query(service, sql).await, rows(&[(3, few[2])]));
+
+    // Each node reads this table whole. Its keys, which are too many for a list, get to scans that
+    // run on other nodes than the join.
+    let ids = (0..FILES * ROWS).step_by(40).map(Some).collect();
+    append("scattered", ids).await;
+    let sql = "SELECT count(*), sum(v.c) FROM (SELECT id, count(*) c FROM lake.db.visits GROUP BY id) v JOIN lake.db.scattered t ON v.id = t.id WHERE t.name <> 'name 40'";
+    let plan = self::plan(service, sql).await;
+    assert!(plan.contains("mode=CollectLeft"), "{}", plan);
+    let dropped = scanned(&plan, "filtered_rows") as i64;
+    assert!(dropped > FILES * ROWS * 9 / 10, "{}", plan);
+    assert_eq!(query(service, sql).await, rows(&[(3999, 3999)]));
 
     // Results of stages depend on the filters that their scans got from other stages.
     let sql = "SELECT count(*), sum(v.c), max(v.id) FROM lake.db.many m JOIN (SELECT id, count(*) c FROM lake.db.visits GROUP BY id) v ON v.id = m.id";

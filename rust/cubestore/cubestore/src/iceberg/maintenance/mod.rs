@@ -11,7 +11,7 @@ mod options;
 mod orphans;
 mod purge;
 
-pub use options::Procedure;
+pub use options::{parse_duration, Procedure};
 pub use purge::{delete_removed_metadata, is_earlier_metadata, purge};
 
 use crate::iceberg::maintenance::files::{

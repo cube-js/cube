@@ -1,3 +1,4 @@
+use crate::iceberg::branches::on_branch;
 use crate::iceberg::distributed::QueryWorkers;
 use crate::iceberg::join_filters::{JoinFilterWait, ScanFilters};
 use crate::iceberg::output::mark_fixed;
@@ -34,10 +35,10 @@ use iceberg::metadata_columns::{
 use iceberg::scan::FileScanTask;
 use iceberg::spec::{
     DataFileFormat, Datum, FormatVersion, NestedFieldRef, PartitionSpecRef, PrimitiveType,
-    Schema as IcebergSchema, SchemaRef as IcebergSchemaRef, SnapshotRef, Type,
+    Schema as IcebergSchema, SchemaRef as IcebergSchemaRef, SnapshotRef, Type, MAIN_BRANCH,
 };
 use iceberg::table::Table;
-use iceberg::{expr::Bind, Catalog};
+use iceberg::{expr::Bind, Catalog, Runtime};
 use iceberg_datafusion::read::convert_filters_to_predicate;
 use iceberg_datafusion::{to_datafusion_error, IcebergCatalogTableProvider};
 use parking_lot::Mutex;
@@ -52,6 +53,8 @@ use std::time::Duration;
 pub struct IcebergTable {
     catalog: Arc<dyn Catalog>,
     table: Table,
+    /// The branch that writes go to. Its latest snapshot is the current one of `table`.
+    branch: String,
     schema: SchemaRef,
     /// Columns at the end of `schema` that are not in the table.
     added_columns: usize,
@@ -89,6 +92,7 @@ impl IcebergTable {
         Ok(Self {
             catalog,
             table,
+            branch: MAIN_BRANCH.to_string(),
             schema,
             added_columns: 0,
             version: None,
@@ -103,12 +107,22 @@ impl IcebergTable {
         Ok(Self {
             catalog: self.catalog.clone(),
             table: self.table.clone(),
+            branch: self.branch.clone(),
             schema: arrow_schema(schema.map_err(to_datafusion_error)?.as_ref())?,
             added_columns: 0,
             version: Some(snapshot),
             scanned: None,
             source: self.source.clone(),
         })
+    }
+
+    /// The table as writes to a branch see it: the rows of the branch, with the columns that the
+    /// table has now.
+    pub fn on_branch(mut self, branch: &str, runtime: Runtime) -> Result<Self> {
+        self.table = on_branch(&self.table, branch, runtime)
+            .map_err(|e| DataFusionError::Plan(e.message().to_string()))?;
+        self.branch = branch.to_string();
+        Ok(self)
     }
 
     /// Adds the columns `_file` and `_pos`, by which the rows can be deleted, and, if
@@ -161,6 +175,10 @@ impl IcebergTable {
 
     pub fn table(&self) -> &Table {
         &self.table
+    }
+
+    pub fn branch(&self) -> &str {
+        &self.branch
     }
 
     pub fn catalog(&self) -> &Arc<dyn Catalog> {

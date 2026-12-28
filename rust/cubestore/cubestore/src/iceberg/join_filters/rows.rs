@@ -1,7 +1,8 @@
 //! Drops the rows of batches that don't pass the filters of joins.
 
-use crate::iceberg::join_filters::bloom::{as_bloom, hash_keys, Bloom};
+use crate::iceberg::join_filters::bloom::{as_bloom, hash_keys, Bloom, Share};
 use datafusion::arrow::array::{Array, BooleanArray, RecordBatch};
+use datafusion::arrow::buffer::BooleanBuffer;
 use datafusion::arrow::compute::{filter_record_batch, or_kleene, prep_null_mask_filter};
 use datafusion::common::cast::as_boolean_array;
 use datafusion::error::Result;
@@ -18,10 +19,63 @@ const SAMPLE_ROWS: usize = 32 * 1024;
 const SKIPPED_SAMPLES: usize = 15;
 const MAX_PASS_RATE: f64 = 0.8;
 
+/// Tells the sets that can have a key, by its partition in the exchange.
+enum Lookup {
+    /// The index of the only one for each partition.
+    One(Vec<usize>),
+    /// The indexes of all of them.
+    Several(Vec<Vec<usize>>),
+}
+
+impl Lookup {
+    /// Adds a set without keys if some partitions have none.
+    fn of(blooms: &mut Vec<Bloom>) -> Self {
+        if blooms.is_empty() {
+            return Self::One(Vec::new());
+        }
+        let shares = blooms.iter().map(Bloom::share).collect::<Vec<_>>();
+        let all = shares.iter().map(Share::all).max().unwrap_or(0);
+        let by_partition = (0..all).map(|partition| {
+            let has = |share: &Share| share.all() != all || share.has_partition(partition);
+            (0..shares.len()).filter(|i| has(&shares[*i])).collect()
+        });
+        let by_partition = by_partition.collect::<Vec<Vec<_>>>();
+        if by_partition.iter().any(|sets| sets.len() > 1) {
+            return Self::Several(by_partition);
+        }
+        let empty = blooms.len();
+        blooms.push(Bloom::with_size(0, Share::WHOLE));
+        let sets = by_partition
+            .iter()
+            .map(|sets| *sets.first().unwrap_or(&empty));
+        Self::One(sets.collect())
+    }
+
+    /// Scans spend much of their time here, so the usual case has no branches that depend on keys.
+    fn find(&self, blooms: &[Bloom], hashes: &[u64]) -> BooleanBuffer {
+        match self {
+            Self::One(sets) if sets.len() == 1 => {
+                let set = &blooms[sets[0]];
+                BooleanBuffer::collect_bool(hashes.len(), |row| set.contains_own(hashes[row]))
+            }
+            Self::One(sets) => BooleanBuffer::collect_bool(hashes.len(), |row| {
+                let hash = hashes[row];
+                blooms[sets[Share::partition(hash, sets.len())]].contains_own(hash)
+            }),
+            Self::Several(sets) => BooleanBuffer::collect_bool(hashes.len(), |row| {
+                let hash = hashes[row];
+                let mut sets = sets[Share::partition(hash, sets.len())].iter();
+                sets.any(|set| blooms[*set].contains(hash))
+            }),
+        }
+    }
+}
+
 /// Passes the rows that one of its alternatives passes. Each task of a join makes one.
 struct RowFilter {
     /// Sets of the values of the same keys.
     blooms: Vec<Bloom>,
+    lookup: Lookup,
     keys: Vec<Arc<dyn PhysicalExpr>>,
     others: Vec<Arc<dyn PhysicalExpr>>,
 }
@@ -31,6 +85,7 @@ impl RowFilter {
     fn of(expr: &Arc<dyn PhysicalExpr>) -> Option<Self> {
         let mut filter = Self {
             blooms: Vec::new(),
+            lookup: Lookup::One(Vec::new()),
             keys: Vec::new(),
             others: Vec::new(),
         };
@@ -58,6 +113,7 @@ impl RowFilter {
                 _ => filter.others.push(expr.clone()),
             }
         }
+        filter.lookup = Lookup::of(&mut filter.blooms);
         Some(filter)
     }
 
@@ -71,9 +127,7 @@ impl RowFilter {
                 .iter()
                 .map(|k| k.evaluate(batch)?.into_array(rows));
             let hashes = hash_keys(&keys.collect::<Result<Vec<_>>>()?, rows)?;
-            let is_in_any = |hash| self.blooms.iter().any(|bloom| bloom.contains(hash));
-            let passed = hashes.into_iter().map(is_in_any);
-            BooleanArray::from(passed.collect::<Vec<_>>())
+            BooleanArray::from(self.lookup.find(&self.blooms, &hashes))
         };
         for other in &self.others {
             let other = other.evaluate(batch)?.into_array(rows)?;
@@ -192,7 +246,7 @@ mod tests {
 
     fn one_of(ids: &[i64]) -> Arc<dyn PhysicalExpr> {
         let keys = Arc::new(Int64Array::from(ids.to_vec())) as ArrayRef;
-        let mut bloom = Bloom::with_size(1024);
+        let mut bloom = Bloom::with_size(1024, Share::WHOLE);
         bloom.insert(&hash_keys(&[keys], ids.len()).unwrap());
         is_in_bloom(&bloom, vec![id()], Default::default())
     }
@@ -226,6 +280,41 @@ mod tests {
         assert_eq!(passed(&[or(tasks, lit(true))]), all);
         assert_eq!(passed(&[lit(false), one_of(&[1])]), []);
         assert_eq!(passed(&[]), all);
+    }
+
+    #[test]
+    fn sets_of_shares_and_of_all_keys_go_together() {
+        let ids = (0..1000).map(Some).collect::<Vec<_>>();
+        let batch = batch(ids.clone());
+        let hashes = hash_keys(batch.columns(), ids.len()).unwrap();
+        // The tasks have the ids below 500, and one that doesn't know its share has 700.
+        let filter = |tasks: &[usize]| {
+            let sets = tasks.iter().map(|task| {
+                let mut bloom = Bloom::with_size(16 << 10, Share::of_task(*task, 4, 3));
+                for hash in &hashes[..500] {
+                    let share = bloom.share();
+                    if share.has_partition((*hash % share.all() as u64) as usize) {
+                        bloom.insert(&[*hash]);
+                    }
+                }
+                assert!(bloom.share() != Share::WHOLE);
+                is_in_bloom(&bloom, vec![id()], Default::default())
+            });
+            let sets = sets.collect::<Vec<_>>().into_iter();
+            sets.fold(one_of(&[700]), or)
+        };
+        let passed = |tasks: &[usize]| {
+            let filters = Arc::new(RowFilters::of(&[filter(tasks)]));
+            let left = RowDropper::default().drop_rows(&filters, &batch).unwrap();
+            let left = left.unwrap().column(0).clone();
+            let left = left.as_primitive::<Int64Type>().values().to_vec();
+            left
+        };
+        let all = passed(&[3, 0, 2, 1]);
+        assert!((0..500).chain([700]).all(|id| all.contains(&id)));
+        assert!(all.len() < 550, "{}", all.len());
+        let some = passed(&[1]);
+        assert!(some.contains(&700) && (100..200).contains(&some.len()));
     }
 
     #[test]

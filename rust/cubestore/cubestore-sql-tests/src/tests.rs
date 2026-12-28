@@ -1,11 +1,13 @@
 use crate::files::{serve_file, write_tmp_file};
 use crate::iceberg::alter_tests::*;
+use crate::iceberg::branch_tests::*;
 use crate::iceberg::change_tests::*;
 use crate::iceberg::cleanup_tests::*;
 use crate::iceberg::cube_store_table_tests::*;
 use crate::iceberg::external_table_tests::*;
 use crate::iceberg::format_tests::*;
 use crate::iceberg::grouping_tests::*;
+use crate::iceberg::new_table_tests::*;
 use crate::iceberg::security_tests::*;
 use crate::iceberg::tests::*;
 use crate::rows::{rows, NULL};
@@ -486,8 +488,23 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_stage_cache", iceberg_stage_cache),
         t("iceberg_grouping_sets", iceberg_grouping_sets),
         t("iceberg_concurrent_changes", iceberg_concurrent_changes),
+        t("iceberg_branches", iceberg_branches),
+        t("iceberg_branch_writes", iceberg_branch_writes),
+        t(
+            "iceberg_branches_of_external_tables",
+            iceberg_branches_of_external_tables,
+        ),
         t("iceberg_delete_rows", iceberg_delete_rows),
         t("iceberg_distributed_changes", iceberg_distributed_changes),
+        t("create_table_as_select", create_table_as_select),
+        t(
+            "create_table_as_select_errors",
+            create_table_as_select_errors,
+        ),
+        t(
+            "create_table_as_select_on_workers",
+            create_table_as_select_on_workers,
+        ),
         t("iceberg_cube_store_tables", iceberg_cube_store_tables),
         t(
             "iceberg_writes_from_cube_store_tables",
@@ -568,6 +585,9 @@ lazy_static::lazy_static! {
         "iceberg_concurrent_changes",
         "iceberg_create_table_as",
         "iceberg_ddl",
+        "iceberg_branches",
+        "iceberg_branch_writes",
+        "iceberg_branches_of_external_tables",
         "iceberg_built_in_catalog",
         "iceberg_changes_after_repartitioning",
         "iceberg_default_values",
@@ -584,6 +604,9 @@ lazy_static::lazy_static! {
         "iceberg_hdfs",
         "iceberg_s3_tables",
         "iceberg_distributed_changes",
+        "create_table_as_select",
+        "create_table_as_select_errors",
+        "create_table_as_select_on_workers",
         "iceberg_cube_store_tables",
         "iceberg_writes_from_cube_store_tables",
         "iceberg_partitions_of_cube_store_tables",

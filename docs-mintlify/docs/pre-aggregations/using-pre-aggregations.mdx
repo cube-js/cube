@@ -453,9 +453,10 @@ the joined rollup for partition pruning][ref-joining-pruning].
 ## Pre-aggregation build strategies
 
 When Cube builds a pre-aggregation in Cube Store, it moves the data from your
-data source in one of three ways. They differ in how much memory the build
-takes on the Cube instance and in which permissions it needs in the data
-source. Cube uses an export bucket when you configure one, otherwise batching
+data source in one of three ways, unless Cube Store is itself the data source and
+[builds the pre-aggregation by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies).
+The three ways differ in how much memory the build takes on the Cube instance
+and in which permissions it needs in the data source. Cube uses an export bucket when you configure one, otherwise batching
 when the data source supports it, otherwise simple.
 
 The page of each [data source][ref-config-db] lists the strategies it supports,

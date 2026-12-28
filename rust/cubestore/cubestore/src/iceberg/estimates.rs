@@ -4,6 +4,7 @@
 
 use crate::iceberg::cube_store::CubeStoreScanExec;
 use crate::iceberg::distributed::iceberg_scan;
+use crate::iceberg::spilling_aggregate::SpillingAggregateExec;
 use datafusion::arrow::datatypes::DataType;
 use datafusion::common::stats::Precision;
 use datafusion::common::{ColumnStatistics, JoinSide, JoinType, ScalarValue, Statistics};
@@ -77,6 +78,29 @@ pub fn kept_keys(statistics: &ExtendedStatistics, keys: &[Option<usize>]) -> f64
     let is_key = |column: &usize| keys.contains(&Some(*column));
     let groups = groups.filter(|groups| groups.columns.iter().all(is_key));
     groups.map_or(1.0, |groups| groups.kept)
+}
+
+/// How many different values the join's `keys` have on a side with all results of a `GROUP BY` that
+/// has them among its columns. `None` for other sides, or if it isn't known.
+pub fn grouped_keys(statistics: &ExtendedStatistics, keys: &[Option<usize>]) -> Option<f64> {
+    let groups = statistics.get_extension::<Groups>()?;
+    let is_column = |key: &Option<usize>| key.is_some_and(|key| groups.columns.contains(&key));
+    if groups.kept != 1.0 || !keys.iter().all(is_column) {
+        return None;
+    }
+    let rows = rows(statistics.base())?;
+    let is_key = |column: &usize| keys.contains(&Some(*column));
+    if groups.columns.iter().all(is_key) {
+        return Some(rows);
+    }
+    let columns = &statistics.base().column_statistics;
+    Some(distinct_rows(columns, keys)?.min(rows))
+}
+
+/// The most different values that `keys` can have together, if it's known for each of them.
+pub fn distinct_rows(columns: &[ColumnStatistics], keys: &[Option<usize>]) -> Option<f64> {
+    let counts = keys.iter().map(|key| distinct(columns.get((*key)?)?));
+    counts.product()
 }
 
 pub fn table_rows(statistics: &ExtendedStatistics) -> Option<f64> {
@@ -163,6 +187,8 @@ impl StatisticsProvider for Estimates {
                 kept: 1.0,
             };
             return Ok(with_extension(grouped, Some(groups)));
+        } else if let (true, [input]) = (plan.is::<SpillingAggregateExec>(), inputs) {
+            Some(input.clone())
         } else if let (Some(filter), [input]) = (plan.downcast_ref::<FilterExec>(), inputs) {
             filtered(filter, input)
         } else if let (Some(join), [left, right]) = (plan.downcast_ref::<HashJoinExec>(), inputs) {
@@ -688,7 +714,10 @@ mod tests {
                 rows.clone(),
                 schema.clone(),
             );
-            let groups = Arc::new(groups.unwrap()) as Arc<dyn ExecutionPlan>;
+            let mut groups = Arc::new(groups.unwrap()) as Arc<dyn ExecutionPlan>;
+            if SpillingAggregateExec::supports(groups.as_ref()) {
+                groups = Arc::new(SpillingAggregateExec::try_new(groups).unwrap());
+            }
             let schema = groups.schema();
             let unknown = binary(
                 col("a", &schema).unwrap(),
