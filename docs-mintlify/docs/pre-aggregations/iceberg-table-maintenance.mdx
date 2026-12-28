@@ -300,12 +300,15 @@ leave its file behind, and one that was undone by
 [`SYS METASTORE SET_CURRENT`][ref-metastore] does too. A later statement can then write
 another file with the same number.
 
+### Views of the built-in catalog are gone
+
+Views are lost in the same cases as [tables](#tables-of-the-built-in-catalog-are-gone).
 You can't add a view from its metadata file. Once the tables that they read are back, create lost
 views again, and replace views that have an earlier query. If a view reads other views, start with
 those:
 
-1. If the source or the namespace of the view is gone, create it again, as in steps 1 and 2 for a
-   table.
+1. If the source or the namespace of the view is gone, create it again, as in
+   [steps 1 and 2 for a table](#tables-of-the-built-in-catalog-are-gone).
 2. Find the [directory of the view](#find-the-files-of-a-table) in storage. It has the same form as
    that of a table.
 3. In its `metadata` directory, open the file that ends with `.metadata.json` and has the highest

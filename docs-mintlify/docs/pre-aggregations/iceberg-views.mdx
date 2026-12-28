@@ -95,8 +95,9 @@ Properties that you set in `WITH` stay unless the new statement sets them to ano
 To see the current SQL and column names of a view, query `views` and `columns` in the
 [`information_schema`][ref-list] of its source. Comments aren't in these listings. In the built-in
 catalog and a Hive Metastore, you find them in the
-[metadata file of the view](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone). With a REST catalog, the catalog
-chooses where that file is.
+[metadata file of the view](/docs/pre-aggregations/iceberg-table-maintenance#views-of-the-built-in-catalog-are-gone). With a REST catalog, the catalog
+chooses where that file is. If you can't open the files, for example because Cube runs Cube Store for
+you, keep the statement that creates the view.
 
 Before you use this SQL in a statement, [add the missing sources and double the backslashes][ref-list].
 
@@ -152,7 +153,9 @@ If a view selects `*`, and the view or one of its subqueries combines `*` with `
 Cube Store can't read the view after its tables get other columns. Create the view again in the engine
 that created it. If the view itself doesn't select `*`, as in
 `SELECT count(*) FROM (SELECT DISTINCT * FROM orders)`, it stays readable and takes the new columns
-into account, as in Trino and Spark.
+into account, as in Trino and Spark. The exception is a subquery that combines `*` of different tables
+with `UNION`. If only one of the tables gets another column, queries on the view fail until the columns
+of the tables match again.
 
 The SQL of a Spark view can't have a double quote or a backslash anywhere, so strings in it have to
 be in single quotes. The strings themselves can't have a single quote, because Spark leaves out the
