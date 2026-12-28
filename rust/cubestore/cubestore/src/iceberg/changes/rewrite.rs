@@ -1,5 +1,6 @@
 //! Turns statements that change rows into queries that return these rows with their new values.
 
+use crate::iceberg::exact_numbers::signed_number;
 use crate::CubeError;
 use datafusion::sql::sqlparser::dialect::GenericDialect;
 use datafusion::sql::sqlparser::parser::Parser;
@@ -604,8 +605,12 @@ fn rewrite_merge(
     let mut values = Values::default();
     let mut actions = Vec::with_capacity(clauses.len());
     for (i, clause) in clauses.into_iter().enumerate() {
-        // Others may fail for the row, such as a division by zero.
+        // Others may fail for the row, such as a division by zero. Numbers can't, and only keep all
+        // digits for a DECIMAL column as they are.
         let guard = |value: Expr| {
+            if signed_number(&value).is_some() {
+                return Ok(value);
+            }
             let condition = binary(action.clone(), BinaryOperator::Eq, number(i + 1));
             case(
                 vec![CaseWhen {

@@ -21,6 +21,7 @@ mod ddl;
 mod distinct_sketch;
 mod distributed;
 mod estimates;
+mod exact_numbers;
 mod file_cache;
 mod files;
 mod filtered_groups;
@@ -81,6 +82,7 @@ use crate::iceberg::distributed::{
 };
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
 use crate::iceberg::estimates::statistics_registry;
+use crate::iceberg::exact_numbers::{keep_digits, DecimalComparisons, ExactDecimals};
 use crate::iceberg::file_cache::FileCache;
 use crate::iceberg::filtered_groups::FilteredGroups;
 use crate::iceberg::grouping_sets::{order_grouping_sets, rewrite_grouping_sets};
@@ -146,7 +148,7 @@ use datafusion::execution::{
 };
 use datafusion::logical_expr::dml::InsertOp;
 use datafusion::logical_expr::{Expr, ExprSchemable, LogicalPlan, LogicalPlanBuilder};
-use datafusion::optimizer::Optimizer;
+use datafusion::optimizer::{Analyzer, Optimizer};
 use datafusion::physical_optimizer::optimizer::PhysicalOptimizer;
 use datafusion::physical_plan::display::DisplayableExecutionPlan;
 use datafusion::physical_plan::{
@@ -555,6 +557,10 @@ impl Engine {
             let sides = sides.map_or(rules.len(), |position| position + 1);
             rules.insert(sides, Arc::new(FilteredGroups));
         }
+        let mut analyzer_rules = Analyzer::new().rules;
+        // Before and after the rule that makes the types of operands the same.
+        analyzer_rules.insert(0, Arc::new(DecimalComparisons));
+        analyzer_rules.push(Arc::new(ExactDecimals));
         let mut logical_rules = Optimizer::new().rules;
         // Before the rule for DISTINCT.
         logical_rules.insert(0, Arc::new(CountWithDistinct));
@@ -563,6 +569,7 @@ impl Engine {
             self.runtime_env.clone(),
         )
         .with_catalog_list(catalogs)
+        .with_analyzer_rules(analyzer_rules)
         .with_optimizer_rules(logical_rules)
         .with_optimizer_rule(Arc::new(IsNotDistinctFromJoinKeysRule {}))
         .with_statistics_registry(statistics_registry())
@@ -847,6 +854,7 @@ impl IcebergServiceImpl {
             self.query_workers(&text, None).await?
         };
         let state = engine.session(catalogs, workers)?;
+        keep_digits(&mut statement);
         let task = engine.runtime.spawn(async move {
             let statement = DFStatement::Statement(Box::new(statement));
             let logical = order_grouping_sets(state.statement_to_plan(statement).await?)?;

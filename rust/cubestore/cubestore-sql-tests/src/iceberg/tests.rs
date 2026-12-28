@@ -1932,6 +1932,197 @@ pub async fn iceberg_decimals(service: Box<dyn SqlClient>) -> TestResult {
     Ok(())
 }
 
+pub async fn iceberg_decimal_numbers(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let _lake = Lake::connect(service).await;
+    service
+        .exec_query("CREATE TABLE lake.db.numbers (id bigint, a decimal(18, 2), b decimal(38, 20), c decimal(38, 2), d double)")
+        .await?;
+    // The numbers of the first three columns have more digits than a double, or fewer that a double
+    // changes when it is multiplied by the scale.
+    let values = [
+        (
+            "9007199254740993.25",
+            "123456.789",
+            "1234567890123456789012345678.25",
+            "0.30000000000000004",
+        ),
+        (
+            "-9007199254740993.25",
+            "-0.12345678901234567891",
+            "12345678901234567890123",
+            "3.141592653589793",
+        ),
+        ("0.1", "1e3", "100", "1e300"),
+    ];
+    for (id, (a, b, c, d)) in values.iter().enumerate() {
+        let insert = format!("INSERT INTO lake.db.numbers VALUES ({id}, {a}, {b}, {c}, {d})");
+        query(service, &insert).await;
+    }
+    let selected =
+        "SELECT CAST(a AS VARCHAR), CAST(b AS VARCHAR), CAST(c AS VARCHAR) FROM lake.db.numbers";
+    let stored = rows(&[
+        (
+            "9007199254740993.25",
+            "123456.78900000000000000000",
+            "1234567890123456789012345678.25",
+        ),
+        (
+            "-9007199254740993.25",
+            "-0.12345678901234567891",
+            "12345678901234567890123.00",
+        ),
+        ("0.10", "1000.00000000000000000000", "100.00"),
+    ]);
+    assert_eq!(
+        query(service, &format!("{selected} ORDER BY id")).await,
+        stored
+    );
+    let found = "SELECT id FROM lake.db.numbers WHERE";
+    for (id, (a, b, c, d)) in values.iter().enumerate() {
+        let id = id as i64;
+        for filter in [
+            format!("a = {a}"),
+            format!("{b} = b"),
+            format!("c = {c}"),
+            format!("d = {d}"),
+            format!("a IN ({a}, 5.5)"),
+            format!("a BETWEEN {a} AND {a}"),
+            format!("a = CAST({a} AS DECIMAL(18, 2)) AND c = CAST({c} AS DECIMAL(38, 2))"),
+        ] {
+            let sql = format!("{found} {filter}");
+            assert_eq!(query(service, &sql).await, rows(&[id]), "{sql}");
+        }
+    }
+    let above = format!("{found} a > 9007199254740993.24 AND a < 9007199254740993.26");
+    assert_eq!(query(service, &above).await, rows(&[0_i64]));
+
+    // Nor do they fail because of numbers with many digits after the point.
+    for filter in [
+        "a > 1e-25",
+        "a > 0.3333333333333333333333333 AND c > 0.555",
+        "a IN (1, 0.3333333333333333333333333, 9007199254740993.25)",
+        "a BETWEEN 1e-25 AND 9007199254740993.2500000000000000000000001 AND c > 1",
+        "c > 1234567890123456789012345678.2499999999999 AND c < 1234567890123456789012345678.2500000000001",
+    ] {
+        let sql = format!("{found} {filter} AND id = 0");
+        assert_eq!(query(service, &sql).await, rows(&[0_i64]), "{sql}");
+    }
+    let negated =
+        format!("{found} a = -(9007199254740993.25) AND b = -(+(0.12345678901234567891))");
+    assert_eq!(query(service, &negated).await, rows(&[1_i64]));
+    let negated_twice = "SELECT CAST(CAST(-(-123456.789) AS DECIMAL(38, 20)) AS VARCHAR) FROM lake.db.numbers LIMIT 1";
+    assert_eq!(
+        query(service, negated_twice).await,
+        rows(&["123456.78900000000000000000"])
+    );
+    let rolled_up = "SELECT a > 0.5, count(*), count(CASE WHEN a > 0.5 THEN 1 END), count(DISTINCT id) FROM lake.db.numbers GROUP BY ROLLUP (a > 0.5) ORDER BY 2, 3";
+    assert_eq!(
+        query(service, rolled_up).await,
+        rows(&[
+            (Some(true), 1_i64, 1_i64, 1_i64),
+            (Some(false), 2, 0, 2),
+            (None, 3, 1, 3)
+        ])
+    );
+
+    query(
+        service,
+        "UPDATE lake.db.numbers SET a = 9007199254740995.75 WHERE a = 9007199254740993.25",
+    )
+    .await;
+    query(
+        service,
+        "DELETE FROM lake.db.numbers WHERE c = 12345678901234567890123",
+    )
+    .await;
+    assert_eq!(
+        query(
+            service,
+            "SELECT id, CAST(a AS VARCHAR) FROM lake.db.numbers ORDER BY id"
+        )
+        .await,
+        rows(&[(0_i64, "9007199254740995.75"), (2, "0.10")])
+    );
+    query(service, "MERGE INTO lake.db.numbers AS t USING (SELECT 0 AS id UNION ALL SELECT 5) AS s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = -9007199254740993.25 WHEN NOT MATCHED THEN INSERT (id, a) VALUES (s.id, (+9007199254740997.75))").await;
+    query(service, "INSERT INTO lake.db.numbers (id, a) SELECT DISTINCT id + 1, 9007199254740999.25 FROM lake.db.numbers WHERE id = 5").await;
+    query(
+        service,
+        "INSERT INTO lake.db.numbers (a, id) VALUES (0.25, 7), (9007199254740993.25, 8)",
+    )
+    .await;
+    assert_eq!(
+        query(
+            service,
+            "SELECT id, CAST(a AS VARCHAR) FROM lake.db.numbers ORDER BY id"
+        )
+        .await,
+        rows(&[
+            (0_i64, "-9007199254740993.25"),
+            (2, "0.10"),
+            (5, "9007199254740997.75"),
+            (6, "9007199254740999.25"),
+            (7, "0.25"),
+            (8, "9007199254740993.25"),
+        ])
+    );
+
+    let product = "SELECT a * 1.0 FROM lake.db.numbers WHERE id = 8";
+    assert_eq!(
+        query(service, product).await,
+        rows(&[9007199254740993.25_f64])
+    );
+    query(
+        service,
+        "INSERT INTO lake.db.numbers (id, a, b) VALUES (9, -(9007199254740993.25), -(123456.789))",
+    )
+    .await;
+    let sql = "SELECT CAST(a AS VARCHAR), CAST(b AS VARCHAR) FROM lake.db.numbers WHERE id = 9";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[("-9007199254740993.25", "-123456.78900000000000000000")])
+    );
+
+    // Fits into an unsigned integer only without the sign.
+    query(service, "INSERT INTO lake.db.numbers (id, c) VALUES (10, -9999999999999999999), (11, -(9223372036854775809)), (12, 18446744073709551615)").await;
+    let sql = "SELECT CAST(c AS VARCHAR) FROM lake.db.numbers WHERE id >= 10 AND c IN (-9999999999999999999, -(9223372036854775809), 18446744073709551615) ORDER BY id";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[
+            "-9999999999999999999.00",
+            "-9223372036854775809.00",
+            "18446744073709551615.00"
+        ])
+    );
+    let sql =
+        "SELECT CAST(a / CAST(0.3 AS DECIMAL(2, 1)) AS VARCHAR) FROM lake.db.numbers WHERE id = 2";
+    assert_eq!(query(service, sql).await, rows(&["0.333333"]));
+
+    // The doubles of numbers with an exponent can have other digits.
+    query(service, "INSERT INTO lake.db.numbers (id, a, c) VALUES (13, 9.00719925474099325e15, 1e23), (14, -1.23456789012345e14, 1.23456789012345e18)").await;
+    let sql = "SELECT CAST(a AS VARCHAR), CAST(c AS VARCHAR) FROM lake.db.numbers WHERE c IN (1e23, 1.23456789012345E+18) AND a IN (9.00719925474099325e15, -1.23456789012345e14) ORDER BY id";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[
+            ("9007199254740993.25", "100000000000000000000000.00"),
+            ("-123456789012345.00", "1234567890123450000.00")
+        ])
+    );
+    let mixed = "SELECT id FROM lake.db.numbers WHERE d < 1 AND a IN (d, 1e-25, 0.1)";
+    assert!(query(service, mixed).await.is_empty());
+
+    // Types stay: a number with a point is a double.
+    assert_eq!(
+        query(
+            service,
+            "SELECT 0.5, 1.0 / 3.0, d * 3.141592653589793 FROM lake.db.numbers WHERE id = 0"
+        )
+        .await,
+        rows(&[(0.5, 1.0 / 3.0, 0.30000000000000004 * 3.141592653589793)])
+    );
+    Ok(())
+}
+
 pub async fn iceberg_insert(service: Box<dyn SqlClient>) -> TestResult {
     let service = service.as_ref();
     let lake = Lake::connect(service).await;
