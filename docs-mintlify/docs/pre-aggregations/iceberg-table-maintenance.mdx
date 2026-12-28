@@ -302,7 +302,9 @@ views again, and replace views that have an earlier query:
 2. In its `metadata` directory, open the file that ends with `.metadata.json` and has the highest
    number. The version with the id `current-version-id` has the SQL, and its schema in `schemas` has
    the names and comments of the columns. The comment of the view is in `properties`.
-3. Add the source to the table names that have none, as in `lake.sales.orders` for `sales.orders`,
+3. In the SQL, undo the escapes of JSON, such as `\"` and `\\`. Then
+   [double the backslashes that are left](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns).
+4. Add the source to the table names that have none, as in `lake.sales.orders` for `sales.orders`,
    and [create the view](/docs/pre-aggregations/iceberg-views#create-a-view). If the view is still
    there with an earlier query, use `CREATE OR REPLACE VIEW`.
 

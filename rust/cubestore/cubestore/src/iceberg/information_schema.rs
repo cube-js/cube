@@ -236,7 +236,7 @@ impl ListingTable {
             return Ok(Vec::new());
         };
         let list = async |namespace| match views.list_views(namespace).await {
-            Err(e) if is_unsupported(&e) || is_forbidden(&e) => Ok(Vec::new()),
+            Err(e) if is_inaccessible(&e) => Ok(Vec::new()),
             listed => listed,
         };
         let requests = namespaces.iter().map(|n| (name_of(n), list(n))).collect();

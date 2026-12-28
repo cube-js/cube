@@ -9,6 +9,7 @@ use crate::metastore::iceberg::{IcebergCatalogError, IcebergCatalogResult, Icebe
 use crate::metastore::{IdRow, MetaStore};
 use crate::CubeError;
 use async_trait::async_trait;
+use futures::future::{BoxFuture, FutureExt};
 use iceberg::io::FileIO;
 use iceberg::spec::{TableMetadata, ViewMetadata};
 use iceberg::table::Table;
@@ -47,6 +48,26 @@ impl fmt::Debug for MetastoreCatalog {
 }
 
 impl MetastoreCatalog {
+    /// The names in a namespace, with whether each is a view.
+    async fn list(&self, namespace: &NamespaceIdent) -> Result<Vec<(TableIdent, bool)>> {
+        let rows = self
+            .meta_store
+            .iceberg_tables(self.name.clone(), namespace.as_ref().clone())
+            .await;
+        let rows = checked(rows, namespace)?.into_iter().map(|row| {
+            let row = row.into_row();
+            let ident = TableIdent::new(namespace.clone(), row.name().clone());
+            (ident, row.is_view())
+        });
+        Ok(rows.collect())
+    }
+
+    async fn list_only(&self, namespace: &NamespaceIdent, views: bool) -> Result<Vec<TableIdent>> {
+        let listed = self.list(namespace).await?.into_iter();
+        let wanted = listed.filter(|(_, is_view)| *is_view == views);
+        Ok(wanted.map(|(ident, _)| ident).collect())
+    }
+
     pub fn new(
         name: String,
         warehouse: &str,
@@ -290,15 +311,7 @@ impl Catalog for MetastoreCatalog {
     }
 
     async fn list_tables(&self, namespace: &NamespaceIdent) -> Result<Vec<TableIdent>> {
-        let tables = self
-            .meta_store
-            .iceberg_tables(self.name.clone(), namespace.as_ref().clone())
-            .await;
-        Ok(checked(tables, namespace)?
-            .into_iter()
-            .filter(|row| !row.get_row().is_view())
-            .map(|row| TableIdent::new(namespace.clone(), row.into_row().name().clone()))
-            .collect())
+        self.list_only(namespace, false).await
     }
 
     async fn create_table(
@@ -417,15 +430,14 @@ impl Catalog for MetastoreCatalog {
 #[async_trait]
 impl ViewCatalog for MetastoreCatalog {
     async fn list_views(&self, namespace: &NamespaceIdent) -> Result<Vec<TableIdent>> {
-        let rows = self
-            .meta_store
-            .iceberg_tables(self.name.clone(), namespace.as_ref().clone())
-            .await;
-        Ok(checked(rows, namespace)?
-            .into_iter()
-            .filter(|row| row.get_row().is_view())
-            .map(|row| TableIdent::new(namespace.clone(), row.into_row().name().clone()))
-            .collect())
+        self.list_only(namespace, true).await
+    }
+
+    fn list_with_tables<'a>(
+        &'a self,
+        namespace: &'a NamespaceIdent,
+    ) -> Option<BoxFuture<'a, Result<Vec<(TableIdent, bool)>>>> {
+        Some(self.list(namespace).boxed())
     }
 
     async fn load_view(&self, view: &TableIdent) -> Result<Option<ViewMetadata>> {

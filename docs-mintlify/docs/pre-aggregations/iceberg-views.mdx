@@ -77,8 +77,7 @@ column that it reads was renamed, removed or got another type.
 
 To see the current SQL and column names of a view, query `views` and `columns` in the
 [`information_schema`][ref-list] of its source. Comments aren't in these listings.
-Where a table name in the SQL has no source, such as `sales.orders`, add the source of the view, as in
-`lake.sales.orders`.
+Before you use this SQL in a statement, [add the missing sources and double the backslashes][ref-list].
 
 If the query of the view names a renamed column, use the new name there. If it names a removed column,
 take that out of the query, and out of the list of columns if it's there. Repeat the list of columns and the comments that you want

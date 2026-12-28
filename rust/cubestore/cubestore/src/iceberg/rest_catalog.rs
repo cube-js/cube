@@ -674,7 +674,7 @@ impl ViewCatalog for CubeRestCatalog {
             let query = page.as_deref().map(|page| ("pageToken", page));
             let sent = self.send_about_views(Method::GET, namespace, None, query, None);
             let (status, body) = sent.await?;
-            if status == StatusCode::NOT_FOUND || has_no_views(status) {
+            if page.is_none() && (status == StatusCode::NOT_FOUND || has_no_views(status)) {
                 return Ok(Vec::new());
             }
             if status != StatusCode::OK {

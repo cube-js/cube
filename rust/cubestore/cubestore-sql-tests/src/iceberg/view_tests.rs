@@ -291,6 +291,13 @@ pub async fn iceberg_views_in_rest_catalog(service: Box<dyn SqlClient>) -> TestR
             ("w", "SELECT 1 AS x")
         ])
     );
+    // A refused page doesn't pass for a catalog without views.
+    let page = "/v1/namespaces/db/views?pageToken=1";
+    lake.server.refuse(page, 400);
+    let sql = "SELECT table_name FROM lake.information_schema.views";
+    let error = query_error(service, sql).await;
+    assert!(error.contains("400"), "{}", error);
+    lake.server.accept_all();
     query(service, "DROP VIEW lake.db.w").await;
     let sql =
         "SELECT column_name, data_type FROM lake.information_schema.columns WHERE table_name = 'v'";

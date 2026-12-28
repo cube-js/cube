@@ -1,6 +1,8 @@
 //! `CREATE VIEW` and `DROP VIEW`.
 
-use crate::iceberg::ddl::{property, schema_of_query, unique_options};
+use crate::iceberg::ddl::{
+    options_of_statement, schema_of_query, LOCATION_OPTION, METADATA_LOCATION_OPTION,
+};
 use crate::iceberg::schema::{check_not_reserved, is_metadata_table};
 use crate::iceberg::views::expand::plain;
 use crate::iceberg::views::stored::{depends_on_columns, has_wildcard, StoredView};
@@ -27,7 +29,6 @@ use std::sync::Arc;
 
 /// How often to replace a view that others replace at the same time.
 const MAX_ATTEMPTS: u32 = 5;
-const LOCATION: &str = "location";
 
 impl IcebergServiceImpl {
     pub(in crate::iceberg) async fn create_view(
@@ -226,9 +227,11 @@ fn properties(statement: &CreateView) -> Result<HashMap<String, String>, CubeErr
         CreateTableOptions::With(options) => options.as_slice(),
         _ => return refuse("these options"),
     };
-    let mut properties = unique_options(options.iter().map(property))?;
-    if properties.contains_key(LOCATION) {
-        return refuse("a location");
+    let mut properties = options_of_statement(options)?;
+    for option in [LOCATION_OPTION, METADATA_LOCATION_OPTION] {
+        if properties.contains_key(option) {
+            return refuse(option);
+        }
     }
     if let Some(comment) = comment {
         if properties
@@ -573,8 +576,13 @@ mod tests {
         assert!(properties(&parse(of_subquery, SqlDialect::Legacy)).is_ok());
         let both = error("CREATE OR REPLACE VIEW IF NOT EXISTS db.v AS SELECT 1");
         assert!(both.contains("IF NOT EXISTS"), "{}", both);
-        let location = error("CREATE VIEW db.v WITH (location = 's3://b/v') AS SELECT 1");
-        assert!(location.contains("location"), "{}", location);
+        for option in ["location", "LOCATION", "Metadata_Location"] {
+            let sql = format!("CREATE VIEW db.v WITH ({option} = 's3://b/v') AS SELECT 1");
+            let error = error(&sql);
+            assert!(error.contains(&option.to_lowercase()), "{}", error);
+        }
+        let twice = "CREATE VIEW db.v WITH (location = 'a', LOCATION = 'b') AS SELECT 1";
+        assert!(error(twice).contains("set twice"));
 
         let view = "CREATE VIEW db.v (a COMMENT 'One', b) COMMENT 'Two' WITH (owner = 'me') AS SELECT 1, 2";
         let view = parse(view, SqlDialect::Legacy);
