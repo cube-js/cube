@@ -810,11 +810,13 @@ dimensions][ref-recipe-string-time-dimensions].
   `${CUBE.new}` in JavaScript. In another cube, write `{orders.new}` or
   `${orders.new}`, as for any member. If the word is also a Python keyword, such
   as `class`, only the JavaScript forms work.
-- In a YAML model, a reference to a cube named `user_attributes` or `groups`,
-  such as `{user_attributes.user_id}`, compiles to empty SQL, and the query
-  fails. These names also stand for the [user attributes][ref-user-attributes]
-  and groups of the user who runs the query. Give the cube another name, such as
-  `user_profiles`, or define the cubes that reference it in JavaScript.
+- In a YAML model, `user_attributes`, `userAttributes` and `groups` stand for the
+  [user attributes][ref-user-attributes] and groups of the user who runs the
+  query. So a reference to a cube with one of these names, such as
+  `{user_attributes.user_id}`, compiles to empty SQL, and the query fails. Give
+  the cube another name, such as `user_profiles`, or define the cubes that
+  reference it in JavaScript. For a member with one of these names, write
+  `{CUBE.groups}` instead of `{groups}`.
 
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
 [ref-dynamic-data-models-jinja]: /docs/data-modeling/dynamic/jinja

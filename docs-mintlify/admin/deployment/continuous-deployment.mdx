@@ -495,8 +495,10 @@ If a pushed change doesn't appear:
 - Check that the IDE or **Cubes & Views** in Explore shows the intended
   branch, then check the repository, branch and project directory on the
   **Build & deploy** page, and the deploy mode.
-- Pull the branch from the repository again: open [Visual Model][ref-visual-model-git]
-  and click **Force sync …** in its **⋮** menu.
+- Pull the branch from the repository again: outside development mode, open [Visual
+  Model][ref-visual-model-git] and click **Force sync …** in its **⋮** menu. In
+  **Deploy with Git** mode, syncing the deploy branch also starts a production
+  build if your project changed.
 - Open **Most recent webhook requests** and check the outcome of the push. If
   the push isn't there, check the webhook on the Git host (on GitHub, the
   repository's **Settings → Webhooks**), fix any access or delivery error, and

@@ -496,23 +496,6 @@ Each deployment has its own name, type, configuration flags and environment
 variables. See [Deployment settings][ref-settings] for what you can change and
 how.
 
-These pages cover the rest of a deployment's setup:
-
-- [Continuous deployment][ref-continuous-deployment]: deploy data model changes
-  from a Git repository or the CLI.
-- [Environments][ref-environments]: test a branch in a staging environment
-  before it reaches production.
-- [Scalability][ref-scalability]: serve more queries and store more
-  pre-aggregations on a Cluster deployment.
-- [Custom domains][ref-custom-domains]: serve the deployment's HTTP APIs on a
-  domain you own.
-- [Encryption keys][ref-encryption-keys]: encrypt pre-aggregation data with your
-  own keys.
-- [Cube OIDC][ref-oidc]: connect to your cloud provider or data warehouse without
-  storing long-lived credentials.
-- [Single-tenant infrastructure and BYOC][ref-single-tenant]: run Cube in a region
-  that serves only your organization, or in your own cloud account.
-
 ### General
 
 See [general settings][ref-settings-general].
@@ -524,6 +507,25 @@ See [configuration flags][ref-settings-flags].
 ### Environment variables
 
 See [environment variables][ref-settings-env-vars].
+
+## Deploy changes, scale and secure a deployment
+
+These pages cover the rest of a deployment's setup:
+
+- [Continuous deployment][ref-continuous-deployment]: deploy data model changes
+  from GitHub, another Git repository or the CLI.
+- [Environments][ref-environments]: test a branch in a staging environment
+  before it reaches production.
+- [Scalability][ref-scalability]: serve more queries and store more
+  pre-aggregations on a Cluster or Multi-cluster deployment.
+- [Custom domains][ref-custom-domains]: serve the deployment's HTTP APIs on a
+  domain you own.
+- [Encryption keys][ref-encryption-keys]: encrypt pre-aggregation data with your
+  own keys.
+- [Cube OIDC][ref-oidc]: connect to your cloud provider or data warehouse without
+  storing long-lived credentials.
+- [Single-tenant infrastructure and BYOC][ref-single-tenant]: run Cube in a region
+  that serves only your organization, or in your own cloud account.
 
 ## Suspend or resume a deployment
 

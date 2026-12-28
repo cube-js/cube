@@ -111,6 +111,8 @@ The other pages in this section cover pre-aggregations in depth:
   does or doesn't use a pre-aggregation.
 - [Refreshing pre-aggregations][ref-refreshing]: run the refresh worker that
   builds them.
+- [Refresh groups][ref-refresh-groups] (preview): when source tables load in
+  batches, keep a dashboard from mixing data of two loads.
 - [Lambda pre-aggregations][ref-lambda]: combine a pre-aggregation with the
   latest data from the data source or a stream.
 - [Cube Store architecture][ref-cube-store]: how Cube Store stores
@@ -233,10 +235,6 @@ still reads the pre-aggregation, which holds the data as of its last build.
 When every query needs fresher results, set `refresh_key` with a short `every`,
 such as `1 minute`. For real-time data, use a [lambda pre-aggregation with
 streaming data][ref-streaming-preaggs].
-
-When your source tables load in batches, put their pre-aggregations in a [refresh
-group][ref-refresh-groups] (preview), so a dashboard never mixes data from two
-loads.
 
 ## Inspecting queries
 

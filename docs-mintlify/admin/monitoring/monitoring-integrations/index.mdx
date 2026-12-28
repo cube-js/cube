@@ -386,8 +386,8 @@ Metrics are exported with the following Prometheus labels:
 | `request_source` | `cube_requests_*` | Source of the requests: `workbook`, `explore`, `dashboard`, `cube`, `sql-runner`, `playground`, `embedding`, `cube-excel-addin`, `cube-sheets-addon`, or `ai-engineer`. See [what each source covers](/admin/monitoring/query-history#filtering). `other` for any other source, `unknown` if the requests carry no source (the **Source** filter counts both as **Other**). |
 
 Request metrics are reported for each combination of `api_type` and
-`request_source`, so you can break down request counts and latency by data API
-and by source:
+`request_source`, so you can break down request counts and latency by Core
+Data API and by source:
 
 ```text
 cube_requests_total{deployment_id="12345",api_type="rest",request_source="unknown"} 42

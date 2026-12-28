@@ -645,8 +645,8 @@ over period, percent of total and ranking. Defaults to `false`.
 [`time_shift`](#time_shift), [`grain`](#grain), [`filter`](#filter),
 [`order_by`](#order_by), [`case`](#case), and the `number_agg` and `rank`
 [types](#type) need `multi_stage: true`. So does a cube's measure that references
-a measure of a cube it has no join path to, as in [combining facts in one
-measure][ref-multi-fact-combine]. A measure with
+a measure of another cube when neither cube has a join path to the other, as in
+[combining facts in one measure][ref-multi-fact-combine]. A measure with
 [`rolling_window`](#rolling_window) is computed in stages without it.
 
 <CodeGroup>
@@ -702,7 +702,8 @@ cube(`orders`, {
 The dimensions that the inner stage of a [multi-stage](#multi_stage) measure
 groups by: the _grain_ at which Cube computes the measures it references before
 it aggregates them to the dimensions of the query. `grain` takes one or two of
-these keys, each a list of dimensions of the cube:
+these keys, each a list of dimensions of the cube or of cubes it joins, such as
+`products.category`:
 
 - `keep_only`: only those dimensions of the query that are listed. A listed
   dimension that isn't in the query is ignored. Time dimensions count too: to

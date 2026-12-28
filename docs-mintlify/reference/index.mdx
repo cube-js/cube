@@ -8,15 +8,15 @@ Cube has three groups of APIs. Pick one by what you want to do:
 
 | To do this | Use |
 | --- | --- |
-| Query the semantic layer from a BI tool, a notebook or your application | [Core Data APIs][ref-core-data-apis]: the SQL, DAX, MDX, REST (JSON) and GraphQL APIs |
-| Sign your users in to embedded Cube content, or build your own chat on the agent | [Embed APIs][ref-embed-apis] |
+| Query the semantic layer from a BI tool or a notebook | [Core Data APIs][ref-core-data-apis]: the SQL, DAX and MDX APIs |
+| Query the semantic layer from your application | [Core Data APIs][ref-core-data-apis]: the REST (JSON) and GraphQL APIs. In front-end code, use the [JavaScript SDK][ref-js-sdk] |
+| Sign your users in to embedded Cube content, build your own chat or comment UI, or manage embed users | [Embed APIs][ref-embed-apis] |
 | Manage deployments, users, workbooks and the rest of your account | Management APIs: the [Platform API][ref-platform-api] |
-| Rebuild pre-aggregations from a data pipeline | Management APIs: the [Orchestration API][ref-orchestration-api] |
+| Rebuild pre-aggregations from a data pipeline, such as Airflow | Management APIs: the [Orchestration API][ref-orchestration-api] |
 
 For each HTTP endpoint's parameters and responses, see the [API
-introduction][ref-platform-api]. To do the same tasks from a terminal or a CI
-pipeline, use the [Cube CLI][ref-cli]. To query Cube from front-end code, use the
-[JavaScript SDK][ref-js-sdk].
+introduction][ref-platform-api]. To manage Cube from a terminal or a CI pipeline,
+use the [Cube CLI][ref-cli].
 
 [ref-embed-apis]: /reference/embed-apis
 [ref-core-data-apis]: /reference/core-data-apis
