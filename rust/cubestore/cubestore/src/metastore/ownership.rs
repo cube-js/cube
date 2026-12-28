@@ -124,8 +124,9 @@ impl Claims {
 pub(crate) struct Ownership {
     fs: Arc<dyn MetaStoreFs>,
     timing: OwnershipTiming,
-    /// The snapshot that was current when this node started, which has what it knows.
-    first_snapshot: Option<u128>,
+    /// The snapshot that was current when this node started, if that could be read. This node knows
+    /// what it has.
+    first_snapshot: Option<Option<u128>>,
     /// Held while the current snapshot is read, because all reads use one local copy.
     state: Mutex<State>,
 }
@@ -171,7 +172,8 @@ impl Ownership {
             let jitter = Duration::from_millis((id.as_u128() % 200) as u64);
             tokio::time::sleep(jitter + Duration::from_millis(100 << attempt)).await;
         };
-        let first_snapshot = fs.get_current_snapshot_id().await?;
+        // Loading the metastore can do without it.
+        let first_snapshot = fs.get_current_snapshot_id().await.ok();
         Ok(Arc::new(Self {
             fs,
             timing,
@@ -304,8 +306,8 @@ impl Ownership {
             return Ok((false, claims));
         }
         // Another node confirms changes only once its own snapshot is current.
-        let known_snapshot = snapshot.or(self.first_snapshot);
-        if self.fs.get_current_snapshot_id().await? != known_snapshot {
+        let known_snapshot = snapshot.map(Some).or(self.first_snapshot);
+        if Some(self.fs.get_current_snapshot_id().await?) != known_snapshot {
             return Ok((false, claims));
         }
         log::warn!("The main node that took over is gone, taking the metastore back");
