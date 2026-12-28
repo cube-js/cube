@@ -292,8 +292,9 @@ Depending on how much data the query reads and which nodes have it,
 [workers share the query](/docs/pre-aggregations/iceberg-query-performance#run-queries-on-workers)
 and each writes its part of the rows, or the router does all the work. In both cases, no rows pass
 through Cube. This way, a large pre-aggregation needs no more memory on the Cube instance than a
-small one, and you don't need an [export bucket][ref-export-bucket]. Partitions, incremental
-refresh and indexes work as with other data sources.
+small one, and you don't need an [export bucket][ref-export-bucket]. Partitions and
+incremental refresh work as with other data sources, and so do indexes, except with
+[`external: false`](#limitations).
 
 The build of one partition, or of a pre-aggregation without partitions, fails if it takes longer
 than 10 minutes. Split the pre-aggregation into smaller partitions with

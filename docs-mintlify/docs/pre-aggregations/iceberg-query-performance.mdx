@@ -64,7 +64,7 @@ rows that runs again still takes effect only once.
 
 The query fails if it loses a worker during the second repeat, or after workers returned
 more than 16 MiB of its result. Repeat it in that case. Before you repeat a
-`CREATE TABLE ... AS`, check what the failed attempt
+`CREATE TABLE ... AS` for an Iceberg table, check what the failed attempt
 [left behind](/docs/pre-aggregations/iceberg-tables#limitations).
 
 ## Keep files on local disks
@@ -392,7 +392,7 @@ Queries and writes on Iceberg tables share a memory limit on each node.
 `CREATE TABLE ... AS` for Cube Store tables, which includes
 [pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
 counts as a write on an Iceberg table here, whatever tables it reads. When a sort, a join or an
-aggregation reaches it, Cube Store moves part of the data to disk, so the query
+aggregation reaches the limit, Cube Store moves part of the data to disk, so the query
 gets slower instead of running the node out of memory. Some queries can still
 [fail at the limit][ref-memory-limit], such as those that join large tables on
 something other than equal values, read tables that have ORC or Avro files and very many
@@ -421,8 +421,9 @@ rows, a `CREATE TABLE ... AS`, an `ANALYZE`, or a statement that
 the default. The same limit applies to jobs such as imports and compactions. Before you repeat an
 [insert](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows) or a
 [change of rows](/docs/pre-aggregations/iceberg-tables#when-others-write-to-the-table) that timed
-out, check the table, because the statement can have taken effect already. Before you repeat a `CREATE TABLE ... AS` that
-timed out, check what it [left behind](/docs/pre-aggregations/iceberg-tables#limitations).
+out, check the table, because the statement can have taken effect already. If a
+`CREATE TABLE ... AS` for an Iceberg table timed out, check what it
+[left behind](/docs/pre-aggregations/iceberg-tables#limitations) before you repeat it.
 
 ## Troubleshooting
 

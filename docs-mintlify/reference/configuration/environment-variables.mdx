@@ -4543,7 +4543,7 @@ aggregations, joins, delete files, deletion vectors and results.
 `CREATE TABLE ... AS` for Cube Store tables, which includes
 [pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
 counts as a write on an Iceberg table here, whatever tables it reads. Sorts, aggregations and most joins that
-reach it continue on disk. A query fails if a step needs more memory than is left and
+reach the limit continue on disk. A query fails if a step needs more memory than is left and
 can't use the disk. Such steps include:
 
 - A join on something other than equal values.

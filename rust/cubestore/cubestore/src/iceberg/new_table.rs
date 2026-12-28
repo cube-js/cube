@@ -1,8 +1,7 @@
 //! Stores the rows of a query in a new table of Cube Store.
 //!
-//! Every worker writes the rows that its part of the query returns, as chunks of the new table, so
-//! no node sees all of them. The router gets only the ids of the chunks. Nobody reads a chunk before
-//! it is activated, so a query that ran twice leaves nothing but files that are deleted later.
+//! Every worker writes its own rows. Nobody reads a chunk before it is activated, so a query that
+//! ran twice leaves nothing but files that are deleted later.
 
 use crate::config::ConfigObj;
 use crate::iceberg::batch_size;
