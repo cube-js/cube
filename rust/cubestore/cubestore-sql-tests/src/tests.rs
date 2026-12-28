@@ -223,6 +223,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             rolling_window_one_quarter_interval,
         ),
         t("rolling_window_one_period", rolling_window_one_period),
+        t("compare_intervals", compare_intervals),
         t("rolling_window_offsets", rolling_window_offsets),
         t("rolling_window_filtered", rolling_window_filtered),
         t("rolling_window_no_aggregates", rolling_window_no_aggregates),
@@ -7314,6 +7315,79 @@ async fn rolling_window_one_period(service: Box<dyn SqlClient>) -> Result<(), Cu
         to_rows(&r),
         rows(&[(TimestampValue::new(1609459200000000000), Some(12))])
     );
+    Ok(())
+}
+
+async fn compare_intervals(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.data(id int, a timestamp, b timestamp)")
+        .await?;
+    // The differences are 60 days, 10 hours, 1 day, NULL and -31 days
+    service
+        .exec_query(
+            "INSERT INTO s.data(id, a, b) VALUES \
+             (1, '2024-03-01T00:00:00Z', '2024-01-01T00:00:00Z'), \
+             (2, '2024-01-01T10:00:00Z', '2024-01-01T00:00:00Z'), \
+             (3, '2024-01-02T00:00:00Z', '2024-01-01T00:00:00Z'), \
+             (4, NULL, '2024-01-01T00:00:00Z'), \
+             (5, '2023-12-01T00:00:00Z', '2024-01-01T00:00:00Z')",
+        )
+        .await?;
+
+    for (condition, ids) in [
+        ("a - b < INTERVAL '1 day'", vec![2, 5]),
+        ("a - b >= INTERVAL '1 day'", vec![1, 3]),
+        ("INTERVAL '1 day' < a - b", vec![1]),
+        ("a - b = INTERVAL '1 day'", vec![3]),
+        ("a - b <> INTERVAL '1 day'", vec![1, 2, 5]),
+        ("a - b IS DISTINCT FROM INTERVAL '1 day'", vec![1, 2, 4, 5]),
+        ("a - b = INTERVAL '2 month'", vec![1]),
+        ("a - b < INTERVAL '-1 month'", vec![5]),
+        ("a - b > INTERVAL '10 hours'", vec![1, 3]),
+        (
+            "a - b BETWEEN INTERVAL '0 days' AND INTERVAL '1 day'",
+            vec![2, 3],
+        ),
+        (
+            "a - b NOT IN (INTERVAL '1 day', INTERVAL '10 hours')",
+            vec![1, 5],
+        ),
+        ("a - b > b - a", vec![1, 2, 3]),
+        ("a < b + INTERVAL '1 day'", vec![2, 5]),
+        (
+            "INTERVAL '24 hours' = INTERVAL '1 day'",
+            vec![1, 2, 3, 4, 5],
+        ),
+    ] {
+        let expected = ids
+            .iter()
+            .map(|id| Row::new(vec![TableValue::Int(*id)]))
+            .collect::<Vec<_>>();
+        let r = service
+            .exec_query(&format!(
+                "SELECT id FROM s.data WHERE {} ORDER BY 1",
+                condition
+            ))
+            .await?;
+        assert_eq!(r.get_rows(), &expected, "WHERE {}", condition);
+    }
+
+    let r = service
+        .exec_query(
+            "SELECT x.id, y.id FROM s.data x JOIN s.data y ON x.a - y.a > INTERVAL '1 month' ORDER BY 1, 2",
+        )
+        .await?;
+    assert_eq!(to_rows(&r), rows(&[(1, 2), (1, 3), (1, 5), (2, 5), (3, 5)]));
+
+    let r = service
+        .exec_query(
+            "SELECT a - b > INTERVAL '1 day', count(*), \
+                    sum(CASE WHEN a - b > INTERVAL '1 day' THEN id END) \
+             FROM s.data WHERE a IS NOT NULL GROUP BY 1 ORDER BY 1",
+        )
+        .await?;
+    assert_eq!(to_rows(&r), rows(&[(false, 3, None), (true, 1, Some(1))]));
     Ok(())
 }
 

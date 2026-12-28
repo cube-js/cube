@@ -125,9 +125,8 @@ Cube Store differs from Postgres in these ways:
 - Cast the result of `STRING_AGG` to text, as in `STRING_AGG(status, ',')::text`. Without the cast,
   the query fails, because Cube Store can't return the type of the result.
 - To get the time between two timestamps, use `EXTRACT(EPOCH FROM (shipped_at - created_at))`,
-  which returns seconds. Cube Store can't return the difference itself, and comparing it with an
-  interval, as in `NOW() - created_at > INTERVAL '1 day'`, gives a wrong result with no error.
-  Write `created_at < NOW() - INTERVAL '1 day'` instead.
+  which returns seconds. Cube Store can't return the difference itself. You can compare it with an
+  interval, as in `shipped_at - created_at > INTERVAL '1 day'`.
 - You can't multiply an interval, as in `INTERVAL '1 day' * days`. Calculate with seconds
   instead: `TO_TIMESTAMP(EXTRACT(EPOCH FROM created_at) + days * 86400)`.
 - Cube Store doesn't have some functions of Postgres, such as `MOD` (use `%`), `AGE` and
