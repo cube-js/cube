@@ -248,13 +248,9 @@ impl Maintenance {
             };
             // A version of the table that was committed elsewhere, maybe without a new snapshot. A
             // failed commit deletes the files of its snapshot, and nobody can read such a version.
-            let is_readable = match metadata.current_snapshot() {
-                Some(current) if metadata.uuid() == table.metadata().uuid() => {
-                    table.file_io().exists(current.manifest_list()).await?
-                }
-                _ => true,
-            };
-            if is_readable {
+            let is_failed = metadata.uuid() == table.metadata().uuid()
+                && lacks_its_snapshot(table, &metadata).await?;
+            if !is_failed {
                 self.add_other(table, &path, metadata, files).await?;
                 count += 1;
             }
@@ -347,6 +343,24 @@ impl Maintenance {
     }
 }
 
+/// Whether the manifest list of the current snapshot of `version` is gone, or that of its newest
+/// one, which a commit to another branch than the main one added.
+async fn lacks_its_snapshot(table: &Table, version: &TableMetadata) -> Result<bool> {
+    let newest = version
+        .snapshots()
+        .max_by_key(|snapshot| (snapshot.sequence_number(), snapshot.timestamp_ms()))
+        .filter(|newest| {
+            let id = newest.snapshot_id();
+            table.metadata().snapshot_by_id(id).is_none()
+        });
+    for snapshot in version.current_snapshot().into_iter().chain(newest) {
+        if !table.file_io().exists(snapshot.manifest_list()).await? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Reads a metadata file in the storage of `table`, if it still exists: catalogs delete old ones.
 pub async fn read_metadata(table: &Table, path: &str) -> Result<Option<TableMetadata>> {
     let file_io = table.file_io();
@@ -381,7 +395,9 @@ pub fn unsafe_to_delete(message: String) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::iceberg::maintenance::tests::{maintenance, table, with_metadata};
+    use crate::iceberg::maintenance::tests::{
+        append, maintenance, new_table, table, with_metadata,
+    };
     use crate::iceberg::storage::IcebergStorageFactory;
     use iceberg::io::FileIOBuilder;
     use iceberg::memory::{MemoryCatalogBuilder, MEMORY_CATALOG_WAREHOUSE};
@@ -437,6 +453,40 @@ mod tests {
         // Old versions of the table itself are not needed.
         assert_eq!(find(own, "").await, Ok(0));
         assert_eq!(find(other, other).await, Ok(0));
+    }
+
+    #[tokio::test]
+    async fn versions_of_failed_commits_to_a_branch() {
+        let directory = tempfile::tempdir().unwrap();
+        let (catalog, created) = new_table(directory.path()).await;
+        append(catalog.as_ref(), created.identifier(), "1").await;
+        let table = catalog.load_table(created.identifier()).await.unwrap();
+        let maintenance = maintenance(catalog, &table);
+        let current = table.metadata().current_snapshot().unwrap();
+        let metadata = serde_json::to_value(table.metadata()).unwrap();
+        let find = async |manifest_list: &str| {
+            let mut version = metadata.clone();
+            let mut snapshot = version["snapshots"][0].clone();
+            snapshot["snapshot-id"] = json!(99);
+            snapshot["sequence-number"] = json!(current.sequence_number() + 1);
+            snapshot["manifest-list"] = json!(manifest_list);
+            version["last-sequence-number"] = snapshot["sequence-number"].clone();
+            version["snapshots"].as_array_mut().unwrap().push(snapshot);
+            version["refs"]["audit"] = json!({ "snapshot-id": 99, "type": "branch" });
+            let path = directory.path().join("other.metadata.json");
+            std::fs::write(&path, version.to_string()).unwrap();
+            let candidates = vec![format!("file://{}", path.display())];
+            let mut files = FileSet::default();
+            let found = maintenance.add_files_of_others(&table, &[], candidates, &mut files);
+            (
+                found.await.unwrap(),
+                files.contains(current.manifest_list()),
+            )
+        };
+        let gone = format!("file://{}/gone.avro", directory.path().display());
+        assert_eq!(find(&gone).await, (0, false));
+        // Another catalog made this commit.
+        assert_eq!(find(current.manifest_list()).await, (1, true));
     }
 
     #[tokio::test]

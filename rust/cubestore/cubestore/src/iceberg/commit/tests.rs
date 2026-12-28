@@ -1,5 +1,7 @@
 use super::metadata::{commit_metadata, MetadataChange};
 use super::*;
+use crate::iceberg::branches::change_reference;
+use crate::sql::branches::{ReferenceKind, ReferenceStatement};
 use crate::CubeError;
 use async_trait::async_trait;
 use iceberg::expr::Reference;
@@ -19,6 +21,10 @@ use std::sync::{Arc, Mutex};
 enum Trouble {
     /// Somebody else commits a file just before.
     Append(&'static str),
+    /// Somebody else commits a file to the branch `audit` just before.
+    AppendToBranch(&'static str),
+    /// Somebody else creates the branch `audit` and commits a file to it just before.
+    AppendToNewBranch(&'static str),
     /// The catalog commits and the answer is lost.
     LostAnswer,
     /// The answer is lost, and the request is repeated on the way.
@@ -154,6 +160,23 @@ impl Catalog for TestCatalog {
             None => self.inner.update_table(commit).await,
             Some(Trouble::Append(path)) => {
                 self.append([data(path, 0)]).await;
+                self.inner.update_table(commit).await
+            }
+            Some(trouble @ (Trouble::AppendToBranch(path) | Trouble::AppendToNewBranch(path))) => {
+                if matches!(trouble, Trouble::AppendToNewBranch(_)) {
+                    match self.table().await.metadata().current_snapshot() {
+                        Some(_) => drop(create_branch(self).await),
+                        None => change_reference(self.inner.as_ref(), &ident(), &create("audit"))
+                            .await
+                            .unwrap(),
+                    }
+                }
+                TableChange::new(of_branch(&self.table().await), Operation::Append)
+                    .on_branch("audit")
+                    .add_data_files([data(path, 0)])
+                    .commit(self.inner.as_ref())
+                    .await
+                    .unwrap();
                 self.inner.update_table(commit).await
             }
             Some(Trouble::LostAnswer) => {
@@ -955,4 +978,203 @@ async fn failed_metadata_changes() {
     let mended = set_property("commit.retry.num-retries", "2");
     commit_metadata(&catalog, table, mended).await.unwrap();
     catalog.append([data("a", 0)]).await;
+}
+
+fn audit() -> iceberg::spec::SnapshotRetention {
+    SnapshotRetention::branch(Some(3), None, None)
+}
+
+async fn create_branch(catalog: &TestCatalog) -> Table {
+    let table = catalog.table().await;
+    let reference =
+        SnapshotReference::new(table.metadata().current_snapshot_id().unwrap(), audit());
+    let commit = TableCommit::builder()
+        .ident(ident())
+        .updates(vec![TableUpdate::SetSnapshotRef {
+            ref_name: "audit".to_string(),
+            reference,
+        }])
+        .requirements(Vec::new())
+        .build();
+    let table = catalog.inner.update_table(commit).await.unwrap();
+    of_branch(&table)
+}
+
+fn create(name: &str) -> ReferenceStatement {
+    ReferenceStatement::Create {
+        kind: ReferenceKind::Branch,
+        name: name.into(),
+        or_replace: false,
+        if_not_exists: false,
+        retention: Vec::new(),
+        from: None,
+    }
+}
+
+fn of_branch(table: &Table) -> Table {
+    on_branch(table, "audit", Runtime::try_current().unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn branches_are_changed_apart_from_the_main_one() {
+    for version in [FormatVersion::V2, FormatVersion::V3] {
+        let catalog = TestCatalog::new().await;
+        catalog.create(version).await;
+        let a = data("a", 0);
+        catalog.append([a.clone()]).await;
+        let base = create_branch(&catalog).await;
+        catalog.append([data("b", 0)]).await;
+
+        // Another commit to the main branch at the same time only makes it try again.
+        catalog.make_trouble([Trouble::Append("c")]);
+        let change = TableChange::new(base, Operation::Overwrite)
+            .on_branch("audit")
+            .remove_data_files([a])
+            .add_data_files([data("a2", 0)])
+            .read_rows(Predicate::AlwaysTrue)
+            .moves_rows();
+        let table = change.commit(&catalog).await.unwrap();
+        let names =
+            |files: Vec<(String, i64)>| files.into_iter().map(|(name, _)| name).collect::<Vec<_>>();
+        assert_eq!(names(files(&table).await), ["a", "b", "c"]);
+        let branch = of_branch(&table);
+        assert_eq!(names(files(&branch).await), ["a2"]);
+        assert_eq!(total(&branch, "total-data-files"), "1");
+        let metadata = table.metadata();
+        assert_eq!(metadata.retention_for_ref("audit"), Some(&audit()));
+        // The branch started before `b`.
+        let snapshot = branch.metadata().current_snapshot().unwrap();
+        let parent = snapshot.parent_snapshot_id().unwrap();
+        let parent = metadata.snapshot_by_id(parent).unwrap();
+        assert_eq!(parent.parent_snapshot_id(), None);
+
+        catalog.make_trouble([Trouble::AppendToBranch("e")]);
+        let change =
+            TableChange::new(table.clone(), Operation::Append).add_data_files([data("d", 0)]);
+        let table = change.commit(&catalog).await.unwrap();
+        assert_eq!(names(files(&table).await), ["a", "b", "c", "d"]);
+        assert_eq!(names(files(&of_branch(&table)).await), ["a2", "e"]);
+
+        // So does an insert, also if the main branch goes back to an earlier snapshot meanwhile.
+        catalog.make_trouble([Trouble::AppendToBranch("f")]);
+        let first = SnapshotReference::new(parent.snapshot_id(), audit());
+        let commit = TableCommit::builder()
+            .ident(ident())
+            .updates(vec![TableUpdate::SetSnapshotRef {
+                ref_name: MAIN_BRANCH.to_string(),
+                reference: first,
+            }])
+            .requirements(Vec::new())
+            .build();
+        catalog.inner.update_table(commit).await.unwrap();
+        let insert = TableChange::new(table, Operation::Append).add_data_files([data("g", 0)]);
+        let table = insert.commit(&catalog).await.unwrap();
+        assert_eq!(names(files(&table).await), ["a", "g"]);
+        assert_eq!(names(files(&of_branch(&table)).await), ["a2", "e", "f"]);
+    }
+}
+
+#[tokio::test]
+async fn new_branches_do_not_disturb_commits() {
+    let catalog = TestCatalog::new().await;
+    catalog.create(FormatVersion::V2).await;
+    let base = catalog.append([data("a", 0)]).await;
+    catalog.make_trouble([Trouble::AppendToNewBranch("x")]);
+    let change = TableChange::new(base, Operation::Append).add_data_files([data("b", 0)]);
+    let table = change.commit(&catalog).await.unwrap();
+    assert_eq!(files(&table).await.len(), 2);
+    assert_eq!(files(&of_branch(&table)).await.len(), 2);
+}
+
+#[tokio::test]
+async fn new_branches_do_not_disturb_other_new_ones() {
+    let catalog = TestCatalog::new().await;
+    catalog.create(FormatVersion::V2).await;
+    catalog.make_trouble([Trouble::AppendToNewBranch("x")]);
+    change_reference(&catalog, &ident(), &create("empty"))
+        .await
+        .unwrap();
+    let table = catalog.table().await;
+    assert!(head_of(table.metadata(), "empty").is_some());
+    assert_eq!(files(&of_branch(&table)).await.len(), 1);
+}
+
+#[tokio::test]
+async fn changes_of_the_same_branch_conflict() {
+    let catalog = TestCatalog::new().await;
+    catalog.create(FormatVersion::V2).await;
+    let a = data("a", 0);
+    catalog.append([a.clone()]).await;
+    let base = create_branch(&catalog).await;
+    let change = || replace(base.clone(), &a, data("a2", 0)).on_branch("audit");
+    change().commit(&catalog).await.unwrap();
+    let reason = conflict_reason(change(), &catalog).await;
+    assert!(reason.contains("removed or replaced a"), "{}", reason);
+
+    let add = TableChange::new(base, Operation::Append).on_branch("audit");
+    let add = add.add_data_files([data("b", 0)]);
+    let removal = TableCommit::builder()
+        .ident(ident())
+        .updates(vec![TableUpdate::RemoveSnapshotRef {
+            ref_name: "audit".to_string(),
+        }])
+        .requirements(Vec::new())
+        .build();
+    catalog.inner.update_table(removal).await.unwrap();
+    let error = add.commit(&catalog).await.unwrap_err().to_string();
+    assert!(error.contains("no branch 'audit'"), "{}", error);
+}
+
+#[tokio::test]
+async fn statements_for_branches_survive_lost_answers() {
+    let catalog = TestCatalog::new().await;
+    catalog.create(FormatVersion::V2).await;
+    let id = |table: &Table, name: &str| head_of(table.metadata(), name);
+    // The first one has no snapshot to start from.
+    for trouble in [
+        Trouble::LostAnswer,
+        Trouble::LateConflict,
+        Trouble::LateCommit,
+    ] {
+        let is_late = matches!(trouble, Trouble::LateCommit);
+        catalog.make_trouble([trouble]);
+        let empty = create("empty");
+        change_reference(&catalog, &ident(), &empty).await.unwrap();
+        let table = catalog.table().await;
+        assert!(id(&table, "empty").is_some());
+        // The files of its snapshot are there.
+        let view = on_branch(&table, "empty", Runtime::try_current().unwrap()).unwrap();
+        assert!(files(&view).await.is_empty());
+        let drop = ReferenceStatement::Drop {
+            kind: ReferenceKind::Branch,
+            name: "empty".into(),
+            if_exists: false,
+        };
+        catalog.make_trouble([if is_late {
+            Trouble::LateCommit
+        } else {
+            Trouble::LostAnswer
+        }]);
+        change_reference(&catalog, &ident(), &drop).await.unwrap();
+        assert!(id(&catalog.table().await, "empty").is_none());
+    }
+    catalog.append([data("a", 0)]).await;
+    catalog.make_trouble([Trouble::LostRequest]);
+    let error = change_reference(&catalog, &ident(), &create("x")).await;
+    assert!(matches!(error, Err(CommitError::Unknown(_))));
+    // The rows that others add meanwhile don't stop it.
+    catalog.make_trouble([Trouble::Append("b")]);
+    change_reference(&catalog, &ident(), &create("x"))
+        .await
+        .unwrap();
+    let forward = ReferenceStatement::FastForward {
+        branch: "x".into(),
+        to: "main".into(),
+    };
+    catalog.make_trouble([Trouble::LateConflict]);
+    change_reference(&catalog, &ident(), &forward)
+        .await
+        .unwrap();
+    let table = catalog.table().await;
+    assert_eq!(id(&table, "x"), table.metadata().current_snapshot_id());
 }
