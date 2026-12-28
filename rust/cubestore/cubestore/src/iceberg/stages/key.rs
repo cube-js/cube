@@ -137,6 +137,11 @@ impl Steps {
         Ok(Some(self))
     }
 
+    /// Filters that joins in other stages set.
+    pub fn filters(&self) -> impl Iterator<Item = u64> + '_ {
+        self.filters.iter().map(|filter| filter.id)
+    }
+
     /// Identifies what all tasks return together.
     pub fn whole_key(&self, inputs: &[String]) -> Result<String> {
         let mut parts = vec![self.bytes.clone()];
