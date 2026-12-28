@@ -504,7 +504,8 @@ impl RowLengths {
         self.longest = self.longest.max(other.longest);
     }
 
-    /// Any this many of the rows have up to `size` bytes together, also the longest ones.
+    /// Any this many of the rows have up to `size` bytes together, also the longest ones. More than there
+    /// are if all fit, as others may follow.
     fn rows_within(&self, mut size: usize) -> usize {
         let mut rows = 0;
         for group in (0..Self::GROUPS).rev() {
@@ -514,7 +515,7 @@ impl RowLengths {
             size -= self.totals[group];
             rows += self.counts[group];
         }
-        rows
+        usize::MAX
     }
 }
 
@@ -567,14 +568,18 @@ impl Merge {
     }
 
     /// Any rows can meet in a batch, also the longest ones.
+    fn rows_at_once(&self, lengths: &RowLengths) -> usize {
+        let size = self.result_size.max(2 * lengths.longest);
+        lengths.rows_within(size).clamp(1, self.batch_size)
+    }
+
     fn run(
         &self,
         inputs: Vec<SendableRecordBatchStream>,
         lengths: &RowLengths,
         metrics: BaselineMetrics,
     ) -> Result<SendableRecordBatchStream> {
-        let size = self.result_size.max(2 * lengths.longest);
-        let rows = lengths.rows_within(size).clamp(1, self.batch_size);
+        let rows = self.rows_at_once(lengths);
         let pool = Arc::new(UnboundedMemoryPool::default()) as _;
         StreamingMergeBuilder::new()
             .with_streams(inputs)
@@ -1021,6 +1026,19 @@ mod tests {
         // All rows are known.
         assert_eq!(rows_to_expect(&start(Some(1), None)), usize::MAX);
         assert_eq!(rows_to_expect(&start(None, None)), usize::MAX);
+        let mut merge = Merge {
+            order: order(&["n"], false),
+            schema: rows.schema(),
+            fetch: None,
+            batch_size: BATCH_SIZE,
+            result_size: SMALL.result_batch,
+        };
+        merge.batch_size = rows_to_expect(&start(Some(1), Some(1)));
+        // Only the first rows are measured, and they don't limit how many can follow.
+        let mut lengths = RowSizes::of(&rows.slice(0, 2)).lengths();
+        assert_eq!(merge.rows_at_once(&lengths), MIN_ROWS);
+        lengths.add(20_000, 10);
+        assert_eq!(merge.rows_at_once(&lengths), 2);
     }
 
     #[tokio::test]
@@ -1069,14 +1087,14 @@ mod tests {
         let mut lengths = RowLengths::default();
         lengths.add(100, 1000);
         assert_eq!(lengths.rows_within(1000), 10);
-        assert_eq!(lengths.rows_within(100_000), 1000);
+        assert_eq!(lengths.rows_within(100_000), usize::MAX);
         let mut long = RowLengths::default();
         long.add(4000, 1);
         lengths.add_all(&long);
         assert_eq!(lengths.longest, 4000);
         assert_eq!(lengths.rows_within(3000), 0);
         assert_eq!(lengths.rows_within(4000 + 1280), 11);
-        assert_eq!(lengths.rows_within(usize::MAX), 1001);
+        assert_eq!(lengths.rows_within(usize::MAX), usize::MAX);
     }
 
     #[tokio::test]
