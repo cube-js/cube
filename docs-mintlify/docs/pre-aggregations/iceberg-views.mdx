@@ -129,8 +129,8 @@ A REST catalog decides itself what happens to the files of the view. In a Hive M
 Before you query a view of Trino or Spark, [connect the catalog][ref-catalog] of its tables under the
 name that it has in that engine. For each table, Cube Store takes the catalog that the SQL names, as in
 `iceberg.sales.orders`, or else the default catalog that the engine saved with the view, and looks in
-the source with the same name. If the SQL names the catalog, write the name of the source in lower
-case. If neither the SQL nor the view names a catalog, Cube Store looks in the source that has the view.
+the source with the same name. If the SQL names the catalog, create the source with that name
+in lower case, because Cube Store reads the names in the SQL in lower case. If neither the SQL nor the view names a catalog, Cube Store looks in the source that has the view.
 
 The catalog keeps a view as the SQL of the engine that created it, and the same SQL can give
 another result in another engine. To see if Cube Store can read a view, query it. If it can't, the
@@ -149,7 +149,7 @@ In views of Trino and Spark, Cube Store supports:
 `HAVING` can't use a name that `SELECT` gives to a result, as in
 `SELECT sum(amount) AS revenue ... HAVING revenue > 1000`.
 
-A view that combines `*` with `DISTINCT` or `UNION` can
+A view that combines `*` with a join, `DISTINCT` or `UNION` can
 [stop working when its tables get other columns](#limitations).
 
 The SQL of a Spark view can't have a double quote or a backslash anywhere, so strings in it have to
@@ -191,9 +191,9 @@ The types of the values matter too:
     in Trino and Spark. If a subquery combines `*` of different tables with `UNION`, and only one of
     the tables gets another column, queries on the view fail until the columns of the tables match
     again.
-- If a view of Cube Store selects `*` from a join, queries on it fail when one of the tables gets a
-  column with the name of a column that the view takes from another table. Replace the view, and name
-  its columns instead of using `*`.
+- If a view selects `*` from a join, queries on it fail when one of the tables gets a column with the
+  name of a column that the view takes from another table. Replace the view, and name its columns
+  instead of using `*`. If Trino or Spark created the view, do this in that engine.
 - You can't rename a view or change its comment on its own. Create the view again instead.
 - You can't use `FOR TIMESTAMP AS OF` or `FOR VERSION AS OF` on a view. To read an earlier version,
   put it after the name of a table in the query of the view.
