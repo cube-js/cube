@@ -47,6 +47,9 @@ const CubeStoreCapabilityMinVersion = {
 } satisfies Record<string, string>;
 type CubeStoreCapability = keyof typeof CubeStoreCapabilityMinVersion;
 
+/** An older Cube Store ignores the flag and reads the query as `Legacy`. */
+const POSTGRES_DIALECT = { feature: 'the Postgres dialect', minVersion: CubeStoreCapabilityMinVersion.postgresDialect };
+
 /**
  * An older Cube Store creates an empty table from `CREATE TABLE ... AS SELECT`. Versions don't tell
  * which ones, as not all branches that releases are made from have it.
@@ -164,7 +167,7 @@ type DataSourceOptions = {
 type CubeStoreQueryOptions = QueryOptions & {
   sendParameters?: boolean,
   responseFormat?: QueryResultFormat,
-  /** Dialect `query` is written in, `Legacy` by default. `Postgres` needs a Cube Store that supports it. */
+  /** Dialect `query` is written in, the one of the driver by default. `Postgres` needs a Cube Store that supports it. */
   dialect?: SqlDialect,
   requirement?: ServerRequirement,
 };
@@ -178,6 +181,9 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
 
   /** Names of the Iceberg sources, once they were listed. */
   protected listedSources?: Set<string>;
+
+  /** Dialect of queries that don't name one: `Postgres` for a data source, `Legacy` for pre-aggregations. */
+  protected readonly dialect: SqlDialect;
 
   /**
    * Whether the env variables of a data source point it to a Cube Store of its own, other than
@@ -219,6 +225,15 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     };
     this.baseUrl = (this.config.url || `ws://${this.config.host}:${this.config.port}/`).replace(/\/ws$/, '/').replace(/\/$/, '');
     this.connection = new WebSocketConnection(`${this.baseUrl}/ws`);
+    this.dialect = dataSource ? SqlDialect.Postgres : SqlDialect.Legacy;
+  }
+
+  /**
+   * This driver as the one of a data source, over the same connection. A view of it rather than a
+   * new driver, so that it keeps what a subclass overrides.
+   */
+  public asDataSource(): CubeStoreDriver {
+    return this.dialect === SqlDialect.Postgres ? this : Object.create(this, { dialect: { value: SqlDialect.Postgres } });
   }
 
   public async hasCapability(capability: CubeStoreCapability): Promise<boolean> {
@@ -262,7 +277,15 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     values?: any[],
     options?: CubeStoreQueryOptions
   ): Promise<[string, QueryParameter[], WebSocketQueryOptions]> {
-    const { inlineTables, sendParameters, responseFormat, dialect, requirement, ...queryTracingObj } = options ?? {};
+    const {
+      inlineTables,
+      dialect = this.dialect,
+      // Cube numbers the parameters of a data source, and only Cube Store can bind those
+      sendParameters = this.dialect === SqlDialect.Postgres,
+      responseFormat,
+      requirement,
+      ...queryTracingObj
+    } = options ?? {};
 
     if (!sendParameters) {
       const format = dialect === SqlDialect.Postgres ? formatPostgres : formatCubeStore;
@@ -278,11 +301,10 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
         await this.hasCapability('arrowFormat') ? QueryResultFormat.Arrow : QueryResultFormat.Legacy
       ),
       dialect,
-      // An older Cube Store ignores the flag and reads the query as `Legacy`.
-      requirement: dialect === SqlDialect.Postgres ? {
-        feature: 'the Postgres dialect',
-        minVersion: CubeStoreCapabilityMinVersion.postgresDialect,
-      } : requirement,
+      requirements: [
+        ...(requirement ? [requirement] : []),
+        ...(dialect === SqlDialect.Postgres ? [POSTGRES_DIALECT] : []),
+      ],
     }];
   }
 
@@ -410,7 +432,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
       own.length ? super.getTablesForSpecificSchemas(own) : [],
       ...bySource.map(([source, namespaces]) => this.query<QueryTablesResult>(
         `SELECT table_schema AS schema_name, table_name FROM ${this.icebergInformationSchema(source)}.tables
-        WHERE table_schema IN (${namespaces.map(() => '?').join(', ')})`,
+        WHERE table_schema IN (${namespaces.map((_, i) => this.param(i)).join(', ')})`,
         namespaces.map(namespace => namespace.schema_name)
       ).then(rows => rows.map(row => ({ ...row, schema_name: `${source}.${row.schema_name}` })))),
     ]);
@@ -434,14 +456,16 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
             byNamespace.set(namespace, [table]);
           }
         }
-        const conditions = [...byNamespace.values()]
-          .map(names => `(table_schema = ? AND table_name IN (${names.map(() => '?').join(', ')}))`);
+        const params: string[] = [];
+        const param = (value: string) => this.param(params.push(value) - 1);
+        const conditions = [...byNamespace]
+          .map(([namespace, names]) => `(table_schema = ${param(namespace)} AND table_name IN (${names.map(param).join(', ')}))`);
 
         return this.query<QueryColumnsResult>(
           `SELECT table_schema AS schema_name, table_name, column_name, data_type
           FROM ${this.icebergInformationSchema(source)}.columns
           WHERE ${conditions.join(' OR ')}`,
-          [...byNamespace].flat(2)
+          params
         ).then(rows => rows.map(row => ({ ...row, schema_name: `${source}.${row.schema_name}` })));
       }),
     ]);
@@ -538,17 +562,39 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     });
   }
 
+  /**
+   * Statements have the names of schemas without quotes, so the Postgres dialect creates them in
+   * lowercase.
+   */
+  protected createdSchemaName(schemaName: string) {
+    return this.dialect === SqlDialect.Postgres ? schemaName.toLowerCase() : schemaName;
+  }
+
+  public override async createSchemaIfNotExists(schemaName: string) {
+    return super.createSchemaIfNotExists(this.createdSchemaName(schemaName));
+  }
+
+  public async getTablesQuery(schemaName: string) {
+    return this.listTables(this.createdSchemaName(schemaName));
+  }
+
+  public async getPrefixTablesQuery(schemaName: string, tablePrefixes: string[]) {
+    return this.listPrefixTables(this.createdSchemaName(schemaName), tablePrefixes);
+  }
+
+  /** Can run on the driver that `asDataSource` was called on, as the decorator binds the method. */
   @AsyncDebounce()
-  public async getTablesQuery(schemaName) {
+  protected async listTables(schemaName: string) {
     return this.query(
       `SELECT table_name, build_range_end FROM information_schema.tables WHERE table_schema = ${this.param(0)}`,
       [schemaName]
     );
   }
 
+  /** Can run on the driver that `asDataSource` was called on, as the decorator binds the method. */
   @AsyncDebounce()
-  public async getPrefixTablesQuery(schemaName, tablePrefixes) {
-    const prefixWhere = tablePrefixes.map(_ => 'table_name LIKE CONCAT(?, \'%\')').join(' OR ');
+  protected async listPrefixTables(schemaName: string, tablePrefixes: string[]) {
+    const prefixWhere = tablePrefixes.map((_, i) => `table_name LIKE CONCAT(${this.param(i + 1)}, '%')`).join(' OR ');
     return this.query(
       `SELECT table_name, build_range_end FROM information_schema.tables WHERE table_schema = ${this.param(0)} AND (${prefixWhere})`,
       [schemaName].concat(tablePrefixes)
@@ -572,7 +618,11 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   }
 
   public quoteIdentifier(identifier: string): string {
-    return `\`${identifier}\``;
+    return this.dialect === SqlDialect.Postgres ? super.quoteIdentifier(identifier) : `\`${identifier}\``;
+  }
+
+  public param(paramIndex: number): string {
+    return this.dialect === SqlDialect.Postgres ? `$${paramIndex + 1}` : super.param(paramIndex);
   }
 
   public fromGenericType(columnType: string): string {
@@ -628,12 +678,15 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     }
 
     const { indexes, aggregations } = this.indexOptions(externalOptions);
-    // The query is in the dialect of the data source, and all dialects have double quotes
+    // The query is in the dialect of the data source, whose parameters may be numbered. All
+    // dialects have double quotes.
+    const { dialect } = source;
     const quoted = (clause: string) => clause.replace(/`/g, '"');
     const buildRangeEnd = queryTracingObj?.buildRangeEnd;
     // The parentheses keep the clauses after the query from being read as a part of it
     const createTableSql = [
-      `CREATE TABLE ${table}`,
+      // Unquoted, the Postgres dialect turns uppercase letters into lowercase ones
+      `CREATE TABLE ${table.split('.').map(name => `"${name}"`).join('.')}`,
       buildRangeEnd && `WITH (build_range_end = '${buildRangeEnd}')`,
       `AS (${sql})`,
       quoted(aggregations),
@@ -641,7 +694,12 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     ].filter(Boolean).join(' ');
 
     try {
-      await this.query(createTableSql, params, { ...queryTracingObj, requirement: CREATE_TABLE_AS });
+      await this.query(createTableSql, params, {
+        ...queryTracingObj,
+        dialect,
+        sendParameters: dialect === SqlDialect.Postgres,
+        requirement: CREATE_TABLE_AS,
+      });
     } catch (e: any) {
       // Refused before the table is created, so the rows can be downloaded instead
       if (e.message?.includes(ENGINE_DISABLED_MESSAGE)) {

@@ -777,6 +777,9 @@ instead. On some data sources, the driver's own timeout also limits the whole
 run. See
 [`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`](#cubejs_db_query_stream_idle_timeout).
 
+Some drivers [don't stop a query at the timeout, or have a fixed
+limit][ref-data-sources-limitations] that a higher timeout doesn't raise.
+
 On the Cube cloud platform, set this variable with **Query timeout** in [Model
 configuration][ref-model-config-query-timeout].
 
@@ -5074,6 +5077,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-model-config-default-time-zone]: /docs/data-modeling/configuration#default-time-zone
 [ref-model-config-limitations]: /docs/data-modeling/configuration#limitations
 [ref-model-config-max-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
+[ref-data-sources-limitations]: /admin/connect-to-data/data-sources#limitations
 [ref-model-config-query-timeout]: /docs/data-modeling/configuration#query-timeout
 [ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
 [ref-multi-stage-calculations]: /docs/data-modeling/measures#multi-stage-measures

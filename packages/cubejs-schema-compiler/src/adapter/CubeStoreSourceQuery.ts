@@ -1,4 +1,7 @@
-import { CubeStoreQuery } from './CubeStoreQuery';
+import { getEnv } from '@cubejs-backend/shared';
+import type { BaseTimeDimension } from './BaseTimeDimension';
+import { applyCubeStoreEngineTemplates, assertDateBinInterval } from './CubeStoreQuery';
+import { PostgresQuery } from './PostgresQuery';
 
 /**
  * The SQL API passes date parts of DATEDIFF as they are in the query. Same aliases as in CubeSQL's own DATEDIFF.
@@ -19,11 +22,11 @@ const DATE_PART_ALIASES: Record<string, string> = Object.fromEntries(
 );
 
 /**
- * Dialect of cubes whose data source is Cube Store. `CubeStoreQuery` is the dialect of queries to
- * pre-aggregations, which have their time dimensions already converted to the query time zone and
- * their approximate distinct counts stored as HLL sketches.
+ * Dialect of cubes whose data source is Cube Store: the Postgres dialect of Cube Store, which
+ * `CubeStoreDriver` turns on for data sources. It differs from Postgres where the engine
+ * lacks a function or a type. `CubeStoreQuery` is the dialect of queries to pre-aggregations.
  */
-export class CubeStoreSourceQuery extends CubeStoreQuery {
+export class CubeStoreSourceQuery extends PostgresQuery {
   /**
    * Unlike `CONVERT_TZ` with the current offset, takes daylight saving time of each value into account.
    * Casts to microseconds, as nanoseconds don't fit dates after 2262.
@@ -33,20 +36,29 @@ export class CubeStoreSourceQuery extends CubeStoreQuery {
     return `to_local_time(arrow_cast(${utc}, 'Timestamp(Microsecond, Some("${this.timezone}"))'))`;
   }
 
-  public override subtractInterval(date: string, interval: string) {
-    return `${date} - INTERVAL ${this.intervalString(interval)}`;
+  /**
+   * Cube Store has no timestamps with a time zone: `timestamptz` is the same type there
+   */
+  public override timeStampCast(value: string) {
+    return this.dateTimeCast(value);
   }
 
-  public override addInterval(date: string, interval: string) {
-    return `${date} + INTERVAL ${this.intervalString(interval)}`;
+  /**
+   * Cube Store can't multiply an interval, as the Postgres expression does
+   */
+  public override dateBin(interval: string, source: string, origin: string): string {
+    assertDateBinInterval(interval);
+
+    return `DATE_BIN(INTERVAL ${this.intervalString(interval)}, ${this.dateTimeCast(source)}, ${this.dateTimeCast(`'${origin}'`)})`;
   }
 
-  public override neverUseSqlPlannerPreaggregation() {
-    return false;
-  }
-
-  public override supportGeneratedSeriesForCustomTd() {
-    return true;
+  /**
+   * Cube Store can't join `VALUES` with a table, and overflows its stack on a thousand of `UNION ALL` with casts
+   */
+  public override seriesSql(timeDimension: BaseTimeDimension) {
+    return timeDimension.timeSeries().map(
+      ([from, to]) => `SELECT to_timestamp('${from}') AS "date_from", to_timestamp('${to}') AS "date_to"`
+    ).join(' UNION ALL ');
   }
 
   /**
@@ -60,29 +72,34 @@ export class CubeStoreSourceQuery extends CubeStoreQuery {
     return `approx_set(CAST(${sql} AS VARCHAR))`;
   }
 
-  /**
-   * Has more templates than `CubeStoreQuery`, which leaves what Cube Store before v1.6 fails on
-   * out: a deployment may keep its pre-aggregations in a Cube Store older than its Cube API.
-   */
+  public override hllMerge(sql: string) {
+    return `cardinality(merge(${sql}))`;
+  }
+
+  public override hllMergeOnly(sql: string) {
+    return `merge(${sql})`;
+  }
+
+  protected override unionFullKeyAggregateEnabled(): boolean {
+    return getEnv('tesseractCubeStoreUnionFullKeyAggregate');
+  }
+
   public override sqlTemplates() {
     const templates = super.sqlTemplates();
+    applyCubeStoreEngineTemplates(templates);
     // Midnight timestamps, as Cube Store can't return values of type DATE. Cast to text, they are
     // dates again, without the time. The template has no type of `expr`, so it looks for a single
     // date, and leaves dates inside of other expressions as they are
     const midnight = 'DATE_TRUNC(\'day\', ';
     const [dateStart, dateEnd] = [`${midnight}CAST(`, ' AS DATE))'];
     templates.expressions.cast = `{% if data_type == 'DATE' %}${dateStart}{{ expr }}${dateEnd}` +
-      `{% elif data_type == 'VARCHAR' and expr is startingwith("${dateStart}") and expr is endingwith("${dateEnd}") ` +
+      `{% elif data_type == 'TEXT' and expr is startingwith("${dateStart}") and expr is endingwith("${dateEnd}") ` +
       `and "${dateStart}" not in expr[1:] and "${dateEnd}" not in expr[:-1] %}` +
-      `CAST({{ expr[${midnight.length}:-1] }} AS VARCHAR)` +
+      `CAST({{ expr[${midnight.length}:-1] }} AS TEXT)` +
       '{% else %}CAST({{ expr }} AS {{ data_type }}){% endif %}';
     templates.functions.DATE = `${dateStart}{{ args_concat }}${dateEnd}`;
     templates.functions.CURRENTDATE = `${dateStart}NOW()${dateEnd}`;
-    templates.functions.DATETRUNC = 'DATE_TRUNC({{ args_concat }})';
-    templates.functions.DATEPART = 'DATE_PART({{ args_concat }})';
-    templates.functions.LEAST = 'LEAST({{ args_concat }})';
-    templates.functions.GREATEST = 'GREATEST({{ args_concat }})';
-    // Cube Store v1.8 fails to combine a timestamp with a time zone with a column without one
+    // NOW() has a time zone in Cube Store and columns don't, so give both the same type
     templates.functions.NOW = 'CAST(NOW() AS TIMESTAMP)';
     templates.functions.UTCTIMESTAMP = templates.functions.NOW;
     // DATEADD is being rewritten to DATE_ADD, which has no quarters
@@ -102,12 +119,7 @@ export class CubeStoreSourceQuery extends CubeStoreQuery {
       'CAST(ROUND((DATE_PART(\'epoch\', DATE_TRUNC(\'{{ part }}\', {{ args[2] }})) - ' +
       'DATE_PART(\'epoch\', DATE_TRUNC(\'{{ part }}\', {{ args[1] }}))) / {{ seconds }}) AS BIGINT)' +
       '{% endif %}';
-    templates.expressions.extract = 'EXTRACT({{ date_part }} FROM {{ expr }})';
-    templates.expressions.interval = 'INTERVAL \'{{ interval }}\'';
-    templates.types.string = 'VARCHAR';
-    // Cube Store can't return 8-bit integers
-    templates.types.tinyint = 'SMALLINT';
-    templates.types.binary = 'BYTEA';
+    templates.expressions.timestamp_literal = 'CAST(\'{{ value }}\' AS TIMESTAMP)';
     templates.functions.APPROXDISTINCT = 'APPROX_DISTINCT(CAST({{ args_concat }} AS VARCHAR))';
     templates.statements.generated_time_series_select = 'SELECT {{ date_from }} AS "date_from",\n' +
       '{{ date_to }} AS "date_to"\n' +

@@ -11,7 +11,11 @@ template settings decide what the run does.
 - [Create an automation](/docs/explore-analyze/automations/create) from a
   template, with the agent, or by writing instructions yourself.
 - [Test and monitor runs](/docs/explore-analyze/automations/monitor-runs) to
-  see what happened, find outputs, or investigate a failure.
+  see what happened, find outputs, and get notified about failures.
+- [Compare runs](/docs/explore-analyze/automations/compare-runs) to find out
+  whether a query got slower or eval accuracy dropped.
+- [Fix failed and skipped runs](/docs/explore-analyze/automations/fix-failed-runs)
+  to find the cause and repeat the run.
 - [Review a change request](/docs/explore-analyze/automations/review-changes)
   to decide whether proposed data model changes should go into production.
 
@@ -34,7 +38,7 @@ waiting for your review:
   run with the owner's data access failed because it couldn't use one of the
   [MCP connectors chosen for it](/docs/explore-analyze/automations/create#choose-mcp-connectors).
   Hover over the tag to see why. To clear it,
-  [fix the cause](/docs/explore-analyze/automations/monitor-runs#recover-from-a-failed-run).
+  [fix the cause](/docs/explore-analyze/automations/fix-failed-runs).
   Some fixes need an admin. The owner then selects **Run now**, or waits for the
   next automatic run.
 - **Last run** shows how long ago it ran. It turns red when that run failed.
@@ -45,8 +49,8 @@ waiting for your review:
 **Done** and **Missed** appear only on an automation set to
 [**Run once**](/docs/explore-analyze/automations/create#run-once):
 
-- **Done:** its scheduled run started, or was **Skipped**. If that run failed, see
-  [Recover from a failed run](/docs/explore-analyze/automations/monitor-runs#recover-from-a-failed-run).
+- **Done:** Cube queued its scheduled run. If that run failed or was skipped, see
+  [Fix failed and skipped runs](/docs/explore-analyze/automations/fix-failed-runs).
   You can't edit, pause or resume the automation, but you can still start it
   with **Run now** or delete it. To change the job or schedule it again, create
   a new automation.
@@ -60,14 +64,17 @@ form instead, so you can finish it.
 
 ## Edit an automation
 
-Select **Edit** on the automation's page to change it while its runs stay in
-view. The form opens in a dialog. For more room, and to work with the
+Select **Edit** at the top of the automation's page to change it while its runs
+stay in view. The form opens in a dialog. For more room, and to work with the
 [Automation agent](/docs/explore-analyze/automations/create#describe-it-to-the-agent),
 select the **Open as a page** icon in the dialog's header. **Edit** in a row's
 ⋯ menu opens the form as a page right away.
 
-Closing the dialog or selecting **Open as a page** discards unsaved edits, so
-select **Save changes** first.
+**Open as a page** doesn't carry unsaved edits over. To keep them, select
+**Save changes**, which closes the dialog. Then select **Edit** and **Open as a
+page**. If you select **Open as a page** or the dialog's close button with
+unsaved edits, Cube asks whether to discard them or keep editing. **Cancel**
+discards them without asking.
 
 {/* TODO: screenshot — Edit automation dialog over the runs page, with Open as a page and Save changes */}
 
@@ -93,8 +100,9 @@ If an automation set to **Run once** is paused when its time comes, it doesn't
 run and becomes [**Missed**](#find-an-automation).
 
 Deleting an automation stops it and removes it from the list. Its past runs
-are kept. A draft is deleted at once, without asking. When you have more than
-one draft, **Clear drafts** deletes all of yours.
+are kept. A draft is deleted at once, without asking. When the list shows more
+than one of your drafts, **Clear drafts** deletes the ones it shows, after you
+confirm.
 
 Through the API, [pause](/api-reference/automations/pause-an-automation),
 [resume](/api-reference/automations/resume-an-automation) or

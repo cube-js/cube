@@ -80,7 +80,10 @@ To give one chart its own agent, open the chart's menu in the dashboard
 builder, choose **Agent**, and pick one. A chart without its own agent uses the
 dashboard's.
 
-{/* TODO: screenshot — a chart's menu in the dashboard builder with the Agent submenu open on the list of agents */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/860baafd-70e9-493d-9e56-80d1f728639e/-/format/auto/-/quality/smart/chart-agent-menu-light.png" alt="Orders by state chart in the dashboard builder with its menu open on Agent: store-assistant, marked same as dashboard, then store-assistant and data-analyst, which is selected" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f92eac39-53ff-4866-b14b-31bb1be79abe/-/format/auto/-/quality/smart/chart-agent-menu-dark.png" alt="Orders by state chart in the dashboard builder with its menu open on Agent: store-assistant, marked same as dashboard, then store-assistant and data-analyst, which is selected" />
+</Frame>
 
 An [Analysis][ref-analysis] widget has its agent picker next to its **Run**
 button.
@@ -90,6 +93,11 @@ question**][ref-chart-follow-up] on a chart starts a chat on that chart's agent.
 The agent picker in the chat input lists that agent first, marked
 **recommended**. Before you send the first message, you can switch to another
 agent for your own chat.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/49fad3ea-4456-4746-8908-9643e886dc6c/-/format/auto/-/quality/smart/chat-agent-picker-light.png" alt="Agent picker open in the chat input, with the chart's agent, data-analyst, first and marked recommended, then store-assistant and Auto" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/10d440d4-2d3a-42fc-acae-7405f49e0c81/-/format/auto/-/quality/smart/chat-agent-picker-dark.png" alt="Agent picker open in the chat input, with the chart's agent, data-analyst, first and marked recommended, then store-assistant and Auto" />
+</Frame>
 
 A viewer gets the dashboard's agent when a chart's agent was deleted or their
 role doesn't let them use it. The dashboard's agent falls back the same way to
@@ -126,7 +134,12 @@ views stay as they are, and nothing is saved to the dashboard. To give all
 viewers the controls you added, [publish
 them](#promoting-the-controls-you-added).
 
-For example:
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4c1918c5-c8cd-4be7-98c7-c097052799d5/-/format/auto/-/quality/smart/agent-sets-filter-light.png" alt="Published dashboard with the Status filter on the Orders tab set to completed, beside the Dashboard Agent saying it set the filter and that only the charts on the Orders tab changed" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9535527c-2c5e-4efe-9abb-c39d2733da6c/-/format/auto/-/quality/smart/agent-sets-filter-dark.png" alt="Published dashboard with the Status filter on the Orders tab set to completed, beside the Dashboard Agent saying it set the filter and that only the charts on the Orders tab changed" />
+</Frame>
+
+You can ask, for example:
 
 - _"Filter to the last 30 days, completed orders only."_
 - _"Group by month."_
@@ -148,9 +161,9 @@ For example:
 />
 
 On a published dashboard, the values go into the page's URL, as with controls
-you change by hand. You can bookmark or share the filtered view, and a reload
-keeps it. Cleared filters stay cleared too, with [one
-exception][ref-link-limitations].
+you change by hand. You can bookmark or share the filtered view. A reload keeps
+it, including the filters you cleared, with [a few
+exceptions][ref-link-limitations].
 
 On an [embedded][ref-embedding] dashboard, the agent changes controls the same
 way, but the URL of the page around the dashboard doesn't change. Two more
@@ -170,20 +183,21 @@ applies the rest of your request.
 
 The agent can't change a control whose [visibility][ref-control-visibility] is
 **Disabled** or **Hidden**. If at least one of a field's filters is
-**Visible**, the agent can change that field. The value goes to the same filters
-a link would set; see [Several filters on one field][ref-several-filters].
+**Visible**, the agent can change that field. When a field has several filters,
+[Several filters on one field][ref-several-filters] describes which of them take
+the value.
 
 ### Controls in tabs
 
 The agent changes the controls on the tabs you have open. A control [placed in a
 tab][ref-controls-in-a-tab] changes only that tab's charts, and the agent tells
-you which tab's charts changed. When a field's only control is on a tab you
-haven't opened, the agent treats the field as having no control. If it can't add
-one, it tells you to open that tab and ask again.
+you which tab's charts changed. When a field's only control of the type your
+request needs is on a tab you haven't opened, the agent leaves the field as it
+is, and tells you to open that tab and ask again.
 
 ### Values the agent picks from
 
-The agent picks only values a viewer could pick by hand:
+Each control limits what the agent can pick:
 
 - A time granularity switcher takes only its [allowed
   granularities][ref-allowed-granularities], custom ones included. Asked to
@@ -193,10 +207,17 @@ The agent picks only values a viewer could pick by hand:
 - A time filter takes only its [allowed operators][ref-allowed-operators].
   When your request needs another one, such as `between` for a range, the agent
   leaves the filter as it is and tells you which operators it allows.
+- A string filter on `is` or `is not` takes only its [**Allowed
+  values**][ref-allowed-values], if any are checked. Any other value is left
+  out. If that leaves none, the filter ends up empty, or on its default if it's
+  [required][ref-required-filters].
 - A field switcher takes only a field it offers: one of its
   [**Alternatives**][ref-field-switcher] or the field it replaces.
 - A parent control takes only one of its presets. The agent can add presets only
   to [your own](#your-own-presets) parent controls.
+
+With operators such as `contains`, the agent can also [match
+case][ref-matching-case], which you can't do in the filter's value editor.
 
 ### Clearing filters
 
@@ -262,6 +283,11 @@ The agent can do this only where the dashboard shows **Publish for all
 viewers**. On an [embedded][ref-embedding] dashboard, that is only in [Creator
 Mode][ref-creator-mode].
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2f71c9d1-216e-4a8d-99fd-dd6f4e4223dd/-/format/auto/-/quality/smart/dynamic-controls-publish-for-all-viewers-light.png" alt="Dynamic controls widget on a published dashboard with the viewer's My preset parent control, followed by Add control and Publish for all viewers" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8c60b65e-0977-4294-9d61-70ff0aa601b3/-/format/auto/-/quality/smart/dynamic-controls-publish-for-all-viewers-dark.png" alt="Dynamic controls widget on a published dashboard with the viewer's My preset parent control, followed by Add control and Publish for all viewers" />
+</Frame>
+
 ## Changing the dashboard
 
 You can also ask the agent for a lasting change, such as adding a chart,
@@ -317,7 +343,10 @@ embedded dashboard, the **+** menu doesn't offer it: drag the files onto the
 chat or paste the image instead. See [Attaching files][ref-attaching-files]
 for the keyboard shortcut and the limits on size and number.
 
-{/* TODO: screenshot — Dashboard Agent chat input with the + menu open on Add files or images */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a73bb105-649d-4c8b-82ba-4934cd06e241/-/format/auto/-/quality/smart/chat-add-files-light.png" alt="Dashboard Agent chat input with the + menu open on Add files or images, above Skills" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6dd4f951-9ca7-4c97-8755-7ad0944bf099/-/format/auto/-/quality/smart/chat-add-files-dark.png" alt="Dashboard Agent chat input with the + menu open on Add files or images, above Skills" />
+</Frame>
 
 ## Limitations
 
@@ -337,6 +366,7 @@ for the keyboard shortcut and the limits on size and number.
 [ref-sharing]: /docs/organize-content/sharing
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-allowed-values]: /docs/explore-analyze/dashboards/widgets/filters#allowed-values
 [ref-allowed-operators]: /docs/explore-analyze/dashboards/widgets/filters#allowed-operators
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
@@ -346,6 +376,7 @@ for the keyboard shortcut and the limits on size and number.
 [ref-control-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
 [ref-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
 [ref-link-limitations]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations
+[ref-matching-case]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#matching-case
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls
 [ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls

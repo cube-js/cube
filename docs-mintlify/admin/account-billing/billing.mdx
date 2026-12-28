@@ -80,8 +80,9 @@ or **Edit payment method** under **Payment method**.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/da3f6373-a849-47c0-bfb1-fdba55bfdc8b/-/format/auto/-/quality/smart/billing-payment-method-dark.png" alt="Payment method section with the Add payment method button" />
 </Frame>
 
-Contract customers don't have this section: they change the card they pay
-invoices with through their account team or the [support team][ref-support].
+If you're a contract customer, you can't add a card here. Follow the payment
+instructions on each invoice. To change how you pay, admins can click **Contact
+support** to open a chat with the [support team][ref-support].
 
 ## Pay invoices {#invoices}
 
@@ -89,11 +90,21 @@ invoices with through their account team or the [support team][ref-support].
 Click the download icon on a row to get the invoice as a PDF, or search by date,
 status or amount.
 
-To pay an unpaid invoice now instead of waiting for the next automatic retry,
-click **Pay all unpaid invoices**. If a card was declined, [replace
-it](#payment-method) first. Cube charges the open invoices to the payment method
-on file, oldest first, and stops at the first one that is declined. If there is
-no payment method on file, you add one first.
+To pay unpaid invoices now instead of waiting for the next automatic retry,
+click **Pay all unpaid invoices** and confirm the payment in the dialog. Cube
+charges each unpaid invoice that accepts your payment method, oldest first, and
+stops at the first one that is declined. The invoices paid before it stay paid.
+If there is no payment method on file, you add a card first. If a card is
+declined, click **Update card** to replace it, then confirm the payment again.
+
+An invoice that doesn't accept your payment method, such as a contract invoice
+set up for bank transfer, stays open. The dialog tells you how many invoices it
+can't pay. Pay each of them by the payment instructions on it.
+
+Contract customers can use **Pay all unpaid invoices** once the [support
+team][ref-support] has added a card for them. To ask the team to add a card, or
+to replace a declined one, click **Contact support** in the dialog. Without a
+card, pay each invoice by the payment instructions on it.
 
 {/* TODO: screenshot — Invoices section with an unpaid invoice and the Pay all unpaid invoices button */}
 
@@ -118,8 +129,8 @@ renewal with your account team, or to [slow your usage down][ref-cost-controls]
 before the credits run out.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d941ddc9-1500-4f64-980b-cf8b185895a3/-/format/auto/-/quality/smart/billing-credit-packages-light.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1dcf70e3-66eb-4fe9-af38-e0bff9a61b6f/-/format/auto/-/quality/smart/billing-credit-packages-dark.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/30f6d6c5-b5ca-48ae-8ec4-290992244263/-/format/auto/-/quality/smart/billing-credit-packages-light.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b032fc0d-8412-469f-965a-128ecb287524/-/format/auto/-/quality/smart/billing-credit-packages-dark.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
 </Frame>
 
 The estimate assumes that you keep spending at your recent average, which covers
@@ -129,8 +140,7 @@ up to the last 30 full days, in UTC:
 - **Lasts until** a date: the package ends before you use up the credits. Your
   order form says what happens to the credits that are left.
 
-If a package has no estimate, see [Troubleshooting](#no-credit-estimate) and, for
-**Professional services**, [Limitations](#limitations).
+If a package has no estimate, see [Troubleshooting](#no-credit-estimate).
 
 Each type of package pays for its own usage:
 
@@ -233,12 +243,16 @@ Only a package that is active and has credits left shows [when it runs
 out](#credit-packages). One that starts later has no estimate until its start
 date.
 
-If an active CCU or AI token package has no estimate, the usual reasons are:
+If an active package with credits left has no estimate, the usual reasons are:
 
 - **Too little recent usage.** The estimate appears once your packages of that
-  type have paid for usage on at least 7 of the last 30 days. Usage your order
-  form includes doesn't count, because no package pays for it. The count restarts
-  after any day when you used more than your credits covered.
+  type have paid for usage on at least 7 of the last 30 days. Usage that no
+  package pays for doesn't count, such as the resources that your order form's
+  [platform fee][ref-enterprise-subscriptions] includes. The count restarts after
+  any day when you used more than your credits covered. For **Professional
+  services**, Cube's team logs the hours by hand. Hours logged once a week or once
+  a month fall on too few days to give an estimate. To plan ahead, ask your
+  account team how fast you're using the hours.
 - **It would end unused.** At your recent average, the package ends before Cube
   starts using it, because older packages of that type are used first. Talk to
   your account team.
@@ -246,16 +260,13 @@ If an active CCU or AI token package has no estimate, the usual reasons are:
   services, such as deployments but not Query History. The page doesn't show this
   limit, so ask your account team.
 
-## Limitations
-
-- **Professional services** packages don't show an estimate of when they run out.
-
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-pricing-plans]: /admin/account-billing/pricing#product-tiers
 [ref-cancellation]: /admin/account-billing/pricing#cancellation
 [ref-support]: /admin/account-billing/support
 [ref-ccu]: /admin/account-billing/pricing#cube-consumption-unit
 [ref-cost-controls]: /admin/account-billing/pricing#cost-controls
+[ref-enterprise-subscriptions]: /admin/account-billing/pricing#enterprise-subscriptions
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-ai-allowance]: /admin/account-billing/ai-tokens#allowance
 [ref-token-packages]: /admin/account-billing/ai-tokens#token-packages

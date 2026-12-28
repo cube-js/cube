@@ -75,6 +75,22 @@ describe('Schema of Iceberg sources in CubeStoreDriver', () => {
     expect(driver.queries.map(([, values]) => values).sort()).toEqual([[], ['dev', 't'], ['shop', 't']]);
   });
 
+  it('numbers the parameters of a data source', async () => {
+    const driver = withSource();
+    const source = driver.asDataSource();
+    const tables = ['a', 'b'].map(table => ({ schema_name: 'lake.shop', table_name: table }));
+
+    await source.getTablesForSpecificSchemas([{ schema_name: 'lake.shop' }, { schema_name: 'lake.sales.eu' }]);
+    await source.getColumnsForSpecificTables([...tables, { schema_name: 'lake.sales.eu', table_name: 'c' }]);
+
+    const [byNamespace, byTable] = driver.queries.filter(([query]) => query.includes('"lake".information_schema'));
+    expect(byNamespace).toEqual([expect.stringContaining('IN ($1, $2)'), ['shop', 'sales.eu']]);
+    expect(byTable).toEqual([
+      expect.stringMatching(/= \$1 AND table_name IN \(\$2, \$3\)\) OR \(table_schema = \$4 AND table_name IN \(\$5\)/),
+      ['shop', 'a', 'b', 'sales.eu', 'c'],
+    ]);
+  });
+
   it('works with Cube Store that has no list of sources', async () => {
     const driver = new TestDriver((query) => {
       if (query.includes('system.sources')) {

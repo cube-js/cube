@@ -65,13 +65,13 @@ an admin create it: see [SCIM without an admin's API key][ref-scim-non-admin].
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/5c635d15-2d8d-4ed7-ba44-1a160b72a8ed/-/format/auto/-/quality/smart/api-keys-page-light.png"
-    alt="API keys page with the Create API key button and a table with the Name, User, Key, Deployments, Endpoints and Last active columns"
+    src="https://lgo0ecceic.ucarecd.net/bf600b19-8bb4-4903-9fac-65df3963ab4f/-/format/auto/-/quality/smart/api-keys-page-light.png"
+    alt="API keys page with the Create API key button and a table with the Name, User, Key, Created at and Expires columns"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/f894f1bc-49c0-4b7f-9e9c-137c6201fe5a/-/format/auto/-/quality/smart/api-keys-page-dark.png"
-    alt="API keys page with the Create API key button and a table with the Name, User, Key, Deployments, Endpoints and Last active columns"
+    src="https://lgo0ecceic.ucarecd.net/97d09a4a-8856-4c79-a51e-d7d9183a1558/-/format/auto/-/quality/smart/api-keys-page-dark.png"
+    alt="API keys page with the Create API key button and a table with the Name, User, Key, Created at and Expires columns"
   />
 </Frame>
 
@@ -132,8 +132,9 @@ on the actions you want, and click **Save**:
 - **Create Users:** Okta creates a Cube user for each person you assign to the
   app. New users get the [default role](#roles-for-provisioned-users).
 - **Update User Attributes:** when a person's profile changes in Okta, Okta
-  updates their name in Cube, and the [user attributes and alternate
-  username](#sync-user-attributes-and-an-alternate-username) you map.
+  updates their name in Cube, and the user attributes and alternate username you
+  map. The update also [resets the ones you don't
+  map](#sync-user-attributes-and-an-alternate-username).
 - **Deactivate Users:** when you unassign or deactivate a person in Okta, Okta
   deactivates their Cube user. A deactivated user can't sign in, keeps their
   content, and isn't billed as a [seat][ref-seats]. Assigning them again
@@ -200,9 +201,15 @@ Kerberos][ref-kerberos-scim], which sends a principal name such as
 appears under **User aliases** on their page in **Admin → Users** (see
 [Manage users][ref-manage-users]).
 
+Map every user attribute that you use in Cube, even one that you set by hand.
+Each time Okta updates a user, every attribute that you didn't map goes back to
+its default value. If you didn't map the alternate username, Cube also removes
+the one that was set through SCIM, for example with the CLI.
+
 1. For a user attribute, go to **Admin → Attributes** in Cube, click **Create
-   user attribute**, and note its **Name**. Cube rejects an update that carries
-   an attribute it doesn't have.
+   user attribute**, and note its **Name**. If Okta sends an attribute that Cube
+   doesn't have, Cube refuses to create a new user, and ignores the attribute
+   when Okta updates an existing one.
 
    <Frame>
      <img
@@ -232,8 +239,8 @@ appears under **User aliases** on their page in **Admin → Users** (see
    under the attribute mappings, and map an Okta attribute to it.
 
 Cube stores the alternate username in lowercase. It must not match another
-user's email or alternate username: Cube rejects such an update with
-`409 Conflict`.
+user's email, username or any of their **User aliases**: Cube rejects such a
+request with `409 Conflict`.
 
 ## Troubleshooting
 

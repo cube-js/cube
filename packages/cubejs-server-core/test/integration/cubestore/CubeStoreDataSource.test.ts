@@ -19,6 +19,7 @@ cubes:
     dimensions:
       - { name: id, sql: id, type: number, primary_key: true }
       - { name: city, sql: city, type: string }
+      - { name: zip_code, sql: "COALESCE(\\"zipCode\\", 'none')::text", type: string }
 
   - name: orders
     sql_table: ${schema}.orders
@@ -43,6 +44,13 @@ cubes:
       - { name: rates, sql: rate, type: count_distinct_approx }
       - { name: rolling_rates, sql: rate, type: count_distinct_approx, rolling_window: { trailing: 1 quarter } }
       - { name: rolling_amount, sql: amount, type: sum, rolling_window: { trailing: 1 quarter } }
+      - name: rolling_amount_2020
+        sql: "{rolling_amount}"
+        type: number
+        multi_stage: true
+        filter:
+          include:
+            - { member: orders.created_at, operator: inDateRange, values: ["2020-01-01", "2020-12-31"] }
       - name: prev_month_amount
         sql: "{amount}"
         type: number
@@ -110,11 +118,11 @@ describe.each([
 
     for (const statement of [
       `CREATE SCHEMA ${SCHEMA}`,
-      `${createTable} ${SCHEMA}.customers (id int, city varchar) ${index('by_id (id)')}`,
+      `${createTable} ${SCHEMA}.customers (id int, city varchar, \`zipCode\` varchar) ${index('by_id (id)')}`,
       `${createTable} ${SCHEMA}.orders (
         id int, customer_id int, status varchar, code varchar, amount decimal(18, 4), rate double, paid boolean, created_at timestamp
       ) ${index('by_customer (customer_id)')}`,
-      `INSERT INTO ${SCHEMA}.customers (id, city) VALUES (1, 'Berlin'), (2, 'Paris'), (3, 'Berlin')`,
+      `INSERT INTO ${SCHEMA}.customers (id, city, \`zipCode\`) VALUES (1, 'Berlin', '10115'), (2, 'Paris', '75001'), (3, 'Berlin', NULL)`,
       `INSERT INTO ${SCHEMA}.orders (id, customer_id, status, code, amount, rate, paid, created_at) VALUES
         (1, 1, 'new', '0012', 10.5, 0.5, true, '2024-01-01T03:00:00.000Z'),
         (2, 1, 'done', '0012', 20.25, 1.5, false, '2024-01-15T12:00:00.000Z'),
@@ -136,7 +144,8 @@ describe.each([
       externalDbType: 'cubestore',
       externalDriverFactory: () => new CubeStoreDriver({}),
       cacheAndQueueDriver: 'memory',
-      preAggregationsSchema: `pre_aggs_${suffix}`,
+      // The Postgres dialect of the source has it in lowercase, pre-aggregations as it is
+      preAggregationsSchema: `Pre_aggs_${suffix}`,
       orchestratorOptions: { preAggregationsOptions: { externalRefresh: false } },
       repositoryFactory: () => ({
         localPath: () => '',
@@ -205,6 +214,18 @@ describe.each([
     ]);
   });
 
+  test('SQL of the data model and filters are in the Postgres dialect', async () => {
+    const zipCodes = async (operator: string, value: string) => (await load({
+      dimensions: ['customers.zip_code'],
+      filters: [{ member: 'customers.zip_code', operator, values: [value] }],
+      order: { 'customers.zip_code': 'asc' },
+    })).rows.map((r: any) => r['customers.zip_code']);
+
+    expect(await zipCodes('contains', 'O')).toEqual(['none']);
+    expect(await zipCodes('notEquals', 'none')).toEqual(['10115', '75001']);
+    expect(await zipCodes('notEquals', 'it\'s \\ $1 ?')).toEqual(['10115', '75001', 'none']);
+  });
+
   test('time zones follow daylight saving time', async () => {
     const { rows } = await load({
       ...byMonth('orders.count', 'hour'),
@@ -238,6 +259,20 @@ describe.each([
       ['2024-03-01T00:00:00.000', '142.85'],
       ['2024-04-01T00:00:00.000', '112.1'],
     ]);
+  });
+
+  test('rolling window over a single period', async () => {
+    const { rows } = await load(byMonth('orders.rolling_amount', 'year'));
+
+    expect(rows.map((r: any) => [r['orders.created_at.year'], r['orders.rolling_amount']])).toEqual([
+      ['2024-01-01T00:00:00.000', null],
+    ]);
+  });
+
+  test('rolling window over an empty time range', async () => {
+    const { rows } = await load({ ...byMonth('orders.count'), measures: ['orders.count', 'orders.rolling_amount_2020'] });
+
+    expect(rows.map((r: any) => [r['orders.count'], r['orders.rolling_amount_2020']])).toEqual([['2', null], ['1', null], ['2', null]]);
   });
 
   test('rolling window over the time range of the data', async () => {
@@ -504,6 +539,17 @@ describe.each([
     `)).toEqual([[
       expect.stringContaining('2024-07-01'), '2024-07-01', '2024-07-01', 'true', '7', '183', '2', '3', '1500', expect.stringContaining('2024-08-01T06:30:00'), '2024', '1', '50', expect.stringContaining('2024-07-01T06:30:00'),
     ]]);
+    expect(await run(`
+      SELECT
+        id_and_code,
+        COALESCE(LEAST(created_at, TIMESTAMP '2024-06-01'), created_at) AS capped,
+        CASE WHEN created_at + INTERVAL '1 day' > TIMESTAMP '2024-07-01' THEN 'late' ELSE 'early' END AS part
+      FROM (SELECT CONCAT(status, '-', code) AS id_and_code, created_at FROM orders) o
+      ORDER BY 1 DESC LIMIT 2
+    `)).toEqual([
+      ['new-0100', expect.stringContaining('2024-03-10T09:30:00'), 'early'],
+      ['new-0012', expect.stringContaining('2024-01-01T03:00:00'), 'early'],
+    ]);
     expect(await run('SELECT STRING_AGG(DISTINCT code, \',\') AS codes FROM orders WHERE LOWER(status) = \'new\' AND amount_value < 10'))
       .toEqual([['0100']]);
     expect(await run('SELECT APPROX_DISTINCT(amount_value) AS amounts FROM orders WHERE created_at < CURRENT_DATE'))

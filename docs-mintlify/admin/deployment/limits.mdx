@@ -81,12 +81,15 @@ midnight UTC.
 
 When the account or a deployment reaches its limit, Cube pauses its services
 until the count resets. On the Free plan, every deployment in the account
-pauses. On the Starter plan, only the deployment over its limit pauses, and
-you can see that the usage limit is reached on its **Status** page. Cube checks usage
-about once an hour, so a deployment can run some queries over the limit before
-it pauses.
+pauses. On the Starter plan, only the deployment over its limit does. The **New
+chat** and **Explore** pages of a paused deployment show **Usage limit
+reached**. Cube checks usage about once an hour, so a deployment can run some
+queries over the limit before it pauses.
 
-{/* TODO: screenshot — Status page of a Starter deployment with the usage limit reached notice */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f2f84a73-68db-4fb2-bab4-7330f95b4ef8/-/format/auto/-/quality/smart/usage-limit-light.png" alt="Explore page of a deployment over its limit, with the Usage limit reached notice and the Upgrade plan button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5c4ed27a-f0f4-4b02-901b-3c7f37355272/-/format/auto/-/quality/smart/usage-limit-dark.png" alt="Explore page of a deployment over its limit, with the Usage limit reached notice and the Upgrade plan button" />
+</Frame>
 
 To keep querying:
 
@@ -121,14 +124,18 @@ To record more queries or keep them longer:
 - **Cluster or Multi-cluster deployment:** choose a larger **Query History Tier** in
   **Settings → Configuration**. You can choose up to Medium yourself; for Large and X-Large,
   [contact support][ref-support].
+
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f775ad23-aff4-4209-9000-5b82607037eb/-/format/auto/-/quality/smart/configuration-flags-cluster-light.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, such as Accept personal Core Data API tokens, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6bfef0c4-58c7-48fe-9164-c26d6f59a21d/-/format/auto/-/quality/smart/configuration-flags-cluster-dark.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, such as Accept personal Core Data API tokens, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+  </Frame>
+
 - **Single-instance deployment on a paid plan:** [switch][ref-switch-type] it to a
   Cluster deployment, then choose a larger tier.
 - **Free plan:** upgrade to [another plan][ref-pricing]. This raises the daily
   limit to that of the X-Small tier. To keep queries longer than 1 day, also
   [switch][ref-switch-type] the deployment to Cluster and choose a larger tier.
   On Premium and above plans, a larger tier also records more queries.
-
-{/* TODO: screenshot — Settings → Configuration with the Query History Tier picker */}
 
 ### Audit Log {#data-collected-and-retained-by-audit-log}
 

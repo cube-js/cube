@@ -238,6 +238,8 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             "rolling_window_one_quarter_interval",
             rolling_window_one_quarter_interval,
         ),
+        t("rolling_window_one_period", rolling_window_one_period),
+        t("compare_intervals", compare_intervals),
         t("rolling_window_offsets", rolling_window_offsets),
         t("rolling_window_filtered", rolling_window_filtered),
         t("rolling_window_no_aggregates", rolling_window_no_aggregates),
@@ -483,6 +485,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             iceberg_insert_into_partitions,
         ),
         t("iceberg_decimals", iceberg_decimals),
+        t("iceberg_compare_intervals", iceberg_compare_intervals),
         t("iceberg_decimal_numbers", iceberg_decimal_numbers),
         t("iceberg_create_table_as", iceberg_create_table_as),
         t("iceberg_ddl", iceberg_ddl),
@@ -641,6 +644,7 @@ lazy_static::lazy_static! {
         "iceberg_information_schema_failures",
         "iceberg_insert",
         "iceberg_decimals",
+        "iceberg_compare_intervals",
         "iceberg_decimal_numbers",
         "iceberg_insert_into_partitions",
         "iceberg_join_filters",
@@ -7550,6 +7554,133 @@ LIMIT
             (TimestampValue::new(1625097600000000000), Some(50), None),
         ])
     );
+    Ok(())
+}
+
+async fn rolling_window_one_period(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.data(day timestamp, n int)")
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO s.data(day, n) VALUES \
+             ('2021-01-01T00:00:00Z', 10), \
+             ('2021-02-03T00:00:00Z', 7), \
+             ('2021-04-01T00:00:00Z', 5)",
+        )
+        .await?;
+
+    let r = service
+        .exec_query(
+            "SELECT series.date_from, sum(base.n) \
+             FROM ( \
+               SELECT d AS date_from, d + INTERVAL '3 month' AS date_to \
+               FROM (SELECT unnest(generate_series(to_timestamp('2021-01-01T00:00:00Z'), to_timestamp('2021-01-01T00:00:00Z'), INTERVAL '3 month')) AS d) AS dates \
+             ) AS series \
+             LEFT JOIN (SELECT day, sum(n) AS n FROM s.data GROUP BY 1) AS base \
+               ON base.day > series.date_to - INTERVAL '2 month' AND base.day <= series.date_to \
+             GROUP BY 1 \
+             ORDER BY 1",
+        )
+        .await?;
+    assert_eq!(
+        to_rows(&r),
+        rows(&[(TimestampValue::new(1609459200000000000), Some(12))])
+    );
+    Ok(())
+}
+
+async fn compare_intervals(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.data(id int, a timestamp, b timestamp)")
+        .await?;
+    // The differences are 60 days, 10 hours, 1 day, NULL and -31 days
+    service
+        .exec_query(
+            "INSERT INTO s.data(id, a, b) VALUES \
+             (1, '2024-03-01T00:00:00Z', '2024-01-01T00:00:00Z'), \
+             (2, '2024-01-01T10:00:00Z', '2024-01-01T00:00:00Z'), \
+             (3, '2024-01-02T00:00:00Z', '2024-01-01T00:00:00Z'), \
+             (4, NULL, '2024-01-01T00:00:00Z'), \
+             (5, '2023-12-01T00:00:00Z', '2024-01-01T00:00:00Z')",
+        )
+        .await?;
+
+    for (condition, ids) in [
+        ("a - b < INTERVAL '1 day'", vec![2, 5]),
+        ("a - b >= INTERVAL '1 day'", vec![1, 3]),
+        ("INTERVAL '1 day' < a - b", vec![1]),
+        ("a - b = INTERVAL '1 day'", vec![3]),
+        ("a - b <> INTERVAL '1 day'", vec![1, 2, 5]),
+        ("a - b IS DISTINCT FROM INTERVAL '1 day'", vec![1, 2, 4, 5]),
+        ("a - b = INTERVAL '2 month'", vec![1]),
+        ("a - b < INTERVAL '-1 month'", vec![5]),
+        ("a - b > INTERVAL '10 hours'", vec![1, 3]),
+        (
+            "a - b BETWEEN INTERVAL '0 days' AND INTERVAL '1 day'",
+            vec![2, 3],
+        ),
+        (
+            "a - b NOT IN (INTERVAL '1 day', INTERVAL '10 hours')",
+            vec![1, 5],
+        ),
+        (
+            "CASE a - b WHEN INTERVAL '1 day' THEN true ELSE false END",
+            vec![3],
+        ),
+        (
+            "a - b + INTERVAL '0.1 seconds' = INTERVAL '1 day 0.1 seconds'",
+            vec![3],
+        ),
+        ("a - b + INTERVAL '1 month' = INTERVAL '31 days'", vec![3]),
+        ("a - b > b - a", vec![1, 2, 3]),
+        ("a < b + INTERVAL '1 day'", vec![2, 5]),
+        (
+            "INTERVAL '24 hours' = INTERVAL '1 day'",
+            vec![1, 2, 3, 4, 5],
+        ),
+    ] {
+        let expected = ids
+            .iter()
+            .map(|id| Row::new(vec![TableValue::Int(*id)]))
+            .collect::<Vec<_>>();
+        let r = service
+            .exec_query(&format!(
+                "SELECT id FROM s.data WHERE {} ORDER BY 1",
+                condition
+            ))
+            .await?;
+        assert_eq!(r.get_rows(), &expected, "WHERE {}", condition);
+    }
+
+    // Longer than the 104 days that Float64 holds to the nanosecond
+    let r = service
+        .exec_query(
+            "SELECT id FROM s.data WHERE a IS NOT NULL AND id <> 5 AND \
+             TIMESTAMP '2101-05-08 09:18:45.523637' - b >= INTERVAL '28251 days 33525.523637 seconds' \
+             AND TIMESTAMP '2101-05-08 09:18:45.523637' - b = INTERVAL '28251 days 33525.523637 seconds' \
+             ORDER BY 1",
+        )
+        .await?;
+    assert_eq!(to_rows(&r), rows(&[(1), (2), (3)]));
+
+    let r = service
+        .exec_query(
+            "SELECT x.id, y.id FROM s.data x JOIN s.data y ON x.a - y.a > INTERVAL '1 month' ORDER BY 1, 2",
+        )
+        .await?;
+    assert_eq!(to_rows(&r), rows(&[(1, 2), (1, 3), (1, 5), (2, 5), (3, 5)]));
+
+    let r = service
+        .exec_query(
+            "SELECT a - b > INTERVAL '1 day', count(*), \
+                    sum(CASE WHEN a - b > INTERVAL '1 day' THEN id END) \
+             FROM s.data WHERE a IS NOT NULL GROUP BY 1 ORDER BY 1",
+        )
+        .await?;
+    assert_eq!(to_rows(&r), rows(&[(false, 3, None), (true, 1, Some(1))]));
     Ok(())
 }
 

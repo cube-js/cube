@@ -1,5 +1,12 @@
-import { CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
+import { CubeStoreDriver, SqlDialect } from '@cubejs-backend/cubestore-driver';
 import { CubejsServerCore } from '../../src';
+
+/** The Postgres dialect over the connection of `external` */
+const expectSharedConnection = (source: any, external: any) => {
+  expect(source.connection).toBe(external.connection);
+  expect(source.dialect).toEqual(SqlDialect.Postgres);
+  expect(external.dialect).toEqual(SqlDialect.Legacy);
+};
 
 class TestCore extends CubejsServerCore {
   public dataSourceDriver: any;
@@ -58,8 +65,8 @@ describe('Cube Store data source connection', () => {
       core.externalDriver(),
     ]);
 
-    expect(source).toBe(external);
-    expect(sourceForPreAggregations).toBe(external);
+    expectSharedConnection(source, external);
+    expectSharedConnection(sourceForPreAggregations, external);
     expect(testConnection).toHaveBeenCalledTimes(1);
   });
 
@@ -80,6 +87,12 @@ describe('Cube Store data source connection', () => {
     expect(source.baseUrl).toEqual('ws://lake:3031');
   });
 
+  test('uses the Postgres dialect with a driver that driverFactory creates', async () => {
+    const core = await createCore({ driverFactory: () => new CubeStoreDriver({ host: 'lake' }) });
+
+    expect(await core.dataSourceDriver('default')).toMatchObject({ baseUrl: 'ws://lake:3030', dialect: SqlDialect.Postgres });
+  });
+
   test('is its own when only a port is set', async () => {
     const byFactory = await createCore({ driverFactory: () => ({ type: 'cubestore', port: 3031 }) });
     expect((await byFactory.dataSourceDriver('default')).baseUrl).toEqual('ws://127.0.0.1:3031');
@@ -97,7 +110,7 @@ describe('Cube Store data source connection', () => {
     const external = await core.externalDriver();
 
     expect((await core.dataSourceDriver('lake')).baseUrl).toEqual('ws://lake:3030');
-    expect(await core.dataSourceDriver('default')).toBe(external);
+    expectSharedConnection(await core.dataSourceDriver('default'), external);
   });
 
   test('ignores a host in env variables whose type is not Cube Store', async () => {
@@ -110,7 +123,7 @@ describe('Cube Store data source connection', () => {
         delete process.env.CUBEJS_DB_TYPE;
       }
       const core = await createCore();
-      expect(await core.dataSourceDriver('default')).toBe(await core.externalDriver());
+      expectSharedConnection(await core.dataSourceDriver('default'), await core.externalDriver());
     }
   });
 
@@ -126,6 +139,6 @@ describe('Cube Store data source connection', () => {
 
     await expect(core.dataSourceDriver('default')).rejects.toThrow('Not ready');
     expect(release).toHaveBeenCalledTimes(1);
-    expect(await core.dataSourceDriver('default')).toBe(await core.externalDriver());
+    expectSharedConnection(await core.dataSourceDriver('default'), await core.externalDriver());
   });
 });
