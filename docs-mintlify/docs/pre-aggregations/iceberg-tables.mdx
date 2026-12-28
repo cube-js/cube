@@ -1066,7 +1066,9 @@ Copy a table to write all of its rows again, for example to have them all in new
    ```
 
    Between the two statements, queries of `lake.sales.orders` fail.
-6. Drop the old table once you don't need it anymore.
+6. Drop the old table once you don't need it anymore. Only the old table has its
+   [earlier versions](#query-an-earlier-version-of-a-table), [branches and tags][ref-branches], so
+   keep it as long as you need them.
 
 A column list doesn't accept the types UUID, fixed, list, struct and map. If the old table has
 such columns, rename columns as step 3 says, but don't create the new table there. Instead, create
