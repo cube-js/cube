@@ -60,6 +60,17 @@ async fn views_work(service: &dyn SqlClient, s: &str) {
         .await;
     let sql = "SELECT * FROM $s.cities ORDER BY 1";
     assert_eq!(run(sql).await, rows(&["Oslo", "Rome"]));
+    // The same text again, another one, and the first one again.
+    let replace =
+        "CREATE OR REPLACE VIEW $s.cities AS SELECT DISTINCT city FROM $s.orders WHERE id <";
+    for (id, expected) in [
+        (4, rows(&["Oslo", "Rome"])),
+        (2, rows(&["Oslo"])),
+        (4, rows(&["Oslo", "Rome"])),
+    ] {
+        run(&format!("{replace} {id}")).await;
+        assert_eq!(run(sql).await, expected);
+    }
     run("CREATE OR REPLACE VIEW $s.new AS SELECT * FROM $s.cities WHERE city <> 'it''s'").await;
     assert_eq!(
         run("SELECT city FROM $s.new ORDER BY 1").await,
@@ -253,8 +264,14 @@ pub async fn iceberg_views_in_rest_catalog(service: Box<dyn SqlClient>) -> TestR
     assert_eq!(query(service, sum).await, rows(&[10]));
 
     let create = "CREATE VIEW lake.db.doubled AS SELECT *, amount * 2 FROM lake.db.orders";
-    let error = query_error(service, create).await;
-    assert!(error.contains("a name with AS"), "{}", error);
+    for select in [
+        create,
+        "CREATE VIEW lake.db.doubled AS SELECT * FROM (SELECT id, amount * 2 FROM lake.db.orders) t",
+        "CREATE VIEW lake.db.doubled AS WITH t AS (SELECT amount * 2 FROM lake.db.orders UNION ALL SELECT 1) SELECT * FROM t",
+    ] {
+        let error = query_error(service, select).await;
+        assert!(error.contains("a name with AS"), "{}", error);
+    }
     let create = create.replace("* 2", "* 2 AS twice");
     query(service, &create).await;
     let doubled = "SELECT sum(twice) FROM sea.db.doubled";

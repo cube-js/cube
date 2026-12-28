@@ -21,7 +21,8 @@ use itertools::Itertools;
 use sqlparser::ast::{
     visit_expressions, ColumnOption, ColumnOptions, CreateTableOptions, CreateView, Expr, Ident,
     ObjectName, ObjectNamePart, Query, Select, SelectItem, SelectItemQualifiedWildcardKind,
-    SetExpr, TableFactor, TableVersion, Value, ValueWithSpan, ViewColumnDef, VisitMut, VisitorMut,
+    SetExpr, TableFactor, TableVersion, Value, ValueWithSpan, ViewColumnDef, Visit, VisitMut,
+    Visitor, VisitorMut,
 };
 use std::collections::HashMap;
 use std::ops::ControlFlow;
@@ -261,7 +262,7 @@ fn text_of(query: &Query, source: &str) -> Result<String, CubeError> {
     }
     let visited = |is_stored| {
         let mut query = query.clone();
-        match query.visit(&mut Rewrite { source, is_stored }) {
+        match VisitMut::visit(&mut query, &mut Rewrite { source, is_stored }) {
             ControlFlow::Break(e) => Err(e),
             ControlFlow::Continue(()) => Ok(query),
         }
@@ -365,35 +366,54 @@ impl VisitorMut for Rewrite<'_> {
     }
 }
 
-/// Next to `*`, the columns are found by their names when the view is read. The names of expressions
+/// If the query has `*`, the columns are found by their names when the view is read. The names of expressions
 /// have the full names of the tables in them, and the source can have another name then.
 fn check_names(statement: &CreateView, source: &str, found: &ArrowSchema) -> Result<(), CubeError> {
     // A column can have such a name of its own, but then `AS` can't help.
-    if !has_wildcard(&statement.query) || !has_unnamed_expression(&statement.query.body) {
+    if !has_wildcard(&statement.query) || !has_unnamed_expression(&statement.query) {
         return Ok(());
     }
     let sources = [format!("{}.", source), format!("\"{}\".", source)];
     let mut names = found.fields().iter().map(|field| field.name());
     match names.find(|name| sources.iter().any(|source| name.contains(source))) {
         Some(name) => Err(CubeError::user(format!(
-            "Give each expression next to * a name with AS, because '{}' has the name of the source in it",
+            "Give each expression a name with AS, also in subqueries, because '{}' has the name of the source in it",
             name
         ))),
         None => Ok(()),
     }
 }
 
-fn has_unnamed_expression(body: &SetExpr) -> bool {
-    match body {
-        SetExpr::Select(select) => select.projection.iter().any(|item| match item {
-            SelectItem::UnnamedExpr(expr) => {
-                !matches!(expr, Expr::Identifier(_) | Expr::CompoundIdentifier(_))
-            }
+/// `*` can take columns from the queries of `FROM` and `WITH`, so those count too.
+fn has_unnamed_expression(query: &Query) -> bool {
+    fn in_body(body: &SetExpr) -> bool {
+        match body {
+            SetExpr::Select(select) => select.projection.iter().any(|item| match item {
+                SelectItem::UnnamedExpr(expr) => {
+                    !matches!(expr, Expr::Identifier(_) | Expr::CompoundIdentifier(_))
+                }
+                _ => false,
+            }),
+            SetExpr::SetOperation { left, right, .. } => in_body(left) || in_body(right),
+            // The visitor comes to queries in parentheses by itself.
             _ => false,
-        }),
-        SetExpr::Query(query) => has_unnamed_expression(&query.body),
-        _ => false,
+        }
     }
+
+    struct Find;
+
+    impl Visitor for Find {
+        type Break = ();
+
+        fn pre_visit_query(&mut self, query: &Query) -> ControlFlow<()> {
+            match in_body(&query.body) {
+                true => ControlFlow::Break(()),
+                false => ControlFlow::Continue(()),
+            }
+        }
+    }
+
+    query.visit(&mut Find).is_break()
 }
 
 /// The columns of the view, with the names and comments from the statement.
