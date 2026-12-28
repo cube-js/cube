@@ -32,6 +32,7 @@ use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess,
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use std::fmt;
+use std::ops::Range;
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -92,23 +93,24 @@ fn map_strings(values: &ArrayRef, f: impl Fn(&str) -> Result<i64>) -> Result<Int
     values.iter().map(|v| v.map(&f).transpose()).collect()
 }
 
-/// Runs `f` on arrays and returns a single value if all arguments are single values.
+/// Runs `f` on arrays of the arguments in `range`, which leaves out those read by [constant].
+/// Returns a single value if all of these arguments are single values.
 fn on_arrays(
     args: &ScalarFunctionArgs,
+    range: Range<usize>,
     f: impl FnOnce(&[ArrayRef]) -> Result<ArrayRef>,
 ) -> Result<ColumnarValue> {
+    let values = &args.args[range];
     let is_scalar = |arg: &ColumnarValue| matches!(arg, ColumnarValue::Scalar(_));
-    if args.args.iter().all(is_scalar) {
-        let arrays = args.args.iter().map(|arg| arg.to_array(1));
-        let result = f(&arrays.collect::<Result<Vec<_>>>()?)?;
-        return Ok(ColumnarValue::Scalar(ScalarValue::try_from_array(
-            &result, 0,
-        )?));
-    }
-    let arrays = args.args.iter().map(|arg| arg.to_array(args.number_rows));
-    Ok(ColumnarValue::Array(f(
-        &arrays.collect::<Result<Vec<_>>>()?
-    )?))
+    let is_single = values.iter().all(is_scalar);
+    let rows = if is_single { 1 } else { args.number_rows };
+    let arrays = values.iter().map(|arg| arg.to_array(rows));
+    let result = f(&arrays.collect::<Result<Vec<_>>>()?)?;
+    Ok(if is_single {
+        ColumnarValue::Scalar(ScalarValue::try_from_array(&result, 0)?)
+    } else {
+        ColumnarValue::Array(result)
+    })
 }
 
 /// The argument at `index`, which has to be the same for all rows. `None` is `NULL`.
@@ -218,13 +220,13 @@ pub fn date_add_units(args: &ScalarFunctionArgs) -> Result<ColumnarValue> {
     if is_date && matches!(unit, Unit::Nanos(_)) {
         return exec_err!("Can't add '{name}' to a date. Cast it to a timestamp first");
     }
-    on_arrays(args, |arrays| {
-        let counts = arrays[1].as_primitive::<Int64Type>();
+    on_arrays(args, 1..3, |arrays| {
+        let counts = arrays[0].as_primitive::<Int64Type>();
         let intervals = counts
             .iter()
             .map(|count| count.map(|count| unit.interval(count)).transpose())
             .collect::<Result<IntervalMonthDayNanoArray>>()?;
-        Ok(add(&arrays[2], &intervals)?)
+        Ok(add(&arrays[1], &intervals)?)
     })
 }
 
@@ -249,14 +251,16 @@ impl ScalarUDFImpl for DateDiff {
 
     fn coerce_types(&self, arg_types: &[DataType]) -> Result<Vec<DataType>> {
         let [_, times @ ..] = arg_types else {
-            return plan_err!("date_diff takes a unit and two times");
+            return plan_err!("date_diff takes a unit and two dates or timestamps");
         };
         let is_time = |t: &DataType| {
             use DataType::{Date32, Null, Timestamp, Utf8};
             matches!(t, Date32 | Timestamp(_, _) | Utf8 | Null)
         };
         if times.len() != 2 || !times.iter().all(is_time) {
-            return plan_err!("date_diff takes a unit and two times, not {arg_types:?}");
+            return plan_err!(
+                "date_diff takes a unit and two dates or timestamps, not {arg_types:?}"
+            );
         }
         let time = utc_timestamp_type();
         Ok(vec![DataType::Utf8, time.clone(), time])
@@ -271,9 +275,9 @@ impl ScalarUDFImpl for DateDiff {
             return Ok(ColumnarValue::Scalar(ScalarValue::Int64(None)));
         };
         let unit = Unit::from_str(unit)?;
-        on_arrays(&args, |arrays| {
-            let from = arrays[1].as_primitive::<TimestampNanosecondType>();
-            let to = arrays[2].as_primitive::<TimestampNanosecondType>();
+        on_arrays(&args, 1..3, |arrays| {
+            let from = arrays[0].as_primitive::<TimestampNanosecondType>();
+            let to = arrays[1].as_primitive::<TimestampNanosecondType>();
             let differences = from.iter().zip(to).map(|times| match times {
                 (Some(from), Some(to)) => unit.between(from, to).map(Some),
                 _ => Ok(None),
@@ -307,7 +311,7 @@ impl ScalarUDFImpl for FromIso8601Timestamp {
     }
 
     fn invoke_with_args(&self, args: ScalarFunctionArgs) -> Result<ColumnarValue> {
-        on_arrays(&args, |arrays| {
+        on_arrays(&args, 0..1, |arrays| {
             let times = map_strings(&arrays[0], |text| {
                 let time = parse_iso8601(text)
                     .ok_or_else(|| exec_datafusion_err!("'{text}' is not an ISO 8601 timestamp"))?;
@@ -323,7 +327,7 @@ impl ScalarUDFImpl for FromIso8601Timestamp {
 
 /// Reads `YYYY[-MM[-DD]][T[HH[:MM[:SS]]][.fraction][Z|±HH[[:]MM]]]`.
 fn parse_iso8601(text: &str) -> Option<NaiveDateTime> {
-    let (date, time) = match text.split_once('T') {
+    let (date, time) = match text.split_once(['T', 't']) {
         Some((date, time)) => (date, time),
         None => (text, ""),
     };
@@ -449,7 +453,7 @@ impl ScalarUDFImpl for ToIso8601 {
     }
 
     fn invoke_with_args(&self, args: ScalarFunctionArgs) -> Result<ColumnarValue> {
-        on_arrays(&args, |arrays| {
+        on_arrays(&args, 0..1, |arrays| {
             let texts: StringArray = match arrays[0].data_type() {
                 DataType::Date32 => {
                     let dates = arrays[0].as_primitive::<Date32Type>();
@@ -519,7 +523,7 @@ impl ScalarUDFImpl for WithTimezone {
         };
         let zone =
             Tz::from_str(zone).map_err(|_| exec_datafusion_err!("'{zone}' is not a time zone"))?;
-        on_arrays(&args, |arrays| {
+        on_arrays(&args, 0..1, |arrays| {
             let times = arrays[0].as_primitive::<TimestampNanosecondType>();
             let times: TimestampNanosecondArray = times.try_unary(|time| {
                 let local = DateTime::from_timestamp_nanos(time).naive_utc();
@@ -580,7 +584,7 @@ impl ScalarUDFImpl for JsonExtractScalar {
         };
         let path = parse_json_path(path)
             .ok_or_else(|| exec_datafusion_err!("Invalid JSON path: '{path}'"))?;
-        on_arrays(&args, |arrays| {
+        on_arrays(&args, 0..1, |arrays| {
             let texts = as_string_array(&arrays[0])?.iter();
             let values = texts.map(|text| extract_scalar(text?, &path));
             Ok(Arc::new(values.collect::<StringArray>()))

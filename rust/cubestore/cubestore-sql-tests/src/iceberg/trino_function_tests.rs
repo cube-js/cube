@@ -114,7 +114,7 @@ pub async fn trino_functions(service: Box<dyn SqlClient>) -> TestResult {
         (read("2024-05-06T07"), Some("2024-05-06T07:00:00.000")),
         (read("2024-05-06T07.5"), Some("2024-05-06T07:30:00.000")),
         (
-            read("2024-05-06T07:08:09,5z"),
+            read("2024-05-06t07:08:09,5z"),
             Some("2024-05-06T07:08:09.500"),
         ),
         // Trino returns the time with its zone and without microseconds.
@@ -185,11 +185,15 @@ pub async fn trino_functions(service: Box<dyn SqlClient>) -> TestResult {
         ),
         (
             "date_diff('day', 1, 2)",
-            "date_diff takes a unit and two times",
+            "date_diff takes a unit and two dates or timestamps",
         ),
         (
             "date_add('hour', 1, DATE '2024-01-31')",
             "Can't add 'hour' to a date",
+        ),
+        (
+            "date_diff('hour', TIME '10:00:00', TIME '12:00:00')",
+            "date_diff takes a unit and two dates or timestamps",
         ),
         ("date_add('day', 9999999999, NOW())", "out of range"),
         ("date_add('day', 2000000000, DATE '2024-01-01')", "overflow"),
