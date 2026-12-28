@@ -9,6 +9,7 @@ pub mod format_tests;
 pub mod grouping_tests;
 mod hive_server;
 mod lake;
+pub mod new_table_tests;
 mod s3_server;
 pub mod security_tests;
 #[cfg(test)]

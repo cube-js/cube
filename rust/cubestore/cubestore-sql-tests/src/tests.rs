@@ -7,6 +7,7 @@ use crate::iceberg::cube_store_table_tests::*;
 use crate::iceberg::external_table_tests::*;
 use crate::iceberg::format_tests::*;
 use crate::iceberg::grouping_tests::*;
+use crate::iceberg::new_table_tests::*;
 use crate::iceberg::security_tests::*;
 use crate::iceberg::tests::*;
 use crate::rows::{rows, NULL};
@@ -494,6 +495,15 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         ),
         t("iceberg_delete_rows", iceberg_delete_rows),
         t("iceberg_distributed_changes", iceberg_distributed_changes),
+        t("create_table_as_select", create_table_as_select),
+        t(
+            "create_table_as_select_errors",
+            create_table_as_select_errors,
+        ),
+        t(
+            "create_table_as_select_on_workers",
+            create_table_as_select_on_workers,
+        ),
         t("iceberg_cube_store_tables", iceberg_cube_store_tables),
         t(
             "iceberg_writes_from_cube_store_tables",
@@ -593,6 +603,9 @@ lazy_static::lazy_static! {
         "iceberg_hdfs",
         "iceberg_s3_tables",
         "iceberg_distributed_changes",
+        "create_table_as_select",
+        "create_table_as_select_errors",
+        "create_table_as_select_on_workers",
         "iceberg_cube_store_tables",
         "iceberg_writes_from_cube_store_tables",
         "iceberg_partitions_of_cube_store_tables",

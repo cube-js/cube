@@ -64,7 +64,7 @@ rows that runs again still takes effect only once.
 
 The query fails if it loses a worker during the second repeat, or after workers returned
 more than 16 MiB of its result. Repeat it in that case. Before you repeat a
-`CREATE TABLE ... AS`, check what the failed attempt
+`CREATE TABLE ... AS` for an Iceberg table, check what the failed attempt
 [left behind](/docs/pre-aggregations/iceberg-tables#limitations).
 
 ## Keep files on local disks
@@ -388,8 +388,11 @@ If `skipped_splits` is lower than you expect, find out whether the wait is the r
 
 ## Set memory, disk and time limits
 
-Queries and writes on Iceberg tables share a memory limit on each node. When a sort, a join or an
-aggregation reaches it, Cube Store moves part of the data to disk, so the query
+Queries and writes on Iceberg tables share a memory limit on each node.
+`CREATE TABLE ... AS` for Cube Store tables, which includes
+[pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
+counts as a write on an Iceberg table here, whatever tables it reads. When a sort, a join or an
+aggregation reaches the limit, Cube Store moves part of the data to disk, so the query
 gets slower instead of running the node out of memory. Some queries can still
 [fail at the limit][ref-memory-limit], such as those that join large tables on
 something other than equal values, read tables that have ORC or Avro files and very many
@@ -418,8 +421,9 @@ rows, a `CREATE TABLE ... AS`, an `ANALYZE`, or a statement that
 the default. The same limit applies to jobs such as imports and compactions. Before you repeat an
 [insert](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows) or a
 [change of rows](/docs/pre-aggregations/iceberg-tables#when-others-write-to-the-table) that timed
-out, check the table, because the statement can have taken effect already. Before you repeat a `CREATE TABLE ... AS` that
-timed out, check what it [left behind](/docs/pre-aggregations/iceberg-tables#limitations).
+out, check the table, because the statement can have taken effect already. If a
+`CREATE TABLE ... AS` for an Iceberg table timed out, check what it
+[left behind](/docs/pre-aggregations/iceberg-tables#limitations) before you repeat it.
 
 ## Troubleshooting
 
@@ -455,6 +459,8 @@ sure that each worker can connect to every other worker at its address in
 - A query can return two versions of a row from a Cube Store table with a unique key. This can
   happen shortly after Cube Store splits a partition of the table, if its old and new partitions
   belong to different workers. Queries that read only Cube Store tables have the same limitation.
+  If this happens during a `CREATE TABLE ... AS` or a pre-aggregation build, the new table keeps both
+  versions until you build it again.
 - A join [skips rows](#skip-rows-that-a-join-drops) only of Iceberg tables, not of Cube Store
   tables such as pre-aggregations. To read less of a large Cube Store table, compare the first
   columns of one of its indexes with fixed values in `WHERE`. This doesn't work with an
@@ -482,10 +488,13 @@ sure that each worker can connect to every other worker at its address in
 - If a table is itself on the local filesystem, Cube Store reads its files where they are and
   doesn't copy them. `EXPLAIN ANALYZE` then shows neither `disk_cache_bytes` nor
   `storage_bytes` for its scans.
-- A query that reads a [metadata table](/docs/pre-aggregations/iceberg-tables#inspect-a-table),
-  such as `$snapshots` or `$files`, or the `information_schema` of a source runs on the router
-  alone, even if it also reads a large table. To let workers share the read of the large
-  table, query the metadata in a separate statement.
+- Only the router reads the tables below. A query that reads one of them runs on the router alone,
+  even if it also reads a large table. To let workers share the read of the large table, query the
+  metadata in a separate statement.
+  - [Metadata tables](/docs/pre-aggregations/iceberg-tables#inspect-a-table), such as `$snapshots`
+    and `$files`
+  - The `information_schema` of a source
+  - The `information_schema` and `system` tables of Cube Store
 - A filter doesn't let Cube Store skip parts of an Avro file, and a query reads all columns
   of the file, even those it doesn't need. If queries on large Avro tables are slow, copy
   the tables into Parquet ones with [`CREATE TABLE ... AS`][ref-create]. Cube Store can
