@@ -52,9 +52,8 @@ pub(crate) enum Confirmation {
     Confirmed,
     /// Another node may not know the changes.
     Overtaken,
-    /// Another node made its snapshot current, although this one is the owner. The next snapshot of
-    /// this node has the changes.
-    SnapshotReplaced,
+    /// This node is the owner, but changes are safe only in a new snapshot.
+    NeedsSnapshot,
 }
 
 /// Ordered by who wins.
@@ -116,26 +115,40 @@ impl Claims {
         self.claims.iter().max()
     }
 
+    fn is_highest(&self, claim: &Option<Claim>) -> bool {
+        claim.is_some() && self.highest().map(|(highest, _)| highest) == claim.as_ref()
+    }
+
     fn next_number(&self) -> u64 {
         self.highest().map_or(1, |(claim, _)| claim.number + 1)
     }
 }
 
+/// Local file with the id of the node that used the metastore at `path` last.
+fn owner_path(path: &str) -> String {
+    format!("{}-last-owner", path)
+}
+
 pub(crate) struct Ownership {
     fs: Arc<dyn MetaStoreFs>,
+    id: Uuid,
     timing: OwnershipTiming,
     /// The snapshot that was current when this node started, if that could be read. This node knows
     /// what it has.
     first_snapshot: Option<Option<u128>>,
+    /// The owner before this node, if changes were confirmed.
+    previous: Option<Uuid>,
     /// Held while the current snapshot is read, because all reads use one local copy.
     state: Mutex<State>,
 }
 
 struct State {
-    claim: Claim,
+    claim: Option<Claim>,
     /// Last change that is known to be uploaded while this node was the owner.
     confirmed_seq: u64,
     confirms_changes: bool,
+    /// What was current when this node took the metastore back.
+    back_from: Option<Option<u128>>,
     overtaken: Option<Overtaken>,
 }
 
@@ -147,25 +160,25 @@ struct Overtaken {
 }
 
 impl Ownership {
-    /// To be called before the snapshot and its logs are read.
-    pub async fn claim(
-        fs: Arc<dyn MetaStoreFs>,
-        timing: OwnershipTiming,
-    ) -> Result<Arc<Self>, CubeError> {
+    /// To be called before the snapshot and its logs are read. A node without a claim works, but
+    /// confirms no changes.
+    pub async fn claim(fs: Arc<dyn MetaStoreFs>, timing: OwnershipTiming) -> Arc<Self> {
         let id = Uuid::new_v4();
         let mut attempt = 0;
-        let claim = loop {
+        let (claim, previous) = loop {
             attempt += 1;
             let error = match Self::try_claim(&fs, id).await {
-                Ok(Some(claim)) => break claim,
+                Ok(Some((claim, previous))) => break (Some(claim), previous),
                 Ok(None) => CubeError::internal("other nodes start at the same time".to_string()),
                 Err(e) => e,
             };
             if attempt == CLAIM_ATTEMPTS {
-                return Err(CubeError::internal(format!(
-                    "Unable to become the owner of the metastore: {}",
+                log::error!(
+                    "Unable to own the metastore. Changes of the built-in Iceberg catalog fail \
+                     until this node is restarted: {}",
                     error
-                )));
+                );
+                break (None, None);
             }
             log::warn!("Trying again to own the metastore: {}", error);
             // Differs between nodes, so that they don't collide again.
@@ -174,20 +187,28 @@ impl Ownership {
         };
         // Loading the metastore can do without it.
         let first_snapshot = fs.get_current_snapshot_id().await.ok();
-        Ok(Arc::new(Self {
+        Arc::new(Self {
             fs,
+            id,
             timing,
             first_snapshot,
+            previous,
             state: Mutex::new(State {
                 claim,
                 confirmed_seq: 0,
                 confirms_changes: false,
+                back_from: None,
                 overtaken: None,
             }),
-        }))
+        })
     }
 
-    async fn try_claim(fs: &Arc<dyn MetaStoreFs>, id: Uuid) -> Result<Option<Claim>, CubeError> {
+    /// Returns the claim and the owner before, if there was one that confirmed changes. Without a
+    /// result, another node has the same number.
+    async fn try_claim(
+        fs: &Arc<dyn MetaStoreFs>,
+        id: Uuid,
+    ) -> Result<Option<(Claim, Option<Uuid>)>, CubeError> {
         let claim = Claim {
             number: Claims::read(fs).await?.next_number(),
             is_start: true,
@@ -196,18 +217,55 @@ impl Ownership {
         fs.write_owner_file(&claim.file_name()).await?;
         // The number has to be higher than all others, not only the claim. An old node that listed
         // the claims before this one was written then can't take the metastore back above it.
-        let claims = Claims::read(fs).await?.claims;
+        let Claims {
+            claims,
+            has_confirmed_changes,
+        } = Claims::read(fs).await?;
         let others = claims.iter().map(|(c, _)| c).filter(|c| **c != claim);
         if others.clone().any(|c| c.number >= claim.number) {
             return Ok(None);
         }
+        let previous = others.clone().filter(|c| c.id != id).max().map(|c| c.id);
         // The highest one is never deleted, so numbers aren't used again.
         for old in others {
             if let Err(e) = fs.delete_owner_file(&old.file_name()).await {
                 log::warn!("Unable to delete an old claim of the metastore: {}", e);
             }
         }
-        Ok(Some(claim))
+        Ok(Some((claim, previous.filter(|_| has_confirmed_changes))))
+    }
+
+    /// Puts the metastore on the local disk aside if another node confirmed changes since this one
+    /// used it. It is loaded from the remote storage then.
+    pub async fn set_aside_outdated(&self, path: &str) -> Result<(), CubeError> {
+        let Some(previous) = self.previous else {
+            return Ok(());
+        };
+        if tokio::fs::metadata(path).await.is_err() {
+            return Ok(());
+        }
+        let last_used = tokio::fs::read_to_string(owner_path(path)).await.ok();
+        if last_used == Some(previous.to_string()) {
+            return Ok(());
+        }
+        let outdated = format!("{}-outdated", path);
+        log::warn!(
+            "Another main node used the metastore after this one, moving {} to {}",
+            path,
+            outdated
+        );
+        if tokio::fs::metadata(&outdated).await.is_ok() {
+            tokio::fs::remove_dir_all(&outdated).await?;
+        }
+        tokio::fs::rename(path, &outdated).await?;
+        Ok(())
+    }
+
+    /// To be called once the metastore at `path` is loaded, or an outdated one would be kept after a
+    /// crash.
+    pub async fn remember(&self, path: &str) -> Result<(), CubeError> {
+        tokio::fs::write(owner_path(path), self.id.to_string()).await?;
+        Ok(())
     }
 
     /// Shows others that this node lives while it does `work`.
@@ -226,8 +284,10 @@ impl Ownership {
     }
 
     pub async fn beat(&self) {
-        let name = self.state.lock().await.claim.file_name();
-        if let Err(e) = self.fs.write_owner_file(&name).await {
+        let Some(claim) = self.state.lock().await.claim.clone() else {
+            return;
+        };
+        if let Err(e) = self.fs.write_owner_file(&claim.file_name()).await {
             log::error!("Unable to renew the claim of the metastore: {}", e);
         }
     }
@@ -235,7 +295,7 @@ impl Ownership {
     pub async fn is_owner(&self) -> Result<bool, CubeError> {
         let state = self.state.lock().await;
         let claims = Claims::read(&self.fs).await?;
-        Ok(claims.highest().is_some_and(|(c, _)| *c == state.claim))
+        Ok(claims.is_highest(&state.claim))
     }
 
     /// Whether the changes up to `uploaded_seq`, which have to be uploaded, are safe. `snapshot` is
@@ -257,9 +317,14 @@ impl Ownership {
         if !self.check(&mut state, snapshot).await?.0 {
             return Ok(Confirmation::Overtaken);
         }
+        // Others that started from the same snapshot could also take the metastore back. They see that
+        // it isn't theirs only if another snapshot is current.
+        if state.back_from == Some(snapshot) {
+            return Ok(Confirmation::NeedsSnapshot);
+        }
         // Versions without claims make snapshots whenever they want.
         if self.fs.get_current_snapshot_id().await? != snapshot {
-            return Ok(Confirmation::SnapshotReplaced);
+            return Ok(Confirmation::NeedsSnapshot);
         }
         state.confirmed_seq = uploaded_seq;
         Ok(Confirmation::Confirmed)
@@ -270,8 +335,10 @@ impl Ownership {
     pub async fn can_make_snapshot(&self, snapshot: Option<u128>) -> Result<bool, CubeError> {
         let mut state = self.state.lock().await;
         let (is_owner, claims) = self.check(&mut state, snapshot).await?;
-        let overtaken = state.overtaken.as_ref();
-        let has_waited = overtaken.is_some_and(|o| o.since.elapsed() >= self.timing.no_snapshots);
+        let has_waited = match &state.overtaken {
+            Some(overtaken) => overtaken.since.elapsed() >= self.timing.no_snapshots,
+            None => state.claim.is_none(),
+        };
         Ok(is_owner || has_waited && !claims.has_confirmed_changes)
     }
 
@@ -282,13 +349,14 @@ impl Ownership {
         snapshot: Option<u128>,
     ) -> Result<(bool, Claims), CubeError> {
         let claims = Claims::read(&self.fs).await?;
-        let highest = claims.highest().cloned().ok_or_else(|| {
-            CubeError::internal("The claims of the metastore are deleted".to_string())
-        })?;
-        if highest.0 == state.claim {
+        if claims.is_highest(&state.claim) {
             state.overtaken = None;
             return Ok((true, claims));
         }
+        let (Some(claim), Some(highest)) = (&state.claim, claims.highest().cloned()) else {
+            return Ok((false, claims));
+        };
+        let id = claim.id;
         let now = Instant::now();
         let overtaken = state.overtaken.get_or_insert_with(|| {
             log::warn!("Another main node has taken over: {:?}", highest.0);
@@ -307,20 +375,22 @@ impl Ownership {
         }
         // Another node confirms changes only once its own snapshot is current.
         let known_snapshot = snapshot.map(Some).or(self.first_snapshot);
-        if Some(self.fs.get_current_snapshot_id().await?) != known_snapshot {
+        let current = Some(self.fs.get_current_snapshot_id().await?);
+        if current != known_snapshot {
             return Ok((false, claims));
         }
         log::warn!("The main node that took over is gone, taking the metastore back");
         let claim = Claim {
             number: claims.next_number(),
             is_start: false,
-            id: state.claim.id,
+            id,
         };
         self.fs.write_owner_file(&claim.file_name()).await?;
-        state.claim = claim;
+        state.claim = Some(claim);
+        state.back_from = current;
         // A node may have started in the meantime.
         let claims = Claims::read(&self.fs).await?;
-        let is_owner = claims.highest().is_some_and(|(c, _)| *c == state.claim);
+        let is_owner = claims.is_highest(&state.claim);
         if is_owner {
             state.overtaken = None;
         }

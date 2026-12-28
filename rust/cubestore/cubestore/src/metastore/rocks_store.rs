@@ -1458,15 +1458,15 @@ impl RocksStore {
             return Ok(true);
         };
         let mut confirmation = self.confirm_changes(ownership, last_seq).await?;
-        if confirmation == Confirmation::SnapshotReplaced {
+        if confirmation == Confirmation::NeedsSnapshot {
             self.make_snapshot().await?;
             confirmation = self.confirm_changes(ownership, last_seq).await?;
         }
         match confirmation {
             Confirmation::Confirmed => Ok(true),
             Confirmation::Overtaken => Ok(false),
-            Confirmation::SnapshotReplaced => Err(CubeError::internal(format!(
-                "Another node replaces the snapshots of {}",
+            Confirmation::NeedsSnapshot => Err(CubeError::internal(format!(
+                "The snapshots of {} are replaced by those of another node",
                 self.details.get_name()
             ))),
         }
@@ -1525,6 +1525,15 @@ impl RocksStore {
     pub async fn run_upload(&self) -> Result<(), CubeError> {
         self.upload_changes(true).await?;
         self.remove_old_snapshots().await;
+        Ok(())
+    }
+
+    /// Doesn't wait until old snapshots are deleted, because the next changes have to be uploaded.
+    pub async fn run_upload_in_loop(self: Arc<Self>) -> Result<(), CubeError> {
+        self.upload_changes(true).await?;
+        if self.has_old_snapshots.load(Ordering::Acquire) {
+            cube_ext::spawn(async move { self.remove_old_snapshots().await });
+        }
         Ok(())
     }
 
@@ -1798,8 +1807,9 @@ impl RocksStore {
         checkpoint_path: PathBuf,
     ) -> Result<(), CubeError> {
         // Checked again later, but a snapshot that can't be used shouldn't be uploaded.
-        let checkpoint_time = *self.last_checkpoint_time.read().await;
+        let checkpoint_time = self.last_checkpoint_time.read().await;
         self.check_snapshot_allowed(&checkpoint_time).await?;
+        drop(checkpoint_time);
         self.prepare_checkpoint(checkpoint_path.clone()).await?;
 
         let details = self.details.clone();
@@ -2744,17 +2754,20 @@ mod tests {
         let dirs = UploadTestDirs::new("changes_during_cleanup");
         let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::SlowCleanup);
         let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
-        write_test_data(&store, "first".to_string()).await;
-        let uploading = store.clone();
-        let upload = cube_ext::spawn(async move { uploading.run_upload().await });
-        while !store.snapshot_uploaded().await {
+        for name in ["first", "second"] {
+            write_test_data(&store, name.to_string()).await;
+            let upload = store.clone().run_upload_in_loop();
+            tokio::time::timeout(Duration::from_secs(5), upload).await??;
+        }
+        while store.has_old_snapshots.load(Ordering::Acquire) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        write_test_data(&store, "second".to_string()).await;
+        assert!(store.cleanup_lock.try_lock().is_err());
+        write_test_data(&store, "third".to_string()).await;
         tokio::time::timeout(Duration::from_secs(5), store.persist_changes()).await??;
-        assert!(!upload.is_finished());
+        assert!(!store.has_pending_changes().await?);
         remote_fs.set_fault(Fault::None);
-        upload.await?
+        Ok(())
     }
 
     /// Main nodes that share the remote storage, each with a disk of its own.
@@ -2786,9 +2799,7 @@ mod tests {
 
         /// The first step of a start. Nothing else follows if the node dies.
         async fn claim(&self, node: &str) -> Arc<Ownership> {
-            Ownership::claim(self.metastore_fs(node), self.timing)
-                .await
-                .unwrap()
+            Ownership::claim(self.metastore_fs(node), self.timing).await
         }
 
         async fn load(&self, node: &str) -> Arc<RocksStore> {
@@ -2864,11 +2875,14 @@ mod tests {
         assert!(old.persist_changes().await?);
         write_test_data(&old, "after".to_string()).await;
         assert!(old.persist_changes().await?);
-        old.upload_check_point().await?;
-        // It isn't the owner any more, even if it was only slow.
+        // It isn't the owner any more, even if it was only slow. It doesn't know the changes that
+        // were confirmed in the meantime, so it can't take the metastore back either.
         dead.beat().await;
-        assert!(!dead.is_owner().await?);
-        assert!(!dead.can_make_snapshot(None).await?);
+        for _ in 0..3 {
+            assert!(!dead.is_owner().await?);
+            assert!(!dead.can_make_snapshot(None).await?);
+            tokio::time::sleep(dead_after).await;
+        }
         write_test_data(&old, "last".to_string()).await;
         assert!(old.persist_changes().await?);
 
@@ -2953,6 +2967,50 @@ mod tests {
         // Claims don't pile up.
         let files = nodes.metastore_fs("any").list_owner_files().await?;
         assert_eq!(files.len(), 1);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn changes_are_confirmed_without_a_remote_storage() -> Result<(), CubeError> {
+        let config = Config::test("no_remote_storage");
+        let root = tempfile::tempdir()?;
+        let path = root.path().join("metastore");
+        let start = async || {
+            let fs = LocalDirRemoteFs::new(None, root.path().to_path_buf());
+            let fs = BaseRocksStoreFs::new_for_metastore(fs, config.config_obj());
+            RocksMetaStore::load_from_remote(path.to_str().unwrap(), fs, config.config_obj()).await
+        };
+        for name in ["first", "second"] {
+            let store = start().await?;
+            for change in ["a", "b"] {
+                store
+                    .create_schema(format!("{}_{}", name, change), false)
+                    .await?;
+                assert!(store.store.persist_changes().await?);
+            }
+            assert!(root.path().join("metastore-current").exists());
+        }
+        assert_eq!(start().await?.get_schemas().await?.len(), 4);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn node_without_a_claim_confirms_nothing() -> Result<(), CubeError> {
+        let day = Duration::from_secs(86400);
+        let nodes = MainNodes::new("no_claim", day, day);
+        // The directory of the claims can't be made.
+        let remote = nodes.root.path().join("remote");
+        std::fs::create_dir_all(&remote)?;
+        std::fs::write(remote.join("metastore-owner"), "")?;
+        let store = nodes.start("node").await;
+        std::fs::remove_file(remote.join("metastore-owner"))?;
+        // As before there were claims.
+        write_test_data(&store, "first".to_string()).await;
+        store.run_upload().await?;
+        write_test_data(&store, "second".to_string()).await;
+        assert!(!store.persist_changes().await?);
+        assert!(!store.is_owner().await?);
+        assert!(store.upload_check_point().await.is_err());
         Ok(())
     }
 

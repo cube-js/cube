@@ -3,6 +3,7 @@
 
 use crate::config::jittered;
 use crate::iceberg::branches::{on_branch, references};
+use crate::iceberg::metastore_catalog::is_metastore_error;
 use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt};
 use iceberg::expr::Predicate;
@@ -614,6 +615,9 @@ async fn commit_to(
             Ok((table, kept)) => {
                 writer.discard_except(&table, &kept).await;
                 return Ok(table);
+            }
+            Err(CommitError::Unknown(e)) if is_metastore_error(&e) => {
+                return Err(CommitError::Unknown(e))
             }
             Err(CommitError::Unknown(e)) => match catalog.load_table(base.identifier()).await {
                 Ok(table) if writer.is_committed(table.metadata()) => {

@@ -371,12 +371,29 @@ impl BaseRocksStoreFs {
             .remote_fs
             .local_file(format!("{}-current", self.name))
             .await?;
-        if fs::metadata(current_metastore_file.as_str()).await.is_ok() {
-            fs::remove_file(current_metastore_file.as_str()).await?;
-        }
-        self.remote_fs
-            .download_file(format!("{}-current", self.name), None)
+        // Out of the way, or it would be taken for the remote file.
+        let local_copy = self
+            .remote_fs
+            .local_file(format!("previous-{}-current", self.name))
             .await?;
+        let has_local_copy = fs::rename(&current_metastore_file, &local_copy)
+            .await
+            .is_ok();
+        let downloaded = self
+            .remote_fs
+            .download_file(format!("{}-current", self.name), None)
+            .await;
+        if let Err(e) = downloaded {
+            if !has_local_copy {
+                return Err(e);
+            }
+            // Without a remote storage, the local copy is the file itself.
+            let remote = self.remote_fs.list(format!("{}-current", self.name)).await;
+            fs::rename(&local_copy, &current_metastore_file).await?;
+            if !remote?.is_empty() {
+                return Err(e);
+            }
+        }
         self.parse_local_current_snapshot_id().await
     }
 

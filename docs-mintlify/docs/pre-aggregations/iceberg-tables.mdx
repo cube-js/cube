@@ -1260,15 +1260,24 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 ### Changes fail during an update of Cube Store {#changes-fail-during-an-update}
 
 When an update replaces the router, the new one can start before the old one stops. From then on,
-changes to namespaces, tables and views of the built-in catalog that go through the old router fail
-with the error `Another main node of Cube Store has taken over`.
+every change to namespaces, tables and views of the built-in catalog, inserts included, fails on the
+old router with the error `Another main node of Cube Store has taken over`.
 
-1. Wait until only one router is left. Until then, the old router can show a change that will be lost.
+1. Wait until only one router is left. The old router can show a change that the new one doesn't have.
 2. Check whether your change was made, and repeat it if not.
-3. If the router that is left goes on to refuse changes for more than a few minutes, restart it.
+3. If changes still fail with this error after a few minutes, restart the router that is left, or
+   [contact support](/admin/account-billing/support) if Cube runs Cube Store for you. Then repeat
+   step 2, because the router can lose the changes that it refused, even if it showed them before.
+
+The error `Cube Store can't find out which main node is in charge` means that the router can't reach
+its storage. Restore the access, then check whether your change was made.
 
 ## Limitations
 
+- A change to the built-in catalog succeeds when the router has uploaded it to its storage. If that takes
+  more than 20 seconds, the change succeeds without it, and the router uploads it later. It's lost if the
+  router is replaced or loses its disk before that. The log of the router then has the error
+  `Change of the Iceberg catalog (...) is not uploaded yet`.
 - Cube Store refuses a statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a
   row. Each `JOIN`, `UNION`, `INTERSECT`, `EXCEPT` or query of a `WITH` clause counts as two of them.
   - To compare a column with many values, use `IN` with a list instead of a chain of `OR`. Divide other

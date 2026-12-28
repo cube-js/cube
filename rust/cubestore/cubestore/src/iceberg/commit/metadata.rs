@@ -1,6 +1,7 @@
 //! Commits that change what the metadata of a table says about it, and none of its files.
 
 use super::{CommitError, Retries};
+use crate::iceberg::metastore_catalog::is_metastore_error;
 use crate::CubeError;
 use iceberg::spec::{PartitionSpec, SchemaRef, TableMetadata, TableMetadataRef, TableProperties};
 use iceberg::table::Table;
@@ -61,6 +62,9 @@ pub async fn commit_metadata(
         // Catalogs refuse a commit with `PreconditionFailed` before they send it.
         if error.kind() == ErrorKind::PreconditionFailed {
             return Err(commit_error(CommitError::Failed(error)));
+        }
+        if is_metastore_error(&error) {
+            return Err(commit_error(CommitError::Unknown(error)));
         }
         // A conflict can come from a repeated request after the first one was committed.
         let now = match catalog.load_table(&ident).await {

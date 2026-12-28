@@ -1885,10 +1885,12 @@ impl RocksMetaStore {
             let store = metastore_fs.load_from_remote(path, config, details).await?;
             return Ok(Self::new_from_store(store));
         }
-        let ownership = Ownership::claim(metastore_fs.clone(), OwnershipTiming::default()).await?;
+        let ownership = Ownership::claim(metastore_fs.clone(), OwnershipTiming::default()).await;
+        ownership.set_aside_outdated(path).await?;
         let store = ownership
             .beat_during(metastore_fs.load_from_remote(path, config, details))
             .await?;
+        ownership.remember(path).await?;
         store.set_ownership(ownership);
         Ok(Self::new_from_store(store))
     }
@@ -1904,7 +1906,7 @@ impl RocksMetaStore {
             .process(
                 self.clone(),
                 move |_| async move { Ok(Delay::new(Duration::from_secs(upload_interval)).await) },
-                async move |m, _| m.store.run_upload().await,
+                async move |m, _| m.store.clone().run_upload_in_loop().await,
             )
             .await;
     }
@@ -2008,7 +2010,7 @@ impl RocksMetaStore {
         CubeError::user(format!(
             "{}, so this change may be lost. When only one main node is left, check whether the \
              change was made, and repeat it if not. If that node goes on to refuse changes, \
-             restart it",
+             restart it and check again",
             reason
         ))
     }
@@ -7685,6 +7687,50 @@ mod tests {
             names.collect::<std::collections::BTreeSet<_>>(),
             ["after", "before"].into()
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn outdated_local_metastore_is_not_used() -> Result<(), CubeError> {
+        let config = Config::test("outdated_local_metastore");
+        let root = tempfile::tempdir()?;
+        let start = async |node: &str| {
+            let local = root.path().join(node);
+            let fs = LocalDirRemoteFs::new(Some(root.path().join("remote")), local.clone());
+            RocksMetaStore::load_from_remote(
+                local.join("metastore").to_str().unwrap(),
+                BaseRocksStoreFs::new_for_metastore(fs, config.config_obj()),
+                config.config_obj(),
+            )
+            .await
+        };
+        let old = start("old").await?;
+        old.create_schema("not_uploaded".to_string(), false).await?;
+        drop(old);
+        // Nothing is confirmed yet, and nobody else was here.
+        let old = start("old").await?;
+        old.get_schema("not_uploaded".to_string()).await?;
+        let levels = |name: &str| vec![name.to_string()];
+        let create = async |store: &Arc<RocksMetaStore>, name: &str| {
+            store
+                .create_iceberg_namespace("lake".to_string(), levels(name), BTreeMap::new())
+                .await
+        };
+        create(&old, "first").await?.unwrap();
+        drop(old);
+        let old = start("old").await?;
+        old.create_schema("kept".to_string(), false).await?;
+        drop(old);
+        let old = start("old").await?;
+        old.get_schema("kept".to_string()).await?;
+
+        create(&start("new").await?, "second").await?.unwrap();
+        drop(old);
+        let old = start("old").await?;
+        for name in ["first", "second"] {
+            let found = old.iceberg_namespace("lake".to_string(), levels(name));
+            assert!(found.await?.is_ok(), "{}", name);
+        }
         Ok(())
     }
 
