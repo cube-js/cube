@@ -55,7 +55,7 @@ use crate::metastore::multi_index::{
     MultiIndexIndexKey, MultiPartition, MultiPartitionIndexKey, MultiPartitionRocksIndex,
     MultiPartitionRocksTable,
 };
-use crate::metastore::ownership::{Ownership, OwnershipTiming};
+use crate::metastore::ownership::{Confirmation, Ownership, OwnershipTiming};
 use crate::metastore::partition::PartitionIndexKey;
 use crate::metastore::replay_handle::{
     validate_seq_pointers_by_location, ReplayHandle, ReplayHandleIndexKey, ReplayHandleRocksIndex,
@@ -1509,6 +1509,8 @@ impl RocksStoreDetails for RocksMetaStoreDetails {
     }
 }
 
+const OVERTAKEN: &str = "Another main node of Cube Store has taken over";
+
 /// Shorter than what the Iceberg module waits when it drops the table of a failed statement.
 const ICEBERG_CATALOG_UPLOAD_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -1885,7 +1887,8 @@ impl RocksMetaStore {
             let store = metastore_fs.load_from_remote(path, config, details).await?;
             return Ok(Self::new_from_store(store));
         }
-        let ownership = Ownership::claim(metastore_fs.clone(), OwnershipTiming::default()).await;
+        let ownership =
+            Ownership::claim(metastore_fs.clone(), OwnershipTiming::default(), path).await;
         ownership.set_aside_outdated(path).await?;
         let store = ownership
             .beat_during(metastore_fs.load_from_remote(path, config, details))
@@ -1988,7 +1991,7 @@ impl RocksMetaStore {
             let error = match tokio::time::timeout(ICEBERG_CATALOG_UPLOAD_TIMEOUT, upload).await {
                 Ok(Ok(Ok(true))) => None,
                 // The files of the change stay, as after any error with an unknown outcome.
-                Ok(Ok(Ok(false))) => return Err(Self::change_may_be_lost(None)),
+                Ok(Ok(Ok(false))) => return Err(Self::change_may_be_lost(OVERTAKEN)),
                 Ok(Ok(Err(e))) => Some(e.to_string()),
                 Ok(Err(e)) => Some(e.to_string()),
                 Err(_) => Some("timed out".to_string()),
@@ -1996,32 +1999,31 @@ impl RocksMetaStore {
             // The change is made, so an error would only make the client repeat it. The upload loop
             // tries again.
             if let Some(error) = error {
-                let can_upload_later = self.store.can_upload_later();
-                match tokio::time::timeout(Duration::from_secs(5), can_upload_later).await {
-                    Ok(Ok(true)) => {}
-                    Ok(Ok(false)) => return Err(Self::change_may_be_lost(None)),
-                    Ok(Err(e)) => return Err(Self::change_may_be_lost(Some(e))),
-                    Err(e) => return Err(Self::change_may_be_lost(Some(e.into()))),
-                }
                 log::error!(
                     "Change of the Iceberg catalog ({}) is not uploaded yet: {}",
                     op_name,
                     error
                 );
+                let confirm = self.store.confirm_later();
+                let confirmation = tokio::time::timeout(Duration::from_secs(5), confirm).await;
+                let reason = match confirmation.map_err(CubeError::from).flatten() {
+                    Ok(Confirmation::Confirmed) => return Ok(result),
+                    Ok(Confirmation::Overtaken) => OVERTAKEN.to_string(),
+                    Ok(Confirmation::NeedsSnapshot) => {
+                        format!("Cube Store can't save its metastore ({})", error)
+                    }
+                    Err(e) => format!(
+                        "Cube Store can't find out which main node is in charge ({})",
+                        e
+                    ),
+                };
+                return Err(Self::change_may_be_lost(&reason));
             }
         }
         Ok(result)
     }
 
-    /// `unknown` is the reason if it isn't known which node is the main one.
-    fn change_may_be_lost(unknown: Option<CubeError>) -> CubeError {
-        let reason = match unknown {
-            Some(e) => format!(
-                "Cube Store can't find out which main node is in charge ({})",
-                e
-            ),
-            None => "Another main node of Cube Store has taken over".to_string(),
-        };
+    fn change_may_be_lost(reason: &str) -> CubeError {
         CubeError::user(format!(
             "{}, so this change may be lost. When only one main node is left, check whether the \
              change was made, and repeat it if not. If that node goes on to refuse changes, \
@@ -7718,19 +7720,24 @@ mod tests {
         let old = start("old").await?;
         old.create_schema("kept".to_string(), false).await?;
         drop(old);
-        // A start that fails while it loads the metastore.
+        // Starts that die right after their claim, or while they load the metastore.
         let local = root.path().join("old");
-        let fs = LocalDirRemoteFs::new(Some(root.path().join("remote")), local.clone());
-        let fs = BaseRocksStoreFs::new_for_metastore(fs, config.config_obj());
-        Ownership::claim(fs, OwnershipTiming::default())
-            .await
-            .set_aside_outdated(local.join("metastore").to_str().unwrap())
-            .await?;
+        let path = local.join("metastore");
+        let path = path.to_str().unwrap();
+        let claim = async || {
+            let fs = LocalDirRemoteFs::new(Some(root.path().join("remote")), local.clone());
+            let fs = BaseRocksStoreFs::new_for_metastore(fs, config.config_obj());
+            Ownership::claim(fs, OwnershipTiming::default(), path).await
+        };
+        claim().await;
+        claim().await.set_aside_outdated(path).await?;
         let old = start("old").await?;
         old.get_schema("kept".to_string()).await?;
 
         create(&start("new").await?, "second").await?.unwrap();
         drop(old);
+        // The local metastore stays outdated when a start dies.
+        claim().await;
         let old = start("old").await?;
         for name in ["first", "second"] {
             let found = old.iceberg_namespace("lake".to_string(), levels(name));

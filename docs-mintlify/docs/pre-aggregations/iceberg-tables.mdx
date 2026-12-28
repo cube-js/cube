@@ -765,7 +765,8 @@ Other queries see either all rows of an insert or none of them. Inserts and
 `CREATE TABLE ... AS` stop after
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. An insert
 that ran out of time or got no answer from the catalog can still have added its rows,
-so check the table before you repeat it.
+so check the table before you repeat it. After an error about the main node of Cube Store or its metastore, first follow
+[Changes fail during an update of Cube Store](#changes-fail-during-an-update).
 
 `DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
 its files in storage. Add `PURGE` to delete them too. A REST catalog deletes
@@ -850,7 +851,8 @@ can repeat the statement.
 Like inserts, changes stop after
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout]. A change that ran out of time or got
 no answer from the catalog can still have been made, so check the table before you repeat
-it. Otherwise, a statement such as `SET amount = amount * 1.2` can apply twice.
+it. Otherwise, a statement such as `SET amount = amount * 1.2` can apply twice. After an error about the main node of Cube Store or its metastore, first follow
+[Changes fail during an update of Cube Store](#changes-fail-during-an-update).
 
 Each time a statement runs again because of a conflict, the router logs a line that starts
 with `Running a change of an Iceberg table again` and ends with the reason. If that happens
@@ -892,7 +894,8 @@ its table change while it runs. Run it again.
 Each statement changes one column, the partitioning, one or more properties, or the name of a table. If another statement or engine changes the
 table at the same time, Cube Store makes the change again on top of the other one, except when it
 [renames a table in AWS Glue](#rename-a-table). If the
-statement says that the change may have been made, check the table before you repeat it. With
+statement says that the change may have been made, check the table before you repeat it. After an error about the main node of Cube Store or its metastore, first follow
+[Changes fail during an update of Cube Store](#changes-fail-during-an-update). With
 `ALTER TABLE IF EXISTS`, a table that doesn't exist is not an error.
 
 ### Rename a table
@@ -923,7 +926,7 @@ Queries, data models and other engines have to use the new name from then on.
 [Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the table. Statements that
 still write to it under the old name fail.
 
-If a rename fails with an error about the main node of Cube Store, follow
+If a rename fails with an error about the main node of Cube Store or its metastore, follow
 [Changes fail during an update of Cube Store](#changes-fail-during-an-update). After any other error,
 check which of the two names exists. If it's only the old one, run the statement
 again. If it keeps failing, the catalog may not be able to [rename tables](#limitations). If it's only the new one, the table was renamed. If both exist, compare their
@@ -1279,6 +1282,11 @@ The error `Cube Store can't find out which main node is in charge` means that th
 its storage, or that the storage answers too slowly. Restore the access, then follow steps 1 to 3,
 because another router can have taken over in the meantime.
 
+The error `Cube Store can't save its metastore` gives the reason in parentheses. After
+[`SYS METASTORE SET_CURRENT`][ref-metastore], changes fail with it until you finish the steps to roll
+the metastore back. Otherwise, restore the access to the storage, check whether your change was made,
+and repeat it if not.
+
 ## Limitations
 
 - A change to the built-in catalog normally succeeds only after the router has uploaded it to its
@@ -1387,7 +1395,7 @@ because another router can have taken over in the meantime.
   [`remove_orphan_files`](/docs/pre-aggregations/iceberg-table-maintenance#delete-files-that-no-snapshot-has).
 - A failed `CREATE TABLE ... AS` can leave its table in the catalog. The next
   attempt then says that the table already exists. With `IF NOT EXISTS`, the next
-  attempt succeeds but adds no rows. After an error about the main node of Cube Store, first follow
+  attempt succeeds but adds no rows. After an error about the main node of Cube Store or its metastore, first follow
   [Changes fail during an update of Cube Store](#changes-fail-during-an-update).
   Check the table before you drop it. If it's
   empty, drop it, delete the files that the failed attempt left in its `location` if you

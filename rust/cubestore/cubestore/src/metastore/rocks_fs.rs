@@ -66,6 +66,8 @@ pub struct BaseRocksStoreFs {
     snapshots_lifetime: u64,
     // A copy of the upload-concurrency config -- we multiply this for our deletes.
     snapshots_deletion_batch_size: u64,
+    /// Held while the local copy of the name of the current snapshot is replaced or read.
+    current_copy_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl BaseRocksStoreFs {
@@ -82,6 +84,7 @@ impl BaseRocksStoreFs {
             minimum_snapshots_count,
             snapshots_lifetime,
             snapshots_deletion_batch_size,
+            current_copy_lock: Arc::new(tokio::sync::Mutex::new(())),
         })
     }
     pub fn new_for_cachestore(
@@ -97,6 +100,7 @@ impl BaseRocksStoreFs {
             minimum_snapshots_count,
             snapshots_lifetime,
             snapshots_deletion_batch_size,
+            current_copy_lock: Arc::new(tokio::sync::Mutex::new(())),
         })
     }
 
@@ -367,6 +371,7 @@ impl BaseRocksStoreFs {
 
         info!("Downloading remote {}", self.name);
 
+        let _lock = self.current_copy_lock.lock().await;
         let current_metastore_file = self
             .remote_fs
             .local_file(format!("{}-current", self.name))
@@ -585,7 +590,9 @@ impl MetaStoreFs for BaseRocksStoreFs {
                 snapshots.insert(millis);
             }
         }
+        let lock = self.current_copy_lock.lock().await;
         let current_id = self.parse_local_current_snapshot_id().await.unwrap_or(None);
+        drop(lock);
         let res = snapshots
             .into_iter()
             .map(|v| SnapshotInfo {
