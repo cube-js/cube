@@ -1173,8 +1173,6 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
     15 digits. To avoid this in an addition, subtraction or multiplication, cast the number:
     `amount * CAST(1.2 AS DECIMAL(2, 1))`. Don't cast it in a division, because a division of two
     `DECIMAL` values keeps only a few digits after the point.
-  - Cube Store can round a long number with an exponent even in a cast. Write `9007199254740993.25`
-    instead of `9.00719925474099325e15`.
 - A query can fail when it returns a date or timestamp before September 21, 1677
   or after April 11, 2262, such as `0001-01-01` or `9999-12-31`. Cast the column
   to `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`.

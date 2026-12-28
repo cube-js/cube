@@ -46,8 +46,13 @@ impl VisitorMut for KeepDigits {
         if signed.parse::<i64>().is_ok() || signed.parse::<u64>().is_ok() {
             return ControlFlow::Continue(());
         }
-        if is_long(number) {
-            let digits = Value::SingleQuotedString(signed);
+        let digits = if is_long(number) {
+            Some(signed)
+        } else {
+            without_exponent(number).map(|digits| format!("{}{}", sign, digits))
+        };
+        if let Some(digits) = digits {
+            let digits = Value::SingleQuotedString(digits);
             *expr = Expr::Cast {
                 kind: CastKind::Cast,
                 expr: Box::new(Expr::value(digits)),
@@ -92,6 +97,28 @@ fn is_long(number: &str) -> bool {
     let digits = number.trim_start_matches(['0', '.']).bytes();
     let digits = digits.filter(u8::is_ascii_digit).count();
     is_plain_number(number) && digits > DOUBLE_DIGITS
+}
+
+/// Writes a number that has an exponent without it, unless no decimal could hold it. Its double can
+/// differ from it also if it's short, such as `1e23`.
+fn without_exponent(number: &str) -> Option<String> {
+    let (number, exponent) = number.split_once(['e', 'E'])?;
+    let exponent = exponent.parse::<i32>().ok()?;
+    if !is_plain_number(number) || exponent.unsigned_abs() > DECIMAL256_MAX_PRECISION.into() {
+        return None;
+    }
+    let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
+    let mut digits = format!("{}{}", whole, fraction);
+    let point = whole.len() as i32 + exponent;
+    if point < 0 {
+        digits.insert_str(0, &"0".repeat(point.unsigned_abs() as usize));
+    }
+    let point = point.max(0) as usize;
+    while digits.len() < point {
+        digits.push('0');
+    }
+    digits.insert(point, '.');
+    Some(digits)
 }
 
 /// Whether it has only digits and at most one point, so no exponent.
@@ -199,8 +226,8 @@ impl Number {
         (self.whole + self.fraction).max(1)
     }
 
-    /// The number as the smallest decimal that holds it. A double that has at most 15 digits is
-    /// exact in it, which it isn't with a larger scale. A `Decimal256` makes the common type of a
+    /// The number as the smallest decimal that holds it. A double that has at most 15 digits, which
+    /// all others are kept as text for, is exact in it, but isn't with a larger scale. A `Decimal256` makes the common type of a
     /// comparison one too.
     fn decimal(self, fits_128: bool) -> LogicalExpr {
         let precision = self.precision() as u8;
@@ -324,5 +351,31 @@ fn number(expr: &LogicalExpr) -> Option<Number> {
             is_plain_number(digits).then(|| Number::new(expr, digits, true))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_without_exponent() {
+        for (number, expected) in [
+            ("1e3", "1000."),
+            ("1E23", "100000000000000000000000."),
+            ("1.25e1", "12.5"),
+            ("1.25e+2", "125."),
+            ("1.5e-3", ".0015"),
+            (".5e-1", ".05"),
+            ("12e-1", "1.2"),
+            ("12e-2", ".12"),
+        ] {
+            let digits = without_exponent(number).unwrap();
+            assert_eq!(digits.parse::<f64>(), number.parse::<f64>(), "{number}");
+            assert_eq!(digits, expected, "{number}");
+        }
+        for number in ["1.5", "1e77", "1e99999999999"] {
+            assert_eq!(without_exponent(number), None, "{number}");
+        }
     }
 }

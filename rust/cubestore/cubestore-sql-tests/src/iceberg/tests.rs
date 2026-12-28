@@ -2089,6 +2089,19 @@ pub async fn iceberg_decimal_numbers(service: Box<dyn SqlClient>) -> TestResult 
         "SELECT CAST(a / CAST(0.3 AS DECIMAL(2, 1)) AS VARCHAR) FROM lake.db.numbers WHERE id = 2";
     assert_eq!(query(service, sql).await, rows(&["0.333333"]));
 
+    // The doubles of numbers with an exponent can have other digits.
+    query(service, "INSERT INTO lake.db.numbers (id, a, c) VALUES (13, 9.00719925474099325e15, 1e23), (14, -1.23456789012345e14, 1.23456789012345e18)").await;
+    let sql = "SELECT CAST(a AS VARCHAR), CAST(c AS VARCHAR) FROM lake.db.numbers WHERE c IN (1e23, 1.23456789012345E+18) AND a IN (9.00719925474099325e15, -1.23456789012345e14) ORDER BY id";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[
+            ("9007199254740993.25", "100000000000000000000000.00"),
+            ("-123456789012345.00", "1234567890123450000.00")
+        ])
+    );
+    let mixed = "SELECT id FROM lake.db.numbers WHERE d < 1 AND a IN (d, 1e-25, 0.1)";
+    assert!(query(service, mixed).await.is_empty());
+
     // Types stay: a number with a point is a double.
     assert_eq!(
         query(
