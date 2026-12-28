@@ -31,8 +31,8 @@ tab is empty, check that **Enable SQL API** is on; see
 These credentials belong to the deployment, not to a person. Queries that use them have no
 user, groups or user attributes, so they can't read cubes and views whose [access
 policies][ref-dap] are only for groups. With the [authentication
-integration][ref-auth-integration] on, they can also [run queries as any Cube
-user][ref-switch-user], so share them only with services you trust.
+integration][ref-auth-integration] on, anyone who has the credentials can also [run
+queries as any Cube user][ref-switch-user], so share them only with services you trust.
 
 To query with your own permissions, sign in with your Cube email as the user name and your
 [personal Core Data API token][ref-personal-token] as the password. The deployment needs

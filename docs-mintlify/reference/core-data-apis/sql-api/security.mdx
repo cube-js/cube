@@ -7,11 +7,11 @@ Decide who can connect to the [SQL API][ref-sql-api] and which data each of them
 You can give each user a password and a [security context][ref-security-context], or let
 one service account run queries as different users.
 
-In production, the SQL API accepts one user name and password by default, set with
+Outside development mode, Cube Core accepts one user name and password by default, set with
 [`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user) and
 [`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password).
-Its security context is empty, so it has no groups, and it can't query cubes and views
-whose [access policies][ref-dap] are only for groups.
+That user's security context is empty, so the user has no groups and can't query cubes and
+views whose [access policies][ref-dap] are only for groups.
 
 ## Use your Cube users {#cube-users}
 
@@ -40,6 +40,8 @@ Define [`check_sql_auth`][ref-config-check-sql-auth] to look up the user who sig
 Return their password, which Cube compares with the one the client sent, and their
 security context. Throw an error for a user you don't know. Your function replaces
 `CUBEJS_SQL_USER` and `CUBEJS_SQL_PASSWORD`: to keep that account working, return it too.
+With the authentication integration on, [Cube users](#cube-users) can still sign in as
+themselves.
 
 Here, `alice` is a manager, and `bob` is in sales and works with one state.
 `bi_service` is a service account for a BI tool, with a group of its own.
@@ -222,11 +224,15 @@ uses that person's security context.
 
 In Cube, the deployment's SQL API user can already switch to any [Cube user](#cube-users)
 when the authentication integration is on.
-In Cube Core, name the account that can switch:
+In Cube Core, or to use a service account of your own in Cube, name the account that can
+switch:
 
 ```dotenv
 CUBEJS_SQL_SUPER_USER=bi_service
 ```
+
+In Cube, this account replaces the deployment's SQL API user, which then can't switch. To
+let more than one account switch, [define a function](#choose-who-can-switch).
 
 ### Switch for the whole session
 
@@ -247,7 +253,11 @@ SET ROLE bob;
 
 - Send it as a separate request, before the queries. Cube loads the tables a user can see
   once per request.
-- If the statement fails, stop. Later queries in the session run as the service account.
+- If the statement fails, stop. Later queries run as the user the session had before, such
+  as the service account.
+- Send it again after every reconnect. A new connection runs queries as the service account
+  until you do. In Cube, the SQL API regularly [closes old
+  connections][ref-connection-lifetime].
 - By default, the session can't then switch to a different user, not even back to the service
   account. Open a new connection for the next person, and don't share it through a connection
   pool.
@@ -279,8 +289,8 @@ GROUP BY 1;
   subqueries, CTEs and unions. A part without the filter runs as the service account.
 - The service account has to see the view, or the query fails with `Table or CTE with name
   'orders_view' not found`. In Cube, the SQL API user has no groups, so use `SET ROLE` for
-  views whose policies are only for groups. In Cube Core, add a policy for the service
-  account's group. With a filter that matches nothing, the account sees the view and gets no
+  views whose policies are only for groups. For a service account of your own, add a policy
+  for its group. With a filter that matches nothing, the account sees the view and gets no
   rows on its own:
 
   <CodeGroup>
@@ -327,7 +337,10 @@ Cube calls `check_sql_auth` again:
 - If it throws an error, such as for a user you removed, Cube closes the session.
 
 After a switch, Cube checks the user that the session switched to, not the service account.
-A changed password doesn't close open sessions.
+A changed password or a revoked personal token doesn't close open sessions.
+
+For [Cube users](#cube-users), Cube also looks up their groups and user attributes when they
+run a query, so a change to those applies without waiting for this check.
 
 To change the interval, set
 [`CUBESQL_AUTH_EXPIRE_SECS`](/reference/configuration/environment-variables#cubesql_auth_expire_secs).
@@ -344,6 +357,7 @@ instance.
 [ref-config-can-switch-sql-user]: /reference/configuration/config#can_switch_sql_user
 [ref-config-check-sql-auth]: /reference/configuration/config#check_sql_auth
 [ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
+[ref-connection-lifetime]: /reference/core-data-apis/sql-api#connection-lifetime
 [ref-config-context-to-groups]: /reference/configuration/config#context_to_groups
 [ref-users]: /admin/users-and-permissions/manage-users
 [ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
