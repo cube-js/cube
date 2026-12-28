@@ -63,6 +63,20 @@ pub async fn create_table_as_select(service: Box<dyn SqlClient>) -> TestResult {
     let sql = "SELECT table_name, table_schema, active FROM pre.state";
     assert_eq!(query(service, sql).await, rows(&[("types", "pre", true)]));
 
+    // Digits after the decimal point are rounded, those before it have to fit.
+    run(
+        service,
+        &["CREATE TABLE pre.rounded AS SELECT CAST('0.123456789012' AS decimal(38, 12)) a, CAST('12345678901234567.8' AS decimal(27, 8)) b, CAST('12345678901234567890.25' AS decimal(27, 2)) c"],
+    )
+    .await;
+    let sql = "SELECT CAST(a AS text), CAST(b AS text), CAST(c AS text) FROM pre.rounded";
+    let expected = rows(&[(
+        "0.1234567890",
+        "12345678901234567.8000000000",
+        "12345678901234567890.25",
+    )]);
+    assert_eq!(query(service, sql).await, expected);
+
     // Two cleanups can drop an old table at the same time.
     let sql = "DROP TABLE IF EXISTS pre.state";
     try_join_all((0..4).map(|_| service.exec_query(sql))).await?;

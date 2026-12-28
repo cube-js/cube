@@ -948,8 +948,11 @@ The port of the data source.
 
 If `true`, pre-aggregations keep the precision and scale of `decimal(p, s)`
 columns in Cube Store. If `false`, Cube Store stores them as generic `decimal`
-columns. It applies to every data source: it has no `CUBEJS_DS_<NAME>_` or
-`PRE_AGGREGATIONS_` form.
+columns. It has no `CUBEJS_DS_<NAME>_` or `PRE_AGGREGATIONS_` form, so it applies
+to all data sources, except
+[Cube Store](/admin/connect-to-data/data-sources/cube-store). Pre-aggregations of a
+Cube Store data source always use the precision and scale of the query, within
+the limits of [`CUBESTORE_ALLOW_DECIMAL128`](#cubestore_allow_decimal128).
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -3772,8 +3775,9 @@ imports and compaction, it runs at once.
 
 ### `CUBESTORE_ALLOW_DECIMAL128`
 
-If `true`, Cube Store keeps the precision and scale that `CREATE TABLE`
-declares for a decimal column of a Cube Store table. If `false`, it caps the
+If `true`, Cube Store keeps the precision and scale of a decimal column of a
+Cube Store table, as `CREATE TABLE` declares them or as the query of a
+`CREATE TABLE ... AS` returns them. If `false`, it caps the
 precision at 27 digits and stores any scale above 5 as 10.
 [Iceberg tables][ref-cubestore-iceberg] keep the declared precision and scale
 with either value.

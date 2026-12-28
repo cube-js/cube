@@ -243,8 +243,8 @@ To add an index to a table with data, or to keep the result of a query as a tabl
 from a query. Put the query in parentheses if you add indexes after it:
 
 ```sql
-CREATE TABLE shop.orders_by_customer AS (SELECT * FROM shop.orders)
-  INDEX by_customer (customer_id);
+CREATE TABLE shop.customers_by_city AS (SELECT * FROM shop.customers)
+  INDEX by_city (city);
 ```
 
 The new table gets its columns from the query. You can query the table once it has all rows. If
@@ -252,8 +252,8 @@ the query fails, there's no new table. The query fails if it takes longer than
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. It can also reach the
 same memory and disk limits as [pre-aggregation builds](#pre-aggregation-build-strategies).
 
-To query the copy, set `sql_table` of the cube to its name, here `shop.orders_by_customer`. Rows
-that you add to `shop.orders` later aren't added to the copy.
+To query the copy, set `sql_table` of the cube to its name, here `shop.customers_by_city`. Rows
+that you add to `shop.customers` later aren't added to the copy.
 
 ## Large results
 
@@ -304,10 +304,12 @@ time out while they wait, see
 [Set memory, disk and time limits](/docs/pre-aggregations/iceberg-query-performance#set-memory-disk-and-time-limits).
 
 In Cube Store, these builds share the memory and disk limits of Iceberg queries, even if they
-read no Iceberg table. If you run Cube Store yourself and a build reaches the memory limit, raise
-[`CUBESTORE_ICEBERG_MEMORY_LIMIT`](/reference/configuration/environment-variables#cubestore_iceberg_memory_limit).
-If it reaches the disk limit, raise
-[`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](/reference/configuration/environment-variables#cubestore_iceberg_max_spill_size).
+read no Iceberg table. If a build reaches one of these limits, split the pre-aggregation into smaller
+partitions. If you run Cube Store yourself, you can also raise
+[`CUBESTORE_ICEBERG_MEMORY_LIMIT`](/reference/configuration/environment-variables#cubestore_iceberg_memory_limit)
+for the memory limit, or
+[`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](/reference/configuration/environment-variables#cubestore_iceberg_max_spill_size)
+for the disk limit.
 
 ### Builds that load rows into Cube
 
@@ -334,15 +336,16 @@ builds it by itself. If that Cube Store is older than Cube and can't do this, th
 - If a pre-aggregation with [`external: false`][ref-external] has indexes, its build fails with
   `table already has data`. Remove the indexes. A rollup can keep them if you remove
   `external: false` instead.
-- A pre-aggregation build, or a `CREATE TABLE ... AS`, fails with
-  `Can't store a value of the column` if a decimal has more digits than its column can keep. By
-  default, a column keeps up to 27 digits, 10 of them after the decimal point if the type has more
-  than 5 there. To keep up to 38 digits, set
+- By default, a decimal column keeps up to 27 digits. If its type has more than 5 digits after the
+  decimal point, the column keeps 10 there and up to 17 before the point. A pre-aggregation build,
+  or a `CREATE TABLE ... AS`, rounds digits after the point that don't fit. It fails with
+  `Can't store a value of the column` if the digits before the point don't fit. To keep up to 38
+  digits, set
   [`CUBESTORE_ALLOW_DECIMAL128`](/reference/configuration/environment-variables#cubestore_allow_decimal128)
-  to `true` on every node if you run Cube Store yourself. Otherwise, cast the value to a decimal type
-  with fewer digits after the decimal point. If it has more than 27 digits before the point, cast it
-  to `DOUBLE`. For a pre-aggregation, add the cast to the `sql` of the dimension or measure. For a
-  `CREATE TABLE ... AS`, add it to the query.
+  to `true` on every node if you run Cube Store yourself. Otherwise, if a build fails, cast the value
+  to a decimal type with at most 5 digits after the point, such as `DECIMAL(27, 2)`. If the value has
+  too many digits before the point for that, cast it to `DOUBLE`. For a pre-aggregation, add the cast
+  to the `sql` of the dimension or measure. For a `CREATE TABLE ... AS`, add it to the query.
 - If the `sql` of a dimension or measure returns a `DATE`, queries that read it can fail with
   `unsupported type Date32`, and so can
   [builds that load rows into Cube](#builds-that-load-rows-into-cube). Use `DATE_TRUNC('day', created_at)` instead of
