@@ -94,13 +94,17 @@ SELECT count(*) FROM lake.reports.orders FOR VERSION AS OF 'end-of-year';
 ```
 
 You can't write to a tag, so it keeps the same rows until someone
-[moves it](#move-a-branch-or-tag). To tag an earlier snapshot, add its
-ID, which you can find in [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table).
-`FROM` also takes the name of a branch or tag, and works for `CREATE BRANCH` too:
+[moves it](#move-a-branch-or-tag).
+
+To tag an earlier snapshot, put its ID after `FROM`. You can find the ID in
+[`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table):
 
 ```sql
 CREATE TAG "before-import" IN TABLE lake.reports.orders FROM 3051729675574597004;
 ```
+
+Instead of an ID, `FROM` can have the name of a branch or tag. `CREATE BRANCH` takes `FROM` in the
+same way.
 
 To see all branches and tags of a table, query its `$refs`:
 
@@ -123,8 +127,9 @@ table back to the state before an import:
 CREATE OR REPLACE BRANCH main IN TABLE lake.reports.orders FROM "before-import";
 ```
 
-A branch loses its later changes this way, unless another branch or tag has them. Without `FROM`,
-the branch or tag moves to the latest snapshot of `main`.
+The branch then lacks its later changes. To bring them back, move the branch to the snapshot it had
+before. Its ID is in [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table) until the
+snapshot expires. Without `FROM`, the branch or tag moves to the latest snapshot of `main`.
 
 ## Choose how long branches and tags stay
 

@@ -1131,17 +1131,30 @@ async fn statements_for_branches_survive_lost_answers() {
     catalog.create(FormatVersion::V2).await;
     let id = |table: &Table, name: &str| head_of(table.metadata(), name);
     // The first one has no snapshot to start from.
-    for trouble in [Trouble::LostAnswer, Trouble::LateConflict] {
+    for trouble in [
+        Trouble::LostAnswer,
+        Trouble::LateConflict,
+        Trouble::LateCommit,
+    ] {
+        let is_late = matches!(trouble, Trouble::LateCommit);
         catalog.make_trouble([trouble]);
         let empty = create("empty");
         change_reference(&catalog, &ident(), &empty).await.unwrap();
-        assert!(id(&catalog.table().await, "empty").is_some());
+        let table = catalog.table().await;
+        assert!(id(&table, "empty").is_some());
+        // The files of its snapshot are there.
+        let view = on_branch(&table, "empty", Runtime::try_current().unwrap()).unwrap();
+        assert!(files(&view).await.is_empty());
         let drop = ReferenceStatement::Drop {
             kind: ReferenceKind::Branch,
             name: "empty".into(),
             if_exists: false,
         };
-        catalog.make_trouble([Trouble::LostAnswer]);
+        catalog.make_trouble([if is_late {
+            Trouble::LateCommit
+        } else {
+            Trouble::LostAnswer
+        }]);
         change_reference(&catalog, &ident(), &drop).await.unwrap();
         assert!(id(&catalog.table().await, "empty").is_none());
     }

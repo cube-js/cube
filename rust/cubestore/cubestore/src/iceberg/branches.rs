@@ -65,19 +65,35 @@ pub async fn change_reference(
 ) -> Result<()> {
     let mut table = catalog.load_table(ident).await?;
     let retries = Retries::new(table.metadata())?;
+    let mut sent = Vec::new();
     let mut attempt = 0;
     loop {
-        let Some(change) = ReferenceChange::plan(&table, statement)? else {
+        // An earlier request can have been carried out after it was looked for.
+        if is_any_made(&sent, table.metadata()) {
+            discard_unused(sent, &table).await;
             return Ok(());
+        }
+        let planned = ReferenceChange::plan(&table, statement);
+        let (change, (updates, writer)) = match planned {
+            Ok(Some(change)) => {
+                let updates = change.updates(&table).await?;
+                (change, updates)
+            }
+            unchanged => {
+                discard_unused(sent, &table).await;
+                return unchanged.map(|_| ()).map_err(Into::into);
+            }
         };
-        let (updates, writer) = change.updates(&table).await?;
         let commit = TableCommit::builder()
             .ident(ident.clone())
             .updates(updates)
             .requirements(change.requirements(&table)?)
             .build();
         let error = match catalog.update_table(commit).await {
-            Ok(_) => return Ok(()),
+            Ok(table) => {
+                discard_unused(sent, &table).await;
+                return Ok(());
+            }
             Err(e) => e,
         };
         // The answer to a commit that was made can be lost, or be wrong after a retry on the way.
@@ -85,13 +101,15 @@ pub async fn change_reference(
             Ok(now) => now,
             Err(_) => return Err(CommitError::Unknown(error)),
         };
-        if change.is_made(now.metadata(), writer.as_ref()) {
-            return Ok(());
-        }
         let is_outdated = writer
             .as_ref()
             .is_some_and(|w| w.is_outdated(now.metadata()));
         let error = if is_outdated { outdated(error) } else { error };
+        sent.push((change, writer));
+        if is_any_made(&sent, now.metadata()) {
+            discard_unused(sent, &now).await;
+            return Ok(());
+        }
         let is_refused = error.retryable()
             || matches!(
                 error.kind(),
@@ -100,10 +118,8 @@ pub async fn change_reference(
         if !is_refused {
             return Err(CommitError::Unknown(error));
         }
-        if let Some(writer) = writer {
-            writer.discard_except(&table, &HashSet::new()).await;
-        }
         let Some(delay) = retries.delay(attempt).filter(|_| error.retryable()) else {
+            discard_unused(sent, &now).await;
             return match error.kind() {
                 ErrorKind::CatalogCommitConflicts => conflict("too many other commits"),
                 _ => Err(CommitError::Failed(error)),
@@ -113,8 +129,25 @@ pub async fn change_reference(
         tokio::time::sleep(delay).await;
         table = match catalog.load_table(ident).await {
             Ok(table) => table,
-            Err(e) => return Err(CommitError::Failed(e)),
+            Err(e) => return Err(CommitError::Unknown(e)),
         };
+    }
+}
+
+/// A change that was sent to the catalog, with the writer of its snapshot if it has one.
+type Sent = (ReferenceChange, Option<SnapshotWriter>);
+
+fn is_any_made(sent: &[Sent], metadata: &TableMetadata) -> bool {
+    sent.iter()
+        .any(|(change, writer)| change.is_made(metadata, writer.as_ref()))
+}
+
+/// Deletes the files of the snapshots that aren't in the table.
+async fn discard_unused(sent: Vec<Sent>, table: &Table) {
+    for writer in sent.into_iter().filter_map(|(_, writer)| writer) {
+        if !writer.is_committed(table.metadata()) {
+            writer.discard_except(table, &HashSet::new()).await;
+        }
     }
 }
 
