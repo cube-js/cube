@@ -689,7 +689,9 @@ components:
     SessionSettingsDto:
       properties:
         email:
-          description: User's email address.
+          description: >-
+            Email address to store on the external user. Used only when Cube creates the user, and
+            ignored afterwards.
           type: string
         externalId:
           description: >-
@@ -730,8 +732,11 @@ components:
             The user's IANA time zone, e.g. `America/New_York`. The agent's queries run in it. Cube
             never infers it from `securityContext` or `userAttributes`. Without it, or with a value
             Cube can't use, `settings.timezone` applies. Without either, queries run in the
-            account-wide time zone while user time zones are on, otherwise in the deployment's
-            default time zone. Read with either authentication method.
+            deployment's default time zone while user time zones are off, and in the account-wide
+            time zone while they're on. An `internalId` user's
+            [personal time zone](/admin/time-zones#personal-time-zone) comes before the
+            account-wide one, if personal time zones are allowed. Read with either authentication
+            method.
           type: string
         settings:
           description: >-

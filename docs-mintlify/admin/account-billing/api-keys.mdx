@@ -130,7 +130,10 @@ pick deployments they have access to.
 </Frame>
 
 A key limited to specific deployments works only on requests for those
-deployments. A request for another deployment is rejected with `403 Forbidden`.
+deployments. A request for another deployment is rejected with `403 Forbidden`. The
+exception is [revoking an embed
+session](/reference/embed-apis/generate-session#revoke-a-session), which works for
+sessions of any deployment.
 
 These endpoints act on the whole account, with no deployment to check the key
 against. They need a key with **All deployments** and reject any other key with
@@ -173,6 +176,11 @@ against. They need a key with **All deployments** and reject any other key with
   - [audit log](/api-reference/audit-log/export-the-audit-log): exporting it
   - [email](/api-reference/email/send-email-to-yourself-workspace-members-or-user-groups):
     sending it
+
+A key limited to specific deployments also can't act as an existing Cube user: [Generate
+Session](/reference/embed-apis/generate-session#authentication) and the [Chat
+API](/reference/embed-apis/chat-api#api-key-authentication) refuse it when the request
+passes `internalId`.
 
 A key limited to specific deployments can still [create API
 keys](/api-reference/api-keys/create-api-key), but each new key must be limited

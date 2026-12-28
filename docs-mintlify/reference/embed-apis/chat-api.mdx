@@ -48,7 +48,10 @@ deployment's **Settings → API credentials → Chat API** tab. The tab shows th
 field only once [Cube token authentication](#cube-token-authentication) is
 turned on. Until then, it links to that setting instead.
 
-{/* TODO: screenshot — Settings → API credentials, Chat API tab with the Endpoint field, with Cube token authentication turned on */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9e11d496-8984-4abc-8464-5d78731c931d/-/format/auto/-/quality/smart/api-credentials-chat-api-light.png" alt="Settings → API credentials page; the Chat API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/eaf4645f-64af-421b-a455-1a8bdd088d05/-/format/auto/-/quality/smart/api-credentials-chat-api-dark.png" alt="Settings → API credentials page; the Chat API tab shows the deployment's endpoint and a sample curl command." />
+</Frame>
 
 Both URLs take the same requests and send the same responses.
 
@@ -172,14 +175,15 @@ because each request acts on behalf of another user.
 With an API key, the request body must include `sessionSettings` with one of:
 
 - `externalId`: a user of your application. Cube creates the user on their
-  first request and updates them on later ones. The ID must be lowercase, with
-  no leading or trailing whitespace.
+  first request and updates them on later ones. The request fails if the ID has
+  uppercase letters, or leading or trailing whitespace.
 - `internalId`: the username of an existing Cube user, the one they sign in to
   Cube with. For most users, it's their email address. The agent queries with
   that user's own permissions, so `internalId` needs a key with **All
-  endpoints**. A key [limited to specific endpoints][ref-api-keys-endpoint-scope]
-  gets an [authentication error](#handle-errors) that reports an invalid token,
-  even though the key is valid.
+  deployments** and **All endpoints**. A key limited to specific
+  [deployments][ref-api-keys-deployment-scope] or
+  [endpoints][ref-api-keys-endpoint-scope] gets an
+  [authentication error](#handle-errors) that starts with `API key rejected`.
 
 `sessionSettings` can also carry the user's access and time zone (see
 [Set access and time zone for the user](#set-access-and-time-zone-for-the-user)).
@@ -208,7 +212,12 @@ The token's payload carries these claims:
   If the token has no `externalId`, Cube uses the standard `sub` claim. One of
   them is required.
 - `scope` (required): an array of scopes that includes `chat`.
-- `email` (optional): the email address to store on the user.
+- `email` (optional): the email address to store on the user. Cube uses it only when it
+  creates the user, and ignores it if the user already exists. Without it, Cube
+  stores `externalId` if that is an email address, and a placeholder otherwise. To
+  change the address of an existing user,
+  [provision the user](/api-reference/embed-tenants/provision-an-embed-user) with the
+  same `externalId` and the new `email`, in the embed tenant they belong to.
 - `tenantId` or `tenant_id` (optional): the name of the
   [embed tenant](/reference/embed-apis/generate-session#embed-tenant-admin-api)
   the user belongs to. Without it, the user belongs to the default embed
@@ -350,7 +359,12 @@ With an API key, `sessionSettings` can carry more about the user than their ID:
 - `userAttributes` and `groups`, which access policies read to filter the data
   the agent can query (see [User attributes](#user-attributes)).
 - `securityContext`, the security context of the agent's queries for this user.
-- `email`, the address to store on the user.
+- `email`, the address to store on the user. Cube uses it only when it creates the
+  user. To change the address later,
+  [provision the user](/api-reference/embed-tenants/provision-an-embed-user) with the
+  same `externalId` and the new `email`. Pass your account's name as `embedTenantName`,
+  because these users belong to the
+  [default embed tenant](/reference/embed-apis/generate-session#embed-tenant-admin-api).
 
 An `internalId` user queries with their own permissions, so Cube rejects
 `userAttributes`, `groups` and `securityContext` with it. With a Cube token,
@@ -378,11 +392,14 @@ sessionSettings: {
 Set `sessionSettings.timezone` to the user's IANA time zone, such as
 `America/New_York`, so the agent's queries bucket time the way the user
 expects. Cube never infers it from `securityContext` or `userAttributes`.
-Without a usable value, `timezone` in `sessionSettings.settings` applies,
-whether user time zones are on or off.
-Without either, queries run in the account-wide time zone while
-[user time zones](/admin/time-zones#turn-it-on) are on, and in the deployment's
-default time zone while they're off.
+Without a [valid time zone name](/admin/time-zones#valid-time-zone-values), `timezone`
+in `sessionSettings.settings` applies, whether user time zones are on or off.
+
+Without either, the zone depends on [user time zones](/admin/time-zones#turn-it-on).
+While they're off, queries run in the deployment's default time zone. While they're on,
+queries run in the account-wide time zone. An `internalId` user's
+[personal time zone](/admin/time-zones#personal-time-zone) comes first, if personal time
+zones are allowed.
 
 ### AI access
 
@@ -397,9 +414,29 @@ a refused user with a JSON-RPC error line and HTTP status `200` (see
 
 ## Query a branch
 
-The agent's queries run against the deployment's production branch. To run
-them against another branch of the deployment, send its name as
-`activeBranchName`.
+By default, the agent works with the deployment's production branch. To test data
+model changes or new [agent rules][ref-rules] before you merge them, send the name
+of a shared branch as `activeBranchName`, next to `input`. The agent then uses the
+data model and the rules committed to that branch:
+
+```json
+{
+  "input": "What were total sales by month in the last 6 months?",
+  "messageId": "1717500000000-message",
+  "activeBranchName": "new-sales-metrics",
+  "sessionSettings": {
+    "externalId": "user@example.com"
+  }
+}
+```
+
+The branch's [staging environment][ref-staging-environments] must be available:
+someone has the branch selected in Cube, or you
+[keep the environment available][ref-keep-staging-environment]. Otherwise, the
+response has an error that says the branch `is not active` or `is not being served`.
+
+A personal development mode branch has no staging environment. Commit its changes to a
+shared branch first. Otherwise, the agent can answer from production.
 
 ## Read the response
 
@@ -493,7 +530,7 @@ console.log(answer?.content);
 Don't pick the answer by `graphPath`: its last item names the model class,
 which depends on the agent's [model][ref-byom].
 
-This rule finds the answer to your message only when no
+This filter finds the answer to your message only when no
 [queued message](#send-a-message-while-a-turn-runs) reaches the turn. When one does, the
 response carries it as a `role: "user"` message whose `id` isn't your
 `messageId`. The agent can take it in the middle of the turn and go on with both
@@ -501,6 +538,62 @@ questions, so the messages after it can answer either one, and the stream
 doesn't say which. To get an answer for every message, send a thread one
 message at a time: wait for a response to end before you send the next message
 to the same thread.
+
+## Get the answer in a fixed format
+
+The final answer is Markdown text. When your application needs its parts, for
+example to show a caption under each chart, have the agent write the answer in
+tags that your code can parse. Add a [rule][ref-rules] with the format to the data
+model repository:
+
+```markdown agents/rules/query-summaries.md
+---
+type: always
+---
+Write the final answer as one summary for each query whose rows answer the
+question, and nothing else. Use this format:
+
+<summary query="UUID">One or two sentences on what the rows show.</summary>
+
+UUID is the `uuid` field in the query's result.
+```
+
+In a [multi-agent setup][ref-space-rules], add the name of the agent's space to the rule
+as `space`.
+
+The `query` attribute of each summary holds the `uuid` of a [`cubeSqlApi`](#cubesqlapi)
+result, so you can put the summary next to that result's [chart](#displaying-charts) or
+table:
+
+```text
+<summary query="d50e155a-a88f-4b30-9ddd-bf8511ac68c9">Monthly sales for 2023 run from January to November. Most months fall between about 46k and 59k.</summary>
+
+<summary query="4700b32e-b336-4ddb-8827-b7a582debc0f">The top 5 categories by 2023 revenue are Home, Toys, Watches, Phones and Jewellery.</summary>
+```
+
+Parse the `answer` from the [previous example](#get-the-final-answer):
+
+```javascript
+const summaries = new Map();
+for (const [, uuid, text] of (answer?.content ?? '').matchAll(
+  /<summary query="([^"]+)">([\s\S]*?)<\/summary>/g
+)) {
+  summaries.set(uuid, text.trim());
+}
+```
+
+A model writes the answer, so it can miss the format. When `summaries` is empty, for
+example because the agent asks the user a question back, show the answer as is.
+
+The rule applies wherever people use the agent, including Analytics Chat. With an API
+key, you can limit it to your application's users with
+[conditions][ref-rule-conditions], such as a group you pass in `sessionSettings`. With
+a Cube token, use only `email` in conditions, because conditions don't check the groups
+or attributes in the token. An `email` condition matches the address
+[stored on the user](#cube-token-authentication).
+To keep the rule to your application, give the application a
+[separate agent][ref-multi-agent] in a space of its own. Set the rule's `space` to that
+space, and send requests to that agent's [Chat API URL](#get-the-endpoint-url).
 
 ## Tool calls
 
@@ -600,6 +693,8 @@ Its result has the input's `sqlQuery`, `queryTitle`, `description`,
   period: its columns stay, and rows with no earlier-period row read `null`.
   See [Period comparisons][ref-mcp-period-comparisons].
 - `uuid` (string): the result's ID.
+- `timezone` (string): the IANA time zone the query ran in. Absent when no time
+  zone applied, so the query ran in the deployment's default time zone.
 
 ```json
 {
@@ -666,10 +761,12 @@ const answers = results.some((r) => r.purpose)
 
 To get every row, run the result's `sqlQuery` through the
 [`/v1/cubesql`][ref-cubesql] endpoint as the same user. The SQL API returns
-every row, and the user's row-level security still applies. If you send a
-[security context in the request body](#security-context-in-the-request-body),
-the SQL API doesn't use it: it filters rows by the token's claims, so the rows
-can differ from the agent's.
+every row, and the user's row-level security still applies. With a Cube token, the SQL
+API uses the token's claims, not the
+[security context stored from a request body](#security-context-in-the-request-body). If
+the two differ, so can the rows. If you [query a branch](#query-a-branch), replace
+`${DEPLOYMENT_URL}/cubejs-api/v1` in the samples below with the branch's REST (JSON) API
+[endpoint][ref-environment-endpoints], which already ends in `/cubejs-api/v1`.
 
 `sqlQuery` keeps the `LIMIT` the agent wrote, e.g. `LIMIT 5000`, so `totalRows`
 never exceeds it. To fetch more rows, raise the `LIMIT` before you run the
@@ -677,17 +774,9 @@ query. The deployment's [row limit][ref-row-limit] still applies. Period
 comparison columns aren't part of `sqlQuery`, so the SQL API returns the rows
 without them.
 
-Pass the time zone the agent's queries ran in as `timezone` to `/v1/cubesql`,
-so both queries bucket time the same way. That is the `sessionSettings.timezone`
-you sent to the Chat API, or `sessionSettings.settings.timezone` if you sent
-only that. Send only IANA time zone names: the Chat API ignores a bare offset
-such as `+05:30` or an unknown name, but `/v1/cubesql` rejects it with a `400`
-error. If you sent neither, pass the zone the agent fell back to:
-
-- While [user time zones](/admin/time-zones#turn-it-on) are on and **Tenant
-  time zone** in **Admin → Settings** names a zone, pass that zone.
-- Otherwise, omit `timezone`. `/v1/cubesql` then runs in the deployment's
-  default time zone, as the agent's queries did.
+Pass the result's `timezone` to `/v1/cubesql`, so both queries bucket time the same way.
+A result without `timezone` ran in the deployment's default time zone. Omit it then, and
+`/v1/cubesql` uses the same default.
 
 `DEPLOYMENT_URL` is in the deployment's **Settings → API credentials**, e.g.
 `https://{deployment}.{region}.cubecloudapp.dev`. `DEPLOYMENT_ID` is the number
@@ -701,15 +790,14 @@ If you call the Chat API with a [Cube token](#cube-token-authentication), send
 the same token to the SQL API:
 
 ```javascript
+const DEPLOYMENT_URL = 'https://{deployment}.{region}.cubecloudapp.dev';
+
 const result = JSON.parse(message.toolCall.result);
 
 const response = await fetch(`${DEPLOYMENT_URL}/cubejs-api/v1/cubesql`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', Authorization: cubeToken },
-  // `timezone`: sessionSettings.timezone ?? sessionSettings.settings?.timezone
-  // ?? TENANT_TIME_ZONE, the Tenant time zone while user time zones are on;
-  // undefined otherwise, or when it is Deployment default
-  body: JSON.stringify({ query: result.sqlQuery, timezone }),
+  body: JSON.stringify({ query: result.sqlQuery, timezone: result.timezone }),
 });
 ```
 
@@ -817,9 +905,7 @@ async function loadAllRows(sqlQuery, cubeApiToken, timezone) {
   return { schema: header.schema, data: chunks.flatMap((chunk) => chunk.data) };
 }
 
-// `sessionSettings` is the object you sent to the Chat API. TENANT_TIME_ZONE is
-// the Tenant time zone while user time zones are on; undefined otherwise, or
-// when it is Deployment default.
+// `sessionSettings` is the object you sent to the Chat API
 const result = JSON.parse(message.toolCall.result);
 if (result.truncated) {
   // Cache the token per user for its lifetime rather than minting one per result.
@@ -827,7 +913,7 @@ if (result.truncated) {
   const { schema, data } = await loadAllRows(
     result.sqlQuery,
     cubeApiToken,
-    sessionSettings.timezone ?? sessionSettings.settings?.timezone ?? TENANT_TIME_ZONE
+    result.timezone
   );
 }
 ```
@@ -998,7 +1084,7 @@ const body = {
   messageId: `${Date.now()}-message`,
   sessionSettings: { externalId: 'user@example.com' },
 };
-// Resend the same body until the turn completes, a few times at most
+// Three attempts at most
 let attempts = 0;
 while ((await streamChat(body)) && ++attempts < 3) {}
 ```
@@ -1069,6 +1155,10 @@ const response = await fetch(ABORT_URL, {
 
 </CodeGroup>
 
+The endpoint answers with HTTP status `204`. A `200` means that Cube refused the request
+and the turn goes on: the body has the reason in `error.message`. A `404` means that no
+thread has this `chatId`.
+
 The stopped turn's response has already returned HTTP status `200`, so it
 doesn't fail. Instead, its stream sends an `__aborted__` frame, which means that
 the content you received is partial. The run stops in the background, so a late
@@ -1086,6 +1176,7 @@ message, a `__state__` frame and the `__usage__` frame can follow it. Look for
   the limit, contact the [Cube support team](/admin/account-billing/support).
 
 [ref-api-keys]: /admin/account-billing/api-keys
+[ref-api-keys-deployment-scope]: /admin/account-billing/api-keys#deployment-scope
 [ref-api-keys-endpoint-scope]: /admin/account-billing/api-keys#endpoint-scope
 [ref-jwt-auth]: /embedding/authentication/jwt
 [ref-config-check-auth]: /reference/configuration/config#check_auth
@@ -1105,3 +1196,10 @@ message, a `__state__` frame and the `__usage__` frame can follow it. Look for
 [ref-session-settings]: /embedding/iframe/feature-visibility#session-settings
 [ref-session-token]: /api-reference/embed/exchange-a-session-for-an-embed-token
 [ref-deployment-token]: /api-reference/deployments/deployment-token
+[ref-rules]: /admin/ai/rules
+[ref-rule-conditions]: /admin/ai/rules#limiting-a-rule-to-some-users
+[ref-multi-agent]: /admin/ai/multi-agent
+[ref-environment-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-space-rules]: /admin/ai/multi-agent#attaching-rules-and-certified-queries-to-a-space
+[ref-staging-environments]: /admin/deployment/environments#staging-environments
+[ref-keep-staging-environment]: /admin/deployment/environments#keep-a-staging-environment-available
