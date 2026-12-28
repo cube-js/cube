@@ -404,6 +404,14 @@ jobs:
 #        dremio # Commented out because of flaky integration tests
       DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY: ${{ secrets.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY }}
 
+    # The Firebolt autostart test stops the engine that all Firebolt jobs share, so the builds that
+    # run it (not pull requests, see autostart.test.ts) take turns. `queue: max` makes extra jobs
+    # wait: by default a group keeps one pending job and cancels the rest.
+    concurrency:
+      group: ${{ matrix.db == 'firebolt' && github.event_name != 'pull_request' && 'firebolt-engine' || format('integration-{0}-{1}-{2}-{3}', matrix.db, matrix.node-version, matrix.use_tesseract_sql_planner, github.run_id) }}
+      cancel-in-progress: false
+      queue: max
+
     strategy:
       matrix:
         node-version: [24.x, 26.x]

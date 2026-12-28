@@ -23,6 +23,12 @@ async function waitWhileTransitioning(getStatus: () => Promise<EngineStatusSumma
   throw new Error(`Engine is still ${status} after ${STOP_WAIT_MAX_MS / 1000} s`);
 }
 
+// Every CI run shares one engine, so stopping it breaks the Firebolt tests of any other run.
+// CI does it only for master and lts/* builds, which take turns on the engine (see push.yml).
+const testEngineStop = !process.env.CI || /^(master|lts\/.+)$/.test(process.env.GITHUB_REF_NAME || '')
+  ? test
+  : test.skip;
+
 describe('FireboltDriver autostart', () => {
   let tests: DriverTests;
   let driver: any;
@@ -52,7 +58,8 @@ describe('FireboltDriver autostart', () => {
       expect(driver.ensureEngineRunning).toHaveBeenCalled();
     }
   });
-  test('starts the engine after connection', async () => {
+
+  testEngineStop('starts the engine after connection', async () => {
     const dataSource = assertDataSource('default');
 
     const username = getEnv('dbUser', { dataSource });
