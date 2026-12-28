@@ -99,7 +99,7 @@ export class CubeStoreSourceQuery extends PostgresQuery {
       '{% else %}CAST({{ expr }} AS {{ data_type }}){% endif %}';
     templates.functions.DATE = `${dateStart}{{ args_concat }}${dateEnd}`;
     templates.functions.CURRENTDATE = `${dateStart}NOW()${dateEnd}`;
-    // Cube Store v1.8 fails to combine a timestamp with a time zone with a column without one
+    // NOW() has a time zone in Cube Store and columns don't, so give both the same type
     templates.functions.NOW = 'CAST(NOW() AS TIMESTAMP)';
     templates.functions.UTCTIMESTAMP = templates.functions.NOW;
     // DATEADD is being rewritten to DATE_ADD, which has no quarters
