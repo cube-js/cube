@@ -6,6 +6,7 @@ pub mod cleanup_tests;
 pub mod cube_store_table_tests;
 pub mod external_table_tests;
 pub mod format_tests;
+pub mod function_tests;
 pub mod grouping_tests;
 mod hive_server;
 mod lake;
@@ -14,4 +15,3 @@ pub mod security_tests;
 #[cfg(test)]
 mod service_tests;
 pub mod tests;
-pub mod trino_function_tests;
