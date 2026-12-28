@@ -149,13 +149,8 @@ In views of Trino and Spark, Cube Store supports:
 `HAVING` can't use a name that `SELECT` gives to a result, as in
 `SELECT sum(amount) AS revenue ... HAVING revenue > 1000`.
 
-If a view selects `*`, and the view or one of its subqueries combines `*` with `DISTINCT` or `UNION`,
-Cube Store can't read the view after its tables get other columns. Create the view again in the engine
-that created it. If the view itself doesn't select `*`, as in
-`SELECT count(*) FROM (SELECT DISTINCT * FROM orders)`, it stays readable and takes the new columns
-into account, as in Trino and Spark. The exception is a subquery that combines `*` of different tables
-with `UNION`. If only one of the tables gets another column, queries on the view fail until the columns
-of the tables match again.
+A view that combines `*` with `DISTINCT` or `UNION` can
+[stop working when its tables get other columns](#limitations).
 
 The SQL of a Spark view can't have a double quote or a backslash anywhere, so strings in it have to
 be in single quotes. The strings themselves can't have a single quote, because Spark leaves out the
@@ -186,6 +181,15 @@ The types of the values matter too:
   - a list of names after the alias of a table, as in `lake.sales.orders AS o (a, b)`, or for a subquery
     or `WITH` query that selects `*`. Name the columns with `AS` in `SELECT`
   - `NATURAL JOIN`. Use `ON` or `USING`
+- A view of Trino or Spark that combines `*` with `DISTINCT` or `UNION`, also in a subquery, can stop
+  working when its tables get other columns:
+  - If the view itself selects `*`, queries on it fail. Create the view again in the engine that
+    created it.
+  - If the view itself doesn't select `*`, as in
+    `SELECT count(*) FROM (SELECT DISTINCT * FROM orders)`, it takes the new columns into account, as
+    in Trino and Spark. If a subquery combines `*` of different tables with `UNION`, and only one of
+    the tables gets another column, queries on the view fail until the columns of the tables match
+    again.
 - You can't rename a view or change its comment on its own. Create the view again instead.
 - You can't use `FOR TIMESTAMP AS OF` or `FOR VERSION AS OF` on a view. To read an earlier version,
   put it after the name of a table in the query of the view.

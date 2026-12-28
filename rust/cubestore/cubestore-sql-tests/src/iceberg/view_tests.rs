@@ -655,6 +655,18 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
     }
     let message = query_error(service, "SELECT count(a) FROM lake.db.wide9").await;
     assert!(message.contains("too long, together"), "{}", message);
+    // The optimizer can make one expression of those in views over each other.
+    add("sum0", "trino", "SELECT a FROM grows", &[("a", "long")]);
+    for i in 1..8 {
+        let sql = format!("SELECT a{} AS a FROM sum{}", " + 1".repeat(400), i - 1);
+        add(&format!("sum{i}"), "trino", &sql, &[("a", "long")]);
+    }
+    assert_eq!(
+        query(service, "SELECT max(a) FROM lake.db.sum1").await,
+        rows(&[401])
+    );
+    let message = query_error(service, "SELECT max(a) FROM lake.db.sum7").await;
+    assert!(message.contains("too long, together"), "{}", message);
     // Spark can give the columns of `*` other names, also those of each other.
     let swapped = [("amount", "long"), ("place", "string"), ("id", "long")];
     add("swapped", "spark", "SELECT * FROM orders", &swapped);

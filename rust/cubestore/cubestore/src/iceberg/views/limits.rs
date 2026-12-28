@@ -3,9 +3,9 @@
 
 use crate::iceberg::query_error;
 use crate::CubeError;
-use datafusion::common::tree_node::TreeNodeRecursion;
+use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion, TreeNodeVisitor};
 use datafusion::error::Result as DFResult;
-use datafusion::logical_expr::LogicalPlan;
+use datafusion::logical_expr::{Expr, LogicalPlan};
 use sqlparser::ast::{Query, TableFactor, Visit, Visitor};
 use sqlparser::keywords::Keyword;
 use sqlparser::parser::ParserError;
@@ -24,6 +24,9 @@ const INTERVALS: (Keyword, Keyword) = (Keyword::INTERVAL, Keyword::INTERVAL);
 const MAX_TABLES: usize = 500;
 const MAX_PLAN_HEIGHT: usize = 600;
 const MAX_PLAN_NODES: usize = 20_000;
+const MAX_PLAN_EXPRESSIONS: usize = 1_000_000;
+/// More than one view can have, so that it can be read by others.
+const MAX_EXPRESSION_DEPTH: usize = 1200;
 
 fn too_long(what: &str, limit: usize) -> ParserError {
     ParserError::ParserError(format!(
@@ -198,7 +201,8 @@ pub fn check_tables(query: &Query) -> Result<(), ParserError> {
 /// The plan has those of the views in it that the query reads, once for each time that it names
 /// them, so a few levels of small views can make it huge.
 pub fn check_plan(plan: &LogicalPlan) -> Result<(), CubeError> {
-    match is_small(plan, 1, &mut 0).map_err(query_error)? {
+    let mut size = PlanSize::default();
+    match size.is_allowed(plan, Position::default()).map_err(query_error)? {
         true => Ok(()),
         false => Err(CubeError::user(
             "The query of a view is too long, together with the views that it reads. Read fewer views, or each of them less often".to_string(),
@@ -206,28 +210,83 @@ pub fn check_plan(plan: &LogicalPlan) -> Result<(), CubeError> {
     }
 }
 
-/// Stops at the limits, because the plan can have more nodes than there is time to count.
-fn is_small(plan: &LogicalPlan, height: usize, nodes: &mut usize) -> DFResult<bool> {
-    let mut left = vec![(plan, height)];
-    while let Some((plan, height)) = left.pop() {
-        *nodes += 1;
-        if height > MAX_PLAN_HEIGHT || *nodes > MAX_PLAN_NODES {
-            return Ok(false);
+/// What is above a node of the plan.
+#[derive(Clone, Copy, Default)]
+struct Position {
+    height: usize,
+    /// Of the expressions, because the optimizer can make one of those that are above each other.
+    depth: usize,
+}
+
+#[derive(Default)]
+struct PlanSize {
+    nodes: usize,
+    expressions: usize,
+}
+
+impl PlanSize {
+    /// Stops at the limits, because the plan can have more nodes than there is time to count.
+    fn is_allowed(&mut self, plan: &LogicalPlan, position: Position) -> DFResult<bool> {
+        let mut left = vec![(plan, position)];
+        while let Some((plan, above)) = left.pop() {
+            let mut depth = ExpressionDepth::default();
+            plan.apply_expressions(|expr| expr.visit(&mut depth))?;
+            self.nodes += 1;
+            self.expressions += depth.count;
+            let below = Position {
+                height: above.height + 1,
+                depth: above.depth + depth.deepest,
+            };
+            if below.height > MAX_PLAN_HEIGHT
+                || below.depth > MAX_EXPRESSION_DEPTH
+                || self.nodes > MAX_PLAN_NODES
+                || self.expressions > MAX_PLAN_EXPRESSIONS
+            {
+                return Ok(false);
+            }
+            left.extend(plan.inputs().into_iter().map(|input| (input, below)));
+            let mut is_allowed = true;
+            plan.apply_subqueries(|subquery| {
+                is_allowed = self.is_allowed(subquery, below)?;
+                Ok(match is_allowed {
+                    true => TreeNodeRecursion::Continue,
+                    false => TreeNodeRecursion::Stop,
+                })
+            })?;
+            if !is_allowed {
+                return Ok(false);
+            }
         }
-        left.extend(plan.inputs().into_iter().map(|input| (input, height + 1)));
-        let mut are_small = true;
-        plan.apply_subqueries(|subquery| {
-            are_small = is_small(subquery, height + 1, nodes)?;
-            Ok(match are_small {
-                true => TreeNodeRecursion::Continue,
-                false => TreeNodeRecursion::Stop,
-            })
-        })?;
-        if !are_small {
-            return Ok(false);
-        }
+        Ok(true)
     }
-    Ok(true)
+}
+
+/// Levels of operations. A column under another name adds none.
+#[derive(Default)]
+struct ExpressionDepth {
+    count: usize,
+    now: usize,
+    deepest: usize,
+}
+
+impl<'n> TreeNodeVisitor<'n> for ExpressionDepth {
+    type Node = Expr;
+
+    fn f_down(&mut self, expr: &'n Expr) -> DFResult<TreeNodeRecursion> {
+        self.count += 1;
+        self.now += usize::from(is_operation(expr));
+        self.deepest = self.deepest.max(self.now);
+        Ok(TreeNodeRecursion::Continue)
+    }
+
+    fn f_up(&mut self, expr: &'n Expr) -> DFResult<TreeNodeRecursion> {
+        self.now -= usize::from(is_operation(expr));
+        Ok(TreeNodeRecursion::Continue)
+    }
+}
+
+fn is_operation(expr: &Expr) -> bool {
+    !matches!(expr, Expr::Column(_) | Expr::Alias(_) | Expr::Literal(..))
 }
 
 #[cfg(test)]
