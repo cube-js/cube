@@ -18,7 +18,6 @@ mod cooperative_joins;
 mod count_with_distinct;
 mod cube_store;
 mod ddl;
-pub(crate) mod depth;
 mod distinct_sketch;
 mod distributed;
 mod estimates;

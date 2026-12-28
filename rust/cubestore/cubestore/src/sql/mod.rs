@@ -86,6 +86,7 @@ pub mod alter_table;
 pub mod branches;
 pub mod cache;
 pub mod cachestore;
+pub(crate) mod depth;
 mod explain_detailed;
 pub mod parser;
 mod result_chunks;
@@ -918,7 +919,6 @@ impl SqlServiceImpl {
             } else {
                 self.iceberg.own_tables(names).await?
             };
-            tokens.check_depth(&own_tables)?;
             let mut parser = CubeStoreParser::with_own_tables(tokens, own_tables);
             let ast = parser.parse_statement()?;
             if matches!(ast, CubeStoreStatement::Statement(Statement::Query(_))) {

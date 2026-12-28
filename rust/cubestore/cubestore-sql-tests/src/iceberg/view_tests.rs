@@ -931,9 +931,15 @@ pub async fn iceberg_deep_queries(service: Box<dyn SqlClient>) -> TestResult {
     // Far more than enough to overflow the stack, if anything walked them.
     let n = 100_000;
     let unions = vec!["SELECT a FROM cubestore.deep.t"; n].join(" UNION ALL ");
+    // `zone` can also be the name of a column, as in `a AT TIME ZONE union`.
+    let aliases = vec!["SELECT 1, a AS zone FROM cubestore.deep.t"; n].join(" UNION ALL ");
     let deep = filters(n);
+    query(service, "CREATE TABLE deep.plain (a int, b text)").await;
     for sql in [
         &unions,
+        &aliases,
+        &unions.replace("cubestore.deep.t", "deep.plain"),
+        &format!("SELECT a FROM deep.plain WHERE {deep}"),
         &format!("SELECT a FROM deep.t WHERE {deep}"),
         &format!("SELECT a FROM cubestore.deep.t WHERE {deep}"),
         &format!("EXPLAIN SELECT a FROM deep.t WHERE {deep}"),

@@ -1,8 +1,8 @@
 //! Limits on the queries of views. Anyone who can write to a catalog can put SQL there, and most of
 //! what works on a query recurses over it, so a long chain could overflow the stack of the process.
 
-use crate::iceberg::depth::Depth;
 use crate::iceberg::query_error;
+use crate::sql::depth::Depth;
 use crate::CubeError;
 use datafusion::common::plan_err;
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion, TreeNodeVisitor};
@@ -145,7 +145,8 @@ impl PlanSize<'_> {
             self.nodes += 1;
             self.expressions += depth.count;
             let below = Position {
-                height: above.height + 1,
+                // `UNION` is one on top of a `UNION ALL`, and doesn't overflow the stack earlier.
+                height: above.height + usize::from(!matches!(plan, LogicalPlan::Distinct(_))),
                 depth: above.depth + depth.deepest,
             };
             if below.height > self.limits.height

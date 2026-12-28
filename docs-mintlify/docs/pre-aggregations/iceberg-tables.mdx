@@ -1116,11 +1116,13 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 
   If nothing that a query asks for is accessible or readable, the query can
   [fail](#tables-cant-be-listed) instead.
-- A statement on Iceberg tables can have up to about 4,000 operators such as `+`, `AND` or `OR` in a
-  row. Each `JOIN`, `UNION`, `INTERSECT` or `EXCEPT` counts as two of them, so a statement can have
-  just under 2,000 of those in a row, or fewer if it also has long expressions. To compare a column
+- A statement can have up to about 4,000 operators such as `+`, `AND` or `OR` in a row. Each `JOIN`,
+  `UNION`, `INTERSECT`, `EXCEPT` or query of a `WITH` clause counts as two of them, so a statement can
+  have just under 2,000 of those in a row, or fewer if it also has long expressions. To compare a column
   with many values, use `IN` with a list instead of a chain of `OR`. Divide other statements that reach
-  the limit into several. The query that defines a view has
+  the limit into several. Do the same if Cube Store refuses a statement because its subqueries, `WITH`
+  queries and views have too many operators on top of each other, even though each of them is below the
+  limit. The query that defines a view has
   [lower limits](/docs/pre-aggregations/iceberg-views#limitations).
 - You can't change the rows or the partitioning of tables with format version 1, or create
   branches and tags in them. [Upgrade such a table](#change-table-properties) to version 2 first.

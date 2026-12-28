@@ -262,6 +262,9 @@ at all, then iterate:
 
 If a long build range needs many partitions, use [lambda pre-aggregations][ref-lambda-preaggs] instead.
 
+A single query can read just under 2,000 partitions. Above that, Cube Store refuses it. To stay below
+the limit, use larger partitions or shorter date ranges in queries.
+
 ### Fall back to the data source outside the build range
 
 A partitioned rollup holds only the rows in its build range, so by default a

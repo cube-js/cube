@@ -6,35 +6,30 @@ use sqlparser::keywords::Keyword;
 use sqlparser::parser::ParserError;
 use sqlparser::tokenizer::Token;
 
-/// In release builds, the first chains that overflow the stack of 8 MiB have 5600 operators or 2600
-/// times `UNION`. What the views of a query add is limited on its own.
+/// In release builds, the first chains that overflow the stack of 8 MiB have 5600 operators, 2600
+/// times `UNION` or as many queries of `WITH`. What the views of a query add is limited on its own.
 const MAX_DEPTH: usize = 4000;
 const DEPTH_OF_JOIN: usize = 2;
 /// `INTERVAL INTERVAL '1' DAY` is no valid query, but the parser recurses without its own limit. In
 /// some dialects, each `INTERVAL` also doubles its time.
 const DEPTH_OF_INTERVAL: usize = 100;
 
-/// Refuses statements on Iceberg tables that could overflow the stack.
-pub fn check_depth(tokens: &[Token], has_own_tables: bool) -> Result<(), ParserError> {
-    let is_allowed =
-        |depth: Depth| depth.levels <= MAX_DEPTH || !(has_own_tables || depth.names_iceberg);
-    if is_allowed(Depth::of(tokens, DEPTH_OF_JOIN))
-        || is_allowed(Depth::of(without_time_series(tokens), DEPTH_OF_JOIN))
+/// Refuses statements that could overflow the stack.
+pub fn check_depth(tokens: &[Token]) -> Result<(), ParserError> {
+    if Depth::of(tokens, DEPTH_OF_JOIN).levels <= MAX_DEPTH
+        || Depth::of(without_time_series(tokens), DEPTH_OF_JOIN).levels <= MAX_DEPTH
     {
         return Ok(());
     }
     Err(ParserError::ParserError(format!(
-        "A statement on Iceberg tables can have up to about {} operators in a row, where UNION and JOIN count as {}. Use IN with a list of values instead of a chain of OR, or divide the query",
-        MAX_DEPTH,
-        DEPTH_OF_JOIN
+        "A statement can have up to about {} operators in a row, where UNION, JOIN and a query of WITH count as {}. Use IN with a list of values instead of a chain of OR, or divide the query",
+        MAX_DEPTH, DEPTH_OF_JOIN
     )))
 }
 
 pub struct Depth {
     /// The parser itself limits parentheses, but builds a level for each operator of `a + b + c`.
     pub levels: usize,
-    /// Whether the statement uses an Iceberg table with the name of its source, or creates a view.
-    names_iceberg: bool,
 }
 
 /// Whether the last token ended an operand. Many keywords can be names of columns too, as in `a + by`.
@@ -61,6 +56,8 @@ struct Level {
     /// columns has more.
     clauses: usize,
     unions: usize,
+    /// The queries of `WITH`, because each can read the one before.
+    queries: usize,
     /// Since the last `UNION`.
     joins: usize,
     is_in_from: bool,
@@ -115,14 +112,16 @@ impl Level {
 
     fn levels(mut self, depth_of_join: usize) -> usize {
         self.end_select();
-        self.deepest + (self.unions + self.deepest_joins) * depth_of_join + 1
+        self.deepest + (self.queries + self.unions + self.deepest_joins) * depth_of_join + 1
     }
 
     fn add_word(&mut self, word: Keyword, before: Keyword) {
         let operand = self.operand;
         let is_first_when = (before, word) == (Keyword::CASE, Keyword::WHEN);
         if follows_operand(word) && operand != Operand::Yes && !is_first_when {
-            self.ors += usize::from(operand == Operand::Maybe);
+            if operand == Operand::Maybe {
+                self.add_clause_or_column(word);
+            }
             self.operand = Operand::Maybe;
             return;
         }
@@ -189,8 +188,26 @@ impl Level {
         }
     }
 
+    /// After `SELECT a zone`, `UNION` is one. After `SELECT a AT TIME ZONE`, it's a column. So this
+    /// counts it as both, and doesn't start again with what was counted before.
+    fn add_clause_or_column(&mut self, word: Keyword) {
+        self.ors += 1;
+        match word {
+            Keyword::UNION | Keyword::INTERSECT | Keyword::EXCEPT | Keyword::MINUS => {
+                self.unions += 1;
+                self.has_select = false;
+                self.clauses = 0;
+            }
+            Keyword::JOIN => self.joins += 1,
+            Keyword::FROM => self.is_in_from = true,
+            _ => {}
+        }
+    }
+
     fn add_symbol(&mut self, token: &Token) {
         self.operand = match token {
+            // Can be the end of a type.
+            Token::Gt | Token::ShiftRight if self.has_type => Operand::Maybe,
             // The columns, or the rows in `count(*)`
             Token::Mul if self.operand == Operand::No => Operand::Yes,
             // Comes after its operand in Postgres.
@@ -206,11 +223,7 @@ impl Depth {
     pub fn of<'a>(tokens: impl IntoIterator<Item = &'a Token>, depth_of_join: usize) -> Self {
         let mut outer: Vec<Level> = Vec::new();
         let mut level = Level::default();
-        let mut names_iceberg = false;
         let mut before = Keyword::NoKeyword;
-        // The parts of the name of a table, and whether the next token can add one.
-        let mut parts = 0;
-        let mut takes_part = false;
         let close = |level: &mut Level, outer: &mut Vec<Level>| {
             // The parser refuses what doesn't match.
             if let Some(parent) = outer.pop() {
@@ -224,6 +237,7 @@ impl Depth {
             }
         };
         let mut is_after_period = false;
+        let mut is_alias = false;
         let tokens = tokens.into_iter();
         for token in tokens.filter(|token| !matches!(token, Token::Whitespace(_))) {
             let word = match token {
@@ -231,18 +245,20 @@ impl Depth {
                 Token::Word(word) if !is_after_period => word.keyword,
                 _ => Keyword::NoKeyword,
             };
+            let is_part = std::mem::replace(&mut is_after_period, *token == Token::Period);
+            // Without an operand before it, `AS` can be the name of a column.
+            let was_alias = std::mem::replace(
+                &mut is_alias,
+                word == Keyword::AS && level.operand == Operand::Yes,
+            );
             match token {
-                Token::Word(_) if takes_part => {
-                    parts += 1;
-                    names_iceberg |= parts == 3;
-                    takes_part = false;
+                // `t.*`, or a name such as the one in `a AS union`
+                Token::Mul if is_part => level.operand = Operand::Yes,
+                Token::Word(_) if was_alias && !matches!(word, Keyword::SELECT | Keyword::WITH) => {
+                    level.operand = Operand::Yes
                 }
-                Token::Period if parts > 0 => takes_part = true,
-                _ => parts = 0,
-            }
-            is_after_period = *token == Token::Period;
-            match token {
                 Token::LParen | Token::LBracket | Token::LBrace => {
+                    level.queries += usize::from(is_query_of_with(before));
                     // Subscripts follow each other without an operator.
                     level.operators += usize::from(*token == Token::LBracket);
                     outer.push(std::mem::take(&mut level));
@@ -253,7 +269,7 @@ impl Depth {
                     }
                     close(&mut level, &mut outer);
                 }
-                Token::Word(_) if word == Keyword::CASE && before != Keyword::AS => {
+                Token::Word(_) if word == Keyword::CASE => {
                     let case = Level {
                         is_case: true,
                         ..Level::default()
@@ -270,7 +286,6 @@ impl Depth {
                     level.end_expression();
                     level.joins += usize::from(level.is_in_from);
                     level.operand = Operand::No;
-                    (parts, takes_part) = (0, level.is_in_from);
                 }
                 Token::Word(_) => {
                     // Then `case` was the name of a column.
@@ -278,13 +293,6 @@ impl Depth {
                         close(&mut level, &mut outer);
                     }
                     level.add_word(word, before);
-                    names_iceberg |= creates_iceberg(before, word);
-                    // Not that of `EXTRACT(YEAR FROM s.t.a)` or `a IS DISTINCT FROM s.t.a`
-                    let is_clause = word != Keyword::FROM
-                        || (outer.is_empty() || level.has_select) && before != Keyword::DISTINCT;
-                    if parts <= 1 && comes_before_table(word) && is_clause {
-                        (parts, takes_part) = (0, true);
-                    }
                 }
                 Token::Period => {}
                 token => {
@@ -298,19 +306,13 @@ impl Depth {
         let levels = outer.into_iter().rev().fold(levels, |levels, outer| {
             outer.levels(depth_of_join).saturating_add(levels)
         });
-        Self {
-            levels,
-            names_iceberg,
-        }
+        Self { levels }
     }
 }
 
-/// The views of Cube Store, and the tables that it keeps in its own storage, are those of Iceberg.
-fn creates_iceberg(before: Keyword, word: Keyword) -> bool {
-    matches!(
-        (before, word),
-        (Keyword::CREATE | Keyword::REPLACE, Keyword::VIEW) | (Keyword::CREATE, Keyword::EXTERNAL)
-    )
+/// In `WITH a AS (SELECT 1), b AS MATERIALIZED (SELECT 2)`
+fn is_query_of_with(before: Keyword) -> bool {
+    matches!(before, Keyword::AS | Keyword::MATERIALIZED)
 }
 
 /// Keywords that come after an expression, or between two of them.
@@ -355,23 +357,6 @@ fn comes_before_operand(word: Keyword) -> bool {
             | Keyword::TO
             | Keyword::BINARY
             | Keyword::PRIOR
-    )
-}
-
-fn comes_before_table(word: Keyword) -> bool {
-    matches!(
-        word,
-        Keyword::FROM
-            | Keyword::JOIN
-            | Keyword::INTO
-            | Keyword::INSERT
-            | Keyword::OVERWRITE
-            | Keyword::MERGE
-            | Keyword::DELETE
-            | Keyword::UPDATE
-            | Keyword::USING
-            | Keyword::TABLE
-            | Keyword::EXISTS
     )
 }
 
@@ -438,17 +423,19 @@ fn without_time_series(tokens: &[Token]) -> Vec<&Token> {
     }
     let mut left = Vec::with_capacity(tokens.len());
     let mut rest = tokens.as_slice();
+    rest = skip_time_series(rest).unwrap_or(rest);
     while let [token, after @ ..] = rest {
         left.push(*token);
         rest = match **token {
-            Token::LParen => skip_time_series(after).unwrap_or(after),
+            // Or the end of a `WITH` clause, or of the columns of an `INSERT`
+            Token::LParen | Token::RParen => skip_time_series(after).unwrap_or(after),
             _ => after,
         };
     }
     left
 }
 
-/// Skips `SELECT to_timestamp('...') a, to_timestamp('...') b UNION ALL ...` up to its parenthesis.
+/// Skips `SELECT to_timestamp('...') a, to_timestamp('...') b UNION ALL ...` up to the end of the query.
 /// Has to accept nothing that `BalanceTimeSeries` of the parser leaves as it is.
 fn skip_time_series<'a, 'b>(mut tokens: &'a [&'b Token]) -> Option<&'a [&'b Token]> {
     let mut points = 0;
@@ -465,7 +452,11 @@ fn skip_time_series<'a, 'b>(mut tokens: &'a [&'b Token]) -> Option<&'a [&'b Toke
             {
                 tokens = after
             }
-            [Token::RParen, ..] if points >= BALANCED_TIME_SERIES_MIN_POINTS => return Some(after),
+            [] | [Token::RParen | Token::SemiColon | Token::EOF, ..]
+                if points >= BALANCED_TIME_SERIES_MIN_POINTS =>
+            {
+                return Some(after)
+            }
             _ => return None,
         }
     }
@@ -593,6 +584,23 @@ mod tests {
                 part
             );
         }
+        // Names of columns before `UNION` and `JOIN`
+        for name in ["AS zone", "zone", "AS union", "AS from", "AS case", "limit"] {
+            let sql = chain(&format!("SELECT 1, 2 {name}"), " UNION ALL ", 275);
+            assert!(!is_accepted(&sql), "{}", name);
+            let sql = chain(&format!("t {name}"), " CROSS JOIN ", 275);
+            assert!(!is_accepted(&format!("SELECT 1 FROM {sql}")), "{}", name);
+        }
+        for column in ["t.*", "a::ARRAY<INT>"] {
+            let sql = chain(&format!("SELECT 1, {column}"), " UNION ALL ", 275);
+            assert!(!is_accepted(&sql), "{}", column);
+        }
+        // `AS` as the name of a column
+        assert!(!is_accepted(&chain("as", " or ", 1100)));
+        assert!(!is_accepted(&format!(
+            "WITH {} SELECT 1",
+            chain("a AS (SELECT * FROM b)", ", ", 275)
+        )));
         // Clauses of real queries
         let filters = chain("a = 1", " AND ", 900);
         assert!(is_accepted(&format!(
@@ -612,60 +620,34 @@ mod tests {
     }
 
     #[test]
-    fn names_of_iceberg_tables() {
-        for sql in [
-            "SELECT 1 FROM lake.s.t",
-            "SELECT 1 FROM s.a, `lake`.s.t",
-            "SELECT 1 FROM s.a x JOIN s.b y ON x.a = y.a, lake.s.t",
-            "SELECT 1 FROM (SELECT 1) x LEFT JOIN (lake . s . t) ON a = b",
-            "SELECT 1 WHERE EXISTS (SELECT 1 FROM lake.s.t)",
-            "DELETE FROM lake.s.t WHERE a = 1",
-            "UPDATE lake.s.t SET a = 1",
-            "INSERT INTO TABLE lake.s.t SELECT 1",
-            "MERGE INTO s.a USING lake.s.t ON a = b WHEN MATCHED THEN DELETE",
-            "INSERT lake.s.t SELECT a FROM s.a",
-            "MERGE lake.s.t USING s.a ON a = b WHEN MATCHED THEN DELETE",
-            "SELECT 1 AS case FROM lake.s.t",
-            "SELECT case + 1 FROM lake.s.t",
-            "CREATE TABLE IF NOT EXISTS lake.s.t AS SELECT 1",
-            "CREATE OR REPLACE VIEW s.v AS SELECT 1",
-            "CREATE EXTERNAL TABLE s.t AS SELECT 1",
-        ] {
-            assert!(depth(sql).names_iceberg, "{}", sql);
-        }
-        for sql in [
-            "SELECT s.t.a, s.t.b FROM s.t WHERE s.t.a = 1 ORDER BY s.t.a, s.t.b",
-            "SELECT 1 FROM s.a JOIN s.b ON s.a.id = s.b.id GROUP BY 1, s.a.id",
-            "CREATE TABLE s.t (a int, b text)",
-            "INSERT INTO s.t (a, b) SELECT s.u.a, s.u.b FROM s.u",
-            "SELECT EXTRACT(YEAR FROM s.t.a), s.t.b IS DISTINCT FROM s.t.a FROM s.t",
-        ] {
-            assert!(!depth(sql).names_iceberg, "{}", sql);
-        }
-    }
-
-    #[test]
     fn deep_statements() {
-        let sql = |table: &str, n: usize| {
+        let sql = |n: usize| {
             let filters = vec!["b LIKE '%a%'"; n].join(" OR ");
             Tokenizer::new(
                 &GenericDialect {},
-                &format!("SELECT a FROM {table} WHERE {filters}"),
+                &format!("SELECT a FROM s.t WHERE {filters}"),
             )
             .tokenize()
             .unwrap()
         };
-        assert!(check_depth(&sql("lake.s.t", 3990), false).is_ok());
-        assert!(check_depth(&sql("lake.s.t", 4100), false).is_err());
-        assert!(check_depth(&sql("s.t", 4100), true).is_err());
+        assert!(check_depth(&sql(3990)).is_ok());
+        assert!(check_depth(&sql(4100)).is_err());
         let query = |points: &str| {
-            let sql = format!("WITH ts AS ({points}) SELECT 1 FROM ts JOIN lake.s.t ON a = b");
+            let sql = format!("WITH ts AS ({points}) SELECT 1 FROM ts JOIN s.t ON a = b");
             let tokens = Tokenizer::new(&GenericDialect {}, &sql).tokenize().unwrap();
-            check_depth(&tokens, false).is_ok()
+            check_depth(&tokens).is_ok()
         };
         let point = "SELECT to_timestamp('2026-01-01') a, to_timestamp('2026-01-02') AS b";
         let series = |last: &str| format!("{}{}", format!("{point} UNION ALL ").repeat(5000), last);
         assert!(query(&series(point)));
+        let is_allowed = |sql: &str| {
+            let tokens = Tokenizer::new(&GenericDialect {}, sql).tokenize().unwrap();
+            check_depth(&tokens).is_ok()
+        };
+        for start in ["", "INSERT INTO s.t (a, b) ", "WITH x AS (SELECT 1) "] {
+            assert!(is_allowed(&format!("{start}{}", series(point))));
+            assert!(!is_allowed(&format!("{start}{} ORDER BY a", series(point))));
+        }
         // The parser balances none of these.
         for last in [
             "SELECT to_timestamp('2026-01-01') a",
@@ -674,14 +656,11 @@ mod tests {
         ] {
             assert!(!query(&series(last)), "{}", last);
         }
-        let insert = format!("INSERT INTO lake.s.t VALUES (({}))", series(point));
-        let tokens = Tokenizer::new(&GenericDialect {}, &insert)
-            .tokenize()
-            .unwrap();
-        assert!(check_depth(&tokens, false).is_err());
+        assert!(!is_allowed(&format!(
+            "INSERT INTO s.t VALUES (({}))",
+            series(point)
+        )));
         let union = series(point).replacen("UNION ALL", "UNION", 1);
         assert!(!query(&union));
-        // Other queries of Cube Store
-        assert!(check_depth(&sql("s.t", 4100), false).is_ok());
     }
 }
