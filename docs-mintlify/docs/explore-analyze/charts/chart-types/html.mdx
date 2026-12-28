@@ -41,9 +41,8 @@ For a longer template, click **Open in fullscreen mode**. The editor opens next 
 two tabs:
 
 - **Preview** shows the chart as you type.
-- **Handlebars reference** lists, under **Data bindings in current query**, the path to each
-  column's value in the first row. To use one in the template, wrap it in `{{ }}`. Below it are
-  the **Helpers** and two **Examples**.
+- **Handlebars reference** lists your query's [bindings](#bind-query-data) under **Data bindings
+  in current query**, the **Helpers** and two **Examples**.
 
 Your edits are kept when you close the dialog.
 
@@ -66,8 +65,8 @@ The template gets your query results in these variables:
 Each column has a binding, the name the template uses for it, such as `status` for the
 **Status** dimension. **Data bindings in current query** in
 [fullscreen mode](#edit-in-fullscreen-mode) lists each one with the path to its value in the
-first row, such as `data.0.[status]`. Inside `{{#each data}}`, replace `data.0` with `this`:
-`this.[status]`.
+first row, such as `data.0.[status]`. To show the value, wrap the path in `{{ }}`. Inside
+`{{#each data}}`, replace `data.0` with `this`: `{{this.[status]}}`.
 
 To see everything a template can use, add `{{json this 2}}` to it.
 
@@ -135,6 +134,8 @@ When a helper argument ends with a row index, put the index in brackets: `{{json
 
 - **The value is null.** To show something else instead, use `coalesce`:
   `{{coalesce this.[status] "None"}}`.
+- **The value is an empty string.** `coalesce` keeps it, so use `#if` instead:
+  `{{#if this.[status]}}{{this.[status]}}{{else}}None{{/if}}`.
 - **A binding inside a helper is misspelled,** such as `{{formatNumber this.[cuont] ","}}`.
   Compare it with **Data bindings in current query**.
 - **The date format isn't valid.** For example, write `"yyyy-MM-dd"`, not `"YYYY-MM-DD"`.
