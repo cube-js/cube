@@ -240,6 +240,18 @@ mod tests {
         (server, counters)
     }
 
+    fn query(batches: usize, stream_window: u32, format: QueryResultFormat) -> HttpCommand {
+        HttpCommand::Query {
+            query: batches.to_string(),
+            inline_tables: vec![],
+            trace_obj: None,
+            parameters: None,
+            response_format: format,
+            dialect: SqlDialect::Legacy,
+            stream_window,
+        }
+    }
+
     struct Client(WebSocketStream<MaybeTlsStream<TcpStream>>);
 
     impl Client {
@@ -253,24 +265,25 @@ mod tests {
         }
 
         async fn send(&mut self, message_id: u32, command: HttpCommand) {
+            self.send_from(Some("c"), message_id, command).await;
+        }
+
+        async fn send_from(
+            &mut self,
+            connection_id: Option<&str>,
+            message_id: u32,
+            command: HttpCommand,
+        ) {
             let message = HttpMessage {
                 message_id,
-                connection_id: Some("c".to_string()),
+                connection_id: connection_id.map(|id| id.to_string()),
                 command,
             };
             self.0.send(Message::binary(message.bytes())).await.unwrap();
         }
 
         async fn query(&mut self, message_id: u32, batches: usize, stream_window: u32) {
-            let command = HttpCommand::Query {
-                query: batches.to_string(),
-                inline_tables: vec![],
-                trace_obj: None,
-                parameters: None,
-                response_format: QueryResultFormat::Arrow,
-                dialect: SqlDialect::Legacy,
-                stream_window,
-            };
+            let command = query(batches, stream_window, QueryResultFormat::Arrow);
             self.send(message_id, command).await;
         }
 
@@ -351,7 +364,19 @@ mod tests {
         // Clients that don't ask for a stream get one message.
         client.query(3, 6, 0).await;
         assert_eq!(client.next().await, (3, Ok(((0..6).collect(), true))));
-        assert_eq!(counters.started.load(Ordering::SeqCst), 3);
+
+        // Neither do those that can't get one: they don't identify their connection, or want
+        // another format.
+        let command = query(3, 2, QueryResultFormat::Arrow);
+        client.send_from(None, 4, command).await;
+        assert_eq!(client.next().await, (4, Ok(((0..3).collect(), true))));
+        client.send(5, query(3, 2, QueryResultFormat::Legacy)).await;
+        let data = client.0.next().await.unwrap().unwrap().into_data();
+        let message = root_as_http_message(&data).unwrap();
+        assert!(message.command_as_http_result_set().is_some());
+
+        // The service knows which results are read in parts.
+        assert_eq!(counters.started.load(Ordering::SeqCst), 5);
         assert_eq!(counters.streamed.load(Ordering::SeqCst), 2);
         server.stop_processing().await;
     }

@@ -1185,7 +1185,7 @@ impl HttpServer {
         command: HttpCommand,
     ) -> Result<HttpCommand, CubeError> {
         let (query_result, response_format, _) =
-            HttpServer::run_query(sql_service, sql_query_context, command).await?;
+            HttpServer::run_query(sql_service, sql_query_context, command, false).await?;
         HttpServer::gather_result(query_result, response_format).await
     }
 
@@ -1196,7 +1196,7 @@ impl HttpServer {
         command: HttpCommand,
     ) -> Result<Answer, CubeError> {
         let (query_result, response_format, stream_window) =
-            HttpServer::run_query(sql_service, sql_query_context, command).await?;
+            HttpServer::run_query(sql_service, sql_query_context, command, true).await?;
         if stream_window == 0 || query_result.schema().fields().is_empty() {
             let command = HttpServer::gather_result(query_result, response_format).await?;
             return Ok(Answer::Complete(command));
@@ -1213,10 +1213,12 @@ impl HttpServer {
         )))
     }
 
+    /// The window it returns is 0 if the result must be gathered.
     async fn run_query(
         sql_service: Arc<dyn SqlService>,
         sql_query_context: SqlQueryContext,
         command: HttpCommand,
+        can_stream: bool,
     ) -> Result<(QueryResult, QueryResultFormat, u32), CubeError> {
         match command {
             HttpCommand::Query {
@@ -1236,7 +1238,7 @@ impl HttpServer {
                     }
                 };
                 let stream_result =
-                    stream_window > 0 && response_format == QueryResultFormat::Arrow;
+                    can_stream && stream_window > 0 && response_format == QueryResultFormat::Arrow;
                 let query_result = sql_service
                     .exec_query_with_context(
                         sql_query_context
