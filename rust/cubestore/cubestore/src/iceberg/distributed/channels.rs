@@ -207,7 +207,9 @@ mod tests {
     use crate::iceberg::distributed::TcpWorkerConnector;
 
     use crate::CubeError;
-    use datafusion_distributed::{GetWorkerInfoRequest, Worker};
+    use datafusion::execution::SessionStateBuilder;
+    use datafusion::prelude::SessionContext;
+    use datafusion_distributed::{SessionStateBuilderExt, TaskKey, Worker};
     use futures::StreamExt;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::net::TcpListener;
@@ -248,6 +250,87 @@ mod tests {
         assert_eq!(window(4 << 20, 32), 128 << 10);
         assert_eq!(window(4 << 20, 64), MIN_STREAM_WINDOW);
         assert_eq!(window(0, 0), MIN_STREAM_WINDOW);
+    }
+
+    /// Answers every request with one empty stream for each partition.
+    struct CountingWorker(Arc<Mutex<Vec<std::ops::Range<usize>>>>);
+
+    #[async_trait]
+    impl WorkerChannel for CountingWorker {
+        async fn coordinator_channel(
+            &mut self,
+            _headers: HeaderMap,
+            _set_plan_request: SetPlanRequest,
+            _c2w_stream: BoxStream<'static, CoordinatorToWorkerMsg>,
+            _metrics: ExecutionPlanMetricsSet,
+            _task_ctx: &Arc<TaskContext>,
+        ) -> Result<BoxStream<'static, Result<WorkerToCoordinatorMsg>>> {
+            unimplemented!()
+        }
+
+        async fn execute_task(
+            &mut self,
+            _headers: HeaderMap,
+            request: ExecuteTaskRequest,
+            _metrics: ExecutionPlanMetricsSet,
+            _task_ctx: &Arc<TaskContext>,
+        ) -> Result<Vec<BoxStream<'static, Result<RecordBatch>>>> {
+            let partitions = request.target_partition_start..request.target_partition_end;
+            self.0.lock().unwrap().push(partitions.clone());
+            Ok(partitions
+                .map(|_| futures::stream::empty().boxed())
+                .collect())
+        }
+
+        async fn get_worker_info(
+            &mut self,
+            _request: GetWorkerInfoRequest,
+        ) -> Result<GetWorkerInfoResponse> {
+            unimplemented!()
+        }
+    }
+
+    #[tokio::test]
+    async fn gathered_partitions_have_requests_of_their_own() {
+        let requests = async |result_buffer, producer_head| {
+            let requests = Arc::new(Mutex::new(Vec::new()));
+            let mut channel = GatheringChannel {
+                worker: Box::new(CountingWorker(requests.clone())),
+                result_buffer,
+                stream_window: STREAM_WINDOW,
+            };
+            let request = ExecuteTaskRequest {
+                task_key: TaskKey {
+                    query_id: Default::default(),
+                    stage_id: 1,
+                    task_number: 0,
+                },
+                target_partition_start: 2,
+                target_partition_end: 5,
+                producer_head,
+            };
+            let state = SessionStateBuilder::new()
+                .with_distributed_planner()
+                .build();
+            let context = SessionContext::new_with_state(state).task_ctx();
+            let streams = channel.execute_task(
+                HeaderMap::new(),
+                request,
+                ExecutionPlanMetricsSet::new(),
+                &context,
+            );
+            assert_eq!(streams.await.unwrap().len(), 3);
+            let requests = requests.lock().unwrap().clone();
+            requests
+        };
+        let shuffle = || ProducerHead::BroadcastExec {
+            output_partitions: 8,
+        };
+        // Workers have no buffer for results.
+        assert_eq!(requests(None, ProducerHead::None).await, [2..3, 3..4, 4..5]);
+        assert_eq!(requests(None, shuffle()).await, [2..5]);
+        let router = Some(64 << 20);
+        assert_eq!(requests(router, shuffle()).await, [2..3, 3..4, 4..5]);
     }
 
     /// Reaches a worker that can vanish without closing its connections.
