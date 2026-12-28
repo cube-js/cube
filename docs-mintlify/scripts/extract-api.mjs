@@ -384,6 +384,21 @@ const rewordDescription = (node, re, repl, where) => {
   node.description = node.description.replace(re, repl);
 };
 
+// The same body doesn't work in a second deployment: a report's `publicId` is unique across the
+// account, and a dashboard draft holds the report ids of its own deployment.
+rewordDescription(
+  src.paths['/api/v1/deployments/{deploymentId}/reports/by-public-id/{publicId}']?.put,
+  /keyed\s+by\s+its\s+portable\s+`publicId`\s+—\s+the\s+stable\s+identity\s+for\s+managing\s+dashboards\s+as\s+code\s+\(CI\/CD\s+pipelines\s+re-applying\s+the\s+same\s+definition\s+against\s+any\s+environment\)\./,
+  'keyed by its `publicId`, so a CI/CD pipeline can re-apply the same definition to a deployment on every run.',
+  'PUT reports/by-public-id',
+);
+rewordDescription(
+  src.paths['/api/v1/deployments/{deploymentId}/workbooks/by-slug/{slug}']?.put,
+  /keyed\s+by\s+its\s+deployment-scoped\s+slug\s+—\s+the\s+portable\s+identity\s+for\s+managing\s+dashboards\s+as\s+code\s+\(CI\/CD\s+pipelines\s+re-applying\s+the\s+same\s+definition\s+against\s+any\s+environment\)\./,
+  'keyed by its deployment-scoped slug, so a CI/CD pipeline can re-apply the same definition to a deployment on every run.',
+  'PUT workbooks/by-slug',
+);
+
 // Server-side plan checks are flag-gated, so the prose about them stays out of the reference.
 // Each entry aborts when it matches nothing. Remove an entry once its feature ships.
 {

@@ -5104,9 +5104,8 @@ paths:
         - Reports
       x-mint:
         content: >-
-          Idempotent create-or-update ("upsert") of a report keyed by its portable `publicId` — the
-          stable identity for managing dashboards as code (CI/CD pipelines re-applying the same
-          definition against any environment).
+          Idempotent create-or-update ("upsert") of a report keyed by its `publicId`, so a
+          CI/CD pipeline can re-apply the same definition to a deployment on every run.
 
 
           If a report with this `publicId` exists in the deployment, it is updated with the fields
@@ -6274,9 +6273,8 @@ paths:
         - Workbooks
       x-mint:
         content: >-
-          Idempotent create-or-update ("upsert") of a workbook keyed by its deployment-scoped slug —
-          the portable identity for managing dashboards as code (CI/CD pipelines re-applying the
-          same definition against any environment).
+          Idempotent create-or-update ("upsert") of a workbook keyed by its deployment-scoped slug,
+          so a CI/CD pipeline can re-apply the same definition to a deployment on every run.
 
 
           If a workbook with this slug exists in the deployment, it is updated: only the fields you

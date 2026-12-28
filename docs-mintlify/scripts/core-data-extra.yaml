@@ -1880,8 +1880,8 @@ paths:
         cubes that access policies hide. The request's security context selects the data
         model. The export includes private definitions and those that
         [access policies](/docs/data-modeling/data-access-policies) hide from metadata
-        requests, with source-table and column lineage, member references, and join SQL. Data
-        access policies still apply to queries. It's part of the
+        requests, with source-table and column lineage, member references, and join SQL. Access
+        policies still apply to queries. It's part of the
         [Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in Cube, not
         in Cube Core.
 

@@ -2525,9 +2525,9 @@ paths:
 
           [access policies](/docs/data-modeling/data-access-policies) hide from metadata
 
-          requests, with source-table and column lineage, member references, and join SQL. Data
+          requests, with source-table and column lineage, member references, and join SQL. Access
 
-          access policies still apply to queries. It's part of the
+          policies still apply to queries. It's part of the
 
           [Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in Cube, not
 

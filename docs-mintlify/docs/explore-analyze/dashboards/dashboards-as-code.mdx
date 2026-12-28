@@ -64,8 +64,7 @@ exported `dashboardDraft` refers to reports by them.
 
 ## Authenticating
 
-These are public REST endpoints. Authenticate with an API key exactly
-as for the rest of the [Platform API][ref-api] — see [Authentication][ref-auth] for
+Authenticate with an API key exactly as for the rest of the [Platform API][ref-api] — see [Authentication][ref-auth] for
 how to create a key and pass it. The CLI and API examples below read the host and
 the key from these variables:
 
@@ -129,8 +128,9 @@ reports to a deployment that doesn't have the workbook yet:
 1. Create the workbook: send the request of
    [step&nbsp;3](#3-upsert-the-workbook-and-its-dashboard) with only `name` in the body.
    The response has the workbook's `id`.
-2. In each report's definition, set `workbookId` to that id and `publicId` to the
-   report's id for this deployment, and remove `folderId`.
+2. In each report's definition, set `workbookId` to that id, set `publicId` to the one
+   you chose for this deployment, and remove `folderId`. Use the same `publicId` in the
+   request path.
 
 ```bash
 curl -X PUT \
