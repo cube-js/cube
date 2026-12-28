@@ -5,6 +5,7 @@ use crate::iceberg::join_filters::filter_types;
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode};
 use datafusion::common::JoinType;
 use datafusion::config::ConfigOptions;
+use datafusion::datasource::source::DataSourceExec;
 use datafusion::error::Result;
 use datafusion::physical_expr::expressions::Column;
 use datafusion::physical_expr::PhysicalExpr;
@@ -132,7 +133,8 @@ fn column_index(expr: &Arc<dyn PhysicalExpr>) -> Option<usize> {
 }
 
 /// Whether a filter by a column of `plan` can go down to the scan that reads it. No filter goes
-/// below a limit, and scans don't filter by values that are computed from their columns.
+/// below a limit, and scans don't filter by values that are computed from their columns. Scans of
+/// Cube Store tables take no filters of joins.
 fn is_read_column(plan: &Arc<dyn ExecutionPlan>, column: Option<usize>) -> bool {
     let Some(column) = column.filter(|_| plan.fetch().is_none()) else {
         return false;
@@ -149,8 +151,10 @@ fn is_read_column(plan: &Arc<dyn ExecutionPlan>, column: Option<usize>) -> bool 
             None => Some(column),
         }
     } else {
-        let returns_same = plan.is::<RepartitionExec>() || plan.is::<CoalescePartitionsExec>();
-        (returns_same || plan.children().is_empty()).then_some(column)
+        let returns_same = plan.is::<RepartitionExec>()
+            || plan.is::<CoalescePartitionsExec>()
+            || plan.is::<DataSourceExec>();
+        returns_same.then_some(column)
     };
     match plan.children()[..] {
         [] => below.is_some(),
@@ -170,6 +174,7 @@ mod tests {
     use datafusion::physical_expr::aggregate::AggregateExprBuilder;
     use datafusion::physical_expr::expressions::{binary, cast, col, lit};
     use datafusion::physical_plan::aggregates::{AggregateMode, PhysicalGroupBy};
+    use datafusion::physical_plan::empty::EmptyExec;
     use datafusion::physical_plan::joins::HashJoinExecBuilder;
     use datafusion::physical_plan::limit::GlobalLimitExec;
 
@@ -274,6 +279,16 @@ mod tests {
             let all = table_of(10_000, 1_000, &data_type);
             let few = filter(table_of(1_000, 1_000, &data_type));
             assert_eq!(moves(grouped(all), "key", few, JoinType::Inner), is_moved);
+        }
+    }
+
+    #[test]
+    fn only_data_sources_take_filters_of_joins() {
+        let source = table(10, 10);
+        let other: Arc<dyn ExecutionPlan> = Arc::new(EmptyExec::new(source.schema()));
+        for (scan, takes_filter) in [(source, true), (other, false)] {
+            assert_eq!(is_read_column(&scan, Some(0)), takes_filter);
+            assert_eq!(is_read_column(&grouped(scan), Some(0)), takes_filter);
         }
     }
 
