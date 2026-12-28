@@ -1,11 +1,11 @@
 ---
 title: Custom visualizations
-description: Edit a chart's Vega-Lite spec as JSON to draw what the chart settings can't, such as your own transforms, color rules or annotations.
+description: Edit a chart's Vega-Lite spec as JSON to draw what the configuration panel can't, such as your own transforms, color rules or annotations.
 ---
 
 Bar, line, area, scatter, pie, heatmap, boxplot and funnel charts are drawn from
-a [Vega-Lite v5](https://vega.github.io/vega-lite/) spec, which the chart
-settings write for you. To draw what the chart settings can't, such as a
+a [Vega-Lite v5](https://vega.github.io/vega-lite/) spec, which the
+configuration panel writes for you. To draw what the panel can't, such as a
 transform of your own, a color rule or an annotation, edit the spec as JSON in
 the spec editor.
 
@@ -15,7 +15,7 @@ To lay out a chart in your own HTML and CSS instead, use an
 ## Edit a chart's spec
 
 On a bar, line, area, scatter, pie, heatmap, boxplot or funnel chart, open the
-chart settings with **Design**, go to the **Style** tab and click
+configuration panel with **Design**, go to the **Style** tab and click
 **Edit Vega Spec** at the bottom. Edit the spec in the **Edit Vega Lite spec**
 dialog, then click **Save changes**.
 
@@ -27,11 +27,11 @@ dialog, then click **Save changes**.
 The spec reads the query result from the data source named `table`. Each
 result column is a field named after its member, such as `status` or `count`.
 To find the names for your query, read the `encoding` of the spec that the
-chart settings wrote before you edit it.
+configuration panel wrote before you edit it.
 
-For example, the chart settings can draw a line at the average (see
+For example, the configuration panel can draw a line at the average (see
 [Computed reference lines](/docs/explore-analyze/charts/configuration/axes#computed-reference-lines)),
-but they can't color the bars by it. This spec draws the order count by status
+but it can't color the bars by it. This spec draws the order count by status
 as bars, and colors the bars above the average count:
 
 ```json
@@ -60,9 +60,9 @@ reference.
 
 ## Charts that only the spec editor can edit
 
-When a spec uses features that the chart settings can't represent, the chart
-settings show the **Advanced chart spec** notice instead of their controls. That
-happens, for example, with a transform the chart settings don't write, such as
+When a spec uses features that the configuration panel can't represent, the
+panel shows the **Advanced chart spec** notice instead of its controls. That
+happens, for example, with a transform the panel doesn't write, such as
 the `joinaggregate` in the spec above, or with more than two layers, not
 counting the text and rule layers that data labels and reference lines add.
 Specs like this come from your own edits or from the

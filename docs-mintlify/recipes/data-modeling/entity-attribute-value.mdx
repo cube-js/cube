@@ -371,7 +371,8 @@ All three versions of `user_profiles` return the same result.
   query. So a reference to a cube with one of these names, such as
   `{user_attributes.user_id}`, never reads the cube. The query fails, or uses
   the user's own attribute if they have one named like the member, here `user_id`. Give
-  the cube another name, such as `user_profiles`, or define it in JavaScript.
+  the cube another name, such as `user_profiles`, or define the cubes that
+  reference it in JavaScript.
 
 [wiki-eav]: https://en.wikipedia.org/wiki/Entity%E2%80%93attribute%E2%80%93value_model
 [ref-joins]: /docs/data-modeling/joins

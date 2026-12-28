@@ -35,9 +35,8 @@ The workbook's slug can stay the same.
 
 <Note>
 
-This page covers the REST primitives available today. They are the building
-blocks for an as-code workflow you assemble in your own pipeline — Cube does not
-yet ship a single bundle export/apply command that wraps them.
+This page covers REST endpoints that you call from your own pipeline. Cube has no
+single command that exports or applies a whole bundle.
 
 </Note>
 
@@ -64,13 +63,14 @@ exported `dashboardDraft` refers to reports by them.
 
 ## Authenticating
 
-These are public REST endpoints. Authenticate with a deployment API key exactly
+These are public REST endpoints. Authenticate with an API key exactly
 as for the rest of the [Platform API][ref-api] — see [Authentication][ref-auth] for
-how to create a key and pass it. The examples below assume:
+how to create a key and pass it. The CLI and API examples below read the host and
+the key from these variables:
 
 ```bash
-export CUBE_API_URL="https://<your-cube-cloud-host>"
-export CUBE_API_TOKEN="<your-api-key>"
+export CUBE_API_URL="https://TENANT.cubecloud.dev"
+export CUBE_API_KEY="<your-api-key>"
 export DEPLOYMENT_ID="<your-deployment-id>"
 ```
 
@@ -90,8 +90,13 @@ over the API and commit the results:
 - [`GET /deployments/{deploymentId}/workbooks/{workbookId}`][ref-get-workbook]
   returns the workbook, including its `dashboardDraft`.
 
-With the [Cube CLI][ref-cli-workspace], `cube reports get DEPLOYMENT_ID REPORT_ID`
-and `cube workbooks get DEPLOYMENT_ID WORKBOOK_ID` print the same definitions.
+With the [Cube CLI][ref-cli-workspace], these commands print the same definitions as
+JSON:
+
+```bash
+cube reports get DEPLOYMENT_ID REPORT_ID
+cube workbooks get DEPLOYMENT_ID WORKBOOK_ID
+```
 
 Assign each report a `publicId` and the workbook a `slug` of your choosing, store
 those alongside the exported definitions in your repository, and treat that as the
@@ -107,7 +112,7 @@ otherwise it is created with that `publicId`.
 ```bash
 curl -X PUT \
   "$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/reports/by-public-id/revqZ1x8Kp0a" \
-  -H "Authorization: Bearer $CUBE_API_TOKEN" \
+  -H "Authorization: Bearer $CUBE_API_KEY" \
   -H "Content-Type: application/json" \
   -d @report-revenue-by-month.json
 ```
@@ -128,7 +133,7 @@ is **merged** into the existing metadata rather than replacing it. The
 ```bash
 curl -X PUT \
   "$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/workbooks/by-slug/revenue-overview" \
-  -H "Authorization: Bearer $CUBE_API_TOKEN" \
+  -H "Authorization: Bearer $CUBE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "name": "Revenue Overview",
@@ -161,7 +166,7 @@ The body of [Publish a dashboard][ref-publish] repeats the workbook id from the 
 ```bash
 curl -X POST \
   "$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/workbooks/WORKBOOK_ID/publish" \
-  -H "Authorization: Bearer $CUBE_API_TOKEN" \
+  -H "Authorization: Bearer $CUBE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"workbookId": WORKBOOK_ID}'
 ```
@@ -176,9 +181,7 @@ publishing".
 
 ## Idempotency and conflicts
 
-Re-applying an unchanged definition is a no-op — that is the property that makes
-these endpoints safe to run on every pipeline execution. When something does go
-wrong, both upserts fail with a `409` rather than guessing, and the report upsert
+On a conflict, both upserts fail with a `409` rather than guessing, and the report upsert
 distinguishes three cases by a `code` field in the response body so your pipeline
 can react correctly:
 
@@ -217,14 +220,6 @@ endpoint resolves a synthesized id only when it is unambiguous, adopting it as t
 report's real `publicId` at that point; if it matches more than one report it
 returns the `ambiguous_legacy_id` conflict above. For anything you manage as code,
 don't rely on a synthesized id — assign a `publicId` you chose and key on that.
-
-## Reference
-
-- [Create or update a workbook by slug][ref-upsert-workbook]
-- [Create or update a report by publicId][ref-upsert-report]
-- [Create a report][ref-create-report] · [Update a report][ref-update-report]
-- [Publish dashboard][ref-publish]
-- [Building dashboards in the UI][ref-dashboards]
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-workbooks]: /docs/explore-analyze/workbooks
