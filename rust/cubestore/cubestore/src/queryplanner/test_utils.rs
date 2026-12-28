@@ -703,6 +703,10 @@ impl MetaStore for MetaStoreMock {
         panic!("MetaStore mock!")
     }
 
+    async fn check_iceberg_changes_are_saved(&self) -> Result<(), CubeError> {
+        panic!("MetaStore mock!")
+    }
+
     async fn iceberg_namespaces(
         &self,
         _catalog: String,

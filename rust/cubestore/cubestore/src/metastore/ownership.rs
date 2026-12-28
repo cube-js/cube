@@ -124,9 +124,16 @@ impl Claims {
     }
 }
 
-/// Local file with the id of the node that used the metastore at `path` last.
+/// Local file with the ids of the starts whose changes the metastore at `path` has. If one of them had
+/// the highest claim, nobody else confirmed a change since.
 fn owner_path(path: &str) -> String {
     format!("{}-last-owner", path)
+}
+
+async fn last_owners(path: &str) -> Vec<Uuid> {
+    let content = tokio::fs::read_to_string(owner_path(path)).await;
+    let content = content.unwrap_or_default();
+    content.lines().filter_map(|id| id.parse().ok()).collect()
 }
 
 pub(crate) struct Ownership {
@@ -163,13 +170,13 @@ struct Overtaken {
 
 impl Ownership {
     /// To be called before the snapshot and its logs are read. A node without a claim works, but
-    /// confirms no changes.
-    pub async fn claim(fs: Arc<dyn MetaStoreFs>, timing: OwnershipTiming) -> Arc<Self> {
+    /// confirms no changes. `path` is that of the local metastore.
+    pub async fn claim(fs: Arc<dyn MetaStoreFs>, timing: OwnershipTiming, path: &str) -> Arc<Self> {
         let id = Uuid::new_v4();
         let mut attempt = 0;
         let (claim, previous) = loop {
             attempt += 1;
-            let error = match Self::try_claim(&fs, id).await {
+            let error = match Self::try_claim(&fs, id, path).await {
                 Ok(Some((claim, previous))) => break (Some(claim), previous),
                 Ok(None) => CubeError::internal("other nodes start at the same time".to_string()),
                 Err(e) => e,
@@ -211,9 +218,12 @@ impl Ownership {
     async fn try_claim(
         fs: &Arc<dyn MetaStoreFs>,
         id: Uuid,
+        path: &str,
     ) -> Result<Option<(Claim, Option<Uuid>)>, CubeError> {
+        let before = Claims::read(fs).await?;
+        Self::record_start(path, id, &before).await?;
         let claim = Claim {
-            number: Claims::read(fs).await?.next_number(),
+            number: before.next_number(),
             is_start: true,
             id,
         };
@@ -238,6 +248,26 @@ impl Ownership {
         Ok(Some((claim, previous.filter(|_| has_confirmed_changes))))
     }
 
+    /// The next start finds this claim even if this one dies right after it is written. It has to
+    /// know then whether the local metastore was up to date.
+    async fn record_start(path: &str, id: Uuid, claims: &Claims) -> Result<(), CubeError> {
+        if tokio::fs::metadata(path).await.is_err() {
+            return Ok(());
+        }
+        let mut owners = last_owners(path).await;
+        // From an earlier attempt.
+        owners.retain(|owner| *owner != id);
+        let others = claims.claims.iter().map(|(claim, _)| claim);
+        match others.filter(|claim| claim.id != id).max() {
+            Some(highest) if !owners.contains(&highest.id) => {}
+            Some(highest) => owners = vec![highest.id, id],
+            None => owners.push(id),
+        }
+        let owners = owners.iter().map(Uuid::to_string).collect::<Vec<_>>();
+        tokio::fs::write(owner_path(path), owners.join("\n")).await?;
+        Ok(())
+    }
+
     /// Puts the metastore on the local disk aside if another node confirmed changes since this one
     /// used it. It is loaded from the remote storage then.
     pub async fn set_aside_outdated(&self, path: &str) -> Result<(), CubeError> {
@@ -247,10 +277,8 @@ impl Ownership {
         if tokio::fs::metadata(path).await.is_err() {
             return Ok(());
         }
-        let last_used = tokio::fs::read_to_string(owner_path(path)).await.ok();
-        if last_used == Some(previous.to_string()) {
-            // Now, because the next start has to know it also if this one fails.
-            return self.remember(path).await;
+        if last_owners(path).await.contains(&previous) {
+            return Ok(());
         }
         let outdated = format!("{}-outdated", path);
         log::warn!(
@@ -268,6 +296,10 @@ impl Ownership {
     /// To be called once the metastore at `path` is loaded, or an outdated one would be kept after a
     /// crash.
     pub async fn remember(&self, path: &str) -> Result<(), CubeError> {
+        // The next start doesn't find this one then, but still the one before.
+        if self.state.lock().await.claim.is_none() {
+            return Ok(());
+        }
         tokio::fs::write(owner_path(path), self.id.to_string()).await?;
         Ok(())
     }
@@ -296,11 +328,17 @@ impl Ownership {
         }
     }
 
-    /// Whether a change that isn't uploaded yet will be there for the next node once it is.
-    pub async fn can_upload_later(&self) -> Result<bool, CubeError> {
+    /// Confirmed if a change that isn't uploaded yet will be there for the next node once it is.
+    pub async fn confirm_later(&self) -> Result<Confirmation, CubeError> {
         let state = self.state.lock().await;
         let claims = Claims::read(&self.fs).await?;
-        Ok(claims.is_highest(&state.claim) && !state.needs_snapshot)
+        Ok(if !claims.is_highest(&state.claim) {
+            Confirmation::Overtaken
+        } else if state.needs_snapshot {
+            Confirmation::NeedsSnapshot
+        } else {
+            Confirmation::Confirmed
+        })
     }
 
     #[cfg(test)]
@@ -401,6 +439,14 @@ impl Ownership {
             id,
         };
         self.fs.write_owner_file(&claim.file_name()).await?;
+        // The other node may have confirmed a change right before the claim was written. From now on,
+        // it can't.
+        let still_current = self.fs.get_current_snapshot_id().await.map(Some);
+        if still_current != Ok(current) {
+            log::warn!("The main node that took over is not gone, leaving the metastore to it");
+            self.fs.delete_owner_file(&claim.file_name()).await?;
+            return Ok((false, claims));
+        }
         state.claim = Some(claim);
         state.back_from = current;
         state.needs_snapshot = true;

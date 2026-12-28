@@ -452,7 +452,8 @@ SYS METASTORE TRUNCATE;
 To roll the metastore back to a snapshot:
 
 1. Run `SYS METASTORE SET_CURRENT` with the snapshot's `id`. From now on, the router
-   uploads no newer snapshots until it restarts.
+   uploads no newer snapshots until it restarts, and changes to the built-in Iceberg catalog fail with
+   the error `Cube Store can't save its metastore`.
 2. Stop the router.
 3. Delete the `metastore` directory in the router's data directory
    ([`CUBESTORE_DATA_DIR`](/reference/configuration/environment-variables#cubestore_data_dir),
