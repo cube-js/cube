@@ -48,20 +48,19 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 // Deep-merge `overlay` into `target`. Objects merge key by key; `parameters` arrays are
 // appended to; `null` removes the target's key; any other value replaces the target's.
 // `example` and `examples` replace the target's as they are: `null` is data there.
-// `at` is the path to `target`, for the error messages.
-function merge(target, overlay, at) {
+function merge(target, overlay, targetPath) {
   for (const [k, v] of Object.entries(overlay)) {
     if (k === '__proto__' || k === 'constructor' || k === 'prototype') {
       throw new Error(`Refusing to merge the key ${k}`);
     }
     if (v === null) {
-      if (!(k in target)) throw new Error(`Nothing to remove: the source spec has no ${at}.${k}`);
+      if (!(k in target)) throw new Error(`Nothing to remove: the source spec has no ${targetPath}.${k}`);
       delete target[k];
     } else if (k === 'parameters' && Array.isArray(v) && Array.isArray(target[k])) {
       target[k] = [...target[k], ...v];
     } else if (isObject(v) && k !== 'example' && k !== 'examples') {
       // Merge into an empty object when the target has none, so that a stale `null` fails.
-      target[k] = merge(isObject(target[k]) ? target[k] : {}, v, `${at}.${k}`);
+      target[k] = merge(isObject(target[k]) ? target[k] : {}, v, `${targetPath}.${k}`);
     } else {
       target[k] = v;
     }

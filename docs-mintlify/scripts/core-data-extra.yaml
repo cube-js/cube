@@ -24,12 +24,14 @@ overlays:
       URL-encoded JSON. Use `POST` when the query is too long for a URL.
 
       To choose the layout of `data`, set `responseFormat` inside the query object, e.g.,
-      `{"query": {"measures": ["orders.count"], "responseFormat": "compact"}}`. In an array of
-      queries, it's ignored, and every result has the default layout:
+      `{"query": {"measures": ["orders.count"], "responseFormat": "compact"}}`:
 
       - `default`, the default, returns one object per row, keyed by member name.
       - `compact` returns `{ members, dataset }`, with one array per row.
       - `columnar` returns `{ members, columns }`, with one array per member.
+
+      In an array of queries, `responseFormat` is ignored, and every result has the default
+      layout.
 
       If the query takes too long, the response is `{"error": "Continue wait"}`. Send the same
       request again, with the same span ID in `x-request-id`, until you get the result (see
@@ -2158,6 +2160,10 @@ components:
           description: >-
             Set to `true` to also get the number of rows without `limit` and `offset`, as `total`
             in the response.
+        responseFormat:
+          description: >-
+            The layout of `data` in the response: `default`, `compact` or `columnar`. Ignored in
+            an array of queries.
     V1LoadRequestQueryFilterBase:
       properties:
         values:
@@ -2237,7 +2243,9 @@ components:
             results.
         slowQuery:
           type: boolean
-          description: '`true` if `slowQuery` is `true` in any of the results.'
+          description: >-
+            Always `false`, even when a result came from the cache because its query was too slow.
+            Check `slowQuery` in each of the `results` instead.
     V1LoadResult:
       title: One query
       properties:
@@ -2253,9 +2261,12 @@ components:
           description: When the data was last refreshed.
         refreshKeyValues:
           description: >-
-            Returned only in
+            The result of each refresh key query, for debugging. Its format varies, so don't parse
+            it. Returned only in
             [development mode](/reference/configuration/environment-variables#cubejs_dev_mode)
             and to the Playground.
+          items:
+            type: null
         usedPreAggregations:
           description: >-
             The pre-aggregations that served the result, keyed by table name. Absent when the
@@ -2365,6 +2376,12 @@ components:
         nestedFolders:
           description: >-
             Views only: the nested [folders](/reference/data-modeling/view#folders).
+    V1CubeMetaNestedFolder:
+      properties:
+        members:
+          description: The members, and the nested folders as objects with these same fields.
+          items:
+            type: null
     V1CubeMetaMeasure:
       properties:
         aggType:

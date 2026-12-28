@@ -147,12 +147,14 @@ paths:
           URL-encoded JSON. Use `POST` when the query is too long for a URL.
 
           To choose the layout of `data`, set `responseFormat` inside the query object, e.g.,
-          `{"query": {"measures": ["orders.count"], "responseFormat": "compact"}}`. In an array of
-          queries, it's ignored, and every result has the default layout:
+          `{"query": {"measures": ["orders.count"], "responseFormat": "compact"}}`:
 
           - `default`, the default, returns one object per row, keyed by member name.
           - `compact` returns `{ members, dataset }`, with one array per row.
           - `columnar` returns `{ members, columns }`, with one array per member.
+
+          In an array of queries, `responseFormat` is ignored, and every result has the default
+          layout.
 
           If the query takes too long, the response is `{"error": "Continue wait"}`. Send the same
           request again, with the same span ID in `x-request-id`, until you get the result (see
@@ -3322,10 +3324,10 @@ components:
         members:
           type: array
           items:
-            type: string
             oneOf:
               - type: string
               - $ref: '#/components/schemas/V1CubeMetaNestedFolder'
+          description: The members, and the nested folders as objects with these same fields.
     V1CubeMetaSegment:
       type: object
       required:
@@ -3420,7 +3422,9 @@ components:
             results.
         slowQuery:
           type: boolean
-          description: '`true` if `slowQuery` is `true` in any of the results.'
+          description: >-
+            Always `false`, even when a result came from the cache because its query was too slow.
+            Check `slowQuery` in each of the `results` instead.
     V1LoadRequest:
       type: object
       properties:
@@ -3514,10 +3518,8 @@ components:
         responseFormat:
           type: string
           description: >-
-            Output format of the result `data` payload. `default` returns row-oriented data
-            (`V1LoadResultDataRow`); `compact` returns a `{ members, dataset }` object with rows of
-            primitive arrays (`V1LoadResultDataCompact`); `columnar` returns a `{ members, columns
-            }` object with one primitive array per member (`V1LoadResultDataColumnar`).
+            The layout of `data` in the response: `default`, `compact` or `columnar`. Ignored in an
+            array of queries.
           enum:
             - default
             - compact
@@ -3620,10 +3622,10 @@ components:
           $ref: '#/components/schemas/V1LoadResultData'
         refreshKeyValues:
           type: array
-          items:
-            type: object
+          items: {}
           description: >-
-            Returned only in [development
+            The result of each refresh key query, for debugging. Its format varies, so don't parse
+            it. Returned only in [development
             mode](/reference/configuration/environment-variables#cubejs_dev_mode) and to the
             Playground.
         lastRefreshTime:
