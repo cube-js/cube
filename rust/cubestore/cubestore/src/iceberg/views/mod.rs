@@ -215,6 +215,8 @@ pub async fn write_metadata(
         Uuid::new_v4()
     );
     let content = serde_json::to_vec(metadata)?;
+    // Otherwise nothing could read the view, or replace it.
+    check_size(content.len() as u64, &location)?;
     file_io.new_output(&location)?.write(content.into()).await?;
     Ok(location)
 }
@@ -282,6 +284,12 @@ mod tests {
         let error = error.unwrap_err().to_string();
         assert!(error.contains("is not in"), "{}", error);
         assert!(!directory.path().join("other").exists());
+
+        let large = "x".repeat(MAX_METADATA_SIZE as usize);
+        let large = new_view(&large, None).replace(&view, first.clone());
+        let error = write_metadata(&file_io, &large.unwrap().0, Some(&base)).await;
+        let error = error.unwrap_err().to_string();
+        assert!(error.contains("has more than"), "{}", error);
 
         // Other engines can compress it.
         let path = directory.path().join("v/metadata/packed.gz.metadata.json");

@@ -256,7 +256,7 @@ because none is set up, or because Cube Store now uses another bucket.
 [`SYS METASTORE SET_CURRENT`][ref-metastore] removes the sources, namespaces, tables and views
 that were created after the state it restores. Older tables and views stay, but go back
 to that state: later inserts, updates and deletes are undone, and a view that was replaced later has
-its earlier query again. Neither statement deletes the files of the tables.
+its earlier query again. Neither statement deletes the files of the tables and views.
 
 `SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
 state. If their files were deleted, for example by `PURGE`, queries to these

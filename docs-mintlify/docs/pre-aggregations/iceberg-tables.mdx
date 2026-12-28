@@ -576,7 +576,10 @@ You can also [generate the cubes][ref-generate]. The tables to choose from inclu
 tables and views of all Iceberg sources, except
 [external tables and the views in their schemas](/docs/pre-aggregations/iceberg-external-tables#limitations) and
 [tables and views whose metadata Cube Store can't read](#limitations).
-Their schemas are named `<source>.<namespace>`, such as `lake.sales`. In the generated cubes, a namespace with several levels is in quotes of its own:
+The list can also have views of other engines that Cube Store
+[can't query](/docs/pre-aggregations/iceberg-views#query-views-of-other-engines), so run a query on
+such a view before you generate a cube from it.
+The schemas of tables and views are named `<source>.<namespace>`, such as `lake.sales`. In the generated cubes, a namespace with several levels is in quotes of its own:
 ``lake.`sales.europe`.orders``.
 
 If the tables can't be listed, a catalog may be down: see
