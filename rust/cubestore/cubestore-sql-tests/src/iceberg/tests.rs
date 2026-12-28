@@ -2074,6 +2074,21 @@ pub async fn iceberg_decimal_numbers(service: Box<dyn SqlClient>) -> TestResult 
         rows(&[("-9007199254740993.25", "-123456.78900000000000000000")])
     );
 
+    // Fits into an unsigned integer only without the sign.
+    query(service, "INSERT INTO lake.db.numbers (id, c) VALUES (10, -9999999999999999999), (11, -(9223372036854775809)), (12, 18446744073709551615)").await;
+    let sql = "SELECT CAST(c AS VARCHAR) FROM lake.db.numbers WHERE id >= 10 AND c IN (-9999999999999999999, -(9223372036854775809), 18446744073709551615) ORDER BY id";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[
+            "-9999999999999999999.00",
+            "-9223372036854775809.00",
+            "18446744073709551615.00"
+        ])
+    );
+    let sql =
+        "SELECT CAST(a / CAST(0.3 AS DECIMAL(2, 1)) AS VARCHAR) FROM lake.db.numbers WHERE id = 2";
+    assert_eq!(query(service, sql).await, rows(&["0.333333"]));
+
     // Types stay: a number with a point is a double.
     assert_eq!(
         query(

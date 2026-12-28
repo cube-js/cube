@@ -680,6 +680,8 @@ SET amount = amount * 1.2, country = 'DE'
 WHERE country = 'Germany';
 ```
 
+Arithmetic with a number such as `1.2` can [round large `DECIMAL` values](#limitations).
+
 ```sql
 DELETE FROM lake.reports.orders
 WHERE id IN (SELECT order_id FROM lake.sales.cancellations);
@@ -1166,8 +1168,9 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
     Use a `DECIMAL` with enough precision and scale, such as
     `CAST(9007199254740993.25 AS DECIMAL(18, 2))`.
   - Arithmetic with a number that has a decimal point, even a short one as in `amount * 1.2`, also
-    rounds the `DECIMAL` columns in it. To avoid this, cast the number:
-    `amount * CAST(1.2 AS DECIMAL(2, 1))`.
+    rounds the `DECIMAL` columns in it. To avoid this in an addition, subtraction or multiplication,
+    cast the number: `amount * CAST(1.2 AS DECIMAL(2, 1))`. Don't cast it in a division, because a
+    division of two `DECIMAL` values keeps only a few digits after the point.
   - Cube Store can round a long number with an exponent even in a cast. Write `9007199254740993.25`
     instead of `9.00719925474099325e15`.
 - A query can fail when it returns a date or timestamp before September 21, 1677

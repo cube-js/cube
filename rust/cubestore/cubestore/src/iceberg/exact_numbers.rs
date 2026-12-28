@@ -41,8 +41,13 @@ impl VisitorMut for KeepDigits {
             return ControlFlow::Continue(());
         };
         let sign = if is_negative { "-" } else { "" };
+        let signed = format!("{}{}", sign, number);
+        // As DataFusion plans integers.
+        if signed.parse::<i64>().is_ok() || signed.parse::<u64>().is_ok() {
+            return ControlFlow::Continue(());
+        }
         if is_long(number) {
-            let digits = Value::SingleQuotedString(format!("{}{}", sign, number));
+            let digits = Value::SingleQuotedString(signed);
             *expr = Expr::Cast {
                 kind: CastKind::Cast,
                 expr: Box::new(Expr::value(digits)),
@@ -62,7 +67,7 @@ impl VisitorMut for KeepDigits {
     }
 }
 
-/// A number that is planned as a double, with whether it's negative.
+/// The digits of a number, with whether it's negative.
 fn signed_number(expr: &Expr) -> Option<(bool, &str)> {
     match expr {
         Expr::Nested(expr) => signed_number(expr),
@@ -75,11 +80,7 @@ fn signed_number(expr: &Expr) -> Option<(bool, &str)> {
             }
         }
         Expr::Value(value) => match &value.value {
-            Value::Number(number, _)
-                if number.parse::<i64>().is_err() && number.parse::<u64>().is_err() =>
-            {
-                Some((false, number))
-            }
+            Value::Number(number, _) => Some((false, number)),
             _ => None,
         },
         _ => None,
