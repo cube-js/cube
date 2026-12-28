@@ -1,11 +1,13 @@
 //! GROUP BY of more groups than fit in memory.
 
-use crate::iceberg::spilling_join::{read_part, PartKeys, Spilled, MAX_LEVEL, PARTS};
+use crate::iceberg::spilling_join::{
+    divide_rows, part_hash, read_part, PartKeys, Spilled, MAX_LEVEL, PARTS,
+};
 use async_stream::try_stream;
 use datafusion::arrow::array::{ArrayRef, AsArray, RecordBatch, UInt32Array};
 use datafusion::arrow::compute::take_record_batch;
 use datafusion::arrow::datatypes::{Schema, SchemaRef};
-use datafusion::common::hash_utils::{create_hashes, RandomState};
+use datafusion::common::hash_utils::RandomState;
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode, TreeNodeRecursion};
 use datafusion::common::Statistics;
 use datafusion::config::ConfigOptions;
@@ -523,8 +525,7 @@ impl Grouping {
             writers: writers.collect::<Result<_>>()?,
             keys: vec![PartKeys::default(); PARTS],
             key_columns: self.steps.keys.fields().len(),
-            // Not the hash that divided the rows before.
-            random_state: RandomState::with_seed(level + 1),
+            random_state: part_hash(level),
             spills,
             chunk_size: self.sizes.chunk,
         })
@@ -553,21 +554,13 @@ struct Parts {
 impl Parts {
     fn write(&mut self, table: Table) -> Result<()> {
         let mut chunks = table.into_chunks(self.chunk_size)?;
-        let mut hashes = Vec::new();
         while let Some(states) = chunks.next_states(self.spills.schema())? {
             let keys = &states.columns()[..self.key_columns];
-            hashes.clear();
-            hashes.resize(states.num_rows(), 0);
-            create_hashes(keys, &self.random_state, &mut hashes)?;
-            let mut indices = vec![Vec::new(); PARTS];
-            for (row, hash) in hashes.iter().enumerate() {
-                let part = (hash % PARTS as u64) as usize;
-                indices[part].push(row as u32);
-                self.keys[part].add(*hash);
-            }
-            for (write, indices) in self.writers.iter_mut().zip(indices) {
-                if !indices.is_empty() {
-                    let rows = take_record_batch(&states, &UInt32Array::from(indices))?;
+            // A NULL key is a group like any other.
+            let divided =
+                divide_rows(&states, keys, &self.random_state, &mut self.keys, |_| false)?;
+            for (write, rows) in self.writers.iter_mut().zip(divided) {
+                if let Some(rows) = rows {
                     write(Some(&rows))?;
                 }
             }
