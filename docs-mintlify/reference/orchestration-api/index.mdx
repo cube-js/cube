@@ -139,7 +139,7 @@ and time zone you list. Add any of these to narrow the selection:
 | Particular pre-aggregations | `"preAggregations": ["orders.main"]` |
 | Every pre-aggregation of particular cubes | `"cubes": ["orders"]` |
 | Every pre-aggregation of particular data sources | `"dataSources": ["default"]` |
-| Only the [partitions][ref-partitioning] of a date range. Pre-aggregations without partitions are still built in full | `"dateRange": ["2025-02-01", "2025-02-28"]` |
+| Only the [partitions][ref-partitioning] of a date range (for hourly partitions, see [Limitations](#limitations)). Pre-aggregations without partitions are still built in full | `"dateRange": ["2025-02-01", "2025-02-28"]` |
 | Only what isn't up to date, by its `refresh_key` (see [Limitations](#limitations)) | `"force": false` |
 
 A selector with none of them builds every pre-aggregation in full.
@@ -165,6 +165,10 @@ definition has changed. A `refresh_key` that depends on time, such as a rollup's
 
 Leave `dateRange` out of this job, and list every security context and time zone that your
 queries use. Cube can drop the tables that the job doesn't cover.
+
+Leave `scheduled_refresh` on for a pre-aggregation in a [refresh group][ref-refresh-groups].
+With `false`, it's no longer in its cube's group. If it sets `refresh_group` itself, the data
+model doesn't compile.
 
 ## Call the endpoint yourself
 
@@ -281,10 +285,14 @@ option and job status.
   - Don't move the end ahead for a rollup that a [`rollup_lambda`][ref-lambda] combines with
     newer data, from the data source or from a later rollup. There, `build_range_end` sets
     where the newer data begins.
+- With hourly partitions, a `dateRange` that ends with a date builds only the first hour of
+  that day, because Cube reads the date as midnight. To build the whole day, end the range
+  with a time, such as `["2025-02-01", "2025-02-28T23:59:59.999"]`.
 
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-scheduled-refresh]: /reference/data-modeling/pre-aggregations#scheduled_refresh
+[ref-refresh-groups]: /docs/pre-aggregations/refresh-groups
 [ref-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
 [ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
 [ref-watermarks]: /reference/data-modeling/context-variables#watermarks
