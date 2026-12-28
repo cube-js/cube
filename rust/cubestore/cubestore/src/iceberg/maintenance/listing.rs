@@ -4,13 +4,18 @@ use crate::iceberg::client_storage::ClientStorage;
 use crate::iceberg::hdfs::{is_hdfs, HdfsStorage};
 use crate::iceberg::storage::{azure_endpoint, IcebergStorageFactory};
 use crate::remotefs::IcebergAccess;
+use bytes::Bytes;
 use futures::stream::{BoxStream, StreamExt};
-use iceberg::io::{StorageConfig, StorageFactory};
+use iceberg::io::{FileRead, Storage, StorageConfig, StorageFactory};
 use iceberg::{Error, ErrorKind, Result};
 use iceberg_storage_opendal::{OpenDalStorage, OpenDalStorageFactory};
 use opendal::layers::{RetryLayer, TimeoutLayer};
 use opendal::services::FsConfig;
-use opendal::{Configurator, Metadata, Operator};
+use opendal::{Configurator, Metadata, Operator, Reader};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::Arc;
 use url::Url;
 
 pub struct ListedFile {
@@ -18,6 +23,24 @@ pub struct ListedFile {
     pub path: String,
     /// Milliseconds since the epoch, if the storage tells it.
     pub modified_at: Option<i64>,
+    pub size: u64,
+    /// Differs between contents of the same path, if the storage has such a tag.
+    pub etag: Option<String>,
+}
+
+impl ListedFile {
+    /// Tells contents of the same path apart. `None` if the storage says too little for that.
+    pub fn version(&self) -> Option<i64> {
+        let content = match (&self.etag, self.modified_at) {
+            // Some servers leave out the quotes in lists.
+            (Some(etag), _) => format!("{} {}", self.size, etag.trim_matches('"')),
+            (None, Some(modified_at)) => format!("{} at {}", self.size, modified_at),
+            (None, None) => return None,
+        };
+        let hash = Sha256::digest(content.as_bytes());
+        let (first, _) = hash.split_first_chunk::<8>()?;
+        Some(i64::from_le_bytes(*first))
+    }
 }
 
 /// Lists all files under the directory `location`, with the settings that `config` has for
@@ -27,10 +50,241 @@ pub async fn list_files(
     config: &StorageConfig,
     location: &str,
 ) -> Result<BoxStream<'static, Result<ListedFile>>> {
-    // Credentials can be for all that starts with the directory and its slash.
-    let directory = format!("{}/", location.trim_end_matches('/'));
-    let access = storage.access_for(config, &directory).await?;
-    let root = root_of(location);
+    match storage
+        .access_for(config, &directory_name(location))
+        .await?
+    {
+        IcebergAccess::Properties(properties) => {
+            let opened = OpenStorage::with(storage, config, properties, location)?;
+            opened.list_directory(location, true).await
+        }
+        IcebergAccess::Client(client) => {
+            let root = root_of(location);
+            ClientStorage::new(client).list(root, directory_of(root, location)?)
+        }
+    }
+}
+
+/// The client of one bucket, to list many of its directories. A new one can have to sign in first.
+pub struct OpenStorage {
+    client: StorageClient,
+    allowed: IcebergStorageFactory,
+    config: StorageConfig,
+    /// The part of locations that names the storage, with the slash after it.
+    root: String,
+}
+
+enum StorageClient {
+    ObjectStorage(Operator),
+    Hdfs(HdfsStorage),
+}
+
+impl OpenStorage {
+    pub async fn of(
+        storage: &IcebergStorageFactory,
+        config: &StorageConfig,
+        location: &str,
+    ) -> Result<Self> {
+        let access = storage
+            .access_for(config, &directory_name(location))
+            .await?;
+        match access {
+            IcebergAccess::Properties(properties) => {
+                Self::with(storage, config, properties, location)
+            }
+            // Only for tables that nothing but Cube Store writes.
+            IcebergAccess::Client(_) => Err(Error::new(
+                ErrorKind::FeatureUnsupported,
+                format!("'{}' is in the storage of Cube Store", location),
+            )),
+        }
+    }
+
+    fn with(
+        storage: &IcebergStorageFactory,
+        config: &StorageConfig,
+        properties: HashMap<String, String>,
+        location: &str,
+    ) -> Result<Self> {
+        let client = if is_hdfs(location) {
+            StorageClient::Hdfs(HdfsStorage::new(storage, &properties))
+        } else {
+            let properties = StorageConfig::from_props(properties);
+            StorageClient::ObjectStorage(open(&properties, location)?)
+        };
+        Ok(Self {
+            client,
+            allowed: storage.clone(),
+            config: config.clone(),
+            root: root_of(location).to_string(),
+        })
+    }
+
+    pub fn has(&self, location: &str) -> bool {
+        location.starts_with(&self.root)
+    }
+
+    /// Lists the files in a directory of this storage, and those in directories below it if
+    /// `is_recursive`.
+    pub async fn list(
+        &self,
+        location: &str,
+        is_recursive: bool,
+    ) -> Result<BoxStream<'static, Result<ListedFile>>> {
+        // Refuses what the node doesn't allow.
+        self.allowed
+            .access_for(&self.config, &directory_name(location))
+            .await?;
+        if !self.has(location) {
+            return Err(Error::new(
+                ErrorKind::Unexpected,
+                format!("'{}' is not in '{}'", location, self.root),
+            ));
+        }
+        let name = &location[self.root.len()..];
+        let has_empty_names = name.starts_with('/') || name.contains("//");
+        if matches!(self.client, StorageClient::ObjectStorage(_)) && has_empty_names {
+            // The client leaves the empty names out, and would list another directory.
+            return Err(Error::new(
+                ErrorKind::FeatureUnsupported,
+                format!("Can't list files in '{}': it has empty names", location),
+            ));
+        }
+        self.list_directory(location, is_recursive).await
+    }
+
+    async fn list_directory(
+        &self,
+        location: &str,
+        is_recursive: bool,
+    ) -> Result<BoxStream<'static, Result<ListedFile>>> {
+        let directory = directory_of(&self.root, location)?;
+        match &self.client {
+            StorageClient::Hdfs(client) => client.list(location, is_recursive).await,
+            StorageClient::ObjectStorage(operator) => {
+                list_objects(operator, &self.root, directory, is_recursive).await
+            }
+        }
+    }
+}
+
+/// In the message of the error if a file isn't the one that was listed.
+pub const LOST_FILE: &str = "The file was deleted or replaced after it was listed";
+
+/// Reads one version of a file whose content can be replaced by another one.
+pub struct FileVersion {
+    storage: Arc<OpenStorage>,
+    path: String,
+    version: i64,
+    client: VersionClient,
+}
+
+enum VersionClient {
+    /// The storage refuses to read another version.
+    Checked(Reader),
+    Unchecked(Reader),
+    Hdfs(Box<dyn FileRead>),
+}
+
+impl OpenStorage {
+    async fn stat(&self, path: &str) -> Result<ListedFile> {
+        let (modified_at, size, etag) = match &self.client {
+            StorageClient::Hdfs(client) => {
+                let found = client.size_and_time(path).await?;
+                let (size, modified_at) = found.ok_or_else(|| lost(path))?;
+                (Some(modified_at), size, None)
+            }
+            StorageClient::ObjectStorage(operator) => {
+                let found = operator.stat(&path[self.root.len()..]).await;
+                let found = found.map_err(|e| read_error(path, e))?;
+                let etag = found.etag().map(str::to_string);
+                (time_of(&found), found.content_length(), etag)
+            }
+        };
+        Ok(ListedFile {
+            path: path.to_string(),
+            modified_at,
+            size,
+            etag,
+        })
+    }
+
+    /// Fails with `LOST_FILE` if the file has another version.
+    pub async fn check_version(&self, path: &str, version: i64) -> Result<ListedFile> {
+        let file = self.stat(path).await?;
+        if file.version() != Some(version) {
+            return Err(lost(path));
+        }
+        Ok(file)
+    }
+
+    pub async fn open_version(self: Arc<Self>, path: &str, version: i64) -> Result<FileVersion> {
+        let file = self.check_version(path, version).await?;
+        let client = match &self.client {
+            StorageClient::Hdfs(client) => VersionClient::Hdfs(client.reader(path).await?),
+            StorageClient::ObjectStorage(operator) => {
+                let can_check = operator.info().capability().read_with_if_match;
+                let reader = operator.reader_with(&path[self.root.len()..]);
+                match file.etag.filter(|_| can_check) {
+                    Some(etag) => VersionClient::Checked(
+                        reader
+                            .if_match(&etag)
+                            .await
+                            .map_err(|e| read_error(path, e))?,
+                    ),
+                    None => {
+                        VersionClient::Unchecked(reader.await.map_err(|e| read_error(path, e))?)
+                    }
+                }
+            }
+        };
+        Ok(FileVersion {
+            storage: self,
+            path: path.to_string(),
+            version,
+            client,
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl FileRead for FileVersion {
+    async fn read(&self, range: Range<u64>) -> Result<Bytes> {
+        let content = match &self.client {
+            VersionClient::Hdfs(reader) => reader.read(range).await?,
+            VersionClient::Checked(reader) | VersionClient::Unchecked(reader) => {
+                let content = reader.read(range).await;
+                content.map_err(|e| read_error(&self.path, e))?.to_bytes()
+            }
+        };
+        if !matches!(self.client, VersionClient::Checked(_)) {
+            // It was the same all the time if it still is.
+            self.storage.check_version(&self.path, self.version).await?;
+        }
+        Ok(content)
+    }
+}
+
+fn read_error(path: &str, error: opendal::Error) -> Error {
+    match error.kind() {
+        opendal::ErrorKind::NotFound | opendal::ErrorKind::ConditionNotMatch => lost(path),
+        _ => {
+            Error::new(ErrorKind::Unexpected, format!("Unable to read {}", path)).with_source(error)
+        }
+    }
+}
+
+fn lost(path: &str) -> Error {
+    Error::new(ErrorKind::Unexpected, format!("{}: {}", LOST_FILE, path))
+}
+
+/// Credentials can be for all that starts with the directory and its slash.
+fn directory_name(location: &str) -> String {
+    format!("{}/", location.trim_end_matches('/'))
+}
+
+/// The path of a directory in its storage.
+fn directory_of<'a>(root: &str, location: &'a str) -> Result<&'a str> {
     let directory = location[root.len()..].trim_matches('/');
     if directory.is_empty() {
         return Err(Error::new(
@@ -41,19 +295,19 @@ pub async fn list_files(
             ),
         ));
     }
-    let operator = match access {
-        IcebergAccess::Properties(properties) if is_hdfs(location) => {
-            let storage = HdfsStorage::new(storage, &properties);
-            return storage.list(location).await;
-        }
-        IcebergAccess::Properties(properties) => {
-            open(&StorageConfig::from_props(properties), location)?
-        }
-        IcebergAccess::Client(client) => return ClientStorage::new(client).list(root, directory),
-    };
+    Ok(directory)
+}
+
+async fn list_objects(
+    operator: &Operator,
+    root: &str,
+    directory: &str,
+    is_recursive: bool,
+) -> Result<BoxStream<'static, Result<ListedFile>>> {
     // Ends with a slash, or it would also match other names that start with the same letters.
     let directory = format!("{}/", directory);
-    let entries = match operator.lister_with(&directory).recursive(true).await {
+    let entries = operator.lister_with(&directory).recursive(is_recursive);
+    let entries = match entries.await {
         Err(e) if e.kind() == opendal::ErrorKind::NotFound => {
             return Ok(futures::stream::empty().boxed())
         }
@@ -65,6 +319,8 @@ pub async fn list_files(
             Ok(entry) if entry.metadata().is_file() => Some(Ok(ListedFile {
                 path: format!("{}{}", root, entry.path()),
                 modified_at: time_of(entry.metadata()),
+                size: entry.metadata().content_length(),
+                etag: entry.metadata().etag().map(str::to_string),
             })),
             Ok(_) => None,
             Err(e) => Some(Err(storage_error(e))),
@@ -100,7 +356,7 @@ fn time_of(metadata: &Metadata) -> Option<i64> {
 }
 
 /// The part of `location` that names its storage, with the slash after it.
-fn root_of(location: &str) -> &str {
+pub fn root_of(location: &str) -> &str {
     if location.starts_with("file:") {
         let root = ["file:///", "file:/"]
             .iter()
@@ -187,13 +443,42 @@ mod tests {
     use object_store::memory::InMemory;
     use object_store::ObjectStore;
     use parking_lot::Mutex;
-    use std::sync::Arc;
 
     fn config(properties: &[(&str, &str)]) -> StorageConfig {
         let properties = properties
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()));
         StorageConfig::from_props(properties.collect())
+    }
+
+    #[tokio::test]
+    async fn versions_of_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t").join("data");
+        std::fs::create_dir(path.parent().unwrap()).unwrap();
+        let write = |content: &str, seconds: u64| {
+            std::fs::write(&path, content).unwrap();
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+            file.set_modified(time).unwrap();
+        };
+        write("first", 1000);
+        let factory = IcebergStorageFactory::new(true, Vec::new(), false);
+        let location = format!("file://{}", path.display());
+        let storage = OpenStorage::of(&factory, &config(&[]), &location).await;
+        let storage = Arc::new(storage.unwrap());
+        let version = storage.stat(&location).await.unwrap().version().unwrap();
+        let file = storage.clone().open_version(&location, version).await;
+        let file = file.unwrap();
+        assert_eq!(file.read(0..5).await.unwrap(), "first");
+        let is_lost = |e: Error| e.to_string().contains(LOST_FILE);
+        // Of the same size.
+        write("other", 2000);
+        assert!(is_lost(file.read(0..5).await.unwrap_err()));
+        let opened = storage.clone().open_version(&location, version).await;
+        assert!(is_lost(opened.err().unwrap()));
+        std::fs::remove_file(&path).unwrap();
+        assert!(is_lost(file.read(0..5).await.unwrap_err()));
     }
 
     #[tokio::test]
@@ -209,6 +494,7 @@ mod tests {
             let files = list_files(&storage, &config(&[]), &location).await.unwrap();
             let files: Vec<_> = files.try_collect().await.unwrap();
             assert!(files.iter().all(|f| f.modified_at.unwrap() > 0));
+            assert!(files.iter().all(|f| f.size == "data".len() as u64));
             let mut paths: Vec<_> = files.into_iter().map(|f| f.path).collect();
             paths.sort();
             paths
@@ -224,6 +510,17 @@ mod tests {
             );
         }
         assert!(list(format!("{}/missing", root)).await.is_empty());
+
+        let location = format!("{}/t", root);
+        let opened = OpenStorage::of(&storage, &config(&[]), &location).await;
+        let opened = opened.unwrap();
+        let files = opened.list(&location, false).await.unwrap();
+        let files: Vec<_> = files.map_ok(|f| f.path).try_collect().await.unwrap();
+        assert_eq!(files, [format!("{}/2.avro", location)]);
+        for location in [format!("{}//t", root), format!("{}//", location)] {
+            let message = opened.list(&location, true).await.err().unwrap();
+            assert!(message.to_string().contains("empty names"), "{}", message);
+        }
 
         let remote = IcebergStorageFactory::new(false, vec!["*".to_string()], false);
         for location in [root.as_str(), "s3://bucket", "s3://bucket/"] {

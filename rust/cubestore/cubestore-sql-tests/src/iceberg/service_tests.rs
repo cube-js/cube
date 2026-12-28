@@ -1,5 +1,6 @@
 //! Tests that need settings of their own.
 
+use super::hive_table_tests::iceberg_hive_tables;
 use super::lake::Lake;
 use super::s3_server::S3Server;
 use super::tests::{
@@ -104,6 +105,15 @@ async fn files_are_not_kept_if_that_is_off() {
         panic!("Files that were kept before are still there");
     };
     config.start_with_injector_override(keep, test).await;
+}
+
+#[tokio::test]
+async fn hive_tables_without_kept_files() {
+    let off = |c: &mut ConfigObjImpl| c.iceberg.file_cache = false;
+    with_service("iceberg_hive_no_file_cache", off, |service| async move {
+        iceberg_hive_tables(Box::new(client(&service))).await
+    })
+    .await;
 }
 
 #[tokio::test]

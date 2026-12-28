@@ -40,6 +40,8 @@ impl ClientStorage {
             Ok(ListedFile {
                 path: format!("{}{}", root, file.location),
                 modified_at: Some(file.last_modified.timestamp_millis()),
+                size: file.size,
+                etag: file.e_tag,
             })
         });
         Ok(files.boxed())

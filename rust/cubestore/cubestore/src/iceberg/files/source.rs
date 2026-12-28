@@ -1,5 +1,6 @@
 //! Reads parts of a file into memory.
 
+use crate::iceberg::storage::with_version;
 use bytes::buf::Reader;
 use bytes::{Buf, Bytes};
 use datafusion::common::exec_err;
@@ -67,6 +68,16 @@ impl FileSource {
         Ok(bytes)
     }
 
+    /// Of a file that can be replaced by another one.
+    pub async fn open_version(
+        file_io: &FileIO,
+        path: &str,
+        size: u64,
+        version: Option<i64>,
+    ) -> Result<Self> {
+        with_version(version, Self::open(file_io, path, size)).await
+    }
+
     async fn read_part(&self, range: Range<u64>) -> Result<(u64, Bytes)> {
         Ok((range.start, self.read(range).await?))
     }
@@ -121,6 +132,12 @@ impl FileParts {
                 format!("Offset {} was not read", offset),
             )),
         }
+    }
+}
+
+impl FileParts {
+    pub fn part(&self, range: &Range<u64>) -> std::io::Result<Bytes> {
+        self.get_bytes(range.start, range.end.saturating_sub(range.start))
     }
 }
 

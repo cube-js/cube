@@ -381,7 +381,7 @@ impl IcebergTable {
     }
 }
 
-fn arrow_schema(iceberg_schema: &IcebergSchema) -> Result<SchemaRef> {
+pub fn arrow_schema(iceberg_schema: &IcebergSchema) -> Result<SchemaRef> {
     let schema = schema_to_arrow_schema(iceberg_schema).map_err(to_datafusion_error)?;
     let fields = schema
         .fields()

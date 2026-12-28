@@ -363,6 +363,8 @@ pub struct OpenedCatalog {
     pub catalog: Arc<dyn Catalog>,
     /// `None` for catalogs that can't have views.
     pub views: Option<Arc<dyn ViewCatalog>>,
+    /// The same one if it is a Hive Metastore, which also has tables in other formats.
+    pub hive: Option<Arc<HiveCatalog>>,
     /// The storage settings that all tables of the catalog have. REST catalogs give them out with
     /// each table.
     pub storage: Option<StorageConfig>,
@@ -440,6 +442,7 @@ impl IcebergCatalogs {
                 Ok(OpenedCatalog {
                     catalog: catalog.clone(),
                     views: Some(catalog),
+                    hive: None,
                     storage: Some(storage),
                 })
             }
@@ -466,6 +469,7 @@ impl IcebergCatalogs {
                     OpenedCatalog {
                         catalog,
                         views: Some(views).filter(|_| !is_s3_tables),
+                        hive: None,
                         storage: None,
                     }
                 })
@@ -480,7 +484,8 @@ impl IcebergCatalogs {
                 OpenedCatalog {
                     catalog: catalog.clone(),
                     storage: Some(catalog.storage_settings().clone()),
-                    views: Some(catalog),
+                    views: Some(catalog.clone()),
+                    hive: Some(catalog),
                 }
             }),
             "glue" => GlueCatalogBuilder::default()
@@ -498,6 +503,7 @@ impl IcebergCatalogs {
                     OpenedCatalog {
                         catalog: Arc::new(catalog),
                         views: None,
+                        hive: None,
                         storage: Some(storage),
                     }
                 }),

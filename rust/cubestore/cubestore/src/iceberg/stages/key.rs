@@ -1,5 +1,6 @@
-//! Tells whether two stages return the same rows. Data and delete files never change, so the names
-//! of those that a stage reads are enough to know their rows.
+//! Tells whether two stages return the same rows, by the names of the files that they read. A file
+//! of an Iceberg table never changes. One of a Hive table can be replaced under the same name, so
+//! the key has its version too, which the split carries as the data sequence number.
 
 use crate::iceberg::broadcast_join::BroadcastJoinExec;
 use crate::iceberg::distributed::iceberg_scan;

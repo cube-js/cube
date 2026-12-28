@@ -2974,12 +2974,15 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
 
         // Tables in other formats are left alone.
         server.add_other_table("sales", "logs");
-        for sql in [
-            "SELECT * FROM hive.sales.logs",
-            "DROP TABLE hive.sales.logs",
+        for (sql, expected) in [
+            (
+                "SELECT * FROM hive.sales.logs",
+                "only tables of Parquet files",
+            ),
+            ("DROP TABLE hive.sales.logs", "not an Iceberg table"),
         ] {
             let message = query_error(service, sql).await;
-            assert!(message.contains("not an Iceberg table"), "{}", message);
+            assert!(message.contains(expected), "{}", message);
         }
         let tables = "SELECT table_name FROM hive.information_schema.tables WHERE table_name IN ('kept', 'logs')";
         assert_eq!(query(service, tables).await, rows(&["kept"]));
