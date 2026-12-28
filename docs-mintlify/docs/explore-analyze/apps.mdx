@@ -314,12 +314,10 @@ reports, switch from **Preview** to **Code** (see
 
 Click **Publish**, the same way you [publish a dashboard][ref-publishing].
 Viewers see the published app read-only, with the report definitions from the
-version you published. They can't open its code. The app follows each viewer's
-light or dark theme and locale.
-
-If you changed only a report since you last published, also
-[change the app](#preview-limitations). Otherwise, viewers keep the earlier
-report.
+version you published, and can't open its code. After you change the app, a
+report's query or a Python report's script, publish again to show viewers the
+change. If you changed a Python report, [run it](#governed-data-access) first.
+The app follows each viewer's light or dark theme and locale.
 
 <Frame>
   <img
@@ -406,8 +404,9 @@ To send a published app by email or to Slack, create an automation from the
 **Deliver a dashboard** template in [Automations][ref-automations] and pick the
 app. The automation sends the whole published app as a PDF, a PNG or both, by
 default every Monday at 07:00 in your time zone. To refresh the app's results
-before people open it, use **Refresh a dashboard**. To manage existing
-schedules, see [Refreshes, deliveries and alerts][ref-dashboard-deliveries].
+before people open it, use **Refresh a dashboard**. The refresh doesn't update
+[Python reports](#governed-data-access). To manage existing schedules, see
+[Refreshes, deliveries and alerts][ref-dashboard-deliveries].
 
 An app has no print version, so don't pick the print-ready PDF.
 
@@ -487,10 +486,10 @@ to. Cube runs both kinds of queries with the viewer's permissions.
 
 A [Python report][ref-python-analysis] is the exception, in embeds too: every
 viewer sees the result that was saved when you published the app, with the rows
-of whoever ran the report. So, have someone with the viewers' access run it
-before you publish. If your viewers have different access, leave Python reports
-out of the app. To update a published app, run the report, then
-[change the app too](#preview-limitations) and publish.
+of whoever ran the report. So, before you publish, have it run by someone who
+sees only the rows that all your viewers may see. If nobody does, leave the
+Python report out of the app. To update the result in a published app, run the
+report, then publish the app again.
 
 An app runs in a sandbox, isolated from the Cube interface:
 
@@ -546,8 +545,8 @@ The filter comes from [a drill-through, a link or the embedding
 page](#filters-from-outside-the-app). It names a view and a dimension, such as
 `orders.status`. Which fix you need depends on the chart's report:
 
-- **It reads another view:** base it on the filter's view,
-  [change the app too](#preview-limitations), then publish.
+- **It reads another view:** base it on the filter's view, then
+  [publish](#publish-the-app) the app again.
 - **Its view doesn't have the dimension:** add the dimension to the view in the
   data model.
 
@@ -579,9 +578,6 @@ app, ask its author to do this.
   in the app or [from outside it](#filters-from-outside-the-app). Ask the agent to
   leave them out of the app's filters. If the app also gets filters from outside,
   use another kind of report.
-- If only the reports changed since you last published an app, publishing it
-  again keeps the earlier reports. Change the app too, for example
-  [edit a text](#edit-text-in-the-preview), then publish.
 - In [Creator Mode][ref-creator-mode], clicking a chart, card or table doesn't
   [attach it to the chat](#point-the-agent-at-an-element). Name it in your
   message instead.

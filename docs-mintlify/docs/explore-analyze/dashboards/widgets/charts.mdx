@@ -214,7 +214,7 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 - **A table with [grouped rows][ref-row-grouping]** can't be sorted on the dashboard. Sort its query in the workbook tab instead.
 - **Edit in workbook** doesn't carry a `top` or `bottom` filter mapped to a chart on another semantic view. To see the chart's numbers with that filter, open the chart with [**Explore**][ref-explore-chart] instead.
 - **Lineage** traces only a query that selects from a single view or cube. It can't trace an [advanced semantic query][ref-advanced-queries] that joins several views or uses a CTE, a union or a subquery, even one that reads a single view.
-- **A chart from a [Python report][ref-python-analysis]** opens with the result saved with the report, without the dashboard's filters, in both the workbook and **Explore**.
+- **A chart from a [Python report][ref-python-analysis]** opens without the dashboard's filters. The workbook shows the last result saved with the report. **Explore** on a published dashboard shows the result that was saved when the dashboard was published.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-dashboards]: /docs/explore-analyze/dashboards

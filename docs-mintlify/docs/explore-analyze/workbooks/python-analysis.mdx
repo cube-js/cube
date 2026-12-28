@@ -227,8 +227,9 @@ mapping** from the chart's gear menu (`⚙`) in the dashboard builder, as
 controls](/docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls)
 shows.
 
-**Explore** on a Python chart opens the report's saved result, without the
-dashboard's filters. If you can edit the workbook, you can click **Run** there.
+**Explore** on a Python chart of a published dashboard opens the result that was
+saved with the report when the dashboard was published, without the dashboard's
+filters. If you can edit the workbook, you can click **Run** there.
 It runs the report's current script, which may differ from the published one,
 and saves the result to the report.
 
@@ -251,15 +252,21 @@ A saved result keeps the rows of whoever ran it, and anyone who can view the
 workbook report or exploration sees that result, including people whose own
 access returns fewer rows.
 
-Dashboard viewers see the saved result too when they open the chart in
-**Explore**. Viewers of a published [app](/docs/explore-analyze/apps) that reads
-the report see the result that was saved when the app was published.
+When you publish a dashboard or an [app](/docs/explore-analyze/apps), its viewers
+can see the result saved at that moment too: dashboard viewers when they open the
+chart in **Explore**, and app viewers in the app itself.
 
 </Warning>
 
-So have someone whose access matches the people you share the report with click
-**Run**. For a published app, also [change and publish the
-app](/docs/explore-analyze/apps#governed-data-access).
+So, before you share the report or publish a dashboard or an app that uses it,
+have the report run by someone who sees only the rows that all your viewers may
+see. If nobody does, don't share the report, and don't use it in a dashboard or
+an app.
+
+To replace the saved result in a published
+[app](/docs/explore-analyze/apps#publish-the-app) or dashboard, run the report,
+then publish again. If the new result is the only change on a dashboard, see
+[Limitations](#limitations).
 
 ## Limits
 
@@ -312,5 +319,9 @@ again.
   files the script writes are deleted with the sandbox. Return the rows, and
   choose a chart type for the report.
 - In Explore, the input SQL of a Python report is read-only.
+- On a dashboard, a new result of a Python report doesn't turn on **Publish** by
+  itself, so **Explore** on the published dashboard keeps opening the earlier
+  result. Make another change too, such as renaming the report, then publish
+  again. Renaming the report also renames its chart on the dashboard.
 - In embedded [Creator Mode](/embedding/iframe/creator-mode), a workbook report
   has no **Run** button, so you can't refresh its saved result there.
