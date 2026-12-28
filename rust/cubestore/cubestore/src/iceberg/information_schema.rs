@@ -560,6 +560,28 @@ mod tests {
     }
 
     #[test]
+    fn storage_outages() {
+        use opendal::ErrorKind as Kind;
+        let is_outage = |source: opendal::Error| {
+            let message = "Failure in doing io operation";
+            let error = iceberg::Error::new(ErrorKind::Unexpected, message);
+            super::is_outage(&error.with_source(source))
+        };
+        for (kind, expected) in [
+            (Kind::Unexpected, true),
+            (Kind::RateLimited, true),
+            (Kind::NotFound, false),
+            (Kind::PermissionDenied, false),
+        ] {
+            // As the retries leave it
+            let error = opendal::Error::new(kind, "failed").with_operation("read");
+            assert_eq!(is_outage(error.set_persistent()), expected, "{:?}", kind);
+        }
+        let error = opendal::Error::new(Kind::Unexpected, "failed").with_operation("read");
+        assert!(is_outage(error.set_temporary()));
+    }
+
+    #[test]
     fn values_from_filters() {
         let schema = |name: &str| col("table_schema").eq(lit(name));
         let table = |name: &str| col("table_name").eq(lit(name));
