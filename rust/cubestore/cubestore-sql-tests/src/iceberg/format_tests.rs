@@ -218,6 +218,26 @@ pub async fn iceberg_optimize_formats(service: Box<dyn SqlClient>) -> TestResult
             );
             assert_eq!(count_files(&lake, &name).await, (1, 0));
             assert_eq!(text(service, &sql).await, before);
+
+            // Now with the ids of rows, first from files without them, then from Parquet files.
+            lake.upgrade(&name, FormatVersion::V3).await;
+            let data = DataContentType::Data;
+            lake.add_file(&name, data, format, file, count, None).await;
+            let before = text(service, &sql).await;
+            execute(service, &table, "optimize").await;
+            assert_eq!(count_files(&lake, &name).await, (1, 0));
+            assert_eq!(text(service, &sql).await, before);
+            let insert = format!("INSERT INTO {} SELECT * FROM {}", table, table);
+            query(service, &insert).await;
+            let before = text(service, &sql).await;
+            let lineage = lake.row_lineage(&name).await;
+            assert_eq!(lineage.len() as u64, 6 * count);
+            assert_eq!(
+                execute(service, &table, "optimize").await,
+                optimized(2, 1, 0)
+            );
+            assert_eq!(text(service, &sql).await, before);
+            assert_eq!(lake.row_lineage(&name).await, lineage);
         }
     }
 

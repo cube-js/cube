@@ -27,6 +27,8 @@ enum Trouble {
     LateConflictAndDown,
     /// The request is lost.
     LostRequest,
+    /// Another commit came first.
+    Conflict,
     /// The answer is an error, and the catalog commits after the table was looked at once more.
     LateCommit,
     /// The catalog refuses the commit before it is sent.
@@ -34,7 +36,7 @@ enum Trouble {
 }
 
 #[derive(Debug)]
-struct TestCatalog {
+pub struct TestCatalog {
     inner: Arc<dyn Catalog>,
     troubles: Mutex<Vec<Trouble>>,
     is_down: AtomicBool,
@@ -44,7 +46,7 @@ struct TestCatalog {
 }
 
 impl TestCatalog {
-    async fn new() -> Self {
+    pub async fn new() -> Self {
         let warehouse = "memory:/lake".to_string();
         let catalog = MemoryCatalogBuilder::default().load(
             "lake",
@@ -69,7 +71,7 @@ impl TestCatalog {
     }
 
     /// Creates `t(id, part)`, partitioned by `part`.
-    async fn create(&self, format_version: FormatVersion) -> Table {
+    pub async fn create(&self, format_version: FormatVersion) -> Table {
         let long = || Type::Primitive(PrimitiveType::Long);
         let schema = Schema::builder()
             .with_fields([
@@ -108,10 +110,19 @@ impl TestCatalog {
     }
 
     /// Adds data files to the newest snapshot, as other writers do.
-    async fn append(&self, files: impl IntoIterator<Item = DataFile>) -> Table {
+    pub async fn append(&self, files: impl IntoIterator<Item = DataFile>) -> Table {
         let change = TableChange::new(self.table().await, Operation::Append);
         let change = change.add_data_files(files);
         change.commit(self.inner.as_ref()).await.unwrap()
+    }
+
+    async fn upgrade(&self, table: &Table) -> Table {
+        let transaction = Transaction::new(table);
+        let upgrade = transaction
+            .upgrade_table_version()
+            .set_format_version(FormatVersion::V3);
+        let transaction = upgrade.apply(transaction).unwrap();
+        transaction.commit(self.inner.as_ref()).await.unwrap()
     }
 
     async fn delete(&self, deletes: DataFile, from: &DataFile) -> Table {
@@ -161,11 +172,17 @@ impl Catalog for TestCatalog {
                 *self.late.lock().unwrap() = Some(commit);
                 Err(lost.with_retryable(true))
             }
-            Some(Trouble::Refused) => {
+            Some(trouble @ (Trouble::Refused | Trouble::Conflict)) => {
                 let change = commit.apply(self.table().await)?;
                 let snapshot = change.metadata().current_snapshot().unwrap();
                 *self.refused.lock().unwrap() = Some(snapshot.manifest_list().to_string());
-                Err(Error::new(ErrorKind::PreconditionFailed, "refused"))
+                Err(match trouble {
+                    Trouble::Conflict => {
+                        let conflict = Error::new(ErrorKind::CatalogCommitConflicts, "conflict");
+                        conflict.with_retryable(true)
+                    }
+                    _ => Error::new(ErrorKind::PreconditionFailed, "refused"),
+                })
             }
         }
     }
@@ -234,7 +251,7 @@ impl Catalog for TestCatalog {
     }
 }
 
-fn ident() -> TableIdent {
+pub fn ident() -> TableIdent {
     TableIdent::from_strs(["db", "t"]).unwrap()
 }
 
@@ -251,7 +268,7 @@ fn file(content: DataContentType, path: &str, part: i64) -> DataFileBuilder {
     file
 }
 
-fn data(path: &str, part: i64) -> DataFile {
+pub fn data(path: &str, part: i64) -> DataFile {
     file(DataContentType::Data, path, part)
         .lower_bounds(HashMap::from([(1, Datum::long(0))]))
         .upper_bounds(HashMap::from([(1, Datum::long(9))]))
@@ -276,7 +293,7 @@ fn equality_deletes(path: &str, part: i64) -> DataFile {
         .unwrap()
 }
 
-fn deletion_vector(path: &str, offset: i64, data: &DataFile) -> DataFile {
+pub fn deletion_vector(path: &str, offset: i64, data: &DataFile) -> DataFile {
     let mut file = file(DataContentType::PositionDeletes, path, 0);
     file.file_format(DataFileFormat::Puffin)
         .partition(data.partition().clone())
@@ -297,7 +314,7 @@ fn replace(base: Table, old: &DataFile, new: DataFile) -> TableChange {
 }
 
 /// Files of the table with their data sequence numbers.
-async fn files(table: &Table) -> Vec<(String, i64)> {
+pub async fn files(table: &Table) -> Vec<(String, i64)> {
     let manifests = current_manifests(table).await.unwrap();
     let read = read_manifests(table, manifests).try_collect::<Vec<_>>();
     let read = read.await.unwrap();
@@ -310,7 +327,7 @@ async fn files(table: &Table) -> Vec<(String, i64)> {
     files
 }
 
-fn named(files: &[(&str, i64)]) -> Vec<(String, i64)> {
+pub fn named(files: &[(&str, i64)]) -> Vec<(String, i64)> {
     let named = files.iter().map(|(path, n)| (path.to_string(), *n));
     named.collect()
 }
@@ -689,12 +706,7 @@ async fn rows_are_not_changed_after_an_upgrade() {
     catalog.create(FormatVersion::V2).await;
     let a = data("a", 0);
     let base = catalog.append([a.clone()]).await;
-    let transaction = Transaction::new(&base);
-    let upgrade = transaction
-        .upgrade_table_version()
-        .set_format_version(FormatVersion::V3);
-    let transaction = upgrade.apply(transaction).unwrap();
-    transaction.commit(catalog.inner.as_ref()).await.unwrap();
+    let upgraded = catalog.upgrade(&base).await;
 
     for change in [
         delete(base.clone(), position_deletes("a-deletes", 0, "a", "a"), &a),
@@ -702,6 +714,16 @@ async fn rows_are_not_changed_after_an_upgrade() {
     ] {
         let reason = conflict_reason(change, &catalog).await;
         assert_eq!(reason, "the format version of the table changed");
+    }
+
+    // The next snapshot gives ids to the rows, which these changes would lose.
+    catalog.append([data("b", 0)]).await;
+    let moved = delete(upgraded.clone(), deletion_vector("v", 4, &a), &a)
+        .add_data_files([data("a2", 0)])
+        .moves_rows();
+    for change in [moved, replace(upgraded, &a, data("a2", 0))] {
+        let reason = conflict_reason(change, &catalog).await;
+        assert_eq!(reason, "the rows of the table got ids");
     }
 }
 
@@ -735,6 +757,21 @@ async fn lost_answers_are_looked_up() {
     let error = replace(base, &data("a", 0), data("a2", 0)).commit(&catalog);
     let error = error.await.unwrap_err();
     assert!(matches!(error, CommitError::Unknown(_)), "{:?}", error);
+}
+
+#[tokio::test]
+async fn earlier_attempts_leave_no_files() {
+    let catalog = TestCatalog::new().await;
+    catalog.create(FormatVersion::V2).await;
+    let base = catalog.append([data("a", 0)]).await;
+    let file_io = base.file_io().clone();
+    // The last one comes first.
+    catalog.make_trouble([Trouble::LateConflict, Trouble::Conflict]);
+    let change = TableChange::new(base, Operation::Append).add_data_files([data("b", 0)]);
+    let table = change.commit(&catalog).await.unwrap();
+    assert_eq!(files(&table).await, named(&[("a", 1), ("b", 2)]));
+    let refused = catalog.refused.lock().unwrap().take().unwrap();
+    assert!(!file_io.exists(&refused).await.unwrap());
 }
 
 #[tokio::test]
@@ -864,7 +901,7 @@ async fn metadata_changes_are_made_once() {
     ] {
         let catalog = TestCatalog::new().await;
         let base = catalog.create(FormatVersion::V2).await;
-        catalog.troubles.lock().unwrap().push(trouble);
+        catalog.make_trouble([trouble]);
         let changed = commit_metadata(&catalog, base, add_column("new")).await;
         let changed = changed.unwrap();
         assert_eq!(changed.metadata(), catalog.table().await.metadata());
@@ -901,7 +938,7 @@ async fn failed_metadata_changes() {
         (Trouble::LostRequest, "may have been made"),
         (Trouble::LateConflictAndDown, "may have been made"),
     ] {
-        catalog.troubles.lock().unwrap().push(trouble);
+        catalog.make_trouble([trouble]);
         let changed = commit_metadata(&catalog, base.clone(), set_property("a", "1")).await;
         let message = changed.err().unwrap().message;
         assert!(message.contains(expected), "{}", message);

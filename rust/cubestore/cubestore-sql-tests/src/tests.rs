@@ -498,6 +498,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_optimize_formats", iceberg_optimize_formats),
         t("iceberg_optimize_manifests", iceberg_optimize_manifests),
         t("iceberg_optimize_busy_table", iceberg_optimize_busy_table),
+        t("iceberg_optimize_row_ids", iceberg_optimize_row_ids),
         t(
             "iceberg_optimize_deleted_rows",
             iceberg_optimize_deleted_rows,
@@ -602,6 +603,7 @@ lazy_static::lazy_static! {
         "iceberg_optimize_formats",
         "iceberg_optimize_manifests",
         "iceberg_optimize_busy_table",
+        "iceberg_optimize_row_ids",
         "iceberg_optimize_deleted_rows",
         "iceberg_optimize_changed_table",
         "iceberg_snapshots",

@@ -27,7 +27,8 @@ use futures::TryStreamExt;
 use iceberg::arrow::{datum_to_arrow_type_with_ree, schema_to_arrow_schema};
 use iceberg::expr::Predicate;
 use iceberg::metadata_columns::{
-    get_metadata_field_id, is_metadata_column_name, RESERVED_COL_NAME_FILE, RESERVED_COL_NAME_POS,
+    get_metadata_field_id, is_metadata_column_name, RESERVED_COL_NAME_FILE,
+    RESERVED_COL_NAME_LAST_UPDATED_SEQUENCE_NUMBER, RESERVED_COL_NAME_POS,
     RESERVED_COL_NAME_ROW_ID,
 };
 use iceberg::scan::FileScanTask;
@@ -118,9 +119,25 @@ impl IcebergTable {
             Field::new(RESERVED_COL_NAME_POS, DataType::Int64, false),
         ];
         if keeps_row_ids {
-            // Null in files from before the table got format version 3.
-            reserved.push(Field::new(RESERVED_COL_NAME_ROW_ID, DataType::Int64, true));
+            reserved.push(row_id_column());
         }
+        self = self.with_reserved(reserved)?;
+        self.scanned = Some(Default::default());
+        Ok(self)
+    }
+
+    /// Adds what tells other engines how a row changed: its id, and the commit that changed it last.
+    /// Tables of earlier format versions don't have it.
+    pub fn with_lineage(self) -> Result<Self> {
+        if !self.has_row_ids() {
+            return Ok(self);
+        }
+        let name = RESERVED_COL_NAME_LAST_UPDATED_SEQUENCE_NUMBER;
+        let changed_by = Field::new(name, DataType::Int64, true);
+        self.with_reserved(vec![row_id_column(), changed_by])
+    }
+
+    fn with_reserved(mut self, reserved: Vec<Field>) -> Result<Self> {
         for field in &reserved {
             if self.schema.index_of(field.name()).is_ok() {
                 return plan_err!(
@@ -135,7 +152,6 @@ impl IcebergTable {
         let fields = fields.chain(reserved).collect::<Vec<_>>();
         let metadata = self.schema.metadata().clone();
         self.schema = Arc::new(Schema::new_with_metadata(fields, metadata));
-        self.scanned = Some(Default::default());
         Ok(self)
     }
 
@@ -362,6 +378,11 @@ fn arrow_schema(iceberg_schema: &IcebergSchema) -> Result<SchemaRef> {
         .collect::<Vec<_>>();
     let schema = Schema::new_with_metadata(fields, schema.metadata().clone());
     Ok(Arc::new(schema))
+}
+
+/// Null in files from before the table got format version 3.
+fn row_id_column() -> Field {
+    Field::new(RESERVED_COL_NAME_ROW_ID, DataType::Int64, true)
 }
 
 /// The columns as the reader returns them. The path of the file is the same in all rows of a batch,

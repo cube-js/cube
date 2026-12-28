@@ -59,6 +59,16 @@ pub enum CommitError {
     Unknown(Error),
 }
 
+impl CommitError {
+    /// Whether the files that were written for the change can be deleted.
+    pub fn leaves_table_unchanged(&self) -> bool {
+        match self {
+            Self::Conflict(_) | Self::Failed(_) => true,
+            Self::Unknown(_) => false,
+        }
+    }
+}
+
 impl fmt::Display for CommitError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -255,6 +265,16 @@ impl TableChange {
         }
         if base.current_snapshot_id() == now.current_snapshot_id() {
             return Ok(());
+        }
+        // The first snapshot of version 3 gives ids to all rows, which files written before don't know.
+        let have_ids = |t: &TableMetadata| {
+            let snapshot = t.current_snapshot();
+            snapshot.is_some_and(|s| s.first_row_id().is_some())
+        };
+        if (!self.removed_data_files.is_empty() || self.moves_rows)
+            && have_ids(base) != have_ids(now)
+        {
+            return conflict("the rows of the table got ids");
         }
         if !is_ancestor(base.current_snapshot_id(), now) {
             return conflict("the table doesn't go on from the snapshot that was read");
@@ -568,7 +588,7 @@ pub async fn commit(
     loop {
         // The answer to an earlier attempt may be lost, or be wrong after a retry on the way.
         let committed = match catalog.load_table(base.identifier()).await {
-            Ok(table) if writer.is_committed(&table) => return Ok(table),
+            Ok(table) if writer.is_committed(&table) => return Ok(writer.finish(table).await),
             Ok(table) => try_commit(catalog, &table, &mut change, &mut writer).await,
             Err(e) => Err(e.into()),
         };
@@ -579,7 +599,7 @@ pub async fn commit(
             }
             Err(CommitError::Unknown(e)) => {
                 return match catalog.load_table(base.identifier()).await {
-                    Ok(table) if writer.is_committed(&table) => Ok(table),
+                    Ok(table) if writer.is_committed(&table) => Ok(writer.finish(table).await),
                     _ => Err(CommitError::Unknown(e)),
                 }
             }
@@ -596,7 +616,7 @@ pub async fn commit(
         if writer.is_sent {
             // A conflict can come from a repeated request after the first one was committed.
             match catalog.load_table(base.identifier()).await {
-                Ok(table) if writer.is_committed(&table) => return Ok(table),
+                Ok(table) if writer.is_committed(&table) => return Ok(writer.finish(table).await),
                 Ok(_) => {}
                 Err(e) => return Err(CommitError::Unknown(e)),
             }
@@ -909,6 +929,23 @@ impl SnapshotWriter {
         snapshot.is_some()
     }
 
+    /// Deletes what earlier attempts wrote, once `table` has the snapshot.
+    async fn finish(self, table: Table) -> Table {
+        let Some(snapshot) = table.metadata().snapshot_by_id(self.snapshot_id) else {
+            return table;
+        };
+        match table.manifest_list_reader(snapshot).load().await {
+            Ok(list) => {
+                let manifests = list.entries().iter().map(|m| m.manifest_path.clone());
+                let list = snapshot.manifest_list().to_string();
+                let kept = manifests.chain([list]).collect();
+                self.discard_except(&table, &kept).await;
+            }
+            Err(e) => log::warn!("Can't look for unused Iceberg metadata: {}", e),
+        }
+        table
+    }
+
     /// Deletes what was written and isn't in the table. What stays is found by a later cleanup.
     pub async fn discard_except(self, table: &Table, kept: &HashSet<String>) {
         for path in self.written.iter().filter(|path| !kept.contains(*path)) {
@@ -1082,4 +1119,4 @@ fn with_totals(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
