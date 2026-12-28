@@ -167,6 +167,8 @@ mod tests {
     #[derive(Default)]
     struct Counters {
         started: AtomicUsize,
+        /// Queries whose caller said that it reads the result in parts.
+        streamed: AtomicUsize,
         made: AtomicUsize,
         live: AtomicUsize,
         /// No query makes a batch while a test holds this for writing.
@@ -214,7 +216,10 @@ mod tests {
         let mut service = MockSqlService::new();
         service
             .expect_exec_query_with_context()
-            .returning(move |_, query| {
+            .returning(move |context, query| {
+                service_counters
+                    .streamed
+                    .fetch_add(context.stream_result as usize, Ordering::SeqCst);
                 Ok(numbered(query.parse().unwrap(), service_counters.clone()))
             });
         let server = HttpServer::new(
@@ -346,6 +351,8 @@ mod tests {
         // Clients that don't ask for a stream get one message.
         client.query(3, 6, 0).await;
         assert_eq!(client.next().await, (3, Ok(((0..6).collect(), true))));
+        assert_eq!(counters.started.load(Ordering::SeqCst), 3);
+        assert_eq!(counters.streamed.load(Ordering::SeqCst), 2);
         server.stop_processing().await;
     }
 

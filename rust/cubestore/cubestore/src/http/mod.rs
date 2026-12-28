@@ -648,6 +648,7 @@ impl HttpServer {
                                 trace_obj: None,
                                 process_id,
                                 dialect: SqlDialect::Legacy,
+                                stream_result: false,
                             }),
                             Err(_) => Err(warp::reject::custom(CubeRejection::NotAuthorized)),
                         }
@@ -1196,10 +1197,7 @@ impl HttpServer {
     ) -> Result<Answer, CubeError> {
         let (query_result, response_format, stream_window) =
             HttpServer::run_query(sql_service, sql_query_context, command).await?;
-        if stream_window == 0
-            || response_format != QueryResultFormat::Arrow
-            || query_result.schema().fields().is_empty()
-        {
+        if stream_window == 0 || query_result.schema().fields().is_empty() {
             let command = HttpServer::gather_result(query_result, response_format).await?;
             return Ok(Answer::Complete(command));
         }
@@ -1237,16 +1235,20 @@ impl HttpServer {
                         return Err(CubeError::user(format!("Unsupported dialect: {:?}", other)))
                     }
                 };
+                let stream_result =
+                    stream_window > 0 && response_format == QueryResultFormat::Arrow;
                 let query_result = sql_service
                     .exec_query_with_context(
                         sql_query_context
                             .with_trace_obj(trace_obj)
                             .with_inline_tables(&inline_tables)
                             .with_parameters(&parameters)
-                            .with_dialect(dialect),
+                            .with_dialect(dialect)
+                            .with_stream_result(stream_result),
                         &query,
                     )
                     .await?;
+                let stream_window = if stream_result { stream_window } else { 0 };
                 Ok((query_result, response_format, stream_window))
             }
             x => Err(CubeError::user(format!("Unexpected command: {:?}", x))),
