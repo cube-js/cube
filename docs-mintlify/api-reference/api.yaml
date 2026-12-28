@@ -8352,6 +8352,7 @@ paths:
           required: true
           schema:
             type: string
+          description: The dashboard's public ID, as in its [embed URL](/embedding/iframe/dashboards).
       responses:
         '200':
           content:
@@ -8364,26 +8365,41 @@ paths:
         - Embed
       x-mint:
         content: >-
-          Returns the dashboard identified by its `publicId` — including its reports/widgets —
-          resolved within the caller's embed session scope, for rendering inside an embedded view.
+          Returns a published dashboard with its widgets, their queries and chart settings. Use it
+          to read a dashboard's contents in your application as an embed user. To show the dashboard
+          itself, [embed it with an iframe](/embedding/iframe/dashboards).
 
 
-          Access is authorized against the embed user: the dashboard is returned when the user owns
-          its workbook or has been granted workbook access (folder-based or direct). Outside Creator
-          Mode, a session generated with `externalId` can also read the dashboard it names in
-          `publicDashboardId`, or every dashboard if it doesn't pass `publicDashboardId`. A Creator
-          Mode session can also read a dashboard shared with all embed users or with the session's
-          embed tenant. Returns `404` if the dashboard does not exist, is in the Trash or has no
-          published version. A Creator Mode session also gets `404` for a main-workspace dashboard
-          that isn't shared with all embed users or with the session's embed tenant. Any other
-          dashboard the session can't read returns `403`, including one outside the session's
-          `publicDashboardId`.
+          Send the embed token of a session as `Authorization: Bearer <YOUR_EMBED_TOKEN>`. To get
+          one, [generate a session](/api-reference/embed/generate-an-embed-session) and [exchange it
+          for an embed token](/api-reference/embed/exchange-a-session-for-an-embed-token). The
+          session decides which dashboards you can read:
 
 
-          Signed embedding additionally requires the dashboard to have **Allow signed embedding**
-          turned on. Creator Mode sessions are exempt, and so are PNG and PDF renders of the
-          dashboard, such as downloads and deliveries. Returns `403` when embedding is not permitted
-          for the dashboard.
+          - **`internalId`**: the dashboards the Cube user can read.
+
+          - **`externalId`**: the dashboard named in `publicDashboardId`, or every dashboard without
+          it.
+
+          - **`externalId` with `creatorMode: true`**: every published dashboard of the session's
+          embed tenant, and the dashboards shared with **All embed users** or with the embed tenant.
+          With `publicDashboardId`, only the shared ones, and the ones whose workbook the embed user
+          owns or has access to.
+
+
+          Outside [Creator Mode](/embedding/iframe/creator-mode), **Allow signed embedding** must
+          also be on for the dashboard.
+
+
+          Errors:
+
+
+          - `403`: the session can't read the dashboard, or **Allow signed embedding** is off for
+          it.
+
+          - `404`: the dashboard doesn't exist, is in the Trash or has no published version. With a
+          Creator Mode session, also a dashboard of your main workspace that isn't shared with **All
+          embed users** or with the session's embed tenant.
     patch:
       operationId: updateDashboardEmbedding
       parameters:
@@ -15529,8 +15545,10 @@ components:
       properties:
         allowEmbed:
           type: boolean
+          description: Whether **Allow signed embedding** is on.
         config:
           $ref: '#/components/schemas/DashboardConfig'
+          description: Layout, widgets, theme and settings of the dashboard.
         createdBy:
           oneOf:
             - type: integer
@@ -15545,18 +15563,29 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+          description: >-
+            `true` when a Creator Mode session reads the dashboard through a share, which makes it
+            read-only. Only [Get an embeddable
+            dashboard](/api-reference/embed/get-an-embeddable-dashboard) returns it.
         id:
           type: integer
         publicId:
           type: string
+          description: The dashboard's public ID, as in its embed URL.
         reportSnapshots:
           items:
             $ref: '#/components/schemas/ReportSnapshot'
           type: array
+          description: The queries and chart settings behind the widgets, as they were published.
         restrictDataDownload:
           oneOf:
             - type: boolean
             - type: 'null'
+          description: >-
+            Whether data downloads are
+            [restricted](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads)
+            for the whole account. Only [Get an embeddable
+            dashboard](/api-reference/embed/get-an-embeddable-dashboard) returns it.
         status:
           $ref: '#/components/schemas/DashboardStatus'
         title:
@@ -15571,22 +15600,23 @@ components:
                 - format: date-time
                   type: string
             - type: 'null'
+          description: >-
+            When the dashboard or its workbook was moved to the
+            [Trash](/docs/organize-content/trash), or `null` while it is active.
         trashedById:
           oneOf:
             - type: integer
             - type: 'null'
+          description: ID of the Cube user who moved it to the Trash.
         trashedByName:
           oneOf:
             - type: string
-            - type: 'null'
-        useBoardDashboards:
-          oneOf:
-            - type: boolean
             - type: 'null'
         versionId:
           type: integer
         versionNumber:
           type: integer
+          description: Number of the published version.
         workbookId:
           type: integer
       required:
@@ -19184,7 +19214,7 @@ components:
         allowAi:
           description: >-
             Whether this session may use AI at all. This is the master switch over every AI surface
-            in the embed: the dashboard agent, the workbook chat, the AI summary widgets and the
+            in the embed: the dashboard agent, the workbook chat, the Analysis widgets and the
             standalone embedded chat. Omit to inherit the account-wide embed setting (allowed by
             default); `false` disables AI even if it is enabled account-wide. Unlike the `show*`
             keys below it is enforced server-side — the session cannot obtain AI Chat credentials at
@@ -19222,13 +19252,12 @@ components:
             - type: 'null'
         showAiWidgets:
           description: >-
-            Whether AI summary widgets are authorable and refreshable with this session: the "AI
-            widget" entry in the dashboard editor's Add widgets menu, and the prompt input plus
-            Generate/Regenerate controls on an existing widget. An already-generated summary still
-            renders, so a published dashboard keeps its content — it simply cannot be regenerated.
-            Omit to inherit the account-wide embed setting (enabled by default); `false` disables
-            them even if they are enabled account-wide, `true` enables them even if they are
-            disabled account-wide.
+            Whether Analysis widgets can be added, run and refreshed with this session: **Analysis**
+            in the dashboard builder's **Other** menu, and a widget's prompt box, **Run** button and
+            **Refresh**. An analysis that already ran still shows, so a published dashboard keeps
+            its content. Omit to inherit the account-wide embed setting (enabled by default);
+            `false` disables them even if they are enabled account-wide, `true` enables them even if
+            they are disabled account-wide.
           oneOf:
             - type: boolean
             - type: 'null'

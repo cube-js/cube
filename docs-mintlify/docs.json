@@ -1547,6 +1547,15 @@
                   "PATCH /scim/v2/Groups/{id}",
                   "DELETE /scim/v2/Groups/{id}"
                 ]
+              },
+              {
+                "group": "Discovery (SCIM)",
+                "openapi": "/api-reference/scim.yaml",
+                "pages": [
+                  "GET /scim/v2/ServiceProviderConfig",
+                  "GET /scim/v2/ResourceTypes",
+                  "GET /scim/v2/Schemas"
+                ]
               }
             ]
           }
