@@ -497,8 +497,9 @@ WHERE table_schema = 'sales' AND table_name = 'orders';
 ```
 
 `tables` and `columns` have [views][ref-views] too. The column `table_type` of `tables` is `VIEW` for
-them and `BASE TABLE` for everything else. For views that Cube Store can't read, such as those in AWS
-Glue, it can be `BASE TABLE` too. `views` has the SQL of views in the column `view_definition`. If Cube Store created the view, a table name without a source there, such
+Iceberg views and `BASE TABLE` for tables. Views in other formats, such as those in AWS Glue, can be
+listed as `BASE TABLE`. `views` has the SQL of views in the column `view_definition`. If Cube Store
+created the view, a table name without a source there, such
 as `sales.orders`, belongs to the source of the view. Before you use the SQL in a statement, add the
 source, as in `lake.sales.orders`, and double every backslash, as in `'^\\d+$'` for `'^\d+$'`. In the
 listing, a backslash is a plain character, but in a statement it escapes the next one.

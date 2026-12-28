@@ -462,7 +462,12 @@ fn without_balanced_unions(tokens: &[Token]) -> Vec<&Token> {
     let mut rest = tokens.as_slice();
     while let [token, after @ ..] = rest {
         // Any other `SELECT` is the start of a query, also in `INSERT INTO s.t SELECT ...`.
-        let continues_query = left.last().is_some_and(|token| is_set_operator(token));
+        let continues_query = match left.as_slice() {
+            // A part of a name, such as `s.name`
+            [.., Token::Period, _] => false,
+            [.., last] => is_set_operator(last),
+            [] => false,
+        };
         let union = (!continues_query).then(|| skip_balanced_union(rest));
         rest = union.flatten().unwrap_or_else(|| {
             left.push(*token);
@@ -777,6 +782,7 @@ mod tests {
             "EXPLAIN ANALYZE DETAILED",
             "DUMP",
             "INSERT INTO lake.s.u",
+            "INSERT INTO s.name",
         ] {
             assert!(is_allowed(&format!("{start} {partitions}{table}")));
             let sql = format!("{start} ({partitions}{table})");

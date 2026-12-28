@@ -28,6 +28,11 @@ async fn views_work(service: &dyn SqlClient, s: &str) {
     let cities = "SELECT city, n, CAST(total AS text) FROM $s.cities ORDER BY city";
     let expected = rows(&[("Oslo", 1, "10.50"), ("Rome", 2, "20.00")]);
     assert_eq!(run(cities).await, expected);
+    if let Some((source, schema)) = s.split_once('.') {
+        let sql = format!("SELECT table_name, table_type FROM {source}.information_schema.tables WHERE table_schema = '{schema}' AND table_name IN ('orders', 'cities') ORDER BY 1");
+        let expected = rows(&[("cities", "VIEW"), ("orders", "BASE TABLE")]);
+        assert_eq!(run(&sql).await, expected);
+    }
     // Later rows are there, and the plan reads only what the query needs.
     run("INSERT INTO $s.orders VALUES (4, 'Bern', 1)").await;
     let sql = "SELECT v.n, o.id FROM $s.cities AS v JOIN $s.orders o ON v.city = o.city WHERE v.city = 'Bern'";
