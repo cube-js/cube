@@ -7353,6 +7353,14 @@ async fn compare_intervals(service: Box<dyn SqlClient>) -> Result<(), CubeError>
             "a - b NOT IN (INTERVAL '1 day', INTERVAL '10 hours')",
             vec![1, 5],
         ),
+        (
+            "CASE a - b WHEN INTERVAL '1 day' THEN true ELSE false END",
+            vec![3],
+        ),
+        (
+            "a - b + INTERVAL '0.1 seconds' = INTERVAL '1 day 0.1 seconds'",
+            vec![3],
+        ),
         ("a - b > b - a", vec![1, 2, 3]),
         ("a < b + INTERVAL '1 day'", vec![2, 5]),
         (

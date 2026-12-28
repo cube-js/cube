@@ -3,7 +3,7 @@ use datafusion::common::config::ConfigOptions;
 use datafusion::common::tree_node::{Transformed, TreeNode};
 use datafusion::common::{DFSchema, Result};
 use datafusion::functions::datetime::expr_fn::date_part;
-use datafusion::logical_expr::expr::InList;
+use datafusion::logical_expr::expr::{Case, InList};
 use datafusion::logical_expr::expr_rewriter::NamePreserver;
 use datafusion::logical_expr::utils::merge_schema;
 use datafusion::logical_expr::{
@@ -11,11 +11,9 @@ use datafusion::logical_expr::{
 };
 use datafusion::optimizer::AnalyzerRule;
 
-/// Compares intervals by their length, with 30 days in a month and 24 hours in a day, as Postgres
-/// does. Arrow compares the months first, then the days, then the time, so that no difference of
-/// two timestamps, which has only time, reaches `INTERVAL '1 day'`.
-///
-/// Goes after type coercion, which turns differences of timestamps into intervals.
+/// Compares intervals by their length (30-day months, 24-hour days), as Postgres does. Arrow
+/// compares months, then days, then time, so a difference of timestamps never reaches
+/// `INTERVAL '1 day'`.
 #[derive(Debug)]
 pub struct CompareIntervalsRule {}
 
@@ -88,6 +86,20 @@ fn compare_lengths(expr: Expr, schema: &DFSchema) -> Transformed<Expr> {
                 expr: length(expr),
                 list: list.into_iter().map(|e| *length(Box::new(e))).collect(),
                 negated,
+            }))
+        }
+        Expr::Case(Case {
+            expr: Some(expr),
+            when_then_expr,
+            else_expr,
+        }) if is_interval(&expr) && when_then_expr.iter().all(|(when, _)| is_interval(when)) => {
+            Transformed::yes(Expr::Case(Case {
+                expr: Some(length(expr)),
+                when_then_expr: when_then_expr
+                    .into_iter()
+                    .map(|(when, then)| (length(when), then))
+                    .collect(),
+                else_expr,
             }))
         }
         expr => Transformed::no(expr),

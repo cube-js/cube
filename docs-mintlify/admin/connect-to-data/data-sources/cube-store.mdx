@@ -126,7 +126,8 @@ Cube Store differs from Postgres in these ways:
   the query fails, because Cube Store can't return the type of the result.
 - To get the time between two timestamps, use `EXTRACT(EPOCH FROM (shipped_at - created_at))`,
   which returns seconds. Cube Store can't return the difference itself. You can compare it with an
-  interval, as in `shipped_at - created_at > INTERVAL '1 day'`.
+  interval, as in `shipped_at - created_at > INTERVAL '1 day'`, but not in some functions (see
+  [Limitations](#limitations)).
 - You can't multiply an interval, as in `INTERVAL '1 day' * days`. Calculate with seconds
   instead: `TO_TIMESTAMP(EXTRACT(EPOCH FROM created_at) + days * 86400)`.
 - Cube Store doesn't have some functions of Postgres, such as `MOD` (use `%`), `AGE` and
@@ -285,6 +286,9 @@ smaller, split the pre-aggregation into partitions with
 - Pre-aggregations with [`external: false`][ref-external] don't work, because Cube Store has no
   `CREATE TABLE AS SELECT`. This includes `original_sql` pre-aggregations, which default to
   `external: false`.
+- `GREATEST`, `LEAST` and `NULLIF` can give a wrong result, with no error, for the difference of two
+  timestamps and an interval with days or months. Compare seconds instead, as in
+  `GREATEST(EXTRACT(EPOCH FROM (shipped_at - created_at)), 86400)`.
 - In the SQL API, a cast to text of an expression with a date in it, such as
   `MAX(created_at::date)::text`, includes the time. A cast of the date itself, such as
   `created_at::date::text`, doesn't.
