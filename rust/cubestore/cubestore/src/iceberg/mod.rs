@@ -202,7 +202,7 @@ const BATCH_SIZE: usize = 8192;
 /// that can lose a worker, rows of a Cube Store table or files of a Hive table.
 const GATHERED_SIZE: usize = 16 << 20;
 /// Planning and expression evaluation recurse over deep queries.
-const THREAD_STACK_SIZE: usize = 8 << 20;
+pub const THREAD_STACK_SIZE: usize = 8 << 20;
 /// Time to undo a write that failed.
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
 /// Bytes in a row of a join input whose columns are not known.

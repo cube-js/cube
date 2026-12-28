@@ -441,7 +441,9 @@ fn without_balanced_unions(tokens: &[Token]) -> Vec<&Token> {
     let has = |tokens: &[&Token], keyword| tokens.iter().any(|token| is_word(token, keyword));
     let is_balanced = match tokens.first() {
         // The parser leaves out the walk that balances them.
-        Some(first) if is_word(first, Keyword::INSERT) => !has(&tokens, Keyword::VALUES),
+        Some(first) if is_word(first, Keyword::INSERT) || is_word(first, Keyword::REPLACE) => {
+            !has(&tokens, Keyword::VALUES) && !has(&tokens, Keyword::VALUE)
+        }
         // Not a view that is named `table`
         Some(first) if is_word(first, Keyword::CREATE) => {
             let before_kind = [Keyword::OR, Keyword::REPLACE, Keyword::EXTERNAL];
@@ -742,6 +744,9 @@ mod tests {
         for start in [
             "ALTER TABLE lake.s.t SET PARTITION BY",
             "CREATE VIEW lake.s.v AS",
+            "INSERT INTO s.t (a) VALUES (1),",
+            "INSERT INTO s.t (a) VALUE (1),",
+            "REPLACE INTO s.t (a) VALUES (1),",
             "CREATE VIEW table AS",
             "CREATE OR REPLACE VIEW table AS",
             "CREATE SOURCE a AS 'iceberg' VALUES (b = 1) c",

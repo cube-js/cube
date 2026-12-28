@@ -4851,7 +4851,19 @@ SELECT "m", count(*) "keys" FROM keys GROUP BY 1{}"#,
     fn unions_with_long_filters() {
         // As in the main process
         const STACK_SIZE: usize = 8 * 1024 * 1024;
-        crate::util::stack::keep_stack_free();
+        struct RestoreSizes(usize, usize);
+        impl Drop for RestoreSizes {
+            fn drop(&mut self) {
+                recursive::set_minimum_stack_size(self.0);
+                recursive::set_stack_allocation_size(self.1);
+            }
+        }
+        // Other tests need the sizes of the workers.
+        let _restore = RestoreSizes(
+            recursive::get_minimum_stack_size(),
+            recursive::get_stack_allocation_size(),
+        );
+        crate::util::stack::keep_stack_free(STACK_SIZE);
         let test = async move |services: CubeServices| {
             let service = services.sql_service;
             for sql in [
