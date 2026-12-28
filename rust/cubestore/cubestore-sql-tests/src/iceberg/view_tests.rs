@@ -764,6 +764,17 @@ pub async fn iceberg_nested_views(service: Box<dyn SqlClient>) -> TestResult {
         let plan = super::tests::plan(service, sql).await;
         assert!(plan.contains("Distributed"), "{}", plan);
     }
+    // Into a table of Cube Store.
+    query(service, "CREATE SCHEMA pre").await;
+    let sql = "CREATE TABLE pre.totals AS SELECT city, total FROM local.v0 ORDER BY total";
+    query(service, sql).await;
+    let sql = "SELECT max(total) FROM pre.totals";
+    assert_eq!(query(service, sql).await, rows(&[100]));
+    for table in ["pre.totals", "system.tables", "information_schema.tables"] {
+        let sql = format!("CREATE VIEW local.own AS SELECT * FROM {}", table);
+        let error = query_error(service, &sql).await;
+        assert!(error.contains("views can read only those"), "{}", error);
+    }
     // All references in a query see the same rows.
     let sql = "SELECT count(*) FROM local.v0 a JOIN local.v0 b ON a.city = b.city";
     assert_eq!(query(service, sql).await, rows(&[3]));
