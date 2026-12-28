@@ -1126,9 +1126,10 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
     `SELECT * FROM (SELECT * FROM s.a UNION ALL SELECT * FROM s.b) AS t WHERE amount > 0`.
   - Cube Store can also refuse a statement whose parts are each below the limit, because its subqueries,
     `WITH` queries and views add up. Divide such a statement into several too.
-  - Queries that read only tables of Cube Store itself have
-    [a lower limit](/admin/connect-to-data/data-sources/cube-store#limitations), and so does
-    [the query that defines a view](/docs/pre-aggregations/iceberg-views#limitations).
+  - Queries that read only tables of Cube Store itself also have a
+    [limit on the levels of their plan](/admin/connect-to-data/data-sources/cube-store#limitations).
+  - The query that defines a view has
+    [a lower limit on operators](/docs/pre-aggregations/iceberg-views#limitations).
 - You can't change the rows or the partitioning of tables with format version 1, or create
   branches and tags in them. [Upgrade such a table](#change-table-properties) to version 2 first.
 - `DELETE`, `UPDATE` and `MERGE` can fail on a table of format version 3 that has position

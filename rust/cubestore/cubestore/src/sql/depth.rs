@@ -60,6 +60,8 @@ struct Level {
     operand: Operand,
     /// After `OPERATOR`, up to the end of its parentheses.
     is_naming_operator: bool,
+    /// After `IS` that follows an operand, up to the `DISTINCT` of `IS NOT DISTINCT FROM`.
+    is_comparing: bool,
     has_select: bool,
     /// How many clauses the last `SELECT` has, such as `WHERE`. A chain that has them as names of
     /// columns has more.
@@ -127,6 +129,19 @@ impl Level {
     fn add_word(&mut self, word: Keyword, before: Keyword) {
         let operand = self.operand;
         let is_first_when = (before, word) == (Keyword::CASE, Keyword::WHEN);
+        let is_comparing = std::mem::take(&mut self.is_comparing);
+        match (before, word) {
+            (_, Keyword::IS) => self.is_comparing = operand == Operand::Yes,
+            (Keyword::IS, Keyword::NOT) | (Keyword::IS | Keyword::NOT, Keyword::DISTINCT) => {
+                self.is_comparing = is_comparing
+            }
+            // `a IS DISTINCT FROM b`, where `IS` was counted. It doesn't start a clause.
+            (Keyword::DISTINCT, Keyword::FROM) if is_comparing => {
+                self.operand = Operand::No;
+                return;
+            }
+            _ => {}
+        }
         if follows_operand(word) && operand != Operand::Yes && !is_first_when {
             if operand == Operand::Maybe {
                 self.add_clause_or_column(word);
@@ -590,6 +605,17 @@ mod tests {
         for operator in [" IS DISTINCT FROM ", " IS NOT DISTINCT FROM "] {
             assert!(!is_accepted(&chain("a", operator, 1100)));
         }
+        for operator in ["IS DISTINCT FROM", "IS NOT DISTINCT FROM"] {
+            let columns = chain("b", ", ", 5000);
+            let sql = format!("SELECT a {operator} b AS c, {columns} FROM t");
+            assert!(is_accepted(&sql), "{}", operator);
+            let tables = chain("t", ", ", 275);
+            let sql = format!("SELECT a {operator} b AS c FROM {tables}");
+            assert!(!is_accepted(&sql), "{}", operator);
+        }
+        // `is` as the name of a column, and `distinct` as its alias
+        let tables = chain("t", ", ", 275);
+        assert!(!is_accepted(&format!("SELECT is distinct FROM {tables}")));
         // Columns with the name of a keyword
         for column in [
             "t.by", "t.from", "t.when", "t.and", "by", "from", "then", "else", "or",
