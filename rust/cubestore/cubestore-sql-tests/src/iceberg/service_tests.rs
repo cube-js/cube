@@ -9,6 +9,7 @@ use super::tests::{
 use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
 use cubestore::config::{Config, ConfigObjImpl, CubeServices, FileStoreProvider};
+use cubestore::iceberg::batch_size;
 use cubestore::metastore::chunks::chunk_file_name;
 use cubestore::metastore::Partition;
 use cubestore::sql::{QueryResult, SqlService};
@@ -892,19 +893,27 @@ async fn slow_readers_leave_memory_to_others() {
         let mut readers = Vec::new();
         for _ in 0..10 {
             let result = service.exec_query("SELECT text FROM lake.db.wide").await?;
-            let QueryResult::Stream { mut batches, .. } = result else {
-                panic!("Expected a stream");
+            let QueryResult::Stream {
+                mut batches,
+                memory: Some(memory),
+                ..
+            } = result
+            else {
+                panic!("Expected a stream that counts its memory");
             };
             let rows = batches.next().await.unwrap()?.num_rows();
-            readers.push((rows, batches));
+            readers.push((rows, batches, memory));
         }
         // Enough for the workers to send all that the router takes.
         tokio::time::sleep(Duration::from_secs(2)).await;
         let others = tokio::time::timeout(Duration::from_secs(20), query(&client, CITIES)).await;
         assert_eq!(others.expect("slow readers hold up others"), cities);
-        for (mut rows, mut batches) in readers {
+        for (mut rows, mut batches, memory) in readers {
             while let Some(batch) = batches.next().await {
-                rows += batch?.num_rows();
+                let batch = batch?;
+                rows += batch.num_rows();
+                // Servers do the same with batches they have sent.
+                memory.shrink(batch_size(&batch));
             }
             assert_eq!(rows as u64, FILES * 40_000);
         }

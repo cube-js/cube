@@ -36,7 +36,8 @@ use url::Url;
 
 /// How long a worker is trusted to stay as it was when it last answered, or did not.
 const CHECK_INTERVAL: Duration = Duration::from_secs(10);
-/// Bytes a query buffers of what workers send to this node, however slow its reader is.
+/// Bytes a query buffers of what workers send to this node, however slow its reader is. It takes more
+/// only if one message of each partition is more than that, as a merge needs one of each.
 const RESULT_BUFFER: usize = 64 << 20;
 /// Slow readers that together may take up the memory limit with these buffers.
 const SLOW_READERS: usize = 32;
