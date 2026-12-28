@@ -1661,9 +1661,10 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Cube still builds a copy of each rollup pre-aggregation for each time zone in
+A rollup partitioned by this dimension still gets a copy for each time zone in
 [`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones),
-so list every time zone your queries use.
+because Cube reads its partition bounds in the query's time zone. List every time
+zone your queries use.
 
 A view that includes the dimension keeps `local_time`.
 

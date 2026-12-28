@@ -117,7 +117,8 @@ use a different dialect, similar to MySQL. There, you can put names in backticks
 names keep their case. So, a column that you create there as `customerId` needs double quotes in
 your cubes.
 
-Cube converts a `time` dimension to the [time zone of the query][ref-time-zone], so don't convert
+Cube converts a `time` dimension to the [time zone of the query][ref-time-zone] unless it sets
+[`local_time: true`](/reference/data-modeling/dimensions#local_time), so don't convert
 it to local time in its `sql`. In other dimensions and measures, convert the column, not a reference
 to a `time` dimension, such as `{created_at}`, because Cube already converts the dimension.
 
