@@ -68,8 +68,8 @@ Sync rows from your views to CRMs, ad platforms and other business tools.
 ## Data governance
 
 Publish your views to Unity Catalog as Databricks Metric Views. Databricks
-then queries them directly, without Cube. This needs a Databricks data source
-and a YAML data model.
+then queries them directly, without Cube. This is in preview, and needs a
+Databricks data source and a YAML data model.
 
 <CardGroup cols={2}>
   <Card title="Databricks Metric Views" img="https://static.cube.dev/icons/databricks.svg" href="/docs/integrations/databricks-metric-views">
@@ -122,7 +122,8 @@ framework:
 
 To build your own integration, use the Core Data APIs directly. SQL clients
 connect through the SQL API, and applications query the REST (JSON) or GraphQL
-API. Excel's native PivotTable on Windows connects through the MDX API.
+API. Excel's native PivotTable on Windows connects through the MDX API, which is in
+preview and available on the [Enterprise plan](https://cube.dev/pricing).
 
 <CardGroup cols={2}>
   <Card title="SQL API" img="https://static.cube.dev/icons/sql.svg" href="/reference/core-data-apis/sql-api">

@@ -10,10 +10,13 @@ MDX, REST (JSON), or GraphQL.
 ## Choose an API
 
 * To connect Microsoft Excel, use [Cube for Excel][ref-cube-cloud-for-excel]. For the
-  native PivotTable in Excel on Windows, use the [MDX API][ref-mdx-api].
+  native PivotTable in Excel on Windows, use the [MDX API][ref-mdx-api] (preview).
 
 * To connect Microsoft Power BI, use the [DAX API][ref-dax-api]. Where the DAX API
   isn't available, such as in Cube Core, use the [SQL API][ref-sql-api].
+
+  The MDX and DAX APIs are available on the [Enterprise plan](https://cube.dev/pricing)
+  and need the Large [deployment size][ref-deployment-size].
 
 * To connect Google Sheets, use [Cube for Sheets][ref-cube-cloud-for-sheets].
 
@@ -176,3 +179,4 @@ If [Audit Log][ref-audit-log] is turned on, it records each change of the maximu
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-settings]: /admin/deployment/settings
+[ref-deployment-size]: /admin/account-billing/pricing#deployment-tiers
