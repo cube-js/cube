@@ -572,9 +572,11 @@ example because the agent asks the user a question back, show the answer as is.
 
 The rule applies wherever people use the agent, including Analytics Chat. With an API
 key, you can limit it to your application's users with
-[conditions][ref-rule-conditions], such as a group you pass in `sessionSettings`. With a
-Cube token, conditions can match only the user's `email`, so use a
-[separate agent][ref-multi-agent] for your application instead.
+[conditions][ref-rule-conditions], such as a group you pass in `sessionSettings`. Cube
+doesn't read groups or attributes from a Cube token, so with one, use only `email` in
+conditions. To keep the rule to your application, give the application a
+[separate agent][ref-multi-agent] in a space of its own. Set the rule's `space` to that
+space, and send requests to that agent's [Chat API URL](#get-the-endpoint-url).
 
 ## Tool calls
 
@@ -776,12 +778,15 @@ If you call the Chat API with a [Cube token](#cube-token-authentication), send
 the same token to the SQL API:
 
 ```javascript
+const DEPLOYMENT_URL = 'https://{deployment}.{region}.cubecloudapp.dev';
+// The time zone the agent's queries ran in, or undefined for the deployment's default
+const timezone = 'America/New_York';
+
 const result = JSON.parse(message.toolCall.result);
 
 const response = await fetch(`${DEPLOYMENT_URL}/cubejs-api/v1/cubesql`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', Authorization: cubeToken },
-  // `timezone`: the zone the agent's queries ran in, see above
   body: JSON.stringify({ query: result.sqlQuery, timezone }),
 });
 ```
