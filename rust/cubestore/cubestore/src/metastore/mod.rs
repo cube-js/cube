@@ -1909,7 +1909,7 @@ impl RocksMetaStore {
         store.set_ownership(ownership);
         let last_seq = store.last_seq();
         let meta_store = Self::new_from_store(store);
-        if is_local {
+        if is_local && meta_store.has_iceberg_catalog().await? {
             // It can have changes that aren't saved.
             meta_store
                 .iceberg_change_seq
@@ -2055,6 +2055,15 @@ impl RocksMetaStore {
             ),
         };
         Err(Self::change_may_be_lost(&reason))
+    }
+
+    /// Whether the built-in Iceberg catalog was ever used, also if it's empty by now.
+    async fn has_iceberg_catalog(&self) -> Result<bool, CubeError> {
+        self.read_operation("has_iceberg_catalog", |db| {
+            let last_id = RowKey::Sequence(TableId::IcebergNamespaces).to_bytes();
+            Ok(db.snapshot.get(last_id)?.is_some())
+        })
+        .await
     }
 
     fn change_may_be_lost(reason: &str) -> CubeError {
@@ -7752,12 +7761,24 @@ mod tests {
         // Nothing is confirmed yet, and nobody else was here.
         let old = start("old").await?;
         old.get_schema("not_uploaded".to_string()).await?;
+        // Clusters without Iceberg tables don't become ones that confirm changes.
+        old.check_iceberg_changes_are_saved().await?;
+        let marker = root.path().join("remote/metastore-owner/confirms-changes");
+        assert!(!marker.exists());
         let levels = |name: &str| vec![name.to_string()];
         let create = async |store: &Arc<RocksMetaStore>, name: &str| {
             store
                 .create_iceberg_namespace("lake".to_string(), levels(name), BTreeMap::new())
                 .await
         };
+        create(&old, "first").await?.unwrap();
+        old.drop_iceberg_namespace("lake".to_string(), levels("first"))
+            .await?
+            .unwrap();
+        // The local metastore has the only copy of the changes.
+        std::fs::remove_file(root.path().join("remote/metastore-current"))?;
+        drop(old);
+        let old = start("old").await?;
         old.check_iceberg_changes_are_saved().await?;
         assert!(root.path().join("remote/metastore-current").exists());
         create(&old, "first").await?.unwrap();
