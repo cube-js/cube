@@ -294,7 +294,18 @@ catalog of that source, or the tables and views in it. Until you fix it, generat
 Cube Store and browsing its schemas can fail, even for pre-aggregations and other sources. Meanwhile, you
 can list pre-aggregations [with SQL](/reference/cubestore/sql-commands#diagnostics).
 
-To find the cause, run these queries one at a time, until one fails:
+In Cube, you can also get the error `Iceberg tables are not enabled for this deployment`. Cube Store then
+can't list the catalogs you connected, so generating cubes from its tables and browsing its schemas fail
+too. What to do depends on the cause:
+
+- **The deployment has [encryption keys](/admin/deployment/encryption-keys#how-cube-store-uses-the-keys).**
+  [Stop using encryption](/admin/deployment/encryption-keys#drop-a-key). While the deployment has a key,
+  activating Iceberg tables for your account doesn't help. If you need encryption, you can still
+  [list pre-aggregations with SQL](/reference/cubestore/sql-commands#diagnostics).
+- **Iceberg tables aren't activated for your account.** To activate them, reach out to the
+  [Cube support team](/admin/account-billing/support).
+
+To find the cause of `Unable to list iceberg source`, run these queries one at a time, until one fails:
 
 ```sql
 SELECT * FROM lake.information_schema.schemata;
@@ -386,6 +397,13 @@ or view. `views` does the same, but looks only at views. To drop them:
   its namespace, has a `/`, `\`, `?`, `#`, `%` or control character. The
   `information_schema` of the source leaves out all tables of such a namespace. If only
   the name of the table has such a character, `tables` lists it, but `columns` doesn't.
+- In Cube, a deployment that has [encryption keys](/admin/deployment/encryption-keys#how-cube-store-uses-the-keys)
+  can't use Iceberg or Hive tables, not even to read them. Cube Store can't encrypt the files of Iceberg
+  tables with these keys. Queries and changes of tables that you name with their source, such as
+  `lake.sales.orders`, fail with `Iceberg tables are not enabled for this deployment`, even if the tables
+  are activated for your account. To use the tables again,
+  [stop using encryption](/admin/deployment/encryption-keys#drop-a-key). For external tables, see
+  [their limitations](/docs/pre-aggregations/iceberg-external-tables#limitations).
 - Cube Store can't query or change tables that use the table encryption of Iceberg. Encryption by
   the storage itself, such as server-side encryption in S3, works.
 - In tables with format version 1, you can't run `UPDATE`, `DELETE` and `MERGE`, change the

@@ -234,8 +234,11 @@ External tables also have these:
   the other tables, [copy them from the earlier address](#get-lost-rows-back) to a table with another
   name, and create the views again on the new tables. To drop old tables or views after the change, set the earlier
   storage again first.
-- [Encryption keys][ref-keys] that you add to a deployment encrypt pre-aggregations, but not the files
-  of external tables.
+- In Cube, a deployment that has [encryption keys][ref-keys] can't use external tables, because Cube Store
+  can't encrypt their files with these keys. A `SELECT` from `sales.orders` fails with
+  `Table sales.orders was not found`, and `CREATE EXTERNAL TABLE` fails with
+  `Iceberg tables are not enabled for this deployment`. The tables that you already have stay in
+  storage, and work again after you [stop using encryption](/admin/deployment/encryption-keys#drop-a-key).
 - An external table, or a view in the same schema, can't have the name of a Cube Store table in that
   schema.
 - `SHOW TABLES` and `information_schema` don't list external tables or the views in their schemas, and
@@ -268,5 +271,5 @@ External tables also have these:
 [ref-maintenance]: /docs/pre-aggregations/iceberg-table-maintenance
 [ref-merge]: /docs/pre-aggregations/iceberg-table-maintenance#merge-small-files
 [ref-limitations]: /docs/pre-aggregations/iceberg-tables#limitations
-[ref-keys]: /admin/deployment/encryption-keys
+[ref-keys]: /admin/deployment/encryption-keys#how-cube-store-uses-the-keys
 [ref-support]: /admin/account-billing/support
