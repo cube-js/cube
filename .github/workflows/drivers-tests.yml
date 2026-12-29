@@ -235,8 +235,6 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
         if: (env.DOCKERHUB_USERNAME != '')
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
       - name: Download native build
         uses: actions/download-artifact@v8
         with:
