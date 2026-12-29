@@ -8,6 +8,7 @@ on:
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
       - '.github/actions/native-artifact.sh'
+      - '.github/actions/cubestore-deps.sh'
       - '.github/workflows/push.yml'
       - '.github/workflows/master.yml'
       - 'packages/**'
@@ -30,6 +31,7 @@ on:
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
       - '.github/actions/native-artifact.sh'
+      - '.github/actions/cubestore-deps.sh'
       - '.github/workflows/push.yml'
       - '.github/workflows/master.yml'
       - 'packages/**'
@@ -276,13 +278,8 @@ jobs:
           TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cubestore HEAD:rust/cube/cubeshared HEAD:rust/cube/Cargo.toml)"
           echo "$TREES"
           echo "artifact=cubestored-x86_64-unknown-linux-gnu-release-$(sha256sum <<< "$TREES$JOB" | cut -c1-16)" >> "$GITHUB_OUTPUT"
-          # The versions of the crates in this repository are left out: every release changes them, and no dependency
-          LOCK="$(git -c safe.directory='*' show HEAD:rust/cubestore/Cargo.lock | awk 'BEGIN { RS = ""; ORS = "\n\n" } /\nsource = /')"
-          MANIFESTS="$(git -c safe.directory='*' grep -hv '^version = ' HEAD -- 'rust/cubestore/*Cargo.toml' rust/cube/cubeshared/Cargo.toml)"
-          CONFIG="$(git -c safe.directory='*' rev-parse HEAD:rust/cubestore/rust-toolchain.toml HEAD:rust/cubestore/.cargo)"
-          test -n "$LOCK"
-          test -n "$MANIFESTS"
-          echo "deps=cubestore-deps-x86_64-unknown-linux-gnu-release-$(sha256sum <<< "$LOCK$MANIFESTS$CONFIG$JOB" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          DEPS="$(./.github/actions/cubestore-deps.sh key x86_64-unknown-linux-gnu "$JOB")"
+          echo "deps=$DEPS" >> "$GITHUB_OUTPUT"
       # Artifacts and no cargo cache: at 2 GB, the cache is usually evicted before the next run can use it.
       # If the lookup or the download fails, the job builds Cube Store.
       - name: Find cubestored built from the same sources
@@ -341,16 +338,7 @@ jobs:
         id: restore-deps
         if: steps.download-deps.outcome == 'success'
         continue-on-error: true
-        shell: bash
-        run: |
-          # -P: the archive has absolute paths. Timestamps are kept, because build scripts compare them.
-          if ! zstd -dc rust/cubestore/downloaded/deps/deps.tar.zst | tar -xPf -; then
-            # Cargo would trust a file that was cut off
-            CARGO_DIR="${CARGO_HOME:-$HOME/.cargo}"
-            rm -rf "$CARGO_DIR/registry" "$CARGO_DIR/git" rust/cubestore/target rust/cubestore/downloaded/deps
-            exit 1
-          fi
-          rm -r rust/cubestore/downloaded/deps
+        run: ./.github/actions/cubestore-deps.sh restore
       - name: Build Cube Store
         if: steps.reuse.outcome != 'success'
         env:
@@ -370,16 +358,7 @@ jobs:
         id: pack-deps
         if: steps.reuse.outcome != 'success' && steps.restore-deps.outcome != 'success'
         continue-on-error: true
-        shell: bash
-        run: |
-          # Without the crates of this repository, which are compiled in every build
-          (cd rust/cubestore && cargo clean --release --workspace -p cubeshared)
-          mkdir -p rust/cubestore/downloaded/deps
-          # -f: a download that failed can leave a part of the old archive
-          CARGO_DIR="${CARGO_HOME:-$HOME/.cargo}"
-          tar -cPf - "$CARGO_DIR/registry" "$CARGO_DIR/git" "$PWD/rust/cubestore/target" |
-            zstd -T0 -3 -f -o rust/cubestore/downloaded/deps/deps.tar.zst
-          ls -lh rust/cubestore/downloaded/deps
+        run: ./.github/actions/cubestore-deps.sh pack
       - name: Upload dependencies
         if: steps.pack-deps.outcome == 'success'
         continue-on-error: true
