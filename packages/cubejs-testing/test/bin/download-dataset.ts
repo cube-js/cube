@@ -8,8 +8,8 @@ import { getDataSetDescription, DataSetSchema } from './utils';
 // GitHub often answers 503 "Backend.max_conn reached" for a few seconds
 const RETRY = { attempts: 5, delay: 2000 };
 
-// A download whose connection drops never settles, so each attempt gets a limit. It normally
-// takes a few seconds.
+// A request whose connection drops or stalls can stay pending forever, so each attempt gets a limit.
+// It normally takes a few seconds.
 const ATTEMPT_TIMEOUT = 60 * 1000;
 
 async function downloadDataSet(schema: DataSetSchema) {
@@ -31,7 +31,7 @@ async function downloadDataSet(schema: DataSetSchema) {
 
 (async () => {
   const schema = await retryWithBackoff(
-    () => getDataSetDescription('minimal'),
+    () => getDataSetDescription('minimal', ATTEMPT_TIMEOUT),
     { label: 'dataset.json', ...RETRY },
   );
   await downloadDataSet(schema);
