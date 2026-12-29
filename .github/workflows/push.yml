@@ -947,6 +947,10 @@ jobs:
           path: ${{ runner.temp }}/registry
       - name: Start registry with the image
         run: |
+          for _ in 1 2 3 4 5; do
+            docker pull registry:2 && break
+            sleep 5
+          done
           docker run -d -p 5000:5000 -v "${RUNNER_TEMP}/registry:/var/lib/registry" registry:2
           for _ in 1 2 3 4 5; do
             if docker pull "${BIRDBOX_CUBEJS_REGISTRY_PATH}cubejs/cube:${BIRDBOX_CUBEJS_VERSION}"; then
