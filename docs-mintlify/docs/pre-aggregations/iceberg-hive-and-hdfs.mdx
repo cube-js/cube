@@ -18,15 +18,21 @@ metastore without a sign-in, see the **Hive Metastore** tab in
 [Connect a catalog](/docs/pre-aggregations/iceberg-tables#connect-a-catalog).
 
 Run the statements on this page against Cube Store, as described in
-[Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every
-statement on this page except `SELECT` and `EXPLAIN` needs **Enable DDL operations
-in SQL** to be on.
+[Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], the
+`CREATE SOURCE` statements need **Enable DDL operations in SQL** to be on.
 
 ## Sign in to a Hive Metastore
 
+If your metastore uses TLS, a password or Kerberos, add the options for it to the source.
+[Options of a source](/docs/pre-aggregations/iceberg-source-options#catalog) lists all of them.
+
+### Use TLS and a password
+
 To connect to a metastore that uses TLS, turn it on in the source. If the certificate of the
 metastore is from a private authority, add the certificate of that authority, as the text of its
-PEM file. If the metastore also asks for a user and a password, set
+PEM file.
+
+Cube Store sends a password only over TLS. If the metastore also asks for a user and a password, set
 `hive.metastore.authentication.type` to `PLAIN` and add both:
 
 ```sql
@@ -45,11 +51,33 @@ MIIDCTCCAfGgAwIBAgIUb...
 );
 ```
 
-To sign in with Kerberos, set the principal of the metastore, and the principal and the keytab
-that Cube Store signs in with. The keytab is the content of the file as one line of base64, which
-`base64 -w0 cube.keytab` prints on Linux. The `hdfs.client.*` options in this example sign in to
-HDFS, where the `warehouse` is. Leave them out if your tables aren't in an HDFS cluster that uses
-Kerberos:
+### Sign in with Kerberos
+
+First, [prepare the nodes](#prepare-the-nodes-for-kerberos): Kerberos needs a library and a
+configuration file there. Then set the principal of the metastore, and the principal and the keytab
+that Cube Store signs in with. `_HOST` stands for the host in `uri`. The keytab is the content of the
+file as one line of base64, which `base64 -w0 cube.keytab` prints on Linux:
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'hive',
+  uri = 'thrift://metastore.example.com:9083',
+  warehouse = 's3a://my-bucket/warehouse',
+  "s3.region" = 'us-east-1',
+  "hive.metastore.authentication.type" = 'KERBEROS',
+  "hive.metastore.service.principal" = 'hive/_HOST@EXAMPLE.COM',
+  "hive.metastore.client.principal" = 'cube@EXAMPLE.COM',
+  "hive.metastore.client.keytab" = 'BQIAAABD...'
+);
+```
+
+Kerberos also works over TLS. If the metastore uses both, add the
+`hive.metastore.thrift.client.ssl.*` options from
+[Use TLS and a password](#use-tls-and-a-password) to this statement.
+
+If your tables are in an HDFS cluster that uses Kerberos, Cube Store signs in there separately.
+Add the principal and the keytab for HDFS. In this example, the `warehouse` is in HDFS too, so new
+namespaces go there:
 
 ```sql
 CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
@@ -65,8 +93,10 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 );
 ```
 
-For Kerberos, the router needs the library and the file below. If the tables are in an HDFS cluster
-that uses Kerberos, every worker needs them too:
+### Prepare the nodes for Kerberos
+
+To sign in to a metastore, only the router needs the library and the file below. If the tables are
+in an HDFS cluster that uses Kerberos, every worker needs them too:
 
 - The library of MIT Kerberos. The Docker image of Cube Store has it. If you run Cube Store without
   the image, install the package `libgssapi-krb5-2` on Debian and Ubuntu, or `krb5-libs` on Red Hat.
@@ -89,9 +119,8 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 ```
 
 If the cluster uses Kerberos, set `hdfs.client.principal` and `hdfs.client.keytab` instead of
-`hdfs.username`, as in the Kerberos example in
-[Sign in to a Hive Metastore](#sign-in-to-a-hive-metastore). The router and every worker also need
-the Kerberos library and the configuration file that are listed there.
+`hdfs.username`, as in the HDFS example in [Sign in with Kerberos](#sign-in-with-kerberos). Also
+[prepare the router and every worker](#prepare-the-nodes-for-kerberos).
 
 If the cluster has several NameNodes under one name, tell Cube Store their addresses with the
 settings of Hadoop:
@@ -147,10 +176,12 @@ the bucket.
 
 Other programs can add and delete files while you query the table:
 
-- Cube Store lists the files anew for every query, so it reads files added to a known
-  partition right away, with [an exception](#limits-of-hive-tables). It reads a new partition once the metastore has it. If the program
-  that writes the files doesn't add partitions to the metastore, run `MSCK REPAIR TABLE` in
-  Hive or `system.sync_partition_metadata` in Trino.
+- Cube Store lists the files anew for every query, so it reads files added directly to the
+  directory of a known partition right away, unless
+  [their name starts with `_` or `.`](#limits-of-hive-tables).
+  It reads a new partition once the metastore has it. If the program that writes the files doesn't
+  add partitions to the metastore, run `MSCK REPAIR TABLE` in Hive or
+  `system.sync_partition_metadata` in Trino.
 - If a file is deleted or replaced while a query runs, Cube Store lists the files again and
   repeats the query, up to two times. The query fails if it loses a file once more, or if Cube
   Store has already returned a part of the result. Repeat the query in that case.
@@ -180,16 +211,21 @@ It doesn't get rows that are written to the Hive table later. For the tables tha
   example from before it was changed to Parquet, a query that reads one of them fails. Filter by
   partition columns to leave them out.
 - In a [Hive table](#query-hive-tables), Cube Store leaves out files whose name starts with `_` or
-  `.`, as Hive does, because other programs use such names for files that aren't finished. The same
-  goes for files in directories with such a name below that of a partition, or of a
-  table without partitions. If these files have rows of the table, rename the files or directories.
+  `.`, as Hive does, because other programs use such names for files that aren't finished. If these
+  files have rows of the table, rename them. Cube Store also leaves out files in directories with
+  such a name below that of a partition, or of a table without partitions. If these files have rows
+  of the table, rename the directories, and set
+  [`hive.recursive-directories`](/docs/pre-aggregations/iceberg-source-options#catalog) to `true`
+  in the source.
 - A query on a [Hive table](#query-hive-tables) fails if it reads a column that has another kind
   of type in a file than in the metastore, for example text instead of a number, or a number that
-  is too large for the type in the metastore. To fix it, change the type of the column in the
-  metastore to one that fits all files. If no type does, for example because some files have text
-  and others have numbers, or some have `DECIMAL` and others `DOUBLE`, leave the column out of the
-  query, or filter by partition columns so that the query reads only files that fit. A `DECIMAL`
-  with more digits after the point than the metastore has for the column is rounded instead.
+  is too large for the type in the metastore.
+  - If one type fits all files, change the type of the column in the metastore to it.
+  - If no type does, for example because some files have text and others have numbers, or some have
+    `DECIMAL` and others `DOUBLE`, leave the column out of the query. Or filter by partition columns
+    so that the query reads only files that fit.
+- If a file of a [Hive table](#query-hive-tables) has a `DECIMAL` with more digits after the point
+  than the metastore has for the column, Cube Store rounds it.
 - Cube Store leaves out columns of a [Hive table](#query-hive-tables) whose type it can't read,
   such as `uniontype`. `SELECT *` and `information_schema` don't have them, and a query that names
   one fails.
