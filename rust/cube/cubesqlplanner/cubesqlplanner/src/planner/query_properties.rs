@@ -759,19 +759,21 @@ impl QueryProperties {
 
     /// Rewrite the `InDateRange` filter on `member_name` into a regular
     /// rolling-window filter. The filter carries
-    /// `[from, to, trailing, leading]`, followed by the span the base scan
-    /// reads when that is known at plan time.
+    /// `[from, to, trailing, leading, time_series]`, followed by the span the
+    /// base scan reads when that is known at plan time.
     pub fn replace_regular_date_range_filter(
         &mut self,
         member_name: &MemberId,
         left_interval: Option<String>,
         right_interval: Option<String>,
+        time_series: String,
         scan_range: Option<SeriesSpan>,
     ) -> Result<(), CubeError> {
         let operator = FilterOperator::RegularRollingWindowDateRange;
         let mut values = vec![
             FilterValue::from(left_interval),
             FilterValue::from(right_interval),
+            FilterValue::Str(time_series),
         ];
         values.extend(series_span_values(scan_range));
         self.time_dimensions_filters = self.change_date_range_filter_impl(
@@ -786,16 +788,21 @@ impl QueryProperties {
     }
 
     /// Rewrite the `InDateRange` filter on `member_name` into a `to_date`
-    /// rolling-window filter. The filter carries `[from, to, granularity]`,
-    /// followed by the span the window reads when that is known at plan time.
+    /// rolling-window filter. The filter carries
+    /// `[from, to, granularity, time_series]`, followed by the span the window
+    /// reads when that is known at plan time.
     pub fn replace_to_date_date_range_filter(
         &mut self,
         member_name: &MemberId,
         granularity: &String,
+        time_series: String,
         window_range: Option<SeriesSpan>,
     ) -> Result<(), CubeError> {
         let operator = FilterOperator::ToDateRollingWindowDateRange;
-        let mut values = vec![FilterValue::Str(granularity.clone())];
+        let mut values = vec![
+            FilterValue::Str(granularity.clone()),
+            FilterValue::Str(time_series),
+        ];
         values.extend(series_span_values(window_range));
         self.time_dimensions_filters = self.change_date_range_filter_impl(
             member_name,

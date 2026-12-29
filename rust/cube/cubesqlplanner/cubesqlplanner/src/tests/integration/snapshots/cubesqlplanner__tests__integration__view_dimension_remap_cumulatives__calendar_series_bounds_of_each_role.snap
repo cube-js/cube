@@ -1,0 +1,7 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/view_dimension_remap_cumulatives.rs
+expression: result
+---
+rc_flow__dt_period  | rc_flow__paid_cum | rc_flow__fulfilled_cum
+--------------------+-------------------+-----------------------
+2026-01-01 00:00:00 | 3                 | 2

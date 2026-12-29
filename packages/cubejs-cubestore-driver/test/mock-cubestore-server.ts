@@ -10,12 +10,23 @@ import {
   HttpQueryResult,
   HttpQueryResultArrow,
   HttpQueryResultData,
+  HttpResultControl,
+  SqlDialect,
 } from '../codegen';
 
 export interface ReceivedMessage {
   connectionIndex: number;
   messageId: number;
   query: string;
+  dialect: SqlDialect;
+  streamWindow: number;
+}
+
+export interface ReceivedControl {
+  connectionIndex: number;
+  messageId: number;
+  credit: number;
+  cancel: boolean;
 }
 
 export interface MockConnection {
@@ -46,10 +57,10 @@ export function buildErrorMessage(messageId: number, error: string): Buffer {
  * A successful answer. Its payload is decoded by the native result parser, so
  * tests that use it stub that parser out.
  */
-export function buildResultMessage(messageId: number, data: Buffer = Buffer.alloc(0)): Buffer {
+export function buildResultMessage(messageId: number, data: Buffer = Buffer.alloc(0), isLast: boolean = true): Buffer {
   const builder = new flatbuffers.Builder(1024);
   const dataOffset = HttpQueryResultArrow.createDataVector(builder, data);
-  const arrowOffset = HttpQueryResultArrow.createHttpQueryResultArrow(builder, dataOffset, true);
+  const arrowOffset = HttpQueryResultArrow.createHttpQueryResultArrow(builder, dataOffset, isLast);
   const commandOffset = HttpQueryResult.createHttpQueryResult(
     builder,
     HttpQueryResultData.HttpQueryResultArrow,
@@ -59,6 +70,15 @@ export function buildResultMessage(messageId: number, data: Buffer = Buffer.allo
   builder.finish(message);
 
   return Buffer.from(builder.asUint8Array());
+}
+
+/** Payload of `buildResultMessage`, for tests that put JSON there */
+export function readJsonResult(message: Buffer): any {
+  const httpMessage = HttpMessage.getRootAsHttpMessage(new flatbuffers.ByteBuffer(message));
+  const result: HttpQueryResult = httpMessage.command(new HttpQueryResult());
+  const arrow: HttpQueryResultArrow = result.data(new HttpQueryResultArrow());
+
+  return JSON.parse(Buffer.from(arrow.dataArray()!).toString());
 }
 
 export function answeredBy(connectionIndex: number): string {
@@ -75,6 +95,8 @@ export class MockCubeStoreServer {
 
   public readonly received: ReceivedMessage[] = [];
 
+  public readonly controls: ReceivedControl[] = [];
+
   /**
    * Replies to every query with an error naming the connection that received
    * it, so a test can tell which connection answered. Can be replaced to
@@ -84,7 +106,18 @@ export class MockCubeStoreServer {
     connection.ws.send(buildErrorMessage(message.messageId, answeredBy(connection.index)));
   };
 
-  protected constructor(protected readonly wss: WebSocket.Server) {
+  /** What the server lists in its header of features. An older Cube Store has no such header. */
+  public features?: string;
+
+  protected constructor(protected readonly wss: WebSocket.Server, public version?: string) {
+    wss.on('headers', (headers) => {
+      if (this.version) {
+        headers.push(`x-cubestore-version: ${this.version}`);
+      }
+      if (this.features) {
+        headers.push(`x-cubestore-features: ${this.features}`);
+      }
+    });
     wss.on('connection', (ws: WebSocket, request: any) => {
       const connection: MockConnection = {
         index: this.connections.length,
@@ -95,10 +128,23 @@ export class MockCubeStoreServer {
 
       ws.on('message', (raw: Buffer) => {
         const httpMessage = HttpMessage.getRootAsHttpMessage(new flatbuffers.ByteBuffer(raw));
+        if (httpMessage.commandType() === HttpCommand.HttpResultControl) {
+          const control: HttpResultControl = httpMessage.command(new HttpResultControl());
+          this.controls.push({
+            connectionIndex: connection.index,
+            messageId: httpMessage.messageId(),
+            credit: control.credit(),
+            cancel: control.cancel(),
+          });
+          return;
+        }
+        const httpQuery = httpMessage.command(new HttpQuery());
         const message: ReceivedMessage = {
           connectionIndex: connection.index,
           messageId: httpMessage.messageId(),
-          query: httpMessage.command(new HttpQuery())?.query() || '',
+          query: httpQuery?.query() || '',
+          dialect: httpQuery?.dialect() ?? SqlDialect.Legacy,
+          streamWindow: httpQuery?.streamWindow() ?? 0,
         };
         this.received.push(message);
         this.handler(message, connection);
@@ -110,14 +156,14 @@ export class MockCubeStoreServer {
     });
   }
 
-  public static async start(): Promise<MockCubeStoreServer> {
+  public static async start(version?: string): Promise<MockCubeStoreServer> {
     const wss = new WebSocket.Server({ host: '127.0.0.1', port: 0 });
     await new Promise<void>((resolve, reject) => {
       wss.once('listening', resolve);
       wss.once('error', reject);
     });
 
-    return new MockCubeStoreServer(wss);
+    return new MockCubeStoreServer(wss, version);
   }
 
   public get url(): string {
@@ -140,7 +186,7 @@ export class MockCubeStoreServer {
     await this.waitFor(() => this.received.length >= count, timeout, `${count} message(s)`);
   }
 
-  protected async waitFor(condition: () => boolean, timeout: number, description: string): Promise<void> {
+  public async waitFor(condition: () => boolean, timeout: number, description: string): Promise<void> {
     const deadline = Date.now() + timeout;
 
     while (!condition()) {

@@ -29,12 +29,12 @@ Set environment variables in **Settings → Environment variables**:
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/index/environment-variables-light.png"
+    src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png"
     alt="Environment variables page with the General variables and Data source configuration lists"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/index/environment-variables-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png"
     alt="Environment variables page with the General variables and Data source configuration lists"
   />
 </Frame>
@@ -102,13 +102,14 @@ module.exports = {
 </CodeGroup>
 
 Both files accept the same options, except a few that work only in `cube.js`.
-Each of these has an environment variable you can set instead: `apiSecrets`
+Most of these have an environment variable you can set instead: `apiSecrets`
 ([`CUBEJS_API_SECRETS`][ref-env-api-secrets]), `serverHeadersTimeout`
 ([`CUBEJS_SERVER_HEADERS_TIMEOUT`][ref-env-headers-timeout]),
 `serverKeepAliveTimeout`
 ([`CUBEJS_SERVER_KEEP_ALIVE_TIMEOUT`][ref-env-keep-alive-timeout]) and
 `allowUngroupedWithoutPrimaryKey`
-([`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`][ref-env-allow-ungrouped]). Use
+([`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`][ref-env-allow-ungrouped]). Only
+[`dialectFactory`](/reference/configuration/config#dialectfactory) has none. Use
 Python unless your project already uses JavaScript.
 
 A `cube.py` file must import the `config` object, so the smallest one is
@@ -134,8 +135,8 @@ make changes, go to **Model → IDE** and click **Dev mode** to work on a
 development branch (see [Enter and exit development mode][ref-ide-dev-mode]):
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/ide-dev-mode-button-light.png" alt="IDE top bar with the branch picker and the Dev mode button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/ide-dev-mode-button-dark.png" alt="IDE top bar with the branch picker and the Dev mode button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c1b57b65-a06f-47c1-8d58-b5c702b5bb68/-/format/auto/-/quality/smart/ide-dev-mode-button-light.png" alt="IDE top bar with the branch picker and the Dev mode button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6189da5b-ac7a-4ffd-8c6e-3dce28abd3e0/-/format/auto/-/quality/smart/ide-dev-mode-button-dark.png" alt="IDE top bar with the branch picker and the Dev mode button" />
 </Frame>
 
 ## Runtimes and dependencies
@@ -190,8 +191,7 @@ set. The `CUBEJS_DEV_MODE` entry lists which setting wins when they disagree.
 Development mode does the following:
 
 - Accepts requests to the REST (JSON) and GraphQL APIs with a missing or
-  invalid token, unless a custom
-  [`check_auth`](/reference/configuration/config#check_auth) rejects them.
+  invalid token.
 - Generates an API secret at startup if you don't set one.
 - Lists every cube and member in the data model, including ones hidden with
   `public: false` or by [member-level security][ref-mls].
@@ -240,7 +240,7 @@ pre-aggregations][link-scheduled-refresh] in the background by default and uses
 [ref-ide-dev-mode]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode
 [ref-cube-package-config]: /reference/data-modeling/cube-package#config-object
 [ref-env-var-recipe]: /recipes/configuration/environment-variables
-[ref-deployment-env-vars]: /admin/deployment#environment-variables
+[ref-deployment-env-vars]: /admin/deployment/settings#environment-variables
 [ref-env-api-secrets]: /reference/configuration/environment-variables#cubejs_api_secrets
 [ref-env-headers-timeout]: /reference/configuration/environment-variables#cubejs_server_headers_timeout
 [ref-env-keep-alive-timeout]: /reference/configuration/environment-variables#cubejs_server_keep_alive_timeout

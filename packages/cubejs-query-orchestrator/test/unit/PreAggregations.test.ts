@@ -556,6 +556,97 @@ describe('PreAggregations', () => {
     });
   });
 
+  describe('read-only build from another pre-aggregation', () => {
+    class MockReadOnlySourceDriver extends MockDriver {
+      public readonly downloadedQueries: string[] = [];
+
+      public capabilities() {
+        return {};
+      }
+
+      public readOnly() {
+        return true;
+      }
+
+      public async downloadQueryResults(query: string) {
+        this.downloadedQueries.push(query);
+        return { rows: [] as unknown[], types: [] as TableStructure };
+      }
+    }
+
+    class MockCubeStoreDriver extends MockDriver {
+      public capabilities() {
+        return { streamImport: true };
+      }
+
+      public async uploadTableWithIndexes(table: string, columns: TableStructure) {
+        this.createTable(table, columns);
+      }
+    }
+
+    test('reads the original_sql pre-aggregation by its versioned table name', async () => {
+      const source = new MockReadOnlySourceDriver();
+      const cubeStore = new MockCubeStoreDriver();
+      const sourceFactory = async () => asDriver(source);
+      const preAggregations = new PreAggregations(
+        'TEST',
+        sourceFactory,
+        // eslint-disable-next-line @typescript-eslint/no-empty-function
+        () => {},
+        queryCache!,
+        {
+          queueOptions: async () => ({
+            executionTimeout: 1,
+            concurrency: 2,
+          }),
+          externalDriverFactory: async () => asDriver(cubeStore),
+        },
+      );
+
+      const preAggregation: Partial<PreAggregationDescription> = {
+        preAggregationsSchema: 'stb_pre_aggregations',
+        tableName: 'stb_pre_aggregations.orders_main',
+        dataSource: 'default',
+        external: true,
+        loadSql: ['CREATE TABLE stb_pre_aggregations.orders_main AS SELECT status FROM stb_pre_aggregations.orders_base GROUP BY 1', []],
+        sql: ['SELECT status FROM stb_pre_aggregations.orders_base GROUP BY 1', []],
+        invalidateKeyQueries: [],
+      };
+      const newVersionEntry = {
+        table_name: 'stb_pre_aggregations.orders_main',
+        structure_version: 'aaaa1111',
+        content_version: 'bbbb2222',
+        last_updated_at: 1600000000000,
+        naming_version: 2,
+      };
+      // The original_sql pre-aggregation this one is built from, as loaded before it
+      const builtFrom = [
+        ['stb_pre_aggregations.orders_base', { targetTableName: 'stb_pre_aggregations.orders_base_cccc3333_dddd4444_1600000000000' }],
+      ] as PreAggregationTableToTempTable[];
+
+      const loader = new PreAggregationLoader(
+        sourceFactory,
+        // eslint-disable-next-line @typescript-eslint/no-empty-function
+        () => {},
+        queryCache!,
+        preAggregations,
+        preAggregation as PreAggregationDescription,
+        builtFrom,
+        new PreAggregationLoadCache(sourceFactory, queryCache!, preAggregations, { dataSource: 'default' }),
+        { requestId: 'read-only-original-sql' },
+      );
+
+      await loader.refresh(newVersionEntry, [], asDriver<RefreshClient>(source));
+
+      expect(source.downloadedQueries).toEqual([
+        'SELECT status FROM stb_pre_aggregations.orders_base_cccc3333_dddd4444_1600000000000 GROUP BY 1',
+      ]);
+      // Read-only: nothing is created in the data source
+      expect(source.tables).toEqual([]);
+      expect(cubeStore.tables).toEqual([PreAggregations.targetTableName(newVersionEntry)]);
+    });
+  });
+
   describe('isPartitionExist', () => {
     test('initializes a missing data source queue before checking the job result', async () => {
       const preAggregations = new PreAggregations(
@@ -2291,7 +2382,7 @@ describe('PreAggregations', () => {
       public async loadFromRefreshGroupSnapshot(
         preAggregation: PreAggregationDescription,
         loadCache: PreAggregationLoadCache,
-      ): Promise<LoadPreAggregationResult | null> {
+      ): Promise<(LoadPreAggregationResult & { partitionStarts?: string[] }) | null> {
         return super.loadFromRefreshGroupSnapshot(preAggregation, loadCache);
       }
 
@@ -2701,6 +2792,68 @@ describe('PreAggregations', () => {
       }
     });
 
+    describe('of a rollup that falls back to the data source outside its build range', () => {
+      // The snapshot holds 2024-01 to 2024-03, and the build range has since moved on to 2024-04
+      const query = (matchedTimeDimensionDateRange: QueryDateRange) => preAggregations.loadAllPreAggregationsIfNeeded({
+        preAggregations: [description({
+          fallbackToSourceOutsideBuildRange: true,
+          matchedTimeDimensionDateRange,
+          timezone: 'UTC',
+        })],
+        sourceFallbackQuery: { sql: ['SELECT 1', []], external: false, preAggregations: [], cacheKeyQueries: { queries: [] } },
+        requestId: 'snapshot fallback',
+      });
+      let loadFromSnapshot: jest.SpyInstance;
+      let loadBuildRange: jest.SpyInstance;
+      let load: jest.SpyInstance;
+
+      beforeEach(() => {
+        loadFromSnapshot = jest.spyOn(preAggregations, 'loadFromRefreshGroupSnapshot').mockResolvedValue({
+          targetTableName: 'snapshot',
+          refreshKeyValues: [],
+          lastUpdatedAt: 1,
+          buildRangeEnd: '',
+          partitionStarts: months.map(m => `${m}-01T00:00:00.000`),
+        });
+        loadBuildRange = jest.spyOn(PreAggregationPartitionRangeLoader.prototype, 'loadBuildRange')
+          .mockResolvedValue(['2024-01-01T00:00:00.000', '2024-04-30T23:59:59.999']);
+        load = jest.spyOn(PreAggregationPartitionRangeLoader.prototype, 'loadPreAggregations');
+      });
+
+      afterEach(() => {
+        loadFromSnapshot.mockRestore();
+        loadBuildRange.mockRestore();
+        load.mockRestore();
+      });
+
+      test('serves a date range whose partitions the snapshot holds', async () => {
+        const { preAggregationsTablesToTempTables, sourceFallback } = await query(['2024-02-01T00:00:00.000', '2024-03-15T23:59:59.999']);
+        expect(sourceFallback).toBeFalsy();
+        expect(preAggregationsTablesToTempTables[0][1].targetTableName).toEqual('snapshot');
+        expect(preAggregationsTablesToTempTables[0][1]).not.toHaveProperty('partitionStarts');
+      });
+
+      test('falls back for a date range with a partition the snapshot lacks', async () => {
+        const { sourceFallback } = await query(['2024-03-15T00:00:00.000', '2024-04-10T23:59:59.999']);
+        expect(sourceFallback).toBe(true);
+        expect(load).not.toHaveBeenCalled();
+      });
+
+      test('falls back for a date range past the end its last partition was built to', async () => {
+        // March was last built while the build range ended on the 10th
+        loadFromSnapshot.mockResolvedValue({
+          targetTableName: 'snapshot',
+          refreshKeyValues: [],
+          lastUpdatedAt: 1,
+          buildRangeEnd: '2024-03-10T23:59:59.999Z',
+          partitionStarts: months.map(m => `${m}-01T00:00:00.000`),
+        });
+        expect((await query(['2024-03-01T00:00:00.000', '2024-03-10T23:59:59.999'])).sourceFallback).toBeFalsy();
+        expect((await query(['2024-03-01T00:00:00.000', '2024-03-15T23:59:59.999'])).sourceFallback).toBe(true);
+        expect(load).not.toHaveBeenCalled();
+      });
+    });
+
     test('loads a rollup a query reaches through a rollup_lambda as usual', async () => {
       // The lambda unions the rollup with live source data, so it can't be served at the group's state
       const loadFromSnapshot = jest.spyOn(preAggregations, 'loadFromRefreshGroupSnapshot');
@@ -3060,5 +3213,29 @@ describe('PreAggregations', () => {
         loadCache,
       )).toBeNull();
     });
+  });
+});
+
+describe('outsideBuildRange', () => {
+  // The build range starts mid-January, and its first partition holds all of January
+  const outside = (matchedTimeDimensionDateRange: QueryDateRange) => {
+    const loader = createLoader(
+      { partitionGranularity: 'month', fallbackToSourceOutsideBuildRange: true, matchedTimeDimensionDateRange },
+      { sourceFallback: true },
+    );
+    jest.spyOn(loader, 'loadBuildRange').mockResolvedValue(['2024-01-15T00:00:00.000', '2024-03-31T23:59:59.999']);
+    return loader.outsideBuildRange();
+  };
+
+  it('reads the pre-aggregation from the start of the first partition', async () => {
+    expect(await outside(['2024-01-01T00:00:00.000', '2024-02-10T23:59:59.999'])).toBe(false);
+  });
+
+  it('falls back for a date range that starts before the first partition', async () => {
+    expect(await outside(['2023-12-31T00:00:00.000', '2024-02-10T23:59:59.999'])).toBe(true);
+  });
+
+  it('falls back for a date range that ends after the build range', async () => {
+    expect(await outside(['2024-03-01T00:00:00.000', '2024-04-01T23:59:59.999'])).toBe(true);
   });
 });

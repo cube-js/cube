@@ -195,7 +195,7 @@ enum Cmd {
     /// List deployments
     #[command(alias = "ls")]
     List {
-        /// Filter by creation step (repeatable): project, upload, schema, github, ssh, databases, ready, demo
+        /// Filter by creation step (repeatable): project, upload, schema, github, ssh, databases, ready
         #[arg(long = "creation-step")]
         creation_step: Vec<String>,
         /// Deprecated: pagination offset (use --after)
@@ -224,16 +224,16 @@ enum Cmd {
         /// Region name (see `cube regions`), e.g. aws-us-east-1-2
         #[arg(long)]
         region: Option<String>,
-        /// Cloud provider: cubecloud, aws, gcp
+        /// Cloud provider; only cubecloud is accepted
         #[arg(long, default_value = "cubecloud")]
         cloud_provider: String,
         /// Target platform, e.g. aws, gcp
         #[arg(long, default_value = "aws")]
         target_platform: String,
-        /// Provision a self-managed (BYOC/k8s-hybrid) deployment instead of managed
+        /// Create a deployment that Cube doesn't run, so it serves no requests
         #[arg(long)]
         unmanaged: bool,
-        /// Creation step: project, upload, schema, github, ssh, databases, ready, demo
+        /// Creation step: project, upload, schema, github, ssh, databases, ready
         #[arg(long, default_value = "project")]
         creation_step: String,
         /// Deprecated no-op: create always scaffolds and builds now
@@ -309,7 +309,7 @@ enum Cmd {
     AdvanceStep {
         /// Deployment id
         deployment: i64,
-        /// Target step: project, upload, schema, github, ssh, databases, ready, demo
+        /// Target step: project, upload, schema, github, ssh, databases, ready
         step: String,
     },
     /// Reset onboarding back to the first creation step (project)

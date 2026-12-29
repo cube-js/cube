@@ -1,57 +1,67 @@
 use super::super::common::Case;
 use super::super::dimension_kinds::DimensionKind;
-use super::super::{DimensionSymbol, MeasureSymbol, MemberSymbol};
-use crate::cube_bridge::query_context::QueryContextData;
-use crate::planner::filter::{Filter, FilterGroup, FilterGroupOperator, FilterItem};
+use super::super::{DimensionSymbol, MeasureSymbol, MemberSymbol, QueryNodeContext};
 use crate::planner::symbols::deps::{DepVisitorMut, SymbolDeps};
-use crate::planner::{QueryProperties, SqlCall, SqlCallFilterParamsItem};
+use crate::planner::{SqlCall, SqlCallFilterParamsItem};
 use cubenativeutils::CubeError;
-use std::cell::OnceCell;
 use std::rc::Rc;
 
-pub fn find_value_restriction(
-    filters: &Vec<FilterItem>,
-    symbol: &Rc<MemberSymbol>,
-) -> Option<Vec<String>> {
-    let filter = FilterItem::Group(Rc::new(FilterGroup {
-        operator: FilterGroupOperator::And,
-        items: filters.clone(),
-    }));
-    filter.find_value_restriction(symbol)
+/// The values a query node's filters leave each member they restrict.
+#[derive(Default)]
+pub struct AllowedValues {
+    members: Vec<(Rc<MemberSymbol>, Vec<String>)>,
 }
 
-pub fn get_filtered_values(symbol: &Rc<MemberSymbol>, filter: &Option<Filter>) -> Vec<String> {
-    if let Ok(dim) = symbol.peel_refs().as_dimension() {
-        if dim.is_switch() {
-            if let Some(filter) = filter {
-                if let Some(values) = find_value_restriction(&filter.items, symbol) {
-                    let res = dim
-                        .values()
-                        .iter()
-                        .filter(|v| values.contains(v))
-                        .cloned()
-                        .collect();
-                    return res;
-                }
-            }
-        }
-        return dim.values().to_vec();
+impl AllowedValues {
+    pub fn add(&mut self, member: Rc<MemberSymbol>, values: Vec<String>) {
+        self.members.push((member, values));
     }
 
-    vec![]
+    /// `None` when nothing restricts `member`; an empty list when its filters
+    /// contradict each other.
+    pub fn get(&self, member: &Rc<MemberSymbol>) -> Option<&[String]> {
+        self.members
+            .iter()
+            .find(|(restricted, _)| restricted == member)
+            .map(|(_, values)| values.as_slice())
+    }
+}
+
+/// A predicate of a query node that only applies as a whole, by the names of
+/// what it filters: a leaf may answer to several, or to none.
+pub struct FilterPredicate {
+    leaves: Vec<Vec<String>>,
+}
+
+impl FilterPredicate {
+    pub fn new(leaves: Vec<Vec<String>>) -> Self {
+        Self { leaves }
+    }
+
+    /// Whether `members` name every leaf.
+    pub fn is_covered_by(&self, members: &[&String]) -> bool {
+        self.leaves
+            .iter()
+            .all(|names| names.iter().any(|name| members.contains(&name)))
+    }
+}
+
+/// What `Specializer` reads of the query node it specializes against.
+pub struct SpecializerInputs {
+    /// By the node's dimension filters.
+    pub allowed_values: AllowedValues,
+    /// Of all the node's filters: a FILTER_PARAMS binding may name any filtered
+    /// member, not only a dimension.
+    pub predicates: Vec<FilterPredicate>,
+    pub node_context: QueryNodeContext,
 }
 
 /// Specializes symbols against the query node that computes them: prunes
 /// `case` branches the node's filters rule out, picks the branch of a
 /// QUERY_CONTEXT case and marks which `FILTER_PARAMS` bindings they reach.
 pub struct Specializer {
-    case_filters: Vec<FilterItem>,
-    activity_filters: FilterItem,
+    inputs: SpecializerInputs,
     reach: Reach,
-    state: Rc<QueryProperties>,
-    query: Rc<QueryProperties>,
-    // Built on first use: only a QUERY_CONTEXT case reads it.
-    query_context: OnceCell<QueryContextData>,
 }
 
 enum Reach {
@@ -64,33 +74,16 @@ enum Reach {
 }
 
 impl Specializer {
-    pub fn for_query(query: &Rc<QueryProperties>, plans_multi_stage: bool) -> Self {
-        Self::new(query, query, Reach::ComputedHere { plans_multi_stage })
+    pub fn for_query(inputs: SpecializerInputs, plans_multi_stage: bool) -> Self {
+        Self::new(inputs, Reach::ComputedHere { plans_multi_stage })
     }
 
-    pub fn for_stage_member(state: &Rc<QueryProperties>, query: &Rc<QueryProperties>) -> Self {
-        Self::new(state, query, Reach::OwnNode)
+    pub fn for_stage_member(inputs: SpecializerInputs) -> Self {
+        Self::new(inputs, Reach::OwnNode)
     }
 
-    // A FILTER_PARAMS binding may name any filtered member, not only a
-    // dimension, so its activity is matched against the whole set.
-    fn new(state: &Rc<QueryProperties>, query: &Rc<QueryProperties>, reach: Reach) -> Self {
-        Self {
-            case_filters: state.dimensions_filters().clone(),
-            activity_filters: FilterItem::Group(Rc::new(FilterGroup {
-                operator: FilterGroupOperator::And,
-                items: state.all_filter_items(),
-            })),
-            reach,
-            state: state.clone(),
-            query: query.clone(),
-            query_context: OnceCell::new(),
-        }
-    }
-
-    fn query_context(&self) -> &QueryContextData {
-        self.query_context
-            .get_or_init(|| QueryContextData::from_node(&self.state, &self.query))
+    fn new(inputs: SpecializerInputs, reach: Reach) -> Self {
+        Self { inputs, reach }
     }
 
     pub fn specialize(&self, symbol: &Rc<MemberSymbol>) -> Result<Rc<MemberSymbol>, CubeError> {
@@ -108,26 +101,20 @@ impl Specializer {
     fn prune_case(&self, symbol: &Rc<MemberSymbol>) -> Result<Rc<MemberSymbol>, CubeError> {
         match symbol.as_ref() {
             MemberSymbol::Dimension(dim) => {
-                if let Some(case) = dim.case() {
-                    if let Some(new_case) = case.apply_static_filter(&self.case_filters) {
-                        return Ok(MemberSymbol::new_dimension(replace_dimension_case(
-                            dim, new_case,
-                        )));
-                    }
+                if let Some(new_case) = dim.case().and_then(|case| self.reachable_case(case)) {
+                    return Ok(MemberSymbol::new_dimension(replace_dimension_case(
+                        dim, new_case,
+                    )));
                 }
             }
             MemberSymbol::Measure(meas) => match meas.case() {
                 // The stage computing a multi-stage measure resolves it at its own grain.
                 Some(Case::CaseContext(case)) if !self.computed_elsewhere(symbol) => {
-                    let sql = case.resolve(
-                        symbol.cube_id().target(),
-                        self.query_context(),
-                        self.state.query_tools().query_tools().base_tools().as_ref(),
-                    )?;
+                    let sql = case.resolve(&self.inputs.node_context)?;
                     return Ok(MemberSymbol::new_measure(resolve_measure_case(meas, sql)));
                 }
                 Some(case) => {
-                    if let Some(new_case) = case.apply_static_filter(&self.case_filters) {
+                    if let Some(new_case) = self.reachable_case(case) {
                         return Ok(MemberSymbol::new_measure(replace_measure_case(
                             meas, new_case,
                         )));
@@ -140,6 +127,14 @@ impl Specializer {
             | MemberSymbol::Ref(_) => {}
         }
         Ok(symbol.clone())
+    }
+
+    // `case` without the branches the node's filters rule out; `None` when they
+    // leave its switch unrestricted.
+    fn reachable_case(&self, case: &Case) -> Option<Case> {
+        // `allowed_values` holds the members behind the references.
+        let switch = case.case_switch_dimension()?.resolve_reference_chain();
+        case.keep_values(self.inputs.allowed_values.get(&switch)?)
     }
 
     // Whether another query computes `symbol`, so this one leaves it as is.
@@ -166,8 +161,8 @@ fn is_computed_elsewhere(symbol: &MemberSymbol, plans_multi_stage: bool) -> bool
     }
 }
 
-struct SpecializeVisitor<'a> {
-    specializer: &'a Specializer,
+struct SpecializeVisitor<'s> {
+    specializer: &'s Specializer,
 }
 
 impl DepVisitorMut for SpecializeVisitor<'_> {
@@ -190,9 +185,10 @@ impl DepVisitorMut for SpecializeVisitor<'_> {
             .collect::<Vec<_>>();
         let active = self
             .specializer
-            .activity_filters
-            .find_subtree_for_members(&members)
-            .is_some();
+            .inputs
+            .predicates
+            .iter()
+            .any(|predicate| predicate.is_covered_by(&members));
         for item in items.iter_mut() {
             item.active = active;
         }

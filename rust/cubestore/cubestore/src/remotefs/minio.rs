@@ -1,6 +1,7 @@
 use crate::di_service;
 use crate::remotefs::{
-    join_remote_path, CommonRemoteFsUtils, ExtendedRemoteFs, LocalDirRemoteFs, RemoteFile, RemoteFs,
+    join_remote_path, CommonRemoteFsUtils, ExtendedRemoteFs, IcebergLocation, LocalDirRemoteFs,
+    RemoteFile, RemoteFs, ICEBERG_TABLES_DIR,
 };
 use crate::util::lock::acquire_lock;
 use crate::CubeError;
@@ -341,7 +342,11 @@ impl RemoteFs for MINIORemoteFs {
 }
 
 #[async_trait]
-impl ExtendedRemoteFs for MINIORemoteFs {}
+impl ExtendedRemoteFs for MINIORemoteFs {
+    fn iceberg_location(&self) -> Result<IcebergLocation, CubeError> {
+        IcebergLocation::in_s3(&self.bucket.load(), &self.s3_path(ICEBERG_TABLES_DIR), true)
+    }
+}
 
 //TODO
 impl MINIORemoteFs {

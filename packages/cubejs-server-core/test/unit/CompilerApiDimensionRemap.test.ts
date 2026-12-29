@@ -288,4 +288,158 @@ views:
       "'ticket_tree.children_count' remaps 'ticket_tree.status' to a cube that restricts rows or masks members by access policies"
     );
   });
+
+  test('rejects a default filter on a shared dimension remapped to a cube that restricts the user\'s rows', async () => {
+    content = model.replace(`        dimension_remap:
+          code: flights.destination_airport.code
+`, `        dimension_remap:
+          code: flights.destination_airport.code
+    default_filters:
+      - member: code
+        operator: equals
+        values: ["SFO"]
+`);
+    await expect(applyRls({
+      measures: ['airport_traffic.arrivals_count'],
+    })).rejects.toThrow(
+      "'airport_traffic.arrivals_count' remaps 'airport_traffic.code' to a cube that restricts rows or masks members by access policies"
+    );
+  });
+
+  test.each([
+    ['a default filter', `    default_filters:
+      - member: code_label
+        operator: equals
+        values: ["xSFO"]
+`],
+    ['a row filter of the view', `    access_policy:
+      - group: "*"
+        member_level:
+          includes: "*"
+        row_level:
+          filters:
+            - member: code_label
+              operator: equals
+              values: ["xSFO"]
+`],
+  ])('rejects %s on a view dimension built on a shared dimension remapped to a cube that restricts the user\'s rows', async (_name, filter) => {
+    content = model.replace(`  - name: airport_traffic
+    dimensions:
+      - name: code
+        shared: true
+`, `  - name: airport_traffic
+    dimensions:
+      - name: code
+        shared: true
+      - name: code_label
+        sql: "'x' || {CUBE.code}"
+        type: string
+`).replace(`        dimension_remap:
+          code: flights.destination_airport.code
+`, `        dimension_remap:
+          code: flights.destination_airport.code
+${filter}`);
+    await expect(applyRls({
+      measures: ['airport_traffic.arrivals_count'],
+    })).rejects.toThrow(
+      "'airport_traffic.arrivals_count' remaps 'airport_traffic.code' to a cube that restricts rows or masks members by access policies"
+    );
+  });
+
+  test.each([
+    ['a filter of the query', '', {
+      filters: [{ member: 'airport_traffic.departures_flown_at', operator: 'set' }],
+    }],
+    ['a date range of the query', '', {
+      timeDimensions: [{ dimension: 'airport_traffic.departures_flown_at', dateRange: ['2026-01-01', '2026-01-31'] }],
+    }],
+    ['a row filter of the view', `    access_policy:
+      - group: "*"
+        member_level:
+          includes: "*"
+        row_level:
+          filters:
+            - member: departures_flown_at
+              operator: set
+`, {}],
+  ])('checks no default filter on a shared dimension that %s releases with unless', async (_name, policy, query) => {
+    content = model.replace(`      - name: destination
+        sql: destination
+        type: string
+`, `      - name: destination
+        sql: destination
+        type: string
+      - name: flown_at
+        sql: flown_at
+        type: time
+`).replace(`        alias: departures
+        prefix: true
+        includes: [count]
+`, `        alias: departures
+        prefix: true
+        includes: [count, flown_at]
+`).replace(`        dimension_remap:
+          code: flights.destination_airport.code
+`, `        dimension_remap:
+          code: flights.destination_airport.code
+    default_filters:
+      - member: code
+        operator: equals
+        values: ["SFO"]
+        unless: [departures_flown_at]
+${policy}`);
+    const { denied } = await applyRls({
+      measures: ['airport_traffic.arrivals_count'],
+      ...query,
+    });
+    expect(denied).toBe(false);
+  });
+
+  test('rejects a row filter of the view on a shared dimension remapped to a cube that restricts the user\'s rows', async () => {
+    content = model.replace(`        dimension_remap:
+          code: flights.destination_airport.code
+`, `        dimension_remap:
+          code: flights.destination_airport.code
+    access_policy:
+      - group: "*"
+        member_level:
+          includes: "*"
+        row_level:
+          filters:
+            - member: code
+              operator: equals
+              values: ["SFO"]
+`);
+    await expect(applyRls({
+      measures: ['airport_traffic.arrivals_count'],
+    })).rejects.toThrow(
+      "'airport_traffic.arrivals_count' remaps 'airport_traffic.code' to a cube that restricts rows or masks members by access policies"
+    );
+  });
+
+  test('filters each measure on its own remap by a row filter of the view', async () => {
+    content = model.replace(airportsPolicy, '').replace(`        dimension_remap:
+          code: flights.destination_airport.code
+`, `        dimension_remap:
+          code: flights.destination_airport.code
+    access_policy:
+      - group: "*"
+        member_level:
+          includes: "*"
+        row_level:
+          filters:
+            - member: code
+              operator: equals
+              values: ["SFO"]
+`);
+    const { query, denied } = await applyRls({
+      measures: ['airport_traffic.departures_count', 'airport_traffic.arrivals_count'],
+    });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain('"member":"airport_traffic.code","operator":"equals","values":["SFO"]');
+
+    const { sql: [sql] } = await compilerApi.getSql(query);
+    expect(sql).toMatch(/origin_airport"\.code = \$\d/);
+    expect(sql).toMatch(/destination_airport"\.code = \$\d/);
+  });
 });

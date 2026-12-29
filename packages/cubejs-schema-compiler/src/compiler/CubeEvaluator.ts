@@ -114,6 +114,7 @@ export type DimensionDefinition = {
   filter?: MultiStageFilterDirective;
   links?: LinkDefinition[];
   granularities?: Record<string, GranularityDefinition>;
+  subQuery?: boolean;
   propagateFiltersToSubQuery?: boolean;
   aliasMember?: string;
 };
@@ -368,6 +369,8 @@ export class CubeEvaluator extends CubeSymbols {
 
   protected hasSharedDimensionsCache: boolean | null = null;
 
+  protected hasSubQueryDimensionsCache: boolean | null = null;
+
   /**
    * Cubes with a multi-stage `filter.include` on a relative date range. Their
    * SQL depends on the current time.
@@ -497,6 +500,11 @@ export class CubeEvaluator extends CubeSymbols {
       const match = lookupPath
         ? included.find((m) => m.path === lookupPath) ?? included.find((m) => m.memberPath === lookupPath)
         : included.find((m) => m.name === lookupName);
+
+      // A view's own dimension, such as a shared one, is filtered like a query filter on it
+      if (!match && !lookupPath && cube.dimensions?.[lookupName]) {
+        return `${cube.name}.${lookupName}`;
+      }
 
       if (!match) {
         errorReporter.error(
@@ -1172,6 +1180,14 @@ export class CubeEvaluator extends CubeSymbols {
           delete preAggregation.rollups;
         }
 
+        // The build range bounds the partitions only, so without them there's no range to fall back outside of
+        if (preAggregation.fallbackToSourceOutsideBuildRange && !preAggregation.partitionGranularity) {
+          errorReporter.error(
+            `Pre-aggregation '${cube.name}.${preAggregationName}' sets fallback_to_source_outside_build_range, ` +
+            'which takes effect only with partition_granularity'
+          );
+        }
+
         if (preAggregation.buildRangeStart) {
           if (preAggregation.refreshRangeStart) {
             errorReporter.warning({
@@ -1227,6 +1243,53 @@ export class CubeEvaluator extends CubeSymbols {
     }
   }
 
+  /**
+   * The shared dimensions of a view that its member at `path` reads, directly or through
+   * the view's own dimensions and segments built on them.
+   */
+  public sharedDimensionsReadBy(path: string): string[] {
+    const [viewName, memberName, ...rest] = path.split('.');
+    const view = this.evaluatedCubes[viewName];
+    if (rest.length || !view?.isView) {
+      return [];
+    }
+
+    const result = new Set<string>();
+    const seen = new Set<string>();
+    const pending = [memberName];
+    while (pending.length) {
+      const name = pending.pop() as string;
+      const member = (view.dimensions as Record<string, any>)?.[name] ?? (view.segments as Record<string, any>)?.[name];
+      if (!seen.has(name) && member && !member.aliasMember) {
+        seen.add(name);
+
+        if (member.shared) {
+          result.add(`${viewName}.${name}`);
+        } else {
+          pending.push(...this.ownMembersReadBy(viewName, member));
+        }
+      }
+    }
+    return [...result];
+  }
+
+  // The members of `cubeName` that `member` reads in any of its SQL.
+  protected ownMembersReadBy(cubeName: string, member: any): string[] {
+    return [
+      member.sql,
+      member.case?.switch,
+      ...(member.case?.when || []).flatMap((item: any) => [item.sql, item.label?.sql]),
+      member.case?.else?.sql,
+      member.case?.else?.label?.sql,
+      ...(member.filters || []).map((filter: any) => filter.sql),
+      ...(member.orderBy || []).map((order: any) => order.sql),
+    ]
+      .filter(sql => typeof sql === 'function')
+      .flatMap(sql => this.collectUsedCubeReferences(cubeName, sql).pathReferencesUsed)
+      .filter(([name]) => name === cubeName)
+      .map(([, name]) => name);
+  }
+
   // A shared dimension stands for a member of the include of the query's measure, and a
   // view's own measure has no include. Its dimensions and segments built on one stand for it alike.
   protected rejectMeasuresOverSharedDimensions(cube: any, errorReporter: ErrorReporter) {
@@ -1235,20 +1298,7 @@ export class CubeEvaluator extends CubeSymbols {
     if (!cube.isView || !shared.size) {
       return;
     }
-    const sqlsOf = (member: any) => [
-      member.sql,
-      member.case?.switch,
-      ...(member.case?.when || []).flatMap((item: any) => [item.sql, item.label?.sql]),
-      member.case?.else?.sql,
-      member.case?.else?.label?.sql,
-      ...(member.filters || []).map((filter: any) => filter.sql),
-      ...(member.orderBy || []).map((order: any) => order.sql),
-    ].filter(sql => typeof sql === 'function');
-    const sharedIn = (member: any) => sqlsOf(member)
-      .flatMap(sql => this.collectUsedCubeReferences(cube.name, sql).pathReferencesUsed)
-      .filter(([cubeName]) => cubeName === cube.name)
-      .map(([, name]) => name)
-      .find(name => shared.has(name));
+    const sharedIn = (member: any) => this.ownMembersReadBy(cube.name, member).find(name => shared.has(name));
 
     const builtOn = Object.entries<any>({ ...dimensions, ...cube.segments });
     let grown = true;
@@ -1821,6 +1871,15 @@ export class CubeEvaluator extends CubeSymbols {
       );
     }
     return this.hasSharedDimensionsCache;
+  }
+
+  public hasSubQueryDimensions(): boolean {
+    if (this.hasSubQueryDimensionsCache === null) {
+      this.hasSubQueryDimensionsCache = Object.values(this.evaluatedCubes).some(
+        cube => Object.values(cube.dimensions || {}).some(dimension => dimension.subQuery)
+      );
+    }
+    return this.hasSubQueryDimensionsCache;
   }
 
   public isRbacEnabled(): boolean {

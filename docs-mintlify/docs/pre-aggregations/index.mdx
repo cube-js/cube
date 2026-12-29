@@ -8,7 +8,9 @@ Cube answers queries from two caches before it goes to your data source:
 **in-memory cache** of recent query results. Use this page to understand how
 the two work together, decide how fresh results must be, and find out which cache
 served a query. To add your first pre-aggregation, start with [Getting started
-with pre-aggregations][ref-getting-started].
+with pre-aggregations][ref-getting-started]. If your tables load in batches and a
+dashboard mixes data of two loads, use [refresh groups][ref-refresh-groups]
+(preview).
 
 When a query arrives, Cube returns its cached result if the result is still up
 to date. Otherwise, Cube runs the query against a pre-aggregation that can serve
@@ -111,6 +113,8 @@ The other pages in this section cover pre-aggregations in depth:
   does or doesn't use a pre-aggregation.
 - [Refreshing pre-aggregations][ref-refreshing]: run the refresh worker that
   builds them.
+- [Refresh groups][ref-refresh-groups] (preview): when source tables load in
+  batches, keep a dashboard from mixing data of two loads.
 - [Lambda pre-aggregations][ref-lambda]: combine a pre-aggregation with the
   latest data from the data source or a stream.
 - [Cube Store architecture][ref-cube-store]: how Cube Store stores
@@ -127,7 +131,7 @@ needs no setup.
 
 Despite its name, the cache is usually kept in Cube Store, so all Cube instances
 of a deployment share it. That's the default in the Cube Core Docker image and in
-Dedicated deployments in Cube. [`CUBEJS_CACHE_AND_QUEUE_DRIVER`][ref-env-cache-driver]
+Cluster deployments in Cube. [`CUBEJS_CACHE_AND_QUEUE_DRIVER`][ref-env-cache-driver]
 sets where it's kept.
 
 How long Cube reuses a cached result depends on what the query ran against:
@@ -139,9 +143,10 @@ How long Cube reuses a cached result depends on what the query ran against:
 - **A query that a pre-aggregation serves** is cached until Cube rebuilds the
   pre-aggregation. By default, Cube rebuilds a rollup pre-aggregation every hour,
   so its results can be up to about an hour behind your data source. An
-  `original_sql` pre-aggregation follows the cube's refresh key instead. A Shared
-  deployment in Cube doesn't rebuild a pre-aggregation when its refresh key
-  changes, so its results stay as of its last build.
+  `original_sql` pre-aggregation follows the cube's refresh key instead. A
+  Single-instance deployment in Cube doesn't rebuild a pre-aggregation when its refresh key
+  changes, so its results stay as of its last build, unless a query uses the
+  `must-revalidate` [cache strategy][ref-rest-cache-control].
 
 ### Refresh keys
 
@@ -214,7 +219,7 @@ pre-aggregations, unless a pre-aggregation sets its own. See [Refresh
 strategy][ref-refresh-strategy].
 
 The refresh worker checks refresh keys in the background, so queries don't wait
-for refresh key queries. In Cube, Dedicated and Multi-cluster deployments run a
+for refresh key queries. In Cube, Cluster and Multi-cluster deployments run a
 refresh worker for you. In Cube Core, run one in production: it also builds
 pre-aggregations (see [Refreshing pre-aggregations][ref-refreshing]).
 
@@ -244,10 +249,9 @@ shows its [cache type](#cache-type), and **Top queries** ranks queries by the
 total time they take. Cube Core doesn't have Query History: use Playground and
 the API response below.
 
-{/* TODO: screenshot — Query History list without the Cache filter, with a No cache bolt icon */}
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-light.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-dark.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/adc15c8d-29f3-4fbb-ba4d-2d95af295031/-/format/auto/-/quality/smart/query-history-light.png" alt="Query History page with the request charts, the list of queries with the No cache bolt next to each duration, and the Filters panel" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f774d5df-273f-4c6d-bd5e-0470412636d8/-/format/auto/-/quality/smart/query-history-dark.png" alt="Query History page with the request charts, the list of queries with the No cache bolt next to each duration, and the Filters panel" />
 </Frame>
 
 Click a query to see its details: the generated SQL, the pre-aggregation that
@@ -255,16 +259,16 @@ served it, and where the time went. See [Query History][ref-query-history] for
 each tab.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/query-details-light.png" alt="Query details with the Request time, Duration and Cache status badges, and the Generated SQL tab open next to the Pre-Aggregation, Queue graph and Flame graph tabs" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/query-details-dark.png" alt="Query details with the Request time, Duration and Cache status badges, and the Generated SQL tab open next to the Pre-Aggregation, Queue graph and Flame graph tabs" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/89be4dbb-f9a2-40e2-a8fd-a74399f411a3/-/format/auto/-/quality/smart/query-details-light.png" alt="Request page in Query History with the Request time, Duration and Cache status tiles, and the Generated SQL tab open" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/520624af-1db7-4eab-8a9b-ec03554e6d10/-/format/auto/-/quality/smart/query-details-dark.png" alt="Request page in Query History with the Request time, Duration and Cache status tiles, and the Generated SQL tab open" />
 </Frame>
 
 To see every pre-aggregation of a deployment in Cube, when each was last built and
 which queries it serves, open the [Pre-Aggregations][ref-preaggs-page] page.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-light.png" alt="Pre-Aggregations page listing pre-aggregations with their last build time, duration, partition size and partitions" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-dark.png" alt="Pre-Aggregations page listing pre-aggregations with their last build time, duration, partition size and partitions" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/27284c7c-d5cc-4c9a-92f0-fc2609be4286/-/format/auto/-/quality/smart/pre-aggregations-list-light.png" alt="Pre-Aggregations page listing pre-aggregations with their last build time, duration, partition size and partitions" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a35a79c2-66e0-48af-abcf-c9759fb5fea2/-/format/auto/-/quality/smart/pre-aggregations-list-dark.png" alt="Pre-Aggregations page listing pre-aggregations with their last build time, duration, partition size and partitions" />
 </Frame>
 
 In [Playground][ref-playground], run a query and look next to **Run query**. In
@@ -274,7 +278,10 @@ Cube Core, the toolbar says whether the query was accelerated with a
 pre-aggregation. If it wasn't, click **Query was not accelerated with
 pre-aggregation** to get a suggested rollup for the query.
 
-{/* TODO: screenshot — Playground toolbar with the cache type bolt icon, the query duration and the button that opens the query in Query History */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f537e50b-5dbb-4703-b7ae-bcd442963a8e/-/format/auto/-/quality/smart/playground-request-bar-light.png" alt="Playground after a query, with the bolt icon, the query duration and the Inspect the request button next to Run query" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dc03e7bc-05a9-42ca-a853-50a0c2d6526d/-/format/auto/-/quality/smart/playground-request-bar-dark.png" alt="Playground after a query, with the bolt icon, the query duration and the Inspect the request button next to Run query" />
+</Frame>
 
 In an API response, `usedPreAggregations` names the pre-aggregations that served
 the query and is absent when none did. `external` is `true` when the data came
@@ -333,3 +340,4 @@ Insights][ref-perf-insights] charts.
 [ref-storage]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregations-storage
 [ref-streaming-preaggs]: /docs/pre-aggregations/lambda-pre-aggregations#batch-and-streaming-data
 [ref-using]: /docs/pre-aggregations/using-pre-aggregations
+[ref-refresh-groups]: /docs/pre-aggregations/refresh-groups

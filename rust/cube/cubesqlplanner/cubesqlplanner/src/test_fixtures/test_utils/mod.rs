@@ -41,6 +41,23 @@ pub fn member_id(full_name: &str) -> MemberId {
     }
 }
 
+/// Asserts that every CTE in `sql` is defined once: a repeated name is
+/// rejected by the warehouse or shadows the outer one.
+pub fn assert_no_duplicate_cte_names(sql: &str) {
+    let mut seen = std::collections::HashSet::new();
+    for (pos, _) in sql.match_indices(" AS (") {
+        let name = sql[..pos].split_whitespace().last().unwrap_or("");
+        if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            assert!(
+                seen.insert(name.to_string()),
+                "duplicate CTE name `{}` in SQL:\n{}",
+                name,
+                sql
+            );
+        }
+    }
+}
+
 /// Cells of a result table without its header, so results that differ only
 /// in column aliases compare equal.
 pub fn table_rows(result: &str) -> Vec<Vec<String>> {

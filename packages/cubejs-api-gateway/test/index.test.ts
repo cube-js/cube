@@ -1185,6 +1185,59 @@ describe('API Gateway', () => {
       expect(await postError('/cubejs-api/v1/load', { measures: ['Foo.bar'], dimensions: [sqlFunction] })).toStrictEqual(notAllowed('dimensions[0]'));
     });
 
+    test('rejects sub-query filters, which only access policies set', async () => {
+      expect(await postError('/cubejs-api/v1/load', {
+        measures: ['Foo.bar'],
+        subQueryFilters: [{ dimension: 'Foo.id', filter: { member: 'Foo.id', operator: 'equals', values: ['1'] } }],
+      })).toStrictEqual('subQueryFilters cannot be provided in the query');
+    });
+
+    test('hands the sub-query filters of access policies to the compiler past queryRewrite', async () => {
+      const subQueryFilters = [{ dimension: 'Foo.id', filter: { member: 'Foo.time', operator: 'equals', values: ['1'] } }];
+      const queries: any[] = [];
+      const policyCompilerApi = async (ctx: any) => {
+        const api = await compilerApi(ctx);
+        return {
+          ...api,
+          applyRowLevelSecurity: async (query: any) => ({ query: { ...query, subQueryFilters }, denied: false }),
+          getSql: (query: any) => {
+            queries.push(query);
+            return api.getSql();
+          },
+        };
+      };
+      const apiGateway = new ApiGateway(API_SECRET, policyCompilerApi, async () => new AdapterApiMock(), testLogger, {
+        standalone: true,
+        dataSourceStorage: new DataSourceStorageMock(),
+        basePath: '/cubejs-api',
+        refreshScheduler: {},
+        // A fresh object, as a rewrite that builds its query from the fields it knows
+        queryRewrite: async (query: Query) => ({
+          measures: query.measures,
+          dimensions: query.dimensions,
+          filters: query.filters,
+          timezone: query.timezone,
+        }),
+      });
+      const app = express();
+      app.use(express.json());
+      apiGateway.initApp(app);
+
+      const res = await request(app)
+        .post('/cubejs-api/v1/load')
+        .set('Content-type', 'application/json')
+        .set('Authorization', TOKEN)
+        .send({ query: { measures: ['Foo.bar'], dimensions: ['Foo.id'] } })
+        .expect(200);
+
+      expect(res.body.error).toBeUndefined();
+      expect(queries.length).toBeGreaterThan(0);
+
+      for (const query of queries) {
+        expect(query.subQueryFilters).toEqual(subQueryFilters);
+      }
+    });
+
     test('rejects an object-form member expression in /load segments', async () => {
       expect(await postError('/cubejs-api/v1/load', { measures: ['Foo.bar'], segments: [sqlFunction] })).toStrictEqual(notAllowed('segments[0]'));
     });
@@ -1660,7 +1713,7 @@ describe('API Gateway', () => {
         .expect(404);
     };
 
-    const successTestFactory = ({ route, method = 'get', successBody = {}, successResult, scope = [''] }) => async () => {
+    const successTestFactory = ({ route, method = 'get', successBody = {}, successResult, scope = ['dev-token'] }) => async () => {
       const { app, token } = await appPrepareFactory(scope);
 
       const req = request(app)[method](`/cubejs-system/v1/${route}`)
@@ -1739,12 +1792,52 @@ describe('API Gateway', () => {
       });
     });
 
+    describe('requires the dev-token scope', () => {
+      const routes = [
+        ['get', 'context'],
+        ['get', 'pre-aggregations'],
+        ['get', 'pre-aggregations/security-contexts'],
+        ['get', 'pre-aggregations/timezones'],
+        ['post', 'pre-aggregations/partitions'],
+        ['post', 'pre-aggregations/preview'],
+        ['post', 'pre-aggregations/build'],
+        ['post', 'pre-aggregations/queue'],
+        ['post', 'pre-aggregations/cancel'],
+      ];
+
+      test.each(routes)('rejects a playground-signed token with no scope on %s %s', async (method, route) => {
+        const { app, token } = await appPrepareFactory();
+
+        await request(app)[method](`/cubejs-system/v1/${route}`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(403);
+      });
+
+      test.each(routes)('rejects a playground-signed token scoped to something else on %s %s', async (method, route) => {
+        const { app, token } = await appPrepareFactory(['sql-runner']);
+
+        await request(app)[method](`/cubejs-system/v1/${route}`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(403);
+      });
+
+      test.each(routes)('rejects a request without a token in dev mode on %s %s', async (method, route) => {
+        const { app } = await createApiGateway(
+          new AdapterApiMock(),
+          new DataSourceStorageMock(),
+          { playgroundAuthSecret: 'test12345', devServer: true }
+        );
+
+        await request(app)[method](`/cubejs-system/v1/${route}`).expect(403);
+      });
+    });
+
     test('pre-aggregations reads refresh SQL without expanding partitions', async () => {
       const listSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationsWithRefreshSql');
       const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions');
 
       try {
-        const { app, token } = await appPrepareFactory(['']);
+        const { app, token } = await appPrepareFactory(['dev-token']);
 
         const res = await request(app).get('/cubejs-system/v1/pre-aggregations?cacheOnly=true')
           .set('Content-type', 'application/json')
@@ -1770,7 +1863,7 @@ describe('API Gateway', () => {
       const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions');
 
       try {
-        const { app, token } = await appPrepareFactory(['']);
+        const { app, token } = await appPrepareFactory(['dev-token']);
 
         await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
           .set('Content-type', 'application/json')
@@ -1804,7 +1897,7 @@ describe('API Gateway', () => {
         })));
 
       try {
-        const { app, token } = await appPrepareFactory(['']);
+        const { app, token } = await appPrepareFactory(['dev-token']);
 
         const res = await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
           .set('Content-type', 'application/json')
@@ -1838,7 +1931,7 @@ describe('API Gateway', () => {
       const statusesSpy = jest.spyOn(AdapterApiMock.prototype, 'getRefreshGroupPartitionStatuses');
 
       try {
-        const { app, token } = await appPrepareFactory(['']);
+        const { app, token } = await appPrepareFactory(['dev-token']);
 
         await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
           .set('Content-type', 'application/json')
@@ -1869,7 +1962,7 @@ describe('API Gateway', () => {
       const statusesSpy = jest.spyOn(AdapterApiMock.prototype, 'getRefreshGroupPartitionStatuses');
 
       try {
-        const { app, token } = await appPrepareFactory(['']);
+        const { app, token } = await appPrepareFactory(['dev-token']);
 
         await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
           .set('Content-type', 'application/json')

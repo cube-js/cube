@@ -1,4 +1,6 @@
-use crate::cube_bridge::base_query_options::{BaseQueryOptions, FilterValue, MaskedMemberItem};
+use crate::cube_bridge::base_query_options::{
+    BaseQueryOptions, FilterValue, MaskedMemberItem, SubQueryFilterItem,
+};
 use crate::cube_bridge::join_hints::JoinHintItem;
 use crate::cube_bridge::options_member::OptionsMember;
 #[cfg(feature = "integration-postgres")]
@@ -11,8 +13,10 @@ use crate::physical_plan::sql_nodes::SqlNodesFactory;
 use crate::physical_plan::{SqlEvaluatorVisitor, VisitorContext};
 use crate::planner::filter::base_segment::BaseSegment;
 use crate::planner::filter::Filter;
+use crate::planner::naming;
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::state::State;
+use crate::planner::time_dimension::Granularity;
 use crate::planner::top_level_planner::TopLevelPlanner;
 use crate::planner::{CubeId, MemberSymbol, ModelContext, QueryModelContext, TimeDimensionSymbol};
 use crate::planner::{GranularityHelper, QueryProperties, QueryPropertiesCompiler, RequestOptions};
@@ -65,6 +69,7 @@ impl TestContext {
             Tz::UTC,
             None,
             None,
+            None,
             false,
             false,
             self.custom_sql_templates.clone(),
@@ -97,6 +102,7 @@ impl TestContext {
             Some(Tz::UTC.to_string()),
             false,
             false,
+            None,
             None,
             None,
             None,
@@ -156,6 +162,7 @@ impl TestContext {
             Tz::UTC,
             None,
             None,
+            None,
             false,
             false,
             Some(sql_templates),
@@ -209,6 +216,7 @@ impl TestContext {
             self.schema.clone(),
             timezone,
             static_data.masked_members.clone(),
+            static_data.sub_query_filters.clone(),
             static_data.member_to_alias.clone(),
             static_data.export_annotated_sql,
             static_data
@@ -240,6 +248,7 @@ impl TestContext {
             schema,
             timezone,
             masked_members,
+            None,
             member_to_alias,
             export_annotated_sql,
             convert_tz_for_raw_time_dimension,
@@ -256,6 +265,7 @@ impl TestContext {
         schema: MockSchema,
         timezone: Tz,
         masked_members: Option<Vec<MaskedMemberItem>>,
+        sub_query_filters: Option<Vec<SubQueryFilterItem>>,
         member_to_alias: Option<std::collections::HashMap<String, String>>,
         export_annotated_sql: bool,
         convert_tz_for_raw_time_dimension: bool,
@@ -301,6 +311,7 @@ impl TestContext {
             export_annotated_sql,
             convert_tz_for_raw_time_dimension,
             masked_members,
+            sub_query_filters,
             member_to_alias,
             max_member_resolution_depth,
             QueryModelContext::new(Rc::new(ModelContext::new()), None, false),
@@ -391,6 +402,20 @@ impl TestContext {
             granularity_obj,
             None,
         )))
+    }
+
+    /// `granularity` of the time dimension's base member, compiled as the planner does.
+    pub fn compile_granularity(
+        &self,
+        time_dimension: &TimeDimensionSymbol,
+        granularity: Option<&str>,
+    ) -> Result<Option<Granularity>, CubeError> {
+        GranularityHelper::make_granularity_obj(
+            self.query_tools.cube_evaluator().clone(),
+            &mut self.query_tools.compiler().borrow_mut(),
+            time_dimension.base_symbol(),
+            granularity.map(|g| g.to_string()),
+        )
     }
 
     pub fn evaluate_symbol(&self, symbol: &Rc<MemberSymbol>) -> Result<String, CubeError> {
@@ -589,10 +614,12 @@ impl TestContext {
                         .disable_external_pre_aggregations
                         .unwrap_or(false),
                 )
+                .disable_rollup_pre_aggregations(yaml_options.disable_rollup_pre_aggregations)
                 .pre_aggregation_id(yaml_options.pre_aggregation_id)
                 .convert_tz_for_raw_time_dimension(yaml_options.convert_tz_for_raw_time_dimension)
                 .member_to_alias(yaml_options.member_to_alias)
                 .masked_members(yaml_options.masked_members)
+                .sub_query_filters(yaml_options.sub_query_filters)
                 .timezone(yaml_options.timezone)
                 .build(),
         )
@@ -884,10 +911,8 @@ impl TestContext {
                             .alias
                             .clone()
                             .unwrap_or_else(|| item.table.name.clone());
-                        let table_name = PlanSqlTemplates::alias_name(&format!(
-                            "{}.{}",
-                            item.table.cube_name, name
-                        ));
+                        let table_name =
+                            naming::alias_name(&format!("{}.{}", item.table.cube_name, name));
                         Self::create_pg_pre_agg_table(client, &table_name, &inlined_sql).await;
                     }
                 }
@@ -903,7 +928,7 @@ impl TestContext {
                         let inlined_sql = self.build_pre_agg_table_sql(&yaml);
                         let name = table.alias.clone().unwrap_or_else(|| table.name.clone());
                         let table_name =
-                            PlanSqlTemplates::alias_name(&format!("{}.{}", table.cube_name, name));
+                            naming::alias_name(&format!("{}.{}", table.cube_name, name));
                         Self::create_pg_pre_agg_table(client, &table_name, &inlined_sql).await;
                     }
                 }
@@ -951,7 +976,7 @@ impl TestContext {
                     for table in &tables {
                         let name = table.alias.clone().unwrap_or_else(|| table.name.clone());
                         let table_name =
-                            PlanSqlTemplates::alias_name(&format!("{}.{}", table.cube_name, name));
+                            naming::alias_name(&format!("{}.{}", table.cube_name, name));
                         Self::create_pg_pre_agg_table(client, &table_name, &inlined_sql).await;
                     }
                 }
@@ -1035,8 +1060,7 @@ impl TestContext {
         for usage in usages {
             for table in Self::collect_pre_agg_source_tables(usage.pre_aggregation.source()) {
                 let name = table.alias.clone().unwrap_or_else(|| table.name.clone());
-                let table_name =
-                    PlanSqlTemplates::alias_name(&format!("{}.{}", table.cube_name, name));
+                let table_name = naming::alias_name(&format!("{}.{}", table.cube_name, name));
                 let bare_reference = regex::Regex::new(&format!(
                     r#"(FROM|JOIN)\s+"?{}"?([\s,)]|$)"#,
                     regex::escape(&table_name)
@@ -1446,8 +1470,7 @@ impl TestContext {
             let tables = Self::collect_pre_agg_source_tables(pre_agg.source());
             for table in &tables {
                 let name = table.alias.clone().unwrap_or_else(|| table.name.clone());
-                let table_name =
-                    PlanSqlTemplates::alias_name(&format!("{}.{}", table.cube_name, name));
+                let table_name = naming::alias_name(&format!("{}.{}", table.cube_name, name));
                 if !seen.insert(table_name.clone()) {
                     continue;
                 }
@@ -1571,7 +1594,7 @@ impl TestContext {
             } else {
                 format!("{}.{}", cube_name, member_ref)
             };
-            let alias = PlanSqlTemplates::alias_name(&full);
+            let alias = naming::alias_name(&full);
             columns
                 .iter()
                 .find(|(n, _)| *n == alias)

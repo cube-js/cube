@@ -229,6 +229,10 @@ const querySchema = Joi.object().keys({
     member: Joi.string().required(),
     filter: Joi.object(),
   })),
+  subQueryFilters: Joi.array().items(Joi.object().keys({
+    dimension: Joi.string().required(),
+    filter: Joi.object().required(),
+  })),
 });
 
 const memberOrExpression = (path: Joi.StringSchema) => Joi.alternatives(
@@ -523,6 +527,8 @@ const normalizeQuery = (
     .map(([, td]) => td)
     .filter((td): td is GranularitySplit => !!td);
   const timezone = value.timezone || 'UTC';
+  // Set by access policies, never by the request
+  const { subQueryFilters } = query as { subQueryFilters?: { dimension: string, filter: FilterInput }[] };
 
   const def = getEnv('dbQueryDefaultLimit') <= getEnv('dbQueryLimit')
     ? getEnv('dbQueryDefaultLimit')
@@ -551,6 +557,12 @@ const normalizeQuery = (
     timezone,
     // NormalizedQueryFilter does not model and/or groups
     filters: normalizeQueryFilters(query.filters || [], timezone) as NormalizedQueryFilter[],
+    ...(subQueryFilters ? {
+      subQueryFilters: subQueryFilters.map(({ dimension, filter }) => ({
+        dimension,
+        filter: normalizeQueryFilters([filter], timezone)[0],
+      })),
+    } : {}),
     dimensions: dimensionsAsTimeDimensions.filter(([, td]) => !td).map(([d]) => d),
     // compareDateRange becomes an array of ranges here, which QueryTimeDimension does not model
     timeDimensions: (query.timeDimensions || []).map((td): any => {

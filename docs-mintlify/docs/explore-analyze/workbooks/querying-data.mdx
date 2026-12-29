@@ -3,19 +3,14 @@ title: Querying data
 description: Build a semantic query in a workbook tab, then pivot, sort, limit, total, compare and format its results, and check how fresh they are.
 ---
 
-A Semantic Query tab in a workbook queries your data through the semantic layer.
-You pick a semantic view, add its measures and dimensions, and the workbook runs
-the query and shows the rows in the **Results** tab. Use it to answer a question
-with the metrics your data model defines, to shape the result for a chart or a
-dashboard, and to check how fresh it is. To narrow the rows, see
-[Filtering][ref-filtering]. To read or edit the query's SQL, see [Semantic
-SQL][ref-semantic-sql]. To query as a given end user, see [Testing a security
-context][ref-security-context-testing]. To take the results out, see
-[Downloading results][ref-downloading-results].
+Use a Semantic Query tab in a workbook to answer a question with the metrics your
+data model defines, and to shape the result for a chart or a dashboard. You pick a
+semantic view and add its measures and dimensions. The workbook runs the query and
+shows the rows in the **Results** tab.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/workbook-semantic-query-light.png" alt="Order analysis workbook with the Customers view in the data pane, the Results, Chart and SQL toolbar, and a stacked bar chart of monthly orders by status" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/workbook-semantic-query-dark.png" alt="Order analysis workbook with the Customers view in the data pane, the Results, Chart and SQL toolbar, and a stacked bar chart of monthly orders by status" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/aa788d8e-901b-435c-91cc-96e16b0d99a6/-/format/auto/-/quality/smart/workbook-semantic-query-light.png" alt="Order analysis workbook with the Customers view in the data pane, the Results, Chart and SQL toolbar, and a stacked bar chart of yearly orders by status" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/cb9a866b-dabb-4e8f-b566-d9c14d1bcafa/-/format/auto/-/quality/smart/workbook-semantic-query-dark.png" alt="Order analysis workbook with the Customers view in the data pane, the Results, Chart and SQL toolbar, and a stacked bar chart of yearly orders by status" />
 </Frame>
 
 ## Building a query
@@ -45,7 +40,10 @@ The **⋮** menu on the view's header changes how the pane shows members:
 **Group by Cube**. Its **Add all members** and **Remove all members** submenus
 add or remove every member of the view, or of one cube or folder.
 
-{/* TODO: screenshot — data pane with the view's ⋮ menu open on Add all members, the star button and Reset the report */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3d1a755d-7dd4-45e4-8a07-d28602a23529/-/format/auto/-/quality/smart/view-actions-menu-light.png" alt="Data pane with the ⋮ menu of the Customers view open on Add all members, and its submenu that lists the view and its Orders and Users groups" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/e32237b0-9e3d-40a3-b675-b566eaef21db/-/format/auto/-/quality/smart/view-actions-menu-dark.png" alt="Data pane with the ⋮ menu of the Customers view open on Add all members, and its submenu that lists the view and its Orders and Users groups" />
+</Frame>
 
 <iframe
   width="100%"
@@ -59,9 +57,9 @@ add or remove every member of the view, or of one cube or folder.
 
 To see what a member is, hover over it or move keyboard focus to it. Its
 tooltip shows the title, the full name, such as `orders.total`, and the
-description, as far as the data model sets them. Cubes, views, result column
-headers and the chart configuration show the same tooltip, here and in Explore.
-On a touch screen, tap the (i) icon next to a member.
+description, as far as the data model sets them. Column headers in the results
+show the same tooltip. On a touch screen, tap the (i)
+icon next to a member.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/data-pane-member-tooltip-light.png" alt="Data pane of the Customers view with the tooltip of the Count measure, showing its title, its full name customers.count and its description" />
@@ -75,15 +73,19 @@ change a filter or a sort. To stop that on a slow or expensive query, click the
 auto-run button, the pause icon next to **Run** (**Disable auto-run**). Click
 it again to turn auto-run back on (**Enable auto-run**). While auto-run is off,
 your edits mark the results **Outdated**, and the query runs only when you
-click **Run**. To undo the edits you haven't run, click **Revert to last run**, the arrow next to the
-**Outdated** tag. The auto-run setting applies to the current tab.
+click **Run**. To undo the edits you haven't run, click **Revert to last run**,
+the arrow next to the **Outdated** tag. The auto-run setting applies to the
+current tab.
 
-While a query runs, the **Run** button shows a spinner. Click it to stop the
-query, with auto-run on or off. When no query is running and auto-run is on,
-**Run** is disabled while the results are current. It's enabled when the
-results are outdated or the last run failed.
+While a query runs, **Run** shows a spinner and works as the stop button: click it to
+stop the query. With auto-run on, **Run** is disabled while the results are current.
+To run the query again anyway, use
+[**Refresh**](#result-freshness-and-provenance).
 
-{/* TODO: screenshot — report toolbar with the auto-run pause button, Run, the Outdated tag and Revert to last run */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/21d94917-2168-4ccc-813e-b07b17cf74af/-/format/auto/-/quality/smart/toolbar-outdated-light.png" alt="Report toolbar with auto-run paused, the Outdated tag, the Revert to last run arrow and the Run button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/400f21e6-1bb4-48fa-84dc-fe388bc1acde/-/format/auto/-/quality/smart/toolbar-outdated-dark.png" alt="Report toolbar with auto-run paused, the Outdated tag, the Revert to last run arrow and the Run button" />
+</Frame>
 
 <iframe
   width="100%"
@@ -105,29 +107,27 @@ results are outdated or the last run failed.
   allowFullScreen
 />
 
-A data model author can set whether a view's tabs start with auto-run on or
-off, with the [`meta.auto_run`][ref-auto-run] parameter. An admin can turn auto-run off for every
-tab in the deployment, under [Auto-run queries][ref-configuration-auto-run] in
-**Model configuration**. The view's setting and the auto-run button on a tab
-take precedence over the deployment's default. If auto-run is off for either
-reason, turn it on for a tab with the auto-run button.
+Whether tabs start with auto-run on or off is set for the deployment, under
+[Auto-run queries][ref-configuration-auto-run] in **Model configuration**, or for
+one view, with the [`meta.auto_run`][ref-auto-run] parameter. The view's setting
+overrides the deployment's, and the auto-run button on a tab overrides both.
 
 ## Filtering
 
 To focus on the rows you need, filter the query on any member of the view: pick
 **Filter** in a member's menu or in a column's menu. See
-[Filtering][ref-filtering] for the operators, AND and OR groups, custom SQL
+[Filtering][ref-filtering] for the operators, AND and OR groups, SQL filters
 and default filters.
 
 ### Filter values {#values}
 
 What each operator takes, such as several values or a date range, is under
-[Values][ref-filtering-values] on the Filtering page.
+[Setting the value][ref-filtering-values] on the Filtering page.
 
 ### Top N and Bottom N
 
 To keep the N members with the highest or lowest value of a measure, use the
-**top** and **bottom** operators. See [Top N and Bottom
+**top** and **bottom** operators. See [Keeping the top or bottom
 N][ref-filtering-top-n].
 
 ## Sorting
@@ -137,9 +137,9 @@ several members at once.
 
 ### Column headers
 
-Open a column's menu (**⋮** on its header, or a right-click) and pick **Sort
-ascending**, **Sort descending** or **Clear sorting**. A chevron on the header
-shows the direction.
+Open a column's menu (click its header or **⋮** on it, or right-click it) and
+pick **Sort ascending**, **Sort descending** or **Clear sorting**. A chevron on
+the header shows the direction.
 
 ### Sorting control
 
@@ -148,8 +148,8 @@ shows the direction.
 [pivot](#pivoting), the pivot dimensions have their own section.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/order-and-limit-popover-light.png" alt="Order & limit popover with None, ASC and DESC for each member, the pivot dimensions in their own section, and the Row limit field" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/order-and-limit-popover-dark.png" alt="Order & limit popover with None, ASC and DESC for each member, the pivot dimensions in their own section, and the Row limit field" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c2ca209c-0634-432d-bf42-84cc838532f0/-/format/auto/-/quality/smart/order-and-limit-popover-light.png" alt="Order & limit popover with None, ASC and DESC for each member, the pivot dimensions in their own section, and the Row limit field" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a0d17fbd-eff8-42ed-bce5-bbea3ee19496/-/format/auto/-/quality/smart/order-and-limit-popover-dark.png" alt="Order & limit popover with None, ASC and DESC for each member, the pivot dimensions in their own section, and the Row limit field" />
 </Frame>
 
 ## Limiting
@@ -165,29 +165,34 @@ configuration][ref-configuration].
 
 When a result in the **Results** tab reaches its row limit, you can keep
 paging. On the last page, **Next** fetches the next block of rows, as many as
-the row limit, and shows its first page. Until the last row is reached, the
-page picker shows the page number without the total, such as **Page 50**, and
-the row count counts the rows fetched so far. If a block fails to load, click
-**Retry** next to the row count.
+the row limit. Until you reach the last row, the row count covers only the rows
+fetched so far. If a block fails to load, click **Retry** next to the row count.
 
 {/* TODO: video — paging past the row limit in workbook results (GTM-370) */}
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/results-pager-past-row-limit-light.png" alt="Results tab at a row limit of 10,000 with the last rows of the table, 10,000 rows on the left of the pager, and Page 100 with no total next to an enabled Next button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/results-pager-past-row-limit-dark.png" alt="Results tab at a row limit of 10,000 with the last rows of the table, 10,000 rows on the left of the pager, and Page 100 with no total next to an enabled Next button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c9883e6a-ffcd-4179-a858-41288c08be69/-/format/auto/-/quality/smart/results-pager-past-row-limit-light.png" alt="Results tab at a row limit of 10,000 with the last rows of the table and, in the bar above it, 10,000 rows on the left and Page 100 with no total next to an enabled Next button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/97d3401a-99a1-42b0-991a-9b559b2773bc/-/format/auto/-/quality/smart/results-pager-past-row-limit-dark.png" alt="Results tab at a row limit of 10,000 with the last rows of the table and, in the bar above it, 10,000 rows on the left and Page 100 with no total next to an enabled Next button" />
 </Frame>
 
-Changing the query, its sort, filters or row limit, or running it again,
+No row repeats or goes missing between blocks. Changing or rerunning the query
 returns to the first page.
 
-Each block is a query of its own, sorted by every dimension after the sort you
-picked, so no row repeats or goes missing between blocks. Results with a
-[pivot](#pivoting), a [period comparison](#period-over-period-comparison) or
-[missing rows filled in](#filling-in-missing-rows), and results of [advanced
-semantic queries][ref-advanced-queries], stop at the row limit. A table
-chart with **Pagination** turned on also pages past the limit, in the **Chart**
-tab and on dashboards, with the exceptions under
-[Pagination][ref-table-pagination].
+These results stop at the row limit:
+
+- results with a [pivot](#pivoting), a [period
+  comparison][ref-comparing-periods] or [missing rows filled
+  in](#filling-in-missing-rows);
+- results with two granularities of one time dimension;
+- results of [advanced semantic queries][ref-advanced-queries].
+
+To see their other rows, raise the limit or [filter](#filtering) the query. For
+an advanced semantic query, edit its [Semantic SQL][ref-editing-semantic-sql]
+instead: raise the `LIMIT`, or add a `WHERE` condition.
+
+A table chart with [**Pagination**][ref-table-pagination] turned on also pages
+past the limit, in the **Chart** tab and on dashboards, except for the tables
+listed under its [Limitations][ref-table-limitations].
 [Downloads][ref-downloading-results] hold the first block only.
 
 ## Pivoting
@@ -197,7 +202,10 @@ per order status. Pick **Pivot** in the dimension's menu in the data pane or on
 its column header. To undo it, pick **Unpivot** in the same menu. Pivoting a
 second dimension nests its columns under the first one's.
 
-{/* TODO: screenshot — results pivoted by status, with the column menu open on Unpivot */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/92a892fb-1944-498d-8066-81cd5a0740f3/-/format/auto/-/quality/smart/column-menu-unpivot-light.png" alt="Yearly order counts pivoted by status, with the menu of the Status column open on Unpivot" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9b26c1fb-d893-4e5d-a361-74108b236378/-/format/auto/-/quality/smart/column-menu-unpivot-dark.png" alt="Yearly order counts pivoted by status, with the menu of the Status column open on Unpivot" />
+</Frame>
 
 The pivot applies to the **Results** tab. A [table chart][ref-table-chart] has
 its own pivot, set in its **Fields** tab.
@@ -210,43 +218,45 @@ The totals menu (**Σ**) above the results adds summary rows and columns:
   measure column, or for each pivoted column when the results are pivoted.
 - **Row totals** — a total for each row across the pivoted columns. It needs a
   pivot.
-- **Subtotals** — see below.
+- **Subtotals** — a total column after each pivot group's columns. It needs two
+  or more pivot dimensions; see [Subtotals](#subtotals).
 
 You can turn on all three. Each one is saved with the report and carries over
 when you switch the chart to a [Table][ref-table-chart]. Totals skip
 [calculations][ref-calculated-fields] based on window functions, such as
-**Running total**.
+**Running total**. Row totals and subtotals also skip [period
+comparison][ref-comparing-periods] columns.
 
 ### Subtotals
 
 When the table is [pivoted](#pivoting) by two or more dimensions,
-**Subtotals** adds a bold **Total for ‹value›** column after each pivot group's
+**Subtotals** adds a **Total for ‹value›** column after each pivot group's
 columns, at every level. Pivoting by year and then status adds a **Total for
-2024** column after 2024's status columns. With fewer than two pivot
-dimensions, the item is disabled, and subtotals switch off when the pivot stops
-qualifying.
+2024** column after 2024's status columns.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/totals-menu-subtotals-light.png" alt="Totals menu with Subtotals checked over a table pivoted by year and status, with a bold Total for 2019 column" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/totals-menu-subtotals-dark.png" alt="Totals menu with Subtotals checked over a table pivoted by year and status, with a bold Total for 2019 column" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1a1a1401-3e8b-47b4-b5a0-530beb8d533b/-/format/auto/-/quality/smart/totals-menu-subtotals-light.png" alt="Totals menu, open above the results next to the pager, with Subtotals checked over a table pivoted by year and status, with a bold Total for 2025 column" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a22aea01-2125-4580-95b0-8b0ba7122cf2/-/format/auto/-/quality/smart/totals-menu-subtotals-dark.png" alt="Totals menu, open above the results next to the pager, with Subtotals checked over a table pivoted by year and status, with a bold Total for 2025 column" />
 </Frame>
 
-The database computes subtotals, with one extra query per pivot level, rather
-than summing the cells on screen. So they're correct for non-additive measures,
-such as distinct counts and averages, and when the [row limit](#limiting) cuts
-the table. With **Column totals** on as well, the totals row shows a grand
-total for each pivot group.
+Cube gets subtotals with separate queries instead of adding up the cells in the
+table. So they're correct for distinct counts and averages, even when the [row
+limit](#limiting) cuts the table. With **Column totals** on as well, the totals
+row shows a grand total for each pivot group.
 
-Subtotals apply to every pivot level at once. A table chart draws them only with the
-measures across the top, so not in the
-[Vertical records](/docs/explore-analyze/charts/chart-types/table#pivot-presets) layout.
+A table chart draws subtotals only with the measures across the top, so not in
+the [Vertical records](/docs/explore-analyze/charts/chart-types/table#pivot-presets)
+layout.
 
 ## Filling in missing rows
 
 A time-series query returns rows only for the periods that have data. If no
 orders were created in a month, that month is missing from the result, and the
-chart shows a misleading gap. Fill in missing rows adds a row for every period
-in the range.
+chart shows a misleading gap. **Fill in missing rows** adds a row for every
+period in the range that has no data. With other dimensions in the query, it does
+so for every combination of their values. On a [bin or group
+field][ref-bins-groups], it adds a row for every bin or group that has no data,
+so a chart keeps a place for it.
 
 <iframe
   width="100%"
@@ -258,166 +268,117 @@ in the range.
   allowFullScreen
 />
 
-Open the menu of a time dimension column and pick **Fill in missing rows**. To
-turn it off, pick **Stop filling missing rows**. An icon on the header shows
-that the fill is on.
+Open the menu of a time dimension, bin or group column and pick **Fill in
+missing rows**. To turn it off, pick **Stop filling missing rows**. An icon on
+the header shows that the fill is on.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/column-menu-fill-missing-rows-light.png" alt="Column menu of the Created at (Month) column with Fill in missing rows highlighted" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/column-menu-fill-missing-rows-dark.png" alt="Column menu of the Created at (Month) column with Fill in missing rows highlighted" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e67155f8-5c55-4309-a555-09b33485b1d2/-/format/auto/-/quality/smart/column-menu-fill-missing-rows-light.png" alt="Column menu of the Created at (Month) column with Fill in missing rows highlighted" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/479d7f90-fe64-48c9-93e1-ae3d986f3dbf/-/format/auto/-/quality/smart/column-menu-fill-missing-rows-dark.png" alt="Column menu of the Created at (Month) column with Fill in missing rows highlighted" />
 </Frame>
 
-The fill works at year, quarter, month, week and day granularity. The range
-comes from the date filters on the dimension, or else from the earliest and
-latest dates in the data. In added rows, additive measures such as counts and
-sums are `0`, and other measures are empty.
+On a time dimension, the fill works at year, quarter, month, week and day
+granularity. The range comes from the date filters on the dimension, or else
+from the earliest and latest dates in the data.
 
-The fill doesn't change the query or its SQL: the rows are added when the
-report renders. It's saved with the report and applies wherever the report
-shows, [dashboards][ref-dashboards] included. When the fill would produce more
-than 10,000 rows, it's skipped, and the icon on the header warns you.
+On a bin or group field, the rows come from the field's definition, so they
+include the bin for `NULL` values and the group for everything else. Bins and
+groups that a filter on the field excludes stay out.
+
+In added rows, counts, distinct counts and sums from the data model are `0`.
+Other measures, [calculated measures][ref-calculated-fields] included, are empty.
+
+The fill doesn't change the query or its SQL. It's saved with the report and
+applies wherever the report shows, [dashboards][ref-dashboards] included. A fill
+that would bring the results above 10,000 rows is skipped, and the icon on the
+header warns you. To bring the count down, remove a dimension or narrow the range.
 
 ## Period-over-period comparison
 
-Compare a measure with a prior period, such as month over month or year over
-year. Open the measure column's menu and pick a comparison under **Compare
-periods**. The same menu on a time dimension column applies the comparison to
-all measures.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/9GlOez6Pp84"
-  title="More ways to compare periods in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/I5rlxNvJmYQ"
-  title="Period-over-Period Comparison in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/column-menu-compare-periods-light.png" alt="Count column menu with the Compare periods submenu: Same period previous year and Previous value checked, next to the Count (1 year earlier) column" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/column-menu-compare-periods-dark.png" alt="Count column menu with the Compare periods submenu: Same period previous year and Previous value checked, next to the Count (1 year earlier) column" />
-</Frame>
-
-The query needs a time dimension at year, quarter, month, week or day
-granularity. The presets follow it, so the periods line up: at month, you get
-**Previous period**, **Same period previous quarter** and **Same period
-previous year**. A measure can have several comparisons at once.
-
-Each comparison adds columns next to the measure. Pick them under **Comparison
-columns**: **Previous value** (on by default), **Difference** and **% change**.
-To remove one column, pick **Remove column** in its menu; removing the last one
-turns the comparison off. To turn a comparison off at once, pick its preset
-under **Compare periods** again. Comparisons are saved with the report and
-apply to its charts, totals and [dashboards][ref-dashboards]. Cube fetches the
-previous values with a second query whose date filters are shifted back; you
-can [inspect it][ref-inspecting-queries].
-
-The second query takes the report's [row limit](#limiting) and any `OFFSET` in
-its [Semantic SQL][ref-editing-semantic-sql], so either can cut rows from
-the previous period: with a row limit of 10, the 10 rows of the previous month
-may not be the same 10 as this month's. The deployment's [**Maximum row
-limit**][ref-maximum-row-limit] caps the second query too, even when the
-Semantic SQL has no `LIMIT`, so a previous period with more rows than that is
-cut as well. Then a row with no partner shows empty comparison columns, not
-`0`, while rows that found theirs keep their values. In a report with several
-comparisons, only the comparisons whose period was cut get empty columns.
-
-The **Results** tab then shows *Period comparison may be incomplete*, naming
-the row limit, the **Maximum row limit** or the `OFFSET` that cut it. On a
-[dashboard][ref-dashboards], the chart shows a warning icon instead; on a
-published dashboard, only while you hover over the chart. For a complete
-comparison, remove the `OFFSET` or raise the row limit. When the notice names
-the **Maximum row limit**, the row limit can't go higher, so narrow the query
-with [filters](#filtering).
-
-When you change the time dimension's granularity, each comparison keeps its
-preset: **Previous period** at month becomes the previous week at week. A
-comparison the new granularity doesn't offer, such as **Same period previous
-quarter** at week, is removed. On a dashboard, [time granularity
-switchers][ref-time-granularity-period-comparisons] remap comparisons the same
-way, for the current view only, and show one the granularity doesn't offer as
-an empty *n/a* column. A [time drill-down][ref-table-drilling-down] doesn't remap:
-**Previous period** at year stays a 1-year comparison at month, and a
-comparison the finer granularity doesn't offer is dropped.
-
-You can also ask the agent for a comparison in chat, such as *"Revenue by month
-compared with the previous year"*. The answer has the same columns, values,
-titles and formats as in a workbook. In the comparison period, a bucket with
-no rows reads `0` for additive measures, such as sums and counts, and is empty
-for other measures, unless a row limit or an `OFFSET` cut the comparison. The
-[Chat API][ref-chat-api-sql] and the [MCP server][ref-mcp-period-comparisons]
-return these columns too.
+To see how a measure changed since an earlier period, such as month over month or year
+over year, open its column's menu and pick a comparison under **Compare periods**. See
+[Comparing periods][ref-comparing-periods].
 
 ## Working with the results table {#results-table}
 
-- **Column menu:** open it with **⋮** on a column header or a right-click. Next
-  to sorting, filtering, pivoting and the options above, **Remove column**
-  removes the column's member from the query, or, on a comparison column, only
-  that column (see [Period-over-period
-  comparison](#period-over-period-comparison)), and **Calculations** adds a
-  [calculated field][ref-calculated-fields] based on a measure.
+- **Column menu:** click a column header to open it, or use **⋮** on the header
+  or a right-click. Depending on the column, it offers sorting, filtering,
+  pivoting, [**Format**](#formatting-values), [**Fill in missing
+  rows**](#filling-in-missing-rows) and [**Compare
+  periods**][ref-comparing-periods]. **Calculations** adds a
+  [calculated field][ref-calculated-fields] based on a measure, and
+  **Aggregations** adds one based on a dimension. **Remove column** removes the
+  column's member from the query. On a comparison column, it removes only that
+  column.
 - **Reorder columns:** drag a column header. Dimensions stay before measures.
 - **Resize a column:** drag the edge of its header. The width is saved with the
   report.
-- **Rows per page:** pick 100, 200, 500 or 1,000 in the pager under the table.
-  The row count sits on its left.
+- **Rows per page:** pick 100, 200, 500 or 1,000 in the pager, in the bar
+  above the table. The row count sits at the bar's left end.
 - **Cell menu:** click a selected cell, or right-click any cell, for **Copy
-  value**, the [links][ref-dimension-links] the data model defines, and **Drill
-  down**. Drill down opens a dialog with the rows behind a value, or the value
-  at a finer time granularity. In that dialog, **Explore from here** opens its
-  query in Explore. See [Cell menu][ref-table-cell-menu] for every item.
+  value**, the [links][ref-dimension-links] the data model defines, and
+  [**Drill down** and **Break out by**][ref-drilling-down]. See
+  [Cell menu][ref-table-cell-menu] for every item.
 - **Copy cells:** select a cell or a range and press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>C</kbd>; see
   [Selecting and copying cells][ref-table-copy].
 
 A value too long for its column is cut off with an ellipsis. Hover over the cell
 to see it all.
 
-{/* TODO: screenshot — Results tab with a column menu open on Remove column, and the rows-per-page picker in the pager */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5f5c535e-01a7-44c7-a336-4b99f424a38d/-/format/auto/-/quality/smart/results-tab-column-menu-light.png" alt="Results table with the Status column menu open on Remove column, and the totals menu, the rows-per-page picker and the page buttons in the row above the table" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d0d29841-78f2-4be1-86a4-f990a95919de/-/format/auto/-/quality/smart/results-tab-column-menu-dark.png" alt="Results table with the Status column menu open on Remove column, and the totals menu, the rows-per-page picker and the page buttons in the row above the table" />
+</Frame>
 
 ## Formatting values
 
 To change how a date or number column shows its values, click the column's
-header to select it, then click **Format** above the results.
+header to open its menu, then click **Format**. The format popover opens under
+the header, and each pick applies at once.
 
 - **Number format:** on **Preset**, pick **Number**, **Currency** or
-  **Percent**, and set **Thousands separator**, **Abbreviate** (such as `1.2K`),
+  **Percent**, and set **Thousands separator**, **Abbreviate** (such as `1.2k`),
   **Decimal places** (**Significant digits** when abbreviated) and **Trim
-  trailing zeros**. On **Custom**, enter a [d3 number
-  format](https://d3js.org/d3-format#locale_format), such as `$,.2f`.
+  trailing zeros**. On **Custom**, type a [d3 number
+  format](https://d3js.org/d3-format#locale_format), such as `$,.2f`, and press
+  Enter.
 - **Date format:** on **Preset**, pick a format such as **Year and month**
-  (`2023-12`) or **Date & time**. On **Custom**, enter a [d3 time
-  format](https://d3js.org/d3-time-format#locale_format), such as `%b %d %Y`.
+  (`2023-12`) or **Date & time**. On **Custom**, type a [d3 time
+  format](https://d3js.org/d3-time-format#locale_format), such as `%b %d %Y`,
+  and press Enter.
 
-The format is saved with the report and applies to the member in its chart and
-on dashboards too. To go back to the data model's format, click **Reset**
-(**Reset to default** on a date) at the bottom of the **Preset** tab.
+See [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting)
+for every type, switch and preset.
 
-{/* TODO: screenshot — Number format popover from the Format button, with the Preset tab, Type list and switches */}
+The format is saved with the report. Charts that follow the column's format show
+it too, in the workbook and on dashboards: table and KPI charts, and data labels
+set to **Auto**. Measure axes on bar, line, area and scatter charts don't follow
+it; [pick a preset][ref-axis-format-preset] for them instead.
+
+To go back to the data model's format, click **Reset** (**Reset to default** on
+a date) at the bottom of the **Preset** tab.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/73873ecf-7991-4e1f-a8ae-fa7dbf2cf5b0/-/format/auto/-/quality/smart/chart-config-number-format-popover-light.png" alt="Number format popover opened from Format in a number column's menu in the Results table, with the Preset tab, Type set to Number, the Thousands separator, Abbreviate, Decimal places and Trim trailing zeros switches, and Reset" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8ae87f40-775a-4c81-ba8c-9856f1188fec/-/format/auto/-/quality/smart/chart-config-number-format-popover-dark.png" alt="Number format popover opened from Format in a number column's menu in the Results table, with the Preset tab, Type set to Number, the Thousands separator, Abbreviate, Decimal places and Trim trailing zeros switches, and Reset" />
+</Frame>
 
 ## Result freshness and provenance
 
-The leaf icon next to the results shows how recently their data was refreshed.
-Its color shows the data's age: green under 5 minutes, yellow under an hour,
-light brown under a day, and dark brown after that. Hover over it to see the
-refresh time, such as "Refreshed 5 minutes ago". A gray leaf means Cube can't
-tell when the data was refreshed, and a red one that the last run failed.
+The freshness indicator, a refresh icon next to the results, shows how recently
+their data was refreshed. Its color shows the data's age: green under 5 minutes,
+yellow under an hour, light brown under a day, and dark brown after that. Hover
+over it to see the refresh time, such as "Refreshed 5 minutes ago". A gray icon
+means Cube can't tell when the data was refreshed, and a red one that the last
+run failed.
+
+{/* TODO: video — the freshness indicator with the refresh wheel (GTM-407) */}
 
 <iframe
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/oycWBU4bpzo"
-  title="Results freshness indicator in cube"
+  title="Results freshness indicator in Cube"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
@@ -431,11 +392,20 @@ also says where the result came from:
 - **Served from cache** — Cube reused the result of a recent identical query.
 - **Queried your database directly** — the query ran in your data source.
 
-Click the leaf for its actions. **Refresh** runs the query again. **Open in
-Query History** opens the request behind the result, if you have access to
-Query History.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cbbdfa30-b82e-4f78-b998-b60d0e8035ad/-/format/auto/-/quality/smart/result-freshness-light.png" alt="Workbook result served from a pre-aggregation, with the freshness indicator's tooltip showing Refreshed 10 minutes ago and Served from a pre-aggregation" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/768f2093-cc88-45a7-96d6-a938b0f7e474/-/format/auto/-/quality/smart/result-freshness-dark.png" alt="Workbook result served from a pre-aggregation, with the freshness indicator's tooltip showing Refreshed 10 minutes ago and Served from a pre-aggregation" />
+</Frame>
 
-{/* TODO: screenshot — freshness leaf with its tooltip (Refreshed … ago, Served from a pre-aggregation) and the popover with Refresh and Open in Query History */}
+Click the icon for its actions. **Refresh** runs the query again; a chart in an
+[embedded published dashboard](/embedding/iframe/dashboards#auto-refresh) doesn't
+have it. **Open in Query History** opens the request behind the result, if you
+have access to Query History.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2e49ea0d-a602-4c61-9592-e4747778386c/-/format/auto/-/quality/smart/freshness-menu-light.png" alt="Workbook result with the freshness indicator's menu open on Refresh and Open in Query History" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/767959fe-b1cc-4f33-a1d8-6694ac5ec072/-/format/auto/-/quality/smart/freshness-menu-dark.png" alt="Workbook result with the freshness indicator's menu open on Refresh and Open in Query History" />
+</Frame>
 
 ## Inspecting queries
 
@@ -486,10 +456,11 @@ context][ref-asking-agent-security-context].
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-asking-agent-security-context]: /docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context
 [ref-auto-run]: /reference/data-modeling/view#auto_run
+[ref-axis-format-preset]: /docs/explore-analyze/charts/configuration/number-formatting#pick-a-preset-on-a-bar-line-area-or-scatter-chart
+[ref-bins-groups]: /docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
-[ref-chat-api-sql]: /reference/embed-apis/chat-api#cubesqlapi
+[ref-comparing-periods]: /docs/explore-analyze/workbooks/comparing-periods
 [ref-configuration]: /docs/data-modeling/configuration
-[ref-maximum-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
 [ref-configuration-auto-run]: /docs/data-modeling/configuration#auto-run
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-dimension-links]: /docs/data-modeling/dimensions#links
@@ -500,13 +471,11 @@ context][ref-asking-agent-security-context].
 [ref-filtering-values]: /docs/explore-analyze/workbooks/filtering#values
 [ref-function-reference]: /docs/explore-analyze/workbooks/semantic-sql#function-reference
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
-[ref-mcp-period-comparisons]: /docs/integrations/mcp-server/tools#period-comparisons
 [ref-security-context-testing]: /docs/explore-analyze/workbooks/security-context
-[ref-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql
 [ref-table-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
-[ref-table-drilling-down]: /docs/explore-analyze/charts/chart-types/table#drilling-down
+[ref-drilling-down]: /docs/explore-analyze/charts/drilling-down
 [ref-table-chart]: /docs/explore-analyze/charts/chart-types/table
 [ref-table-copy]: /docs/explore-analyze/charts/chart-types/table#selecting-and-copying-cells
 [ref-table-pagination]: /docs/explore-analyze/charts/chart-types/table#pagination
-[ref-time-granularity-period-comparisons]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-period-comparisons
+[ref-table-limitations]: /docs/explore-analyze/charts/chart-types/table#limitations
 [ref-where-each-part-runs]: /docs/explore-analyze/workbooks/semantic-sql#where-each-part-runs

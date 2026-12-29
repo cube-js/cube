@@ -139,3 +139,60 @@ async fn test_one_cube_measure_under_two_roles_with_one_rollup() -> Result<(), C
     }
     Ok(())
 }
+
+// A default filter on a shared dimension is matched like the same filter in
+// the query: 2 / 2 / 2, each leg from its own role's rollup.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_default_filter_each_leg_reads_its_role_rollup() -> Result<(), CubeError> {
+    let ctx = context()?;
+    let query = indoc! {r#"
+        measures:
+          - biz_2026.purchases_count
+          - biz_2026.cancellations_cancellations
+          - biz_2026.carts_count
+    "#};
+
+    assert_eq!(
+        used_names(&ctx, query)?,
+        vec![
+            "carts.counts_by_month",
+            "subscriptions.cancellations_by_cancel_month",
+            "subscriptions.counts_by_purchase_month",
+        ]
+    );
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+    Ok(())
+}
+
+// 2026-01: 1 / - / -, 2026-02: 1 / 2 / 2, each leg from its own role's rollup.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_default_filter_grouped_legs_read_their_role_rollups() -> Result<(), CubeError> {
+    let ctx = context()?;
+    let query = indoc! {r#"
+        measures:
+          - biz_2026.purchases_count
+          - biz_2026.cancellations_cancellations
+          - biz_2026.carts_count
+        dimensions:
+          - biz_2026.dt_year_month
+        order:
+          - id: biz_2026.dt_year_month
+    "#};
+
+    assert_eq!(
+        used_names(&ctx, query)?,
+        vec![
+            "carts.counts_by_month",
+            "subscriptions.cancellations_by_cancel_month",
+            "subscriptions.counts_by_purchase_month",
+        ]
+    );
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+    Ok(())
+}

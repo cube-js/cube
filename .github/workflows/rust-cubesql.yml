@@ -20,6 +20,19 @@ permissions:
   contents: read
 
 jobs:
+  latest-tag-sha:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.get-tag.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: get-tag
+        run: echo "sha=$(git rev-list -n 1 "$(git tag --contains "$SHA")")" >> "$GITHUB_OUTPUT"
+        env:
+          SHA: ${{ github.sha }}
+
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -122,7 +135,7 @@ jobs:
           fail_ci_if_error: false
 
   native_linux:
-    needs: [lint]
+    needs: [lint, latest-tag-sha]
     # Please use minimal possible version of ubuntu, because it produces constraint on glibc
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -200,6 +213,13 @@ jobs:
           CARGO_BUILD_TARGET: ${{ matrix.target }}
         working-directory: ./packages/cubejs-backend-native
         run: yarn run native:build-debug
+      # Once is enough: the Rust tests depend on neither Python nor the architecture
+      - name: Rust unit tests
+        if: (matrix.target == 'x86_64-unknown-linux-gnu' && matrix.python-version == 'fallback')
+        env:
+          CARGO_BUILD_TARGET: ${{ matrix.target }}
+        working-directory: ./packages/cubejs-backend-native
+        run: cargo test --locked --lib
       - name: Setup cross compilation
         if: (matrix.target == 'aarch64-unknown-linux-gnu')
         run: echo "PYO3_CROSS_PYTHON_VERSION=${{ matrix.python-version }}" >> "$GITHUB_ENV"
@@ -217,8 +237,10 @@ jobs:
           CUBEJS_NATIVE_INTERNAL_DEBUG: true
         working-directory: ./packages/cubejs-backend-native
         run: yarn run test:unit
+      # Downloads the Cube Store release of the current version, which is still building when a
+      # release commit gets here
       - name: Run E2E Smoke testing over whole Cube (GNU only)
-        if: (matrix.target == 'x86_64-unknown-linux-gnu')
+        if: (matrix.target == 'x86_64-unknown-linux-gnu' && needs['latest-tag-sha'].outputs.sha != github.sha)
         env:
           CUBEJS_NATIVE_INTERNAL_DEBUG: true
         working-directory: ./packages/cubejs-testing

@@ -13,3 +13,7 @@ cubestore/db-tmp
 # RocksDB scratch dirs left by metastore unit tests (run from the crate root)
 /cubestore/test-*-local/
 /cubestore/test-*-upstream/
+cubestore/*-local-store
+cubestore/*-upstream
+cubestore-sql-tests/*-local-store
+cubestore-sql-tests/*-upstream

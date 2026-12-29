@@ -1,0 +1,132 @@
+cubes:
+  - name: base
+    sql_table: base
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: col
+        type: string
+        sql: col
+      - name: col_number
+        type: number
+        sql: col_number
+      - name: col_time
+        type: time
+        sql: col_time
+      - name: dim_mixed
+        type: string
+        sql: "{col}"
+        multi_stage: true
+        add_group_by: [base.col]
+        filter:
+          include:
+            - member: base.col
+              operator: notEquals
+              values: [archived]
+            - member: base.segment
+              operator: equals
+              values: ["true"]
+    measures:
+      - name: count
+        type: count
+      - name: total
+        type: sum
+        sql: total
+      - name: no_include
+        type: sum
+        sql: "{total}"
+        multi_stage: true
+        filter:
+          exclude: [col]
+      - name: mixed
+        type: sum
+        sql: "{total}"
+        multi_stage: true
+        filter:
+          include:
+            - member: base.count
+              operator: gt
+              values: ["1"]
+            - member: base.segment
+              operator: equals
+              values: ["true"]
+            - member: base.col_time
+              operator: inDateRange
+              values: ["2024-01-01", "2024-01-31"]
+            - or:
+                - member: base.col
+                  operator: equals
+                  values: [a]
+                - member: base.col
+                  operator: notSet
+      - name: unknown_member
+        type: sum
+        sql: "{total}"
+        multi_stage: true
+        filter:
+          include:
+            - member: base.missing
+              operator: equals
+              values: [a]
+      - name: no_operator
+        type: sum
+        sql: "{total}"
+        multi_stage: true
+        filter:
+          include:
+            - member: base.col
+              values: [a]
+      - name: unknown_operator
+        type: sum
+        sql: "{total}"
+        multi_stage: true
+        filter:
+          include:
+            - member: base.col
+              operator: matches
+              values: [a]
+      - name: mixed_group
+        type: sum
+        sql: "{total}"
+        multi_stage: true
+        filter:
+          include:
+            - or:
+                - member: base.col
+                  operator: equals
+                  values: [a]
+                - member: base.count
+                  operator: gt
+                  values: ["1"]
+      - name: bad_date
+        type: sum
+        sql: "{total}"
+        multi_stage: true
+        filter:
+          include:
+            - member: base.col_time
+              operator: beforeDate
+              values: [01/02/2024]
+      - name: bad_number
+        type: sum
+        sql: "{total}"
+        multi_stage: true
+        filter:
+          include:
+            - member: base.col_number
+              operator: equals
+              values: [abc]
+    segments:
+      - name: segment
+        sql: "{CUBE}.col IS NOT NULL"
+
+views:
+  - name: view
+    cubes:
+      - join_path: base
+        includes:
+          - col
+          - count
+          - mixed

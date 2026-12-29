@@ -1,0 +1,36 @@
+# Members filters are pruned by, each named after the case it stands for.
+cubes:
+  - name: base
+    sql_table: base
+    dimensions:
+      - name: col
+        type: string
+        sql: col
+      - name: other_col
+        type: string
+        sql: other_col
+      - name: proxy
+        type: string
+        sql: "{col}"
+      - name: col_time
+        type: time
+        sql: col_time
+    measures:
+      - name: count
+        type: count
+    segments:
+      - name: segment_over_col
+        sql: "{col} = 'a'"
+      - name: segment_cube_ref
+        sql: "{CUBE}.col IS NOT NULL"
+
+views:
+  - name: view
+    cubes:
+      - join_path: base
+        includes:
+          - col
+          - other_col
+          - col_time
+          - count
+          - segment_over_col

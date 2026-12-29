@@ -29,6 +29,10 @@ describe('BigQueryDriver', () => {
     await tests.testUnload();
   });
 
+  test('unload from query', async () => {
+    await tests.testUnloadFromQuery();
+  });
+
   test('unload CSV escape symbol', async () => {
     await tests.testUnloadEscapeSymbolOp1(BigQueryDriver);
     await tests.testUnloadEscapeSymbolOp2(BigQueryDriver);

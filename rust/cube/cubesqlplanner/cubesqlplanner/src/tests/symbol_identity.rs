@@ -1,4 +1,4 @@
-use crate::planner::sql_templates::PlanSqlTemplates;
+use crate::planner::naming;
 use crate::planner::{CubeId, MemberId};
 use crate::test_fixtures::cube_bridge::MockSchema;
 use crate::test_fixtures::test_utils::TestContext;
@@ -33,8 +33,8 @@ fn cube_id_orders_like_its_name() {
 fn cube_id_alias_is_the_alias_of_its_name() {
     let id = CubeId::cube("VisitorCheckins");
     assert_eq!(
-        PlanSqlTemplates::alias_name(&id.to_string()),
-        PlanSqlTemplates::alias_name("VisitorCheckins")
+        naming::alias_name(&id.to_string()),
+        naming::alias_name("VisitorCheckins")
     );
 }
 

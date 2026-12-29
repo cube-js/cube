@@ -312,8 +312,8 @@ it, make the joined rollup smaller or split it into fewer partitions: leave out
 `partition_granularity` on it, keep only the dimensions the join needs, or let
 filters skip its partitions with an [index](#indexing-the-joined-rollup-for-partition-pruning).
 When you run Cube Store yourself, you can raise the limit with
-`CUBESTORE_MAX_JOINED_PARTITIONS`. [Distributed
-joins][ref-cubestore-distributed-joins] explains how batches work.
+[`CUBESTORE_MAX_JOINED_PARTITIONS`](/reference/configuration/environment-variables#cubestore_max_joined_partitions).
+[Distributed joins][ref-cubestore-distributed-joins] explains how batches work.
 
 [ref-rollup-join]: /reference/data-modeling/pre-aggregations#rollup_join
 [ref-recipe-mixed-refresh]: /recipes/pre-aggregations/mixed-refresh-cadences-rollup-join

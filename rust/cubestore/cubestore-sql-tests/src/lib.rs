@@ -17,6 +17,7 @@ use tests::sql_tests;
 
 mod benches;
 pub mod files;
+mod iceberg;
 #[cfg(not(target_os = "windows"))]
 pub mod multiproc;
 #[allow(unused_parens, non_snake_case)]

@@ -33,7 +33,11 @@ and you have none to rotate. You can use it to authenticate to:
 
 ## Prerequisites
 
-- An admin role in your Cube account.
+- The Admin role in your Cube account, to turn on OIDC token issuance and to
+  use **Admin → OIDC**.
+- To manage token configs, the Admin or Developer role. A Developer can't open
+  **Admin → OIDC**, so they manage token configs from the [CLI][ref-cli-oidc]
+  or the [API][ref-api-list-configs].
 
 ## How it works
 
@@ -178,8 +182,9 @@ return `404` while OIDC token issuance is off:
   </Step>
   <Step title="Set the deployment identity">
     Tell each deployment which identity to use on your cloud, in its
-    [environment variables][ref-env-vars]. The Athena, Redshift and BigQuery
-    data source forms set these for you:
+    [environment variables][ref-env-vars]. The Athena and BigQuery data source
+    forms set these for you, and so does the
+    [Redshift form][ref-oidc-aws-redshift] for a provisioned cluster:
 
     | Cloud | Environment variables                                       |
     | ----- | ----------------------------------------------------------- |
@@ -187,15 +192,15 @@ return `404` while OIDC token issuance is off:
     | GCP   | `GCP_POOL_AUDIENCE`, and `GCP_SERVICE_ACCOUNT_EMAIL` to impersonate a service account |
     | Azure | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`                        |
 
-    On GCP, leave out `GCP_SERVICE_ACCOUNT_EMAIL` for
-    [direct federation][ref-gcp-direct].
+    For [direct federation][ref-gcp-direct] on GCP, the deployment must not
+    have `GCP_SERVICE_ACCOUNT_EMAIL`.
 
     In the console, set the variables under **Settings → Environment
     variables**:
 
     <Frame>
-      <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-      <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+      <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
     </Frame>
 
     <Tabs>
@@ -314,8 +319,10 @@ Trust policies, federated credentials and GCP bindings to a `subject/<sub>`
 member that match the old `sub` stop accepting tokens. Before you change it,
 accept the new `sub` too: add it to each trust policy, your
 [Bedrock role's][ref-oidc-aws-bedrock] included, and add a federated credential
-or GCP binding for it. Then change the format, and keep the old `sub` for an
-hour: tokens issued before the change stay in use until they expire.
+or GCP binding for it. If Cube created a BigQuery dataset with
+[direct federation][ref-gcp-direct], grant access to that dataset too. Then
+change the format, and keep the old `sub` for an hour: tokens issued before the
+change stay in use until they expire.
 
 A Snowflake user has only one `LOGIN_NAME`. So for a Snowflake config, create
 a new user for each deployment that uses it, like the one in
@@ -382,7 +389,7 @@ cloud:
 | Athena      | Nothing more: it writes with the role that runs its queries, the deployment's role or the one in `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` (see below). |
 | ClickHouse  | An S3 bucket, the only export bucket type ClickHouse supports. Cube passes it short-lived credentials for the deployment's role. |
 | BigQuery    | Nothing more: it writes with the deployment's identity. |
-| Redshift    | An IAM role on the cluster in [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-redshift-arn]. |
+| Redshift    | An IAM role on the cluster or the workgroup's namespace in [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-redshift-arn]. |
 | Snowflake   | A [storage integration][ref-export-integration]. |
 | Databricks  | Its own access to the bucket. |
 | Presto, Trino | Its own access: the catalog's storage credentials. |
@@ -449,11 +456,14 @@ exclude the one deployment instead:
   `<tenant-name>.cubecloud.dev:sub` to the role's trust policy, with both
   `cube:deployment:<deployment-id>` and `cube:deployment:<deployment-id>:*`.
   The second value matches every component and region of the deployment.
-- **GCP.** Add an attribute condition to the provider. It stops the deployment
-  from using any binding in the pool:
+- **GCP.** Add an attribute condition to the provider. It stops the
+  deployment's own tokens from using any binding in the pool. It doesn't cover
+  [per-user tokens][ref-per-user-tokens], which go through a provider of their
+  own. `<pool-project-id>` is the ID of the project that holds the pool:
 
   ```bash
   gcloud iam workload-identity-pools providers update-oidc cube \
+    --project=<pool-project-id> \
     --location=global \
     --workload-identity-pool=cube-pool \
     --attribute-condition="assertion['cube:deployment_id'] != '<deployment-id>'"
@@ -531,8 +541,8 @@ audience and `sub`. Your cloud records the other side:
 - **AWS CloudTrail:** `AssumeRoleWithWebIdentity` events, with the token's
   `sub`.
 - **GCP Cloud Audit Logs:** token exchange and service account impersonation
-  events, once you turn on Data Access logs for the Security Token Service and
-  IAM Service Account Credentials APIs.
+  events, once you turn on **Admin Read** Data Access logs for the Security
+  Token Service and Identity and Access Management (IAM) APIs.
 - **Microsoft Entra ID:** **Sign-in logs → Service principal sign-ins** for
   the app registration.
 
@@ -586,7 +596,7 @@ format.
 [ref-gcp-direct]: /admin/deployment/oidc/gcp#direct-federation
 [ref-gcp-step-2]: /admin/deployment/oidc/gcp#step-2-create-the-gcp-token-config
 [ref-per-user-tokens]: /admin/deployment/oidc/per-user-tokens
-[ref-env-vars]: /admin/deployment#environment-variables
+[ref-env-vars]: /admin/deployment/settings#environment-variables
 [ref-cli-tenant-update]: /reference/cli/administration#tenant-update
 [ref-cli-oidc]: /reference/cli/administration#oidc-token-configs
 [ref-cli-variables-set]: /reference/cli/deployments#variables-set
@@ -604,6 +614,7 @@ format.
 [ref-gcs-export-bucket]: /admin/deployment/oidc/gcp#gcs-export-bucket
 [ref-athena-env]: /admin/connect-to-data/data-sources/aws-athena#environment-variables
 [ref-redshift-env]: /admin/connect-to-data/data-sources/aws-redshift#environment-variables
+[ref-oidc-aws-redshift]: /admin/deployment/oidc/aws#redshift
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-redshift-arn]: /reference/configuration/environment-variables#cubejs_db_export_bucket_redshift_arn
 [ref-export-integration]: /reference/configuration/environment-variables#cubejs_db_export_integration

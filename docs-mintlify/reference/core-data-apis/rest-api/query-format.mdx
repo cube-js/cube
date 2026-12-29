@@ -1,54 +1,14 @@
 ---
 title: Query format in the REST (JSON) API
-description: Field-by-field guide to the REST (JSON) API `/load` query JSON, including members, filters, time dimensions, limits, totals, and data blending arrays.
+description: "Write a REST (JSON) API query: pick members, filter them, set date ranges, and sort and limit the result."
 ---
 
-Queries to the REST (JSON) API are plain JavaScript objects, describing an analytics
-query. The basic elements of a query (query members) are `measures`, `dimensions`,
-and `segments`.
+A query to the [REST (JSON) API][ref-rest-api] is a JSON object that says which
+members of your data model to return, and how to filter, sort and limit them.
+Send it as `query` to [`/v1/load`][ref-load], or pass it to `load()` in the
+[JavaScript SDK][ref-javascript-sdk].
 
-The query member format name is `cube_name.member_name`, for example the `email`
-dimension in the `users` cube would have the `users.email` name.
-
-In the case of a dimension of the `time` type, a granularity could be optionally
-added to the name, in the following format: `cube_name.time_dimension_name.granularity_name`,
-e.g., `stories.time.week`. It can be one of the [default granularities][ref-default-granularities]
-(e.g., `year` or `week`) or a [custom granularity][ref-custom-granularities].
-
-The Cube client also accepts an array of queries. By default, it will be treated
-as a Data Blending query type.
-
-## Query Properties
-
-A Query has the following properties:
-
-- `measures`: An array of measures.
-- `dimensions`: An array of dimensions.
-- `filters`: An array of objects, describing filters. Learn about
-  [filters format](#filters-format).
-- `timeDimensions`: A convenient way to specify a time dimension with a filter.
-  It is an array of objects in [timeDimension format.](#time-dimensions-format)
-- `segments`: An array of segments. A segment is a named filter, created in the
-  data model.
-- `limit`: A [row limit][ref-row-limit] for your query.
-- `total`: If set to `true`, Cube will run a [total query][ref-total-query] and
-return the total number of rows as if no row limit or offset are set in the query.
-The default value is `false`.
-- `offset`: The number of initial rows to be skipped for your query. The default
-  value is `0`.
-- `order`: An object, where the keys are measures or dimensions to order by and
-  their corresponding values are either `asc` or `desc`. For [time dimensions][ref-default-granularities],
-  a granularity can be optionally provided, e.g., `orders.created_at.month`.
-  The order of the fields to order on is based on the order of the keys in the object.
-  If not provided, the [default ordering][ref-default-order] is applied.
-  If you pass an empty array (`[]`), no ordering is applied.
-- `timezone`: A [time zone][ref-time-zone] for your query. You can set the
-desired time zone in the [TZ Database Name](https://en.wikipedia.org/wiki/Tz_database)
-format, e.g., `America/Los_Angeles`.
-- `ungrouped`: If set to `true`, Cube will run an [ungrouped
-query][ref-ungrouped-query].
-- `joinHints`: Query-time [join hints][ref-join-hints], provided as an array of
-two-element arrays of cube names.
+This query counts the stories in each category by month in 2015, without drafts:
 
 ```json
 {
@@ -56,7 +16,7 @@ two-element arrays of cube names.
   "dimensions": ["stories.category"],
   "filters": [
     {
-      "member": "stories.isDraft",
+      "member": "stories.is_draft",
       "operator": "equals",
       "values": ["No"]
     }
@@ -68,62 +28,103 @@ two-element arrays of cube names.
       "granularity": "month"
     }
   ],
-  "limit": 100,
-  "offset": 50,
   "order": {
     "stories.time": "asc",
     "stories.count": "desc"
   },
+  "limit": 100,
   "timezone": "America/Los_Angeles"
 }
 ```
 
-### Default order
+Name a member as `cube_name.member_name`, or `view_name.member_name` for a view:
+`users.email` is the `email` dimension of the `users` cube. To reach a member
+through a [join alias][ref-join-alias], write the path to it, such as
+`orders.customer.city`.
 
-If the `order` property is not specified in the query, Cube sorts results by
-default using the following rules:
+## Query Properties
 
-- The first time dimension with a granularity, ascending. If no time dimension
-  with a granularity exists...
-- The first measure, descending. If no measure exists...
-- The first dimension, ascending.
+A query needs at least one measure, one dimension, or one time dimension with a
+granularity. Everything else is optional.
 
-### Alternative order format
+| Property | Description |
+| --- | --- |
+| `measures` | An array of measures |
+| `dimensions` | An array of dimensions. To group by a time dimension, you can add a granularity to its name, e.g., `stories.time.month` |
+| `segments` | An array of [segments][ref-segments], the named filters of your data model |
+| `timeDimensions` | An array of time dimensions, each with a date range, a granularity, or both. See [Time dimensions format](#time-dimensions-format) |
+| `filters` | An array of conditions. All of them have to match. See [Filters format](#filters-format) |
+| `order` | The [sort order](#sort-order) |
+| `limit` | The maximum number of rows to return. See [Row limit][ref-row-limit] for the default and the maximum |
+| `offset` | The number of rows to skip, `0` by default |
+| `total` | Set to `true` to also get the number of rows without `limit` and `offset`, for example to [paginate][ref-pagination]. See [Total query][ref-total-query] |
+| `timezone` | The [time zone][ref-time-zone] of the query, as a [TZ Database Name][link-tz], e.g., `America/Los_Angeles`. Date ranges, date filters and granularities use it |
+| `ungrouped` | Set to `true` to get rows without grouping. The query can't have filters on measures, except `measureFilter`. See [Ungrouped query][ref-ungrouped-query] |
+| `joinHints` | The joins to follow, as pairs of cube names, when there's more than one path between cubes, or when Cube can't find one. See [Join hints][ref-join-hints] |
+| `responseFormat` | The layout of the rows in the response: `default`, `compact` or `columnar`. The last two make large responses smaller. See [`/v1/load`][ref-load] |
 
-You can also pass `order` as an array of `[member, direction]` pairs, which
-sets the sort order explicitly:
+### Sort order {#sort-order}
+
+Set `order` to an object with a direction, `asc` or `desc`, for each member to
+sort by. The first member is sorted by first. To sort by a time dimension with a
+granularity, you can add the granularity to its name, e.g., `stories.time.month`.
+
+Sort by members that the query returns. Cube can leave others out of the sort
+order: see [Limitations](#limitations).
+
+If your language or JSON library doesn't keep the order of keys in an object, use
+an array of pairs instead:
 
 ```json
 {
   "order": [
     ["stories.time", "asc"],
-    ["stories.count", "asc"]
+    ["stories.count", "desc"]
   ]
 }
 ```
 
+Without `order`, the [default order][ref-default-order] applies. To get rows in
+no particular order, which can be faster, set `order` to `[]`.
+
+### Several queries in one request
+
+To combine measures over time from queries with different filters or cubes, send
+an array of queries and set `queryType` to `multi` in the
+[`/v1/load`][ref-load] request. Each query needs a time dimension with a
+granularity. The time dimensions can differ, but the granularity has to be the
+same. The JavaScript SDK sets `queryType` for you, and calls this a data blending
+query.
+
 ## Filters Format
 
-A filter is a JavaScript object with the following properties:
+A filter compares one member with a list of values:
 
-- `member`: Dimension or measure to be used in the filter, for example:
-  `stories.isDraft`. See below on difference between filtering dimensions vs
-  filtering measures.
-- `operator`: An operator to be used in the filter. Only some operators are
-  available for measures. For dimensions the available operators depend on the
-  type of the dimension. Please see the reference below for the full list of
-  available operators.
-- `values`: An array of values for the filter. Pass values as strings; numbers
-  and booleans are accepted and converted to strings. If you need to pass a
-  date, pass it as a string in `YYYY-MM-DD` format. Values for `number` members
-  must be [decimal numbers](#number-values).
+| Property | Description |
+| --- | --- |
+| `member` | The dimension or measure to filter on |
+| `operator` | One of the [operators](#filters-operators) |
+| `values` | An array of values. Leave it out only for `set`, `notSet` and `measureFilter`. Numbers and booleans can also be strings: `"100"`, `"true"` |
+
+A filter on a dimension restricts the rows that Cube aggregates, like `WHERE` in
+SQL. A filter on a measure restricts the aggregated result, like `HAVING`. So
+this query returns the categories with more than 10 published stories:
+
+```json
+{
+  "measures": ["stories.count"],
+  "dimensions": ["stories.category"],
+  "filters": [
+    { "member": "stories.is_draft", "operator": "equals", "values": ["No"] },
+    { "member": "stories.count", "operator": "gt", "values": ["10"] }
+  ]
+}
+```
 
 ### Number values
 
-With the `equals`, `notEquals`, `gt`, `gte`, `lt`, and `lte` operators, a value
-for a dimension of type `number` or for a numeric measure must be a decimal
-number written the way JSON writes one: an optional minus sign, an integer part
-with no leading zeros, an optional fraction, and an optional exponent.
+For a `number` dimension or a numeric measure, write each value as JSON writes a
+number, or the query fails:
 
 | Accepted | Rejected |
 | --- | --- |
@@ -132,42 +133,15 @@ with no leading zeros, an optional fraction, and an optional exponent.
 | `"1e3"`, `"1.5E-10"` | `"0x1F"`, `"0o17"`, `"0b101"`, `"1_000"` |
 | | `"NaN"`, `"Infinity"`, `"-Infinity"`, `"true"` |
 
-A query with a rejected value fails with an error instead of being sent to the
-data source, where each database would interpret such a string in its own way.
-`NaN` and infinite values can't be matched with these operators. A boolean
-(`true` or `false`) is rejected the same way as the string `"true"`.
-
-Values for `min` and `max` measures aren't checked, because they return the type
-of the column they aggregate.
-
-<Info>
-
-This check is done by Tesseract, the default SQL planner. The deprecated legacy
-planner passes these values to the data source as is.
-
-</Info>
-
-### Filtering Dimensions vs Filtering Measures
-
-Filters are applied differently to dimensions and measures.
-
-When you filter on a dimension, you are restricting the raw data before any
-calculations are made. When you filter on a measure, you are restricting the
-results after the measure has been calculated.
+This way, a value means the same in every database. Values for `min` and `max`
+measures aren't checked, because those measures can return other types.
 
 ## Filters Operators
 
-Only some operators are available for measures. For dimensions, the available
-operators depend on the
-[type of the dimension](/reference/data-modeling/dimensions#type).
+### Exact values: `equals`, `notEquals` {#equals}
 
-### `equals`
-
-Use it when you need an exact match. It supports multiple values.
-
-- Applied to measures.
-- Dimension types: `string`, `number`, `time`.
-- Values for `number` members must be [decimal numbers](#number-values).
+Match any of the values, or none of them. They work with measures and with
+dimensions of any type.
 
 ```json
 {
@@ -177,43 +151,29 @@ Use it when you need an exact match. It supports multiple values.
 }
 ```
 
-<Info>
+`notEquals` also matches rows with no value (`NULL`). To leave those out, add
+`null` to `values`, e.g., `["US", null]`. With `equals`, `null` matches them.
 
-If you would like to check if a value is `NULL`, use the [`notSet`](#notset)
-operator instead.
+For a `time` dimension, use [`inDateRange`](#indaterange) instead: `equals`
+matches only the exact time, in UTC.
 
-</Info>
+### Empty values: `set`, `notSet` {#set}
 
-### `notEquals`
-
-The opposite operator of `equals`. It supports multiple values.
-
-- Applied to measures.
-- Dimension types: `string`, `number`, `time`.
-- Values for `number` members must be [decimal numbers](#number-values).
+`set` matches rows where the member has a value, and `notSet` matches rows where
+it's `NULL`. They work with measures and with dimensions of any type, and take no
+`values`.
 
 ```json
 {
-  "member": "users.country",
-  "operator": "notEquals",
-  "values": ["France"]
+  "member": "posts.author_name",
+  "operator": "set"
 }
 ```
 
-<Info>
+### Text: `contains`, `startsWith`, `endsWith` {#contains}
 
-If you would like to check if a value is not `NULL`, use the [`set`](#set)
-operator instead.
-
-</Info>
-
-### `contains`
-
-The `contains` filter acts as a wildcard case-insensitive `LIKE` operator. In
-the majority of SQL backends it uses `ILIKE` operator with values being
-surrounded by `%`. It supports multiple values.
-
-- Dimension types: `string`.
+Match `string` dimensions that contain, start with or end with any of the
+values, in any letter case. `%` and `_` in a value are ordinary characters.
 
 ```json
 {
@@ -223,22 +183,9 @@ surrounded by `%`. It supports multiple values.
 }
 ```
 
-### `notContains`
-
-The opposite operator of `contains`. It supports multiple values.
-
-- Dimension types: `string`.
-
-```json
-{
-  "member": "posts.title",
-  "operator": "notContains",
-  "values": ["ruby"]
-}
-```
-
-This operator adds `IS NULL` check to include `NULL` values unless you add
-`null` to `values`. For example:
+The opposites are `notContains`, `notStartsWith` and `notEndsWith`. They match
+the rows that match none of the values, and also rows with no value. To leave
+those out, add `null` to `values`:
 
 ```json
 {
@@ -248,71 +195,11 @@ This operator adds `IS NULL` check to include `NULL` values unless you add
 }
 ```
 
-### `startsWith`
+### Comparison: `gt`, `gte`, `lt`, `lte` {#gt}
 
-The `startsWith` filter acts as a case-insensitive `LIKE` operator with a
-wildcard at the end. In the majority of SQL backends, it uses the `ILIKE`
-operator with `%` at the end of each value. It supports multiple values.
-
-- Dimension types: `string`.
-
-```json
-{
-  "member": "posts.title",
-  "operator": "startsWith",
-  "values": ["ruby"]
-}
-```
-
-### `notStartsWith`
-
-The opposite operator of `startsWith`.
-
-### `endsWith`
-
-The `endsWith` filter acts as a case-insensitive `LIKE` operator with a wildcard
-at the beginning. In the majority of SQL backends, it uses the `ILIKE` operator with
-`%` at the beginning of each value. It supports multiple values.
-
-- Dimension types: `string`.
-
-```json
-{
-  "member": "posts.title",
-  "operator": "endsWith",
-  "values": ["ruby"]
-}
-```
-
-### `notEndsWith`
-
-The opposite operator of `endsWith`.
-
-### `gt`
-
-The `gt` operator means **greater than** and is used with measures or dimensions
-of type `number`.
-
-- Applied to measures.
-- Dimension types: `number`.
-- Values for `number` members must be [decimal numbers](#number-values).
-
-```json
-{
-  "member": "posts.upvotes_count",
-  "operator": "gt",
-  "values": ["100"]
-}
-```
-
-### `gte`
-
-The `gte` operator means **greater than or equal to** and is used with measures
-or dimensions of type `number`.
-
-- Applied to measures.
-- Dimension types: `number`.
-- Values for `number` members must be [decimal numbers](#number-values).
+Match measures and `number` dimensions that are greater than (`gt`), greater
+than or equal to (`gte`), less than (`lt`), or less than or equal to (`lte`) a
+value. Pass one value: Cube ignores any others.
 
 ```json
 {
@@ -322,91 +209,18 @@ or dimensions of type `number`.
 }
 ```
 
-### `lt`
+### Dates: `inDateRange` and others {#indaterange}
 
-The `lt` operator means **less than** and is used with measures or dimensions of
-type `number`.
+Filter on a `time` dimension, or on a measure that returns a time:
 
-- Applied to measures.
-- Dimension types: `number`.
-- Values for `number` members must be [decimal numbers](#number-values).
-
-```json
-{
-  "member": "posts.upvotes_count",
-  "operator": "lt",
-  "values": ["10"]
-}
-```
-
-### `lte`
-
-The `lte` operator means **less than or equal to** and is used with measures or
-dimensions of type `number`.
-
-- Applied to measures.
-- Dimension types: `number`.
-- Values for `number` members must be [decimal numbers](#number-values).
-
-```json
-{
-  "member": "posts.upvotes_count",
-  "operator": "lte",
-  "values": ["10"]
-}
-```
-
-### `set`
-
-Operator `set` checks whether the value of the member **is not** `NULL`. You
-don't need to pass `values` for this operator.
-
-- Applied to measures.
-- Dimension types: `number`, `string`, `time`.
-
-```json
-{
-  "member": "posts.author_name",
-  "operator": "set"
-}
-```
-
-### `notSet`
-
-An opposite to the `set` operator. It checks whether the value of the member
-**is** `NULL`. You don't need to pass `values` for this operator.
-
-- Applied to measures.
-- Dimension types: `number`, `string`, `time`.
-
-```json
-{
-  "member": "posts.author_name",
-  "operator": "notSet"
-}
-```
-
-### `inDateRange`
-
-The operator `inDateRange` is used to filter a time dimension into a specific
-date range. The values must be an array of timestamps in the [ISO 8601][wiki-iso-8601]
-format, for example `2025-01-02` or `2025-01-02T03:04:05.067Z`. If only one timestamp
-is specified, the filter would be set exactly to this timestamp.
-
-You may also pass a single-element array containing a [relative date range
-string][ref-relative-date-range] (for example, `["last 2 weeks"]`), using the
-same formats supported by `timeDimensions.dateRange`. Cube resolves the string
-to an absolute `[start, end]` range using the query timezone before generating
-SQL. This applies to every date operator on this page.
-
-A rollup pre-aggregation serves a date filter when the filter's dates fall on
-period boundaries of the rollup's granularity, or when the rollup also lists the
-time dimension in `dimensions`. By default, a range in
-[`timeDimensions`](#time-dimensions-format) doesn't have to fall on these
-boundaries. See
-[Matching time dimensions][ref-matching-time-dimensions].
-
-- Dimension types: `time`.
+| Operator | Matches times | `values` |
+| --- | --- | --- |
+| `inDateRange` | In the range, including both ends | The start and the end, or one date for that whole day |
+| `notInDateRange` | Outside the range. Rows with no value don't match | The same as for `inDateRange` |
+| `beforeDate` | Before the date | One date |
+| `beforeOrOnDate` | Before the end of the date | One date |
+| `afterDate` | After the end of the date | One date |
+| `afterOrOnDate` | From the start of the date on | One date |
 
 ```json
 {
@@ -416,131 +230,48 @@ boundaries. See
 }
 ```
 
-```json
-{
-  "member": "posts.time",
-  "operator": "inDateRange",
-  "values": ["last 2 weeks"]
-}
-```
+Write a date as `YYYY-MM-DD`. To be more precise, use a time in the
+`YYYY-MM-DDTHH:mm:ss.SSS` format. Write both without a `Z` or an offset, so that
+they're in the query's `timezone`. To match an exact time, pass it twice to
+`inDateRange`.
 
-### `notInDateRange`
+Every operator also takes one [relative date range](#relative-date-range), such
+as `["last 2 weeks"]`. `beforeDate` and `afterOrOnDate` then use its start, and
+`beforeOrOnDate` and `afterDate` its end.
 
-An opposite operator to `inDateRange`, use it when you want to exclude specific
-timestamps. The values must be in the same format as for [`inDateRange`](#indaterange).
-
-Rollup pre-aggregations serve this filter as they serve
-[`inDateRange`](#indaterange).
-
-- Dimension types: `time`.
-
-```json
-{
-  "member": "posts.time",
-  "operator": "notInDateRange",
-  "values": ["2015-01-01", "2015-12-31"]
-}
-```
-
-### `beforeDate`
-
-Use it when you want to retrieve all results before some specific timestamp. The
-values should be an array of one element in the same format as for [`inDateRange`](#indaterange).
-
-Rollup pre-aggregations serve this filter as they serve
-[`inDateRange`](#indaterange).
-
-- Dimension types: `time`.
-
-```json
-{
-  "member": "posts.time",
-  "operator": "beforeDate",
-  "values": ["2015-01-01"]
-}
-```
-
-### `beforeOrOnDate`
-
-Use it when you want to retrieve all results before or on a specific timestamp. The
-values should be an array of one element in the same format as for [`inDateRange`](#indaterange).
-
-Rollup pre-aggregations serve this filter as they serve
-[`inDateRange`](#indaterange).
-
-- Dimension types: `time`.
-
-```json
-{
-  "member": "posts.time",
-  "operator": "beforeOrOnDate",
-  "values": ["2015-01-01"]
-}
-```
-
-### `afterDate`
-
-The same as `beforeDate`, but is used to get all results after a specific timestamp.
-The values should be an array of one element in the same format as for [`inDateRange`](#indaterange).
-
-Rollup pre-aggregations serve this filter as they serve
-[`inDateRange`](#indaterange).
-
-- Dimension types: `time`.
-
-```json
-{
-  "member": "posts.time",
-  "operator": "afterDate",
-  "values": ["2015-01-01"]
-}
-```
-
-### `afterOrOnDate`
-
-The same as `beforeOrOnDate`, but is used to get all results after or on a specific timestamp.
-The values should be an array of one element in the same format as for [`inDateRange`](#indaterange).
-
-Rollup pre-aggregations serve this filter as they serve
-[`inDateRange`](#indaterange).
-
-- Dimension types: `time`.
-
-```json
-{
-  "member": "posts.time",
-  "operator": "afterOrOnDate",
-  "values": ["2015-01-01"]
-}
-```
+If a rollup pre-aggregation should serve the query, prefer a
+[time dimension](#time-dimensions-format) with a `dateRange` to a date filter: it
+matches rollups in more cases. See [Matching time
+dimensions][ref-matching-time-dimensions].
 
 ### `measureFilter`
 
-The `measureFilter` operator is used to apply an existing measure's filters to
-the current query.
-
-This usually happens when you call
-[`ResultSet.drilldown()`][ref-client-core-resultset-drilldown], which will
-return a query for the drill members. If the original query has a filter on a
-measure, that filter will be added as otherwise the drilldown query will lose
-that context. Not supported by pre-aggregations.
-
-- Applied to measures.
+Applies the [`filters`][ref-measure-filters] and
+[`drill_filters`][ref-measure-drill-filters] of a measure to the query's rows.
+You need it in a query for the rows behind a number, so that it returns only the
+rows that the measure counts, narrowed by `drill_filters`. For measures of views
+and calculated measures, see [Limitations](#limitations).
+[`drillDown()`][ref-drilldown] in the JavaScript SDK adds it for you.
+Pre-aggregations can't serve a query with this operator.
 
 ```json
 {
-  "member": "Orders.count",
-  "operator": "measureFilter"
+  "dimensions": ["orders.id", "orders.created_at"],
+  "filters": [
+    {
+      "member": "orders.completed_count",
+      "operator": "measureFilter"
+    }
+  ]
 }
 ```
 
 ## Boolean logical operators
 
-Filters can contain `or` and `and` logical operators. Logical operators have
-only one of the following properties:
-
-- `or` An array with one or more filters or other logical operators
-- `and` An array with one or more filters or other logical operators
+By default, all `filters` have to match. To match any of several conditions, put
+them in an `or` array. Inside it, use an `and` array for conditions that have to
+match together. This filter matches visitors from one source, and those from
+another source who have no cards:
 
 ```json
 {
@@ -548,17 +279,17 @@ only one of the following properties:
     {
       "member": "visitors.source",
       "operator": "equals",
-      "values": ["some"]
+      "values": ["newsletter"]
     },
     {
       "and": [
         {
           "member": "visitors.source",
           "operator": "equals",
-          "values": ["other"]
+          "values": ["search"]
         },
         {
-          "member": "visitor_checkins.cards_count",
+          "member": "visitors.cards",
           "operator": "equals",
           "values": ["0"]
         }
@@ -568,87 +299,47 @@ only one of the following properties:
 }
 ```
 
-**You can not put dimensions and measures filters in the same logical operator.**
-When Cube generates a SQL query to the data source, dimension and measure filters
-are translated to expressions in `WHERE` and `HAVING` clauses, respectively.  
-In other words, dimension filters apply to raw (unaggregated) data and measure filters
-apply to aggregated data, so it's not possible to express such filters in SQL semantics.
+**Don't mix dimensions and measures in one `or` or `and`: the query fails.**
+Dimensions are filtered before the aggregation and measures after it, so one
+condition can't cover both.
 
 ### Date filters in logical operators
 
-Date operators (`inDateRange`, `notInDateRange`, `beforeDate`, `beforeOrOnDate`,
-`afterDate`, `afterOrOnDate`, `onTheDate`) can be placed inside `or`/`and`
-logical operators. The date predicate is emitted inside the corresponding
-logical group, so you can express date constraints that apply to only one
-branch of an `or`:
+To limit only one branch of an `or` to a date range, use a
+[date filter](#indaterange) in that branch. This filter matches orders from the
+previous two full weeks, and all pending orders, whatever their date:
 
 ```json
 {
-  "filters": [{
-    "or": [
-      {
-        "member": "Orders.createdAt",
-        "operator": "inDateRange",
-        "values": ["last 2 weeks"]
-      },
-      {
-        "member": "Orders.status",
-        "operator": "equals",
-        "values": ["pending"]
-      }
-    ]
-  }]
+  "or": [
+    {
+      "member": "orders.created_at",
+      "operator": "inDateRange",
+      "values": ["last 2 weeks"]
+    },
+    {
+      "member": "orders.status",
+      "operator": "equals",
+      "values": ["pending"]
+    }
+  ]
 }
 ```
 
-The resulting SQL has the date predicate inside the `OR`, not as a global `AND`:
-
-```sql
-WHERE (created_at >= ... AND created_at <= ...)
-   OR (status = 'pending')
-```
-
-This differs from [`timeDimensions.dateRange`](#time-dimensions-format), which
-is always emitted as a global `AND` at the top of the `WHERE` clause and also
-drives granularity. Use a `filters` entry when you need the date constraint
-scoped to one branch of an `or`/`and` group, and `timeDimensions.dateRange`
-for a global date constraint. Unlike a date filter, a `timeDimensions` range
-by default doesn't have to fall on the rollup's period boundaries to match a
-pre-aggregation. See [Matching time dimensions][ref-matching-time-dimensions].
-
-<Warning>
-
-If you set both `timeDimensions.dateRange` and a date filter in `filters` on
-the same member, both predicates are emitted and `AND`-ed together — the
-`timeDimensions` range constrains the entire query, including every branch
-of any `or` group. This is rarely the intended behavior; prefer one path
-or the other.
-
-</Warning>
+Leave out `dateRange` for the same time dimension in `timeDimensions`: it applies
+to the whole query, so it would also limit the pending orders.
 
 ## Time Dimensions Format
 
-Since grouping and filtering by a time dimension is quite a common case, Cube
-provides a convenient shortcut to pass a dimension and a filter as a
-`timeDimension` property.
+Use `timeDimensions` to group a result by period, to limit it to a date range, or
+both:
 
-- `dimension`: Time dimension name.
-- `dateRange`: An array of dates with the following format `YYYY-MM-DD` or in
-  `YYYY-MM-DDTHH:mm:ss.SSS` format. Values should always be local and in query
-  `timezone`. Dates in `YYYY-MM-DD` format are
-  padded to the start and end of the day if used in start and end of date range
-  interval accordingly, e.g., an end date of `2020-01-01` becomes
-  `2020-01-01T23:59:59.999`. If only one date is
-  specified it's equivalent to passing two of the same dates as a date range.
-  You can also pass a string with a [relative date
-  range][ref-relative-date-range], for example, `last quarter`.
-- `compareDateRange`: An array of date ranges to compare measure values. See
-[compare date range queries][ref-compare-date-range] for details.
-- `granularity`: A granularity for a time dimension. It can be one of the [default
-granularities][ref-default-granularities] (e.g., `year` or `week`) or a [custom
-granularity][ref-custom-granularities].
-  If you don't provide a granularity, Cube will only perform filtering by a
-  specified time dimension, without grouping.
+| Property | Description |
+| --- | --- |
+| `dimension` | The time dimension |
+| `granularity` | The period to group by: a [default granularity][ref-default-granularities], such as `week` or `month`, or a [custom one][ref-custom-granularities]. Without it, the time dimension only filters |
+| `dateRange` | An array with the first and the last date, or a string with one date or a [relative date range](#relative-date-range). A relative date range can't be in an array here |
+| `compareDateRange` | An array of date ranges to compare, instead of `dateRange`. Only one time dimension in a query can have it. See [Compare date ranges](#compare-date-ranges) |
 
 ```json
 {
@@ -663,29 +354,14 @@ granularity][ref-custom-granularities].
 }
 ```
 
-You can use [compare date range queries][ref-compare-date-range] when you want
-to see, for example, how a metric performed over a period in the past and how it
-performs now. You can pass two or more date ranges where each of them is in the
-same format as a `dateRange`:
-
-```javascript
-// ...
-const resultSet = await cubeApi.load({
-  measures: ["stories.count"],
-  timeDimensions: [
-    {
-      dimension: "stories.time",
-      compareDateRange: ["this week", ["2020-05-21", "2020-05-28"]],
-      granularity: "month"
-    }
-  ]
-})
-```
+Write a date as `YYYY-MM-DD`, or as `YYYY-MM-DDTHH:mm:ss.SSS` to be more precise.
+Both ends are included, so an end date of `2015-12-31` covers that whole day.
+To use times, pass an array with a start and an end. Dates and times are in the
+query's `timezone`, so write them without a `Z` or an offset.
 
 ### Relative date range
 
-You can also use a string with a relative date range in the `dateRange`
-property, for example:
+To always query recent data, describe the date range in words:
 
 ```json
 {
@@ -700,37 +376,83 @@ property, for example:
 }
 ```
 
-Some of supported formats:
+Use one of these formats, with `second`, `minute`, `hour`, `day`, `week`,
+`month`, `quarter` or `year` as the unit:
 
-- `today`, `yesterday`, or `tomorrow`
-- `last year`, `last quarter`, or `last 360 days`
-- `next month` or `last 6 months` (current date not included)
-- `from 7 days ago to now` or `from now to 2 weeks from now` (current date
-  included)
+| Format | Covers |
+| --- | --- |
+| `today`, `yesterday`, `tomorrow` | That day |
+| `this week` | The whole current period, including its future days. Weeks start on Monday |
+| `last week`, `next month` | The whole previous or next period |
+| `last 6 months`, `next 3 days` | That many whole periods, without the current one |
+| `from 7 days ago to now`, `from now to 2 weeks from now` | Every day from the first date to the last, including both: `from 3 months ago to now` starts three months before today, not on the first of a month. With `hour`, `minute` or `second`, whole hours, minutes or seconds |
 
-<Info>
+Use the formats in the first four rows on their own, not inside `from … to …`:
+see [Limitations](#limitations).
 
-Cube uses the [Chrono][chrono-website] library to parse relative dates. Please
-refer to its documentation for more examples.
+Cube parses any other text with the [Chrono][link-chrono] library. If the text
+names one date, it covers that day: `January 2025` is only January 1. To cover
+all of January, pass its first and last dates. If the text has `hour`, `minute`
+or `second`, it covers that hour, minute or second, as in `2 hours ago`.
 
-</Info>
+### Compare date ranges
 
-The same relative-date strings are accepted in the `values` array of date
-filter operators (`inDateRange`, `notInDateRange`, `beforeDate`, etc.) when
-the array contains a single string. See [`inDateRange`](#indaterange) and
-[Date filters in logical operators](#date-filters-in-logical-operators).
+To see how a measure changed between periods, list the periods in
+`compareDateRange`, each in the same format as `dateRange`:
 
-[ref-client-core-resultset-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
-[ref-matching-time-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
-[ref-relative-date-range]: #relative-date-range
-[chrono-website]: https://github.com/wanasit/chrono
+```json
+{
+  "measures": ["stories.count"],
+  "timeDimensions": [
+    {
+      "dimension": "stories.time",
+      "compareDateRange": ["this week", ["2020-05-18", "2020-05-24"]],
+      "granularity": "day"
+    }
+  ]
+}
+```
+
+Set `queryType` to `multi` in the [`/v1/load`][ref-load] request, or it fails.
+The JavaScript SDK does it for you. The response has a result for each range. See
+[Compare date range query][ref-compare-date-range].
+
+## Limitations
+
+- Sorting by a dimension that the query doesn't return has no effect. Neither does
+  sorting by a measure that the query doesn't return, when a pre-aggregation
+  serves the query. For a measure, add it to `measures`
+  ([#12753](https://github.com/cube-js/cube/issues/12753)).
+- `measureFilter` has no effect on a measure of a view, so the query returns all
+  rows. Name the measure of the cube instead, or repeat its conditions in
+  `filters`.
+- `measureFilter` on a calculated measure doesn't apply the filters of the measures
+  it references. Repeat their conditions in `filters`.
+- `today`, `yesterday`, `tomorrow`, and ranges such as `last week` or
+  `next 3 days` can't be part of a longer range, because Cube ignores the words
+  around them. For example, `from yesterday to now` covers only yesterday. Write
+  `from 1 day ago to now` instead.
+- `from January 1 2025 to October 5 2025` fails with `Can't parse date`, and so
+  does any range that ends in `October`. Write `Oct` instead.
+
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-load]: /api-reference/data/json-query
+[ref-javascript-sdk]: /reference/javascript-sdk
+[ref-join-alias]: /reference/data-modeling/joins#querying-members-through-an-alias
+[ref-segments]: /reference/data-modeling/segments
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit
-[ref-time-zone]: /reference/core-data-apis/queries#time-zone
-[ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
+[ref-pagination]: /recipes/core-data-api/pagination
 [ref-total-query]: /reference/core-data-apis/queries#total-query
+[ref-time-zone]: /reference/core-data-apis/queries#time-zone
 [ref-ungrouped-query]: /reference/core-data-apis/queries#ungrouped-query
+[ref-join-hints]: /docs/data-modeling/joins#join-hints
 [ref-default-order]: /reference/core-data-apis/queries#order
 [ref-default-granularities]: /docs/data-modeling/dimensions#time-dimensions
 [ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
-[wiki-iso-8601]: https://en.wikipedia.org/wiki/ISO_8601
-[ref-join-hints]: /docs/data-modeling/joins#join-hints
+[ref-matching-time-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
+[ref-measure-filters]: /reference/data-modeling/measures#filters
+[ref-measure-drill-filters]: /reference/data-modeling/measures#drill_filters
+[ref-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
+[ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
+[link-tz]: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
+[link-chrono]: https://github.com/wanasit/chrono

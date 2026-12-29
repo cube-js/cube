@@ -1,7 +1,7 @@
 //! A QUERY_CONTEXT case is resolved against the query node computing the
 //! measure: the query itself, or a multi-stage stage at its own grain.
 
-use crate::cube_bridge::query_context::{QueryContextData, QueryContextTimeDimension};
+use crate::planner::{QueryNodeContext, QueryNodeTimeDimension};
 use crate::test_fixtures::cube_bridge::MockSchema;
 use crate::test_fixtures::test_utils::TestContext;
 use indoc::indoc;
@@ -21,9 +21,9 @@ fn aggregations(sql: &str) -> Vec<&'static str> {
         .collect()
 }
 
-fn query_context(ctx: &TestContext, query: &str) -> QueryContextData {
+fn query_context(ctx: &TestContext, query: &str) -> QueryNodeContext {
     let properties = ctx.create_query_properties(query).unwrap();
-    QueryContextData::from_node(&properties, &properties)
+    QueryNodeContext::from_node(&properties, &properties)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -538,11 +538,11 @@ fn test_query_context_names_the_model_members() {
     assert_eq!(
         query_context.time_dimensions,
         vec![
-            QueryContextTimeDimension {
+            QueryNodeTimeDimension {
                 dimension: "orders.created_at".to_string(),
                 granularity: Some("month".to_string()),
             },
-            QueryContextTimeDimension {
+            QueryNodeTimeDimension {
                 dimension: "orders.created_at".to_string(),
                 granularity: Some("day".to_string()),
             },

@@ -70,10 +70,12 @@ Picking an account-wide time zone, or letting users pick their own, changes numb
 A user whose queries move to another time zone sees different daily, weekly and monthly
 totals, because the days split at another midnight.
 
-Cube builds a copy of each pre-aggregation for each time zone in
+Cube builds a copy of a pre-aggregation that converts values to the query's time zone,
+such as one with a time dimension, for each time zone in
 [`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones),
-`UTC` by default. Add every time zone your users query in. Otherwise their queries that
-use pre-aggregations [fail in production](/docs/pre-aggregations/matching-pre-aggregations#common-pitfalls).
+`UTC` by default. Other pre-aggregations have one table that serves every time zone. Add
+every time zone your users query in. Otherwise their queries that use such pre-aggregations can
+[fail in production](/docs/pre-aggregations/matching-pre-aggregations#common-pitfalls).
 
 While **Enable user time zones** is off, every query from Cube's interface and agent runs
 in the deployment's default time zone, unless an API caller passes a zone (see
@@ -85,11 +87,11 @@ is grayed out, and the **Preferences** page has no time zone picker.
 While **Allow personal time zones** is on, each user can pick a time zone on the
 [Preferences](/docs/preferences#time-zone) page. It applies to that user's own work in the
 Cube app: unsaved explorations, workbook reports and Analytics Chat. It also applies when
-they view a dashboard or a saved exploration set to **Viewer time zone** in the Cube app.
-Embedded content never uses it (see
-[embedded time zones](/embedding/iframe/time-zones#how-the-zone-is-resolved)). Cube never
-applies the time zone of a user's device on its own. When the device is in another time
-zone, Cube suggests it.
+they view a dashboard or a saved exploration set to **Viewer time zone** in the Cube app,
+and in [Chat API sessions](#time-zones-in-apis) for that user. Embedded content never uses
+it (see [embedded time zones](/embedding/iframe/time-zones#how-the-zone-is-resolved)).
+Cube never applies the time zone of a user's device on its own. When the device is in
+another time zone, Cube suggests it.
 
 When you turn **Allow personal time zones** off, personal time zones stop applying.
 In the Cube app, unsaved explorations, workbook reports and Analytics Chat then run in the account-wide time zone for
@@ -203,20 +205,22 @@ user time zones are on or off:
   [`/v1/cubesql`](/api-reference/data/sql-query)
   over HTTP;
 - `sessionSettings.timezone` in the [Chat API](/reference/embed-apis/chat-api);
-- the `timezone` argument of the `runQuery` tool on the
+- the `timezone` argument of the `run_query` tool on the
   [MCP server](/docs/integrations/mcp-server/tools#query-and-discovery).
 
 A query without a zone runs in the deployment's
 [default time zone](/docs/data-modeling/configuration#default-time-zone). A Chat API
 session without one is the exception: while user time zones are on, it runs in the
-account-wide time zone.
+account-wide time zone. If the session is for a Cube user (`internalId`) with a
+[personal time zone](#personal-time-zone), and personal time zones are allowed, it runs
+in that one instead.
 
 ## Valid time zone values
 
 Cube takes [IANA time zone names][link-tzdb], such as `America/New_York` or `Asia/Tokyo`.
 It doesn't take a bare UTC offset, such as `+05:30`. The REST (JSON) API, GraphQL API,
 the SQL API's
-[`/v1/cubesql`](/api-reference/data/sql-query) endpoint and `runQuery` return an error for a bare offset or
+[`/v1/cubesql`](/api-reference/data/sql-query) endpoint and `run_query` return an error for a bare offset or
 an unknown name. An embed's `?timezone=` URL parameter, a
 [`cube:action:set-timezone`](/embedding/iframe/events#cube-action-set-timezone) message,
 the `settings.timezone` of a

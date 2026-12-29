@@ -1,176 +1,371 @@
 ---
 title: Authentication and Authorization
-description: Harden the SQL API with `checkSqlAuth`, per-user passwords, security-context switching, and row-level enforcement hooks.
+description: Give each SQL API user their own password and data, and let a BI tool's service account run queries as other users.
 ---
 
-Cube can be configured with dynamic username & password verification system by
-setting a [`checkSqlAuth()`][ref-config-check-sql-auth] function in the
-configuration file. This function should verify username and return
-an object with password and security context.
+Decide who can connect to the [SQL API][ref-sql-api] and which data each of them gets.
+You can give each user a password and a [security context][ref-security-context], or let
+one service account run queries as different users.
 
-If password returned from this function matches provided in connection string
-user will be authenticated with provided security context.
+Outside development mode, Cube Core accepts one user name and password by default, set with
+[`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user) and
+[`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password).
+That user's security context is empty, so the user has no groups and can't query cubes and
+views whose [access policies][ref-dap] are only for groups.
 
-```javascript
+## Use your Cube users {#cube-users}
+
+In Cube, you don't need to configure users for the SQL API. With the [authentication
+integration][ref-auth-integration] on, access policies use the groups and user attributes
+of your [Cube users][ref-users], in two ways:
+
+- **People sign in as themselves,** with their Cube email and either their Cube password
+  or their [personal Core Data API token][ref-personal-token]. See [what each one
+  needs](/reference/core-data-apis/sql-api#cube-cloud).
+- **A service account runs queries as them.** The deployment's SQL API user can [switch to
+  any Cube user](#virtual-user-filter) by their email.
+
+<Warning>
+
+Anyone who has the deployment's SQL API user name and password can query data as any Cube
+user. Share them only with services you trust.
+
+</Warning>
+
+To set up SQL users in Cube Core, or SQL users who aren't Cube users, follow the next
+section.
+
+## Give each user a password and a security context {#security-context-row-level-security}
+
+Define [`check_sql_auth`][ref-config-check-sql-auth] to look up the user who signs in.
+Return their password, which Cube compares with the one the client sent, and their
+security context. Throw an error for a user you don't know. Your function replaces
+`CUBEJS_SQL_USER` and `CUBEJS_SQL_PASSWORD`: to keep that account working, return it too.
+With the authentication integration on, [Cube users](#cube-users) can still sign in as
+themselves.
+
+Here, `alice` is a manager, and `bob` is in sales and works with one state.
+`bi_service` is a service account for a BI tool, with a group of its own.
+[`context_to_groups`][ref-config-context-to-groups] tells access policies where to find the
+groups:
+
+<CodeGroup>
+
+```python title="cube.py"
+from cube import config
+import os
+
+# For example, loaded from your user service
+USERS = {
+  'alice': {
+    'password': os.environ['ALICE_PASSWORD'],
+    'securityContext': {'cubeCloud': {'groups': ['managers']}}
+  },
+  'bob': {
+    'password': os.environ['BOB_PASSWORD'],
+    'securityContext': {'cubeCloud': {'groups': ['sales']}, 'state': 'us-il'}
+  },
+  'bi_service': {
+    'password': os.environ['BI_SERVICE_PASSWORD'],
+    'securityContext': {'cubeCloud': {'groups': ['services']}}
+  }
+}
+
+@config('check_sql_auth')
+def check_sql_auth(req: dict, user_name: str, password: str) -> dict:
+  if user_name not in USERS:
+    raise Exception('Access denied')
+
+  return USERS[user_name]
+
+@config('context_to_groups')
+def context_to_groups(ctx: dict) -> list[str]:
+  security_context = ctx.get('securityContext') or {}
+  return (security_context.get('cubeCloud') or {}).get('groups', [])
+```
+
+```javascript title="cube.js"
+// For example, loaded from your user service
+const USERS = {
+  alice: {
+    password: process.env.ALICE_PASSWORD,
+    securityContext: { cubeCloud: { groups: ['managers'] } }
+  },
+  bob: {
+    password: process.env.BOB_PASSWORD,
+    securityContext: { cubeCloud: { groups: ['sales'] }, state: 'us-il' }
+  },
+  bi_service: {
+    password: process.env.BI_SERVICE_PASSWORD,
+    securityContext: { cubeCloud: { groups: ['services'] } }
+  }
+};
+
 module.exports = {
-  checkSqlAuth: async (req, username) => {
-    if (username === "fooUser") {
-      return {
-        password: "mypassword",
-        securityContext: {}
+  checkSqlAuth: (req, user_name, password) => {
+    const user = USERS[user_name];
+
+    if (!user) {
+      throw new Error('Access denied');
+    }
+
+    return user;
+  },
+
+  contextToGroups: ({ securityContext }) => {
+    return securityContext?.cubeCloud?.groups ?? [];
+  }
+};
+```
+
+</CodeGroup>
+
+If you can't read a user's password, such as when another system checks it, see
+[`check_sql_auth`][ref-config-check-sql-auth] for the `password` argument and
+`skipPasswordCheck`. Your function also has to accept calls without a password, as described
+there. Cube makes them when a session [switches users](#virtual-user-filter), and to [check
+an open session again](#change-or-remove-access).
+
+## Limit the data each user gets
+
+Write [access policies][ref-dap] on the views that people query. They work the same in
+the SQL API as in the other APIs.
+
+A view's policies don't apply to queries that read the cubes behind it directly, so
+[hide those cubes][ref-mls-hide-cubes] with `public: false`. In Cube Core development
+mode, users can still query hidden cubes.
+
+With this policy, managers get every row of the view, and sales get only the rows of
+their own state:
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes: "*"
+      - join_path: orders.users
+        includes:
+          - city
+          - state
+
+    access_policy:
+      - group: managers
+        row_level:
+          allow_all: true
+
+      - group: sales
+        row_level:
+          filters:
+            - member: state
+              operator: equals
+              values: ["{ securityContext.state }"]
+```
+
+```javascript title="JavaScript"
+view(`orders_view`, {
+  cubes: [
+    {
+      join_path: orders,
+      includes: `*`
+    },
+    {
+      join_path: orders.users,
+      includes: [`city`, `state`]
+    }
+  ],
+
+  access_policy: [
+    {
+      group: `managers`,
+      row_level: {
+        allow_all: true
+      }
+    },
+    {
+      group: `sales`,
+      row_level: {
+        filters: [
+          {
+            member: `state`,
+            operator: `equals`,
+            values: [securityContext.state]
+          }
+        ]
       }
     }
-
-    throw new Error("Incorrect user name or password")
-  }
-}
+  ]
+})
 ```
 
-## Security Context (Row-Level Security)
+</CodeGroup>
 
-Cube's SQL API can also use the Security Context for [Dynamic data model
-creation][ref-dynamic-schemas] or [`queryRewrite`][ref-config-queryrewrite]
-property in your configuration file.
+`alice` and `bob` now get different results from the same query:
 
-By default, the SQL API uses the current user's Security Context, but this
-behaviour can be modified so that certain users are allowed to switch. To do
-this, we must first define which user is allowed to change Security Context:
+```sql
+SELECT state, MEASURE(count) FROM orders_view GROUP BY 1;
+```
 
-### Example
+| User | Result |
+| --- | --- |
+| `alice` | A row for every state |
+| `bob` | One row, for `us-il` |
 
-First, you need to define what user is allowed to change security context:
+Policies can also [hide or mask members][ref-dap-masking]. To add filters in code instead,
+use [`query_rewrite`][ref-config-queryrewrite]. The security context is also
+available in a [dynamic data model][ref-dynamic-schemas].
+
+## Run queries as another user {#virtual-user-filter}
+
+A BI tool often connects with one service account for everyone. To still give each person
+their own data, let that account switch to the person who runs the query. The query then
+uses that person's security context.
+
+In Cube, the deployment's SQL API user can already switch to any [Cube user](#cube-users)
+when the authentication integration is on.
+In Cube Core, or to use a service account of your own in Cube, name the account that can
+switch:
 
 ```dotenv
-CUBEJS_SQL_SUPER_USER=admin
+CUBEJS_SQL_SUPER_USER=bi_service
 ```
 
-Then configure the [`contextToAppId()`][ref-config-ctx-to-app-id],
-[`queryRewrite()`][ref-config-queryrewrite] and
-[`checkSqlAuth()`][ref-config-check-sql-auth] properties in your `cube.js`
-configuration file:
+In Cube, this account replaces the deployment's SQL API user, which then can't switch. To
+let more than one account switch, [define a function](#choose-who-can-switch).
 
-```javascripttitle="cube.js"
-module.exports = {
-  // Create a new appId for each team so that a separate data model is
-  // compiled for each of them and `COMPILE_CONTEXT` can be used below
-  // https://docs.cube.dev/reference/configuration/config#context_to_app_id
-  contextToAppId: ({ securityContext }) => {
-    return securityContext.team
-  },
+### Switch for the whole session
 
-  // Enforce a default value for `team` if one is not provided
-  // in the security context
-  // https://docs.cube.dev/reference/configuration/config#extend_context
-  extendContext: ({ securityContext }) => {
-    if (!securityContext.team) {
-      securityContext.team = "public"
-    }
+Use `SET ROLE` when your tool can run a statement after it connects. In Cube, use the
+person's email, in double quotes:
 
-    return {
-      securityContext
-    }
-  },
+<CodeGroup>
 
-  // Here we create a new security context for each team so that we can
-  // use it in our data model later
-  checkSqlAuth: (query, username) => {
-    const securityContext = {
-      team: username
-    }
+```sql title="Cube"
+SET ROLE "bob@example.com";
+```
 
-    return {
-      password: process.env.CUBEJS_SQL_PASSWORD,
-      securityContext: securityContext
+```sql title="Cube Core"
+SET ROLE bob;
+```
+
+</CodeGroup>
+
+- Send it as a separate request, before the queries. Cube loads the tables a user can see
+  once per request.
+- If the statement fails, stop. Later queries run as the user the session had before, such
+  as the service account.
+- Send it again after every reconnect. A new connection runs queries as the service account
+  until you do. In Cube, the SQL API regularly [closes old
+  connections][ref-connection-lifetime].
+- By default, the session can't then switch to a different user, not even back to the service
+  account. Open a new connection for the next person, and don't share it through a connection
+  pool.
+
+### Switch for one query
+
+Filter by the `__user` virtual column when your tool can add a filter to each query, such
+as with [row-level security in Preset][preset-docs-rls-inclusive]:
+
+<CodeGroup>
+
+```sql title="Cube"
+SELECT state, MEASURE(count)
+FROM orders_view
+WHERE __user = 'bob@example.com'
+GROUP BY 1;
+```
+
+```sql title="Cube Core"
+SELECT state, MEASURE(count)
+FROM orders_view
+WHERE __user = 'bob'
+GROUP BY 1;
+```
+
+</CodeGroup>
+
+- Add the filter to every `SELECT` that reads a cube or a view, including those in
+  subqueries, CTEs and unions. A part without the filter runs as the service account.
+- The service account has to see the view, or the query fails with `Table or CTE with name
+  'orders_view' not found`. In Cube, the SQL API user has no groups, so use `SET ROLE` for
+  views whose policies are only for groups. For a service account of your own, add a policy
+  for its group. With a filter that matches nothing, the account sees the view and gets no
+  rows on its own:
+
+  <CodeGroup>
+
+  ```yaml title="YAML"
+  - group: services
+    row_level:
+      filters:
+        - member: state
+          operator: equals
+          values: ["no rows"]
+  ```
+
+  ```javascript title="JavaScript"
+  {
+    group: `services`,
+    row_level: {
+      filters: [
+        {
+          member: `state`,
+          operator: `equals`,
+          values: [`no rows`]
+        }
+      ]
     }
   }
-}
-```
+  ```
 
-Now, you can use the `securityContext` in your data model:
+  </CodeGroup>
 
-```twigtitle="model/cubes/users.yml"
-{# Is the current team trusted? #}
-{% set trusted_teams = ['cx', 'exec' ] %}
-{% set is_trusted_team = COMPILE_CONTEXT.securityContext.team in trusted_teams %}
+### Choose who can switch
 
-{# Convenient function to mask values if the current team is not trusted #}
-{% macro masked(sql, is_visible) -%}
-{{ sql if is_visible else "\"'--- masked ---'\"" }}
-{%- endmacro %}
+To decide who can switch to whom, such as to keep the service account from running queries
+as an administrator, define [`can_switch_sql_user`][ref-config-can-switch-sql-user]. It
+replaces `CUBEJS_SQL_SUPER_USER`, so allow the service account in it. A user for whom
+`check_sql_auth` returns `superuser: true` can always switch.
 
-cubes:
-  - name: users
-    sql_table: users
-    public: false
+## Change or remove a user's access {#change-or-remove-access}
 
-    dimensions:
+An open session keeps its security context for 5 minutes. On the first query after that,
+Cube calls `check_sql_auth` again:
 
-      {# This property will be masked unless the requesting user is part of a trusted team #}
-      - name: first_name
-        sql: {{ masked('first_name', is_trusted_team) }}
-        type: string
+- If it returns a different security context, the session uses it from then on.
+- If it throws an error, such as for a user you removed, Cube closes the session.
 
-      {# This property will be masked unless the requesting user is part of a trusted team #}
-      - name: last_name
-        sql: {{ masked('last_name', is_trusted_team) }}
-        type: string
+After a switch, Cube checks the user that the session switched to, not the service account.
+A changed password or a revoked personal token doesn't close open sessions.
 
-      - name: state
-        sql: state
-        type: string
+For [Cube users](#cube-users), Cube also looks up their groups and user attributes when they
+run a query, so a change to those applies without waiting for this check.
 
-      - name: city
-        sql: city
-        type: string
-
-      - name: created_at
-        sql: created_at
-        type: time
-
-    measures:
-      - name: count
-        type: count
-
-```
-
-## Virtual User Filter
-
-With the above now configured, we can query Cube using SQL with a user that is
-part of a trusted team:
-
-```sql
-SELECT users_city, users_first_name, users_last_name
-FROM users
-WHERE __user = 'cx'
-```
-
-This pairs well with other security functionality in tools like Preset, which
-allows configuring [row-level security to allow
-access][preset-docs-rls-inclusive] to data based on the current user's security
-context.
-
-If it's not enough for your case, you define your logic for check with
-[`canSwitchSqlUser` property][ref-config-can-switch-sql-user] in your `cube.js`
-configuration file.
-
-You can change security context for specific query via virtual filter on:
-
-```sql
-SELECT * FROM orders WHERE __user = 'anotheruser';
-```
+To change the interval, set
+[`CUBESQL_AUTH_EXPIRE_SECS`](/reference/configuration/environment-variables#cubesql_auth_expire_secs).
 
 ## Session visibility
 
-System views such as `pg_catalog.pg_stat_activity` hide some details, such as
-query text, of sessions that belong to other users. A session belongs to the same
-user only when both the user name and the security context returned by
-[`checkSqlAuth()`][ref-config-check-sql-auth] are equal. Users for which
-`checkSqlAuth()` returns `superuser: true` can see details of all sessions.
+In `pg_catalog.pg_stat_activity`, a user sees the details, such as the query text, of only
+their own sessions: those with the same user name and security context. A user for whom
+`check_sql_auth` returns `superuser: true` sees the details of every session on the same
+instance.
 
 [preset-docs-rls-inclusive]:
   https://docs.preset.io/docs/row-level-security-rls#define-inclusive-regular-rls-filter
-[ref-config-can-switch-sql-user]: /reference/configuration/config#canswitchsqluser
-[ref-config-check-sql-auth]: /reference/configuration/config#checksqlauth
-[ref-config-ctx-to-app-id]: /reference/configuration/config#context_to_app_id
-[ref-config-queryrewrite]: /reference/configuration/config#queryrewrite
+[ref-config-can-switch-sql-user]: /reference/configuration/config#can_switch_sql_user
+[ref-config-check-sql-auth]: /reference/configuration/config#check_sql_auth
+[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
+[ref-connection-lifetime]: /reference/core-data-apis/sql-api#connection-lifetime
+[ref-config-context-to-groups]: /reference/configuration/config#context_to_groups
+[ref-users]: /admin/users-and-permissions/manage-users
+[ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
+[ref-dap]: /docs/data-modeling/data-access-policies
+[ref-dap-masking]: /docs/data-modeling/data-access-policies#data-masking
 [ref-dynamic-schemas]: /docs/data-modeling/dynamic
+[ref-mls-hide-cubes]: /docs/data-modeling/access-control/member-level-security#managing-member-level-access
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-security-context]: /docs/data-modeling/access-control/context
+[ref-sql-api]: /reference/core-data-apis/sql-api

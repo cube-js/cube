@@ -161,10 +161,9 @@ impl WrapperRules {
                     subst.insert(
                         alias_to_cube_var,
                         egraph.add(LogicalPlanLanguage::WrapperReplacerContextAliasToCube(
-                            WrapperReplacerContextAliasToCube(vec![(
-                                "".to_string(),
-                                cube.name.to_string(),
-                            )]),
+                            WrapperReplacerContextAliasToCube(
+                                vec![("".to_string(), cube.name.to_string())].into(),
+                            ),
                         )),
                     );
                     // We don't want to mark current query as a grouped, because we create pullup replacer out of thin air here

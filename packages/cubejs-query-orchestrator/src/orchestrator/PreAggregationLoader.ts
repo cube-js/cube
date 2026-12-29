@@ -17,7 +17,7 @@ import {
   UnloadOptions
 } from '@cubejs-backend/base-driver';
 import { DriverFactory } from './DriverFactory';
-import { PreAggTableToTempTableNames, QueryCache } from './QueryCache';
+import { PreAggTableToTempTableNames, QueryCache, QueryWithParams } from './QueryCache';
 import { ContinueWaitError } from './ContinueWaitError';
 import { withLargeStreamWarning } from './StreamObjectsCounter';
 import {
@@ -956,6 +956,19 @@ export class PreAggregationLoader {
   }
 
   /**
+   * The pre-aggregation's SELECT, reading the pre-aggregations it is built from
+   * by their versioned table names. Its SQL names them unversioned, as `loadSql`
+   * does, and no table by that name exists.
+   */
+  protected preAggregationSql(): QueryWithParams {
+    const [sql, params] = this.preAggregation.sql;
+    return [
+      QueryCache.replacePreAggregationTableNamesInSql(sql, this.preAggregationsTablesToTempTables),
+      params,
+    ];
+  }
+
+  /**
    * Strategy to copy pre-aggregation from source db (for read-only permissions) to external data
    */
   protected async refreshReadOnlyExternalStrategy(
@@ -964,13 +977,18 @@ export class PreAggregationLoader {
     saveCancelFn: SaveCancelFn,
     invalidationKeys: InvalidationKeys
   ) {
-    const [sql, params] = this.preAggregation.sql;
+    const [sql, params] = this.preAggregationSql();
     const targetTableName = this.targetTableName(newVersionEntry);
 
     const queryOptions = this.queryOptions(invalidationKeys, sql, params, targetTableName, newVersionEntry);
     this.logExecutingSql(queryOptions);
-    this.logger('Downloading external pre-aggregation via query', queryOptions);
     const externalDriver = await this.externalDriverFactory();
+
+    if (await this.buildInExternalDriver(client, externalDriver, newVersionEntry, saveCancelFn, queryOptions)) {
+      return;
+    }
+
+    this.logger('Downloading external pre-aggregation via query', queryOptions);
     const capabilities = externalDriver.capabilities && externalDriver.capabilities();
 
     let tableData: DownloadQueryResultsResult;
@@ -1020,6 +1038,49 @@ export class PreAggregationLoader {
     }
 
     await this.loadCache.fetchTables(this.preAggregation);
+  }
+
+  /**
+   * Builds the table inside the database that keeps it, if that is the data source too: its rows
+   * don't pass through this process. Returns `false` if they have to.
+   */
+  protected async buildInExternalDriver(
+    client: DriverInterface,
+    externalDriver: DriverInterface,
+    newVersionEntry: VersionEntry,
+    saveCancelFn: SaveCancelFn,
+    queryOptions: QueryOptions
+  ): Promise<boolean> {
+    // A stream is read from its offset on, which a query can't do
+    if (!externalDriver.createTableFromQuery || this.preAggregation.streamOffset) {
+      return false;
+    }
+
+    const [sql, params] = this.preAggregationSql();
+    const table = this.targetTableName(newVersionEntry);
+    const isBuilt = await saveCancelFn(
+      externalDriver.createTableFromQuery(client, table, sql, params, queryOptions, {
+        aggregationsColumns: this.preAggregation.aggregationsColumns,
+        createTableIndexes: this.prepareCreateTableIndexes(newVersionEntry),
+      })
+    ).catch(async (error: any) => {
+      this.logger('Building external pre-aggregation in place error', {
+        ...queryOptions,
+        error: error?.stack || error?.message
+      });
+      await this.dropPartiallyBuiltTable(externalDriver, table, queryOptions);
+      throw error;
+    });
+
+    if (!isBuilt) {
+      return false;
+    }
+
+    this.logger('Building external pre-aggregation in place completed', queryOptions);
+    await this.finishExternalBuild(externalDriver, table, saveCancelFn, queryOptions);
+    // Again, as the cached list still has the orphaned tables that were dropped
+    await this.loadCache.fetchTables(this.preAggregation);
+    return true;
   }
 
   protected getUnloadOptions(): UnloadOptions {
@@ -1160,7 +1221,7 @@ export class PreAggregationLoader {
    * prepares download data when temp table = false
    */
   protected async getTableDataWithoutTempTable(client: DriverInterface, table: string, saveCancelFn: SaveCancelFn, queryOptions: QueryOptions, externalDriverCapabilities: DriverCapabilities) {
-    const [sql, params] = this.preAggregation.sql;
+    const [sql, params] = this.preAggregationSql();
 
     let tableData: DownloadTableData;
 
@@ -1233,6 +1294,15 @@ export class PreAggregationLoader {
       throw error;
     });
     this.logger('Uploading external pre-aggregation completed', queryOptions);
+    await this.finishExternalBuild(externalDriver, table, saveCancelFn, queryOptions);
+  }
+
+  protected async finishExternalBuild(
+    externalDriver: DriverInterface,
+    table: string,
+    saveCancelFn: SaveCancelFn,
+    queryOptions: QueryOptions
+  ) {
     await this.reportBuildLanded(table);
 
     await this.loadCache.fetchTables(this.preAggregation);

@@ -1,0 +1,294 @@
+{
+ "types": {
+  "type": "struct",
+  "schema-id": 0,
+  "fields": [
+   {
+    "id": 1,
+    "name": "id",
+    "required": false,
+    "type": "long"
+   },
+   {
+    "id": 2,
+    "name": "b",
+    "required": false,
+    "type": "boolean"
+   },
+   {
+    "id": 3,
+    "name": "i",
+    "required": false,
+    "type": "int"
+   },
+   {
+    "id": 4,
+    "name": "r",
+    "required": false,
+    "type": "float"
+   },
+   {
+    "id": 5,
+    "name": "d",
+    "required": false,
+    "type": "double"
+   },
+   {
+    "id": 6,
+    "name": "dec",
+    "required": false,
+    "type": "decimal(9, 2)"
+   },
+   {
+    "id": 7,
+    "name": "big",
+    "required": false,
+    "type": "decimal(38, 10)"
+   },
+   {
+    "id": 8,
+    "name": "dt",
+    "required": false,
+    "type": "date"
+   },
+   {
+    "id": 9,
+    "name": "ts",
+    "required": false,
+    "type": "timestamptz"
+   },
+   {
+    "id": 10,
+    "name": "tn",
+    "required": false,
+    "type": "timestamp"
+   },
+   {
+    "id": 11,
+    "name": "s",
+    "required": false,
+    "type": "string"
+   },
+   {
+    "id": 12,
+    "name": "bin",
+    "required": false,
+    "type": "binary"
+   },
+   {
+    "id": 13,
+    "name": "l",
+    "required": false,
+    "type": {
+     "type": "list",
+     "element-id": 18,
+     "element": "int",
+     "element-required": false
+    }
+   },
+   {
+    "id": 14,
+    "name": "ls",
+    "required": false,
+    "type": {
+     "type": "list",
+     "element-id": 19,
+     "element": {
+      "type": "struct",
+      "fields": [
+       {
+        "id": 20,
+        "name": "x",
+        "required": false,
+        "type": "int"
+       },
+       {
+        "id": 21,
+        "name": "y",
+        "required": false,
+        "type": "string"
+       }
+      ]
+     },
+     "element-required": false
+    }
+   },
+   {
+    "id": 15,
+    "name": "m",
+    "required": false,
+    "type": {
+     "type": "map",
+     "key-id": 22,
+     "key": "string",
+     "value-id": 23,
+     "value": "int",
+     "value-required": false
+    }
+   },
+   {
+    "id": 16,
+    "name": "mi",
+    "required": false,
+    "type": {
+     "type": "map",
+     "key-id": 24,
+     "key": "int",
+     "value-id": 25,
+     "value": "string",
+     "value-required": false
+    }
+   },
+   {
+    "id": 17,
+    "name": "st",
+    "required": false,
+    "type": {
+     "type": "struct",
+     "fields": [
+      {
+       "id": 26,
+       "name": "a",
+       "required": false,
+       "type": "int"
+      },
+      {
+       "id": 27,
+       "name": "b",
+       "required": false,
+       "type": "string"
+      },
+      {
+       "id": 28,
+       "name": "c",
+       "required": false,
+       "type": {
+        "type": "struct",
+        "fields": [
+         {
+          "id": 29,
+          "name": "d",
+          "required": false,
+          "type": "long"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "evolved": {
+  "type": "struct",
+  "schema-id": 0,
+  "fields": [
+   {
+    "id": 11,
+    "name": "first",
+    "required": false,
+    "type": "string"
+   },
+   {
+    "id": 1,
+    "name": "id",
+    "required": false,
+    "type": "long"
+   },
+   {
+    "id": 2,
+    "name": "b",
+    "required": false,
+    "type": "int"
+   },
+   {
+    "id": 3,
+    "name": "f",
+    "required": false,
+    "type": "double"
+   },
+   {
+    "id": 4,
+    "name": "dec",
+    "required": false,
+    "type": "decimal(12, 2)"
+   },
+   {
+    "id": 5,
+    "name": "st",
+    "required": false,
+    "type": {
+     "type": "struct",
+     "fields": [
+      {
+       "id": 7,
+       "name": "w",
+       "required": false,
+       "type": "int"
+      },
+      {
+       "id": 10,
+       "name": "z",
+       "required": false,
+       "type": "int"
+      }
+     ]
+    }
+   },
+   {
+    "id": 9,
+    "name": "gone",
+    "required": false,
+    "type": "int"
+   }
+  ]
+ },
+ "generic": {
+  "type": "struct",
+  "schema-id": 0,
+  "fields": [
+   {
+    "id": 1,
+    "name": "id",
+    "required": false,
+    "type": "int"
+   },
+   {
+    "id": 2,
+    "name": "u",
+    "required": false,
+    "type": "uuid"
+   },
+   {
+    "id": 3,
+    "name": "fx",
+    "required": false,
+    "type": "fixed[3]"
+   },
+   {
+    "id": 4,
+    "name": "tm",
+    "required": false,
+    "type": "time"
+   },
+   {
+    "id": 5,
+    "name": "name",
+    "required": false,
+    "type": "string"
+   },
+   {
+    "id": 6,
+    "name": "dec",
+    "required": false,
+    "type": "decimal(20, 3)"
+   },
+   {
+    "id": 7,
+    "name": "at",
+    "required": false,
+    "type": "timestamp"
+   }
+  ]
+ }
+}

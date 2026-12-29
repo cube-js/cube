@@ -83,8 +83,9 @@ pub struct CompilerCacheImpl {
 pub struct CompilerCacheEntry {
     meta_context: Arc<MetaContext>,
     rewrite_rules: RWLockAsync<HashMap<bool, Arc<Vec<CubeRewrite>>>>,
-    parameterized_cache: MokaCache<[u8; 32], CubeEGraph>,
-    queries_cache: MokaCache<[u8; 32], CubeEGraph>,
+    // moka clones the value it is given on insert, so the graphs are shared
+    parameterized_cache: MokaCache<[u8; 32], Arc<CubeEGraph>>,
+    queries_cache: MokaCache<[u8; 32], Arc<CubeEGraph>>,
     pre_aggregation_matches: MokaCache<[u8; 32], bool>,
 }
 
@@ -141,7 +142,7 @@ impl CompilerCache for CompilerCacheImpl {
         let graph_key = egraph_hash(&parameterized_graph, None);
 
         if let Some(rewrite_entry) = cache_entry.parameterized_cache.get(&graph_key).await {
-            return Ok(rewrite_entry);
+            return Ok(rewrite_entry.as_ref().clone());
         }
 
         let cache_entry_clone = Arc::clone(&cache_entry);
@@ -151,7 +152,7 @@ impl CompilerCache for CompilerCacheImpl {
             .await?;
         cache_entry
             .parameterized_cache
-            .insert(graph_key, rewrite_entry.clone())
+            .insert(graph_key, Arc::new(rewrite_entry.clone()))
             .await;
         Ok(rewrite_entry)
     }
@@ -175,7 +176,7 @@ impl CompilerCache for CompilerCacheImpl {
         let graph_key = egraph_hash(&input_plan, Some(param_values));
 
         if let Some(plan) = cache_entry.queries_cache.get(&graph_key).await {
-            return Ok(plan);
+            return Ok(plan.as_ref().clone());
         }
 
         let cache_entry_clone = Arc::clone(&cache_entry);
@@ -199,7 +200,7 @@ impl CompilerCache for CompilerCacheImpl {
 
         cache_entry
             .queries_cache
-            .insert(graph_key, final_plan.clone())
+            .insert(graph_key, Arc::new(final_plan.clone()))
             .await;
 
         Ok(final_plan)

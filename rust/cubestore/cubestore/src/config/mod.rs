@@ -15,6 +15,8 @@ use crate::cluster::{Cluster, ClusterImpl, ClusterMetaStoreClient};
 use crate::config::injection::{DIService, Injector};
 use crate::config::processing_loop::ProcessingLoop;
 use crate::http::HttpServer;
+use crate::iceberg::config::IcebergConfig;
+use crate::iceberg::{IcebergService, IcebergServiceImpl, TcpWorkerConnector, WorkerConnector};
 use crate::import::host_filter::LocationHostFilter;
 use crate::import::limits::ConcurrencyLimits;
 use crate::import::{ImportService, ImportServiceImpl, LocationsValidator, LocationsValidatorImpl};
@@ -25,7 +27,7 @@ use crate::metastore::{
 use crate::mysql::{MySqlServer, SqlAuthDefaultImpl, SqlAuthService};
 use crate::queryplanner::metadata_cache::BasicMetadataCacheFactory;
 use crate::queryplanner::query_executor::{QueryExecutor, QueryExecutorImpl};
-use crate::queryplanner::{QueryPlanner, QueryPlannerImpl};
+use crate::queryplanner::{QueryPlanner, QueryPlannerImpl, StateTables};
 use crate::remotefs::cleanup::RemoteFsCleanup;
 use crate::remotefs::gcs::GCSRemoteFs;
 use crate::remotefs::minio::MINIORemoteFs;
@@ -78,7 +80,7 @@ const LOST_IN_MEMORY_CHUNKS_CLEANUP_RETRY_DELAY: Duration = Duration::from_secs(
 const IN_MEMORY_CHUNK_STATES_INTERVAL: Duration = Duration::from_secs(60);
 
 // Spreads the workers' lookups on the main node instead of keeping them aligned from boot.
-fn jittered(interval: Duration) -> Duration {
+pub fn jittered(interval: Duration) -> Duration {
     interval.mul_f64(rand::thread_rng().gen_range(0.8..1.2))
 }
 
@@ -234,6 +236,20 @@ impl CubeServices {
                     }
                 }
             });
+        }
+
+        if self
+            .injector
+            .has_service_typed::<dyn IcebergService>()
+            .await
+        {
+            let iceberg = self
+                .injector
+                .get_service_typed::<dyn IcebergService>()
+                .await;
+            let is_router = !self.cluster.is_select_worker();
+            let stop_token = self.cluster.stop_token();
+            cube_ext::spawn(async move { iceberg.clean_up(is_router, stop_token).await });
         }
 
         if self
@@ -549,6 +565,11 @@ pub trait ConfigObj: DIService {
     /// Whether `http(s)://` import locations are refused non-public IP addresses (also after
     /// DNS resolution) that `location_allow_hosts` does not list as a subnet or IP.
     fn location_deny_private_ips(&self) -> bool;
+
+    /// Memory that operators of one query on one node may reserve. `None` is no limit.
+    fn query_memory_limit(&self) -> Option<usize>;
+
+    fn iceberg_config(&self) -> &IcebergConfig;
 
     fn meta_store_snapshot_interval(&self) -> u64;
 
@@ -910,6 +931,8 @@ pub struct ConfigObjImpl {
     pub location_allow_local_fs: bool,
     pub location_allow_hosts: Vec<String>,
     pub location_deny_private_ips: bool,
+    pub query_memory_limit: Option<usize>,
+    pub iceberg: IcebergConfig,
     pub enable_topk: bool,
     pub load_aware_import_placement_enabled: bool,
     pub repartition_chunks_time_budget_secs: u64,
@@ -1116,6 +1139,14 @@ impl ConfigObj for ConfigObjImpl {
 
     fn location_deny_private_ips(&self) -> bool {
         self.location_deny_private_ips
+    }
+
+    fn query_memory_limit(&self) -> Option<usize> {
+        self.query_memory_limit
+    }
+
+    fn iceberg_config(&self) -> &IcebergConfig {
+        &self.iceberg
     }
 
     fn meta_store_snapshot_interval(&self) -> u64 {
@@ -1673,6 +1704,32 @@ fn env_flag(name: &str, default: bool) -> bool {
     }
 }
 
+/// Whether nodes send select plans' bytes as one byte string. Cube Store versions without this
+/// flag can't read that, so it stays off until every node of a cluster can.
+pub fn slim_select_plans() -> bool {
+    static SLIM_SELECT_PLANS: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| env_strict_flag("CUBESTORE_SLIM_SELECT_PLANS", false));
+    *SLIM_SELECT_PLANS
+}
+
+/// Whether select plans carry tables without their import locations, which queries never read.
+pub fn select_plans_without_import_locations() -> bool {
+    static WITHOUT_IMPORT_LOCATIONS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        env_strict_flag("CUBESTORE_SELECT_PLANS_WITHOUT_IMPORT_LOCATIONS", true)
+    });
+    *WITHOUT_IMPORT_LOCATIONS
+}
+
+/// A boolean env read that panics on a value [`parse_flag`] does not recognize, for switches where
+/// falling back to the default could send nodes data they can't read.
+fn env_strict_flag(name: &str, default: bool) -> bool {
+    match env::var(name) {
+        Err(_) => default,
+        Ok(v) => parse_flag(&v)
+            .unwrap_or_else(|| panic!("expected a boolean for '{}', found '{}'", name, v)),
+    }
+}
+
 pub fn env_parse<T>(name: &str, default: T) -> T
 where
     T: FromStr,
@@ -1986,6 +2043,9 @@ impl Config {
     }
 
     pub fn default() -> Config {
+        // Read now so a malformed value stops the node at startup, not on its first select.
+        slim_select_plans();
+        select_plans_without_import_locations();
         let query_timeout = env_parse("CUBESTORE_QUERY_TIMEOUT", 120);
         let query_cache_stale_while_revalidate_secs: u64 =
             env_parse("CUBESTORE_QUERY_CACHE_STALE_WHILE_REVALIDATE", 0);
@@ -2296,6 +2356,69 @@ impl Config {
                     |h| LocationHostFilter::validate_entry(h).map_err(|e| e.message),
                 ),
                 location_deny_private_ips: env_bool("CUBESTORE_LOCATION_DENY_PRIVATE_IPS", false),
+                query_memory_limit: env_parse_optional_size(
+                    "CUBESTORE_QUERY_MEMORY_LIMIT",
+                    None,
+                    None,
+                ),
+                iceberg: IcebergConfig {
+                    memory_limit: env_parse_optional_size(
+                        "CUBESTORE_ICEBERG_MEMORY_LIMIT",
+                        None,
+                        None,
+                    )
+                    .unwrap_or_else(IcebergConfig::default_memory_limit),
+                    spill_dir: env::var("CUBESTORE_ICEBERG_SPILL_DIR").ok().map(PathBuf::from),
+                    max_spill_size: env_parse_size(
+                        "CUBESTORE_ICEBERG_MAX_SPILL_SIZE",
+                        100 << 30,
+                        None,
+                        None,
+                    ),
+                    target_partitions: env_parse_positive_lenient(
+                        "CUBESTORE_ICEBERG_TARGET_PARTITIONS",
+                        IcebergConfig::default_target_partitions(),
+                    ),
+                    task_size: env_parse_size(
+                        "CUBESTORE_ICEBERG_TASK_SIZE",
+                        64 << 20,
+                        None,
+                        Some(1),
+                    ),
+                    broadcast_size: env_parse_size(
+                        "CUBESTORE_ICEBERG_BROADCAST_SIZE",
+                        32 << 20,
+                        None,
+                        None,
+                    ),
+                    join_filter_wait: Duration::from_millis(env_parse(
+                        "CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS",
+                        10_000,
+                    )),
+                    join_reordering: env_bool("CUBESTORE_ICEBERG_JOIN_REORDERING", true),
+                    stage_cache_size: env_parse_size(
+                        "CUBESTORE_ICEBERG_STAGE_CACHE_SIZE",
+                        10 << 30,
+                        None,
+                        None,
+                    ),
+                    stage_cache_ttl: Duration::from_secs(env_parse(
+                        "CUBESTORE_ICEBERG_STAGE_CACHE_TTL_SECS",
+                        24 * 60 * 60,
+                    )),
+                    stage_cache_min_time: Duration::from_millis(env_parse(
+                        "CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS",
+                        1000,
+                    )),
+                    file_cache: env_flag("CUBESTORE_ICEBERG_FILE_CACHE", true),
+                    // Kubernetes evicts pods when less than 10% of the disk is free, or 15% if the
+                    // disk has the container images too.
+                    file_cache_free_percent: 20,
+                    min_retention: Duration::from_secs(env_parse(
+                        "CUBESTORE_ICEBERG_MIN_RETENTION_SECS",
+                        7 * 24 * 60 * 60,
+                    )),
+                },
                 enable_topk: env_bool("CUBESTORE_ENABLE_TOPK", true),
                 load_aware_import_placement_enabled: env_flag(
                     "CUBESTORE_LOAD_AWARE_IMPORT_PLACEMENT",
@@ -2623,6 +2746,24 @@ impl Config {
                 location_allow_local_fs: true,
                 location_allow_hosts: vec!["*".to_string()],
                 location_deny_private_ips: false,
+                query_memory_limit: None,
+                iceberg: IcebergConfig {
+                    memory_limit: 256 << 20,
+                    spill_dir: None,
+                    max_spill_size: 10 << 30,
+                    target_partitions: 4,
+                    task_size: 1,
+                    broadcast_size: 1 << 20,
+                    // Tests on a busy machine still have to see the filters.
+                    join_filter_wait: Duration::from_secs(10),
+                    join_reordering: true,
+                    stage_cache_size: 1 << 30,
+                    stage_cache_ttl: Duration::from_secs(60 * 60),
+                    stage_cache_min_time: Duration::ZERO,
+                    file_cache: true,
+                    file_cache_free_percent: 0,
+                    min_retention: Duration::ZERO,
+                },
                 enable_topk: true,
                 load_aware_import_placement_enabled: true,
                 repartition_chunks_time_budget_secs: 60,
@@ -3393,6 +3534,33 @@ impl Config {
             .register_typed::<dyn MemoryHandler, _, _, _>(async move |_| MemoryHandlerImpl::new())
             .await;
 
+        self.injector
+            .register_typed::<dyn WorkerConnector, _, _, _>(async move |_| {
+                TcpWorkerConnector::new()
+            })
+            .await;
+
+        let query_cache_to_move = query_cache.clone();
+        self.injector
+            .register_typed::<dyn IcebergService, _, _, _>(async move |i| {
+                IcebergServiceImpl::new(
+                    i.get_service_typed().await,
+                    i.get_service_typed().await,
+                    i.get_service("original_remote_fs").await,
+                    i.get_service_typed().await,
+                    i.get_service_typed().await,
+                    i.get_service_typed().await,
+                    i.get_service_typed().await,
+                    i.get_service_typed().await,
+                    StateTables::new(
+                        i.get_service_typed().await,
+                        i.get_service_typed().await,
+                        query_cache_to_move,
+                    ),
+                )
+            })
+            .await;
+
         let query_cache_to_move = query_cache.clone();
         self.injector
             .register_typed::<dyn SqlService, _, _, _>(async move |i| {
@@ -3413,6 +3581,7 @@ impl Config {
                     Duration::from_secs(c.query_timeout()),
                     c.create_table_timeout(),
                     query_cache_to_move,
+                    i.get_service_typed().await,
                     i.get_service_typed().await,
                 )
             })
@@ -3466,6 +3635,7 @@ impl Config {
                         config.transport_max_message_size(),
                         config.transport_max_frame_size(),
                         config.max_ws_connections_per_user(),
+                        Duration::from_secs(config.query_timeout()),
                     )
                 })
                 .await;

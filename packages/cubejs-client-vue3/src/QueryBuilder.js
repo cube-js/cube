@@ -116,6 +116,7 @@ export default {
       limit: null,
       offset: null,
       order: null,
+      timezone: null,
       prevValidatedQuery: null,
       granularities: GRANULARITIES,
       pivotConfig: ResultSet.getNormalizedPivotConfig(query || {}, pivotConfig),
@@ -146,6 +147,8 @@ export default {
       removeOffset,
       order,
       orderMembers,
+      timezone,
+      setTimezone,
     } = this;
 
     let builderProps = {};
@@ -175,6 +178,8 @@ export default {
         order,
         orderMembers,
         setOrder: this.setOrder,
+        timezone,
+        setTimezone,
         pivotConfig: this.pivotConfig,
         updateOrder: {
           set: (memberId, newOrder) => {
@@ -295,7 +300,6 @@ export default {
     validatedQuery() {
       let validatedQuery = {};
       let toQuery = (member) => member.name;
-      // TODO: implement timezone
 
       let hasElements = false;
       QUERY_ELEMENTS.forEach((element) => {
@@ -339,6 +343,10 @@ export default {
 
         if (this.order) {
           validatedQuery.order = this.order;
+        }
+
+        if (this.timezone) {
+          validatedQuery.timezone = this.timezone;
         }
       }
 
@@ -418,6 +426,7 @@ export default {
         limit,
         offset,
         order,
+        timezone,
       } = query || this.initialQuery;
 
       this.measures = measures.map((m, index) => ({
@@ -463,6 +472,7 @@ export default {
       this.limit = limit || 10000;
       this.offset = offset || null;
       this.order = order || null;
+      this.timezone = timezone || null;
     },
     addMember(element, member) {
       const name = element.charAt(0).toUpperCase() + element.slice(1);
@@ -613,6 +623,9 @@ export default {
     setOrder(order = {}) {
       this.order = order;
     },
+    setTimezone(timezone) {
+      this.timezone = timezone || null;
+    },
     emitVizStateChange(partialVizState) {
       this.$emit(
         'vizStateChange',
@@ -654,7 +667,12 @@ export default {
     },
     query: {
       deep: true,
-      handler(query) {
+      handler(query, prevQuery) {
+        // A parent that passes an inline literal sends a new, equal object on each re-render.
+        // Copying it would drop what the builder has changed since: members, order, timezone.
+        if (query !== prevQuery && equals(query, prevQuery)) {
+          return;
+        }
         if (!this.meta) {
           // this is ok as if meta has not been loaded by the time query prop has changed,
           // then the promise for loading meta (found in mounted()) will call

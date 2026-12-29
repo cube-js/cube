@@ -89,7 +89,8 @@ in scope, including ones from before the PR. This overrides the rule in
     "or" / "and" so the last item reads as part of the previous
   - A condition that reads broader or narrower than the cases next to it
   - A circular or empty definition
-  Give the rewritten sentence. Wording that is merely plain is not a finding.
+  Give the rewritten sentence, when one passes *Rewrites you suggest* below.
+  Wording that is merely plain is not a finding.
 - **Conventions** (`conventions`) — *Naming conventions* and the format rules
   in `docs-mintlify/CLAUDE.md`: product and plan naming, callout components,
   frontmatter, root-relative internal links, media hosts.
@@ -112,6 +113,49 @@ in scope, including ones from before the PR. This overrides the rule in
 Severity follows *Reviewing docs*. In addition, a wrong name, default or code
 sample is **high** (users copy it), and a broken link, a missing navigation
 entry or a remedy that does not work for a listed case is **medium**.
+
+## Rewrites you suggest
+
+The author pastes a suggested rewrite as it is, and the next round reviews it
+as part of the page. A rewrite with a defect of its own costs a round, so hold
+it to everything above before you report it:
+
+- Check it against the code like any other claim: every case the code handles,
+  every condition it needs. A rewrite that fixes one case and misstates another
+  is a new `accuracy` finding in waiting.
+- Reread it with the sentences around it for the `clarity` checks: pronouns,
+  "also" or "then" with nothing to refer to, stacked conditions, a pointer by
+  position ("the two items above").
+- Find every place the changed pages state the same rule, and give the final
+  wording for each of them in the one finding. Wording that fixes one place and
+  leaves it disagreeing with another is next round's `consistency` finding.
+- Decide where the text belongs before you word it, by the rule below.
+
+When you can't write a rewrite that passes, report the defect and what the
+text has to say, without a rewrite.
+
+## One place for an exception
+
+`consistency` and `prose` pull against each other when a rule has an exception
+or a rare case: one asks for the exception wherever the rule is stated, the
+other moves it off the main path (*Edge cases on the main path*) and deletes
+the repeat. Settle it one way, every round:
+
+- The exception is stated in full once, in one of the places *Edge cases on
+  the main path* names: the option's reference entry, *Troubleshooting* or
+  *Limitations*. Any of the three the author picked stands; don't ask to move
+  it between them.
+- Every other statement of the rule carries a link to that place, and nothing
+  more of the exception.
+- A statement of the rule that links there does not contradict it and is not a
+  `consistency` finding. The full statement is not a repeat to delete.
+
+So never ask for an exception to be spelled out next to a rule that already
+links to it, and never ask for the linked statement to be cut.
+
+This covers what a reader meets only in an unusual combination of settings.
+Intended but surprising behaviour that every reader meets stays on the main
+path with its reason (*Bugs written as rules*); don't ask to move that.
 
 ## Extra report section
 

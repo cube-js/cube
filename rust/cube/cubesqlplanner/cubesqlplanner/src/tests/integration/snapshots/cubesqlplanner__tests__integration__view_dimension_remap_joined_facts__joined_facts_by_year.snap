@@ -1,0 +1,8 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/view_dimension_remap_joined_facts.rs
+expression: result
+---
+shop__dt_year | shop__carts_count | shop__checkouts_count
+--------------+-------------------+----------------------
+2025          | NULL              | 1                    
+2026          | 3                 | 3

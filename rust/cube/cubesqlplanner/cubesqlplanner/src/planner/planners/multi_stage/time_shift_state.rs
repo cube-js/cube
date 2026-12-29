@@ -1,4 +1,3 @@
-use crate::planner::collectors::find_owned_by_cube_child;
 use crate::planner::filter::typed_filter::resolve_base_symbol;
 use crate::planner::symbols::CalendarDimensionTimeShift;
 use crate::planner::symbols::DimensionSymbol;
@@ -33,7 +32,7 @@ impl TimeShiftState {
         if let Some(shift) = self.dimensions_shifts.get(resolved.id()) {
             return Some(shift);
         }
-        let owned = find_owned_by_cube_child(&resolved).ok()?;
+        let owned = resolved.owned_by_cube_child().ok()?;
         self.dimensions_shifts.get(owned.id())
     }
 
@@ -233,7 +232,7 @@ impl FilterParamsTimeShifts {
         if let Some(interval) = self.interval_shifts.get(resolved.id()) {
             return Some(FilterParamsTimeShift::Interval(interval.clone()));
         }
-        let owned = find_owned_by_cube_child(&resolved).ok()?;
+        let owned = resolved.owned_by_cube_child().ok()?;
         self.interval_shifts
             .get(owned.id())
             .map(|interval| FilterParamsTimeShift::Interval(interval.clone()))

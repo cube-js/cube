@@ -2,17 +2,13 @@
 //! plan, collectors and filters walk these links to reach the member that
 //! computes the value.
 
-use super::{sym, Model};
+use super::{owned, sym, Model};
 use crate::planner::MemberSymbol;
 use crate::tests::contract::table::check_table;
 use std::rc::Rc;
 
 fn opt_sym(symbol: Option<Rc<MemberSymbol>>) -> Option<String> {
     symbol.as_ref().map(sym)
-}
-
-fn owned(s: Option<&str>) -> Option<String> {
-    s.map(str::to_string)
 }
 
 fn td_behind_references(symbol: &MemberSymbol) -> Option<String> {

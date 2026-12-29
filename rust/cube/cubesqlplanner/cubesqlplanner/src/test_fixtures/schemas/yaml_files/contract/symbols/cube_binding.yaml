@@ -11,6 +11,10 @@ cubes:
         alias: via_alias
         sql: "{CUBE}.target_id = {via_alias}.id"
         relationship: many_to_one
+      - name: sql_alias_cube
+        alias: via_sql_alias
+        sql: "{CUBE}.other_id_2 = {via_sql_alias}.id"
+        relationship: many_to_one
     dimensions:
       - name: col
         type: string
@@ -95,6 +99,11 @@ cubes:
   - name: sql_alias_cube
     sql_table: sql_alias_cube
     sql_alias: custom_alias
+    joins:
+      - name: alias_target
+        alias: via_alias_from_sql_alias
+        sql: "{CUBE}.target_id = {via_alias_from_sql_alias}.id"
+        relationship: many_to_one
     dimensions:
       - name: col
         type: string
@@ -102,6 +111,9 @@ cubes:
       - name: Leading_capital
         type: string
         sql: leading_capital
+    segments:
+      - name: seg
+        sql: "{CUBE}.col IS NOT NULL"
 
   - name: alias_target
     sql_table: alias_target
@@ -120,6 +132,9 @@ cubes:
     measures:
       - name: count
         type: count
+    segments:
+      - name: seg
+        sql: "{CUBE}.col IS NOT NULL"
 
   - name: second_hop
     sql_table: second_hop

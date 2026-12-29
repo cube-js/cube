@@ -2552,6 +2552,337 @@ cubes:
     }
   });
 
+  describe('fallback_to_source_outside_build_range', () => {
+    const schema = (preAggregation: string) => `
+      cubes:
+        - name: visits
+          sql: SELECT * FROM visits
+          measures:
+            - name: count
+              type: count
+            - name: running_count
+              type: count
+              rolling_window:
+                trailing: unbounded
+          dimensions:
+            - name: id
+              sql: id
+              type: number
+              primary_key: true
+            - name: source
+              sql: source
+              type: string
+            - name: created_at
+              sql: created_at
+              type: time
+          pre_aggregations:
+            - name: source_table
+              type: original_sql
+              external: false
+${preAggregation}
+    `;
+    const compilers = prepareYamlCompiler(schema(`
+            - name: daily
+              measures:
+                - count
+                - running_count
+              dimensions:
+                - source
+              time_dimension: created_at
+              granularity: day
+              partition_granularity: month
+              fallback_to_source_outside_build_range: true
+    `));
+
+    beforeAll(async () => {
+      await compilers.compile();
+    });
+
+    const build = (useNativeSqlPlanner: boolean, disableRollupPreAggregations: boolean) => {
+      const query = compilers.createQuery(PostgresQuery, {
+        measures: ['visits.count'],
+        dimensions: ['visits.source'],
+        timeDimensions: [{
+          dimension: 'visits.created_at',
+          granularity: 'day',
+          dateRange: ['2024-01-01', '2024-01-31'],
+        }],
+        timezone: 'UTC',
+        preAggregationsSchema: '',
+        useNativeSqlPlanner,
+        disableRollupPreAggregations,
+      });
+      const [sql] = query.buildSqlAndParams();
+      return { sql, preAggregations: query.preAggregations.preAggregationsDescription() };
+    };
+
+    for (const useNativeSqlPlanner of [true, false]) {
+      const planner = useNativeSqlPlanner ? 'tesseract' : 'legacy';
+
+      it(`[${planner}] the rollup's description carries the option`, () => {
+        const { sql, preAggregations } = build(useNativeSqlPlanner, false);
+
+        expect(sql).toContain('visits_daily');
+        expect(preAggregations.map(p => [p.tableName, p.fallbackToSourceOutsideBuildRange]))
+          .toEqual([['visits_daily', true]]);
+        expect(preAggregations[0].matchedTimeDimensionDateRange)
+          .toEqual(['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999']);
+      });
+
+      it(`[${planner}] the query without rollups reads the cube's original_sql pre-aggregation`, () => {
+        const { sql, preAggregations } = build(useNativeSqlPlanner, true);
+
+        expect(sql).not.toContain('visits_daily');
+        expect(sql).toContain('visits_source_table');
+        expect(preAggregations.map(p => p.tableName)).toEqual(['visits_source_table']);
+      });
+
+      it(`[${planner}] a date filter the rollup has no range for leaves the date range unresolved`, () => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timeDimensions: [{ dimension: 'visits.created_at', granularity: 'day' }],
+          filters: [{ member: 'visits.created_at', operator: 'afterDate', values: ['2024-01-01'] }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const description = query.preAggregations.preAggregationsDescription()
+          .find(p => p.tableName === 'visits_daily');
+
+        if (!useNativeSqlPlanner) {
+          // The legacy planner doesn't match the rollup to a date filter other than inDateRange
+          expect(description).toBeUndefined();
+          return;
+        }
+        expect(description.matchedTimeDimensionDateRange).toBeUndefined();
+        expect(description.dateRangeUnresolved).toBe(true);
+      });
+
+      it.each([
+        { operator: 'gt', values: ['2024-01-01'] },
+        { operator: 'gte', values: ['2024-01-01'] },
+        { operator: 'lt', values: ['2024-01-31'] },
+        { operator: 'equals', values: ['2024-01-15T00:00:00.000'] },
+      ])(`[${planner}] a query with a $operator filter on the time dimension doesn't read the rollup`, (filter) => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timeDimensions: [{ dimension: 'visits.created_at', granularity: 'day' }],
+          filters: [{ member: 'visits.created_at', ...filter }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const description = query.preAggregations.preAggregationsDescription()
+          .find(p => p.tableName === 'visits_daily');
+
+        // Only date operators mark the range unresolved: a planner that matches the rollup to such a
+        // filter has to extend limitsTimeDimension() first
+        expect(description).toBeUndefined();
+      });
+
+      it(`[${planner}] a rolling window over the date range leaves the date range unresolved`, () => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.running_count'],
+          timeDimensions: [{
+            dimension: 'visits.created_at',
+            granularity: 'day',
+            dateRange: ['2024-01-01', '2024-01-31'],
+          }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const description = query.preAggregations.preAggregationsDescription()
+          .find(p => p.tableName === 'visits_daily');
+
+        // The window reads every date before the range
+        expect(description.matchedTimeDimensionDateRange).toBeUndefined();
+        expect(description.dateRangeUnresolved).toBe(true);
+      });
+
+      it(`[${planner}] a date range inside a group filter leaves the date range unresolved`, () => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timeDimensions: [{ dimension: 'visits.created_at', granularity: 'day' }],
+          filters: [{
+            or: [
+              { member: 'visits.created_at', operator: 'inDateRange', values: ['2024-01-01', '2024-01-31'] },
+              { member: 'visits.source', operator: 'equals', values: ['google'] },
+            ],
+          }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const description = query.preAggregations.preAggregationsDescription()
+          .find(p => p.tableName === 'visits_daily');
+
+        if (!useNativeSqlPlanner) {
+          // The legacy planner doesn't match the rollup to a group filter
+          expect(description).toBeUndefined();
+          return;
+        }
+        expect(description.matchedTimeDimensionDateRange).toBeUndefined();
+        expect(description.dateRangeUnresolved).toBe(true);
+      });
+
+      it(`[${planner}] a query without a date range reads the rollup`, () => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const [description] = query.preAggregations.preAggregationsDescription();
+
+        expect(description.tableName).toEqual('visits_daily');
+        expect(description.dateRangeUnresolved).toBeUndefined();
+      });
+
+      it(`[${planner}] a rollup read through a rollup_lambda doesn't fall back`, async () => {
+        const lambdaCompilers = prepareYamlCompiler(schema(`
+            - name: lambda
+              type: rollup_lambda
+              rollups:
+                - daily
+            - name: daily
+              measures:
+                - count
+              dimensions:
+                - source
+              time_dimension: created_at
+              granularity: day
+              partition_granularity: month
+              fallback_to_source_outside_build_range: true
+        `));
+        await lambdaCompilers.compiler.compile();
+        const query = lambdaCompilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timeDimensions: [{
+            dimension: 'visits.created_at',
+            granularity: 'day',
+            dateRange: ['2024-01-01', '2024-01-31'],
+          }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const [description] = query.preAggregations.preAggregationsDescription();
+
+        expect(description.tableName).toEqual('visits_daily');
+        expect(description.rollupLambdaId).toEqual('visits.lambda');
+        expect(description.fallbackToSourceOutsideBuildRange).toBeUndefined();
+      });
+    }
+
+    describe('usages of the rollup in a Tesseract query', () => {
+      // The usages Tesseract reports for a multi-stage query, set after matching as it fills them
+      const descriptionFor = (usages: Record<string, unknown>) => {
+        const query = compilers.createQuery(OpenedPostgresQuery, {
+          measures: ['visits.count'],
+          timeDimensions: [{
+            dimension: 'visits.created_at',
+            granularity: 'day',
+            dateRange: ['2024-01-01', '2024-01-31'],
+          }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner: true,
+        });
+        const { preAggregations } = query;
+        expect(preAggregations.findPreAggregationForQuery()).toBeDefined();
+        preAggregations.preAggregationUsageInfos = [{
+          cubeName: 'visits',
+          preAggregationName: 'daily',
+          external: false,
+          usages,
+        } as unknown as PreAggregationUsageInfo];
+        return preAggregations.preAggregationsDescription().find(p => p.tableName === 'visits_daily');
+      };
+      const queryRange: [string, string] = ['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999'];
+
+      it('compares the range a time shift reads with the build range', () => {
+        const description = descriptionFor({
+          main: { dateRange: queryRange },
+          prior_year: { dateRange: ['2023-01-01T00:00:00.000', '2023-01-31T23:59:59.999'] },
+        });
+
+        expect(description.matchedTimeDimensionDateRange)
+          .toEqual(['2023-01-01T00:00:00.000', '2024-01-31T23:59:59.999']);
+        expect(description.dateRangeUnresolved).toBeUndefined();
+      });
+
+      it('leaves the date range unresolved for an unbounded usage', () => {
+        const description = descriptionFor({
+          main: { dateRange: queryRange },
+          running: { unbounded: true },
+        });
+
+        expect(description.matchedTimeDimensionDateRange).toBeUndefined();
+        expect(description.dateRangeUnresolved).toBe(true);
+      });
+    });
+
+    describe('merging the descriptions of one table across usages', () => {
+      const description = (fallback: boolean, matchedTimeDimensionDateRange?: [string, string]) => ({
+        tableName: 'visits_daily',
+        usageMapping: {},
+        fallbackToSourceOutsideBuildRange: fallback || undefined,
+        matchedTimeDimensionDateRange,
+      });
+      const range: [string, string] = ['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999'];
+
+      it('doesn\'t fall back when a rollup join or lambda leg reads the table, in either order', () => {
+        for (const descriptions of [
+          [description(true, range), description(false, range)],
+          [description(false, range), description(true, range)],
+        ]) {
+          const [merged] = OpenedPreAggregations.mergeDescriptionsByTable(descriptions);
+          expect(merged.fallbackToSourceOutsideBuildRange).toBeUndefined();
+          expect(merged.dateRangeUnresolved).toBeUndefined();
+        }
+      });
+
+      it('leaves the date range unresolved when only one usage has one', () => {
+        for (const descriptions of [
+          [description(true, range), description(true)],
+          [description(true), description(true, range)],
+        ]) {
+          const [merged] = OpenedPreAggregations.mergeDescriptionsByTable(descriptions);
+          expect(merged.fallbackToSourceOutsideBuildRange).toBe(true);
+          expect(merged.matchedTimeDimensionDateRange).toBeUndefined();
+          expect(merged.dateRangeUnresolved).toBe(true);
+        }
+      });
+    });
+
+    it('takes effect only with partition_granularity', async () => {
+      const { compiler } = prepareYamlCompiler(schema(`
+            - name: daily
+              measures:
+                - count
+              time_dimension: created_at
+              granularity: day
+              fallback_to_source_outside_build_range: true
+      `));
+
+      await expect(compiler.compile()).rejects.toThrow(
+        /Pre-aggregation 'visits.daily' sets fallback_to_source_outside_build_range, which takes effect only with partition_granularity/
+      );
+    });
+  });
+
   describe('rollupJoin leg read on its own by another part of the query', () => {
     const compilers = prepareYamlCompiler(`
 cubes:

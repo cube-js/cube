@@ -8,7 +8,7 @@ use typed_builder::TypedBuilder;
 use crate::cube_bridge::{
     base_query_options::{
         BaseQueryOptions, BaseQueryOptionsStatic, FilterItem, FilterValue, MaskedMemberItem,
-        OrderByItem, TimeDimension,
+        OrderByItem, SubQueryFilterItem, TimeDimension,
     },
     base_tools::BaseTools,
     evaluator::CubeEvaluator,
@@ -86,11 +86,15 @@ pub struct MockBaseQueryOptions {
     #[builder(default = false)]
     disable_external_pre_aggregations: bool,
     #[builder(default)]
+    disable_rollup_pre_aggregations: Option<bool>,
+    #[builder(default)]
     pre_aggregation_id: Option<String>,
     #[builder(default)]
     convert_tz_for_raw_time_dimension: Option<bool>,
     #[builder(default)]
     masked_members: Option<Vec<MaskedMemberItem>>,
+    #[builder(default)]
+    sub_query_filters: Option<Vec<SubQueryFilterItem>>,
     #[builder(default)]
     member_to_alias: Option<HashMap<String, String>>,
     #[builder(default)]
@@ -122,9 +126,11 @@ impl_static_data!(
     max_multi_stage_stages,
     max_member_resolution_depth,
     disable_external_pre_aggregations,
+    disable_rollup_pre_aggregations,
     pre_aggregation_id,
     convert_tz_for_raw_time_dimension,
     masked_members,
+    sub_query_filters,
     member_to_alias,
     data_source
 );

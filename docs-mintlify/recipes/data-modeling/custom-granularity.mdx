@@ -31,9 +31,10 @@ The `timestamp` dimension below has three custom granularities:
   quarter starts on October 1.
 
 Define a [proxy dimension][ref-proxy-granularity] for each granularity, e.g.,
-`fiscal_year` with `sql: "{timestamp.fiscal_year}"`. The [SQL API][ref-sql-api],
-the [GraphQL API][ref-graphql-api] and BI tools group a time dimension only by the
-default granularities, so they query these proxy dimensions instead.
+`fiscal_year` with `sql: "{timestamp.fiscal_year}"`. The
+[GraphQL API][ref-graphql-api] and BI tools group a time dimension only by the default
+granularities, and the [SQL API][ref-sql-api] accepts custom ones by name only in [some
+queries][ref-sql-api-date-functions], so they query these proxy dimensions instead.
 
 The `fiscal_quarter_label` dimension uses the same references to build a label
 such as `FY2024-Q2`. It adds 1 to the start year to get the fiscal year's name.
@@ -225,8 +226,8 @@ Each `sunday_week` starts on the Sunday on or before the date, and each
 `fiscal_year` starts on October 1:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/data-modeling/custom-granularity/result-light.png" alt="Playground results for the custom_granularities cube with sunday_week, fiscal_year, fiscal_quarter, and fiscal_quarter_label for each timestamp" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/data-modeling/custom-granularity/result-dark.png" alt="Playground results for the custom_granularities cube with sunday_week, fiscal_year, fiscal_quarter, and fiscal_quarter_label for each timestamp" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/eb54fb8c-ac9a-4cdb-82b8-3d97935a6ad1/-/format/auto/-/quality/smart/result-light.png" alt="Playground results for the custom_granularities cube with sunday_week, fiscal_year, fiscal_quarter, and fiscal_quarter_label for each timestamp" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4d49c7e8-0d2f-4136-80b6-93cab6ba5380/-/format/auto/-/quality/smart/result-dark.png" alt="Playground results for the custom_granularities cube with sunday_week, fiscal_year, fiscal_quarter, and fiscal_quarter_label for each timestamp" />
 </Frame>
 
 
@@ -234,6 +235,7 @@ Each `sunday_week` starts on the Sunday on or before the date, and each
 [ref-default-granularities]: /docs/data-modeling/dimensions#time-dimensions
 [wiki-fiscal-year]: https://en.wikipedia.org/wiki/Fiscal_year
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-date-functions]: /reference/core-data-apis/sql-api/reference#date/time-functions
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-playground]: /docs/explore-analyze/playground

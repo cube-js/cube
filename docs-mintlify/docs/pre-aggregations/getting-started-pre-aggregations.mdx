@@ -258,10 +258,11 @@ strategy][ref-refresh-strategy] for examples.
 A refresh worker builds and rebuilds pre-aggregations in the background, so
 queries don't wait for a build:
 
-- In Cube, Dedicated and Multi-cluster deployments run a refresh worker for you.
-  A [Shared deployment][ref-shared] builds a pre-aggregation when a query needs
+- In Cube, Cluster and Multi-cluster deployments run a refresh worker for you.
+  A [Single-instance deployment][ref-shared] builds a pre-aggregation when a query needs
   it, and doesn't rebuild it when its refresh key changes: queries keep getting
-  the data as of that build.
+  the data as of that build until one uses the `must-revalidate` [cache
+  strategy][ref-cache-control] or you [rebuild it yourself][ref-rebuild-partitions].
 - In Cube Core, your Cube instance does it in development mode. In production,
   run a [refresh worker][ref-refreshing]. An API instance doesn't build
   pre-aggregations, so without a refresh worker, queries that match them fail
@@ -277,7 +278,10 @@ that each rebuild covers only recent data.
 A query fails with this error when it matches a pre-aggregation that isn't built
 yet, and the Cube instance that got the query doesn't build pre-aggregations.
 Cube picks the pre-aggregation when it plans the query, without checking whether
-it's built, so it doesn't fall back to your data source.
+it's built, so it doesn't fall back to your data source. The exception is a
+pre-aggregation that sets
+[`fallback_to_source_outside_build_range`][ref-fallback-to-source]: a query
+with a date range then runs on the data source.
 
 It usually happens when a query works in development mode and fails in a Cube
 Core production deployment. To fix it:
@@ -288,6 +292,7 @@ Core production deployment. To fix it:
   instances use. Settings that change them, such as the time zones they're built
   for, must match. The error lists the table names it expected.
 
+[ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
 [ref-config-preagg-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
@@ -296,11 +301,13 @@ Core production deployment. To fix it:
 [ref-deploy-refresh-worker]: /cube-core/deployment#set-up-refresh-worker
 [ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
+[ref-fallback-to-source]: /reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range
 [ref-inspecting-queries]: /docs/pre-aggregations#inspecting-queries
 [ref-matching]: /docs/pre-aggregations/matching-pre-aggregations
 [ref-overview]: /docs/pre-aggregations
 [ref-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
 [ref-preagg-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
+[ref-rebuild-partitions]: /admin/monitoring/pre-aggregations#rebuild-partitions
 [ref-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-refreshing]: /docs/pre-aggregations/refreshing-pre-aggregations
 [ref-shared]: /admin/deployment/deployment-types#shared

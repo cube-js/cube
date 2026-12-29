@@ -1,0 +1,7 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/view_dimension_remap_default_filters.rs
+expression: with_default
+---
+biz_from_2026__dt_ts_year | biz_from_2026__carts_count | biz_from_2026__cancellations_cancellations_prev_year
+--------------------------+----------------------------+-----------------------------------------------------
+2026-01-01 00:00:00       | 2                          | 1

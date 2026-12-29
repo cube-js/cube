@@ -6,6 +6,7 @@ use crate::planner::collectors::{
     collect_join_hints_for_measures, collect_sub_query_dimensions_from_members,
     collect_sub_query_dimensions_from_symbols, measure_subquery_components,
 };
+use crate::planner::filter::get_filtered_values;
 use crate::planner::planners::multi_stage::{EvaluationContext, PlanningScope};
 use crate::planner::state::State;
 use crate::planner::symbols::transforms;
@@ -167,7 +168,7 @@ impl MultipliedMeasuresQueryPlanner {
             vec![]
         } else {
             let subquery_dimensions =
-                collect_sub_query_dimensions_from_symbols(&measures, &key_join)?;
+                collect_sub_query_dimensions_from_symbols(&measures, &key_join, &self.query_tools)?;
             DimensionSubqueryPlanner::new(self.query_tools.clone(), self.analysis.query().clone())
                 .plan_queries(&subquery_dimensions, scope)?
         };
@@ -256,7 +257,7 @@ impl MultipliedMeasuresQueryPlanner {
             let join_hints = collect_join_hints(&owned_measure)?;
             if cubes.iter().any(|cube| cube != key_cube) {
                 if self.is_multiplied_in_join(&join_hints, key_cube)? {
-                    return Err(CubeError::user(format!("{} references cubes ({}) that lead to row multiplication. Please rewrite it using sub query.", measure.full_name(), cubes.iter().join(", "))));
+                    return Err(CubeError::user(format!("{} references cubes ({}) that lead to row multiplication. Please rewrite it using sub query.", measure.full_name(), cubes.iter().map(|cube| cube.to_string()).sorted().join(", "))));
                 }
                 return Ok(true);
             }
@@ -306,7 +307,7 @@ impl MultipliedMeasuresQueryPlanner {
         for measure in measures.iter() {
             if let Some(dimension) = collect_calc_group_dims_from_nodes(std::iter::once(measure))?
                 .into_iter()
-                .find(|dimension| transforms::get_filtered_values(dimension, &keys_where).len() > 1)
+                .find(|dimension| get_filtered_values(dimension, &keys_where).len() > 1)
             {
                 return Err(CubeError::user(format!(
                     "{} cannot be computed under a dimension that multiplies its rows: it \
@@ -319,7 +320,8 @@ impl MultipliedMeasuresQueryPlanner {
             }
         }
         let measures = &measure_subquery_components(measures);
-        let subquery_dimensions = collect_sub_query_dimensions_from_members(&measures, &key_join)?;
+        let subquery_dimensions =
+            collect_sub_query_dimensions_from_members(&measures, &key_join, &self.query_tools)?;
         let dimension_inputs =
             DimensionSubqueryPlanner::new(self.query_tools.clone(), self.analysis.query().clone())
                 .plan_queries(&subquery_dimensions, scope)?;
@@ -378,7 +380,8 @@ impl MultipliedMeasuresQueryPlanner {
             .query()
             .get_member_symbols(true, true, false, true, &measures);
 
-        let subquery_dimensions = collect_sub_query_dimensions_from_symbols(&all_symbols, &join)?;
+        let subquery_dimensions =
+            collect_sub_query_dimensions_from_symbols(&all_symbols, &join, &self.query_tools)?;
 
         let dimension_inputs =
             DimensionSubqueryPlanner::new(self.query_tools.clone(), self.analysis.query().clone())
@@ -424,7 +427,7 @@ impl MultipliedMeasuresQueryPlanner {
                 .get_member_symbols(true, true, false, true, &dimensions);
 
         let subquery_dimensions =
-            collect_sub_query_dimensions_from_symbols(&all_symbols, &key_join)?;
+            collect_sub_query_dimensions_from_symbols(&all_symbols, &key_join, &self.query_tools)?;
 
         let dimension_inputs =
             DimensionSubqueryPlanner::new(self.query_tools.clone(), self.analysis.query().clone())

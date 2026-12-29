@@ -110,6 +110,20 @@ export type Query = {
   compilerCacheFn?: <T>(subKey: string[], cacheFn: () => T) => T;
 };
 
+/**
+ * The query rendered without rollups, run on the data source instead when it reads outside the
+ * build range of a rollup that sets `fallback_to_source_outside_build_range`
+ */
+export type SourceFallbackQuery = {
+  sql: [string, string[]];
+  external?: boolean;
+  /** The cubes' `original_sql` pre-aggregations it reads */
+  preAggregations?: PreAggregationDescription[];
+  cacheKeyQueries?: QueryBody['cacheKeyQueries'];
+  watermarks?: WatermarkQueries;
+  watermarkScope?: WatermarkScope;
+};
+
 export type QueryBody = {
   dataSource?: string;
   persistent?: boolean;
@@ -140,6 +154,9 @@ export type QueryBody = {
   useCsvQuery?: boolean;
   lambdaTypes?: TableStructure;
   lambdaQueries?: Record<string, LambdaQuery>;
+  sourceFallbackQuery?: SourceFallbackQuery;
+  /** Why the query can't run on the data source, when it can't but a rollup it reads falls back */
+  sourceFallbackError?: string;
   /** The watermark query of each refresh group whose WATERMARKS the query reads, by `cube.group` */
   watermarks?: WatermarkQueries;
   /** Keys, with each group, the snapshot whose watermark a query no snapshot table serves reads */
@@ -795,7 +812,7 @@ export class QueryCache {
 
     try {
       if (client.stream) {
-        tableData = await client.stream(this.traceQuery(q), q.values, q);
+        tableData = await client.stream(this.traceQuery(q), q.values, { ...q, forImport: true });
         const errors: Error[] = [];
         await pipeline(tableData.rowStream, writer, (err) => {
           if (err) {
@@ -1034,11 +1051,11 @@ export class QueryCache {
             delete queue.handles[req.cancelHandler];
           }
         },
-        stream: async (req) => {
+        stream: async (req, reason) => {
           req.queryKey.persistent = true;
           const queryKeyHash = queue.redisHash(req.queryKey);
           if (queue.streams.has(queryKeyHash)) {
-            queue.streams.get(queryKeyHash).destroy();
+            queue.streams.get(queryKeyHash).destroy(new Error(`Query stream was cancelled (reason: ${reason})`));
           }
         },
       },

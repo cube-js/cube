@@ -8,6 +8,7 @@ use crate::planner::QueryProperties;
 use crate::planner::{MemberExpressionExpression, MemberExpressionSymbol, MemberSymbol};
 use cubenativeutils::CubeError;
 use itertools::Itertools;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 /// Plans `sub_query: true` dimensions. Each one becomes an inline subquery
@@ -33,8 +34,26 @@ impl DimensionSubqueryPlanner {
         dimensions: &Vec<Rc<MemberSymbol>>,
         scope: &mut PlanningScope,
     ) -> Result<Vec<DimensionInput>, CubeError> {
+        let query_tools = self.query_tools.query_tools();
+        let mut read_by_mask_filters = HashSet::new();
+        for member in query_tools.mask_filter_members() {
+            for dimension in collect_sub_query_dimensions(&member)? {
+                read_by_mask_filters.insert(dimension.full_name());
+            }
+        }
+
         let mut result = Vec::new();
         for subquery_dimension in dimensions.iter() {
+            // The sub-query computes the dimension unmasked. Without it the
+            // dimension stays computed, and so renders its mask. A mask filter
+            // reads the dimension unmasked, so it needs the sub-query.
+            let full_name = subquery_dimension.full_name();
+            if query_tools.is_member_masked(&full_name)
+                && query_tools.member_mask_filter(&full_name).is_none()
+                && !read_by_mask_filters.contains(&full_name)
+            {
+                continue;
+            }
             result.push(self.plan_query(subquery_dimension.clone(), scope)?)
         }
         Ok(result)
@@ -89,10 +108,16 @@ impl DimensionSubqueryPlanner {
             }
         }
 
+        let required_filter = self
+            .query_tools
+            .query_tools()
+            .sub_query_filter(&subquery_dimension.full_name());
+
         let sub_query = self.plan_sub_query_without_cycles(
             &subquery_dimension,
             &measure,
             &primary_keys_dimensions,
+            required_filter.as_ref(),
             filters,
             scope,
         )?;
@@ -108,20 +133,27 @@ impl DimensionSubqueryPlanner {
         })
     }
 
-    // Plans the sub-query with every propagated filter. If that plans this very
-    // dimension with the same filters again, some filter's join reads it: the
-    // filters are then added one by one, keeping those the sub-query plans with.
+    // A propagated filter whose join reads this dimension would plan it again,
+    // so on a cycle only the filters the sub-query plans with are kept. The
+    // required filter enforces access policies, so it is never dropped.
     fn plan_sub_query_without_cycles(
         &self,
         subquery_dimension: &Rc<MemberSymbol>,
         measure: &Rc<MemberSymbol>,
         primary_keys: &[Rc<MemberSymbol>],
+        required_filter: Option<&FilterItem>,
         filters: Vec<PropagatedFilter>,
         scope: &mut PlanningScope,
     ) -> Result<Rc<Query>, CubeError> {
         let checkpoint = scope.checkpoint();
-        let (result, cyclic) =
-            self.plan_sub_query(subquery_dimension, measure, primary_keys, &filters, scope);
+        let (result, cyclic) = self.plan_sub_query(
+            subquery_dimension,
+            measure,
+            primary_keys,
+            required_filter,
+            &filters,
+            scope,
+        );
         if !(result.is_err() && cyclic) {
             return result;
         }
@@ -135,8 +167,14 @@ impl DimensionSubqueryPlanner {
             for filter in pending {
                 kept.push(filter);
                 let checkpoint = scope.checkpoint();
-                let (probe, _) =
-                    self.plan_sub_query(subquery_dimension, measure, primary_keys, &kept, scope);
+                let (probe, _) = self.plan_sub_query(
+                    subquery_dimension,
+                    measure,
+                    primary_keys,
+                    required_filter,
+                    &kept,
+                    scope,
+                );
                 scope.restore(checkpoint);
                 if probe.is_err() {
                     skipped.extend(kept.pop());
@@ -149,8 +187,14 @@ impl DimensionSubqueryPlanner {
             pending = skipped;
         }
 
-        let (result, cyclic) =
-            self.plan_sub_query(subquery_dimension, measure, primary_keys, &kept, scope);
+        let (result, cyclic) = self.plan_sub_query(
+            subquery_dimension,
+            measure,
+            primary_keys,
+            required_filter,
+            &kept,
+            scope,
+        );
         if result.is_err() && cyclic {
             return Err(CubeError::user(format!(
                 "Sub-query dimension {} can't be computed: its own sub-query needs a join that reads it",
@@ -166,12 +210,17 @@ impl DimensionSubqueryPlanner {
         subquery_dimension: &Rc<MemberSymbol>,
         measure: &Rc<MemberSymbol>,
         primary_keys: &[Rc<MemberSymbol>],
+        required_filter: Option<&FilterItem>,
         filters: &[PropagatedFilter],
         scope: &mut PlanningScope,
     ) -> (Result<Rc<Query>, CubeError>, bool) {
         let mut dimensions_filters = vec![];
         let mut time_dimensions_filters = vec![];
         let mut keys = vec![];
+        if let Some(item) = required_filter {
+            keys.push(format!("r{}", filter_key(item)));
+            dimensions_filters.push(item.clone());
+        }
         for filter in filters {
             match filter {
                 PropagatedFilter::Dimension(item) => {

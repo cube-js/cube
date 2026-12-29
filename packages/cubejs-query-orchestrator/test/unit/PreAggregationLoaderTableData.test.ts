@@ -2,7 +2,7 @@ import { Readable } from 'stream';
 import type { DriverCapabilities, DriverInterface, SaveCancelFn } from '@cubejs-backend/base-driver';
 
 import { PreAggregationLoader } from '../../src/orchestrator/PreAggregationLoader';
-import type { PreAggregationDescription, PreAggregations } from '../../src/orchestrator/PreAggregations';
+import type { PreAggregationDescription, PreAggregations, PreAggregationTableToTempTable } from '../../src/orchestrator/PreAggregations';
 import type { QueryCache } from '../../src/orchestrator/QueryCache';
 import type { PreAggregationLoadCache } from '../../src/orchestrator/PreAggregationLoadCache';
 import { partialMock } from './mocks';
@@ -91,6 +91,61 @@ describe('PreAggregationLoader table data', () => {
     await waitFor(() => source.destroyed);
 
     expect(released).toBe(1);
+  });
+
+  describe('a build from another pre-aggregation (no temp table)', () => {
+    const sql = 'SELECT status FROM prod_pre_aggregations.orders_base GROUP BY 1';
+    const versionedSql = 'SELECT status FROM prod_pre_aggregations.orders_base_cccc3333_dddd4444_1600000000000 GROUP BY 1';
+
+    const createDependentLoader = () => new TestPreAggregationLoader(
+      () => { throw new Error('Not used'); },
+      () => undefined,
+      partialMock<QueryCache>({}),
+      partialMock<PreAggregations>({}),
+      partialMock<PreAggregationDescription>({
+        preAggregationId: 'orders.main',
+        sql: [sql, []],
+      }),
+      [
+        ['prod_pre_aggregations.orders_base', { targetTableName: 'prod_pre_aggregations.orders_base_cccc3333_dddd4444_1600000000000' }],
+      ] as PreAggregationTableToTempTable[],
+      partialMock<PreAggregationLoadCache>({}),
+      { requestId: 'table-data-test' },
+    );
+
+    test('unloads the query reading the versioned table', async () => {
+      const unloaded: string[] = [];
+      const client = partialMock<DriverInterface>({
+        isUnloadSupported: async () => true,
+        unload: async (_table: string, options: { query?: { sql: string } }) => {
+          unloaded.push(options.query!.sql);
+          return { csvFile: [], types: [] };
+        },
+      });
+
+      await createDependentLoader().getTableDataWithoutTempTable(
+        client, 'orders_main', saveCancelFn, queryOptions, { csvImport: true }
+      );
+
+      expect(unloaded).toEqual([versionedSql]);
+    });
+
+    test('streams the query reading the versioned table', async () => {
+      const streamed: string[] = [];
+      const client = partialMock<DriverInterface>({
+        stream: async (query: string) => {
+          streamed.push(query);
+          return { rowStream: source, types: [] };
+        },
+      });
+
+      const tableData = await createDependentLoader().getTableDataWithoutTempTable(
+        client, 'orders_main', saveCancelFn, queryOptions, capabilities
+      );
+      await createLoader().releaseTableData(tableData);
+
+      expect(streamed).toEqual([versionedSql]);
+    });
   });
 
   describe('release', () => {

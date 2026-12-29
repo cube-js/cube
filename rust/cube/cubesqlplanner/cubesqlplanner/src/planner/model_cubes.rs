@@ -1,6 +1,6 @@
 use crate::cube_bridge::evaluator::CubeEvaluator;
 use crate::cube_bridge::join_item_definition::JoinItemDefinition;
-use crate::planner::sql_templates::PlanSqlTemplates;
+use crate::planner::naming;
 use crate::planner::CubeId;
 use cubenativeutils::CubeError;
 use std::cell::RefCell;
@@ -115,10 +115,10 @@ impl ModelCubes {
                     .cube_from_path(cube_id.target().to_string())?;
                 Ok(definition.static_data().resolved_alias().clone())
             }
-            Some(parent) => Ok(PlanSqlTemplates::alias_name(&format!(
+            Some(parent) => Ok(naming::alias_name(&format!(
                 "{}__{}",
-                PlanSqlTemplates::alias_name(&self.alias_base(parent)?),
-                PlanSqlTemplates::alias_name(cube_id.segment())
+                naming::alias_name(&self.alias_base(parent)?),
+                naming::alias_name(cube_id.segment())
             ))),
         }
     }

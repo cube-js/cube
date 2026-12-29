@@ -320,6 +320,10 @@ async fn test_star_with_two_fan_out_branches_is_rejected() {
         err_msg.contains("payments.tagged_amount"),
         "Error should name the offending measure, got: {err_msg}"
     );
+    assert!(
+        err_msg.contains("references cubes (payment_tags, payments)"),
+        "Error should list the cubes in sorted order, got: {err_msg}"
+    );
 }
 
 /// Measures owned by two sibling fan-out cubes plus the cube they hang off. Each

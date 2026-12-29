@@ -1,5 +1,5 @@
 use crate::test_fixtures::cube_bridge::MockSchema;
-use crate::test_fixtures::test_utils::TestContext;
+use crate::test_fixtures::test_utils::{assert_no_duplicate_cte_names, TestContext};
 use indoc::indoc;
 
 fn create_context() -> TestContext {
@@ -79,24 +79,6 @@ async fn test_rolling_and_reduce_by() {
 
     if let Some(result) = ctx.try_execute_pg(query, SEED).await {
         insta::assert_snapshot!(result);
-    }
-}
-
-/// Asserts that every CTE in the generated SQL is defined only once.
-/// Duplicate names mean a nested `WITH cte_0 AS (WITH cte_0 AS ...)` —
-/// shadowing that is invalid on some dialects and confusing on the rest.
-fn assert_no_duplicate_cte_names(sql: &str) {
-    let mut seen = std::collections::HashSet::new();
-    for (pos, _) in sql.match_indices(" AS (") {
-        let name = sql[..pos].split_whitespace().last().unwrap_or("");
-        if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-            assert!(
-                seen.insert(name.to_string()),
-                "duplicate CTE name `{}` in SQL:\n{}",
-                name,
-                sql
-            );
-        }
     }
 }
 

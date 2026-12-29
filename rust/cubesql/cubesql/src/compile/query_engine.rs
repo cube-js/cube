@@ -200,6 +200,8 @@ pub trait QueryEngine {
                 &mut LogicalPlanToLanguageContext::default(),
             )
             .map_err(|e| CompilationError::rewrite(e.to_string()))?;
+        // The graph has it all from here on
+        drop(optimized_plan);
 
         if let Some(span_id) = span_id.as_ref() {
             if let Some(auth_context) = state.auth_context() {

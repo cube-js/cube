@@ -541,10 +541,9 @@ impl Rewriter {
                 // TODO maybe pass penalize_post_processing here as well, to break with sane error
                 let converter =
                     LanguageToLogicalPlanConverter::new(best, cube_context, auth_context, span_id);
-                let plan = converter.to_logical_plan(new_root);
                 // Freed here, off the runtime workers: the graph can be huge
                 drop(egraph);
-                plan
+                converter.to_logical_plan(new_root)
             })
             .await?
         };

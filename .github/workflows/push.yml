@@ -6,6 +6,7 @@ on:
       - '.github/actions/smoke.sh'
       - '.github/actions/integration/**'
       - '.github/actions/attest-image/**'
+      - '.github/actions/find-artifact/**'
       - '.github/workflows/push.yml'
       - '.github/workflows/master.yml'
       - 'packages/**'
@@ -26,6 +27,7 @@ on:
       - '.github/actions/smoke.sh'
       - '.github/actions/integration/**'
       - '.github/actions/attest-image/**'
+      - '.github/actions/find-artifact/**'
       - '.github/workflows/push.yml'
       - '.github/workflows/master.yml'
       - 'packages/**'
@@ -83,6 +85,8 @@ jobs:
         node-version: [24.x, 26.x]
         # Don't forget to update build-native-release
         python-version: [3.13]
+        # `slow` runs the two packages that take more than half of the time, `rest` all the others
+        shard: [slow, rest]
       fail-fast: false
 
     steps:
@@ -98,7 +102,7 @@ jobs:
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
-          name: "native-linux-x64-glibc-${{ matrix.python-version }}.node"
+          name: ${{ needs.build-native-linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
@@ -134,8 +138,11 @@ jobs:
       - name: Build client
         run: yarn build
       - name: Lerna test
-        run: yarn lerna run --concurrency 1 --stream --no-prefix unit
+        run: |
+          yarn lerna run --concurrency 1 --stream --no-prefix \
+            "$FILTER=@cubejs-backend/schema-compiler" "$FILTER=@cubejs-backend/server-core" unit
         env:
+          FILTER: ${{ matrix.shard == 'slow' && '--scope' || '--ignore' }}
           # Coverage is only uploaded from the 24.x leg
           CUBE_TEST_COVERAGE: ${{ matrix.node-version == '24.x' }}
       - name: Fix lcov paths
@@ -151,7 +158,7 @@ jobs:
         if: (matrix.node-version == '24.x')
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-unit
+          name: coverage-unit-${{ matrix.shard }}
           path: ./combined-unit.lcov
 
   lint:
@@ -234,7 +241,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: ./rust/cubestore/target/release/
-          name: cubestored-x86_64-unknown-linux-gnu-release
+          name: ${{ needs.build-cubestore.outputs.artifact }}
       - name: Chmod +x for cubestored
         run: chmod +x ./rust/cubestore/target/release/cubestored
       - name: Cargo test cube workspace
@@ -245,12 +252,46 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
+    permissions:
+      contents: read
+      actions: read # find and download cubestored from earlier runs
+    outputs:
+      artifact: ${{ steps.sources.outputs.artifact }}
     container:
       image: cubejs/rust-cross:x86_64-unknown-linux-gnu-08092026
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      # Everything the binary is built from. This workflow is included for the image, toolchain and build command.
+      - name: Hash Cube Store sources
+        id: sources
+        shell: bash
+        run: |
+          TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cubestore HEAD:rust/cube/cubeshared HEAD:rust/cube/Cargo.toml HEAD:.github/workflows/push.yml)"
+          echo "$TREES"
+          echo "artifact=cubestored-x86_64-unknown-linux-gnu-release-$(sha256sum <<< "$TREES" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      # An artifact, because the 1.8 GB cargo cache is evicted before the next run can use it.
+      # If the lookup or the download fails, the job builds Cube Store.
+      - name: Find cubestored built from the same sources
+        id: find
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.github/actions/find-artifact
+        with:
+          name: ${{ steps.sources.outputs.artifact }}
+      - name: Download cubestored
+        id: reuse
+        if: steps.find.outputs.run-id != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.sources.outputs.artifact }}
+          path: ./rust/cubestore/target/release/
+          run-id: ${{ steps.find.outputs.run-id }}
+          github-token: ${{ github.token }}
       - name: Install Rust
+        if: steps.reuse.outcome != 'success'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: nightly-2026-11-07
@@ -258,19 +299,21 @@ jobs:
           rustflags: ""
           components: rustfmt
       - uses: Swatinem/rust-cache@v2
+        if: steps.reuse.outcome != 'success'
         with:
           workspaces: ./rust/cubestore -> target
           # Separate path for release key to protect cache bloating
           shared-key: cubestore-release
           key: ubuntu-24.04
       - name: Build Cube Store
+        if: steps.reuse.outcome != 'success'
         run: |
           cd rust/cubestore
           cargo build --release -j 4 -p cubestore
       - name: 'Upload cubestored-x86_64-unknown-linux-gnu-release artifact'
         uses: actions/upload-artifact@v7
         with:
-          name: cubestored-x86_64-unknown-linux-gnu-release
+          name: ${{ steps.sources.outputs.artifact }}
           path: ./rust/cubestore/target/release/cubestored
           retention-days: 5
 
@@ -284,12 +327,50 @@ jobs:
         # Don't forget to align with PYTHON_VERSION_CURRENT
         python-version: [ 3.13 ]
       fail-fast: false
+    permissions:
+      contents: read
+      actions: read # find and download the native module from earlier runs
+    outputs:
+      artifact: ${{ steps.sources.outputs.artifact }}
     container:
       image: cubejs/rust-cross:x86_64-unknown-linux-gnu-08092026-python-${{ matrix.python-version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      # Everything the module is built from. This workflow is included for the image, toolchain and build command.
+      - name: Hash native sources
+        id: sources
+        shell: bash
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+        run: |
+          NATIVE=HEAD:packages/cubejs-backend-native
+          TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cube HEAD:rust/cubesql \
+            "$NATIVE/src" "$NATIVE/python" "$NATIVE/.cargo" "$NATIVE/Cargo.toml" "$NATIVE/Cargo.lock" \
+            "$NATIVE/rust-toolchain.toml" "$NATIVE/package.json" HEAD:.github/workflows/push.yml)"
+          echo "$TREES"
+          echo "artifact=native-linux-x64-glibc-${PYTHON_VERSION}-$(sha256sum <<< "$TREES" | cut -c1-16).node" >> "$GITHUB_OUTPUT"
+      # If the lookup or the download fails, the job builds the module.
+      - name: Find native module built from the same sources
+        id: find
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.github/actions/find-artifact
+        with:
+          name: ${{ steps.sources.outputs.artifact }}
+      - name: Download native module
+        id: reuse
+        if: steps.find.outputs.run-id != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.sources.outputs.artifact }}
+          path: ./packages/cubejs-backend-native/
+          run-id: ${{ steps.find.outputs.run-id }}
+          github-token: ${{ github.token }}
       - name: Install Rust
+        if: steps.reuse.outcome != 'success'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: 1.100.0
@@ -299,18 +380,22 @@ jobs:
           target: x86_64-unknown-linux-gnu
           cache: false
       - uses: Swatinem/rust-cache@v2
+        if: steps.reuse.outcome != 'success'
         with:
           workspaces: ./packages/cubejs-backend-native
           key: native-${{ runner.OS }}-x86_64-unknown-linux-gnu
           shared-key: native-${{ runner.OS }}-x86_64-unknown-linux-gnu
       - name: Install Node.js 24
+        if: steps.reuse.outcome != 'success'
         uses: actions/setup-node@v7
         with:
           node-version: 24
         # We don't need to install all yarn deps to build native
       - name: Install cargo-cp-artifact
+        if: steps.reuse.outcome != 'success'
         run: npm install -g cargo-cp-artifact@0.1
       - name: Build native (with Python)
+        if: steps.reuse.outcome != 'success'
         env:
           PYO3_PYTHON: python${{ env.PYTHON_VERSION_CURRENT }}
           CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
@@ -319,8 +404,9 @@ jobs:
       - name: Store build artifact for dev image
         uses: actions/upload-artifact@v7
         with:
-          name: "native-linux-x64-glibc-${{ env.PYTHON_VERSION_CURRENT }}.node"
+          name: ${{ steps.sources.outputs.artifact }}
           path: ./packages/cubejs-backend-native/index.node
+          retention-days: 5
           overwrite: true
 
   integration-cubestore:
@@ -337,8 +423,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Maximize build space
-        uses: ./.github/actions/maximize-build-space
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
         with:
@@ -373,13 +457,13 @@ jobs:
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
-          name: "native-linux-x64-glibc-${{ env.PYTHON_VERSION_CURRENT }}.node"
+          name: ${{ needs.build-native-linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
       - name: Download cubestored artifact
         uses: actions/download-artifact@v8
         with:
           path: ./rust/cubestore/target/release/
-          name: cubestored-x86_64-unknown-linux-gnu-release
+          name: ${{ needs.build-cubestore.outputs.artifact }}
       - name: Run Cube Store in background
         run: |
           chmod +x ./rust/cubestore/target/release/cubestored
@@ -403,6 +487,14 @@ jobs:
 #       Athena (just to check for secrets availability)
 #        dremio # Commented out because of flaky integration tests
       DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY: ${{ secrets.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY }}
+
+    # The Firebolt autostart test stops the engine that all Firebolt jobs share, so the builds that
+    # run it (not pull requests, see autostart.test.ts) take turns. `queue: max` makes extra jobs
+    # wait: by default a group keeps one pending job and cancels the rest.
+    concurrency:
+      group: ${{ matrix.db == 'firebolt' && github.event_name != 'pull_request' && 'firebolt-engine' || format('integration-{0}-{1}-{2}-{3}', matrix.db, matrix.node-version, matrix.use_tesseract_sql_planner, github.run_id) }}
+      cancel-in-progress: false
+      queue: max
 
     strategy:
       matrix:
@@ -442,7 +534,7 @@ jobs:
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
-          name: "native-linux-x64-glibc-${{ env.PYTHON_VERSION_CURRENT }}.node"
+          name: ${{ needs.build-native-linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -555,12 +647,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Maximize build space
-        uses: ./.github/actions/maximize-build-space
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
-          name: "native-linux-x64-glibc-${{ matrix.python-version }}.node"
+          name: ${{ needs.build-native-linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
@@ -601,7 +691,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: rust/cubestore/downloaded/latest/bin/
-          name: cubestored-x86_64-unknown-linux-gnu-release
+          name: ${{ needs.build-cubestore.outputs.artifact }}
       - name: Chmod +x for cubestored
         run: |
           chmod +x ./rust/cubestore/downloaded/latest/bin/cubestored
@@ -656,12 +746,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Maximize build space
-        uses: ./.github/actions/maximize-build-space
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
-          name: "native-linux-x64-glibc-${{ env.PYTHON_VERSION_CURRENT }}.node"
+          name: ${{ needs.build-native-linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7

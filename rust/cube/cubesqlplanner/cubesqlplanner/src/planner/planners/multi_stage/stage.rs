@@ -169,10 +169,6 @@ impl StageRegistry {
             .map(|(_, stage)| stage)
     }
 
-    pub fn date_range_query_count(&self) -> usize {
-        self.date_range_queries.len()
-    }
-
     pub fn add_date_range_query(&mut self, member: MemberId, stage: StageRef) {
         self.date_range_queries.push((member, stage));
     }

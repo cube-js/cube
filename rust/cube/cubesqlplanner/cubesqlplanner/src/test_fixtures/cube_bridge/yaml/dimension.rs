@@ -63,6 +63,8 @@ pub struct YamlDimensionDefinition {
     #[serde(default)]
     primary_key: Option<bool>,
     #[serde(default)]
+    field_type: Option<String>,
+    #[serde(default)]
     sql: Option<String>,
     #[serde(default)]
     case: Option<YamlCaseVariant>,
@@ -145,6 +147,7 @@ impl YamlDimensionDefinition {
             .propagate_filters_to_sub_query(self.propagate_filters_to_sub_query)
             .values(self.values)
             .primary_key(self.primary_key)
+            .field_type(self.field_type)
             .sql_opt(self.sql)
             .case(case)
             .latitude_opt(self.latitude.map(YamlGeoItem::into_sql))

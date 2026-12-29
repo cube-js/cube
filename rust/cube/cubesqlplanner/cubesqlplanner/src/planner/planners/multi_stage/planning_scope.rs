@@ -16,6 +16,10 @@ struct SubqueryState {
     // Separate from `counter`: fixed-name subqueries (`time_series*`) take ids
     // without a `cte_N` name, so `cte_N` numbering must not depend on them.
     input_counter: usize,
+    // Each planner of a remapped leg has its own stage registry, so the names
+    // of time series subqueries are counted here, once per plan.
+    time_series_counter: usize,
+    date_range_query_counter: usize,
     members: Vec<Rc<Subquery>>,
     // Keyed by the dimensions a calculation resolves; the latest one wins,
     // so a query reads the last such subquery defined before it.
@@ -27,6 +31,8 @@ impl SubqueryState {
         Self {
             counter: 0,
             input_counter: 0,
+            time_series_counter: 0,
+            date_range_query_counter: 0,
             members: Vec::new(),
             multi_stage_dimensions: HashMap::new(),
         }
@@ -35,6 +41,15 @@ impl SubqueryState {
     fn next_subquery_name(&mut self) -> String {
         let name = format!("cte_{}", self.counter);
         self.counter += 1;
+        name
+    }
+
+    fn next_fixed_name(base: &str, counter: &mut usize) -> String {
+        let name = match *counter {
+            0 => base.to_string(),
+            count => format!("{base}_{count}"),
+        };
+        *counter += 1;
         name
     }
 
@@ -167,6 +182,19 @@ impl PlanningScope {
 
     pub fn next_input_id(&mut self) -> InputId {
         self.subquery_state.next_input_id()
+    }
+
+    /// The unique name (`time_series`, `time_series_1`, ...) of the next time series.
+    pub fn next_time_series_name(&mut self) -> String {
+        let state = &mut self.subquery_state;
+        SubqueryState::next_fixed_name("time_series", &mut state.time_series_counter)
+    }
+
+    /// The unique name (`time_series_get_range`, `time_series_get_range_1`, ...)
+    /// of the next query resolving a time series' date range.
+    pub fn next_date_range_query_name(&mut self) -> String {
+        let state = &mut self.subquery_state;
+        SubqueryState::next_fixed_name("time_series_get_range", &mut state.date_range_query_counter)
     }
 
     pub fn add_member(&mut self, member: Rc<Subquery>) -> Result<(), CubeError> {

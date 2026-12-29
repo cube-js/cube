@@ -13,12 +13,13 @@ impl FilterOperationSql for ToDateRollingWindowOp {
             return ctx.plan_templates.time_range_filter(date_field, from, to);
         }
 
-        let (from, to) = ctx.date_range_from_time_series()?;
+        let (from, to) = ctx.date_range_from_time_series(&self.time_series)?;
 
         // A calendar period cannot be derived from a timestamp — the series
         // carries the boundary it read off the calendar cube.
         let from = if self.granularity.calendar_sql().is_some() {
             ctx.time_series_bound(
+                &self.time_series,
                 "min",
                 &TimeSeries::period_start_column(self.granularity.granularity()),
             )?

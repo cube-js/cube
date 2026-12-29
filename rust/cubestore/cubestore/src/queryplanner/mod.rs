@@ -2,7 +2,7 @@ pub mod hll;
 pub mod optimizations;
 pub mod panic;
 mod partition_filter;
-mod planning;
+pub mod planning;
 mod planning_throttle;
 use datafusion::execution::runtime_env::RuntimeEnv;
 use datafusion::logical_expr::planner::ExprPlanner;
@@ -11,6 +11,8 @@ use datafusion_datasource::memory::MemorySourceConfig;
 use datafusion_datasource::source::DataSourceExec;
 pub use planning::PlanningMeta;
 mod check_memory;
+mod compat_udafs;
+mod compat_udfs;
 mod group_by_limit_aggregate;
 pub mod physical_plan_flags;
 pub mod pretty_printers;
@@ -20,6 +22,7 @@ pub mod serialized_plan;
 mod tail_limit;
 mod topk;
 pub mod trace_data_loaded;
+mod trino_udfs;
 use serialized_plan::PreSerializedPlan;
 pub use topk::MIN_TOPK_STREAM_ROWS;
 mod filter_by_key_range;
@@ -33,13 +36,14 @@ pub mod metadata_cache;
 pub mod providers;
 mod rolling;
 #[cfg(test)]
-mod test_utils;
+pub(crate) mod test_utils;
 pub mod udf_xirr;
 pub mod udfs;
 
 use crate::cachestore::CacheStore;
 use crate::config::injection::DIService;
 use crate::config::ConfigObj;
+use crate::iceberg::views::limits::check_statement_plan;
 use crate::metastore::multi_index::MultiPartition;
 use crate::metastore::table::{Table, TablePath};
 use crate::metastore::{IdRow, MetaStore};
@@ -47,11 +51,12 @@ use crate::queryplanner::info_schema::{
     ColumnsInfoSchemaTableDef, RocksDBPropertiesTableDef, SchemataInfoSchemaTableDef,
     SystemCacheTableDef, SystemChunksTableDef, SystemIndexesTableDef, SystemJobsTableDef,
     SystemPartitionsTableDef, SystemQueueResultsTableDef, SystemQueueTableDef,
-    SystemReplayHandlesTableDef, SystemSnapshotsTableDef, SystemTablesTableDef,
-    TablesInfoSchemaTableDef,
+    SystemReplayHandlesTableDef, SystemSnapshotsTableDef, SystemSourcesTableDef,
+    SystemTablesTableDef, TablesInfoSchemaTableDef,
 };
 use crate::queryplanner::planning::{choose_index_ext, ClusterSendNode};
 use crate::queryplanner::planning_throttle::PlanningThrottle;
+use crate::util::stack::on_large_stack;
 // TODO upgrade DF
 // use crate::queryplanner::projection_above_limit::ProjectionAboveLimit;
 use crate::queryplanner::query_executor::{
@@ -61,6 +66,7 @@ use crate::queryplanner::serialized_plan::SerializedPlan;
 use crate::queryplanner::topk::ClusterAggregateTopKLower;
 
 use crate::queryplanner::metadata_cache::MetadataCacheFactory;
+use crate::queryplanner::optimizations::compare_intervals::CompareIntervalsRule;
 use crate::queryplanner::optimizations::flatten_union::FlattenUnionRule;
 use crate::queryplanner::optimizations::is_not_distinct_from_join_keys::IsNotDistinctFromJoinKeysRule;
 use crate::queryplanner::optimizations::prune_union_columns::PruneUnionColumnsRule;
@@ -81,6 +87,7 @@ use datafusion::arrow::{datatypes::Schema, datatypes::SchemaRef};
 use datafusion::catalog::Session;
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion, TreeNodeVisitor};
 use datafusion::common::{plan_datafusion_err, TableReference};
+use datafusion::config::ConfigNonZeroUsize;
 use datafusion::config::ConfigOptions;
 use datafusion::datasource::{provider_as_source, TableType};
 use datafusion::error::DataFusionError;
@@ -177,7 +184,8 @@ impl QueryPlanner for QueryPlannerImpl {
 
         let pre_statement_to_plan_time = SystemTime::now();
         let stp_guard = OpGuard::start(OpKind::Planning, "plan.statement_to_plan");
-        let mut logical_plan = query_planner.statement_to_plan(statement)?;
+        let mut logical_plan = on_large_stack(|| query_planner.statement_to_plan(statement))?;
+        check_statement_plan(&logical_plan)?;
         drop(stp_guard);
         let post_statement_to_plan_time = SystemTime::now();
         app_metrics::DATA_QUERY_LOGICAL_PLAN_QUERY_PLANNER_SETUP_TIME_US.report(
@@ -327,13 +335,24 @@ impl QueryPlannerImpl {
     }
 
     pub fn minimal_session_state_from_final_config_with_runtime(
-        config: SessionConfig,
+        mut config: SessionConfig,
         runtime_env: Arc<RuntimeEnv>,
     ) -> SessionStateBuilder {
+        // CubeStore handles `Utf8` only. DataFusion maps SQL strings and Parquet strings to
+        // `Utf8View` by default.
+        let options = config.options_mut();
+        options.sql_parser.map_string_types_to_utf8view = false;
+        options.execution.parquet.schema_force_view_types = false;
         let mut state_builder = SessionStateBuilder::new()
             .with_config(config)
             .with_runtime_env(runtime_env)
             .with_default_features();
+        Self::register_functions(&mut state_builder);
+        state_builder
+    }
+
+    /// Adds the functions that Cube Store has on top of DataFusion's.
+    pub fn register_functions(state_builder: &mut SessionStateBuilder) {
         state_builder
             .aggregate_functions()
             .get_or_insert_default()
@@ -342,7 +361,6 @@ impl QueryPlannerImpl {
             .scalar_functions()
             .get_or_insert_default()
             .extend(registerable_scalar_udfs_iter().map(Arc::new));
-        state_builder
     }
 
     const EXECUTION_BATCH_SIZE: usize = 4096;
@@ -362,15 +380,18 @@ impl QueryPlannerImpl {
             .options_mut()
             .execution
             .dont_parallelize_sort_preserving_merge_exec_inputs = true;
-        config.options_mut().execution.batch_size = Self::EXECUTION_BATCH_SIZE;
+        config.options_mut().execution.batch_size =
+            ConfigNonZeroUsize::try_new(Self::EXECUTION_BATCH_SIZE).unwrap();
         config.options_mut().execution.parquet.split_row_group_reads = false;
 
         // TODO upgrade DF: build SessionContexts consistently
-        let analyzer_rules = if union_planning_rewrites {
+        let mut analyzer_rules = if union_planning_rewrites {
             Self::analyzer_rules_with_union_rewrites()
         } else {
             Analyzer::new().rules
         };
+        // After DataFusion's rules, as it needs the types after coercion
+        analyzer_rules.push(Arc::new(CompareIntervalsRule {}));
         let state = Self::minimal_session_state_from_final_config_with_runtime(config, runtime_env)
             .with_analyzer_rules(analyzer_rules)
             .with_optimizer_rule(Arc::new(RollingOptimizerRule {}))
@@ -386,21 +407,14 @@ impl QueryPlannerImpl {
     }
 
     fn analyzer_rules_with_union_rewrites() -> Vec<Arc<dyn AnalyzerRule + Send + Sync>> {
-        let mut rules: Vec<Arc<dyn AnalyzerRule + Send + Sync>> =
-            vec![Arc::new(FlattenUnionRule {})];
-        for rule in Analyzer::new().rules {
-            let expands_wildcard = rule.name() == "expand_wildcard_rule";
-            rules.push(rule);
-            if expands_wildcard {
-                rules.push(Arc::new(PruneUnionColumnsRule {}));
-            }
-        }
-        debug_assert!(
-            rules
-                .iter()
-                .any(|r| r.name() == PruneUnionColumnsRule {}.name()),
-            "prune_union_columns must run right after wildcard expansion"
-        );
+        // DataFusion expands wildcards while planning SQL, so the plan has no wildcards left when
+        // the analyzer runs, and PruneUnionColumnsRule goes before DataFusion's rules (type
+        // coercion in particular).
+        let mut rules: Vec<Arc<dyn AnalyzerRule + Send + Sync>> = vec![
+            Arc::new(FlattenUnionRule {}),
+            Arc::new(PruneUnionColumnsRule {}),
+        ];
+        rules.extend(Analyzer::new().rules);
         rules
     }
 
@@ -550,92 +564,13 @@ impl ContextProvider for MetaStoreSchemaProvider {
                     schema,
                 })
             });
-        res.or_else(|| -> Option<Arc<dyn TableProvider>> {
-            match (schema.as_ref(), table.as_ref()) {
-                ("information_schema", "columns") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::Columns,
-                ))),
-                ("information_schema", "tables") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::Tables,
-                ))),
-                ("information_schema", "schemata") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::Schemata,
-                ))),
-                ("system", "query_cache") => Some(Arc::new(
-                    providers::InfoSchemaQueryCacheTableProvider::new(self.cache.clone()),
-                )),
-                ("system", "cache") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemCache,
-                ))),
-                ("system", "tables") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemTables,
-                ))),
-                ("system", "indexes") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemIndexes,
-                ))),
-                ("system", "partitions") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemPartitions,
-                ))),
-                ("system", "chunks") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemChunks,
-                ))),
-                ("system", "queue") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemQueue,
-                ))),
-                ("system", "queue_results") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemQueueResults,
-                ))),
-                ("system", "replay_handles") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemReplayHandles,
-                ))),
-                ("system", "jobs") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemJobs,
-                ))),
-                ("system", "snapshots") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemSnapshots,
-                ))),
-                ("metastore", "rocksdb_properties") => {
-                    Some(Arc::new(InfoSchemaTableProvider::new(
-                        self.meta_store.clone(),
-                        self.cache_store.clone(),
-                        InfoSchemaTable::MetastoreRocksDBProperties,
-                    )))
-                }
-                ("cachestore", "rocksdb_properties") => {
-                    Some(Arc::new(InfoSchemaTableProvider::new(
-                        self.meta_store.clone(),
-                        self.cache_store.clone(),
-                        InfoSchemaTable::CachestoreRocksDBProperties,
-                    )))
-                }
-                _ => None,
-            }
+        res.or_else(|| {
+            let state = StateTables::new(
+                self.meta_store.clone(),
+                self.cache_store.clone(),
+                self.cache.clone(),
+            );
+            state.table(&schema, &table)
         })
         .map(|p| provider_as_source(p))
         .ok_or_else(|| {
@@ -669,6 +604,17 @@ impl ContextProvider for MetaStoreSchemaProvider {
     fn get_aggregate_meta(&self, name_param: &str) -> Option<Arc<AggregateUDF>> {
         let name = name_param.to_ascii_lowercase();
         self.session_state.aggregate_functions().get(&name).cloned()
+    }
+
+    fn get_higher_order_meta(
+        &self,
+        _name: &str,
+    ) -> Option<Arc<datafusion::logical_expr::HigherOrderUDF>> {
+        None
+    }
+
+    fn higher_order_function_names(&self) -> Vec<String> {
+        Vec::new()
     }
 
     fn get_window_meta(&self, name_param: &str) -> Option<Arc<WindowUDF>> {
@@ -721,6 +667,8 @@ pub fn sql_to_rel_options() -> datafusion::sql::planner::ParserOptions {
     // not to be confused with sql_parser's ParserOptions
     datafusion::sql::planner::ParserOptions {
         enable_ident_normalization: false,
+        // CubeStore handles `Utf8` only.
+        map_string_types_to_utf8view: false,
         ..Default::default()
     }
 }
@@ -740,6 +688,7 @@ pub enum InfoSchemaTable {
     SystemReplayHandles,
     SystemCache,
     SystemSnapshots,
+    SystemSources,
     CachestoreRocksDBProperties,
     MetastoreRocksDBProperties,
 }
@@ -816,6 +765,7 @@ impl InfoSchemaTable {
             InfoSchemaTable::SystemJobs => Box::new(SystemJobsTableDef),
             InfoSchemaTable::SystemCache => Box::new(SystemCacheTableDef),
             InfoSchemaTable::SystemSnapshots => Box::new(SystemSnapshotsTableDef),
+            InfoSchemaTable::SystemSources => Box::new(SystemSourcesTableDef),
             InfoSchemaTable::CachestoreRocksDBProperties => {
                 Box::new(RocksDBPropertiesTableDef::new_cachestore())
             }
@@ -835,6 +785,63 @@ impl InfoSchemaTable {
         limit: Option<usize>,
     ) -> Result<RecordBatch, CubeError> {
         self.table_def().scan(ctx, limit).await
+    }
+}
+
+/// Tables that show the state of Cube Store. They have no partitions, and only the router reads them.
+#[derive(Clone)]
+pub struct StateTables {
+    meta_store: Arc<dyn MetaStore>,
+    cache_store: Arc<dyn CacheStore>,
+    cache: Arc<SqlResultCache>,
+}
+
+impl StateTables {
+    pub const SCHEMAS: [&'static str; 4] =
+        ["information_schema", "system", "metastore", "cachestore"];
+
+    pub fn new(
+        meta_store: Arc<dyn MetaStore>,
+        cache_store: Arc<dyn CacheStore>,
+        cache: Arc<SqlResultCache>,
+    ) -> Self {
+        Self {
+            meta_store,
+            cache_store,
+            cache,
+        }
+    }
+
+    pub fn table(&self, schema: &str, table: &str) -> Option<Arc<dyn TableProvider>> {
+        let table = match (schema, table) {
+            ("system", "query_cache") => {
+                return Some(Arc::new(providers::InfoSchemaQueryCacheTableProvider::new(
+                    self.cache.clone(),
+                )))
+            }
+            ("information_schema", "columns") => InfoSchemaTable::Columns,
+            ("information_schema", "tables") => InfoSchemaTable::Tables,
+            ("information_schema", "schemata") => InfoSchemaTable::Schemata,
+            ("system", "cache") => InfoSchemaTable::SystemCache,
+            ("system", "tables") => InfoSchemaTable::SystemTables,
+            ("system", "indexes") => InfoSchemaTable::SystemIndexes,
+            ("system", "partitions") => InfoSchemaTable::SystemPartitions,
+            ("system", "chunks") => InfoSchemaTable::SystemChunks,
+            ("system", "queue") => InfoSchemaTable::SystemQueue,
+            ("system", "queue_results") => InfoSchemaTable::SystemQueueResults,
+            ("system", "replay_handles") => InfoSchemaTable::SystemReplayHandles,
+            ("system", "jobs") => InfoSchemaTable::SystemJobs,
+            ("system", "snapshots") => InfoSchemaTable::SystemSnapshots,
+            ("system", "sources") => InfoSchemaTable::SystemSources,
+            ("metastore", "rocksdb_properties") => InfoSchemaTable::MetastoreRocksDBProperties,
+            ("cachestore", "rocksdb_properties") => InfoSchemaTable::CachestoreRocksDBProperties,
+            _ => return None,
+        };
+        Some(Arc::new(InfoSchemaTableProvider::new(
+            self.meta_store.clone(),
+            self.cache_store.clone(),
+            table,
+        )))
     }
 }
 
@@ -866,10 +873,6 @@ impl Debug for InfoSchemaTableProvider {
 
 #[async_trait]
 impl TableProvider for InfoSchemaTableProvider {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
     fn schema(&self) -> SchemaRef {
         self.table.schema()
     }
@@ -893,12 +896,12 @@ impl TableProvider for InfoSchemaTableProvider {
             projection: projection.cloned(),
             projected_schema: schema.clone(),
             limit,
-            properties: PlanProperties::new(
+            properties: Arc::new(PlanProperties::new(
                 EquivalenceProperties::new(schema),
                 Partitioning::UnknownPartitioning(1),
                 EmissionType::Final,
                 Boundedness::Bounded,
-            ),
+            )),
         };
         Ok(Arc::new(exec))
     }
@@ -924,7 +927,7 @@ pub struct InfoSchemaTableExec {
     projected_schema: SchemaRef,
     projection: Option<Vec<usize>>,
     limit: Option<usize>,
-    properties: PlanProperties,
+    properties: Arc<PlanProperties>,
 }
 
 impl fmt::Debug for InfoSchemaTableExec {
@@ -941,10 +944,6 @@ impl DisplayAs for InfoSchemaTableExec {
 
 #[async_trait]
 impl ExecutionPlan for InfoSchemaTableExec {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
     fn schema(&self) -> SchemaRef {
         self.projected_schema.clone()
     }
@@ -1000,8 +999,19 @@ impl ExecutionPlan for InfoSchemaTableExec {
         "InfoSchemaTableExec"
     }
 
-    fn properties(&self) -> &PlanProperties {
+    fn properties(&self) -> &Arc<PlanProperties> {
         &self.properties
+    }
+
+    fn apply_expressions(
+        &self,
+        _f: &mut dyn FnMut(
+            &Arc<dyn datafusion::physical_plan::PhysicalExpr>,
+        ) -> datafusion::error::Result<
+            datafusion::common::tree_node::TreeNodeRecursion,
+        >,
+    ) -> datafusion::error::Result<datafusion::common::tree_node::TreeNodeRecursion> {
+        Ok(datafusion::common::tree_node::TreeNodeRecursion::Continue)
     }
 }
 
@@ -1013,10 +1023,6 @@ pub struct CubeTableLogical {
 
 #[async_trait]
 impl TableProvider for CubeTableLogical {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
     fn schema(&self) -> SchemaRef {
         self.schema.clone()
     }
@@ -1171,5 +1177,59 @@ pub mod tests {
         // NOW is no longer a UDF.
         let plan = initial_plan("SELECT NOW()", get_test_execution_ctx());
         assert_eq!(SerializedPlan::is_data_select_query(&plan), false);
+    }
+}
+
+/// DataFusion dropped `as_any` from `ExecutionPlan`, `TableProvider` and the UDF traits in favor
+/// of trait upcasting to `dyn Any`. This keeps the `.as_any().downcast_ref::<T>()` idiom working.
+pub trait AsAnyCompat {
+    fn as_any(&self) -> &dyn Any;
+}
+
+impl AsAnyCompat for dyn ExecutionPlan {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+impl AsAnyCompat for dyn TableProvider {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+impl AsAnyCompat for dyn datafusion::physical_plan::PhysicalExpr {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+impl AsAnyCompat for dyn datafusion::logical_expr::TableSource {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+impl AsAnyCompat for dyn datafusion::datasource::source::DataSource {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+impl AsAnyCompat for dyn datafusion::datasource::physical_plan::FileSource {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+impl AsAnyCompat for dyn datafusion::logical_expr::ScalarUDFImpl {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+impl AsAnyCompat for dyn datafusion::logical_expr::AggregateUDFImpl {
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 }

@@ -687,7 +687,7 @@ macro_rules! copy_value {
             $subst.insert(
                 $out_var,
                 $egraph.add($crate::compile::rewrite::LogicalPlanLanguage::$out_kind(
-                    $out_kind(out_value),
+                    $out_kind(out_value.into()),
                 )),
             );
             true
@@ -735,6 +735,7 @@ pub fn column_name_to_member_vec(
     for (index, _tuple @ (_, _member, expr)) in member_names_to_expr
         .list
         .iter()
+        .map(Arc::as_ref)
         .enumerate()
         .skip(member_names_to_expr.uncached_lookups_offset)
     {
@@ -791,6 +792,7 @@ impl LogicalPlanData {
         for (index, tuple @ (_, _member, expr)) in member_names_to_expr
             .list
             .iter()
+            .map(Arc::as_ref)
             .enumerate()
             .skip(member_names_to_expr.uncached_lookups_offset)
         {
@@ -1323,11 +1325,14 @@ impl Searcher<LogicalPlanLanguage, LogicalPlanAnalysis> for ListNodeSearcher {
                 };
                 debug_assert_eq!(last.eclass, id);
                 self.search_from_list_matches(egraph, limit, list_subst, &mut last.substs);
+                // Most classes match no list: an entry kept for each would outgrow the matches
+                if last.substs.is_empty() {
+                    result.pop();
+                }
                 Ok(())
             })
             .unwrap_or_default();
 
-        result.retain(|matches| !matches.substs.is_empty());
         result
     }
 

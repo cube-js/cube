@@ -1,10 +1,12 @@
+import { Readable } from 'stream';
 import WebSocket from 'ws';
 import * as flatbuffers from 'flatbuffers';
 import { v4 as uuidv4 } from 'uuid';
 import { InlineTable } from '@cubejs-backend/base-driver';
-import { getEnv, getProcessUid } from '@cubejs-backend/shared';
+import { getEnv, getProcessUid, isVersionGte } from '@cubejs-backend/shared';
 import { parseCubestoreResultMessage } from '@cubejs-backend/native';
 import { ConnectionError, MessageTooLargeError, QueryError } from './errors';
+import { isLastMessage, ResultMessages } from './ResultMessages';
 import {
   BinaryValue,
   BoolValue,
@@ -15,10 +17,12 @@ import {
   HttpParameter,
   HttpParameterValue,
   HttpQuery,
+  HttpResultControl,
   HttpTable,
   Int64Value,
   NullValue,
   QueryResultFormat,
+  SqlDialect,
   StringValue,
 } from '../codegen';
 
@@ -34,6 +38,10 @@ const MAX_PAYLOAD_EXCEEDED_CODE = 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH';
 // it sends as an ordinary `HttpError` and then closes the connection.
 const WRONG_CONNECTION_ERROR_PREFIX = 'WrongConnection:';
 
+// How many messages of a streamed result Cube Store sends ahead of its reader. They wait in the
+// memory of this process, and are about 1 MB each unless a row is larger than that.
+const STREAM_WINDOW = 4;
+
 function formatSize(bytes: number): string {
   const units: [number, string][] = [[1024 * 1024, 'MB'], [1024, 'KB']];
 
@@ -46,6 +54,19 @@ function formatSize(bytes: number): string {
   return `${bytes} bytes`;
 }
 
+/**
+ * What a query needs from Cube Store when an older one would misread it instead of failing.
+ * Checked on every write: a re-send can reach a node of another version.
+ */
+export type ServerRequirement = {
+  feature: string;
+} & ({
+  minVersion: string;
+} | {
+  // The name that Cube Store lists the feature under in the header
+  name: string;
+});
+
 interface SentMessage {
   resolve: (value: any) => void;
   reject: (reason?: any) => void;
@@ -53,6 +74,9 @@ interface SentMessage {
   // How many connections died under this message from a failure that can't be
   // attributed to a single message. Used to give it exactly one more round.
   fatalRounds: number;
+  requirements?: ServerRequirement[];
+  // Set if the result is read while it arrives, in several messages.
+  messages?: ResultMessages;
 }
 
 export type QueryParameter = null | boolean | number | string | Buffer;
@@ -61,11 +85,15 @@ export type WebSocketQueryOptions = {
   inlineTables?: InlineTable[];
   queryTracingObj?: any;
   responseFormat: QueryResultFormat;
+  dialect?: SqlDialect;
+  requirements?: ServerRequirement[];
 };
 
 interface CubeStoreWebSocket extends WebSocket {
   readyPromise: Promise<CubeStoreWebSocket>;
   lastHeartBeat: Date;
+  cubeStoreVersion: string | null;
+  cubeStoreFeatures: Set<string>;
   sentMessages: Record<number, SentMessage>;
   sendAsync: (message: Uint8Array) => Promise<void>;
   // A failure that killed this socket and that only one more round can fix, if any:
@@ -130,7 +158,11 @@ export class WebSocketConnection {
 
       const webSocket = new WebSocket(this.url, { headers, maxPayload: this.maxMessageSize }) as CubeStoreWebSocket;
       webSocket.on('upgrade', (response: any) => {
-        this.cubeStoreVersion = response.headers['x-cubestore-version'] || null;
+        webSocket.cubeStoreVersion = response.headers['x-cubestore-version'] || null;
+        this.cubeStoreVersion = webSocket.cubeStoreVersion;
+        webSocket.cubeStoreFeatures = new Set(
+          `${response.headers['x-cubestore-features'] || ''}`.split(',').map(feature => feature.trim())
+        );
       });
 
       webSocket.readyPromise = new Promise<CubeStoreWebSocket>((resolve, reject) => {
@@ -150,11 +182,8 @@ export class WebSocketConnection {
             // interval, which is what makes it reachable -- for the life of the
             // process. Pinging continues meanwhile, so a connection that is
             // draining legitimately is not dropped for inactivity.
-            if (this.closedAt && new Date().getTime() - this.closedAt.getTime() > this.noHeartBeatTimeout * 1000) {
-              this.abandonClose(webSocket);
-            } else {
-              this.closeIfDrained(webSocket);
-            }
+            this.abandonUnanswered(webSocket);
+            this.closeIfDrained(webSocket);
 
             return;
           }
@@ -273,6 +302,8 @@ export class WebSocketConnection {
         webSocket.on('close', (code: number, reason: Buffer) => {
           webSocket.teardown();
 
+          this.settleStreams(webSocket);
+
           const pending = Object.keys(webSocket.sentMessages);
 
           if (pending.length) {
@@ -351,7 +382,24 @@ export class WebSocketConnection {
                 }
 
                 const nextWebSocket = await this.initWebSocket();
-                const resent = Object.keys(webSocket.sentMessages);
+                const resent: string[] = [];
+
+                // eslint-disable-next-line no-restricted-syntax
+                for (const key of Object.keys(webSocket.sentMessages)) {
+                  const sentMessage = webSocket.sentMessages[key];
+                  const unsupported = this.unsupportedError(nextWebSocket, sentMessage.requirements);
+
+                  if (unsupported) {
+                    delete webSocket.sentMessages[key];
+                    sentMessage.reject(unsupported);
+                  } else if (sentMessage.messages?.isCancelled) {
+                    // The reader left while there was no connection
+                    delete webSocket.sentMessages[key];
+                    sentMessage.reject(new ConnectionError('The query was cancelled'));
+                  } else {
+                    resent.push(key);
+                  }
+                }
 
                 // Register the whole batch before writing any of it. Writing
                 // yields, and a socket that closes in between must find every
@@ -386,6 +434,11 @@ export class WebSocketConnection {
 
           const resolver = webSocket.sentMessages[httpMessage.messageId()];
           if (!resolver) {
+            if (this.closed) {
+              // Answers a message that `abandonUnanswered` gave up on.
+              return;
+            }
+
             throw new QueryError(`Cube Store missed message id: ${httpMessage.messageId()}`);
           }
 
@@ -402,10 +455,31 @@ export class WebSocketConnection {
             return;
           }
 
+          if (!isLastMessage(httpMessage)) {
+            if (resolver.messages) {
+              const messageId = httpMessage.messageId();
+              resolver.messages.push(msg, (credit, cancel) => {
+                webSocket.sendAsync(this.resultControlMessage(messageId, credit, cancel));
+              });
+              return;
+            }
+
+            // Cube Store sends parts of a result only to those who ask for them.
+            resolver.reject(new QueryError('Cube Store sent a part of the result instead of all of it'));
+            return;
+          }
+
           delete webSocket.sentMessages[httpMessage.messageId()];
 
           if (error !== null) {
             resolver.reject(new QueryError(error));
+            this.closeIfDrained(webSocket);
+            return;
+          }
+
+          if (resolver.messages) {
+            resolver.messages.end(msg);
+            resolver.resolve(null);
             this.closeIfDrained(webSocket);
             return;
           }
@@ -422,6 +496,7 @@ export class WebSocketConnection {
       });
 
       webSocket.sentMessages = {};
+      webSocket.cubeStoreFeatures = new Set();
       webSocket.fatalError = null;
       this.webSocket = webSocket;
     }
@@ -433,7 +508,51 @@ export class WebSocketConnection {
     return 1000 * (this.currentConnectionTry + 1);
   }
 
-  private async sendMessage(messageId: number, buffer: Uint8Array): Promise<any> {
+  /**
+   * Decides what happens to streamed results when their connection is gone. Cube Store runs the
+   * query again for a message that is sent again, so that works only before the first row is read.
+   */
+  protected settleStreams(webSocket: CubeStoreWebSocket) {
+    for (const [key, sentMessage] of Object.entries(webSocket.sentMessages)) {
+      const { messages } = sentMessage;
+
+      if (messages?.isCancelled || messages?.isRead) {
+        delete webSocket.sentMessages[Number(key)];
+        // Not `fatalError` itself: that is most likely about another query on this connection.
+        sentMessage.reject(new ConnectionError(
+          'Cube Store connection was lost while the query result was being read',
+          webSocket.fatalError || undefined
+        ));
+      } else {
+        messages?.restart();
+      }
+    }
+  }
+
+  protected unsupportedError(socket: CubeStoreWebSocket, requirements: ServerRequirement[] = []): Error | null {
+    const version = socket.cubeStoreVersion ?? '0.0.0';
+
+    for (const requirement of requirements) {
+      if ('name' in requirement) {
+        if (!socket.cubeStoreFeatures.has(requirement.name)) {
+          return new QueryError(`Cube Store ${version} does not support ${requirement.feature}`);
+        }
+      } else if (!isVersionGte(version, requirement.minVersion)) {
+        return new QueryError(
+          `Cube Store ${version} does not support ${requirement.feature}, ${requirement.minVersion} or later is required`
+        );
+      }
+    }
+
+    return null;
+  }
+
+  private async sendMessage(
+    messageId: number,
+    buffer: Uint8Array,
+    requirements?: ServerRequirement[],
+    messages?: ResultMessages
+  ): Promise<any> {
     if (buffer.length > this.maxMessageSize) {
       // Cube Store would close the connection on such a message, which shows up
       // as an unrelated `write EPIPE`, so report it before sending anything.
@@ -449,8 +568,17 @@ export class WebSocketConnection {
     }
 
     const socket = await this.initWebSocket();
+    const unsupported = this.unsupportedError(socket, requirements);
+    if (unsupported) {
+      throw unsupported;
+    }
+
+    if (messages?.isCancelled) {
+      return null;
+    }
+
     return new Promise((resolve, reject) => {
-      socket.sentMessages[messageId] = { resolve, reject, buffer, fatalRounds: 0 };
+      socket.sentMessages[messageId] = { resolve, reject, buffer, fatalRounds: 0, requirements, messages };
 
       // If socket is closing this message should be resent
       if (socket.readyState === WebSocket.OPEN) {
@@ -469,7 +597,7 @@ export class WebSocketConnection {
         // `messageId` is deliberately kept, like a re-send: Cube Store
         // de-duplicates on `(connection_id, message_id)`.
         delete socket.sentMessages[messageId];
-        this.sendMessage(messageId, buffer).then(resolve, reject);
+        this.sendMessage(messageId, buffer, requirements, messages).then(resolve, reject);
       }
     });
   }
@@ -551,7 +679,71 @@ export class WebSocketConnection {
   }
 
   public async query(query: string, parameters: QueryParameter[], options: WebSocketQueryOptions): Promise<any[]> {
-    const { inlineTables, queryTracingObj, responseFormat } = options;
+    const { messageId, buffer } = this.queryMessage(query, parameters, options, 0);
+    return this.sendMessage(messageId, buffer, options.requirements);
+  }
+
+  /**
+   * Returns rows as Cube Store produces them. A slow reader holds the query back, and one that
+   * destroys the stream stops it. An older Cube Store sends the whole result at once.
+   */
+  public queryStream(
+    query: string,
+    parameters: QueryParameter[],
+    options: WebSocketQueryOptions,
+    highWaterMark?: number,
+    prepareRow?: (row: any) => void
+  ): Readable {
+    const { messageId, buffer } = this.queryMessage(query, parameters, options, STREAM_WINDOW);
+    const messages = new ResultMessages();
+    this.sendMessage(messageId, buffer, options.requirements, messages).catch(e => messages.fail(e));
+
+    let rows: any[] = [];
+    let position = 0;
+    const iterator: AsyncIterator<any> = {
+      next: async () => {
+        while (position >= rows.length) {
+          const message = await messages.next();
+
+          if (!message) {
+            return { done: true, value: undefined };
+          }
+
+          rows = [...<any> await parseCubestoreResultMessage(message)];
+          position = 0;
+        }
+
+        const value = rows[position++];
+        prepareRow?.(value);
+        return { done: false, value };
+      },
+      // Not a generator: its `return()` would wait for the message that `next()` waits for.
+      return: async () => {
+        messages.cancel();
+        return { done: true, value: undefined };
+      },
+    };
+
+    return Readable.from({ [Symbol.asyncIterator]: () => iterator }, { highWaterMark });
+  }
+
+  protected resultControlMessage(messageId: number, credit: number, cancel: boolean): Uint8Array {
+    const builder = new flatbuffers.Builder(128);
+    const controlOffset = HttpResultControl.createHttpResultControl(builder, credit, cancel);
+    const connectionIdOffset = builder.createString(this.connectionId);
+    builder.finish(HttpMessage.createHttpMessage(
+      builder, messageId, HttpCommand.HttpResultControl, controlOffset, connectionIdOffset
+    ));
+    return builder.asUint8Array();
+  }
+
+  protected queryMessage(
+    query: string,
+    parameters: QueryParameter[],
+    options: WebSocketQueryOptions,
+    streamWindow: number
+  ): { messageId: number, buffer: Uint8Array } {
+    const { inlineTables, queryTracingObj, responseFormat, dialect } = options;
 
     const builder = new flatbuffers.Builder(1024);
     const queryOffset = builder.createString(query);
@@ -623,13 +815,22 @@ export class WebSocketConnection {
     }
 
     HttpQuery.addResponseFormat(builder, responseFormat);
+    HttpQuery.addDialect(builder, dialect ?? SqlDialect.Legacy);
+    HttpQuery.addStreamWindow(builder, streamWindow);
 
     const httpQueryOffset = HttpQuery.endHttpQuery(builder);
     const messageId = this.messageCounter++;
     const connectionIdOffset = builder.createString(this.connectionId);
     const message = HttpMessage.createHttpMessage(builder, messageId, HttpCommand.HttpQuery, httpQueryOffset, connectionIdOffset);
     builder.finish(message);
-    return this.sendMessage(messageId, builder.asUint8Array());
+    return { messageId, buffer: builder.asUint8Array() };
+  }
+
+  /**
+   * Opens the connection, so that the version of Cube Store is known.
+   */
+  public async connect(): Promise<void> {
+    await this.initWebSocket();
   }
 
   public async getCubeStoreVersion(): Promise<string> {
@@ -638,6 +839,13 @@ export class WebSocketConnection {
     }
 
     return this.cubeStoreVersion ?? '0.0.0';
+  }
+
+  /**
+   * Whether Cube Store lists the feature. Connects if there is no connection yet.
+   */
+  public async hasFeature(name: string): Promise<boolean> {
+    return (await this.initWebSocket()).cubeStoreFeatures.has(name);
   }
 
   /**
@@ -663,17 +871,26 @@ export class WebSocketConnection {
   }
 
   /**
-   * Gives up on the messages a closed connection was waiting for, so that one
-   * Cube Store never answers costs a query rather than a permanently open
-   * socket.
+   * Gives up on messages that Cube Store left unanswered since the connection was closed.
+   * A stream takes as long as its reader, so its wait starts when it's Cube Store's turn.
    */
-  private abandonClose(socket: CubeStoreWebSocket) {
-    const unanswered = Object.keys(socket.sentMessages);
+  private abandonUnanswered(socket: CubeStoreWebSocket) {
+    const { closedAt } = this;
 
-    socket.teardown();
+    if (!closedAt) {
+      return;
+    }
 
-    if (socket === this.webSocket) {
-      this.webSocket = null;
+    const deadline = new Date().getTime() - this.noHeartBeatTimeout * 1000;
+    const isLost = socket.lastHeartBeat.getTime() < deadline;
+    const unanswered = Object.keys(socket.sentMessages).filter(key => {
+      const { messages } = socket.sentMessages[Number(key)];
+      const waitsSince = messages && !isLost ? messages.waitsSince() : 0;
+      return waitsSince !== null && Math.max(closedAt.getTime(), waitsSince) < deadline;
+    });
+
+    if (!unanswered.length) {
+      return;
     }
 
     const error = new ConnectionError(
@@ -682,12 +899,20 @@ export class WebSocketConnection {
 
     // eslint-disable-next-line no-restricted-syntax
     for (const key of unanswered) {
-      const message = socket.sentMessages[key];
-      delete socket.sentMessages[key];
+      const message = socket.sentMessages[Number(key)];
+      delete socket.sentMessages[Number(key)];
       message.reject(error);
     }
 
-    socket.terminate();
+    if (!Object.keys(socket.sentMessages).length) {
+      socket.teardown();
+
+      if (socket === this.webSocket) {
+        this.webSocket = null;
+      }
+
+      socket.terminate();
+    }
   }
 
   /**

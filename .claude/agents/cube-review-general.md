@@ -14,6 +14,16 @@ When a finding hinges on runtime behaviour and `docker` / `psql` are available,
 reproduce it instead of guessing. `gh issue list` / `gh search issues` are
 available when the change looks related to other open reports.
 
+## Review rules
+
+Your prompt names review rule files under `.github/review-rules/`. Read every one
+of them after the diff, and apply each rule in the sections headed by one of your
+slugs; the other sections belong to another reviewer. A rule carries its own
+scope and exceptions, so flag nothing it carves out. Report a hit under the
+section's slug and name the rule in the body in a few words. The rules add to the
+criteria below, they don't replace them, and a hit has to be confirmed in the
+code like any other finding.
+
 ## Criteria
 
 Every finding names one of these slugs: `correctness`, `quality`,
@@ -23,7 +33,7 @@ Every finding names one of these slugs: `correctness`, `quality`,
    - Logic errors, unhandled edge cases (empty, null, zero, boundary dates and
      time zones), wrong error handling, races and ordering assumptions
    - Does the change fix what the PR and its linked issue say, on every path the
-     symptom can be reached from — both planners, every driver the code serves
+     symptom can be reached from — every driver the code serves
    - Callers and subclasses of anything whose signature or behaviour changed
 
 2. **Code quality** — `quality`

@@ -370,11 +370,12 @@ impl<'a> DimensionMatcher<'a> {
         let granularity = if non_strict {
             time_dimension.granularity().clone()
         } else {
-            time_dimension.rollup_granularity(self.query_tools.clone())?
+            time_dimension.rollup_granularity(self.query_tools.timezone())?
         };
 
-        // Demoted, i.e. the range needs a finer grain than this one.
-        if is_sql_defined_granularity && granularity != *time_dimension.granularity() {
+        // The buckets come from the model's SQL, so whether a range falls on
+        // their boundaries can't be told from the granularity's interval.
+        if is_sql_defined_granularity && !non_strict && time_dimension.date_range_vec().is_some() {
             return Ok(MatchState::NotMatched);
         }
 

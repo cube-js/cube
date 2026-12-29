@@ -4,6 +4,7 @@ use std::time::Duration;
 use crate::cluster::{Cluster, JobEvent, JobResultListener};
 use crate::config::injection::DIService;
 use crate::config::ConfigObj;
+use crate::iceberg::{IcebergService, NewTableQuery};
 use crate::import::ImportService;
 use crate::metastore::job::JobType;
 use crate::metastore::table::StreamOffset;
@@ -14,7 +15,9 @@ use crate::metastore::{
 use crate::metastore::{Column, ColumnType, MetaStore};
 use crate::sql::cache::SqlResultCache;
 use crate::sql::parser::{CubeStoreParser, PartitionedIndexRef};
-use crate::sql::{normalize_for_column_name, normalize_for_schema_table_or_index_name};
+use crate::sql::{
+    normalize_for_column_name, normalize_for_schema_table_or_index_name, InlineTables,
+};
 use crate::telemetry::incoming_traffic_agent_event;
 use crate::CubeError;
 use async_trait::async_trait;
@@ -296,12 +299,16 @@ impl TableCreator {
         if let Some(mut p) = partitioned_index {
             let part_index_name = match p.name.0.as_mut_slice() {
                 &mut [ref schema, ref mut name] => {
-                    if normalize_for_schema_table_or_index_name(&schema) != schema_name {
+                    if normalize_for_schema_table_or_index_name(schema.as_ident().unwrap())
+                        != schema_name
+                    {
                         return Err(CubeError::user(format!("CREATE TABLE in schema '{}' cannot reference PARTITIONED INDEX from schema '{}'", schema_name, schema)));
                     }
-                    normalize_for_schema_table_or_index_name(&name)
+                    normalize_for_schema_table_or_index_name(name.as_ident().unwrap())
                 }
-                &mut [ref mut name] => normalize_for_schema_table_or_index_name(&name),
+                &mut [ref mut name] => {
+                    normalize_for_schema_table_or_index_name(name.as_ident().unwrap())
+                }
                 _ => {
                     return Err(CubeError::user(format!(
                         "PARTITIONED INDEX must consist of 1 or 2 identifiers, got '{}'",
@@ -323,42 +330,7 @@ impl TableCreator {
             });
         }
 
-        for index in indexes.iter() {
-            if let Statement::CreateIndex(CreateIndex {
-                name,
-                columns,
-                unique,
-                ..
-            }) = index
-            {
-                let name = name.as_ref().ok_or(CubeError::user(format!(
-                    "Index name is not defined during index creation for {}.{}",
-                    schema_name, table_name
-                )))?;
-                indexes_to_create.push(IndexDef {
-                    name: name.to_string(),
-                    multi_index: None,
-                    columns: columns
-                        .iter()
-                        .map(|c| {
-                            if let Expr::Identifier(ident) = &c.expr {
-                                Ok(normalize_for_column_name(&ident))
-                            } else {
-                                Err(CubeError::internal(format!(
-                                    "Unexpected column expression: {:?}",
-                                    c.expr
-                                )))
-                            }
-                        })
-                        .collect::<Result<Vec<_>, _>>()?,
-                    index_type: if *unique {
-                        IndexType::Aggregate
-                    } else {
-                        IndexType::Regular
-                    },
-                });
-            }
-        }
+        indexes_to_create.extend(index_definitions(&schema_name, &table_name, &indexes)?);
 
         let stream_offset = if let Some(s) = &stream_offset {
             Some(match s.as_str() {
@@ -375,17 +347,7 @@ impl TableCreator {
             None
         };
 
-        let max_disk_space = self.config_obj.max_disk_space();
-        if max_disk_space > 0 {
-            let used_space = self.db.get_used_disk_space_out_of_queue(None).await?;
-            if max_disk_space < used_space {
-                return Err(CubeError::user(format!(
-                    "Exceeded available storage space: {:.3} GB out of {} GB allowed. Please consider changing pre-aggregations build range, reducing index count or pre-aggregations granularity.",
-                    used_space as f64 / 1024. / 1024. / 1024.,
-                    max_disk_space as f64 / 1024. / 1024. / 1024.
-                )));
-            }
-        }
+        self.check_disk_space().await?;
 
         if !external {
             return self
@@ -405,16 +367,7 @@ impl TableCreator {
                     stream_offset,
                     unique_key
                         .map(|keys| keys.iter().map(|c| normalize_for_column_name(&c)).collect()),
-                    aggregates.map(|keys| {
-                        keys.iter()
-                            .map(|c| {
-                                (
-                                    normalize_for_column_name(&c.0),
-                                    normalize_for_column_name(&c.1),
-                                )
-                            })
-                            .collect()
-                    }),
+                    aggregates.map(aggregate_names),
                     None,
                     None,
                     false,
@@ -489,16 +442,7 @@ impl TableCreator {
                 source_columns,
                 stream_offset,
                 unique_key.map(|keys| keys.iter().map(|c| normalize_for_column_name(&c)).collect()),
-                aggregates.map(|keys| {
-                    keys.iter()
-                        .map(|c| {
-                            (
-                                normalize_for_column_name(&c.0),
-                                normalize_for_column_name(&c.1),
-                            )
-                        })
-                        .collect()
-                }),
+                aggregates.map(aggregate_names),
                 partition_split_threshold,
                 trace_obj_to_save,
                 if_not_exists,
@@ -508,6 +452,129 @@ impl TableCreator {
 
         Ok(table)
     }
+
+    async fn check_disk_space(&self) -> Result<(), CubeError> {
+        let max_disk_space = self.config_obj.max_disk_space();
+        if max_disk_space > 0 {
+            let used_space = self.db.get_used_disk_space_out_of_queue(None).await?;
+            if max_disk_space < used_space {
+                return Err(CubeError::user(format!(
+                    "Exceeded available storage space: {:.3} GB out of {} GB allowed. Please consider changing pre-aggregations build range, reducing index count or pre-aggregations granularity.",
+                    used_space as f64 / 1024. / 1024. / 1024.,
+                    max_disk_space as f64 / 1024. / 1024. / 1024.
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// Creates a table with the rows of a query. Cube Store runs the query, and the nodes that have
+    /// the rows store them.
+    pub async fn create_table_as(
+        self: Arc<Self>,
+        iceberg: Arc<dyn IcebergService>,
+        table: TableOfQuery,
+    ) -> Result<IdRow<Table>, CubeError> {
+        if !table.if_not_exists {
+            return self.build_table(iceberg, table).await;
+        }
+        let this = self.clone();
+        let (schema_name, table_name) = (table.schema_name.clone(), table.table_name.clone());
+        self.cache
+            .create_table(schema_name.clone(), table_name.clone(), async move || {
+                let existing = this.db.get_table(schema_name, table_name).await;
+                match existing {
+                    Ok(existing) if existing.get_row().is_ready() => Ok(existing),
+                    _ => this.build_table(iceberg, table).await,
+                }
+            })
+            .await
+    }
+
+    async fn build_table(
+        &self,
+        iceberg: Arc<dyn IcebergService>,
+        table: TableOfQuery,
+    ) -> Result<IdRow<Table>, CubeError> {
+        let indexes = index_definitions(&table.schema_name, &table.table_name, &table.indexes)?;
+        self.check_disk_space().await?;
+        let extension = self.table_extension_service.get_extension().await?;
+        let query = iceberg
+            .plan_new_table(table.query, &table.inline_tables)
+            .await?;
+        // Nobody sees the table until it is ready.
+        let created = self
+            .db
+            .create_table(
+                table.schema_name,
+                table.table_name,
+                query.columns().clone(),
+                None,
+                None,
+                indexes,
+                false,
+                table.build_range_end,
+                None,
+                None,
+                None,
+                None,
+                None,
+                table.aggregates.map(aggregate_names),
+                None,
+                None,
+                // A table that isn't ready is what a statement left that was interrupted.
+                table.if_not_exists,
+                extension.map(|extension| extension.to_string()),
+            )
+            .await?;
+        let filled = self.fill_table(iceberg, query, &created).await;
+        if filled.is_err() {
+            if let Err(e) = self.db.drop_table(created.get_id()).await {
+                log::error!(
+                    "Drop table ({}) after error failed: {}",
+                    created.get_id(),
+                    e
+                );
+            }
+        }
+        filled
+    }
+
+    async fn fill_table(
+        &self,
+        iceberg: Arc<dyn IcebergService>,
+        query: NewTableQuery,
+        table: &IdRow<Table>,
+    ) -> Result<IdRow<Table>, CubeError> {
+        let table_id = table.get_id();
+        // Chunks that aren't active are deleted after this time.
+        let timeout = Duration::from_secs(self.config_obj.import_job_timeout());
+        let store = async {
+            let chunks = iceberg.store_rows(query, table_id).await?;
+            // All together, so readers of the partitions never see a part of the rows.
+            self.db.activate_chunks(table_id, chunks, None).await
+        };
+        tokio::time::timeout(timeout, store).await.map_err(|_| {
+            CubeError::user(format!(
+                "The query of CREATE TABLE did not finish in {} seconds, the limit set by CUBESTORE_IMPORT_JOB_TIMEOUT",
+                timeout.as_secs()
+            ))
+        })??;
+        let finish = async {
+            self.wait_until_compacted(table).await?;
+            self.db.table_ready(table_id, true).await
+        };
+        tokio::time::timeout(self.create_table_timeout, finish)
+            .await
+            .map_err(|_| {
+                CubeError::internal(format!(
+                    "Timeout during create table finalization: {} ({})",
+                    table.get_row().get_table_name(),
+                    table_id
+                ))
+            })?
+    }
+
     async fn finalize_external_table(
         &self,
         table: &IdRow<Table>,
@@ -582,11 +649,7 @@ impl TableCreator {
             .map(|locs| locs.iter().any(|l| Table::is_stream_location(l)))
             .unwrap_or(false);
         if !has_streaming_location {
-            if let Some(threshold) = self.config_obj.compaction_readiness_chunks_threshold() {
-                let mut receiver = self.cluster.job_result_listener().into_receiver();
-                self.wait_for_compaction_readiness(table, threshold, &mut receiver)
-                    .await?;
-            }
+            self.wait_until_compacted(table).await?;
         }
 
         let ready_table = self.db.table_ready(table.get_id(), true).await?;
@@ -596,6 +659,16 @@ impl TableCreator {
         }
 
         Ok(FinalizeExternalTableResult::Ok)
+    }
+
+    /// Waits until queries on the table don't have to read too many chunks.
+    async fn wait_until_compacted(&self, table: &IdRow<Table>) -> Result<(), CubeError> {
+        if let Some(threshold) = self.config_obj.compaction_readiness_chunks_threshold() {
+            let mut receiver = self.cluster.job_result_listener().into_receiver();
+            self.wait_for_compaction_readiness(table, threshold, &mut receiver)
+                .await?;
+        }
+        Ok(())
     }
 
     async fn wait_for_compaction_readiness(
@@ -734,6 +807,73 @@ impl TableCreator {
     }
 }
 
+/// A table that `CREATE TABLE ... AS SELECT` creates.
+pub struct TableOfQuery {
+    pub schema_name: String,
+    pub table_name: String,
+    pub if_not_exists: bool,
+    pub query: Box<Query>,
+    pub inline_tables: InlineTables,
+    pub indexes: Vec<Statement>,
+    pub aggregates: Option<Vec<(Ident, Ident)>>,
+    pub build_range_end: Option<DateTime<Utc>>,
+}
+
+fn index_definitions(
+    schema_name: &str,
+    table_name: &str,
+    indexes: &[Statement],
+) -> Result<Vec<IndexDef>, CubeError> {
+    let mut definitions = Vec::new();
+    for index in indexes.iter() {
+        if let Statement::CreateIndex(CreateIndex {
+            name,
+            columns,
+            unique,
+            ..
+        }) = index
+        {
+            let name = name.as_ref().ok_or(CubeError::user(format!(
+                "Index name is not defined during index creation for {}.{}",
+                schema_name, table_name
+            )))?;
+            definitions.push(IndexDef {
+                name: name.to_string(),
+                multi_index: None,
+                columns: columns
+                    .iter()
+                    .map(|c| {
+                        if let Expr::Identifier(ident) = &c.column.expr {
+                            Ok(normalize_for_column_name(&ident))
+                        } else {
+                            Err(CubeError::internal(format!(
+                                "Unexpected column expression: {:?}",
+                                c.column.expr
+                            )))
+                        }
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+                index_type: if *unique {
+                    IndexType::Aggregate
+                } else {
+                    IndexType::Regular
+                },
+            });
+        }
+    }
+    Ok(definitions)
+}
+
+fn aggregate_names(aggregates: Vec<(Ident, Ident)>) -> Vec<(String, String)> {
+    let names = aggregates.iter().map(|(function, column)| {
+        (
+            normalize_for_column_name(function),
+            normalize_for_column_name(column),
+        )
+    });
+    names.collect()
+}
+
 fn orphaned_error(table: &IdRow<Table>) -> CubeError {
     CubeError::internal(format!(
         "Error during create table finalization {} ({}): some jobs are orphaned",
@@ -787,33 +927,26 @@ pub fn convert_columns_type(
                     let (precision, scale) = match number_info {
                         ExactNumberInfo::None => (None, None),
                         ExactNumberInfo::Precision(p) => (Some(*p), None),
-                        ExactNumberInfo::PrecisionAndScale(p, s) => (Some(*p), Some(*s)),
+                        ExactNumberInfo::PrecisionAndScale(p, s) => {
+                            let scale = u64::try_from(*s).map_err(|_| {
+                                CubeError::user(format!("Decimal scale can't be negative: {}", s))
+                            })?;
+                            (Some(*p), Some(scale))
+                        }
                     };
-                    let (precision, scale) =
-                        proper_decimal_args(&precision, &scale, allow_decimal128);
-                    if precision > 18 {
-                        ColumnType::Decimal96 {
-                            precision: precision as i32,
-                            scale: scale as i32,
-                        }
-                    } else {
-                        ColumnType::Decimal {
-                            precision: precision as i32,
-                            scale: scale as i32,
-                        }
-                    }
+                    decimal_type(precision, scale, allow_decimal128)
                 }
                 DataType::SmallInt(_)
                 | DataType::Int(_)
                 | DataType::BigInt(_)
-                | DataType::Interval
+                | DataType::Interval { .. }
                 | DataType::TinyInt(_)
-                | DataType::UnsignedTinyInt(_)
+                | DataType::TinyIntUnsigned(_)
                 | DataType::Int2(_)
-                | DataType::UnsignedInt2(_)
-                | DataType::UnsignedSmallInt(_)
+                | DataType::Int2Unsigned(_)
+                | DataType::SmallIntUnsigned(_)
                 | DataType::MediumInt(_)
-                | DataType::UnsignedMediumInt(_)
+                | DataType::MediumIntUnsigned(_)
                 | DataType::Int4(_)
                 | DataType::Int8(_)
                 | DataType::Int16
@@ -822,17 +955,19 @@ pub fn convert_columns_type(
                 | DataType::Int128
                 | DataType::Int256
                 | DataType::Integer(_)
-                | DataType::UnsignedInt(_)
-                | DataType::UnsignedInt4(_)
-                | DataType::UnsignedInteger(_)
+                | DataType::IntUnsigned(_)
+                | DataType::Int4Unsigned(_)
+                | DataType::IntegerUnsigned(_)
+                | DataType::UnsignedInteger
+                | DataType::Unsigned
                 | DataType::UInt8
                 | DataType::UInt16
                 | DataType::UInt32
                 | DataType::UInt64
                 | DataType::UInt128
                 | DataType::UInt256
-                | DataType::UnsignedBigInt(_)
-                | DataType::UnsignedInt8(_) => ColumnType::Int,
+                | DataType::BigIntUnsigned(_)
+                | DataType::Int8Unsigned(_) => ColumnType::Int,
                 DataType::Boolean | DataType::Bool => ColumnType::Boolean,
                 DataType::Float(_)
                 | DataType::Real
@@ -870,23 +1005,7 @@ pub fn convert_columns_type(
                         }
                     }
                 }
-                DataType::Regclass
-                | DataType::JSON
-                | DataType::JSONB
-                | DataType::Map(_, _)
-                | DataType::Tuple(_)
-                | DataType::Nested(_)
-                | DataType::Enum(_, _)
-                | DataType::Set(_)
-                | DataType::Struct(_, _)
-                | DataType::Union(_)
-                | DataType::Nullable(_)
-                | DataType::LowCardinality(_)
-                | DataType::Bit(_)
-                | DataType::BitVarying(_)
-                | DataType::AnyType
-                | DataType::Unspecified
-                | DataType::Trigger => {
+                _ => {
                     return Err(CubeError::user(format!(
                         "Type '{}' is not supported.",
                         col.data_type
@@ -899,6 +1018,20 @@ pub fn convert_columns_type(
     }
     Ok(rolupdb_columns)
 }
+
+pub fn decimal_type(
+    precision: Option<u64>,
+    scale: Option<u64>,
+    allow_decimal128: bool,
+) -> ColumnType {
+    let (precision, scale) = proper_decimal_args(&precision, &scale, allow_decimal128);
+    if precision > 18 {
+        ColumnType::Decimal96 { precision, scale }
+    } else {
+        ColumnType::Decimal { precision, scale }
+    }
+}
+
 fn proper_decimal_args(
     precision: &Option<u64>,
     scale: &Option<u64>,

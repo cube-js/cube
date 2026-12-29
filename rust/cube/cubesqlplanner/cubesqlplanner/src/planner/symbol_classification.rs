@@ -178,20 +178,18 @@ impl SymbolClassification {
                         .push(MultipliedMeasure::new(item.measure.clone(), item.cube_id));
                     continue;
                 };
-                // The leaf's render form (a distinct `MultipliedCount`
-                // for a count) — the same symbol whether it stays in the
-                // main query or moves to a multiplied subquery.
+                // The leaf's render form: a count of keys stays in the main
+                // query as a distinct `MultipliedCount`.
                 let rendered = match transforms::regular_in_multiplied(&measure) {
                     Some(regular) => {
                         result.regular_measures.push(regular.clone());
                         regular
                     }
                     None => {
-                        let rendered = transforms::into_multiplied(&measure);
                         result
                             .multiplied_measures
-                            .push(MultipliedMeasure::new(rendered.clone(), item.cube_id));
-                        rendered
+                            .push(MultipliedMeasure::new(item.measure.clone(), item.cube_id));
+                        item.measure.clone()
                     }
                 };
                 result

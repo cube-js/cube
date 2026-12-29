@@ -70,6 +70,7 @@ impl<IT: InnerTypes> BaseQuery<IT> {
                 .convert_tz_for_raw_time_dimension
                 .unwrap_or(false),
             options.static_data().masked_members.clone(),
+            options.static_data().sub_query_filters.clone(),
             options.static_data().member_to_alias.clone(),
             options.static_data().max_member_resolution_depth,
             QueryModelContext::new(

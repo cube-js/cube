@@ -40,7 +40,10 @@ account-wide one.
 1. Go to **Admin → Embed → Settings**.
 2. Pick a zone under **Time zone**.
 
-{/* TODO: screenshot — the Time zone card under Admin → Embed → Settings, with the dropdown open on the Tenant default row, the Your device row, and named zones */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/756ae805-20d4-43cf-a732-591136590dab/-/format/auto/-/quality/smart/embed-settings-time-zone-light.png" alt="Time zone card under Admin → Embed → Settings with the dropdown open on Deployment default, Your device and named zones" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ce70388b-2aef-41fa-96d5-fbc01c5c3cf0/-/format/auto/-/quality/smart/embed-settings-time-zone-dark.png" alt="Time zone card under Admin → Embed → Settings with the dropdown open on Deployment default, Your device and named zones" />
+</Frame>
 
 The change saves as soon as you pick a zone. Picking **Your device** pins your browser's
 current zone by name. While user time zones are off, the card shows a note that points to
@@ -56,7 +59,7 @@ zone even after an admin changes the account-wide time zone.
 
 In [signed embedding](/embedding/iframe/auth/signed), pass `settings.timezone` to the
 [Generate Session API](/reference/embed-apis/generate-session#session-settings) when you
-create a viewer's session. Every embed opened with that session then runs in that zone.
+create a viewer's session. The embed opened with that session then runs in that zone.
 Use it when you know each viewer's time zone, such as from their profile in your app:
 
 ```javascript
