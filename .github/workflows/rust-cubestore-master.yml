@@ -5,6 +5,7 @@ on:
       - '.github/workflows/rust-cubestore-master.yml'
       - '.github/workflows/rust-cubestore-cross.yml'
       - '.github/workflows/rust-cubestore-linux.yml'
+      - '.github/workflows/rust-cubestore-tests.yml'
       - '.github/actions/find-artifact/**'
       - '.github/actions/cubestore-deps.sh'
       - '.github/actions/.gitattributes'
@@ -76,6 +77,16 @@ jobs:
           TEST_KSQL_URL: ${{ secrets.TEST_KSQL_URL }}
         run: cargo test -- --test-threads=1
         working-directory: rust/cubestore
+
+  # The tests above run outside of a container, so PRs can't reuse what they compile
+  debian-deps:
+    name: Dependencies for the tests of PRs
+    uses: ./.github/workflows/rust-cubestore-tests.yml
+    permissions:
+      contents: read
+      actions: read # find dependencies from earlier runs
+    with:
+      deps-only: true
 
   cubestore-docker-image-dev-prepare:
     name: Release Cube Store :dev image (prepare)

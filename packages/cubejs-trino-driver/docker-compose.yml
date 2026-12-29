@@ -9,5 +9,8 @@ services:
     healthcheck:
       test: "trino --execute 'SELECT 1' || exit 1"
       interval: 10s
-      timeout: 5s
+      # Each check starts a JVM, and on a loaded CI machine that and the server take long to start
+      timeout: 20s
       retries: 5
+      # Failures don't count until then, a success ends it at once. The test gives up after 240 seconds.
+      start_period: 200s
