@@ -1907,6 +1907,88 @@ describe('pre-aggregations', () => {
     });
   });
 
+  // https://github.com/cube-js/cube/issues/14871: a rollup holding a rolling_window measure and a
+  // measure whose `filters` reach a joined cube that is not one of the rollup's dimensions puts
+  // the build query on the multi-fact path, which plans the rolling window instead of storing
+  // the measure unrolled. Redshift then fails to build the partition; Postgres builds it with
+  // the window applied, and the query applies it again over the stored rolled values.
+  describe('rollup with a rolling window and a measure filtered through a join', () => {
+    const compilers = prepareYamlCompiler(`
+cubes:
+  - name: facts
+    sql: SELECT * FROM facts
+    joins:
+      - name: platforms
+        relationship: many_to_one
+        sql: "{CUBE}.platform_id = {platforms}.id"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: date
+        sql: date
+        type: time
+    measures:
+      - name: landed_count
+        sql: landed_count
+        type: sum
+      - name: landed_count_non_api
+        sql: landed_count
+        type: sum
+        filters:
+          - sql: "{platforms.platform} != 'api'"
+      - name: amount_rolling_7d
+        sql: amount
+        type: sum
+        rolling_window:
+          trailing: 7 day
+    pre_aggregations:
+      - name: daily_rollup
+        measures: [landed_count, landed_count_non_api, amount_rolling_7d]
+        time_dimension: date
+        granularity: day
+        partition_granularity: week
+
+  - name: platforms
+    sql: SELECT * FROM platforms
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: platform
+        sql: platform
+        type: string
+`);
+
+    beforeAll(async () => {
+      await compilers.compiler.compile();
+    });
+
+    [PostgresQuery, RedshiftQuery].forEach((QueryClass) => {
+      it(`stores the rolling measure unrolled (${QueryClass.name})`, () => {
+        const query = compilers.createQuery(QueryClass, {
+          measures: ['facts.landed_count'],
+          timeDimensions: [{
+            dimension: 'facts.date',
+            granularity: 'month',
+            dateRange: ['2026-11-01', '2026-11-30'],
+          }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner: true,
+        });
+
+        const description: any = query.preAggregations?.preAggregationsDescription();
+        expect(description.map((d: any) => d.preAggregationId)).toEqual(['facts.daily_rollup']);
+        const [buildSql] = description[0].loadSql;
+        expect(buildSql).toContain('sum("facts".amount) "facts__amount_rolling_7d"');
+        expect(buildSql).not.toContain('time_series');
+      });
+    });
+  });
+
   // Regression: the SQL API sends query-level joinHints when the queried members alone
   // don't determine the join root (e.g. dimensions from `products` and a filter on
   // `customers`, both reachable only through `orders`). Native pre-aggregation matching
