@@ -54,6 +54,10 @@ after you add it.
   [start it manually][ref-pre-aggs-build-manually].
 - **A partition keeps its key until it's rebuilt.** Cube Store decrypts it
   with any key you haven't deleted.
+- **A deployment that has a key can't use [Iceberg or Hive tables][ref-iceberg] in Cube Store.** If you
+  already use them, queries of these tables and of cubes on them fail once the first key takes effect.
+  Pre-aggregations built from them can't be rebuilt, so queries that need those fail too. The tables
+  stay in storage, and work again after you delete all keys.
 
 Changes to the keys take a few minutes to take effect.
 
@@ -63,7 +67,8 @@ Changes to the keys take a few minutes to take effect.
 
 After you add the first key, queries that need existing partitions fail until
 you rebuild those partitions. Add it when you have time to
-[rebuild all of them](#rebuild-partitions).
+[rebuild all of them](#rebuild-partitions). Iceberg and Hive tables in Cube Store also
+[don't work](#how-cube-store-uses-the-keys) while the deployment has a key.
 
 </Warning>
 
@@ -107,6 +112,9 @@ the security context in the header of the **Pre-Aggregations** page, and the
 time zone with **Timezone** in the pre-aggregation's header. If the deployment builds
 pre-aggregations for several security contexts or time zones, click
 **Build all** for each combination of them.
+
+While the deployment has a key, you can't rebuild pre-aggregations that are built from
+[Iceberg or Hive tables in Cube Store](#how-cube-store-uses-the-keys).
 
 ## Rotate a key
 
@@ -213,6 +221,7 @@ keys. [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
 [link-base64]: https://datatracker.ietf.org/doc/html/rfc4648#section-4
 [ref-pre-aggs-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-pre-aggs-build-manually]: /admin/monitoring/pre-aggregations#rebuild-partitions
+[ref-iceberg]: /docs/pre-aggregations/iceberg-tables
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-env-touch-timeout]: /reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout

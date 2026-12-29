@@ -22,6 +22,9 @@ they need no activation.
 - Tables to query: Iceberg or Hive tables in a [catalog connected to Cube Store][ref-iceberg-catalog],
   [Iceberg tables in the storage of Cube Store](/docs/pre-aggregations/iceberg-external-tables)
   or, in Cube Core only, other tables that are in Cube Store.
+- In Cube, a deployment without
+  [encryption keys](/admin/deployment/encryption-keys#how-cube-store-uses-the-keys), because Iceberg
+  and Hive tables in Cube Store don't work in a deployment that has a key.
 
 ## Setup
 
@@ -354,9 +357,14 @@ the new table doesn't exist, create it with `CREATE SCHEMA`.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/686094cd-2908-40be-aacb-95d42fbf1b5a/-/format/auto/-/quality/smart/enable-ddl-operations-dark.png" alt="Configuration flags in the deployment settings, with the Enable DDL operations in SQL toggle turned off" />
 </Frame>
 
-In Cube, `CREATE TABLE ... AS` also needs Iceberg tables to be activated for your account, even if the
-query reads none. Otherwise, it fails with `Iceberg tables are not enabled for this deployment`. To
-activate them, reach out to the [Cube support team](/admin/account-billing/support).
+In Cube, `CREATE TABLE ... AS` fails with `Iceberg tables are not enabled for this deployment` in two
+cases, even if the query reads no Iceberg tables:
+
+- Iceberg tables aren't activated for your account. To activate them, reach out to the
+  [Cube support team](/admin/account-billing/support).
+- The deployment has [encryption keys](/admin/deployment/encryption-keys#how-cube-store-uses-the-keys),
+  even if Iceberg tables are activated. To run the statement there, you have to
+  [stop using encryption](/admin/deployment/encryption-keys#drop-a-key).
 
 Put the query in parentheses if you add indexes after it:
 
