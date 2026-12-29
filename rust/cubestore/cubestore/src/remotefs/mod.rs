@@ -8,6 +8,7 @@ use crate::config::injection::DIService;
 use crate::di_service;
 use crate::util::lock::acquire_lock;
 use crate::CubeError;
+use ::s3::Bucket;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use datafusion::cube_ext;
@@ -15,7 +16,9 @@ use futures::future::BoxFuture;
 use futures::stream::BoxStream;
 use futures::FutureExt;
 use log::debug;
+use object_store::ObjectStore;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fmt::Debug;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -83,6 +86,117 @@ pub trait RemoteFs: DIService + Send + Sync + Debug {
     async fn local_file(&self, remote_path: String) -> Result<String, CubeError>;
 }
 
+/// Directory of the Iceberg tables that Cube Store keeps in its own storage. Nothing in there is
+/// known to the metastore by file name.
+pub const ICEBERG_TABLES_DIR: &str = "iceberg-tables";
+
+/// Where Iceberg tables go in the storage of a `RemoteFs`.
+#[derive(Clone, PartialEq)]
+pub struct IcebergLocation {
+    /// URL of `ICEBERG_TABLES_DIR`.
+    pub url: String,
+    pub access: IcebergAccess,
+}
+
+/// What files of Iceberg tables are opened with.
+#[derive(Clone)]
+pub enum IcebergAccess {
+    /// Settings for a client of the Iceberg library, with the current credentials. The library makes
+    /// a client for each file, so credentials that have to be exchanged for a token don't belong here.
+    Properties(HashMap<String, String>),
+    /// A client for the whole bucket that replaces its credentials itself.
+    Client(Arc<dyn ObjectStore>),
+}
+
+impl PartialEq for IcebergAccess {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Properties(a), Self::Properties(b)) => a == b,
+            (Self::Client(a), Self::Client(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+impl IcebergLocation {
+    /// `key` is the one of `ICEBERG_TABLES_DIR` in the bucket. `client` has to be the same one in
+    /// each call, or files are opened again.
+    pub fn with_client(
+        scheme: &str,
+        bucket: &str,
+        key: &str,
+        client: Arc<dyn ObjectStore>,
+    ) -> Self {
+        Self {
+            url: Self::url_of(scheme, bucket, key),
+            access: IcebergAccess::Client(client),
+        }
+    }
+
+    /// The storage client drops repeated slashes of a key, which a sub path can bring. With them,
+    /// listed files would have other names than in the metadata of tables.
+    fn url_of(scheme: &str, bucket: &str, key: &str) -> String {
+        let key = key
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("/");
+        format!("{}://{}/{}", scheme, bucket, key)
+    }
+
+    /// `key` is the one of `ICEBERG_TABLES_DIR` in the bucket.
+    fn in_s3(bucket: &Bucket, key: &str, path_style: bool) -> Result<Self, CubeError> {
+        let region = match bucket.region.to_string() {
+            region if region.is_empty() => "us-east-1".to_string(),
+            region => region,
+        };
+        let host = bucket.region.host();
+        let endpoint = format!("{}://{}", bucket.scheme(), host.trim_end_matches('/'));
+        let mut properties = HashMap::from([
+            ("s3.region", region),
+            ("s3.endpoint", endpoint),
+            ("s3.path-style-access", path_style.to_string()),
+            // Credentials come from here only, not from the environment or the machine.
+            ("s3.disable-config-load", "true".to_string()),
+            ("s3.disable-ec2-metadata", "true".to_string()),
+        ]);
+        let credentials = &bucket.credentials;
+        let token = credentials.session_token.as_ref();
+        for (name, value) in [
+            ("s3.access-key-id", credentials.access_key.as_ref()),
+            ("s3.secret-access-key", credentials.secret_key.as_ref()),
+            (
+                "s3.session-token",
+                token.or(credentials.security_token.as_ref()),
+            ),
+        ] {
+            if let Some(value) = value {
+                properties.insert(name, value.clone());
+            }
+        }
+        match bucket.server_side_encryption.as_deref() {
+            None => {}
+            Some("AES256") => drop(properties.insert("s3.sse.type", "s3".to_string())),
+            Some("aws:kms") => drop(properties.insert("s3.sse.type", "kms".to_string())),
+            Some(x) => {
+                return Err(CubeError::user(format!(
+                    "Iceberg tables can't be stored with the encryption '{}' of CUBESTORE_S3_SSE",
+                    x
+                )))
+            }
+        }
+        Ok(Self {
+            url: Self::url_of("s3", &bucket.name, key),
+            access: IcebergAccess::Properties(
+                properties
+                    .into_iter()
+                    .map(|(name, value)| (name.to_string(), value))
+                    .collect(),
+            ),
+        })
+    }
+}
+
 /// This has `RemoteFs` methods that can't be used in a cuberpc::service.
 #[async_trait]
 pub trait ExtendedRemoteFs: DIService + RemoteFs {
@@ -101,6 +215,15 @@ pub trait ExtendedRemoteFs: DIService + RemoteFs {
             Box::pin(futures::stream::once(async { Ok(list) }))
         };
         Ok(stream)
+    }
+
+    /// Where Iceberg tables go that are created without a source. Called for each file that is
+    /// opened, so it has to be fast.
+    fn iceberg_location(&self) -> Result<IcebergLocation, CubeError> {
+        Err(CubeError::user(
+            "Iceberg tables can't be created in this type of storage. Use a source created with CREATE SOURCE OR UPDATE ... AS 'iceberg'."
+                .to_string(),
+        ))
     }
 }
 
@@ -194,6 +317,7 @@ pub fn ensure_temp_file_is_dropped(path: String) {
 pub struct LocalDirRemoteFs {
     _remote_dir_for_debug: Option<PathBuf>,
     remote_dir: RwLock<Option<PathBuf>>,
+    iceberg_dir: PathBuf,
     dir: PathBuf,
     dir_delete_mut: Mutex<()>,
 }
@@ -202,6 +326,7 @@ impl LocalDirRemoteFs {
     pub fn new(remote_dir: Option<PathBuf>, dir: PathBuf) -> Arc<LocalDirRemoteFs> {
         Arc::new(LocalDirRemoteFs {
             _remote_dir_for_debug: remote_dir.clone(),
+            iceberg_dir: remote_dir.as_ref().unwrap_or(&dir).join(ICEBERG_TABLES_DIR),
             remote_dir: RwLock::new(remote_dir),
             dir,
             dir_delete_mut: Mutex::new(()),
@@ -211,6 +336,7 @@ impl LocalDirRemoteFs {
     pub fn new_noop(dir: PathBuf) -> Arc<LocalDirRemoteFs> {
         Arc::new(LocalDirRemoteFs {
             _remote_dir_for_debug: None,
+            iceberg_dir: dir.join(ICEBERG_TABLES_DIR),
             remote_dir: RwLock::new(None),
             dir,
             dir_delete_mut: Mutex::new(()),
@@ -401,7 +527,15 @@ impl RemoteFs for LocalDirRemoteFs {
 }
 
 #[async_trait]
-impl ExtendedRemoteFs for LocalDirRemoteFs {}
+impl ExtendedRemoteFs for LocalDirRemoteFs {
+    fn iceberg_location(&self) -> Result<IcebergLocation, CubeError> {
+        let dir = std::path::absolute(&self.iceberg_dir)?;
+        Ok(IcebergLocation {
+            url: format!("file://{}", dir.display()),
+            access: IcebergAccess::Properties(HashMap::new()),
+        })
+    }
+}
 
 impl LocalDirRemoteFs {
     fn remove_empty_paths_boxed(
@@ -440,11 +574,18 @@ impl LocalDirRemoteFs {
         remote_prefix: String,
     ) -> Result<Vec<RemoteFile>, CubeError> {
         let mut result_builder = Vec::new();
+        // Other directories can have many more files.
+        let (dir, mut relative_prefix) = match remote_prefix.rsplit_once('/') {
+            Some((directory, _)) if !directory.is_empty() => {
+                (join_remote_path(&remote_dir, directory)?, directory.into())
+            }
+            _ => (remote_dir, PathBuf::new()),
+        };
         Self::list_recursive_helper(
-            remote_dir,
+            dir,
             remote_prefix,
             &mut result_builder,
-            &mut PathBuf::new(),
+            &mut relative_prefix,
         )
         .await?;
         Ok(result_builder)
@@ -483,10 +624,13 @@ impl LocalDirRemoteFs {
                     )
                     .await?;
                     relative_prefix.pop();
-                } else if let Ok(metadata) = file.metadata().await {
+                } else {
                     let relative_path = relative_prefix.join(file.file_name());
                     let relative_name = relative_path.to_str().unwrap();
-                    if relative_name.starts_with(&remote_prefix) {
+                    if !relative_name.starts_with(&remote_prefix) {
+                        continue;
+                    }
+                    if let Ok(metadata) = file.metadata().await {
                         result_builder.push(RemoteFile {
                             remote_path: relative_name.to_string(),
                             updated: DateTime::from(metadata.modified()?),
@@ -671,6 +815,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn local_dir_lists_files_by_prefix() -> Result<(), CubeError> {
+        let root = tempfile::tempdir()?;
+        for file in ["a.x", "d/a.x", "d/ab.x", "d/b.x", "d/a/c.x", "da/a.x"] {
+            let path = root.path().join(file);
+            std::fs::create_dir_all(path.parent().unwrap())?;
+            std::fs::write(path, file)?;
+        }
+        let remote_fs = LocalDirRemoteFs::new(None, root.path().to_path_buf());
+        for (prefix, expected) in [
+            (
+                "",
+                vec!["a.x", "d/a.x", "d/a/c.x", "d/ab.x", "d/b.x", "da/a.x"],
+            ),
+            ("d", vec!["d/a.x", "d/a/c.x", "d/ab.x", "d/b.x", "da/a.x"]),
+            ("d/", vec!["d/a.x", "d/a/c.x", "d/ab.x", "d/b.x"]),
+            ("d/a", vec!["d/a.x", "d/a/c.x", "d/ab.x"]),
+            ("d/a/", vec!["d/a/c.x"]),
+            ("d/b.x", vec!["d/b.x"]),
+            ("none/a", vec![]),
+        ] {
+            let mut files = remote_fs.list(prefix.to_string()).await?;
+            files.sort();
+            assert_eq!(files, expected, "{}", prefix);
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn local_dir() {
         clear_test_dir("local");
         let local_path = get_test_local_dir("local");
@@ -782,6 +954,39 @@ mod tests {
 
         clear_test_dir("aws_s3");
         Ok(())
+    }
+
+    #[test]
+    fn iceberg_location_in_s3() {
+        let credentials = ::s3::creds::Credentials {
+            access_key: Some("key".to_string()),
+            secret_key: Some("secret".to_string()),
+            security_token: Some("token".to_string()),
+            session_token: None,
+            expiration: None,
+        };
+        let region = "eu-west-1".parse().unwrap();
+        let mut bucket = Bucket::new("bucket", region, credentials).unwrap();
+        bucket.set_server_side_encryption(Some("aws:kms".to_string()));
+        let location = IcebergLocation::in_s3(&bucket, "/tenant//iceberg-tables", false).unwrap();
+        assert_eq!(location.url, "s3://bucket/tenant/iceberg-tables");
+        let expected = [
+            ("s3.region", "eu-west-1"),
+            ("s3.endpoint", "https://s3-eu-west-1.amazonaws.com"),
+            ("s3.path-style-access", "false"),
+            ("s3.disable-config-load", "true"),
+            ("s3.disable-ec2-metadata", "true"),
+            ("s3.access-key-id", "key"),
+            ("s3.secret-access-key", "secret"),
+            ("s3.session-token", "token"),
+            ("s3.sse.type", "kms"),
+        ];
+        let expected = expected.map(|(name, value)| (name.to_string(), value.to_string()));
+        let expected = IcebergAccess::Properties(expected.into());
+        assert!(location.access == expected);
+
+        bucket.set_server_side_encryption(Some("aws:kms:dsse".to_string()));
+        assert!(IcebergLocation::in_s3(&bucket, "iceberg-tables", false).is_err());
     }
 
     #[tokio::test]

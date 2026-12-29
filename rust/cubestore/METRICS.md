@@ -136,6 +136,8 @@ Tagged `location` (the stream location of the table).
 | `cs.startup` | counter | | Process starts |
 | `cs.remote_fs.operations.core` | counter | `operation`, `driver` | Remote storage calls (S3 / GCS) |
 | `cs.remote_fs.files_to_remove.count` / `.size`, `cs.remote_fs.files_removed.count` | gauge / counter | | Remote storage cleanup |
+| `cs.iceberg.file_cache.read_bytes`, `cs.iceberg.file_cache.fetched_bytes` | counter | | Bytes of Iceberg files that were read from the local disk, and from object storage |
+| `cs.iceberg.file_cache.size` | gauge | | Bytes of Iceberg files on the local disk |
 | `cs.warmup.missing` | counter | | Warmup files gone before the pass reached them |
 | `cs.cachestore.*` | | | Cache store size, TTL buffer, eviction and GC queue |
 | `cs.metastore.queue_size`, `cs.metastore.*_operation.ms` | | | Defined but not emitted |

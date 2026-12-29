@@ -270,6 +270,10 @@ source, not the in-memory cache or pre-aggregations in Cube Store. A query isn't
 streamed when a `LIMIT` at or below the cap applies to the rows that Cube reads. In a query
 with post-processing, that is the `LIMIT` of the inner query.
 
+Streaming doesn't work with Aurora Serverless MySQL, Dremio, Druid, Hive, ksqlDB, Oracle,
+QuestDB, SQLite and Vertica. Streamed queries to these data sources fail with a
+`does not implement streaming` error.
+
 ## Control the cache {#cache-control}
 
 To choose how queries in a session use the [in-memory cache][ref-caching], [set][ref-set-command]

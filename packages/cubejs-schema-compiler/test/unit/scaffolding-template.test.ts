@@ -372,6 +372,44 @@ describe('ScaffoldingTemplate', () => {
       await compilers.compile();
     });
 
+    it('quotes the source and the namespace of a table apart', () => {
+      const cubeStoreDriver = {
+        ...mySqlDriver,
+        schemaNameParts: (schema: string) => {
+          const [source, ...namespace] = schema.split('.');
+          return namespace.length ? [source, namespace.join('.')] : [source];
+        },
+      };
+      const { accounts } = dbSchema.public;
+      const template = new ScaffoldingTemplate(
+        { dev: { accounts }, 'lake.shop': { accounts }, 'lake.sales.eu': { accounts } },
+        cubeStoreDriver,
+        { format: SchemaFormat.Yaml, snakeCase: true }
+      );
+
+      const sqlTable = (schema: string) => {
+        const [file] = template.generateFilesByTableNames([[schema, 'accounts']]);
+        return (YAML.load(file.content) as any).cubes[0].sql_table;
+      };
+      expect(sqlTable('dev')).toEqual('dev.accounts');
+      expect(sqlTable('lake.shop')).toEqual('lake.shop.accounts');
+      expect(sqlTable('lake.sales.eu')).toEqual('lake.`sales.eu`.accounts');
+    });
+
+    it('finds a table by name in a schema with dots', () => {
+      const { accounts } = dbSchema.public;
+      const template = new ScaffoldingTemplate(
+        { 'lake.shop': { accounts }, 'lake.sales.eu': { orders: accounts } },
+        mySqlDriver,
+        { format: SchemaFormat.Yaml, snakeCase: true }
+      );
+
+      const cubeNames = (tables: string[]) => template.generateFilesByTableNames(tables)
+        .map(file => (YAML.load(file.content) as any).cubes[0].name);
+      expect(cubeNames(['accounts', 'lake.sales.eu.orders'])).toEqual(['accounts', 'orders']);
+      expect(() => cubeNames(['lake.shop.orders'])).toThrow(/Table names should be in/);
+    });
+
     it('generates schema with a catalog', () => {
       const template = new ScaffoldingTemplate(
         {

@@ -72,8 +72,13 @@ dialect():SqlDialect {
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : SqlDialect.Legacy;
 }
 
+streamWindow():number {
+  const offset = this.bb!.__offset(this.bb_pos, 16);
+  return offset ? this.bb!.readUint32(this.bb_pos + offset) : 0;
+}
+
 static startHttpQuery(builder:flatbuffers.Builder) {
-  builder.startObject(6);
+  builder.startObject(7);
 }
 
 static addQuery(builder:flatbuffers.Builder, queryOffset:flatbuffers.Offset) {
@@ -124,12 +129,16 @@ static addDialect(builder:flatbuffers.Builder, dialect:SqlDialect) {
   builder.addFieldInt8(5, dialect, SqlDialect.Legacy);
 }
 
+static addStreamWindow(builder:flatbuffers.Builder, streamWindow:number) {
+  builder.addFieldInt32(6, streamWindow, 0);
+}
+
 static endHttpQuery(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createHttpQuery(builder:flatbuffers.Builder, queryOffset:flatbuffers.Offset, traceObjOffset:flatbuffers.Offset, inlineTablesOffset:flatbuffers.Offset, parametersOffset:flatbuffers.Offset, responseFormat:QueryResultFormat, dialect:SqlDialect):flatbuffers.Offset {
+static createHttpQuery(builder:flatbuffers.Builder, queryOffset:flatbuffers.Offset, traceObjOffset:flatbuffers.Offset, inlineTablesOffset:flatbuffers.Offset, parametersOffset:flatbuffers.Offset, responseFormat:QueryResultFormat, dialect:SqlDialect, streamWindow:number):flatbuffers.Offset {
   HttpQuery.startHttpQuery(builder);
   HttpQuery.addQuery(builder, queryOffset);
   HttpQuery.addTraceObj(builder, traceObjOffset);
@@ -137,6 +146,7 @@ static createHttpQuery(builder:flatbuffers.Builder, queryOffset:flatbuffers.Offs
   HttpQuery.addParameters(builder, parametersOffset);
   HttpQuery.addResponseFormat(builder, responseFormat);
   HttpQuery.addDialect(builder, dialect);
+  HttpQuery.addStreamWindow(builder, streamWindow);
   return HttpQuery.endHttpQuery(builder);
 }
 }

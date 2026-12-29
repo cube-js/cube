@@ -12,7 +12,7 @@ use chrono::format::Item::{Fixed, Literal, Numeric, Space};
 use chrono::format::Numeric::{Day, Hour, Minute, Month, Second, Year};
 use chrono::format::Pad::Zero;
 use chrono::format::Parsed;
-use chrono::{ParseResult, TimeZone, Utc};
+use chrono::{DateTime, ParseResult, TimeZone, Utc};
 use datafusion::arrow::array::Array;
 use datafusion::arrow::array::*;
 use datafusion::arrow::compute::kernels::cast_utils::string_to_timestamp_nanos;
@@ -46,6 +46,7 @@ use crate::cachestore::CacheStore;
 use crate::cluster::{Cluster, WorkerPlanningParams};
 use crate::config::injection::DIService;
 use crate::config::ConfigObj;
+use crate::iceberg::{self, batch_size, IcebergService, ResultMemory};
 use crate::import::limits::ConcurrencyLimits;
 use crate::import::{parse_space_separated_binstring, ImportService, Ingestion, LocationHelper};
 use crate::metastore::multi_index::MultiIndex;
@@ -64,11 +65,13 @@ use crate::queryplanner::serialized_plan::{PreSerializedPlan, RowFilter, Seriali
 use crate::queryplanner::{PlanningMeta, QueryPlan, QueryPlanner};
 use crate::remotefs::RemoteFs;
 use crate::sql::cache::SqlResultCache;
-use crate::sql::parser::{CubeStoreParser, DropCommand, MetaStoreCommand, SystemCommand};
+use crate::sql::parser::{
+    CubeStoreParser, DropCommand, MetaStoreCommand, StatementTokens, SystemCommand,
+};
 use crate::store::ChunkDataStore;
 use crate::table::{data, Row, TableValue, TimestampValue};
 use crate::util::decimal::{Decimal, Decimal96};
-use crate::util::strings::path_to_string;
+use crate::util::strings::{path_to_string, sql_for_log};
 use crate::CubeError;
 use crate::{
     app_metrics,
@@ -79,17 +82,23 @@ use data::create_array_builder;
 use datafusion::cube_ext::catch_unwind::async_try_with_catch_unwind;
 use deepsize::DeepSizeOf;
 
+pub mod alter_table;
+pub mod branches;
 pub mod cache;
 pub mod cachestore;
+pub(crate) mod depth;
 mod explain_detailed;
 pub mod parser;
-mod table_creator;
+mod result_chunks;
+pub(crate) mod table_creator;
 
 use crate::cluster::rate_limiter::ProcessRateLimiter;
 use crate::sql::cachestore::CacheStoreSqlService;
+use crate::sql::result_chunks::{encode_arrow_ipc, rows_to_batch};
+pub use crate::sql::result_chunks::{ArrowChunk, ArrowChunks};
 use crate::util::metrics;
 use mockall::automock;
-use table_creator::{convert_columns_type, TableCreator};
+use table_creator::{convert_columns_type, TableCreator, TableOfQuery};
 pub use table_creator::{TableExtensionService, TableExtensionServiceImpl};
 
 pub enum QueryResult {
@@ -97,7 +106,22 @@ pub enum QueryResult {
     Stream {
         schema: SchemaRef,
         batches: BoxStream<'static, Result<RecordBatch, CubeError>>,
+        /// Counts the result against a memory limit until it's converted.
+        memory: Option<ResultMemory>,
     },
+}
+
+/// Fails if there is no memory left to turn the batches into rows.
+fn grow_for_rows(memory: &Option<ResultMemory>, batches: &[RecordBatch]) -> Result<(), CubeError> {
+    let Some(memory) = memory else {
+        return Ok(());
+    };
+    let row_size = |batch: &RecordBatch| {
+        std::mem::size_of::<Row>() + batch.num_columns() * std::mem::size_of::<TableValue>()
+    };
+    let rows = batches.iter().map(|b| b.num_rows() * row_size(b));
+    // Strings are copied out of the batches.
+    memory.try_grow(rows.sum::<usize>() + batches.iter().map(batch_size).sum::<usize>())
 }
 
 impl QueryResult {
@@ -111,10 +135,14 @@ impl QueryResult {
     pub async fn collect(self) -> Result<Arc<DataFrame>, CubeError> {
         match self {
             QueryResult::Frame(df) => Ok(df),
-            QueryResult::Stream { batches, .. } => {
+            QueryResult::Stream {
+                batches, memory, ..
+            } => {
                 let acc: Vec<RecordBatch> = batches.try_collect().await?;
+                grow_for_rows(&memory, &acc)?;
 
                 let df = cube_ext::spawn_blocking(move || -> Result<DataFrame, CubeError> {
+                    let _memory = memory;
                     batches_to_dataframe(acc)
                 })
                 .await??;
@@ -132,56 +160,48 @@ impl QueryResult {
             Batches {
                 schema: SchemaRef,
                 batches: Vec<RecordBatch>,
+                memory: Option<ResultMemory>,
             },
         }
         let pending = match self {
             QueryResult::Frame(df) => Pending::Frame(df),
-            QueryResult::Stream { schema, batches } => Pending::Batches {
+            QueryResult::Stream {
                 schema,
-                batches: batches.try_collect().await?,
-            },
+                batches,
+                memory,
+            } => {
+                let batches: Vec<RecordBatch> = batches.try_collect().await?;
+                if let Some(memory) = &memory {
+                    memory.try_grow(batches.iter().map(batch_size).sum())?;
+                }
+                Pending::Batches {
+                    schema,
+                    batches,
+                    memory,
+                }
+            }
         };
 
         cube_ext::spawn_blocking(move || -> Result<Vec<u8>, CubeError> {
-            use datafusion::arrow::ipc::writer::{IpcWriteOptions, StreamWriter};
-            use std::io::Cursor;
-
-            let (schema, batches) = match pending {
+            let (schema, batches, _memory) = match pending {
                 Pending::Frame(df) => {
-                    let schema = df.get_schema();
-                    let arrays = data::rows_to_columns(df.get_columns(), df.get_rows());
-                    let batch = RecordBatch::try_new(schema.clone(), arrays)?;
-                    (schema, vec![batch])
+                    let batch = rows_to_batch(&df, 0..df.get_rows().len())?;
+                    (batch.schema(), vec![batch], None)
                 }
-                Pending::Batches { schema, batches } => (schema, batches),
+                Pending::Batches {
+                    schema,
+                    batches,
+                    memory,
+                } => (schema, batches, memory),
             };
-
-            // Our arrow-rs fork advertises a non-standard `bitWidth` (64/96)
-            // in IPC schemas for `Decimal128` fields with precision <= 27, so
-            // parquet-embedded schemas and inter-node IPC stay readable by
-            // older CubeStore versions (cube-js/arrow-rs#48). The buffers
-            // still hold 16 bytes per value, and standard Arrow readers trust
-            // the advertised width: the JS orchestrator (upstream arrow)
-            // reads bitWidth 64 with an 8-byte stride — interleaving real
-            // values with zeros — and rejects bitWidth 96 outright. This
-            // stream only feeds standard readers, so write the honest width.
-            let options = IpcWriteOptions::default().with_standard_decimal_bit_width(true);
-            let mut writer = StreamWriter::try_new_with_options(
-                Cursor::new(Vec::new()),
-                schema.as_ref(),
-                options,
-            )?;
-
-            // Writes multiple batches, because it's Arrow IPC stream format, client should handle it
-            for batch in &batches {
-                writer.write(batch)?;
-            }
-
-            writer.finish()?;
-
-            Ok(writer.into_inner()?.into_inner())
+            encode_arrow_ipc(&schema, &batches)
         })
         .await?
+    }
+
+    /// Splits the result into messages of about `chunk_size` bytes, made as they are asked for.
+    pub fn into_arrow_chunks(self, chunk_size: usize) -> ArrowChunks {
+        ArrowChunks::new(self, chunk_size)
     }
 }
 
@@ -323,6 +343,10 @@ pub struct SqlQueryContext {
     pub parameters: Option<QueryParameters>,
     #[serde(default)]
     pub dialect: SqlDialect,
+    /// The caller reads a large result in parts, as the query makes them. Services that run
+    /// queries in other processes gather the whole result where the query runs otherwise.
+    #[serde(default)]
+    pub stream_result: bool,
 }
 
 impl SqlQueryContext {
@@ -361,6 +385,12 @@ impl SqlQueryContext {
         res.dialect = dialect;
         res
     }
+
+    pub fn with_stream_result(&self, stream_result: bool) -> Self {
+        let mut res = self.clone();
+        res.stream_result = stream_result;
+        res
+    }
 }
 
 pub struct SqlServiceImpl {
@@ -377,6 +407,7 @@ pub struct SqlServiceImpl {
     query_timeout: Duration,
     cache: Arc<SqlResultCache>,
     table_creator: Arc<TableCreator>,
+    iceberg: Arc<dyn IcebergService>,
 }
 
 crate::di_service!(SqlServiceImpl, [SqlService]);
@@ -400,6 +431,7 @@ impl SqlServiceImpl {
         create_table_timeout: Duration,
         cache: Arc<SqlResultCache>,
         process_rate_limiter: Arc<dyn ProcessRateLimiter>,
+        iceberg: Arc<dyn IcebergService>,
     ) -> Arc<SqlServiceImpl> {
         Arc::new(SqlServiceImpl {
             cachestore: CacheStoreSqlService::new(
@@ -427,6 +459,7 @@ impl SqlServiceImpl {
             query_timeout,
             remote_fs,
             cache,
+            iceberg,
         })
     }
 
@@ -715,12 +748,47 @@ fn statement_kind(statement: &CubeStoreStatement) -> &'static str {
         CubeStoreStatement::CreateTable { .. } => "create_table",
         CubeStoreStatement::CreateSchema { .. } => "create_schema",
         CubeStoreStatement::CreateSource { .. } => "create_source",
+        CubeStoreStatement::ExecuteProcedure { .. } => "execute_procedure",
+        CubeStoreStatement::AlterTable { .. } => "alter_table",
+        CubeStoreStatement::ChangeReference { .. } => "change_reference",
+        CubeStoreStatement::WriteToBranch {
+            statement: Statement::Insert(_),
+            ..
+        } => "insert",
+        CubeStoreStatement::WriteToBranch { .. } => "other",
         CubeStoreStatement::Cache(_) => "cache",
         CubeStoreStatement::Queue(_) => "queue",
         CubeStoreStatement::System(_) => "system",
         CubeStoreStatement::Dump(_) => "dump",
         CubeStoreStatement::ExplainAnalyzeDetailed(_) => "explain",
     }
+}
+
+fn filter_sql_option_key_value(opt: &SqlOption) -> Option<(&Ident, &Expr)> {
+    if let SqlOption::KeyValue { key, value } = opt {
+        Some((key, value))
+    } else {
+        None
+    }
+}
+
+/// Reads the option of `CREATE TABLE` with the end of the time range that the rows are from.
+fn build_range_end(options: &[SqlOption]) -> Result<Option<DateTime<Utc>>, CubeError> {
+    options
+        .iter()
+        .filter_map(filter_sql_option_key_value)
+        .find(|&(name, _)| name.value == "build_range_end")
+        .map_or(Result::Ok(None), |(_, value)| match value {
+            Expr::Value(ValueWithSpan {
+                value: Value::SingleQuotedString(build_range_end),
+                ..
+            }) => {
+                let ts = timestamp_from_string(build_range_end.as_str())?;
+                let utc = Utc.timestamp_nanos(ts.get_time_stamp());
+                Result::Ok(Some(utc))
+            }
+            _ => Result::Err(CubeError::user(format!("Bad build_range_end {}", value))),
+        })
 }
 
 pub fn string_prop(credentials: &Vec<SqlOption>, prop_name: &str) -> Option<String> {
@@ -836,7 +904,7 @@ impl SqlServiceImpl {
     ) -> Result<QueryResult, CubeError> {
         if !query.to_lowercase().starts_with("insert") && !query.to_lowercase().contains("password")
         {
-            trace!("Query: '{}'", query);
+            trace!("Query: '{}'", sql_for_log(query));
         }
 
         if let Some(data_frame) = SqlServiceImpl::handle_workbench_queries(query) {
@@ -844,11 +912,14 @@ impl SqlServiceImpl {
         }
 
         let ast = {
-            let mut parser = CubeStoreParser::new_with_dialect(
-                query,
-                context.parameters.take(),
-                context.dialect,
-            )?;
+            let tokens = StatementTokens::new(query, context.parameters.take(), context.dialect)?;
+            let names = tokens.two_part_names();
+            let own_tables = if names.is_empty() {
+                names
+            } else {
+                self.iceberg.own_tables(names).await?
+            };
+            let mut parser = CubeStoreParser::with_own_tables(tokens, own_tables);
             let ast = parser.parse_statement()?;
             if matches!(ast, CubeStoreStatement::Statement(Statement::Query(_))) {
                 // The result cache tells apart queries by their parameters
@@ -968,10 +1039,116 @@ impl SqlServiceImpl {
                     Some(&vec![metrics::format_tag("command", "create_schema")]),
                 );
 
+                if self
+                    .iceberg
+                    .create_namespace(&schema_name, if_not_exists)
+                    .await?
+                {
+                    return Ok(DataFrame::empty().into());
+                }
+                if schema_name.0.len() > 1 {
+                    return Err(CubeError::user(format!(
+                        "Iceberg source '{}' is not found",
+                        schema_name.0[0]
+                    )));
+                }
+
                 let name =
                     normalize_for_schema_table_or_index_name(schema_name.0[0].as_ident().unwrap());
                 let res = self.create_schema(name, if_not_exists).await?;
                 Ok(DataFrame::from(vec![res]).into())
+            }
+            // Forms of CREATE TABLE that end up here, such as TEMPORARY, are not supported.
+            CubeStoreStatement::Statement(statement)
+                if iceberg::writes_iceberg(&statement)
+                    && !matches!(statement, Statement::CreateTable(_)) =>
+            {
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag("command", "write_iceberg")]),
+                );
+                let written = self
+                    .iceberg
+                    .write(statement, &context.inline_tables)
+                    .await?;
+                Ok(written.into())
+            }
+            CubeStoreStatement::WriteToBranch { statement, branch } => {
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag("command", "write_iceberg")]),
+                );
+                let written = self
+                    .iceberg
+                    .write_to_branch(statement, &branch.value, &context.inline_tables)
+                    .await?;
+                Ok(written.into())
+            }
+            CubeStoreStatement::ChangeReference { table, change } => {
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag("command", "write_iceberg")]),
+                );
+                self.iceberg.change_reference(&table, change).await?;
+                Ok(DataFrame::empty().into())
+            }
+            CubeStoreStatement::ExecuteProcedure {
+                table,
+                procedure,
+                arguments,
+            } => {
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag("command", "maintain_iceberg")]),
+                );
+                let maintained = self.iceberg.maintain(&table, &procedure, &arguments);
+                Ok(maintained.await?.into())
+            }
+            CubeStoreStatement::AlterTable {
+                table,
+                if_exists,
+                alteration,
+            } => {
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag("command", "alter_iceberg_table")]),
+                );
+                self.iceberg.alter(&table, if_exists, alteration).await?;
+                Ok(DataFrame::empty().into())
+            }
+            CubeStoreStatement::CreateTable {
+                create_table,
+                indexes,
+                aggregates,
+                locations,
+                unique_key,
+                partitioned_index,
+            } if iceberg::writes_iceberg(&create_table) => {
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag(
+                        "command",
+                        "create_iceberg_table",
+                    )]),
+                );
+                let only_for_cube_store = [
+                    (!indexes.is_empty(), "INDEX"),
+                    (aggregates.is_some(), "AGGREGATIONS"),
+                    (locations.is_some(), "LOCATION"),
+                    (unique_key.is_some(), "UNIQUE KEY"),
+                    (partitioned_index.is_some(), "PARTITIONED INDEX"),
+                ];
+                if let Some((_, clause)) = only_for_cube_store.iter().find(|(used, _)| *used) {
+                    return Err(CubeError::user(format!(
+                        "Iceberg tables don't support {} in CREATE TABLE",
+                        clause
+                    )));
+                }
+                let created = self
+                    .iceberg
+                    .write(create_table, &context.inline_tables)
+                    .await?;
+                Ok(created.into())
             }
             CubeStoreStatement::CreateTable {
                 create_table:
@@ -981,6 +1158,8 @@ impl SqlServiceImpl {
                         external,
                         table_options,
                         if_not_exists,
+                        partition_by,
+                        query,
                         ..
                     }),
                 indexes,
@@ -998,6 +1177,11 @@ impl SqlServiceImpl {
                     Some(&vec![metrics::format_tag("command", "create_table")]),
                 );
 
+                if partition_by.is_some() {
+                    return Err(CubeError::user(
+                        "PARTITION BY is supported for iceberg tables only".to_string(),
+                    ));
+                }
                 let nv = &name.0;
                 if nv.len() != 2 {
                     return Err(CubeError::user(format!(
@@ -1009,12 +1193,43 @@ impl SqlServiceImpl {
                     &normalize_for_schema_table_or_index_name(nv[0].as_ident().unwrap());
                 let table_name =
                     &normalize_for_schema_table_or_index_name(nv[1].as_ident().unwrap());
-                fn filter_sql_option_key_value(opt: &SqlOption) -> Option<(&Ident, &Expr)> {
-                    if let SqlOption::KeyValue { key, value } = opt {
-                        Some((key, value))
-                    } else {
-                        None
+                if let Some(query) = query {
+                    let not_for_queries = [
+                        (!columns.is_empty(), "a list of columns"),
+                        (locations.is_some(), "LOCATION"),
+                        (unique_key.is_some(), "UNIQUE KEY"),
+                        (partitioned_index.is_some(), "PARTITIONED INDEX"),
+                    ];
+                    if let Some((_, clause)) = not_for_queries.iter().find(|(used, _)| *used) {
+                        return Err(CubeError::user(format!(
+                            "CREATE TABLE ... AS SELECT doesn't support {}",
+                            clause
+                        )));
                     }
+                    let options = with_options.iter();
+                    let mut options = options.filter_map(filter_sql_option_key_value);
+                    if let Some((name, _)) =
+                        options.find(|(name, _)| name.value != "build_range_end")
+                    {
+                        return Err(CubeError::user(format!(
+                            "CREATE TABLE ... AS SELECT doesn't support the option {}",
+                            name
+                        )));
+                    }
+                    let table = TableOfQuery {
+                        schema_name: schema_name.clone(),
+                        table_name: table_name.clone(),
+                        if_not_exists,
+                        query,
+                        inline_tables: context.inline_tables.clone(),
+                        indexes,
+                        aggregates,
+                        build_range_end: build_range_end(&with_options)?,
+                    };
+                    let creator = self.table_creator.clone();
+                    // Boxed, because otherwise every statement takes the stack of this one.
+                    let created = creator.create_table_as(self.iceberg.clone(), table);
+                    return Ok(DataFrame::from(vec![Box::pin(created).await?]).into());
                 }
                 let mut import_format = with_options
                     .iter()
@@ -1096,21 +1311,7 @@ impl SqlServiceImpl {
                         },
                     }
                 }
-                let build_range_end = with_options
-                    .iter()
-                    .filter_map(filter_sql_option_key_value)
-                    .find(|&(name, _)| name.value == "build_range_end")
-                    .map_or(Result::Ok(None), |(_, value)| match value {
-                        Expr::Value(ValueWithSpan {
-                            value: Value::SingleQuotedString(build_range_end),
-                            ..
-                        }) => {
-                            let ts = timestamp_from_string(build_range_end.as_str())?;
-                            let utc = Utc.timestamp_nanos(ts.get_time_stamp());
-                            Result::Ok(Some(utc))
-                        }
-                        _ => Result::Err(CubeError::user(format!("Bad build_range_end {}", value))),
-                    })?;
+                let build_range_end = build_range_end(&with_options)?;
 
                 let seal_at = with_options
                     .iter()
@@ -1277,6 +1478,25 @@ impl SqlServiceImpl {
                                 use_ssl: use_ssl.unwrap_or(false),
                             })
                         }
+                        "iceberg" if normalize_for_source_name(&name) == iceberg::OWN_SOURCE => {
+                            Err(CubeError::user(format!(
+                                "The iceberg source '{}' always exists and keeps its tables in the storage of Cube Store. Choose another name.",
+                                iceberg::OWN_SOURCE
+                            )))
+                        }
+                        "iceberg" => {
+                            // Cube lists the tables of the source in schemas named
+                            // `source.namespace`
+                            if name.value.contains('.') {
+                                return Err(CubeError::user(format!(
+                                    "The name of an iceberg source can't have a dot: '{}'",
+                                    name.value
+                                )));
+                            }
+                            let settings = iceberg::catalog::settings_from_options(&credentials)?;
+                            self.iceberg.check_source(&settings)?;
+                            Ok(SourceCredentials::Iceberg(settings))
+                        }
                         x => Err(CubeError::user(format!("Not supported stream type: {}", x))),
                     };
                     let source = self
@@ -1322,9 +1542,25 @@ impl SqlServiceImpl {
                 Ok(DataFrame::from(vec![res]).into())
             }
             CubeStoreStatement::Statement(Statement::Drop {
-                object_type, names, ..
+                object_type,
+                names,
+                if_exists,
+                ..
             }) => {
                 let command = match object_type {
+                    // A schema with a dot in its name is in an Iceberg catalog.
+                    ObjectType::Schema
+                        if names.len() > 1 && names.iter().any(|name| name.0.len() > 1) =>
+                    {
+                        return Err(CubeError::user(
+                            "DROP SCHEMA takes one iceberg schema at a time".to_string(),
+                        ))
+                    }
+                    ObjectType::Schema
+                        if self.iceberg.drop_namespace(&names[0], if_exists).await? =>
+                    {
+                        &"drop_iceberg_namespace"
+                    }
                     ObjectType::Schema => {
                         let name = names[0]
                             .0
@@ -1335,10 +1571,44 @@ impl SqlServiceImpl {
                         &"drop_schema"
                     }
                     ObjectType::Table => {
-                        let schema = names[0].0[0].as_ident().unwrap().value.clone();
-                        let name = names[0].0[1].as_ident().unwrap().value.clone();
-                        let table = self.db.get_table(schema, name).await?;
-                        self.db.drop_table(table.get_id()).await?;
+                        // A name that is wrong is found before any table is gone.
+                        let mut ids = Vec::with_capacity(names.len());
+                        for name in &names {
+                            let parts: Vec<_> =
+                                name.0.iter().filter_map(ObjectNamePart::as_ident).collect();
+                            let (2, [schema, table]) = (name.0.len(), parts.as_slice()) else {
+                                return Err(CubeError::user(format!(
+                                    "Expected a table name in the form '<SCHEMA>.<TABLE>', found: {}",
+                                    name
+                                )));
+                            };
+                            let found = self
+                                .db
+                                .get_table(schema.value.clone(), table.value.clone())
+                                .await;
+                            match &found {
+                                Err(_)
+                                    if if_exists
+                                        && !iceberg::has_table(
+                                            self.db.as_ref(),
+                                            &schema.value,
+                                            &table.value,
+                                        )
+                                        .await? => {}
+                                _ => ids.push(found?.get_id()),
+                            }
+                        }
+                        for id in ids.into_iter().unique() {
+                            let dropped = self.db.drop_table(id).await;
+                            // Another statement may have dropped it since it was found.
+                            if dropped.is_err()
+                                && if_exists
+                                && self.db.get_table_by_id(id).await.is_err()
+                            {
+                                continue;
+                            }
+                            dropped?;
+                        }
                         &"drop_table"
                     }
                     ObjectType::PartitionedIndex => {
@@ -1420,6 +1690,15 @@ impl SqlServiceImpl {
                 .exec_cache_command_with_context(context, command)
                 .await?
                 .into()),
+            CubeStoreStatement::Statement(Statement::Query(q)) if iceberg::names_iceberg(&q) => {
+                // Not in DATA_QUERIES_INCOMING, which is compared with `command:select` alone.
+                let result = self.iceberg.execute(q, &context.inline_tables).await?;
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag("command", "select_iceberg")]),
+                );
+                Ok(result)
+            }
             CubeStoreStatement::Statement(Statement::Query(q)) => {
                 app_metrics::DATA_QUERIES_INCOMING.increment();
 
@@ -1492,6 +1771,9 @@ impl SqlServiceImpl {
                 statement,
                 ..
             }) => match *statement {
+                Statement::Query(q) if iceberg::names_iceberg(&q) => {
+                    Ok(self.iceberg.explain(q, analyze).await?.into())
+                }
                 Statement::Query(q) => Ok(self
                     .explain(Statement::Query(q.clone()), analyze)
                     .await?
@@ -1504,6 +1786,9 @@ impl SqlServiceImpl {
 
             CubeStoreStatement::Dump(q) => Ok(self.dump_select_inputs(query, q).await?.into()),
 
+            CubeStoreStatement::ExplainAnalyzeDetailed(q) if iceberg::names_iceberg(&q) => {
+                Ok(self.iceberg.explain(q, true).await?.into())
+            }
             CubeStoreStatement::ExplainAnalyzeDetailed(q) => {
                 Ok(self.explain_detailed(Statement::Query(q)).await?.into())
             }
@@ -2151,7 +2436,7 @@ mod tests {
     use crate::import::MockImportService;
     use crate::metastore::{BaseRocksStoreFs, RocksMetaStore, RowKey, TableId};
     use crate::queryplanner::query_executor::MockQueryExecutor;
-    use crate::queryplanner::MockQueryPlanner;
+    use crate::queryplanner::{MockQueryPlanner, StateTables};
     use crate::remotefs::{ExtendedRemoteFs, LocalDirRemoteFs, RemoteFile, RemoteFs};
     use crate::store::ChunkStore;
 
@@ -2284,6 +2569,7 @@ mod tests {
         let result = QueryResult::Stream {
             schema,
             batches: futures::stream::iter(vec![Ok(batch)]).boxed(),
+            memory: None,
         };
         let data = result.to_arrow_ipc_stream().await?;
 
@@ -2352,11 +2638,18 @@ mod tests {
                 rows_per_chunk,
             );
             let limits = Arc::new(ConcurrencyLimits::new(4));
+            let cache = Arc::new(SqlResultCache::new(
+                config.config_obj().query_cache_max_capacity_bytes(),
+                config.config_obj().query_cache_time_to_idle_secs(),
+                1000,
+                None,
+            ));
+            let state = StateTables::new(meta_store.clone(), cache_store.clone(), cache.clone());
             let service = SqlServiceImpl::new(
-                meta_store,
+                meta_store.clone(),
                 cache_store,
-                store,
-                limits,
+                store.clone(),
+                limits.clone(),
                 Arc::new(MockQueryPlanner::new()),
                 Arc::new(MockQueryExecutor::new()),
                 Arc::new(MockCluster::new()),
@@ -2367,13 +2660,19 @@ mod tests {
                 rows_per_chunk,
                 query_timeout,
                 query_timeout,
-                Arc::new(SqlResultCache::new(
-                    config.config_obj().query_cache_max_capacity_bytes(),
-                    config.config_obj().query_cache_time_to_idle_secs(),
-                    1000,
-                    None,
-                )),
+                cache,
                 BasicProcessRateLimiter::new(),
+                crate::iceberg::IcebergServiceImpl::new(
+                    meta_store.clone(),
+                    remote_fs.clone(),
+                    remote_fs.clone(),
+                    config.config_obj(),
+                    crate::iceberg::TcpWorkerConnector::new(),
+                    Arc::new(MockCluster::new()),
+                    store,
+                    limits,
+                    state,
+                ),
             );
             let i = service
                 .exec_query("CREATE SCHEMA foo")
@@ -2437,11 +2736,18 @@ mod tests {
                 rows_per_chunk,
             );
             let limits = Arc::new(ConcurrencyLimits::new(4));
+            let cache = Arc::new(SqlResultCache::new(
+                config.config_obj().query_cache_max_capacity_bytes(),
+                config.config_obj().query_cache_time_to_idle_secs(),
+                1000,
+                None,
+            ));
+            let state = StateTables::new(meta_store.clone(), cache_store.clone(), cache.clone());
             let service = SqlServiceImpl::new(
                 meta_store.clone(),
                 cache_store,
-                chunk_store,
-                limits,
+                chunk_store.clone(),
+                limits.clone(),
                 Arc::new(MockQueryPlanner::new()),
                 Arc::new(MockQueryExecutor::new()),
                 Arc::new(MockCluster::new()),
@@ -2452,13 +2758,19 @@ mod tests {
                 rows_per_chunk,
                 query_timeout,
                 query_timeout,
-                Arc::new(SqlResultCache::new(
-                    config.config_obj().query_cache_max_capacity_bytes(),
-                    config.config_obj().query_cache_time_to_idle_secs(),
-                    1000,
-                    None,
-                )),
+                cache,
                 BasicProcessRateLimiter::new(),
+                crate::iceberg::IcebergServiceImpl::new(
+                    meta_store.clone(),
+                    remote_fs.clone(),
+                    remote_fs.clone(),
+                    config.config_obj(),
+                    crate::iceberg::TcpWorkerConnector::new(),
+                    Arc::new(MockCluster::new()),
+                    chunk_store,
+                    limits,
+                    state,
+                ),
             );
             let i = service
                 .exec_query("CREATE SCHEMA `Foo`")
@@ -2557,11 +2869,18 @@ mod tests {
                 rows_per_chunk,
             );
             let limits = Arc::new(ConcurrencyLimits::new(4));
+            let cache = Arc::new(SqlResultCache::new(
+                config.config_obj().query_cache_max_capacity_bytes(),
+                config.config_obj().query_cache_time_to_idle_secs(),
+                1000,
+                None,
+            ));
+            let state = StateTables::new(meta_store.clone(), cache_store.clone(), cache.clone());
             let service = SqlServiceImpl::new(
                 meta_store.clone(),
                 cache_store,
-                chunk_store,
-                limits,
+                chunk_store.clone(),
+                limits.clone(),
                 Arc::new(MockQueryPlanner::new()),
                 Arc::new(MockQueryExecutor::new()),
                 Arc::new(MockCluster::new()),
@@ -2572,13 +2891,19 @@ mod tests {
                 rows_per_chunk,
                 query_timeout,
                 query_timeout,
-                Arc::new(SqlResultCache::new(
-                    config.config_obj().query_cache_max_capacity_bytes(),
-                    config.config_obj().query_cache_time_to_idle_secs(),
-                    1000,
-                    None,
-                )),
+                cache,
                 BasicProcessRateLimiter::new(),
+                crate::iceberg::IcebergServiceImpl::new(
+                    meta_store.clone(),
+                    remote_fs.clone(),
+                    remote_fs.clone(),
+                    config.config_obj(),
+                    crate::iceberg::TcpWorkerConnector::new(),
+                    Arc::new(MockCluster::new()),
+                    chunk_store,
+                    limits,
+                    state,
+                ),
             );
             let i = service
                 .exec_query("CREATE SCHEMA `Foo`")
@@ -4487,6 +4812,95 @@ SELECT "m", count(*) "keys" FROM keys GROUP BY 1{}"#,
             .unwrap_or_else(|e| std::panic::resume_unwind(e));
     }
 
+    /// Each expression is short enough, but the optimizer makes one of them all.
+    #[test]
+    fn stacked_expressions_are_refused() {
+        // Debug builds need far more stack than the 8 MiB of the threads in production.
+        const STACK_SIZE: usize = 64 * 1024 * 1024;
+        let test = async move |services: CubeServices| {
+            let service = services.sql_service;
+            for sql in ["CREATE SCHEMA s", "CREATE TABLE s.t (a int)"] {
+                service.exec_query(sql).await?.collect().await?;
+            }
+            let sum = format!("a{}", " + 1".repeat(700));
+            let stacked = (0..9).fold("s.t".to_string(), |from, i| {
+                format!("(SELECT {sum} AS a FROM {from}) t{i}")
+            });
+            let sql = format!("SELECT a FROM {stacked}");
+            let error = service.exec_query(&sql).await.err().unwrap();
+            let message = error.to_string();
+            assert!(message.contains("on top of each other"), "{}", message);
+            Ok::<(), CubeError>(())
+        };
+        std::thread::Builder::new()
+            .stack_size(STACK_SIZE)
+            .spawn(move || {
+                tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .thread_stack_size(STACK_SIZE)
+                    .build()
+                    .unwrap()
+                    .block_on(Config::test("stacked_expressions_are_refused").start_test(test))
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn unions_with_long_filters() {
+        // As in the main process
+        const STACK_SIZE: usize = 8 * 1024 * 1024;
+        struct RestoreSizes(usize, usize);
+        impl Drop for RestoreSizes {
+            fn drop(&mut self) {
+                recursive::set_minimum_stack_size(self.0);
+                recursive::set_stack_allocation_size(self.1);
+            }
+        }
+        // Other tests need the sizes of the workers.
+        let _restore = RestoreSizes(
+            recursive::get_minimum_stack_size(),
+            recursive::get_stack_allocation_size(),
+        );
+        crate::util::stack::keep_stack_free(STACK_SIZE);
+        let test = async move |services: CubeServices| {
+            let service = services.sql_service;
+            for sql in [
+                "CREATE SCHEMA s",
+                "CREATE TABLE s.t (a int)",
+                "INSERT INTO s.t (a) VALUES (1)",
+            ] {
+                service.exec_query(sql).await?.collect().await?;
+            }
+            let filters = vec!["a > 0"; 600].join(" OR ");
+            let unions = " UNION ALL SELECT a FROM s.t".repeat(600);
+            for sql in [
+                format!("SELECT a FROM s.t WHERE {filters}{unions}"),
+                format!(
+                    "WITH x AS (SELECT a FROM s.t WHERE {filters}), y AS (SELECT a FROM x{unions}) SELECT a FROM y"
+                ),
+            ] {
+                let result = service.exec_query(&sql).await?.collect().await?;
+                assert_eq!(result.len(), 601);
+            }
+            Ok::<(), CubeError>(())
+        };
+        std::thread::Builder::new()
+            .stack_size(STACK_SIZE)
+            .spawn(move || {
+                tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .thread_stack_size(STACK_SIZE)
+                    .build()
+                    .unwrap()
+                    .block_on(Config::test("unions_with_long_filters").start_test(test))
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
     /// Regression test for https://github.com/cube-js/cube/issues/11545.
     ///
     /// Cube's Tesseract planner emits this shape for a `multi_stage` measure whose SQL
@@ -4818,14 +5232,19 @@ LIMIT 10000"#,
                 .await?;
         }
 
-        // Wait until repartition jobs have drained every inactive parent partition.
+        // Wait until the partition has split and repartition jobs have drained every inactive
+        // parent partition. Right after quick inserts, the split hasn't started yet.
         let mut drained = false;
         for _ in 0..300 {
             let pending = services
                 .meta_store
                 .all_inactive_partitions_to_repartition()
                 .await?;
-            if pending.is_empty() {
+            let active = services
+                .meta_store
+                .get_active_partitions_by_index_id(1)
+                .await?;
+            if pending.is_empty() && active.len() > 1 {
                 drained = true;
                 break;
             }
@@ -4910,13 +5329,25 @@ LIMIT 10000"#,
                 .await?;
         }
 
+        let aggr_index = services
+            .meta_store
+            .get_table_indexes(1)
+            .await?
+            .into_iter()
+            .find(|i| i.get_row().get_name() == "byg")
+            .expect("aggregate index byg must exist");
+
         let mut drained = false;
         for _ in 0..300 {
             let pending = services
                 .meta_store
                 .all_inactive_partitions_to_repartition()
                 .await?;
-            if pending.is_empty() {
+            let active = services
+                .meta_store
+                .get_active_partitions_by_index_id(aggr_index.get_id())
+                .await?;
+            if pending.is_empty() && active.len() > 1 {
                 drained = true;
                 break;
             }
@@ -4928,13 +5359,6 @@ LIMIT 10000"#,
         );
 
         // The aggregate index must have actually split into more than one partition.
-        let aggr_index = services
-            .meta_store
-            .get_table_indexes(1)
-            .await?
-            .into_iter()
-            .find(|i| i.get_row().get_name() == "byg")
-            .expect("aggregate index byg must exist");
         let active = services
             .meta_store
             .get_active_partitions_by_index_id(aggr_index.get_id())

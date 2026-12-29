@@ -27,6 +27,7 @@ use crate::config::injection::{DIService, Injector};
 use crate::config::is_router;
 #[allow(unused_imports)]
 use crate::config::{Config, ConfigObj, RepartitionStrategy, TopKAggregateStrategy};
+use crate::iceberg::IcebergService;
 use crate::metastore::chunks::chunk_file_name;
 use crate::metastore::job::{Job, JobRunnerPool, JobStatus, JobType};
 use crate::metastore::{
@@ -37,6 +38,7 @@ use crate::metastore::{
     MetaStoreRpcClientTransport, MetaStoreRpcMethodCall, MetaStoreRpcMethodResult,
     MetaStoreRpcServer,
 };
+use crate::queryplanner::planning::get_worker_plan;
 use crate::queryplanner::query_executor::{QueryExecutor, SerializedRecordBatchStream};
 use crate::queryplanner::serialized_plan::SerializedPlan;
 use crate::remotefs::RemoteFs;
@@ -53,7 +55,7 @@ use datafusion::arrow::datatypes::SchemaRef;
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::cube_ext;
 use datafusion::error::DataFusionError;
-use datafusion::physical_plan::{RecordBatchStream, SendableRecordBatchStream};
+use datafusion::physical_plan::{ExecutionPlan, RecordBatchStream, SendableRecordBatchStream};
 use futures::future::join_all;
 use futures::future::BoxFuture;
 use futures::task::{Context, Poll};
@@ -144,6 +146,15 @@ pub trait Cluster: DIService + Send + Sync {
         plan: SerializedPlan,
         worker_planning_params: WorkerPlanningParams,
     ) -> Result<SendableRecordBatchStream, CubeError>;
+
+    /// Plans the worker part of a select to run in this process, once its files and chunks are here.
+    /// Returns `None` if `node_name` is another node.
+    async fn plan_local_select(
+        &self,
+        node_name: &str,
+        plan: SerializedPlan,
+        worker_planning_params: WorkerPlanningParams,
+    ) -> Result<Option<Arc<dyn ExecutionPlan>>, CubeError>;
 
     async fn available_nodes(&self) -> Result<Vec<String>, CubeError>;
 
@@ -265,7 +276,15 @@ pub struct WorkerPlanningParams {
     /// binaries still agree on the defaults.
     #[serde(default)]
     pub flags: Option<PlanningFlags>,
+    /// Whether to fail with [ROWS_MOVED] if rows of the plan are gone. Cube Store's own queries start
+    /// right after they are planned, and read a chunk that was lost from memory as empty. Those that
+    /// can start much later would miss rows that compaction has moved in the meantime.
+    #[serde(default)]
+    pub requires_all_rows: bool,
 }
+
+/// Starts the message of an error after which a query can succeed if it's planned again.
+pub const ROWS_MOVED: &str = "Rows of a Cube Store table were moved before the query read them";
 
 impl WorkerPlanningParams {
     // TODO: We might simply avoid the need to call this function.
@@ -273,6 +292,7 @@ impl WorkerPlanningParams {
         WorkerPlanningParams {
             worker_partition_count: 1,
             flags: None,
+            requires_all_rows: false,
         }
     }
 }
@@ -380,8 +400,11 @@ impl WorkerProcessing for WorkerProcessor {
                 trace_id_and_span_id,
                 detailed,
             ) => {
-                let memory_pool =
-                    detailed.then(crate::queryplanner::query_executor::TrackingMemoryPool::new);
+                let memory_pool = detailed.then(|| {
+                    crate::queryplanner::query_executor::TrackingMemoryPool::new(
+                        config.config_obj().query_memory_limit(),
+                    )
+                });
                 let memory_pool_for_exec = memory_pool.clone();
                 let trace_obj = plan_node.trace_obj();
                 let memory_handler: Arc<dyn MemoryHandler> =
@@ -707,6 +730,33 @@ impl Cluster for ClusterImpl {
             .unwrap()
             .run_select_stream_impl(node_name, plan, worker_planning_params)
             .await
+    }
+
+    async fn plan_local_select(
+        &self,
+        node_name: &str,
+        plan: SerializedPlan,
+        worker_planning_params: WorkerPlanningParams,
+    ) -> Result<Option<Arc<dyn ExecutionPlan>>, CubeError> {
+        if self.server_name != node_name && !is_self_reference(node_name) {
+            return Ok(None);
+        }
+        plan.check_version()?;
+        let (remote_to_local_names, chunks) =
+            self.load_for_select(&plan, worker_planning_params).await?;
+        let (plan, _) = self
+            .query_executor
+            .worker_plan(
+                plan,
+                worker_planning_params,
+                remote_to_local_names,
+                chunks,
+                None,
+            )
+            .await?;
+        let (plan, _) = get_worker_plan(&plan)
+            .ok_or_else(|| CubeError::internal("No worker marker in the plan".to_string()))?;
+        Ok(Some(plan))
     }
 
     async fn available_nodes(&self) -> Result<Vec<String>, CubeError> {
@@ -1284,6 +1334,12 @@ impl JobResultListener {
     }
 }
 
+/// HTTP/2 connections start with `PRI`, those of `NetworkMessage` with a zero byte.
+async fn is_http2(socket: &TcpStream) -> bool {
+    let mut first = [0];
+    matches!(socket.peek(&mut first).await, Ok(1)) && first[0] == b'P'
+}
+
 impl ClusterImpl {
     pub fn new(
         server_name: String,
@@ -1487,6 +1543,12 @@ impl ClusterImpl {
             cluster.clone(),
             on_socket_bound,
             async move |c, mut socket| {
+                if is_http2(&socket).await {
+                    if let Err(e) = c.serve_iceberg(socket).await {
+                        error!("Network error: {}", e);
+                    }
+                    return;
+                }
                 let m = match NetworkMessage::receive(&mut socket).await {
                     Ok(m) => m,
                     Err(e) => {
@@ -1525,6 +1587,17 @@ impl ClusterImpl {
             },
         )
         .await
+    }
+
+    /// Hands a connection over to the Iceberg engine, whose nodes talk gRPC on the worker port.
+    async fn serve_iceberg(&self, socket: TcpStream) -> Result<(), CubeError> {
+        let injector = self
+            .injector
+            .upgrade()
+            .ok_or_else(|| CubeError::internal("Cluster is shut down".to_string()))?;
+        let iceberg = injector.get_service_typed::<dyn IcebergService>().await;
+        socket.set_nodelay(true)?;
+        iceberg.serve_worker(Box::new(socket)).await
     }
 
     pub async fn listen_on_metastore_port(
@@ -1680,7 +1753,10 @@ impl ClusterImpl {
         let start = SystemTime::now();
         debug!("Running select");
         let warmup_guard = crate::trace::OpGuard::start(OpKind::WarmupIo, "worker.warmup");
-        let remote_to_local_names = self.warmup_select_worker_files(&plan_node).await?;
+        let remote_to_local_names = self
+            .warmup_select_worker_files(&plan_node)
+            .await
+            .map_err(|e| missing_file(e, worker_planning_params))?;
         drop(warmup_guard);
         let warmup = start.elapsed()?;
         if warmup.as_millis() > 200 {
@@ -1688,7 +1764,9 @@ impl ClusterImpl {
         }
 
         let chunk_load_guard = crate::trace::OpGuard::start(OpKind::ChunkLoad, "chunks.load");
-        let mut chunk_id_to_record_batches = self.load_in_memory_chunks(&plan_node).await?;
+        let mut chunk_id_to_record_batches = self
+            .load_in_memory_chunks(&plan_node, worker_planning_params)
+            .await?;
         drop(chunk_load_guard);
 
         // Trim in-memory chunks by the dedup-safe pushable predicate before they cross
@@ -1703,6 +1781,10 @@ impl ClusterImpl {
             drop(chunk_filter_guard);
         }
 
+        let local_files = match worker_planning_params.requires_all_rows {
+            true => remote_to_local_names.values().cloned().collect(),
+            false => Vec::new(),
+        };
         let mut res = None;
         #[cfg(not(target_os = "windows"))]
         {
@@ -1775,7 +1857,7 @@ impl ClusterImpl {
 
         if res.is_none() {
             // TODO optimize for no double conversion
-            let (schema, records, data_loaded_size) = self
+            let result = self
                 .query_executor
                 .execute_worker_plan(
                     plan_node.clone(),
@@ -1784,13 +1866,18 @@ impl ClusterImpl {
                     chunk_id_to_record_batches,
                     None,
                 )
-                .await?;
-            let records = SerializedRecordBatchStream::write(schema.as_ref(), records);
-            res = Some(Ok((schema, records?, data_loaded_size, None)))
+                .await;
+            res = Some(result.and_then(|(schema, records, data_loaded_size)| {
+                let records = SerializedRecordBatchStream::write(schema.as_ref(), records)?;
+                Ok((schema, records, data_loaded_size, None))
+            }))
         }
 
         info!("Running select completed ({:?})", start.elapsed()?);
-        res.unwrap()
+        match res.unwrap() {
+            Err(e) => Err(lost_file(e, &local_files).await),
+            result => result,
+        }
     }
 
     async fn run_local_select_detailed_worker(
@@ -1865,9 +1952,21 @@ impl ClusterImpl {
             .await
     }
 
+    async fn load_for_select(
+        &self,
+        plan: &SerializedPlan,
+        params: WorkerPlanningParams,
+    ) -> Result<(HashMap<String, String>, HashMap<u64, Vec<RecordBatch>>), CubeError> {
+        // First, because rows in memory are gone sooner.
+        let chunks = self.load_in_memory_chunks(plan, params).await?;
+        let files = self.warmup_select_worker_files(plan).await;
+        Ok((files.map_err(|e| missing_file(e, params))?, chunks))
+    }
+
     async fn load_in_memory_chunks(
         &self,
         plan_node: &SerializedPlan,
+        params: WorkerPlanningParams,
     ) -> Result<HashMap<u64, Vec<RecordBatch>>, CubeError> {
         let chunk_store = self
             .injector
@@ -1890,16 +1989,27 @@ impl ClusterImpl {
             })
             .collect::<Vec<_>>();
 
+        let loaded = join_all(in_memory_chunks_futures)
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()?;
+        if params.requires_all_rows {
+            for ((chunk, _, _), batches) in in_memory_chunks_to_load.iter().zip(&loaded) {
+                let is_empty = batches.iter().all(|b| b.num_rows() == 0);
+                if is_empty && chunk.get_row().get_row_count() > 0 {
+                    return Err(CubeError::internal(format!(
+                        "{}: chunk {} is not in memory anymore",
+                        ROWS_MOVED,
+                        chunk.get_id()
+                    )));
+                }
+            }
+        }
+
         Ok(in_memory_chunks_to_load
             .iter()
             .map(|(c, _, _)| c.get_id())
-            .zip(
-                join_all(in_memory_chunks_futures)
-                    .await
-                    .into_iter()
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into_iter(),
-            )
+            .zip(loaded)
             .collect::<HashMap<_, _>>())
     }
 
@@ -2298,6 +2408,25 @@ impl MessageStream for QueryStream {
     }
 }
 
+/// The file of a partition or chunk is deleted some time after compaction replaced it.
+fn missing_file(error: CubeError, params: WorkerPlanningParams) -> CubeError {
+    if params.requires_all_rows && error.is_file_not_found() {
+        return CubeError::internal(format!("{}: {}", ROWS_MOVED, error.message));
+    }
+    error
+}
+
+/// Files can also be deleted between their download and the read. A select process returns errors as
+/// text, so this looks for the files instead.
+async fn lost_file(error: CubeError, local_files: &[String]) -> CubeError {
+    for file in local_files {
+        if let Ok(false) = tokio::fs::try_exists(file).await {
+            return CubeError::internal(format!("{}: {}", ROWS_MOVED, error.message));
+        }
+    }
+    error
+}
+
 fn is_self_reference(name: &str) -> bool {
     name.starts_with("@loop:")
 }
@@ -2385,6 +2514,20 @@ mod tests {
     use crate::config::Config;
     use std::fs;
 
+    #[tokio::test]
+    async fn files_deleted_before_the_read_are_moved_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("chunk.parquet");
+        fs::write(&file, "").unwrap();
+        let files = [file.to_str().unwrap().to_string()];
+        let error = || CubeError::internal("reading failed".to_string());
+        assert_eq!(lost_file(error(), &files).await.message, "reading failed");
+        assert_eq!(lost_file(error(), &[]).await.message, "reading failed");
+        fs::remove_file(&file).unwrap();
+        let lost = lost_file(error(), &files).await.message;
+        assert!(lost.starts_with(ROWS_MOVED), "{}", lost);
+    }
+
     /// The wire shape a node that predates the planning flags writes.
     #[derive(Serialize, Deserialize)]
     struct WorkerPlanningParamsWithoutFlags {
@@ -2424,6 +2567,7 @@ mod tests {
                 group_by_limit_factor: 2,
                 topk_strategy: TopKAggregateStrategy::FullMerge,
             }),
+            requires_all_rows: true,
         });
         let params: WorkerPlanningParamsWithoutFlags = from_flexbuffers(&buffer);
         assert_eq!(params.worker_partition_count, 3);
@@ -2439,6 +2583,7 @@ mod tests {
             from_flexbuffers(&to_flexbuffers(&WorkerPlanningParams {
                 worker_partition_count: 7,
                 flags: Some(flags),
+                requires_all_rows: true,
             }));
         assert_eq!(params.worker_partition_count, 7);
         assert_eq!(params.flags, Some(flags));

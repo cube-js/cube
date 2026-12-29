@@ -2,7 +2,7 @@ pub mod hll;
 pub mod optimizations;
 pub mod panic;
 mod partition_filter;
-mod planning;
+pub mod planning;
 mod planning_throttle;
 use datafusion::execution::runtime_env::RuntimeEnv;
 use datafusion::logical_expr::planner::ExprPlanner;
@@ -22,6 +22,7 @@ pub mod serialized_plan;
 mod tail_limit;
 mod topk;
 pub mod trace_data_loaded;
+mod trino_udfs;
 use serialized_plan::PreSerializedPlan;
 pub use topk::MIN_TOPK_STREAM_ROWS;
 mod filter_by_key_range;
@@ -35,13 +36,14 @@ pub mod metadata_cache;
 pub mod providers;
 mod rolling;
 #[cfg(test)]
-mod test_utils;
+pub(crate) mod test_utils;
 pub mod udf_xirr;
 pub mod udfs;
 
 use crate::cachestore::CacheStore;
 use crate::config::injection::DIService;
 use crate::config::ConfigObj;
+use crate::iceberg::views::limits::check_statement_plan;
 use crate::metastore::multi_index::MultiPartition;
 use crate::metastore::table::{Table, TablePath};
 use crate::metastore::{IdRow, MetaStore};
@@ -49,11 +51,12 @@ use crate::queryplanner::info_schema::{
     ColumnsInfoSchemaTableDef, RocksDBPropertiesTableDef, SchemataInfoSchemaTableDef,
     SystemCacheTableDef, SystemChunksTableDef, SystemIndexesTableDef, SystemJobsTableDef,
     SystemPartitionsTableDef, SystemQueueResultsTableDef, SystemQueueTableDef,
-    SystemReplayHandlesTableDef, SystemSnapshotsTableDef, SystemTablesTableDef,
-    TablesInfoSchemaTableDef,
+    SystemReplayHandlesTableDef, SystemSnapshotsTableDef, SystemSourcesTableDef,
+    SystemTablesTableDef, TablesInfoSchemaTableDef,
 };
 use crate::queryplanner::planning::{choose_index_ext, ClusterSendNode};
 use crate::queryplanner::planning_throttle::PlanningThrottle;
+use crate::util::stack::on_large_stack;
 // TODO upgrade DF
 // use crate::queryplanner::projection_above_limit::ProjectionAboveLimit;
 use crate::queryplanner::query_executor::{
@@ -181,7 +184,8 @@ impl QueryPlanner for QueryPlannerImpl {
 
         let pre_statement_to_plan_time = SystemTime::now();
         let stp_guard = OpGuard::start(OpKind::Planning, "plan.statement_to_plan");
-        let mut logical_plan = query_planner.statement_to_plan(statement)?;
+        let mut logical_plan = on_large_stack(|| query_planner.statement_to_plan(statement))?;
+        check_statement_plan(&logical_plan)?;
         drop(stp_guard);
         let post_statement_to_plan_time = SystemTime::now();
         app_metrics::DATA_QUERY_LOGICAL_PLAN_QUERY_PLANNER_SETUP_TIME_US.report(
@@ -343,6 +347,12 @@ impl QueryPlannerImpl {
             .with_config(config)
             .with_runtime_env(runtime_env)
             .with_default_features();
+        Self::register_functions(&mut state_builder);
+        state_builder
+    }
+
+    /// Adds the functions that Cube Store has on top of DataFusion's.
+    pub fn register_functions(state_builder: &mut SessionStateBuilder) {
         state_builder
             .aggregate_functions()
             .get_or_insert_default()
@@ -351,7 +361,6 @@ impl QueryPlannerImpl {
             .scalar_functions()
             .get_or_insert_default()
             .extend(registerable_scalar_udfs_iter().map(Arc::new));
-        state_builder
     }
 
     const EXECUTION_BATCH_SIZE: usize = 4096;
@@ -555,92 +564,13 @@ impl ContextProvider for MetaStoreSchemaProvider {
                     schema,
                 })
             });
-        res.or_else(|| -> Option<Arc<dyn TableProvider>> {
-            match (schema.as_ref(), table.as_ref()) {
-                ("information_schema", "columns") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::Columns,
-                ))),
-                ("information_schema", "tables") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::Tables,
-                ))),
-                ("information_schema", "schemata") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::Schemata,
-                ))),
-                ("system", "query_cache") => Some(Arc::new(
-                    providers::InfoSchemaQueryCacheTableProvider::new(self.cache.clone()),
-                )),
-                ("system", "cache") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemCache,
-                ))),
-                ("system", "tables") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemTables,
-                ))),
-                ("system", "indexes") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemIndexes,
-                ))),
-                ("system", "partitions") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemPartitions,
-                ))),
-                ("system", "chunks") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemChunks,
-                ))),
-                ("system", "queue") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemQueue,
-                ))),
-                ("system", "queue_results") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemQueueResults,
-                ))),
-                ("system", "replay_handles") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemReplayHandles,
-                ))),
-                ("system", "jobs") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemJobs,
-                ))),
-                ("system", "snapshots") => Some(Arc::new(InfoSchemaTableProvider::new(
-                    self.meta_store.clone(),
-                    self.cache_store.clone(),
-                    InfoSchemaTable::SystemSnapshots,
-                ))),
-                ("metastore", "rocksdb_properties") => {
-                    Some(Arc::new(InfoSchemaTableProvider::new(
-                        self.meta_store.clone(),
-                        self.cache_store.clone(),
-                        InfoSchemaTable::MetastoreRocksDBProperties,
-                    )))
-                }
-                ("cachestore", "rocksdb_properties") => {
-                    Some(Arc::new(InfoSchemaTableProvider::new(
-                        self.meta_store.clone(),
-                        self.cache_store.clone(),
-                        InfoSchemaTable::CachestoreRocksDBProperties,
-                    )))
-                }
-                _ => None,
-            }
+        res.or_else(|| {
+            let state = StateTables::new(
+                self.meta_store.clone(),
+                self.cache_store.clone(),
+                self.cache.clone(),
+            );
+            state.table(&schema, &table)
         })
         .map(|p| provider_as_source(p))
         .ok_or_else(|| {
@@ -758,6 +688,7 @@ pub enum InfoSchemaTable {
     SystemReplayHandles,
     SystemCache,
     SystemSnapshots,
+    SystemSources,
     CachestoreRocksDBProperties,
     MetastoreRocksDBProperties,
 }
@@ -834,6 +765,7 @@ impl InfoSchemaTable {
             InfoSchemaTable::SystemJobs => Box::new(SystemJobsTableDef),
             InfoSchemaTable::SystemCache => Box::new(SystemCacheTableDef),
             InfoSchemaTable::SystemSnapshots => Box::new(SystemSnapshotsTableDef),
+            InfoSchemaTable::SystemSources => Box::new(SystemSourcesTableDef),
             InfoSchemaTable::CachestoreRocksDBProperties => {
                 Box::new(RocksDBPropertiesTableDef::new_cachestore())
             }
@@ -853,6 +785,63 @@ impl InfoSchemaTable {
         limit: Option<usize>,
     ) -> Result<RecordBatch, CubeError> {
         self.table_def().scan(ctx, limit).await
+    }
+}
+
+/// Tables that show the state of Cube Store. They have no partitions, and only the router reads them.
+#[derive(Clone)]
+pub struct StateTables {
+    meta_store: Arc<dyn MetaStore>,
+    cache_store: Arc<dyn CacheStore>,
+    cache: Arc<SqlResultCache>,
+}
+
+impl StateTables {
+    pub const SCHEMAS: [&'static str; 4] =
+        ["information_schema", "system", "metastore", "cachestore"];
+
+    pub fn new(
+        meta_store: Arc<dyn MetaStore>,
+        cache_store: Arc<dyn CacheStore>,
+        cache: Arc<SqlResultCache>,
+    ) -> Self {
+        Self {
+            meta_store,
+            cache_store,
+            cache,
+        }
+    }
+
+    pub fn table(&self, schema: &str, table: &str) -> Option<Arc<dyn TableProvider>> {
+        let table = match (schema, table) {
+            ("system", "query_cache") => {
+                return Some(Arc::new(providers::InfoSchemaQueryCacheTableProvider::new(
+                    self.cache.clone(),
+                )))
+            }
+            ("information_schema", "columns") => InfoSchemaTable::Columns,
+            ("information_schema", "tables") => InfoSchemaTable::Tables,
+            ("information_schema", "schemata") => InfoSchemaTable::Schemata,
+            ("system", "cache") => InfoSchemaTable::SystemCache,
+            ("system", "tables") => InfoSchemaTable::SystemTables,
+            ("system", "indexes") => InfoSchemaTable::SystemIndexes,
+            ("system", "partitions") => InfoSchemaTable::SystemPartitions,
+            ("system", "chunks") => InfoSchemaTable::SystemChunks,
+            ("system", "queue") => InfoSchemaTable::SystemQueue,
+            ("system", "queue_results") => InfoSchemaTable::SystemQueueResults,
+            ("system", "replay_handles") => InfoSchemaTable::SystemReplayHandles,
+            ("system", "jobs") => InfoSchemaTable::SystemJobs,
+            ("system", "snapshots") => InfoSchemaTable::SystemSnapshots,
+            ("system", "sources") => InfoSchemaTable::SystemSources,
+            ("metastore", "rocksdb_properties") => InfoSchemaTable::MetastoreRocksDBProperties,
+            ("cachestore", "rocksdb_properties") => InfoSchemaTable::CachestoreRocksDBProperties,
+            _ => return None,
+        };
+        Some(Arc::new(InfoSchemaTableProvider::new(
+            self.meta_store.clone(),
+            self.cache_store.clone(),
+            table,
+        )))
     }
 }
 

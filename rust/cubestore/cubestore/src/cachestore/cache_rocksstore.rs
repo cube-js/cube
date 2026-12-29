@@ -358,7 +358,7 @@ impl RocksCacheStore {
                         move |_| async move {
                             Ok(Delay::new(Duration::from_secs(upload_interval)).await)
                         },
-                        move |m, _| async move { m.store.run_upload().await },
+                        move |m, _| async move { m.store.clone().run_upload_in_loop().await },
                     )
                     .await;
 

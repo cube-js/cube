@@ -7,6 +7,7 @@ import csvWriter from 'csv-write-stream';
 import {
   BaseDriver,
   CreateTableIndex,
+  DatabaseStructure,
   DownloadQueryResultsOptions,
   DownloadQueryResultsResult,
   DownloadTableCSVData,
@@ -15,9 +16,14 @@ import {
   ExternalCreateTableOptions,
   ExternalDriverCompatibilities,
   IndexesSQL,
+  InformationSchemaColumn,
+  QueryColumnsResult,
   QueryOptions,
+  QuerySchemasResult,
+  QueryTablesResult,
   Row,
   StreamingSourceTableData,
+  StreamOptions,
   StreamTableData,
   TableColumnQueryResult,
   TableStructure,
@@ -26,7 +32,7 @@ import { AsyncDebounce, escapeStringMySql, formatCubeStore, formatPostgres, getE
 import fetch from 'node-fetch';
 
 import { ConnectionConfig } from './types';
-import { WebSocketConnection } from './WebSocketConnection';
+import { QueryParameter, ServerRequirement, WebSocketConnection, WebSocketQueryOptions } from './WebSocketConnection';
 import { QueryResultFormat, SqlDialect } from '../codegen';
 
 const CubeStoreCapabilityMinVersion = {
@@ -41,6 +47,22 @@ const CubeStoreCapabilityMinVersion = {
 } satisfies Record<string, string>;
 type CubeStoreCapability = keyof typeof CubeStoreCapabilityMinVersion;
 
+/** An older Cube Store ignores the flag and reads the query as `Legacy`. */
+const POSTGRES_DIALECT = { feature: 'the Postgres dialect', minVersion: CubeStoreCapabilityMinVersion.postgresDialect };
+
+/**
+ * An older Cube Store creates an empty table from `CREATE TABLE ... AS SELECT`. Versions don't tell
+ * which ones, as not all branches that releases are made from have it.
+ */
+const CREATE_TABLE_AS = { feature: 'CREATE TABLE ... AS SELECT', name: 'create_table_as' };
+
+/**
+ * The error of a Cube Store where this deployment may not use the engine that runs the statement.
+ * The feature is listed there too, because the header belongs to the server. The text is
+ * `DISABLED_MESSAGE` in `rust/cubestore/cubestore/src/iceberg/mod.rs`.
+ */
+const ENGINE_DISABLED_MESSAGE = 'Iceberg tables are not enabled for this deployment';
+
 const GenericTypeToCubeStore: Record<string, string> = {
   string: 'varchar(255)',
   text: 'varchar(255)',
@@ -51,6 +73,37 @@ const GenericTypeToCubeStore: Record<string, string> = {
   // TODO comes from JDBC. We might consider decimal96 here
   bigdecimal: 'decimal'
 };
+
+/**
+ * Unlike `flat()`, also takes the result of a query, which is iterable but isn't an array.
+ */
+const concatRows = <T>(results: Iterable<T>[]): T[] => results.flatMap(rows => [...rows]);
+
+/**
+ * SQL of a data model may end in semicolons or in a line comment, which must not take the
+ * parenthesis with it.
+ */
+function asSubquery(sql: string) {
+  let query = sql.trimEnd();
+  while (query.endsWith(';')) {
+    query = query.slice(0, -1).trimEnd();
+  }
+  return `(${query}\n)`;
+}
+
+const bytesColumnNames = (types: TableStructure) => types.filter(({ type }) => type === 'bytes').map(({ name }) => name);
+
+/**
+ * Bytes come as `0x0102`, but both inserts and CSV imports take them only as `01 02 `
+ */
+function formatBytesForImport(row: Record<string, unknown>, columns: string[]) {
+  for (const name of columns) {
+    const value = row[name];
+    if (typeof value === 'string') {
+      row[name] = value.replace(/^0x/, '').replace(/../g, '$& ');
+    }
+  }
+}
 
 /**
  * Generic type of a column by its Arrow type, as `arrow_typeof` spells it
@@ -128,6 +181,7 @@ type CubeStoreQueryOptions = QueryOptions & {
   responseFormat?: QueryResultFormat,
   /** Dialect `query` is written in, the one of the driver by default. `Postgres` needs a Cube Store that supports it. */
   dialect?: SqlDialect,
+  requirement?: ServerRequirement,
 };
 
 export class CubeStoreDriver extends BaseDriver implements DriverInterface {
@@ -136,6 +190,9 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   protected readonly connection: WebSocketConnection;
 
   protected readonly baseUrl: string;
+
+  /** Names of the Iceberg sources, once they were listed. */
+  protected listedSources?: Set<string>;
 
   /** Dialect of queries that don't name one: `Postgres` for a data source, `Legacy` for pre-aggregations. */
   protected readonly dialect: SqlDialect;
@@ -202,12 +259,43 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   }
 
   public async query<R = any>(query: string, values?: any[], options?: CubeStoreQueryOptions): Promise<R[]> {
+    return this.connection.query(...await this.connectionQuery(query, values, options));
+  }
+
+  /**
+   * Rows have the same values as those of `query`. Cube Store holds the query back while nobody
+   * reads the stream, and fails it if that takes longer than its query timeout.
+   */
+  public async stream(
+    query: string,
+    values: unknown[],
+    { highWaterMark, requestId, forImport }: StreamOptions
+  ): Promise<StreamTableData> {
+    // Only Arrow results are sent in parts, and that format depends on the version of Cube Store.
+    await this.connection.connect();
+    const types = forImport ? await this.queryColumnTypes(query, values, { requestId }) : undefined;
+    const bytesColumns = bytesColumnNames(types ?? []);
+    const connectionQuery = await this.connectionQuery(query, values, { requestId });
+    const rowStream = this.connection.queryStream(
+      ...connectionQuery,
+      highWaterMark,
+      bytesColumns.length ? row => formatBytesForImport(row, bytesColumns) : undefined
+    );
+    return { rowStream, types };
+  }
+
+  protected async connectionQuery(
+    query: string,
+    values?: any[],
+    options?: CubeStoreQueryOptions
+  ): Promise<[string, QueryParameter[], WebSocketQueryOptions]> {
     const {
       inlineTables,
       dialect = this.dialect,
       // Cube numbers the parameters of a data source, and only Cube Store can bind those
       sendParameters = this.dialect === SqlDialect.Postgres,
       responseFormat,
+      requirement,
       ...queryTracingObj
     } = options ?? {};
 
@@ -218,19 +306,18 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
 
     const tracingObj = { ...queryTracingObj, instance: getEnv('instanceId') };
 
-    return this.connection.query(query, sendParameters ? (values || []) : [], {
+    return [query, sendParameters ? (values || []) : [], {
       inlineTables: inlineTables ?? [],
       queryTracingObj: tracingObj,
       responseFormat: responseFormat ?? (
         await this.hasCapability('arrowFormat') ? QueryResultFormat.Arrow : QueryResultFormat.Legacy
       ),
       dialect,
-      // An older Cube Store ignores the flag and reads the query as `Legacy`.
-      requirement: dialect === SqlDialect.Postgres ? {
-        feature: 'the Postgres dialect',
-        minVersion: CubeStoreCapabilityMinVersion.postgresDialect,
-      } : undefined,
-    });
+      requirements: [
+        ...(requirement ? [requirement] : []),
+        ...(dialect === SqlDialect.Postgres ? [POSTGRES_DIALECT] : []),
+      ],
+    }];
   }
 
   public async release() {
@@ -238,8 +325,8 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   }
 
   /**
-   * Cubes over Cube Store build pre-aggregations from query results: Cube Store has no
-   * `CREATE TABLE AS SELECT` for a temporary table in the data source.
+   * Cubes over Cube Store build pre-aggregations straight from their queries, see
+   * `createTableFromQuery`. A temporary table in the data source would only be a second copy.
    */
   public readOnly() {
     return true;
@@ -255,13 +342,11 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
       this.queryColumnTypes(query, values, queryOptions),
     ]);
 
-    // Bytes come as `0x0102`, but both inserts and CSV imports take them only as `01 02 `
-    for (const { name } of types.filter(({ type }) => type === 'bytes')) {
-      for (const row of rows as Record<string, unknown>[]) {
-        const value = row[name];
-        if (typeof value === 'string') {
-          row[name] = value.replace(/^0x/, '').replace(/../g, '$& ');
-        }
+    const bytesColumns = bytesColumnNames(types);
+
+    if (bytesColumns.length) {
+      for (const row of rows) {
+        formatBytesForImport(row, bytesColumns);
       }
     }
 
@@ -272,7 +357,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     // The outer join returns a row of nulls, which has names and types of the columns, for a
     // query that `LIMIT 0` keeps from reading any data
     const describe = (select: string) => this.query<Record<string, string>>(
-      `SELECT ${select} FROM (SELECT 1 AS one) AS o LEFT JOIN (SELECT * FROM (${sql}) AS q LIMIT 0) AS t ON o.one = 1`,
+      `SELECT ${select} FROM (SELECT 1 AS one) AS o LEFT JOIN (SELECT * FROM ${asSubquery(sql)} AS q LIMIT 0) AS t ON o.one = 1`,
       params,
       options
     );
@@ -294,6 +379,137 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
              columns.data_type as ${this.quoteIdentifier('data_type')}
       FROM information_schema.columns as columns
       WHERE columns.table_schema NOT IN ('information_schema', 'system')`;
+  }
+
+  /**
+   * Schemas of Iceberg tables are listed as `source.namespace`, where the namespace may have dots too.
+   * So may a schema of Cube Store itself. The two can be told apart once the sources were listed.
+   */
+  public schemaNameParts(schema: string): string[] {
+    const dot = schema.indexOf('.');
+    const isOwn = dot === -1 || this.listedSources?.has(schema.slice(0, dot)) === false;
+    return isOwn ? [schema] : [schema.slice(0, dot), schema.slice(dot + 1)];
+  }
+
+  protected async icebergSources(): Promise<string[]> {
+    try {
+      const sources = await this.query<{ name: string }>('SELECT name FROM system.sources WHERE type = \'iceberg\'', []);
+      const names = sources.map(({ name }) => name);
+      this.listedSources = new Set(names);
+      return names;
+    } catch (e: any) {
+      // Cube Store of an older version
+      if (e.message?.includes('system.sources was not found')) {
+        this.listedSources = new Set();
+        return [];
+      }
+      throw e;
+    }
+  }
+
+  protected icebergInformationSchema(source: string) {
+    return `${this.quoteIdentifier(source)}.information_schema`;
+  }
+
+  public override async tablesSchema(): Promise<DatabaseStructure> {
+    const sources = await this.icebergSources();
+    const [tables, ...icebergColumns] = await Promise.all([
+      super.tablesSchema(),
+      ...sources.map(source => this.query<InformationSchemaColumn>(
+        `SELECT table_schema, table_name, column_name, data_type FROM ${this.icebergInformationSchema(source)}.columns`,
+        []
+      ).then(columns => columns.map(column => ({ ...column, table_schema: `${source}.${column.table_schema}` })))),
+    ]);
+
+    return this.informationColumnsSchemaSorter(concatRows(icebergColumns))
+      .reduce<DatabaseStructure>(this.informationColumnsSchemaReducer, tables);
+  }
+
+  public override async getSchemas(): Promise<QuerySchemasResult[]> {
+    const sources = await this.icebergSources();
+    const schemas = await Promise.all([
+      super.getSchemas(),
+      ...sources.map(source => this.query<QuerySchemasResult>(
+        `SELECT schema_name FROM ${this.icebergInformationSchema(source)}.schemata`,
+        []
+      ).then(namespaces => namespaces.map(namespace => ({ schema_name: `${source}.${namespace.schema_name}` })))),
+    ]);
+
+    return concatRows(schemas);
+  }
+
+  public override async getTablesForSpecificSchemas(schemas: QuerySchemasResult[]): Promise<QueryTablesResult[]> {
+    const { own, bySource } = await this.splitBySource(schemas);
+    const tables = await Promise.all([
+      own.length ? super.getTablesForSpecificSchemas(own) : [],
+      ...bySource.map(([source, namespaces]) => this.query<QueryTablesResult>(
+        `SELECT table_schema AS schema_name, table_name FROM ${this.icebergInformationSchema(source)}.tables
+        WHERE table_schema IN (${namespaces.map((_, i) => this.param(i)).join(', ')})`,
+        namespaces.map(namespace => namespace.schema_name)
+      ).then(rows => rows.map(row => ({ ...row, schema_name: `${source}.${row.schema_name}` })))),
+    ]);
+
+    return concatRows(tables);
+  }
+
+  public override async getColumnsForSpecificTables(tables: QueryTablesResult[]): Promise<QueryColumnsResult[]> {
+    const { own, bySource } = await this.splitBySource(tables);
+    const columns = await Promise.all([
+      own.length ? super.getColumnsForSpecificTables(own) : [],
+      ...bySource.map(([source, sourceTables]) => {
+        const byNamespace = new Map<string, string[]>();
+
+        for (const { schema_name: namespace, table_name: table } of sourceTables) {
+          const names = byNamespace.get(namespace);
+
+          if (names) {
+            names.push(table);
+          } else {
+            byNamespace.set(namespace, [table]);
+          }
+        }
+        const params: string[] = [];
+        const param = (value: string) => this.param(params.push(value) - 1);
+        const conditions = [...byNamespace]
+          .map(([namespace, names]) => `(table_schema = ${param(namespace)} AND table_name IN (${names.map(param).join(', ')}))`);
+
+        return this.query<QueryColumnsResult>(
+          `SELECT table_schema AS schema_name, table_name, column_name, data_type
+          FROM ${this.icebergInformationSchema(source)}.columns
+          WHERE ${conditions.join(' OR ')}`,
+          params
+        ).then(rows => rows.map(row => ({ ...row, schema_name: `${source}.${row.schema_name}` })));
+      }),
+    ]);
+
+    return concatRows(columns);
+  }
+
+  /**
+   * Splits tables or schemas into those of Cube Store itself and those of each Iceberg source.
+   */
+  protected async splitBySource<T extends QuerySchemasResult>(items: T[]) {
+    const sources = new Set(items.some(item => item.schema_name.includes('.')) ? await this.icebergSources() : []);
+    const own: T[] = [];
+    const bySource = new Map<string, T[]>();
+
+    for (const item of items) {
+      const [source, namespace] = this.schemaNameParts(item.schema_name);
+      if (namespace !== undefined && sources.has(source)) {
+        const sourceItems = bySource.get(source);
+        const sourceItem = { ...item, schema_name: namespace };
+
+        if (sourceItems) {
+          sourceItems.push(sourceItem);
+        } else {
+          bySource.set(source, [sourceItem]);
+        }
+      } else {
+        own.push(item);
+      }
+    }
+
+    return { own, bySource: [...bySource] };
   }
 
   public createTableSqlWithOptions(tableName, columns, options: CreateTableOptions) {
@@ -358,16 +574,38 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     });
   }
 
+  /**
+   * Statements have the names of schemas without quotes, so the Postgres dialect creates them in
+   * lowercase.
+   */
+  protected createdSchemaName(schemaName: string) {
+    return this.dialect === SqlDialect.Postgres ? schemaName.toLowerCase() : schemaName;
+  }
+
+  public override async createSchemaIfNotExists(schemaName: string) {
+    return super.createSchemaIfNotExists(this.createdSchemaName(schemaName));
+  }
+
+  public async getTablesQuery(schemaName: string) {
+    return this.listTables(this.createdSchemaName(schemaName));
+  }
+
+  public async getPrefixTablesQuery(schemaName: string, tablePrefixes: string[]) {
+    return this.listPrefixTables(this.createdSchemaName(schemaName), tablePrefixes);
+  }
+
+  /** Can run on the driver that `asDataSource` was called on, as the decorator binds the method. */
   @AsyncDebounce()
-  public async getTablesQuery(schemaName) {
+  protected async listTables(schemaName: string) {
     return this.query(
       `SELECT table_name, build_range_end FROM information_schema.tables WHERE table_schema = ${this.param(0)}`,
       [schemaName]
     );
   }
 
+  /** Can run on the driver that `asDataSource` was called on, as the decorator binds the method. */
   @AsyncDebounce()
-  public async getPrefixTablesQuery(schemaName, tablePrefixes) {
+  protected async listPrefixTables(schemaName: string, tablePrefixes: string[]) {
     const prefixWhere = tablePrefixes.map((_, i) => `table_name LIKE CONCAT(${this.param(i + 1)}, '%')`).join(' OR ');
     return this.query(
       `SELECT table_name, build_range_end FROM information_schema.tables WHERE table_schema = ${this.param(0)} AND (${prefixWhere})`,
@@ -419,17 +657,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   }
 
   public async uploadTableWithIndexes(table: string, columns: Column[], tableData: any, indexesSql: IndexesSQL, uniqueKeyColumns: string[] | null, queryTracingObj?: any, externalOptions?: ExternalCreateTableOptions) {
-    const createTableIndexes = externalOptions?.createTableIndexes;
-    const aggregationsColumns = externalOptions?.aggregationsColumns;
-
-    const indexes = createTableIndexes?.length ? createTableIndexes.map(this.createIndexString).join(' ') : '';
-
-    let hasAggregatingIndexes = false;
-    if (createTableIndexes?.length) {
-      hasAggregatingIndexes = createTableIndexes.some((index) => index.type === 'aggregate');
-    }
-
-    const aggregations = hasAggregatingIndexes && aggregationsColumns?.length ? ` AGGREGATIONS (${aggregationsColumns.join(', ')})` : '';
+    const { indexes, aggregations } = this.indexOptions(externalOptions);
 
     if (tableData.rowStream) {
       await this.importStream(columns, tableData, table, indexes, aggregations, queryTracingObj);
@@ -442,6 +670,84 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     } else {
       throw new Error(`Unsupported table data passed to ${this.constructor}`);
     }
+  }
+
+  /**
+   * Cube Store runs the query and keeps its rows, so they don't pass through Cube. The table can be
+   * listed only once it has all of them.
+   */
+  public async createTableFromQuery(
+    source: DriverInterface,
+    table: string,
+    sql: string,
+    params: unknown[],
+    queryTracingObj?: any,
+    externalOptions?: ExternalCreateTableOptions
+  ): Promise<boolean> {
+    const isSameStore = source instanceof CubeStoreDriver && source.baseUrl === this.baseUrl;
+    if (!isSameStore || !await this.connection.hasFeature(CREATE_TABLE_AS.name)) {
+      return false;
+    }
+
+    const { indexes, aggregations } = this.indexOptions(externalOptions);
+    // The query is in the dialect of the data source, whose parameters may be numbered. All
+    // dialects have double quotes.
+    const { dialect } = source;
+    const quoted = (clause: string) => clause.replace(/`/g, '"');
+    const buildRangeEnd = queryTracingObj?.buildRangeEnd;
+    // The parentheses keep the clauses after the query from being read as a part of it
+    const createTableSql = [
+      // Unquoted, the Postgres dialect turns uppercase letters into lowercase ones
+      `CREATE TABLE ${table.split('.').map(name => `"${name}"`).join('.')}`,
+      buildRangeEnd && `WITH (build_range_end = '${buildRangeEnd}')`,
+      `AS ${asSubquery(sql)}`,
+      quoted(aggregations),
+      quoted(indexes),
+    ].filter(Boolean).join(' ');
+
+    try {
+      await this.query(createTableSql, params, {
+        ...queryTracingObj,
+        dialect,
+        sendParameters: dialect === SqlDialect.Postgres,
+        requirement: CREATE_TABLE_AS,
+      });
+    } catch (e: any) {
+      // Refused before the table is created, so the rows can be downloaded instead
+      if (e.message?.includes(ENGINE_DISABLED_MESSAGE)) {
+        return false;
+      }
+      e.message = `Error during create table ${table}: ${e.message}`;
+      throw e;
+    }
+
+    return true;
+  }
+
+  /**
+   * Pre-aggregations that stay in the data source, such as `original_sql` ones. The statement is a
+   * `CREATE TABLE ... AS SELECT` too.
+   */
+  public async loadPreAggregationIntoTable(_preAggregationTableName: string, loadSql: string, params: any, options: any) {
+    return this.query(loadSql, params, { ...options, requirement: CREATE_TABLE_AS });
+  }
+
+  /**
+   * Orphaned tables of the data source and of external pre-aggregations are cleaned up under
+   * different locks. Both can be in one schema here, so another cleanup may have dropped the table.
+   */
+  public dropTable(tableName: string, options?: QueryOptions) {
+    return this.query(`DROP TABLE IF EXISTS ${tableName}`, [], options);
+  }
+
+  protected indexOptions(externalOptions?: ExternalCreateTableOptions) {
+    const { createTableIndexes = [], aggregationsColumns = [] } = externalOptions ?? {};
+    const hasAggregatingIndexes = createTableIndexes.some((index) => index.type === 'aggregate');
+
+    return {
+      indexes: createTableIndexes.map(this.createIndexString).join(' '),
+      aggregations: hasAggregatingIndexes && aggregationsColumns.length ? `AGGREGATIONS (${aggregationsColumns.join(', ')})` : '',
+    };
   }
 
   private createIndexString(index: CreateTableIndex) {
