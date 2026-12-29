@@ -3096,11 +3096,11 @@ paths:
         content: >-
           Lists the deployment environment variables, cursor-paginated via `first`/`after`. Values
           of variables marked `secret`, and of secret-named ones (containing PASS, SECRET, TOKEN,
-          KEY, CREDENTIAL, or PAT as a separate word, such as `GITHUB_PAT`), are returned as
-          `[ENCRYPTED]`. A deployment connects to its databases through these variables — there is
-          no separate connections endpoint. The default data source uses `CUBEJS_DB_*` (for example
-          `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`, `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus the
-          `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or `CUBEJS_FIREBOLT_*` families some drivers use.
+          KEY, CREDENTIAL, PRESTO_HEADERS, or PAT as a separate word, such as `GITHUB_PAT`), are
+          returned as `[ENCRYPTED]`. A deployment connects to its databases through these variables
+          — there is no separate connections endpoint. The default data source uses `CUBEJS_DB_*`
+          (for example `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`, `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus
+          the `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or `CUBEJS_FIREBOLT_*` families some drivers use.
           Additional data sources are listed in `CUBEJS_DATASOURCES` and configured as
           `CUBEJS_DS_<NAME>_DB_*`.
     put:
