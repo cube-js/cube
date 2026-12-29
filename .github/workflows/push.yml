@@ -273,7 +273,14 @@ jobs:
           TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cubestore HEAD:rust/cube/cubeshared HEAD:rust/cube/Cargo.toml)"
           echo "$TREES"
           echo "artifact=cubestored-x86_64-unknown-linux-gnu-release-$(sha256sum <<< "$TREES$JOB" | cut -c1-16)" >> "$GITHUB_OUTPUT"
-      # An artifact, because the 1.8 GB cargo cache is evicted before the next run can use it.
+          # The versions of the crates in this repository are left out: every release changes them, and no dependency
+          LOCK="$(git -c safe.directory='*' show HEAD:rust/cubestore/Cargo.lock | awk 'BEGIN { RS = ""; ORS = "\n\n" } /\nsource = /')"
+          MANIFESTS="$(git -c safe.directory='*' grep -hv '^version = ' HEAD -- 'rust/cubestore/*Cargo.toml' rust/cube/cubeshared/Cargo.toml)"
+          CONFIG="$(git -c safe.directory='*' rev-parse HEAD:rust/cubestore/rust-toolchain.toml HEAD:rust/cubestore/.cargo)"
+          test -n "$LOCK"
+          test -n "$MANIFESTS"
+          echo "deps=cubestore-deps-x86_64-unknown-linux-gnu-release-$(sha256sum <<< "$LOCK$MANIFESTS$CONFIG$JOB" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      # Artifacts and no cargo cache: at 2 GB, the cache is usually evicted before the next run can use it.
       # If the lookup or the download fails, the job builds Cube Store.
       - name: Find cubestored built from the same sources
         id: find
@@ -301,15 +308,52 @@ jobs:
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt
-      - uses: Swatinem/rust-cache@v2
+          cache: false
+      # Compiling the dependencies is most of the build. They are reused until their versions, a Cargo.toml, the Cargo configuration or this job changes.
+      # Cargo checks what is restored and compiles what doesn't match. If a step fails, it compiles everything.
+      - name: Find dependencies built from the same versions
+        id: find-deps
         if: steps.reuse.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.github/actions/find-artifact
         with:
-          workspaces: ./rust/cubestore -> target
-          # Separate path for release key to protect cache bloating
-          shared-key: cubestore-release
-          key: ubuntu-24.04
+          name: ${{ steps.sources.outputs.deps }}
+      - name: Download dependencies
+        id: download-deps
+        if: steps.find-deps.outputs.run-id != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.sources.outputs.deps }}
+          path: ./rust/cubestore/downloaded/deps/
+          run-id: ${{ steps.find-deps.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Install zstd
+        if: steps.reuse.outcome != 'success'
+        continue-on-error: true
+        run: apt-get update && apt-get install -y --no-install-recommends zstd
+      - name: Restore dependencies
+        id: restore-deps
+        if: steps.download-deps.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          # -P: the archive has absolute paths. Timestamps are kept, because build scripts compare them.
+          if ! zstd -dc rust/cubestore/downloaded/deps/deps.tar.zst | tar -xPf -; then
+            # Cargo would trust a file that was cut off
+            CARGO_DIR="${CARGO_HOME:-$HOME/.cargo}"
+            rm -rf "$CARGO_DIR/registry" "$CARGO_DIR/git" rust/cubestore/target rust/cubestore/downloaded/deps
+            exit 1
+          fi
+          rm -r rust/cubestore/downloaded/deps
       - name: Build Cube Store
         if: steps.reuse.outcome != 'success'
+        env:
+          # Only tests of this workflow run this binary, so it doesn't need full optimization.
+          # The images and releases that ship are built with it by other workflows.
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
         run: |
           cd rust/cubestore
           cargo build --release -j 4 -p cubestore
@@ -319,6 +363,31 @@ jobs:
           name: ${{ steps.sources.outputs.artifact }}
           path: ./rust/cubestore/target/release/cubestored
           retention-days: 5
+      - name: Pack dependencies
+        id: pack-deps
+        if: steps.reuse.outcome != 'success' && steps.restore-deps.outcome != 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          # Without the crates of this repository, which are compiled in every build
+          (cd rust/cubestore && cargo clean --release --workspace -p cubeshared)
+          mkdir -p rust/cubestore/downloaded/deps
+          # -f: a download that failed can leave a part of the old archive
+          CARGO_DIR="${CARGO_HOME:-$HOME/.cargo}"
+          tar -cPf - "$CARGO_DIR/registry" "$CARGO_DIR/git" "$PWD/rust/cubestore/target" |
+            zstd -T0 -3 -f -o rust/cubestore/downloaded/deps/deps.tar.zst
+          ls -lh rust/cubestore/downloaded/deps
+      - name: Upload dependencies
+        if: steps.pack-deps.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.sources.outputs.deps }}
+          path: ./rust/cubestore/downloaded/deps/deps.tar.zst
+          compression-level: 0
+          retention-days: 14
+          overwrite: true
 
   build-native-linux:
     runs-on: ubuntu-24.04
