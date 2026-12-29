@@ -241,7 +241,7 @@ SELECT name, type FROM system.sources;
 <span id="limits-of-statements" />
 
 To add subtotals, run queries written for Trino, or join Iceberg tables with pre-aggregations and
-other tables of Cube Store, see [Query Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-queries).
+other tables of Cube Store, see [Join, inspect and query earlier versions of Iceberg tables](/docs/pre-aggregations/iceberg-queries).
 That page also has the [limits of statements](/docs/pre-aggregations/iceberg-queries#limits-of-statements).
 
 ## Earlier versions and metadata
@@ -268,18 +268,26 @@ With Cube Store as a data source, cubes can read Iceberg tables. See
 
 ## Create tables and insert rows
 
+<span id="limits-of-failed-writes" />
+
 `CREATE TABLE`, `INSERT` and `CREATE TABLE ... AS` write to the catalog of a source. See
 [Create tables and insert rows](/docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows).
+A failed write can leave a table or files behind. See
+[Failed writes](/docs/pre-aggregations/iceberg-table-writes#limits-of-failed-writes).
 
 ## Change and delete rows
 
 <span id="when-others-write-to-the-table" />
 <span id="how-changes-are-stored" />
-<span id="limits-of-failed-writes" />
 
 `UPDATE`, `DELETE` and `MERGE` change rows of a table. See
 [Change and delete rows](/docs/pre-aggregations/iceberg-table-writes#change-and-delete-rows). If a write fails while Cube Store is updated, see
 [Changes fail during an update of Cube Store](/docs/pre-aggregations/iceberg-table-writes#changes-fail-during-an-update).
+
+## Drop a table
+
+`DROP TABLE` removes a table from the catalog, and with `PURGE` also deletes its files. See
+[Drop a table](/docs/pre-aggregations/iceberg-table-writes#drop-a-table).
 
 ## Change a table
 

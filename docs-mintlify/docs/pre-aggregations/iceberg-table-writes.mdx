@@ -1,6 +1,6 @@
 ---
 title: Create Iceberg tables and change their rows
-description: Create Iceberg tables, insert, update, merge and delete rows with SQL in Cube Store, and find out what to do when a write fails.
+description: Create Iceberg tables, insert, update, merge and delete rows and drop tables with SQL in Cube Store, and find out what to do when a write fails.
 ---
 
 <Warning>
@@ -13,7 +13,7 @@ account. In Cube Core, they need no activation.
 </Warning>
 
 Create Iceberg tables to keep the results of queries in your data lake. You can later correct,
-remove or merge rows in them without writing the tables again.
+remove or merge rows in them without writing the tables again, and drop tables that you no longer need.
 
 Run the statements on this page against Cube Store, as described in
 [Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every
@@ -94,6 +94,8 @@ Other queries see either all rows of an insert or none of them. Inserts and
 that ran out of time or got no answer from the catalog can still have added its rows,
 so check the table before you repeat it. After an error about the main node of Cube Store or its metastore, first follow
 [Changes fail during an update of Cube Store](#changes-fail-during-an-update).
+
+## Drop a table
 
 `DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
 its files in storage. Add `PURGE` to delete them too. A REST catalog deletes

@@ -15,8 +15,9 @@ Use this page to look after the files of Iceberg tables: merge small ones, delet
 needs, find where a table has them, and get back tables and views
 that the built-in catalog lost.
 
-To connect a catalog, or to query, create and fill tables, start with
-[Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
+To connect a catalog and query its tables, start with
+[Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables). To create and fill tables, see
+[Create Iceberg tables and change their rows](/docs/pre-aggregations/iceberg-table-writes).
 
 Run the statements on this page against Cube Store, as described in
 [Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every statement on this
@@ -387,7 +388,7 @@ its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-queries#insp
 - On a table in AWS Glue or a Hive Metastore, `optimize`, `optimize_manifests` and
   `expire_snapshots` can fail because of where the metadata files of the table are, as other
   changes of the table can. For the cases and what to do, see
-  [Limitations of Iceberg tables](/docs/pre-aggregations/iceberg-table-changes#limits-of-changes).
+  [Limitations of table changes](/docs/pre-aggregations/iceberg-table-changes#limits-of-changes).
 - `expire_snapshots` and `remove_orphan_files` stop without deleting files if they can't read a metadata file that may need
   some of the files, such as one of another table. The error names the file. If the file is
   damaged and no table uses it, delete it and run the statement again. `expire_snapshots` looks

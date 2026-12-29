@@ -15,6 +15,12 @@ account. In Cube Core, they need no activation.
 These options go in the `VALUES` of `CREATE SOURCE OR UPDATE <name> AS 'iceberg'`. For an example of
 each type of catalog, see [Connect a catalog](/docs/pre-aggregations/iceberg-tables#connect-a-catalog).
 
+Quote option names that have a dot or a dash in them, such as `"s3.region"`. To change a source, run
+the statement again with all of its options, because they replace the previous ones.
+
+When Cube Store takes credentials from its environment, it ignores the `CUBESTORE_AWS_*` and
+`CUBESTORE_GCP_*` variables. If your keys are in those variables, set them in the source too.
+
 ## Catalog
 
 | Option | Description |
