@@ -1,0 +1,39 @@
+name: 'Find Artifact'
+description: 'Find an artifact of this name that an earlier run of the default branch or of this branch uploaded'
+inputs:
+  name:
+    description: 'Exact name of the artifact'
+    required: true
+outputs:
+  run-id:
+    description: 'The run to download it from, empty if there is none'
+    value: ${{ steps.find.outputs.run-id }}
+runs:
+  using: "composite"
+  steps:
+    - id: find
+      uses: actions/github-script@v9
+      env:
+        ARTIFACT: ${{ inputs.name }}
+      with:
+        script: |
+          const { repository, pull_request: pr } = context.payload;
+          // Same trust as actions/cache: only runs of the default branch and of this branch.
+          const trusted = [{ repo: repository.id, branch: repository.default_branch }];
+          if (pr?.head.repo) {
+            trusted.push({ repo: pr.head.repo.id, branch: pr.head.ref });
+          }
+          const pages = github.paginate.iterator(github.rest.actions.listArtifactsForRepo, {
+            ...context.repo, name: process.env.ARTIFACT, per_page: 100,
+          });
+          for await (const { data } of pages) {
+            const found = data.find(({ expired, workflow_run: run }) => !expired && trusted.some(
+              (t) => run?.head_repository_id === t.repo && run.head_branch === t.branch
+            ));
+            if (found) {
+              core.info(`Found in run ${found.workflow_run.id} of ${found.workflow_run.head_branch}`);
+              core.setOutput('run-id', found.workflow_run.id);
+              return;
+            }
+          }
+          core.info(`No ${process.env.ARTIFACT} to reuse`);
