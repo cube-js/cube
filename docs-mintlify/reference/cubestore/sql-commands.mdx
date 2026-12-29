@@ -450,7 +450,7 @@ SYS METASTORE TRUNCATE;
 | `HEALTHCHECK` | Returns an empty result when the metastore can be read, and an error otherwise |
 | `COMPACTION` | Runs a RocksDB compaction of the metastore now |
 | `SET_CURRENT` | Rolls the metastore back to a snapshot from [`system.snapshots`](#system-tables), and replays the changes logged before the next snapshot. See the steps below |
-| `TRUNCATE` | Erases the whole metastore. Queries to pre-aggregations fail until they're built again. The sources of Iceberg and Hive tables are erased too, whatever catalog they use: [create them again](/docs/pre-aggregations/iceberg-tables#connect-a-catalog). The built-in Iceberg catalog also loses its namespaces, tables and views: get back the [tables](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone) first, then the [views](/docs/pre-aggregations/iceberg-table-maintenance#views-of-the-built-in-catalog-are-gone) |
+| `TRUNCATE` | Erases the whole metastore. Queries to pre-aggregations fail until they're built again. The sources of Iceberg and Hive tables are erased too, whatever catalog they use: [create them again](/docs/pre-aggregations/iceberg-tables#connect-a-catalog). The built-in Iceberg catalog also loses its namespaces, tables and views: get back the [tables](/docs/pre-aggregations/iceberg-table-recovery#tables-of-the-built-in-catalog-are-gone) first, then the [views](/docs/pre-aggregations/iceberg-table-recovery#views-of-the-built-in-catalog-are-gone) |
 
 To roll the metastore back to a snapshot:
 
@@ -469,9 +469,9 @@ go back to the same state, which includes the replayed changes. Sources, namespa
 tables and views created after that state are gone, and older ones are as they were then.
 [Create later sources again](/docs/pre-aggregations/iceberg-tables#connect-a-catalog).
 To recover later tables and rows of the built-in catalog, see
-[Tables of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone).
+[Tables of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-recovery#tables-of-the-built-in-catalog-are-gone).
 To recover later views, and later versions of views that were replaced, see
-[Views of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#views-of-the-built-in-catalog-are-gone).
+[Views of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-recovery#views-of-the-built-in-catalog-are-gone).
 
 `SYS METASTORE TRUNCATE` deletes the keys of the store as one range, without
 reading them, so it works even when the metastore is too damaged to read.
