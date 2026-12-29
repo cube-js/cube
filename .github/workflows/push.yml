@@ -262,14 +262,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      # Everything the binary is built from. This workflow is included for the image, toolchain and build command.
+      # Everything the binary is built from. This job's definition is included for the image, toolchain and build command.
       - name: Hash Cube Store sources
         id: sources
         shell: bash
         run: |
-          TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cubestore HEAD:rust/cube/cubeshared HEAD:rust/cube/Cargo.toml HEAD:.github/workflows/push.yml)"
+          # Not the whole workflow: an edit to another job would rebuild it
+          JOB="$(awk -v name="$GITHUB_JOB:" '/^  [A-Za-z0-9_-]+:$/ { found = ($1 == name) } found' .github/workflows/push.yml)"
+          test -n "$JOB"
+          TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cubestore HEAD:rust/cube/cubeshared HEAD:rust/cube/Cargo.toml)"
           echo "$TREES"
-          echo "artifact=cubestored-x86_64-unknown-linux-gnu-release-$(sha256sum <<< "$TREES" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "artifact=cubestored-x86_64-unknown-linux-gnu-release-$(sha256sum <<< "$TREES$JOB" | cut -c1-16)" >> "$GITHUB_OUTPUT"
       # An artifact, because the 1.8 GB cargo cache is evicted before the next run can use it.
       # If the lookup or the download fails, the job builds Cube Store.
       - name: Find cubestored built from the same sources
@@ -337,19 +340,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      # Everything the module is built from. This workflow is included for the image, toolchain and build command.
+      # Everything the module is built from. This job's definition is included for the image, toolchain and build command.
       - name: Hash native sources
         id: sources
         shell: bash
         env:
           PYTHON_VERSION: ${{ matrix.python-version }}
         run: |
+          # Not the whole workflow: an edit to another job would rebuild it
+          JOB="$(awk -v name="$GITHUB_JOB:" '/^  [A-Za-z0-9_-]+:$/ { found = ($1 == name) } found' .github/workflows/push.yml)"
+          test -n "$JOB"
           NATIVE=HEAD:packages/cubejs-backend-native
           TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cube HEAD:rust/cubesql \
             "$NATIVE/src" "$NATIVE/python" "$NATIVE/.cargo" "$NATIVE/Cargo.toml" "$NATIVE/Cargo.lock" \
-            "$NATIVE/rust-toolchain.toml" "$NATIVE/package.json" HEAD:.github/workflows/push.yml)"
+            "$NATIVE/rust-toolchain.toml" "$NATIVE/package.json")"
           echo "$TREES"
-          echo "artifact=native-linux-x64-glibc-${PYTHON_VERSION}-$(sha256sum <<< "$TREES" | cut -c1-16).node" >> "$GITHUB_OUTPUT"
+          echo "artifact=native-linux-x64-glibc-${PYTHON_VERSION}-$(sha256sum <<< "$TREES$JOB" | cut -c1-16).node" >> "$GITHUB_OUTPUT"
       # If the lookup or the download fails, the job builds the module.
       - name: Find native module built from the same sources
         id: find
@@ -397,7 +403,7 @@ jobs:
       - name: Build native (with Python)
         if: steps.reuse.outcome != 'success'
         env:
-          PYO3_PYTHON: python${{ env.PYTHON_VERSION_CURRENT }}
+          PYO3_PYTHON: python${{ matrix.python-version }}
           CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
         working-directory: ./packages/cubejs-backend-native
         run: npm run native:build-release-python
@@ -642,6 +648,8 @@ jobs:
         node-version: [ 24.x ]
         python-version: [ 3.13 ]
         use_tesseract_sql_planner: [ true, false ]
+        # Which suites are in each shard is in smoke.sh
+        shard: [ 1, 2 ]
       fail-fast: false
 
     steps:
@@ -699,7 +707,7 @@ jobs:
         timeout-minutes: 30
         env:
           CUBEJS_TESSERACT_SQL_PLANNER: ${{ matrix.use_tesseract_sql_planner }}
-        run: ./.github/actions/smoke.sh
+        run: ./.github/actions/smoke.sh ${{ matrix.shard }}
 
   docker-image-latest-set-tag:
     # At least git should be completed pushed up until this moment
