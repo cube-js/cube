@@ -951,7 +951,7 @@ jobs:
         timeout-minutes: 3
         uses: actions/download-artifact@v8
         with:
-          name: dev-image-registry-missing # TEMPORARY: tests the retry
+          name: dev-image-registry
           path: ${{ runner.temp }}/registry
       - name: Download image (retry)
         if: steps.download-image.outcome != 'success'

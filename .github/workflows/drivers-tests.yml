@@ -433,7 +433,7 @@ jobs:
         timeout-minutes: 3
         uses: actions/download-artifact@v8
         with:
-          name: docker-image-missing # TEMPORARY: tests the retry
+          name: docker-image
 
       - name: Download Docker image artifact (retry)
         if: steps.download-image.outcome != 'success'
