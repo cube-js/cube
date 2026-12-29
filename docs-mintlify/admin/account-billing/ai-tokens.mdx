@@ -324,6 +324,8 @@ the [Cube support team][ref-support] to activate them for your account.
 Admins, and users with the **View billing** permission, can see AI usage at the
 model provider's price on two tabs under **Billing → Cost and usage**.
 
+{/* TODO: video — tracking AI usage and exporting a month of AI requests (GTM-445) */}
+
 **AI usage** shows AI spend over a period, as a chart over time and a table of
 tokens and spend. Group it **By user** to find who uses AI the most, or **By
 role**. You can also search the rows and switch the chart between **Daily** and
@@ -338,13 +340,22 @@ starts earlier are incomplete.
 **AI requests** lists the individual AI requests in a time range, with the time,
 user, role, model, agent, deployment, tokens and spend of each. Use it to find
 the requests behind a spike. It opens on the last 24 hours and updates live. The
-table shows the 1,000 most recent requests in the range. To see every request,
-narrow the range or [export the requests](#export-ai-requests).
+table and its total cover the 1,000 most recent requests in the range. To see
+every request, narrow the range or [export the requests](#export-ai-requests).
 
-The time range, the chart and the table on this tab use your browser's time
-zone. A range can be up to 24 hours long and can't start more than 30 days ago.
-Days on **AI usage** are in UTC. To see the requests behind one of them, pick the
-hours of that UTC day: in New York in winter, 19:00 the day before to 19:00.
+Open the time range picker to look at another period:
+
+- **Whole days:** pick **This month**, **Last month** or **Last 3 months**, which
+  is this month and the two before it. For other days, such as the day of a spike
+  on **AI usage**, use the date field. The earliest day you can pick is the same
+  date three months ago: on December 29, it's September 29.
+- **Hours:** pick a preset, such as **Last 4 hours**, to get live updates, or
+  select a range on the timeline. A range can be up to 24 hours long and can't
+  start more than 30 days ago.
+
+Whole days are in UTC, as on **AI usage**. Ranges of hours, and the times in the
+chart and the table, are in your browser's time zone. So when you pick whole days,
+the table can show a request dated a day earlier or later.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a74cf2cf-bbaa-4f83-8467-63005ee1bde1/-/format/auto/-/quality/smart/billing-ai-requests-light.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field, the Export CSV button and requests with their user, role, model, agent and deployment" />
@@ -363,17 +374,20 @@ Analytics][ref-usage-analytics], with their token counts and no cost.
 
 ### Export AI requests {#export-ai-requests}
 
-To analyze AI cost yourself, for example to charge it back to teams, click
-**Export CSV** on the **AI requests** tab. The file has the table's columns for
-every request in the time range that matches your search, including requests the
-table leaves out. It covers all deployments in the account.
+To charge AI cost back to teams, export a month of requests as one file. On the
+**AI requests** tab, open the time range picker, pick **Last month**, then click
+**Export CSV**. The file has no team column, so match its **User** column to your
+own list of teams.
 
-Times in the file are in UTC, in the **Timestamp (UTC)** column. The table shows
-them in your browser's time zone.
+The file has the table's columns for every request in the time range that matches
+your search, including requests the table leaves out. It covers all deployments in
+the account. Without a search, the spend in a past month's file adds up to that
+month's total on **AI usage**.
 
-To export more than 24 hours, export one day at a time, soon after each day
-ends: a range can't start more than 30 days ago. If totals by user or role are
-enough, use **AI usage**, which covers the last three months.
+Times in the file are in UTC, in the **Timestamp (UTC)** column.
+
+If totals by user or role are enough, use **AI usage** instead. To keep requests
+for longer than three months, export each month soon after it ends.
 
 If you don't see **Export CSV**, one of these is the reason:
 
