@@ -494,6 +494,10 @@ mod tests {
     use crate::iceberg::statistics::ColumnBounds;
     use iceberg::spec::{Datum, PrimitiveType};
 
+    fn decimal(precision: u32, scale: u32) -> PrimitiveType {
+        PrimitiveType::Decimal { precision, scale }
+    }
+
     #[test]
     fn bounds_of_all_types_can_be_sent() {
         let values = [
@@ -512,6 +516,8 @@ mod tests {
             Datum::fixed([0, 255]),
             Datum::binary([0, 255]),
             Datum::decimal_from_str("-123.45").unwrap(),
+            Datum::try_from_bytes(&[0xCF, 0xC7], decimal(15, 2)).unwrap(),
+            Datum::try_from_bytes(&[0x30, 0x39], decimal(4, 2)).unwrap(),
         ];
         for value in values {
             let bounds = ColumnBounds::between(value.clone(), value, true);
