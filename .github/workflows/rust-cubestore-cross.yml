@@ -1,0 +1,175 @@
+name: Cube Store for Windows and macOS
+
+# One definition for PRs (rust-cubestore.yml) and master (rust-cubestore-master.yml), so that PRs can
+# reuse the dependencies that master compiled, and a change of this job is tested before it's merged.
+on:
+  workflow_call:
+    inputs:
+      opt-level:
+        description: 'Optimization level of the crates of this repository. Dependencies always get the full one.'
+        type: number
+        default: 3
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
+
+permissions:
+  contents: read
+  actions: read # find and download dependencies from earlier runs
+
+jobs:
+  cubestore:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      RUSTFLAGS: '-Ctarget-feature=+crt-static'
+      OPENSSL_STATIC: 1
+    strategy:
+      matrix:
+        target:
+          - x86_64-pc-windows-msvc
+          - aarch64-apple-darwin
+        include:
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+            executable_name: cubestored.exe
+            strip: true
+            # cubestored.exe: CantPackException: superfluous data between sections
+            compress: false
+          - os: macos-15
+            target: aarch64-apple-darwin
+            executable_name: cubestored
+            # upx has been disabled because it is crashing for macOS Ventura or above! It was disabled on 2024-09-05.
+            strip: false
+            compress: false
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v7
+      - name: Disable rustup update (issue workaround for Windows)
+        run: rustup set auto-self-update disable
+        if: contains(runner.os, 'windows')
+        shell: bash
+      # Compiling the dependencies is most of the build. They are reused until their versions, a Cargo.toml, the Cargo configuration or this file changes.
+      # Artifacts and no cargo cache: at 2 GB, the cache is usually evicted before the next run can use it.
+      # Cargo checks what is restored and compiles what doesn't match. If a step fails, it compiles everything.
+      - name: Hash dependencies
+        id: deps
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$(git rev-parse HEAD:.github/workflows/rust-cubestore-cross.yml)")"
+          echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
+      - name: Find dependencies built from the same versions
+        id: find-deps
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.github/actions/find-artifact
+        with:
+          name: ${{ steps.deps.outputs.artifact }}
+      - name: Download dependencies
+        id: download-deps
+        if: steps.find-deps.outputs.run-id != ''
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.deps.outputs.artifact }}
+          path: ./rust/cubestore/downloaded/deps/
+          run-id: ${{ steps.find-deps.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Restore dependencies
+        id: restore-deps
+        if: steps.download-deps.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: ./.github/actions/cubestore-deps.sh restore
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: ${{ startsWith(matrix.os, 'windows') }}
+      - name: Install OpenSSL for Windows
+        if: ${{ startsWith(matrix.os, 'windows') }}
+        # The -release triplet skips the debug build of OpenSSL, which nothing here uses
+        run: vcpkg integrate install; vcpkg install openssl:x64-windows-release
+      - name: Instal LLVM for Windows
+        if: ${{ startsWith(matrix.os, 'windows') }}
+        run: choco install -y --force llvm --version 22.1.0
+      - name: Set Env Variables for Windows
+        if: ${{ startsWith(matrix.os, 'windows') }}
+        shell: bash
+        run: |
+          {
+            echo "OPENSSL_DIR=C:/vcpkg/packages/openssl_x64-windows-release"
+            # This paths are required to work with static linking
+            echo "OPENSSL_LIB_DIR=C:/vcpkg/packages/openssl_x64-windows-release/lib"
+            echo "OPENSSL_INCLUDE_DIR=C:/vcpkg/packages/openssl_x64-windows-release/include"
+            printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin'
+          } >> "$GITHUB_ENV"
+      # openssl-sys (via cloud-storage) has only been built against OpenSSL 3 here.
+      - name: Use OpenSSL 3 for macOS
+        if: ${{ startsWith(matrix.os, 'macos') }}
+        run: |
+          brew install openssl@3
+          OPENSSL_PREFIX="$(brew --prefix openssl@3)"
+          {
+            echo "OPENSSL_DIR=$OPENSSL_PREFIX"
+            echo "PKG_CONFIG_PATH=$OPENSSL_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          } >> "$GITHUB_ENV"
+      # Not in bash on Windows: its link.exe would hide the one of MSVC
+      # Only the crates of this repository are named, so that dependencies are the same at every level
+      - name: Build with Cargo
+        working-directory: rust/cubestore
+        run: >-
+          cargo build --release --target=${{ matrix.target }} -p cubestore
+          --config "profile.release.package.cubestore.opt-level=${{ inputs.opt-level }}"
+          --config "profile.release.package.cuberockstore.opt-level=${{ inputs.opt-level }}"
+          --config "profile.release.package.cubehll.opt-level=${{ inputs.opt-level }}"
+          --config "profile.release.package.cubezetasketch.opt-level=${{ inputs.opt-level }}"
+          --config "profile.release.package.cubedatasketches.opt-level=${{ inputs.opt-level }}"
+          --config "profile.release.package.cuberpc.opt-level=${{ inputs.opt-level }}"
+          --config "profile.release.package.cubeshared.opt-level=${{ inputs.opt-level }}"
+      - name: Compress binaries
+        uses: svenstaro/upx-action@v3
+        if: ${{ matrix.compress }}
+        with:
+          files: rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }}
+          args: --lzma
+          strip: ${{ matrix.strip }}
+      - name: Create folder for archive
+        run: |
+          mkdir cubestore-archive
+          mkdir cubestore-archive/bin
+      - name: Copy/paste OpenSSL to Archive (hotfix for Windows)
+        if: ${{ startsWith(matrix.os, 'windows') }}
+        run: cp C:/vcpkg/packages/openssl_x64-windows-release/bin/*.dll cubestore-archive/bin
+      - name: Create archive for release
+        run: |
+          mv rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }} cubestore-archive/bin/${{ matrix.executable_name }}
+          cd cubestore-archive
+          tar -cvzf cubestored-${{ matrix.target }}.tar.gz ./*
+      - uses: actions/upload-artifact@v7
+        with:
+          path: cubestore-archive/cubestored-${{ matrix.target }}.tar.gz
+          name: cubestored-${{ matrix.target }}.tar.gz
+          retention-days: 1
+      - name: Pack dependencies
+        id: pack-deps
+        if: steps.restore-deps.outcome != 'success'
+        continue-on-error: true
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: ./.github/actions/cubestore-deps.sh pack "$TARGET"
+      - name: Upload dependencies
+        if: steps.pack-deps.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.deps.outputs.artifact }}
+          path: ./rust/cubestore/downloaded/deps/deps.tar.zst
+          compression-level: 0
+          retention-days: 14
+          overwrite: true
