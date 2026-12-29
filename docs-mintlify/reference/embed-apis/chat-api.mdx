@@ -1020,9 +1020,11 @@ A `point` map draws one marker per row:
 - `sizeField`: the measure that scales the markers. When it's not set, all
   markers have the same size.
 - `sizeRange`: the smallest and largest marker radius, in pixels.
-- `colorField`: the column that colors the markers, as `colorMode` says.
-- `colorMode`: `palette` gives each value of `colorField` its own color, and
-  `column` means `colorField` holds the color itself.
+- `colorMode`: how to color the markers. `default`, or no `colorMode`, gives
+  every marker the one color in `defaultColor`, or your own when it's not set.
+  `palette` gives each value of `colorField` its own color, and `column` means
+  `colorField` holds the color itself.
+- `colorField`: the column that `palette` and `column` color the markers by.
 - `density`: when its `enabled` is `true`, draw a heat surface instead of
   markers. Its `weightField` is the measure that weights each row; when it's
   not set, each row counts as 1.
@@ -1031,6 +1033,8 @@ A `region` map fills one area per row. Your application supplies the area
 outlines:
 
 - `regionSource`: the boundaries to draw, from the table below.
+- `geojsonUrl`: the URL of the GeoJSON file that holds the outlines, when
+  `regionSource` is `custom`.
 - `joinDimension`: the column that identifies each row's area.
 - `regionProperty`: the name of the outline property that holds the same value
   as `joinDimension`.
@@ -1045,8 +1049,9 @@ outlines:
 | | | `state_code` (2-letter code) | `MN` |
 | `custom` | The GeoJSON file at `geojsonUrl` | A property of that file | |
 
-The property names are those of the linked GeoJSON files. With other files,
-match on the property that holds the same value.
+For `countries` and `us-states`, the property names are those of the linked
+GeoJSON files. If you draw these areas from other files, match on the property
+that holds the same value.
 
 Both kinds of map also have:
 
