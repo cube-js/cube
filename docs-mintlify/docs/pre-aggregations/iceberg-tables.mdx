@@ -118,9 +118,10 @@ If the metastore needs TLS, a password or Kerberos, see
 Quote option names that have a dot or a dash in them. To change a source, run
 the statement again with all of its options: they replace the previous ones.
 
-For all options, see [Options of a source](/docs/pre-aggregations/iceberg-source-options).
+To sign in another way, or to set keys, roles or encryption for table files, see
+[Options of an Iceberg source](/docs/pre-aggregations/iceberg-source-options).
 
-If the source has no keys for storage, Cube Store asks a REST catalog for credentials
+If the source has no keys or IAM role for storage, Cube Store asks a REST catalog for credentials
 to the files of each table. Shortly before they expire, it gets new ones, so a query
 can run longer than the credentials last. Writes have [a limitation](/docs/pre-aggregations/iceberg-table-writes#limits-of-large-writes).
 
