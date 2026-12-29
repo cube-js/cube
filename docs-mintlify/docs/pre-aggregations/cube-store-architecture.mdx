@@ -250,7 +250,7 @@ flowchart TB
 
 With
 [`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](/reference/configuration/environment-variables#cubestore_compaction_readiness_chunks_threshold)
-set and `CUBESTORE_DEFERRED_TABLE_BUILD` on (see
+set and [`CUBESTORE_DEFERRED_TABLE_BUILD`](/reference/configuration/environment-variables#cubestore_deferred_table_build) on (see
 [Partition splits](#partition-splits)), Cube Store doesn't compact a new table's
 partitions while its files load. It only merges a partition's smallest chunks into one
 larger chunk once

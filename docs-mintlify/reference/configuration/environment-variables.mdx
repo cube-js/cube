@@ -4159,7 +4159,10 @@ table is ready also has no 16-partition cap, and the limits of
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
 and
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
-apply to it. Set it on the router and on every worker. See [partition
+apply to it. If every partition of a new table has at most
+`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD` chunks once its rows are
+loaded, the table is ready right away. Its partitions are then compacted the
+regular way, with the 16-partition cap. Set it on the router and on every worker. See [partition
 splits][ref-cubestore-partition-splits].
 
 | Possible values | Default |
