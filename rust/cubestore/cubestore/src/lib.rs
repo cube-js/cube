@@ -630,3 +630,4 @@ mod tests {
         assert!(!CubeError::internal("nope".to_string()).is_file_not_found());
     }
 }
+// TEMPORARY: tests that only the crates of this repository are compiled

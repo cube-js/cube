@@ -62,7 +62,9 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$(git rev-parse HEAD:.github/workflows/rust-cubestore-cross.yml)")"
-          echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
+          echo "$DEPS"
+          # TEMPORARY: artifacts of the first run of this PR
+          echo "artifact=cubestore-deps-$TARGET-release-b1fbe66ce9384137" >> "$GITHUB_OUTPUT"
       - name: Find dependencies built from the same versions
         id: find-deps
         continue-on-error: true
@@ -146,7 +148,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           path: cubestore-archive/cubestored-${{ matrix.target }}.tar.gz
-          name: cubestored-${{ matrix.target }}.tar.gz
+          name: cubestored-${{ matrix.target }}-opt${{ inputs.opt-level }}.tar.gz
           retention-days: 1
       - name: Pack dependencies
         id: pack-deps
