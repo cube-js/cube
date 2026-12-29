@@ -1,8 +1,17 @@
 #!/bin/bash
 set -eo pipefail
 
+# CI runs the two shards in parallel. Without an argument, both run here.
+SHARD="${1:-all}"
+case "$SHARD" in
+  1|2|all) ;;
+  *) echo "Unknown shard: $SHARD (expected 1, 2 or all)" >&2; exit 1 ;;
+esac
+
 # Debug log for test containers
 export DEBUG=testcontainers
+
+if [ "$SHARD" != 2 ]; then
 
 echo "::group::Oracle"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:oracle
@@ -49,6 +58,10 @@ echo "::group::Multidb"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:multidb
 echo "::endgroup::"
 
+fi
+
+if [ "$SHARD" != 1 ]; then
+
 echo "::group::Trino"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:trino
 echo "::endgroup::"
@@ -83,3 +96,5 @@ echo "::endgroup::"
 echo "::group::Links"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:links
 echo "::endgroup::"
+
+fi
