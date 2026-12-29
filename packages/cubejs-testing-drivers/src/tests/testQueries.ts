@@ -3546,6 +3546,28 @@ from
       expect(res.rows).toMatchSnapshot();
     });
 
+    // Customers.count grouped by an ECommerce dimension is a multiplied measure, which Tesseract
+    // plans as a CTE. Ordering by an expression over it wraps that query in a pushed-down
+    // `FROM (...)`, so dialects that only accept WITH at the top of a statement (SQL Server)
+    // must not get the CTE nested there. Rows must match the same query ordered without the
+    // wrapper. https://github.com/cube-js/cube/issues/14878
+    executePg('SQL API: order by expression over multiplied measure push down', async (connection) => {
+      const expected = await connection.query(`
+        SELECT ec.category, MEASURE(c.count) AS "count"
+        FROM ECommerce ec CROSS JOIN Customers c
+        GROUP BY 1
+        ORDER BY 2, 1
+      `);
+      const res = await connection.query(`
+        SELECT ec.category, MEASURE(c.count) AS "count"
+        FROM ECommerce ec CROSS JOIN Customers c
+        GROUP BY 1
+        ORDER BY MEASURE(c.count) + 1, 1
+      `);
+      expect(res.rows.length).toBeGreaterThan(0);
+      expect(res.rows).toEqual(expected.rows);
+    });
+
     // A union whose queries reach one data source is pushed down as a single set operation,
     // bounded by the row cap. Order across the queries of a union is not defined, so rows
     // are compared sorted.
