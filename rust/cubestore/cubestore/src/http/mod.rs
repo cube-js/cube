@@ -1811,6 +1811,8 @@ impl HttpMessage {
     }
 }
 
+// The servers of these tests listen on ports below 32768: Linux gives the ones above to outgoing
+// connections, and a test then fails with "Address already in use".
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2610,7 +2612,7 @@ mod tests {
         let config = Config::test("ws_test").config_obj();
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53031".to_string(),
+            "127.0.0.1:23031".to_string(),
             Arc::new(auth),
             Arc::new(sql_service),
             Duration::from_millis(100),
@@ -2630,7 +2632,7 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(1)).await;
 
         async fn connect() -> WebSocketStream<MaybeTlsStream<TcpStream>> {
-            let (socket, _) = connect_async(Url::parse("ws://127.0.0.1:53031/ws").unwrap())
+            let (socket, _) = connect_async(Url::parse("ws://127.0.0.1:23031/ws").unwrap())
                 .await
                 .unwrap();
             socket
@@ -2911,7 +2913,7 @@ mod tests {
         .estimated_size();
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53037".to_string(),
+            "127.0.0.1:23037".to_string(),
             Arc::new(auth),
             Arc::new(SqlServiceMock {
                 message_counter: AtomicU64::new(0),
@@ -2932,7 +2934,7 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(1)).await;
 
         async fn send(connection_id: &str) -> WebSocketStream<MaybeTlsStream<TcpStream>> {
-            let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:53037/ws").unwrap())
+            let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:23037/ws").unwrap())
                 .await
                 .unwrap();
             socket
@@ -3027,7 +3029,7 @@ mod tests {
         let config = Config::test("ws_process_id_header_test").config_obj();
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53032".to_string(),
+            "127.0.0.1:23032".to_string(),
             Arc::new(auth),
             Arc::new(SqlServiceMock {
                 message_counter: AtomicU64::new(0),
@@ -3049,7 +3051,7 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(1)).await;
 
         fn connect_request(process_id: &str) -> Request {
-            let mut request = "ws://127.0.0.1:53032/ws".into_client_request().unwrap();
+            let mut request = "ws://127.0.0.1:23032/ws".into_client_request().unwrap();
             request
                 .headers_mut()
                 .insert("x-process-id", HeaderValue::from_str(process_id).unwrap());
@@ -3088,7 +3090,7 @@ mod tests {
         auth.expect_authenticate().return_const(Ok(None));
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53036".to_string(),
+            "127.0.0.1:23036".to_string(),
             Arc::new(auth),
             Arc::new(SqlServiceMock {
                 message_counter: AtomicU64::new(0),
@@ -3111,7 +3113,7 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(1)).await;
 
         fn connect_request(user: &str) -> Request {
-            let mut request = "ws://127.0.0.1:53036/ws".into_client_request().unwrap();
+            let mut request = "ws://127.0.0.1:23036/ws".into_client_request().unwrap();
             request.headers_mut().insert(
                 "authorization",
                 HeaderValue::from_str(&Credentials::new(user, "").as_http_header()).unwrap(),
@@ -3170,7 +3172,7 @@ mod tests {
         auth.expect_authenticate().return_const(Ok(None));
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53033".to_string(),
+            "127.0.0.1:23033".to_string(),
             Arc::new(auth),
             Arc::new(SqlServiceMock {
                 message_counter: AtomicU64::new(0),
@@ -3191,7 +3193,7 @@ mod tests {
 
         tokio::time::sleep(Duration::from_secs(1)).await;
 
-        let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:53033/ws").unwrap())
+        let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:23033/ws").unwrap())
             .await
             .unwrap();
 
@@ -3253,7 +3255,7 @@ mod tests {
         auth.expect_authenticate().return_const(Ok(None));
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53035".to_string(),
+            "127.0.0.1:23035".to_string(),
             Arc::new(auth),
             Arc::new(SqlServiceMock {
                 message_counter: AtomicU64::new(0),
@@ -3274,7 +3276,7 @@ mod tests {
 
         tokio::time::sleep(Duration::from_secs(1)).await;
 
-        let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:53035/ws").unwrap())
+        let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:23035/ws").unwrap())
             .await
             .unwrap();
 
@@ -3332,7 +3334,7 @@ mod tests {
         auth.expect_authenticate().return_const(Ok(None));
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53034".to_string(),
+            "127.0.0.1:23034".to_string(),
             Arc::new(auth),
             Arc::new(SqlServiceMock {
                 message_counter: AtomicU64::new(0),
@@ -3353,7 +3355,7 @@ mod tests {
 
         tokio::time::sleep(Duration::from_secs(1)).await;
 
-        let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:53034/ws").unwrap())
+        let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:23034/ws").unwrap())
             .await
             .unwrap();
 

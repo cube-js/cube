@@ -291,7 +291,6 @@ jobs:
         databricks-jdbc-export-bucket-gcs
         databricks-jdbc-export-bucket-gcs-prefix
         redshift
-        redshift-export-bucket-s3
         snowflake
         snowflake-export-bucket-s3
         snowflake-export-bucket-s3-via-storage-integration-iam-roles
@@ -345,8 +344,8 @@ jobs:
           - postgres
           - postgres-pre-agg-credentials
           - questdb
+          # Runs redshift-export-bucket-s3 too, see `Run tests`
           - redshift
-          - redshift-export-bucket-s3
           - snowflake
           - snowflake-export-bucket-s3
           - snowflake-export-bucket-s3-via-storage-integration-iam-roles
@@ -453,6 +452,9 @@ jobs:
           (contains(env.CLOUD_DATABASES, matrix.database) && env.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY != '') ||
           (!contains(env.CLOUD_DATABASES, matrix.database))
         env:
+          # `redshift-global` is held for the whole job, setup included, so both Redshift suites
+          # share one job.
+          SUITES: ${{ matrix.database == 'redshift' && 'redshift redshift-export-bucket-s3' || matrix.database }}
           DRIVERS_TESTS_CUBEJS_TRANSPILATION_NATIVE: false
           DRIVERS_TESTS_CUBEJS_TESSERACT_SQL_PLANNER: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.use_tesseract_sql_planner) || matrix.use_tesseract_sql_planner }}
 
@@ -491,11 +493,18 @@ jobs:
           max_attempts: 3
           retry_on: error
           retry_wait_seconds: 15
-          timeout_minutes: 20
+          # Redshift runs two suites. A timeout isn't retried, so one hung test (15 minutes) has to fit.
+          timeout_minutes: ${{ matrix.database == 'redshift' && 25 || 20 }}
           command: |
             cd ./packages/cubejs-testing-drivers
             export DEBUG=testcontainers
-            yarn ${{ matrix.database }}-full
+            failed=0
+            for suite in $SUITES; do
+              # A retry runs only the suites that haven't passed yet
+              if [ -e "$RUNNER_TEMP/$suite.passed" ]; then continue; fi
+              if yarn "$suite-full"; then touch "$RUNNER_TEMP/$suite.passed"; else failed=1; fi
+            done
+            exit $failed
 
       - name: Drop the BigQuery dataset of this run
         if: |
