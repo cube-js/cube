@@ -61,13 +61,8 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          # The versions of the crates in this repository are left out: every release changes them, and no dependency
-          LOCK="$(git show HEAD:rust/cubestore/Cargo.lock | awk 'BEGIN { RS = ""; ORS = "\n\n" } /\nsource = /')"
-          MANIFESTS="$(git grep -hv '^version = ' HEAD -- 'rust/cubestore/*Cargo.toml' rust/cube/cubeshared/Cargo.toml)"
-          CONFIG="$(git rev-parse HEAD:rust/cubestore/rust-toolchain.toml HEAD:rust/cubestore/.cargo HEAD:.github/workflows/rust-cubestore-cross.yml)"
-          test -n "$LOCK"
-          test -n "$MANIFESTS"
-          echo "artifact=cubestore-deps-$TARGET-release-$(git hash-object --stdin <<< "$LOCK$MANIFESTS$CONFIG" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$(git rev-parse HEAD:.github/workflows/rust-cubestore-cross.yml)")"
+          echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
       - name: Find dependencies built from the same versions
         id: find-deps
         continue-on-error: true
@@ -91,14 +86,7 @@ jobs:
         if: steps.download-deps.outcome == 'success'
         continue-on-error: true
         shell: bash
-        run: |
-          # -P: the archive has absolute paths. Timestamps are kept, because build scripts compare them.
-          if ! zstd -dc rust/cubestore/downloaded/deps/deps.tar.zst | tar -xPf -; then
-            # Cargo would trust a file that was cut off
-            rm -rf ~/.cargo/registry ~/.cargo/git rust/cubestore/target rust/cubestore/downloaded/deps
-            exit 1
-          fi
-          rm -r rust/cubestore/downloaded/deps
+        run: ./.github/actions/cubestore-deps.sh restore
       - uses: ilammy/msvc-dev-cmd@v1
         if: ${{ startsWith(matrix.os, 'windows') }}
       - name: Install OpenSSL for Windows
@@ -167,15 +155,7 @@ jobs:
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
-        run: |
-          # Without the crates of this repository, which are compiled in every build
-          (cd rust/cubestore && cargo clean --release --target "$TARGET" --workspace -p cubeshared)
-          mkdir -p rust/cubestore/downloaded/deps
-          # -f: a download that failed can leave a part of the old archive
-          # pax: the default format of GNU tar cuts timestamps to seconds
-          tar --format=pax -cPf - ~/.cargo/registry ~/.cargo/git "$PWD/rust/cubestore/target" |
-            zstd -T0 -3 -f -o rust/cubestore/downloaded/deps/deps.tar.zst
-          ls -lh rust/cubestore/downloaded/deps
+        run: ./.github/actions/cubestore-deps.sh pack "$TARGET"
       - name: Upload dependencies
         if: steps.pack-deps.outcome == 'success'
         continue-on-error: true
