@@ -287,7 +287,7 @@ How many values each filter takes:
 
 | Filter | Values |
 |---|---|
-| **String** on `is` or `is not` | Several, unless you turn off **Enable multiple values**. The switch shows while the filter is on `is`, and the setting applies to `is not` too |
+| **String** on `is` or `is not` | Several, unless you turn off **Enable multiple values**. The switch shows while the filter is on `is`, and the setting applies to `is not` too. |
 | **Number** on `is` or `is not` | Several |
 | **Number** comparisons | One |
 | **Time** | One for each field: one date, or the two ends of a range. A hand-written [link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) or the [Dashboard Agent][ref-dashboard-agent] can give `is` or `is not` several dates. |
@@ -333,6 +333,12 @@ scoped before they touch the filter. To open the dashboard on last month, pick
 **Last month** in the filter in the dashboard builder. The filter keeps that value,
 and it moves with the calendar.
 
+A value from a [parent control's
+preset](/docs/explore-analyze/dashboards/widgets/parent-controls#children)
+replaces the default. So does a value from the
+[link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) the
+viewer opened, unless the filter is **Disabled**.
+
 To open the dashboard on each viewer's region, or on the latest value in the
 data, choose where the default comes from in **Default value** in the filter's
 settings:
@@ -351,16 +357,6 @@ settings:
 Saving the filter with another **Default value** discards the value saved on
 the widget. Switching back to **Saved widget value** doesn't restore it, so pick
 the value in the filter again.
-
-A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
-preset that sets the filter to a value replaces the default. So does a value in the
-[link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) the
-viewer opened, unless the filter is **Disabled**. When a preset clears the
-filter, the default doesn't fill it again, and the charts are unfiltered. A
-[required](#required-filters) filter is the exception: it goes back to its
-default (see [Limitations](#limitations) for one case in the dashboard
-builder). A preset set to **Reset to default** returns any filter to its
-default.
 
 ### Default to the viewer's user attribute {#user-attribute-default}
 
@@ -744,8 +740,10 @@ removes that field from **Alternatives**. If the field was the [default
 option](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-default-option),
 the switcher opens on the member it replaces.
 
-Until you save each flagged control, you can't publish the dashboard or send it
-for [review][ref-reviews].
+Until you save each flagged control, you can't publish the dashboard from the
+dashboard builder or send it for [review][ref-reviews]. If you publish it another
+way, its controls can [keep the field's previous
+type](#published-filter-uses-outdated-field).
 
 ### Fix filters after a field is deleted {#calculated-dimension-deleted}
 
@@ -773,14 +771,11 @@ open the control's settings:
   />
 </Frame>
 
-Until you fix each flagged control, you can't publish the dashboard or send it
-for [review][ref-reviews]. Viewers keep the published dashboard as it was until
-you publish again.
-
-A dashboard published through the API or by the [Dashboard
-Agent][ref-dashboard-agent], or copied with its workbook, isn't blocked by a
-changed or deleted field. Its controls keep the field's previous expression and
-type, so they work as before.
+Until you fix each flagged control, you can't publish the dashboard from the
+dashboard builder or send it for [review][ref-reviews]. Viewers keep the
+published dashboard as it was until you publish again. If you publish it another
+way, its controls [keep using the deleted
+field](#published-filter-uses-outdated-field).
 
 ## Fill a SQL parameter {#filling-a-sql-parameter}
 
@@ -889,6 +884,24 @@ change the preset's **Set to** row.
 
 When a filter ranks by a measure that is no longer in its semantic view, the
 filter says so. Pick another measure in the filter.
+
+### A published filter uses a deleted or outdated field {#published-filter-uses-outdated-field}
+
+A filter can keep using a workbook field's previous expression and type, even
+after you publish the dashboard again. This happens when the field [changed its
+type](#calculated-dimension-type-change) or [was
+deleted](#calculated-dimension-deleted), and you [published through the CLI or the
+API](/docs/explore-analyze/dashboards#publish-from-a-pipeline) or asked the agent
+to publish. Only the dashboard builder stops you until you fix the filter. If you
+[duplicate the
+workbook](/docs/explore-analyze/workbooks#duplicating-workbooks), the filter on the
+copy keeps the previous expression and type too.
+
+A field switcher does the same, but only when the field was deleted or became a
+time field.
+
+To update the dashboard, fix each control with a warning icon in the dashboard
+builder, then publish again.
 
 ### A filter shows No value applied {#no-value-applied}
 
