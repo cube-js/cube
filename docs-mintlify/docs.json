@@ -311,6 +311,7 @@
                   "docs/pre-aggregations/iceberg-external-tables",
                   "docs/pre-aggregations/iceberg-views",
                   "docs/pre-aggregations/iceberg-query-performance",
+                  "docs/pre-aggregations/iceberg-joins",
                   "docs/pre-aggregations/iceberg-table-maintenance"
                 ]
               }
