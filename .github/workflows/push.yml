@@ -7,6 +7,7 @@ on:
       - '.github/actions/integration/**'
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
+      - '.github/actions/native-artifact.sh'
       - '.github/workflows/push.yml'
       - '.github/workflows/master.yml'
       - 'packages/**'
@@ -28,6 +29,7 @@ on:
       - '.github/actions/integration/**'
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
+      - '.github/actions/native-artifact.sh'
       - '.github/workflows/push.yml'
       - '.github/workflows/master.yml'
       - 'packages/**'
@@ -410,22 +412,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      # Everything the module is built from. This job's definition is included for the image, toolchain and build command.
       - name: Hash native sources
         id: sources
         shell: bash
         env:
           PYTHON_VERSION: ${{ matrix.python-version }}
         run: |
-          # Not the whole workflow: an edit to another job would rebuild it
-          JOB="$(awk -v name="$GITHUB_JOB:" '/^  [A-Za-z0-9_-]+:$/ { found = ($1 == name) } found' .github/workflows/push.yml)"
-          test -n "$JOB"
-          NATIVE=HEAD:packages/cubejs-backend-native
-          TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cube HEAD:rust/cubesql \
-            "$NATIVE/src" "$NATIVE/python" "$NATIVE/.cargo" "$NATIVE/Cargo.toml" "$NATIVE/Cargo.lock" \
-            "$NATIVE/rust-toolchain.toml" "$NATIVE/package.json")"
-          echo "$TREES"
-          echo "artifact=native-linux-x64-glibc-${PYTHON_VERSION}-$(sha256sum <<< "$TREES$JOB" | cut -c1-16).node" >> "$GITHUB_OUTPUT"
+          ARTIFACT="$(./.github/actions/native-artifact.sh "native-linux-x64-glibc-${PYTHON_VERSION}" .github/workflows/push.yml)"
+          echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
       # If the lookup or the download fails, the job builds the module.
       - name: Find native module built from the same sources
         id: find
