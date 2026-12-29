@@ -52,7 +52,8 @@ jobs:
         run: rustup set auto-self-update disable
         if: contains(runner.os, 'windows')
         shell: bash
-      # Compiling the dependencies is most of the build. They are reused until their versions, a Cargo.toml, the Cargo configuration, the tools for Windows or this file changes.
+      # Compiling the dependencies is most of the build. They are reused until their versions, a Cargo.toml, the Cargo configuration, the action with the tools for Windows or this file changes.
+      # A new runner image is not in the list: it brings a new OpenSSL, and only the few crates that use it are compiled again.
       # Artifacts and no cargo cache: at 2 GB, the cache is usually evicted before the next run can use it.
       # Cargo checks what is restored and compiles what doesn't match. If a step fails, it compiles everything.
       - name: Hash dependencies
