@@ -270,6 +270,7 @@ default:
 - **A filter:** an empty `value` and no `type`, such as
   `f_orders.status={"value":[]}`. Every enabled filter on the field opens
   cleared, except those [in closed tabs](#filters-on-one-field-in-different-tabs).
+  With [`filterIds`](#several-filters-on-one-field), only the filters it names do.
 - **A time granularity switcher:** an empty value, such as
   `tg_orders.created_at=`.
 
@@ -314,9 +315,10 @@ everyone:
   describes.
 - **Every pick goes in.** Picks in several controls all go into the link,
   including what a preset a viewer picks does to its children, as described
-  below. There are two exceptions. Several filters on one field share one value in
-  the link: see [Limitations](#limitations). And when a field has a control in a
-  tab, the link can leave out a pick, as [Filters on one field in different
+  below. There are three exceptions. Several filters on one field share one value in
+  the link, and a **Disabled** filter can lose the value that a viewer's own preset
+  gave it: see [Limitations](#limitations). And when a field has a control in a tab,
+  the link can leave out a pick, as [Filters on one field in different
   tabs](#filters-on-one-field-in-different-tabs) describes.
 - **Clearing goes in, resetting usually doesn't.** [Clearing][ref-clearing] a
   filter or a time granularity switcher writes the [empty
@@ -338,6 +340,16 @@ link carries what the preset does to its [children][ref-parent-children]:
   resolved from the data, the link leaves it out.
 - A **Keep as-is** child goes into the link only if the viewer picked its
   value.
+
+Children whose [visibility][ref-visibility] is **Disabled** are in the link too, with
+[one exception](#limitations). The link can also leave out a **Disabled** filter that
+the preset puts on **Reset to default**. That filter then opens as [How a dashboard
+applies a link](#how-a-dashboard-applies-a-link) describes.
+
+The dashboard writes a **Disabled** filter's value with the filter's ID in
+[`filterIds`](#several-filters-on-one-field). It accepts only a value that a preset of
+a **Visible** parent control gives that filter, so nobody can edit the link to put
+another value on it.
 
 Resetting a parent control picks its published default preset, so the link then
 carries what that preset does. A preset that nobody picked, such as the parent's
@@ -386,7 +398,10 @@ field's title, when:
 - the field has no filter, and the dashboard can't place the value
   [as above](#a-field-with-no-filter-on-it);
 - every filter on the field has its [visibility][ref-visibility] set to
-  **Disabled**;
+  **Disabled**, and the link doesn't carry [a preset's value for
+  one](#what-a-link-carries);
+- the link was made for a **Disabled** filter, and the preset that set it has changed
+  since, so no preset gives the filter that value anymore;
 - every enabled filter on the field is in a closed [tab][ref-tabs], even if the
   Dynamic controls widget allows filters on the field;
 - no enabled filter on the field outside closed tabs keeps the value: their
@@ -413,7 +428,9 @@ The dashboard ignores these parameters with no message:
 
 A **Disabled** filter next to an enabled one on the same field doesn't stop the
 link: the value lands on the enabled filter, unless the dashboard is published and
-that filter is [in a closed tab](#filters-on-one-field-in-different-tabs). A time
+that filter is [in a closed tab](#filters-on-one-field-in-different-tabs). When
+[`filterIds`](#several-filters-on-one-field) names a **Disabled** filter that a preset
+sets, the value is only for the filters it names. A time
 granularity switcher or field switcher set to **Disabled** still takes its value.
 
 ## Several filters on one field {#several-filters-on-one-field}
@@ -442,7 +459,8 @@ set to a date.
 
 When a published dashboard opens from a link, the value lands on the filters
 below. Filters [in closed tabs](#filters-on-one-field-in-different-tabs) don't
-count, even if only they have the link's operator:
+count, even if only they have the link's operator. A **Disabled** filter takes a value
+only from a link that names it in `filterIds`:
 
 - **A link without a `type`** lands on every enabled filter whose own operator
   can take the value. `{"value":"processing"}` gives `is processing` on the two
@@ -465,14 +483,17 @@ count, even if only they have the link's operator:
   and the `not_in_…` types as `is not`. With two `is` filters limited to
   `completed` and an `is not` filter, `{"type":"equals","value":"processing"}`
   gives `is processing` on the third filter, and the two `is` filters open empty.
-- **A link with `filterIds`** lands only on the enabled filters it names, and they
-  switch to the link's operator:
-  `{"type":"starts_with","value":"sh","filterIds":["<filter ID>"]}`. If they can't
-  keep the value, it doesn't land on another filter. If no enabled filter has one of
-  those IDs, the value lands as if the link had no `filterIds`.
-  The dashboard adds the IDs after a viewer switches a filter's operator, when a
-  reload would otherwise change other filters. In some cases, the value can still
-  land on another filter: see [Limitations](#limitations).
+- **A link with `filterIds`** lands only on the filters it names, and they switch to
+  the link's operator:
+  `{"type":"starts_with","value":"sh","filterIds":["<filter ID>"]}`. If the named
+  filters can't keep the value, it doesn't land on another filter. A **Disabled**
+  filter takes only a value that [a preset gives it](#what-a-link-carries). If the IDs
+  match no enabled filter, and no **Disabled** one that a preset sets, the value lands
+  as if the link had no `filterIds`.
+  The dashboard adds the IDs when a preset sets a **Disabled** filter. It also adds
+  them after a viewer switches a filter's operator, when a reload would otherwise
+  change other filters. In some cases, the value can still land on another filter: see
+  [Limitations](#limitations).
 - **A filter that the value lands on opens empty when its Allowed values leave
   out all of the value and another filter takes it.** If the filter kept its own
   value, that value could hide the rows the link asks for. A [required
@@ -575,6 +596,10 @@ With filters in tabs:
   After a reload, the value in the link lands by the [rules
   above](#several-filters-on-one-field), and the other filters open on their
   defaults.
+- **A link leaves out a value that only a viewer's [own parent
+  control][ref-viewer-parent-controls] gives a Disabled filter.** After a reload, in
+  a link you send and in a PNG or PDF, the filter opens as if nobody had picked that
+  preset.
 - **Clearing a filter that was published with `is null` may not be kept on reload
   when another filter on the field, outside closed tabs, has a value.** The same
   goes for `is not null`, `is empty` and `is not empty`. These operators have no
@@ -641,6 +666,7 @@ With filters in tabs:
 [ref-tabs]: /docs/explore-analyze/dashboards/widgets/layout#tabs
 [ref-top-n]: /docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n
 [ref-user-attribute-default]: /docs/explore-analyze/dashboards/widgets/filters#user-attribute-default
+[ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls
 [ref-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
 [ref-whole-periods]: /docs/explore-analyze/dashboards/widgets/filters#whole-periods
 [ref-dashboards]: /docs/explore-analyze/dashboards
