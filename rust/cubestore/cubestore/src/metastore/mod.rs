@@ -4913,6 +4913,8 @@ impl MetaStore for RocksMetaStore {
         pool: JobRunnerPool,
     ) -> Result<Option<IdRow<Job>>, CubeError> {
         let order_by_table = self.store.config.job_order_by_table_enabled();
+        let compactions_first =
+            crate::store::compaction::deferred_table_build(self.store.config.as_ref());
         let job_tables = self.job_tables.clone();
         // Past the create-table deadline a table can no longer become ready, so boosting its jobs
         // further would only delay everyone else.
@@ -4937,7 +4939,7 @@ impl MetaStore for RocksMetaStore {
                 let jobs = candidates
                     .map(|j| Ok((arrival.of(&j)?, j)))
                     .collect::<Result<Vec<_>, CubeError>>()?;
-                pick_job_by_arrival(jobs)
+                pick_job_by_arrival(jobs, compactions_first)
             } else {
                 //We use min_by instead of the max_by because of min_by returns the first element
                 //if priority is equal while max_by returns the last element
@@ -6309,18 +6311,22 @@ enum Arrival {
 
 // Picks by (priority, arrival). A job enqueued after the oldest streaming job of the same or lower
 // priority never goes first, so streaming jobs wait exactly as long as in FIFO order.
-fn pick_job_by_arrival(jobs: Vec<(Arrival, IdRow<Job>)>) -> Option<IdRow<Job>> {
+fn pick_job_by_arrival(
+    jobs: Vec<(Arrival, IdRow<Job>)>,
+    compactions_first: bool,
+) -> Option<IdRow<Job>> {
     let time = |a: &Arrival| match a {
         Arrival::Plain(t) | Arrival::Streaming(t) => *t,
     };
     let enqueued = |j: &IdRow<Job>| *j.get_row().last_heart_beat();
-    // Jobs of one not-ready table share its arrival. Its compactions go before its remaining
-    // imports, so a deferred build merges chunks while the imports still run.
+    // Jobs of one not-ready table share its arrival. Under a deferred build its compactions go
+    // before its remaining imports, so it merges chunks while the imports still run; otherwise
+    // they would split partitions early and make later chunks repartition through more levels.
     let key = |(a, j): &&(Arrival, IdRow<Job>)| {
         (
             std::cmp::Reverse(j.get_row().priority()),
             time(a),
-            matches!(j.get_row().job_type(), JobType::TableImportCSV(_)),
+            compactions_first && matches!(j.get_row().job_type(), JobType::TableImportCSV(_)),
             j.get_id(),
         )
     };
@@ -9658,7 +9664,7 @@ mod tests {
     }
 
     #[test]
-    fn pick_job_by_arrival_runs_table_compaction_before_its_imports() {
+    fn pick_job_by_arrival_runs_table_compaction_before_its_imports_only_when_deferred() {
         let table_created = Utc::now();
         let job = |id: u64, job_type: JobType| {
             (
@@ -9673,13 +9679,15 @@ mod tests {
                 ),
             )
         };
-        let picked = pick_job_by_arrival(vec![
-            job(1, JobType::TableImportCSV("a.csv".to_string())),
-            job(2, JobType::TableImportCSV("b.csv".to_string())),
-            job(3, JobType::PartitionCompaction),
-        ])
-        .unwrap();
-        assert_eq!(picked.get_id(), 3);
+        let jobs = || {
+            vec![
+                job(1, JobType::TableImportCSV("a.csv".to_string())),
+                job(2, JobType::TableImportCSV("b.csv".to_string())),
+                job(3, JobType::PartitionCompaction),
+            ]
+        };
+        assert_eq!(pick_job_by_arrival(jobs(), true).unwrap().get_id(), 3);
+        assert_eq!(pick_job_by_arrival(jobs(), false).unwrap().get_id(), 1);
     }
 
     #[tokio::test]
