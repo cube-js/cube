@@ -11,6 +11,9 @@ export async function getDataSetDescription(name: string): Promise<DataSetSchema
   const response = await fetch(
     `https://raw.githubusercontent.com/cube-js/testing-fixtures/${DATASET_VERSION}/dataset.json`
   );
+  if (!response.ok) {
+    throw new Error(`Can't download dataset.json: HTTP ${response.status} ${response.statusText}`);
+  }
 
   const dataSets: DataSetSchema[] = await response.json();
 
