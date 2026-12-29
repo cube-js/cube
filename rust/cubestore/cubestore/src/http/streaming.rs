@@ -330,7 +330,7 @@ mod tests {
 
     #[tokio::test]
     async fn slow_clients_hold_the_query_back() {
-        let address = "127.0.0.1:53041";
+        let address = "127.0.0.1:23041";
         let (server, counters) = start(address, Duration::from_secs(60)).await;
         let mut client = Client::connect(address).await;
 
@@ -383,7 +383,7 @@ mod tests {
 
     #[tokio::test]
     async fn queries_stop_with_their_client() {
-        let address = "127.0.0.1:53042";
+        let address = "127.0.0.1:23042";
         let (server, counters) = start(address, Duration::from_secs(60)).await;
         let mut client = Client::connect(address).await;
 
@@ -409,7 +409,7 @@ mod tests {
 
     #[tokio::test]
     async fn clients_can_reconnect_before_the_first_part() {
-        let address = "127.0.0.1:53044";
+        let address = "127.0.0.1:23044";
         let (server, counters) = start(address, Duration::from_secs(60)).await;
         let hold = counters.hold.write().await;
         let mut client = Client::connect(address).await;
@@ -438,7 +438,7 @@ mod tests {
 
     #[tokio::test]
     async fn abandoned_results_time_out() {
-        let address = "127.0.0.1:53043";
+        let address = "127.0.0.1:23043";
         let (server, counters) = start(address, Duration::from_millis(500)).await;
         let mut client = Client::connect(address).await;
 
