@@ -189,7 +189,10 @@ export class WebSocketConnection {
           }
 
           if (new Date().getTime() - webSocket.lastHeartBeat.getTime() > this.noHeartBeatTimeout * 1000) {
-            webSocket.close();
+            // Not close(): it waits up to 30 seconds for the peer's close frame,
+            // which a dead connection never delivers, and everything in flight is
+            // held until 'close' re-sends it over a new connection.
+            webSocket.terminate();
           }
         }, 5000);
 

@@ -185,6 +185,34 @@ describe('WebSocketConnection', () => {
     await expectAnsweredBy(query('SELECT 1'), 1);
   }, JEST_TIMEOUT);
 
+  describe('dead connection', () => {
+    beforeEach(() => {
+      process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT = '1';
+    });
+
+    afterEach(() => {
+      delete process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT;
+    });
+
+    it('resends the queries in flight as soon as the heartbeat is missed', async () => {
+      connection = new WebSocketConnection(server.url);
+
+      await expectAnsweredBy(query('SELECT 1'), 0);
+
+      // Nothing sent to Cube Store is read any more, and no error says so: pings
+      // stay unanswered, and so would a close frame.
+      server.connection(0).socket.pause();
+
+      const startedAt = Date.now();
+      await Promise.all([query('SELECT 2'), query('SELECT 3')].map((promise) => expectAnsweredBy(promise, 1)));
+
+      // Heartbeats are checked every 5 seconds. Waiting for the closing handshake
+      // would add the 30 seconds `ws` gives it.
+      expect(Date.now() - startedAt).toBeLessThan(15000);
+      expect(server.connections).toHaveLength(2);
+    }, JEST_TIMEOUT);
+  });
+
   describe('wrong connection', () => {
     const WRONG_CONNECTION = 'WrongConnection: Error while processing query SELECT 1: Internal: ' +
       'Tenant on staging channel, but cubestore trying to start on release channel';
