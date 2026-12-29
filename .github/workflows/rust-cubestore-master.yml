@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - '.github/workflows/rust-cubestore-master.yml'
+      - '.github/workflows/rust-cubestore-cross.yml'
+      - '.github/actions/find-artifact/**'
       - 'rust/cubestore/**'
     branches:
       - master
@@ -272,97 +274,10 @@ jobs:
           readme-filepath: ./rust/cubestore/README.md
 
   cubestore:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    env:
-      RUSTFLAGS: '-Ctarget-feature=+crt-static'
-      OPENSSL_STATIC: 1
-    strategy:
-      matrix:
-        target:
-          - x86_64-pc-windows-msvc
-          - aarch64-apple-darwin
-        include:
-          - os: windows-2022
-            target: x86_64-pc-windows-msvc
-            executable_name: cubestored.exe
-            strip: true
-            # cubestored.exe: CantPackException: superfluous data between sections
-            compress: false
-          - os: macos-15
-            target: aarch64-apple-darwin
-            executable_name: cubestored
-            # upx has been disabled because it is crashing for macOS Ventura or above! It was disabled on 2024-09-05.
-            strip: false
-            compress: false
-      fail-fast: false
-    steps:
-      - uses: actions/checkout@v7
-      - name: Disable rustup update (issue workaround for Windows)
-        run: rustup set auto-self-update disable
-        if: contains(runner.os, 'windows')
-        shell: bash
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ./rust/cubestore -> target
-          prefix-key: v0-rust-cubestore-cross
-          key: target-${{ matrix.target }}
-      - uses: ilammy/msvc-dev-cmd@v1
-        if: ${{ startsWith(matrix.os, 'windows') }}
-      - name: Install OpenSSL for Windows
-        if: ${{ startsWith(matrix.os, 'windows') }}
-        run: vcpkg integrate install; vcpkg install openssl:x64-windows
-      - name: Instal LLVM for Windows
-        if: ${{ startsWith(matrix.os, 'windows') }}
-        run: choco install -y --force llvm --version 22.1.0
-      - name: Set Env Variables for Windows
-        if: ${{ startsWith(matrix.os, 'windows') }}
-        shell: bash
-        run: |
-          {
-            echo "OPENSSL_DIR=C:/vcpkg/packages/openssl_x64-windows"
-            # This paths are required to work with static linking
-            echo "OPENSSL_LIB_DIR=C:/vcpkg/packages/openssl_x64-windows/lib"
-            echo "OPENSSL_INCLUDE_DIR=C:/vcpkg/packages/openssl_x64-windows/include"
-            printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin'
-          } >> "$GITHUB_ENV"
-      # openssl-sys (via cloud-storage) has only been built against OpenSSL 3 here.
-      - name: Use OpenSSL 3 for macOS
-        if: ${{ startsWith(matrix.os, 'macos') }}
-        run: |
-          brew install openssl@3
-          OPENSSL_PREFIX="$(brew --prefix openssl@3)"
-          {
-            echo "OPENSSL_DIR=$OPENSSL_PREFIX"
-            echo "PKG_CONFIG_PATH=$OPENSSL_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-          } >> "$GITHUB_ENV"
-      - name: Build with Cargo
-        run: |
-          cd rust/cubestore && cargo build --release --target=${{ matrix.target }} -p cubestore
-      - name: Compress binaries
-        uses: svenstaro/upx-action@v3
-        if: ${{ matrix.compress }}
-        with:
-          files: rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }}
-          args: --lzma
-          strip: ${{ matrix.strip }}
-      - name: Create folder for archive
-        run: |
-          mkdir cubestore-archive
-          mkdir cubestore-archive/bin
-      - name: Copy/paste OpenSSL to Archive (hotfix for Windows)
-        if: ${{ startsWith(matrix.os, 'windows') }}
-        run: cp C:/vcpkg/packages/openssl_x64-windows/bin/*.dll cubestore-archive/bin
-      - name: Create archive for release
-        run: |
-          mv rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }} cubestore-archive/bin/${{ matrix.executable_name }}
-          cd cubestore-archive
-          tar -cvzf cubestored-${{ matrix.target }}.tar.gz ./*
-      - uses: actions/upload-artifact@v7
-        with:
-          path: cubestore-archive/cubestored-${{ matrix.target }}.tar.gz
-          name: cubestored-${{ matrix.target }}.tar.gz
-          retention-days: 1
+    uses: ./.github/workflows/rust-cubestore-cross.yml
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
 
   cubestore_linux:
     runs-on: ${{ matrix.os }}
