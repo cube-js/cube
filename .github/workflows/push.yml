@@ -273,7 +273,7 @@ jobs:
           TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cubestore HEAD:rust/cube/cubeshared HEAD:rust/cube/Cargo.toml)"
           echo "$TREES"
           echo "artifact=cubestored-x86_64-unknown-linux-gnu-release-$(sha256sum <<< "$TREES$JOB" | cut -c1-16)" >> "$GITHUB_OUTPUT"
-      # An artifact, because the 1.8 GB cargo cache is evicted before the next run can use it.
+      # An artifact and no cargo cache: at 2 GB the cache takes 2 minutes to save and is evicted before the next run.
       # If the lookup or the download fails, the job builds Cube Store.
       - name: Find cubestored built from the same sources
         id: find
@@ -301,15 +301,13 @@ jobs:
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt
-      - uses: Swatinem/rust-cache@v2
-        if: steps.reuse.outcome != 'success'
-        with:
-          workspaces: ./rust/cubestore -> target
-          # Separate path for release key to protect cache bloating
-          shared-key: cubestore-release
-          key: ubuntu-24.04
+          cache: false
       - name: Build Cube Store
         if: steps.reuse.outcome != 'success'
+        env:
+          # Only tests of this workflow run this binary, and full optimization is most of the build time.
+          # The images and releases that ship are built with it by other workflows.
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
         run: |
           cd rust/cubestore
           cargo build --release -j 4 -p cubestore
