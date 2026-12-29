@@ -1,4 +1,6 @@
-FROM cubejs/rust-builder:trixie-llvm-22 AS builder
+# Compiles only the dependencies. PRs keep the layers of this stage between CI runs, see
+# .github/workflows/rust-cubestore-image.yml
+FROM cubejs/rust-builder:trixie-llvm-22 AS deps
 
 WORKDIR /build/cubestore
 
@@ -29,6 +31,8 @@ ARG CARGO_PROFILE_RELEASE_OPT_LEVEL=3
 RUN [ "$WITH_AVX2" -eq "1" ] && export RUSTFLAGS="-C target-feature=+avx2"; \
     [ "$TARGETARCH" = "arm64" ] && export JEMALLOC_SYS_WITH_LG_PAGE="16"; \
     cargo build --release -p cubestore
+
+FROM deps AS builder
 
 # Cube Store get version from his own package
 COPY cubestore/package.json package.json

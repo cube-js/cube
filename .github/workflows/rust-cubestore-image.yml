@@ -1,0 +1,112 @@
+name: Cube Store image
+
+# Builds the image and doesn't push it. One definition for PRs (rust-cubestore.yml) and master
+# (rust-cubestore-master.yml). A PR can only reuse dependencies compiled on master or in the same PR, so
+# master runs this with deps-only.
+on:
+  workflow_call:
+    inputs:
+      deps-only:
+        description: 'Only compile and keep the dependencies if there are none to reuse, and build no image'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read # find and download dependencies from earlier runs
+
+jobs:
+  image:
+    name: ${{ inputs.deps-only && 'Dependencies of the image' || 'Build only :latest image' }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: amd64
+            with-avx2: 1
+          - os: ubuntu-24.04-arm
+            arch: arm64
+            with-avx2: 0
+    env:
+      # Full optimization is a big part of the build. cubestore_linux keeps it in PRs, and
+      # rust-cubestore-master.yml and publish.yml keep it for the image.
+      BUILD_ARGS: |
+        WITH_AVX2=${{ matrix.with-avx2 }}
+        CARGO_PROFILE_RELEASE_OPT_LEVEL=1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      # Compiling the dependencies is most of the build. The layers of the `deps` stage are reused until this file, the Dockerfile or a file which that stage copies changes.
+      # An artifact and no cache of GitHub Actions: at this size, it's usually evicted before the next run can use it.
+      # Docker checks each layer and builds what doesn't match. If a step fails, it builds everything.
+      - name: Hash dependencies
+        id: deps
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          # The paths are read from the Dockerfile, so that the hash covers what a changed stage copies
+          SOURCES="$(awk '/^FROM / { found = ($NF == "deps") } found && $1 == "COPY" { print "HEAD:rust/" $2 }' rust/cubestore/Dockerfile)"
+          test -n "$SOURCES"
+          # shellcheck disable=SC2086 # one argument per path
+          HASHES="$(git rev-parse HEAD:.github/workflows/rust-cubestore-image.yml HEAD:rust/cubestore/Dockerfile $SOURCES)"
+          echo "artifact=cubestore-image-deps-$ARCH-$(sha256sum <<< "$HASHES" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Find layers built from the same files
+        id: find-deps
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.github/actions/find-artifact
+        with:
+          name: ${{ steps.deps.outputs.artifact }}
+      - name: Download layers
+        id: download-deps
+        if: steps.find-deps.outputs.run-id != '' && !inputs.deps-only
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.deps.outputs.artifact }}
+          path: ${{ runner.temp }}/deps-cache
+          run-id: ${{ steps.find-deps.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Build only
+        if: ${{ !inputs.deps-only }}
+        uses: docker/build-push-action@v7
+        with:
+          context: ./rust/
+          file: ./rust/cubestore/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          build-args: ${{ env.BUILD_ARGS }}
+          cache-from: ${{ steps.download-deps.outcome == 'success' && format('type=local,src={0}/deps-cache', runner.temp) || '' }}
+          push: false
+      # After the image, whose build has left these layers in the builder
+      - name: Export layers
+        id: export-deps
+        if: >-
+          steps.download-deps.outcome != 'success'
+          && !(inputs.deps-only && steps.find-deps.outputs.run-id != '')
+        continue-on-error: true
+        uses: docker/build-push-action@v7
+        with:
+          context: ./rust/
+          file: ./rust/cubestore/Dockerfile
+          target: deps
+          platforms: linux/${{ matrix.arch }}
+          build-args: ${{ env.BUILD_ARGS }}
+          cache-to: type=local,dest=${{ runner.temp }}/deps-cache-new,mode=max,compression=zstd
+          push: false
+      - name: Upload layers
+        if: steps.export-deps.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.deps.outputs.artifact }}
+          path: ${{ runner.temp }}/deps-cache-new
+          compression-level: 0
+          retention-days: 14
+          overwrite: true

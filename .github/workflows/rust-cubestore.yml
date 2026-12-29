@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/rust-cubestore.yml'
       - '.github/workflows/rust-cubestore-cross.yml'
+      - '.github/workflows/rust-cubestore-image.yml'
       - '.github/workflows/rust-cubestore-linux.yml'
       - '.github/workflows/rust-cubestore-tests.yml'
       - '.github/actions/find-artifact/**'
@@ -58,40 +59,10 @@ jobs:
       actions: read # find and download dependencies from earlier runs
 
   docker-image-latest:
-    name: Build only :latest image
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            platforms: linux/amd64
-            build-args: WITH_AVX2=1
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            platforms: linux/arm64
-            build-args: WITH_AVX2=0
-    timeout-minutes: 60
-    if: github.ref != 'refs/heads/master'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-      - name: Build only
-        uses: docker/build-push-action@v7
-        with:
-          context: ./rust/
-          file: ./rust/cubestore/Dockerfile
-          platforms: ${{ matrix.platforms }}
-          # Full optimization is a big part of the build. cubestore_linux keeps it here, and
-          # rust-cubestore-master.yml and publish.yml keep it for the image.
-          build-args: |
-            ${{ matrix.build-args }}
-            CARGO_PROFILE_RELEASE_OPT_LEVEL=1
-          # No cache: exporting it takes 5-10 minutes, and it's usually evicted before the next run can use it
-          push: false
+    uses: ./.github/workflows/rust-cubestore-image.yml
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
 
   cubestore:
     uses: ./.github/workflows/rust-cubestore-cross.yml
