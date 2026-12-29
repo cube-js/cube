@@ -89,8 +89,8 @@ jobs:
         node-version: [24.x, 26.x]
         # Don't forget to update build-native-release
         python-version: [3.13]
-        # `slow` runs the two packages that take more than half of the time, `rest` all the others
-        shard: [slow, rest]
+        # The two packages that take more than half of the time have a shard each, `rest` runs all the others
+        shard: [schema-compiler, server-core, rest]
       fail-fast: false
 
     steps:
@@ -144,10 +144,14 @@ jobs:
       - name: Lerna test
         # @cubejs-backend/cubestore needs a Cube Store binary, so it runs in integration-cubestore
         run: |
-          yarn lerna run --concurrency 1 --stream --no-prefix --ignore @cubejs-backend/cubestore \
-            "$FILTER=@cubejs-backend/schema-compiler" "$FILTER=@cubejs-backend/server-core" unit
+          if [ "$SHARD" = rest ]; then
+            FILTER=(--ignore @cubejs-backend/cubestore --ignore @cubejs-backend/schema-compiler --ignore @cubejs-backend/server-core)
+          else
+            FILTER=(--scope "@cubejs-backend/$SHARD")
+          fi
+          yarn lerna run --concurrency 1 --stream --no-prefix "${FILTER[@]}" unit
         env:
-          FILTER: ${{ matrix.shard == 'slow' && '--scope' || '--ignore' }}
+          SHARD: ${{ matrix.shard }}
           # Coverage is only uploaded from the 24.x leg
           CUBE_TEST_COVERAGE: ${{ matrix.node-version == '24.x' }}
       - name: Fix lcov paths
