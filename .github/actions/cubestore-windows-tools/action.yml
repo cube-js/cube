@@ -1,0 +1,87 @@
+name: 'Cube Store Windows Tools'
+description: 'OpenSSL and libclang for a build of Cube Store on Windows, taken from an earlier run if there is one'
+# Installing them takes 5 to 6 minutes, because vcpkg compiles OpenSSL. If they can't be found or restored, they are installed.
+# The caller needs `actions: read`. Both ways end in C:\cubestore-tools, because build scripts compare paths and timestamps.
+runs:
+  using: "composite"
+  steps:
+    - name: Name the artifact
+      id: key
+      shell: bash
+      run: |
+        # vcpkg takes the version of OpenSSL and the compiler from the image of the runner
+        test -n "$ImageVersion"
+        ACTION="$(git rev-parse HEAD:.github/actions/cubestore-windows-tools)"
+        echo "artifact=cubestore-windows-tools-$ImageVersion-${ACTION:0:16}" >> "$GITHUB_OUTPUT"
+    - name: Find the tools of an earlier run
+      id: find
+      continue-on-error: true
+      uses: ./.github/actions/find-artifact
+      with:
+        name: ${{ steps.key.outputs.artifact }}
+    - name: Download the tools
+      id: download
+      if: steps.find.outputs.run-id != ''
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: ${{ steps.key.outputs.artifact }}
+        path: ${{ runner.temp }}/cubestore-tools
+        run-id: ${{ steps.find.outputs.run-id }}
+        github-token: ${{ github.token }}
+    - name: Restore the tools
+      id: restore
+      if: steps.download.outcome == 'success'
+      continue-on-error: true
+      shell: bash
+      run: |
+        # tar takes the C: of a native path for a host name
+        cd "$RUNNER_TEMP/cubestore-tools"
+        tar -xzf tools.tar.gz -C /c
+        test -f /c/cubestore-tools/openssl/lib/libssl.lib
+        test -f /c/cubestore-tools/llvm/bin/libclang.dll
+    - name: Install OpenSSL
+      if: steps.restore.outcome != 'success'
+      shell: pwsh
+      # The -release triplet skips the debug build of OpenSSL, which nothing here uses
+      run: vcpkg install openssl:x64-windows-release
+    - name: Install LLVM
+      if: steps.restore.outcome != 'success'
+      shell: pwsh
+      run: choco install -y --force llvm --version 22.1.0
+    - name: Collect the tools
+      id: collect
+      if: steps.restore.outcome != 'success'
+      shell: bash
+      run: |
+        # A broken archive can leave a part of the tools
+        rm -rf /c/cubestore-tools "$RUNNER_TEMP/cubestore-tools"
+        mkdir -p /c/cubestore-tools/llvm/bin /c/cubestore-tools/llvm/lib "$RUNNER_TEMP/cubestore-tools"
+        cp -a /c/vcpkg/packages/openssl_x64-windows-release /c/cubestore-tools/openssl
+        # bindgen needs only the library and the headers of the compiler, which are found next to it
+        cp -a "/c/Program Files/LLVM/bin/libclang.dll" /c/cubestore-tools/llvm/bin/
+        cp -a "/c/Program Files/LLVM/lib/clang" /c/cubestore-tools/llvm/lib/
+        test -f /c/cubestore-tools/openssl/lib/libssl.lib
+        cd "$RUNNER_TEMP/cubestore-tools"
+        tar --format=pax -czf tools.tar.gz -C /c cubestore-tools
+        ls -lh
+    - name: Upload the tools
+      if: steps.collect.outcome == 'success'
+      continue-on-error: true
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.key.outputs.artifact }}
+        path: ${{ runner.temp }}/cubestore-tools/tools.tar.gz
+        compression-level: 0
+        retention-days: 14
+        overwrite: true
+    - name: Set environment variables
+      shell: bash
+      run: |
+        {
+          echo "OPENSSL_DIR=C:/cubestore-tools/openssl"
+          # These paths are required to work with static linking
+          echo "OPENSSL_LIB_DIR=C:/cubestore-tools/openssl/lib"
+          echo "OPENSSL_INCLUDE_DIR=C:/cubestore-tools/openssl/include"
+          printf '%s\n' 'LIBCLANG_PATH=C:\cubestore-tools\llvm\bin'
+        } >> "$GITHUB_ENV"
