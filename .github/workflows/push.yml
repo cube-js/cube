@@ -372,9 +372,10 @@ jobs:
           # Without the crates of this repository, which are compiled in every build
           (cd rust/cubestore && cargo clean --release --workspace -p cubeshared)
           mkdir -p rust/cubestore/downloaded/deps
+          # -f: a download that failed can leave a part of the old archive
           CARGO_DIR="${CARGO_HOME:-$HOME/.cargo}"
           tar -cPf - "$CARGO_DIR/registry" "$CARGO_DIR/git" "$PWD/rust/cubestore/target" |
-            zstd -T0 -3 -o rust/cubestore/downloaded/deps/deps.tar.zst
+            zstd -T0 -3 -f -o rust/cubestore/downloaded/deps/deps.tar.zst
           ls -lh rust/cubestore/downloaded/deps
       - name: Upload dependencies
         if: steps.pack-deps.outcome == 'success'
