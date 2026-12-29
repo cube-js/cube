@@ -6,6 +6,8 @@ on:
       - 'master'
     paths:
       - '.github/workflows/drivers-tests.yml'
+      - '.github/actions/find-artifact/**'
+      - '.github/actions/native-artifact.sh'
       - 'packages/cubejs-docker/testing-drivers.Dockerfile'
 
       - 'packages/cubejs-testing-drivers/**'
@@ -39,6 +41,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/drivers-tests.yml'
+      - '.github/actions/find-artifact/**'
+      - '.github/actions/native-artifact.sh'
       - 'packages/cubejs-docker/testing-drivers.Dockerfile'
 
       - 'packages/cubejs-testing-drivers/**'
@@ -122,13 +126,47 @@ jobs:
         python-version: [ "fallback" ]
         target: [ "x86_64-unknown-linux-gnu" ]
       fail-fast: false
+    permissions:
+      contents: read
+      actions: read # find and download the native module from earlier runs
+    outputs:
+      artifact: ${{ steps.sources.outputs.artifact }}
     container:
       image: cubejs/rust-cross:${{ matrix.target }}-08092026
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: Hash native sources
+        id: sources
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          PYTHON_VERSION: ${{ matrix.python-version }}
+        run: |
+          ARTIFACT="$(./.github/actions/native-artifact.sh "native-${TARGET}-${PYTHON_VERSION}" .github/workflows/drivers-tests.yml)"
+          echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
+      # If the lookup or the download fails, the job builds the module.
+      - name: Find native module built from the same sources
+        id: find
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.github/actions/find-artifact
+        with:
+          name: ${{ steps.sources.outputs.artifact }}
+      - name: Download native module
+        id: reuse
+        if: steps.find.outputs.run-id != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.sources.outputs.artifact }}
+          path: ./packages/cubejs-backend-native/
+          run-id: ${{ steps.find.outputs.run-id }}
+          github-token: ${{ github.token }}
       - name: Install Rust
+        if: steps.reuse.outcome != 'success'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: 1.100.0
@@ -136,27 +174,31 @@ jobs:
           rustflags: ""
           components: rustfmt
           target: ${{ matrix.target }}
+          cache: false
       - name: Install Node.js ${{ matrix.node-version }}
+        if: steps.reuse.outcome != 'success'
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
       - name: Install cargo-cp-artifact
+        if: steps.reuse.outcome != 'success'
         run: npm install -g cargo-cp-artifact@0.1
       - uses: Swatinem/rust-cache@v2
+        if: steps.reuse.outcome != 'success'
         with:
           workspaces: ./packages/cubejs-backend-native
           key: native-${{ runner.OS }}-${{ matrix.target }}
           shared-key: native-${{ runner.OS }}-${{ matrix.target }}
       - name: Build native (fallback)
-        if: (matrix.python-version == 'fallback')
+        if: steps.reuse.outcome != 'success' && matrix.python-version == 'fallback'
         env:
           CARGO_BUILD_TARGET: ${{ matrix.target }}
         run: cd packages/cubejs-backend-native && npm run native:build-release
       - name: Setup cross compilation
-        if: (matrix.target == 'aarch64-unknown-linux-gnu')
+        if: steps.reuse.outcome != 'success' && matrix.target == 'aarch64-unknown-linux-gnu'
         run: echo "PYO3_CROSS_PYTHON_VERSION=${{ matrix.python-version }}" >> "$GITHUB_ENV"
       - name: Build native (with Python)
-        if: (matrix.python-version != 'fallback')
+        if: steps.reuse.outcome != 'success' && matrix.python-version != 'fallback'
         env:
           PYO3_PYTHON: python${{ matrix.python-version }}
           CARGO_BUILD_TARGET: ${{ matrix.target }}
@@ -164,8 +206,10 @@ jobs:
       - name: Upload native build
         uses: actions/upload-artifact@v7
         with:
-          name: backend-native
+          name: ${{ steps.sources.outputs.artifact }}
           path: packages/cubejs-backend-native/index.node
+          retention-days: 5
+          overwrite: true
 
   build:
     needs: [latest-tag-sha, native_linux]
@@ -185,12 +229,10 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
         if: (env.DOCKERHUB_USERNAME != '')
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
       - name: Download native build
         uses: actions/download-artifact@v8
         with:
-          name: backend-native
+          name: ${{ needs.native_linux.outputs.artifact }}
           path: packages/cubejs-backend-native
       # current .dockerignore prevents use of native build
       - name: Unignore native from .dockerignore
