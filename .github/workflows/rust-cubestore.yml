@@ -64,6 +64,15 @@ jobs:
       contents: read
       actions: read # find and download dependencies from earlier runs
 
+  # TEMPORARY: runs what rust-cubestore-master.yml calls, to test it in this PR
+  image-deps:
+    uses: ./.github/workflows/rust-cubestore-image.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      deps-only: true
+
   cubestore:
     uses: ./.github/workflows/rust-cubestore-cross.yml
     permissions:
