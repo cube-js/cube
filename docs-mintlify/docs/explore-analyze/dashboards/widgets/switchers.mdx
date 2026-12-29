@@ -11,7 +11,7 @@ A time granularity switcher lets viewers change the granularity that charts grou
 
 {/* TODO: video — custom time granularities on dashboards (GTM-344) */}
 
-To add one, open the **Controls** menu in the toolbar of the [dashboard builder][ref-workbooks] and choose **Time granularity**. The switcher's settings open: pick a semantic view and a time dimension. To change them later, open the switcher's gear menu (`⚙`) and choose **Edit control**.
+To add one, open the **Controls** menu in the toolbar of the [dashboard builder][ref-dashboards] and choose **Time granularity**. The switcher's settings open: pick a semantic view and a time dimension, then click **Save**. To change them later, open the switcher's gear menu (`⚙`) and choose **Edit control**.
 
 ### Choose the granularities viewers can pick {#allowed-granularities}
 
@@ -80,7 +80,7 @@ To open the dashboard daily for the operations team and monthly for executives, 
    Below **Visibility**, set the **Default value** dropdown to **From user attribute**.
  </Step>
  <Step title="Pick the attribute">
-   Select the [user attribute][ref-user-attributes] to read. Only attributes defined in your account appear in the picker.
+   Select one of the [user attributes][ref-user-attributes] defined in your account, then click **Save**.
  </Step>
 </Steps>
 
@@ -132,7 +132,7 @@ A field switcher lets viewers change the dimension or measure that charts are bu
   allowFullScreen
 />
 
-To add one, open the **Controls** menu in the toolbar of the [dashboard builder][ref-workbooks] and choose **Field switcher**. The switcher's settings open, and you choose what it switches. To change them later, open the switcher's gear menu (`⚙`) and choose **Edit control**.
+To add one, open the **Controls** menu in the toolbar of the [dashboard builder][ref-dashboards] and choose **Field switcher**. The switcher's settings open. [Choose what it switches](#choosing-what-it-switches), then click **Save**. To change them later, open the switcher's gear menu (`⚙`) and choose **Edit control**.
 
 ### Choose what it switches {#choosing-what-it-switches}
 
@@ -149,8 +149,6 @@ A field switcher swaps either a dimension or a measure:
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/field-switcher-settings-light.png" alt="Configure field switcher sidebar with Field type set to Dimension, Semantic view set to Orders, Dimension to replace set to Status and the alternatives Users State and Users City, next to the field switcher on the dashboard" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/field-switcher-settings-dark.png" alt="Configure field switcher sidebar with Field type set to Dimension, Semantic view set to Orders, Dimension to replace set to Status and the alternatives Users State and Users City, next to the field switcher on the dashboard" />
 </Frame>
-
-Alternatives come from the switcher's semantic view and are of the same kind as the replaced member: dimensions for a dimension switcher, measures for a measure switcher.
 
 A dimension switcher also offers the view's [workbook calculated dimensions][ref-calculated-fields], under **Workbook fields**, except time-typed ones. A switcher with one of them as an alternative applies only to charts on its own semantic view, even where a chart on another view is mapped to it. If an alternative's type [changes to Time](/docs/explore-analyze/dashboards/widgets/filters#calculated-dimension-type-change), saving the switcher removes it.
 
@@ -261,6 +259,7 @@ The switcher, or a [parent control](/docs/explore-analyze/dashboards/widgets/par
 [ref-advanced-queries]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-a-workbook-field
 [ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities
+[ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-granularities]: /docs/data-modeling/dimensions
 [ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls
@@ -269,4 +268,3 @@ The switcher, or a [parent control](/docs/explore-analyze/dashboards/widgets/par
 [ref-print-version]: /docs/explore-analyze/dashboards/downloads#print-version
 [ref-schedule-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
-[ref-workbooks]: /docs/explore-analyze/workbooks
