@@ -521,7 +521,8 @@ The `information_schema` of Cube Store, without the name of a source, doesn't ha
 Iceberg or Hive tables, or their views. To list external tables and the views in their schemas, see
 [Limitations of external tables](/docs/pre-aggregations/iceberg-external-tables#limitations).
 
-To list the sources that you created, query `system.sources`:
+To list the Iceberg sources that you created, query `system.sources`. Sources of another `type` are
+those that Cube creates for streaming pre-aggregations:
 
 ```sql
 SELECT name, type FROM system.sources;
@@ -779,7 +780,8 @@ there. For external tables, see [Drop a table](/docs/pre-aggregations/iceberg-ex
 
 `DROP TABLE` stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] too. With `PURGE`,
 Cube Store reads the file lists of all snapshots first, which can take long. If the statement ran
-out of time, check whether the table still exists. If it does, raise the limit on the router and
+out of time, check whether the table still exists. If it does, raise the limit on the router, or contact the
+[Cube support team](/admin/account-billing/support) to raise it if Cube runs Cube Store for you. Then
 repeat the statement. If it's gone and you used `PURGE` in the built-in catalog, AWS Glue or a
 Hive Metastore, Cube Store goes on to delete the files in the background.
 

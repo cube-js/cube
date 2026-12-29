@@ -37,7 +37,7 @@ describe('CubeStoreDriver.createTableFromQuery', () => {
     expect(await driver.createTableFromQuery(driver, 'pre.orders', 'SELECT * FROM t WHERE a = ?', ['x'], { requestId: '1' }))
       .toBe(true);
     expect(sentQueries()).toEqual([
-      'CREATE TABLE "pre"."orders" AS (SELECT * FROM t WHERE a = \'x\')',
+      'CREATE TABLE "pre"."orders" AS (SELECT * FROM t WHERE a = \'x\'\n)',
     ]);
   });
 
@@ -52,8 +52,22 @@ describe('CubeStoreDriver.createTableFromQuery', () => {
       ],
     });
     expect(sentQueries()).toEqual([
-      'CREATE TABLE "pre"."orders" WITH (build_range_end = \'2024-01-31T23:59:59.999\') AS (SELECT 1) '
+      'CREATE TABLE "pre"."orders" WITH (build_range_end = \'2024-01-31T23:59:59.999\') AS (SELECT 1\n) '
         + 'AGGREGATIONS (sum("amount"), merge("rates")) INDEX by_code ("code") AGGREGATE INDEX totals ("paid")',
+    ]);
+  });
+
+  it.each([
+    ['a line comment', 'SELECT 1 -- all', 'SELECT 1 -- all'],
+    ['a semicolon', 'SELECT 1 ;\n', 'SELECT 1'],
+  ])('takes a query that ends in %s', async (_name, sql, sent) => {
+    await start(FEATURES);
+
+    await driver.createTableFromQuery(driver, 'pre.orders', sql, [], {}, {
+      createTableIndexes: [{ indexName: 'by_code', type: 'regular', columns: ['`code`'] }],
+    });
+    expect(sentQueries()).toEqual([
+      `CREATE TABLE "pre"."orders" AS (${sent}\n) INDEX by_code ("code")`,
     ]);
   });
 
@@ -68,7 +82,7 @@ describe('CubeStoreDriver.createTableFromQuery', () => {
 
     await driver.createTableFromQuery(driver.asDataSource(), 'Pre.orders', 'SELECT * FROM t WHERE a = $1', ['x']);
     expect(server.received).toMatchObject([{
-      query: 'CREATE TABLE "Pre"."orders" AS (SELECT * FROM t WHERE a = $1)', dialect: SqlDialect.Postgres
+      query: 'CREATE TABLE "Pre"."orders" AS (SELECT * FROM t WHERE a = $1\n)', dialect: SqlDialect.Postgres
     }]);
   });
 

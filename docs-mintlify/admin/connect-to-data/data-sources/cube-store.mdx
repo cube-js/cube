@@ -330,7 +330,13 @@ To add an index to a table with data, or to keep the result of a query as a tabl
 from a query. Run the statement against Cube Store, as described in
 [Connecting][ref-sql-connecting]. In a [Source SQL tab][ref-source-sql], turn on
 **Enable DDL operations in SQL** first. If the schema of the new table doesn't exist, create it with
-`CREATE SCHEMA`. Put the query in parentheses if you add indexes after it:
+`CREATE SCHEMA`.
+
+In Cube, `CREATE TABLE ... AS` also needs Iceberg tables to be activated for your account, even if the
+query reads none. Otherwise, it fails with `Iceberg tables are not enabled for this deployment`. To
+activate them, reach out to the [Cube support team](/admin/account-billing/support).
+
+Put the query in parentheses if you add indexes after it:
 
 ```sql
 CREATE TABLE shop.customers_by_city AS (SELECT * FROM shop.customers)

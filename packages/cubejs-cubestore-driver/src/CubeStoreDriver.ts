@@ -683,12 +683,14 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     const { dialect } = source;
     const quoted = (clause: string) => clause.replace(/`/g, '"');
     const buildRangeEnd = queryTracingObj?.buildRangeEnd;
-    // The parentheses keep the clauses after the query from being read as a part of it
+    const query = sql.replace(/[\s;]+$/, '');
+    // The parentheses keep the clauses after the query from being read as a part of it. The query
+    // can end in a line comment.
     const createTableSql = [
       // Unquoted, the Postgres dialect turns uppercase letters into lowercase ones
       `CREATE TABLE ${table.split('.').map(name => `"${name}"`).join('.')}`,
       buildRangeEnd && `WITH (build_range_end = '${buildRangeEnd}')`,
-      `AS (${sql})`,
+      `AS (${query}\n)`,
       quoted(aggregations),
       quoted(indexes),
     ].filter(Boolean).join(' ');

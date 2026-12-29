@@ -40,8 +40,8 @@ to read too. Many small files make queries slow. Merge them after many small wri
 ALTER TABLE lake.reports.orders EXECUTE optimize;
 ```
 
-The statement merges data files that are smaller than 100 MB with others of their partition.
-New files can be as large as the table property `write.target-file-size-bytes` says, 512 MB
+The statement merges data files that are smaller than 100 MiB with others of their partition.
+New files can be as large as the table property `write.target-file-size-bytes` says, 512 MiB
 by default. The statement also rewrites every data file that has a deletion vector or that a delete
 file [applies to](/docs/pre-aggregations/iceberg-query-performance#limits-of-reused-results), whatever its size.
 The new files lack the deleted rows, and the delete files and deletion vectors are removed from the
@@ -52,7 +52,8 @@ To merge only smaller files, set a limit:
 ALTER TABLE lake.reports.orders EXECUTE optimize(file_size_threshold => '10MB');
 ```
 
-`file_size_threshold` is a number with the unit `B`, `KB`, `MB`, `GB` or `TB`.
+`file_size_threshold` is a number with the unit `B`, `KB`, `MB`, `GB` or `TB`. These
+units are powers of 1024, so `10MB` is 10 MiB.
 
 The statement returns what it did as rows with a `metric_name` and a `metric_value`:
 `rewritten_data_files_count`, `added_data_files_count` and `removed_delete_files_count`, which
@@ -82,7 +83,7 @@ ALTER TABLE lake.reports.orders EXECUTE optimize_manifests;
 ```
 
 The statement merges manifests that are smaller than the table property
-`commit.manifest.target-size-bytes` says, 8 MB by default. It also drops manifests of any size
+`commit.manifest.target-size-bytes` says, 8 MiB by default. It also drops manifests of any size
 that only list removed files. It returns `rewritten_manifests_count`, which includes the dropped
 ones, and `added_manifests_count` in the same way as `optimize`.
 
