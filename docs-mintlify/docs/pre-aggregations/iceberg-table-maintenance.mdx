@@ -70,7 +70,8 @@ out of time, the table keeps the files merged so far. Run it again to go on. If 
 that others change the table at the same time, first wait until they write to it less often. If the
 statement ran out of time and
 [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table) has no new snapshot with the
-operation `replace`, raise `CUBESTORE_IMPORT_JOB_TIMEOUT` on the router first.
+operation `replace`, raise `CUBESTORE_IMPORT_JOB_TIMEOUT` on the router first. If Cube runs Cube Store
+for you, contact the [Cube support team](/admin/account-billing/support) to raise it.
 
 Tables also have manifests, files that list their data files. Every write adds at least one,
 and planning a query takes longer with many of them. Merge small manifests after many writes, or
@@ -122,8 +123,9 @@ files outside of the location of the table, or
 | `retain_last` | How many of the latest snapshots of each branch to keep whatever their age. If a branch has its own `min_snapshots_to_keep`, that number applies to it instead. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
 
 The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
-default. If it runs out of time, raise that value on the router and run the statement again. If
-it stopped after it removed snapshots, it can leave their files. Running it again doesn't
+default. If it runs out of time, raise that value on the router and run the statement again. If Cube
+runs Cube Store for you, contact the [Cube support team](/admin/account-billing/support) to raise it. If
+the statement stopped after it removed snapshots, it can leave their files. Running it again doesn't
 delete these files, so
 [run `remove_orphan_files`](#delete-files-that-no-snapshot-has).
 

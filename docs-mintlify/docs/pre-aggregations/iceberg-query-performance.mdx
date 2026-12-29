@@ -16,6 +16,9 @@ table files on local disks, reuse results and speed up joins. If a table has man
 [merge them](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) first. You can
 also set how much memory, disk and time queries and writes can use.
 
+The `CUBESTORE_*` variables on this page are for a Cube Store that you run yourself. If Cube runs it
+for you, contact the [Cube support team](/admin/account-billing/support) to change them.
+
 The settings on this page also apply to queries of
 [Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables), but `ANALYZE` and merging
 small files [work only on Iceberg tables](/docs/pre-aggregations/iceberg-tables#limits-of-hive-tables).
