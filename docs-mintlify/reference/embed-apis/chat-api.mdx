@@ -664,8 +664,9 @@ its `aggType`:
 
 ### cubeSqlApi
 
-`cubeSqlApi` runs a query through the [SQL API][ref-sql-api] and, when the agent
-draws a chart, returns its spec.
+`cubeSqlApi` runs a query through the [SQL API][ref-sql-api] and returns its
+rows. When the agent draws a chart, the result can also hold a spec to
+[draw it from](#displaying-charts).
 
 Its input has:
 
@@ -682,9 +683,10 @@ Its input has:
   `kpi`, `html`, `map` or `sankey`. See
   [Displaying charts](#displaying-charts) for the ones your application can
   draw.
-- `vegaSpec` (object): the chart's Vega-Lite spec, for a `vega` chart.
-- `mapChartSpec` (object): how to draw the rows on a map, for a `map` chart.
-  See [Displaying maps](#displaying-maps).
+- `vegaSpec` (object): the Vega-Lite spec of a `vega` chart. See
+  [Displaying charts](#displaying-charts).
+- `mapChartSpec` (object): how to draw the rows of a `map` chart. See
+  [Displaying maps](#displaying-maps).
 - `periodComparisons` (array): the period comparisons the agent asked for, such
   as month over month, each with `measure`, `timeDimension`, `offset` and
   `outputs`. Present when the user asks to compare periods. See
@@ -963,8 +965,7 @@ if (result.vegaSpec) {
 A `map` chart comes with a `mapChartSpec` instead (see
 [Displaying maps](#displaying-maps)). Other kinds of charts, and some `vega`
 charts, such as a funnel, come with neither. Show their `data` in your own way,
-for example as a table. Only the spec of the result's `chartCategory` is set;
-the others are `null`.
+for example as a table.
 
 #### Styling charts
 
@@ -1005,20 +1006,32 @@ Vega-Lite docs for every option.
 
 #### Displaying maps
 
-When the user asks for a map, such as revenue by state, the result has
-`chartCategory: "map"` and a `mapChartSpec` that names the columns of `data` to
-draw with your map library. Its `renderKind` says how:
+When the agent draws a map, the result has `chartCategory: "map"` and a
+`mapChartSpec` that names the columns of `data` to draw with your map library.
+Its `renderKind` says how:
 
 - `point`: one marker per row, at `latitudeField` and `longitudeField`.
-  `sizeField`, when set, is the measure that scales the markers.
-- `region`: colors areas by `measureField`. `regionSource` names the
-  boundaries: `countries` or `us-states`. Match each row's `joinDimension`
-  value to the boundary property `regionProperty`: `name`, `ISO3166-1-Alpha-2`
-  or `ISO3166-1-Alpha-3` for `countries`, and `name` or `state_code` for
-  `us-states`.
+  `sizeField`, when set, is the measure that scales the markers, from the
+  smallest to the largest radius in `sizeRange`, in pixels.
+- `region`: one area per row, filled by `measureField`. Your application
+  supplies the area outlines: match each row's `joinDimension` value to the
+  property `regionProperty` of an outline, from the boundaries `regionSource`
+  names.
 
-`tooltipFields` lists the columns to show when the user points at a marker or
-an area. For example, a map of store revenue:
+| `regionSource` | Boundaries | `regionProperty` | Example value |
+| --- | --- | --- | --- |
+| `countries` | [World countries](https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson) | `name` | `Indonesia` |
+| | | `ISO3166-1-Alpha-2` (2-letter code) | `ID` |
+| | | `ISO3166-1-Alpha-3` (3-letter code) | `IDN` |
+| `us-states` | [US states](https://raw.githubusercontent.com/datasets/geo-admin1-us/main/data/admin1-us.geojson) | `name` | `Minnesota` |
+| | | `state_code` (2-letter code) | `MN` |
+| `custom` | The GeoJSON file at `geojsonUrl` | A property of that file | |
+
+The property names are those of the linked GeoJSON files. With other files,
+match on the property that holds the same value. `tooltipFields` lists the
+columns to show when the user points at a marker or an area, and `projection`
+is `mercator` for a flat map or `globe` for a globe. Other fields, such as
+colors and density, style the map. For example, a map of store revenue:
 
 ```json
 {
@@ -1043,9 +1056,8 @@ an area. For example, a map of store revenue:
 }
 ```
 
-`sizeRange` is the smallest and largest marker radius in pixels. When your
-application can't draw maps, show the rows as a table rather than another kind
-of chart, so a user who asked for a map isn't shown a different chart.
+When your application can't draw maps, show the rows as a table rather than
+another kind of chart.
 
 ### Tool errors
 
