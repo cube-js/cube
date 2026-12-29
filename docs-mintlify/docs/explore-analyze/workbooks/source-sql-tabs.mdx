@@ -164,10 +164,12 @@ the deployment's **Settings → Configuration**.
 With **Enable DDL operations in SQL** on, everyone with the **Query data
 sources with SQL** permission, and the agent working for them, can change and
 drop tables in your data sources, as far as the data source credentials allow. In Cube Store, they can
-drop the tables of built pre-aggregations. In [Iceberg tables](/docs/pre-aggregations/iceberg-tables), which are in preview,
-they can add, change and delete rows, change the name, columns, partitioning and properties of these tables,
-create, move and drop [branches and tags](/docs/pre-aggregations/iceberg-branches), delete old
-snapshots and files, and drop the tables. They can create, replace and drop
+drop the tables of built pre-aggregations. With [Iceberg tables](/docs/pre-aggregations/iceberg-tables), which are in preview,
+they can create sources, and replace the catalog address and credentials of existing ones.
+They can create and drop namespaces and tables, add, change and delete rows, and change the
+name, columns, partitioning and properties of tables. They can create, move and drop
+[branches and tags](/docs/pre-aggregations/iceberg-branches), and delete old snapshots and
+files. They can create, replace and drop
 [Iceberg views](/docs/pre-aggregations/iceberg-views). They can also run the
 [cache and queue][ref-cubestore-cache-queue] and
 [store maintenance and recovery][ref-cubestore-maintenance] commands, such as

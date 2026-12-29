@@ -683,7 +683,10 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     const { dialect } = source;
     const quoted = (clause: string) => clause.replace(/`/g, '"');
     const buildRangeEnd = queryTracingObj?.buildRangeEnd;
-    const query = sql.replace(/[\s;]+$/, '');
+    let query = sql.trimEnd();
+    while (query.endsWith(';')) {
+      query = query.slice(0, -1).trimEnd();
+    }
     // The parentheses keep the clauses after the query from being read as a part of it. The query
     // can end in a line comment.
     const createTableSql = [
