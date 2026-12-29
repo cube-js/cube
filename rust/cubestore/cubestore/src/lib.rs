@@ -630,4 +630,3 @@ mod tests {
         assert!(!CubeError::internal("nope".to_string()).is_file_not_found());
     }
 }
-// Temporary: tests the reuse of compiled dependencies in CI, reverted in the next commit
