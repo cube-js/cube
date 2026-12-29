@@ -32,12 +32,14 @@ and fill in these fields:
   [Token authentication](#token-authentication).
 - **Catalog:** the Presto catalog to query.
 - **Schema:** the schema within that catalog.
+- **Custom headers:** HTTP headers to send on every request, as a JSON object.
+  Optional. See [Custom headers](#custom-headers).
 - **SSL:** select it to connect over HTTPS. Cube then accepts any certificate
   the coordinator presents. To verify the certificate, see [SSL](#ssl).
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ba8e8689-8ce0-4d29-aa71-648cda5d637d/-/format/auto/-/quality/smart/presto-connection-form-light.png" alt="Presto connection form with the Hostname, Port and Username fields, the Password authentication and Token authentication options, the Password, Catalog and Schema fields, the SSL checkbox, and the Cancel, Save without testing and Test & create buttons" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bb90024d-cceb-4fa3-be87-8c949a6f6c8a/-/format/auto/-/quality/smart/presto-connection-form-dark.png" alt="Presto connection form with the Hostname, Port and Username fields, the Password authentication and Token authentication options, the Password, Catalog and Schema fields, the SSL checkbox, and the Cancel, Save without testing and Test & create buttons" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c738f6bb-e252-4ba1-8bda-620d308536a9/-/format/auto/-/quality/smart/presto-connection-form-light.png" alt="Presto connection form with the Hostname, Port and Username fields, the Password authentication and Token authentication options, the Password, Catalog, Schema and Custom headers fields, the SSL checkbox, and the Cancel, Save without testing and Test & create buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/635429ea-9734-4956-a7f3-0699405f824f/-/format/auto/-/quality/smart/presto-connection-form-dark.png" alt="Presto connection form with the Hostname, Port and Username fields, the Password authentication and Token authentication options, the Password, Catalog, Schema and Custom headers fields, the SSL checkbox, and the Cancel, Save without testing and Test & create buttons" />
 </Frame>
 
 If your coordinator accepts connections only from known addresses, allow the
@@ -70,7 +72,7 @@ CUBEJS_DB_NAME=my_presto_schema
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The user's password. Don't set it together with `CUBEJS_DB_PRESTO_AUTH_TOKEN`. | A valid password | ❌ |
 | [`CUBEJS_DB_PRESTO_AUTH_TOKEN`](/reference/configuration/environment-variables#cubejs_db_presto_auth_token) | A token to authenticate with instead of the password (see [Token authentication](#token-authentication)) | A valid token | ❌ |
 | [`CUBEJS_DB_PRESTO_CATALOG`](/reference/configuration/environment-variables#cubejs_db_presto_catalog) | The catalog to query. In Cube, **Catalog** in the connection form sets this variable. | A valid catalog name | ✅ |
-| [`CUBEJS_DB_PRESTO_HEADERS`](/reference/configuration/environment-variables#cubejs_db_presto_headers) | The HTTP headers to send on every request to the coordinator (see [Custom headers](#custom-headers)) | A JSON object of header names and string values | ❌ |
+| [`CUBEJS_DB_PRESTO_HEADERS`](/reference/configuration/environment-variables#cubejs_db_presto_headers) | The HTTP headers to send on every request to the coordinator (see [Custom headers](#custom-headers)). In Cube, **Custom headers** in the connection form sets this variable. | A JSON object of header names and string values | ❌ |
 | [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The schema to run queries in. In Cube, **Schema** in the connection form sets this variable. Default: `default`. | A valid schema name | ❌ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`](/reference/configuration/environment-variables#cubejs_db_ssl_reject_unauthorized) | If `true`, Cube verifies the coordinator's certificate and connects over HTTPS. If `false`, Cube accepts any certificate. Default: `false`. | `true`, `false` | ❌ |
@@ -202,16 +204,32 @@ You can send your own HTTP headers on every request to the Presto coordinator,
 such as `X-Presto-Client-Tags`, or any header a proxy in front of the
 coordinator expects.
 
-Set `CUBEJS_DB_PRESTO_HEADERS` to a JSON object of header names and string
-values. For a [named data source][ref-multiple-data-sources], set
-`CUBEJS_DS_<NAME>_DB_PRESTO_HEADERS` instead, where `<NAME>` is the data
-source's name in upper case.
+{/* TODO: video — setting custom headers for Presto or Trino (GTM-413) */}
 
-In Cube, add the variable on the deployment's
-[**Environment variables**][ref-env-vars-page] page. If a header carries a
-credential, mark the variable as
-[**Secret**](/admin/deployment/settings#keep-a-value-secret). In Cube Core, add
-the variable to your `.env` file, without quotes around the JSON object:
+In Cube, enter the headers in **Custom headers** in the
+[connection form](#connection-form), as a JSON object of header names and string
+values. The deployment needs [Cube v1.8.49 or later][ref-change-version]: an
+older version ignores the headers.
+
+```json
+{"X-Presto-Client-Tags": "team=analytics,app=cube"}
+```
+
+To set them on a data source that you already have, click **Edit** on it in
+**Settings → Data sources**.
+
+Cube saves the headers in the `CUBEJS_DB_PRESTO_HEADERS` variable. For a [named
+data source][ref-multiple-data-sources], the variable is
+`CUBEJS_DS_<NAME>_DB_PRESTO_HEADERS`, where `<NAME>` is the data source's name in
+upper case. If a header carries a credential, mark that variable as
+[**Secret**](/admin/deployment/settings#keep-a-value-secret) on the
+[**Environment variables**][ref-env-vars-page] page. Without the mark, anyone who
+can open that page or the form can reveal the headers. To change the headers
+after you mark the variable, click **Replace** in the form and enter the whole
+JSON object again.
+
+In Cube Core, set the same variable in your `.env` file, without quotes around
+the JSON object:
 
 ```dotenv
 CUBEJS_DB_PRESTO_HEADERS={"X-Presto-Client-Tags": "team=analytics,app=cube"}
@@ -435,6 +453,7 @@ source][ref-recipe-enable-ssl].
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-add-data-source]: /admin/connect-to-data/multiple-data-sources#add-a-data-source
 [ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
+[ref-change-version]: /admin/deployment/cube-version#changing-the-version
 [ref-env-vars-page]: /admin/deployment/settings#environment-variables
 [ref-app-id]: /reference/configuration/config#context_to_app_id
 [ref-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id

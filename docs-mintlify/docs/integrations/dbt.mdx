@@ -385,8 +385,9 @@ turn verification off as described in [Limitations](#limitations).
 
 For any other connection error, check that **SSL** is selected and **Port** is
 the Trino coordinator's HTTPS port. If a proxy in front of the coordinator
-requires a custom header, dbt can't connect through it: see
-[Limitations](#limitations).
+requires a header, add it to [**Custom
+headers**](/admin/connect-to-data/data-sources/trino#custom-headers) in the
+default data source's connection form. dbt sends it too.
 
 If the TLS handshake fails during
 [catalog generation](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog),
@@ -448,13 +449,16 @@ wrong, see
   [**Settings → Environment variables**](/admin/deployment/settings#environment-variables).
   Leaving it unset isn't enough: Cube then skips verification, but dbt doesn't.
   Setting it to `false` leaves both Cube's and dbt's connections unverified.
-- On **Trino**, dbt doesn't send the
-  [custom headers](/admin/connect-to-data/data-sources/trino#custom-headers) from
-  `CUBEJS_DB_PRESTO_HEADERS`. If a proxy in front of the coordinator requires a
-  header, dbt can't connect through it. Pulls still work, but without [column
-  types from the dbt catalog](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog),
-  so declare each column's `data_type` in dbt. For pushes, set **Validation
-  level** to [**Parse only**](/docs/integrations/dbt/push#turn-on-push).
+- On **Trino**, dbt sends the [custom
+  headers](/admin/connect-to-data/data-sources/trino#custom-headers) that you set
+  in the default data source's connection form or in `CUBEJS_DB_PRESTO_HEADERS`,
+  but not the ones that `driver_factory` returns.
+- On **Trino**, dbt sets some headers itself and ignores your values for them:
+  `X-Trino-User`, `X-Trino-Catalog`, `X-Trino-Schema`, `X-Trino-Source`,
+  `X-Trino-Session`, `X-Trino-Time-Zone`, `X-Trino-Client-Capabilities`,
+  `X-Trino-Query-Data-Encoding` and `User-Agent`. For example, session properties
+  that you set in `X-Trino-Session` don't apply to dbt's queries. dbt also sets
+  `Authorization` when the data source has a password or a token.
 - A deployment has one dbt project connection. The Git source, webhooks and
   manual pulls use that project; bring other projects in as manifest uploads
   (see [Multiple dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects)).
