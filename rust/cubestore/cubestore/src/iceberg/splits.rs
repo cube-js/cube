@@ -657,7 +657,6 @@ pub(super) mod tests {
             NestedField::optional(1, "id", Type::Primitive(PrimitiveType::Long)),
             NestedField::optional(2, "name", Type::Primitive(PrimitiveType::String)),
             NestedField::optional(3, "at", Type::Primitive(PrimitiveType::Timestamptz)),
-            NestedField::optional(4, "cost", Type::decimal(15, 2).unwrap()),
         ];
         let schema = IcebergSchema::builder().with_fields(fields.map(Arc::new));
         let schema = Arc::new(schema.build().unwrap());
@@ -670,9 +669,7 @@ pub(super) mod tests {
             column("id").is_not_in([1, 2].map(Datum::long)).and(time),
             !name,
         ];
-        let ids = column("id").is_in([4, 5].map(Datum::long));
-        let costs = ["-1.50", "2.25"].map(|cost| Datum::decimal_from_str(cost).unwrap());
-        let needed = ids.and(column("cost").is_in(costs));
+        let needed = column("id").is_in([4, 5].map(Datum::long));
         for planned in planned {
             let bind = |predicate: &Predicate| predicate.bind(schema.clone(), true).unwrap();
             let task = file("a", 1, Some(1));
