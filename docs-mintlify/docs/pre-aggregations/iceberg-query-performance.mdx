@@ -21,13 +21,13 @@ The `CUBESTORE_*` variables on this page are for a Cube Store that you run yours
 for you, contact the [Cube support team](/admin/account-billing/support) to change them.
 
 The settings on this page also apply to queries of
-[Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables), but `ANALYZE` and merging
-small files [work only on Iceberg tables](/docs/pre-aggregations/iceberg-tables#limits-of-hive-tables).
+[Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables), but `ANALYZE` and merging
+small files [work only on Iceberg tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#limits-of-hive-tables).
 
 To connect a catalog, or to query, create, fill and change tables, start with
 [Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
 If queries got slower after many changes to the rows of a table, see
-[How changes are stored](/docs/pre-aggregations/iceberg-tables#how-changes-are-stored).
+[How changes are stored](/docs/pre-aggregations/iceberg-table-writes#how-changes-are-stored).
 
 ## Run queries on workers
 
@@ -73,7 +73,7 @@ rows that runs again still takes effect only once.
 The query fails if it loses a worker during the second repeat, or after workers returned
 more than 16 MiB of its result. Repeat it in that case. Before you repeat a
 `CREATE TABLE ... AS` for an Iceberg table, check what the failed attempt
-[left behind](/docs/pre-aggregations/iceberg-tables#limits-of-failed-writes).
+[left behind](/docs/pre-aggregations/iceberg-table-writes#limits-of-failed-writes).
 
 ## Keep files on local disks
 
@@ -83,7 +83,7 @@ This also helps queries that filter or aggregate the data in another way, which 
 [reuse results](#reuse-results-between-queries). Workers get the same files in every query
 where possible (see [Limitations](#limits-of-local-files)). Queries never see outdated rows. The files
 of an Iceberg table don't change, because a write adds new ones. In a
-[Hive table](/docs/pre-aggregations/iceberg-tables#query-hive-tables), another program can replace a
+[Hive table](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables), another program can replace a
 file under the same name, and Cube Store then reads the new file.
 
 To set how much space the files can take, set
@@ -166,13 +166,13 @@ read all of their files again.
 
 A stage that uses the exact value of `now()` can't reuse results of earlier queries, because
 that value is different in each query. A stage that reads a
-[Cube Store table](/docs/pre-aggregations/iceberg-tables#join-with-cube-store-tables), such as
+[Cube Store table](/docs/pre-aggregations/iceberg-queries#join-with-cube-store-tables), such as
 a pre-aggregation, can't reuse them either. The same goes for a stage that reads the rows of
 such stages, or that [skips rows of a join](#limits-of-reused-results) based on them. To reuse results of a
 query with `now()`, round the value. For example,
 `created_at >= date_trunc('day', now())` stays the same for a day. You don't need to round
 the time in
-[`FOR TIMESTAMP AS OF`](/docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table),
+[`FOR TIMESTAMP AS OF`](/docs/pre-aggregations/iceberg-queries#query-an-earlier-version-of-a-table),
 because it only selects the version of the table to read.
 
 Cube Store keeps and reuses results on its own. To control what it keeps, set these variables to the
@@ -332,7 +332,7 @@ a match before it groups them, with [some exceptions](#limits-of-join-filters).
 
 To benefit most, keep nearby values of the join column in the same files, so that each file
 has a small range of values and more files can be skipped. Sort the large table by the join
-column, or [partition it](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows)
+column, or [partition it](/docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows)
 by ranges: `truncate(1000000, order_id)`, or `month(created_at)` if order IDs grow with the
 creation date. Don't use `bucket` for this, because each bucket has values from the whole range.
 
@@ -347,9 +347,9 @@ How Cube Store compares files with the side that it reads first depends on the j
   if the large table is sorted.
 
 If the table exists already,
-[change its partitioning](/docs/pre-aggregations/iceberg-tables#change-the-partitioning). This applies
+[change its partitioning](/docs/pre-aggregations/iceberg-table-changes#change-the-partitioning). This applies
 only to rows that you write from then on. For the others too,
-[copy the table](/docs/pre-aggregations/iceberg-tables#copy-a-table) to one that is partitioned by
+[copy the table](/docs/pre-aggregations/iceberg-table-changes#copy-a-table) to one that is partitioned by
 ranges. Cube Store can't sort the rows of a table, but Spark can, with the `sort` strategy of its
 `rewrite_data_files` procedure. Other engines can't connect to the built-in catalog, so do this
 before you add an existing table there.
@@ -362,7 +362,7 @@ A join can skip files by a column only if all of these are true:
   together. For `DECIMAL`, use the same precision and scale on both sides.
 - The metadata of the table has the lowest and highest value of the column in each file. Without
   them, Cube Store opens the file, even if an Iceberg table is partitioned by that column. In a
-  [Hive table](/docs/pre-aggregations/iceberg-tables#query-hive-tables), only partition columns let
+  [Hive table](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables), only partition columns let
   a join skip files, because the metastore has their values.
 
 To see what a query skipped, run it with `EXPLAIN ANALYZE` and look at the
@@ -449,11 +449,11 @@ Raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the router if an i
 rows, a `CREATE TABLE ... AS`, an `ANALYZE`, or a statement that
 [merges or deletes files](/docs/pre-aggregations/iceberg-table-maintenance) needs more than 10 minutes,
 the default. The same limit applies to jobs such as imports and compactions. Before you repeat an
-[insert](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows) or a
-[change of rows](/docs/pre-aggregations/iceberg-tables#when-others-write-to-the-table) that timed
+[insert](/docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows) or a
+[change of rows](/docs/pre-aggregations/iceberg-table-writes#when-others-write-to-the-table) that timed
 out, check the table, because the statement can have taken effect already. If a
 `CREATE TABLE ... AS` for an Iceberg table timed out, check what it
-[left behind](/docs/pre-aggregations/iceberg-tables#limits-of-failed-writes) before you repeat it.
+[left behind](/docs/pre-aggregations/iceberg-table-writes#limits-of-failed-writes) before you repeat it.
 
 ## Troubleshooting
 
@@ -494,7 +494,7 @@ sure that each worker can connect to every other worker at its address in
 - Only the router reads the tables below. A query that reads one of them runs on the router alone,
   even if it also reads a large table. To let workers share the read of the large table, query the
   metadata in a separate statement.
-  - [Metadata tables](/docs/pre-aggregations/iceberg-tables#inspect-a-table), such as `$snapshots`
+  - [Metadata tables](/docs/pre-aggregations/iceberg-queries#inspect-a-table), such as `$snapshots`
     and `$files`
   - The `information_schema` of a source
   - The `information_schema` and `system` tables of Cube Store
@@ -514,7 +514,7 @@ sure that each worker can connect to every other worker at its address in
   another filter. The other worker reads these files from object storage or HDFS if it doesn't
   have them on its disk yet, and keeps them for later queries.
 - Cube Store keeps files separately for each set of
-  [storage options](/docs/pre-aggregations/iceberg-tables#storage), so that a source can't
+  [storage options](/docs/pre-aggregations/iceberg-source-options#storage), so that a source can't
   use files that only another source has access to. After you change these options, such as
   `s3.session-token`, queries read the files from object storage or HDFS again. The same happens
   after you change `aws_access_key_id`, `aws_secret_access_key` or `aws_session_token` of a
@@ -622,7 +622,7 @@ sure that each worker can connect to every other worker at its address in
 - Cube Store on Windows returns an error for `ANALYZE`. If another engine can write to the
   table, run the `ANALYZE` of Trino or the `compute_table_stats` of Spark there instead. For
   the built-in catalog, do this
-  [before you add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists).
+  [before you add the table](/docs/pre-aggregations/iceberg-table-changes#add-a-table-that-already-exists).
 
 [link-table-stats]: https://iceberg.apache.org/docs/latest/spark-procedures/#compute_table_stats
 [ref-target-partitions]: /reference/configuration/environment-variables#cubestore_iceberg_target_partitions
@@ -639,7 +639,7 @@ sure that each worker can connect to every other worker at its address in
 [ref-data-dir]: /reference/configuration/environment-variables#cubestore_data_dir
 [ref-explain-analyze]: /reference/cubestore/sql-commands#explain-analyze
 [ref-cluster]: /docs/pre-aggregations/cube-store-architecture
-[ref-create]: /docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows
+[ref-create]: /docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
 [ref-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout
 [ref-stage-cache-min-time]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_min_time_ms

@@ -15,7 +15,7 @@ Use a branch to check changes before anyone else sees them, and a tag to keep a 
 table under a name, such as the state at the end of a year. Both share the data files of the
 table, so creating one copies no rows. The table has to have format version 2 or
 later, as new tables do.
-[Upgrade a table of version 1](/docs/pre-aggregations/iceberg-tables#change-table-properties) first.
+[Upgrade a table of version 1](/docs/pre-aggregations/iceberg-table-changes#change-table-properties) first.
 
 To connect a catalog, or to create and fill tables, start with
 [Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
@@ -98,7 +98,7 @@ You can't write to a tag, so it keeps the same rows until someone
 [moves it](#move-a-branch-or-tag).
 
 To tag an earlier snapshot, put its ID after `FROM`. You can find the ID in
-[`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table):
+[`$snapshots`](/docs/pre-aggregations/iceberg-queries#inspect-a-table):
 
 ```sql
 CREATE TAG "before-import" IN TABLE lake.reports.orders FROM 3051729675574597004;
@@ -130,9 +130,9 @@ CREATE OR REPLACE BRANCH main IN TABLE lake.reports.orders FROM "before-import";
 
 The branch then lacks its later changes. To bring them back, move the branch to the snapshot it had
 before, unless that snapshot has expired. For `main`, find the ID in
-[`$history`](/docs/pre-aggregations/iceberg-tables#inspect-a-table), which lists the snapshots that
+[`$history`](/docs/pre-aggregations/iceberg-queries#inspect-a-table), which lists the snapshots that
 `main` had, in order. For another branch, look in
-[`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table), which lists the snapshots of
+[`$snapshots`](/docs/pre-aggregations/iceberg-queries#inspect-a-table), which lists the snapshots of
 all branches together. Without `FROM`, the branch or tag moves to the latest snapshot of `main`.
 
 ## Choose how long branches and tags stay

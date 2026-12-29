@@ -33,7 +33,7 @@ The credentials that Cube Store uses for these files have to allow both. On S3, 
 ## Merge small files
 
 Every insert adds at least one data file, and `UPDATE`, `DELETE` and `MERGE` add delete files or
-[deletion vectors](/docs/pre-aggregations/iceberg-tables#how-changes-are-stored) that queries have
+[deletion vectors](/docs/pre-aggregations/iceberg-table-writes#how-changes-are-stored) that queries have
 to read too. Many small files make queries slow. Merge them after many small writes:
 
 ```sql
@@ -60,7 +60,7 @@ The statement returns what it did as rows with a `metric_name` and a `metric_val
 also counts deletion vectors. If all of them are `0`, there was nothing to merge.
 
 Queries and inserts can go on meanwhile. `UPDATE`, `DELETE` and `MERGE` can
-[conflict with the statement](/docs/pre-aggregations/iceberg-tables#when-others-write-to-the-table),
+[conflict with the statement](/docs/pre-aggregations/iceberg-table-writes#when-others-write-to-the-table),
 so run it when others rarely change rows. If others change rows of a file while it's being merged, the
 statement merges that file last. If they keep changing the files that are left, the statement
 fails.
@@ -70,7 +70,7 @@ The statement commits its work in steps, and stops after
 out of time, the table keeps the files merged so far. Run it again to go on. If the error says
 that others change the table at the same time, first wait until they write to it less often. If the
 statement ran out of time and
-[`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table) has no new snapshot with the
+[`$snapshots`](/docs/pre-aggregations/iceberg-queries#inspect-a-table) has no new snapshot with the
 operation `replace`, raise `CUBESTORE_IMPORT_JOB_TIMEOUT` on the router first. If Cube runs Cube Store
 for you, contact the [Cube support team](/admin/account-billing/support) to raise it.
 
@@ -120,7 +120,7 @@ files outside of the location of the table, or
 
 | Argument | Description |
 | --- | --- |
-| `retention_threshold` | How far back you need to [query the table](/docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table), as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay, with [exceptions for branches and tags](#limitations). If a branch has its own [`max_snapshot_age`](/docs/pre-aggregations/iceberg-branches#choose-how-long-branches-and-tags-stay), that age applies to it instead, and the statement can [fail because of it](#expire_snapshots-fails-because-of-a-branch). [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
+| `retention_threshold` | How far back you need to [query the table](/docs/pre-aggregations/iceberg-queries#query-an-earlier-version-of-a-table), as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay, with [exceptions for branches and tags](#limitations). If a branch has its own [`max_snapshot_age`](/docs/pre-aggregations/iceberg-branches#choose-how-long-branches-and-tags-stay), that age applies to it instead, and the statement can [fail because of it](#expire_snapshots-fails-because-of-a-branch). [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
 | `retain_last` | How many of the latest snapshots of each branch to keep whatever their age. If a branch has its own `min_snapshots_to_keep`, that number applies to it instead. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
 
 The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
@@ -176,7 +176,7 @@ other one.
 
 If both catalogs have to keep the table, make Cube Store refuse the statements. It refuses both
 for every table that has the table property `"gc.enabled"` set to `false`, whoever set it.
-[Set the property](/docs/pre-aggregations/iceberg-tables#change-table-properties) before you add the
+[Set the property](/docs/pre-aggregations/iceberg-table-changes#change-table-properties) before you add the
 table to the second catalog:
 
 ```sql
@@ -185,7 +185,7 @@ ALTER TABLE lake.reports.orders SET PROPERTIES "gc.enabled" = false;
 
 If both catalogs have the table already, drop it without `PURGE` from the one that only reads
 it. Then set the property in the catalog that still has the table, and
-[add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to the
+[add the table](/docs/pre-aggregations/iceberg-table-changes#add-a-table-that-already-exists) to the
 other catalog again.
 
 ### Move a table out of the built-in catalog
@@ -195,7 +195,7 @@ engine, move it to a REST catalog, AWS Glue or a Hive Metastore first.
 
 Don't use these steps for an [external table](/docs/pre-aggregations/iceberg-external-tables),
 because dropping it [deletes its files](/docs/pre-aggregations/iceberg-external-tables#drop-a-table).
-Instead, [copy its rows](/docs/pre-aggregations/iceberg-tables#copy-a-table) to a table in the other
+Instead, [copy its rows](/docs/pre-aggregations/iceberg-table-changes#copy-a-table) to a table in the other
 catalog.
 
 1. Stop all writes to the table, inserts included, and find its current metadata file:
@@ -205,7 +205,7 @@ catalog.
    ```
 
 2. Drop the table from the built-in catalog without `PURGE`.
-3. [Add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to the
+3. [Add the table](/docs/pre-aggregations/iceberg-table-changes#add-a-table-that-already-exists) to the
    other catalog, with the file from step 1 as its `metadata_location`.
 4. Use the name that the table has in the other source in your queries, data models and writes.
    [Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the
@@ -228,7 +228,7 @@ and `_` become `_`.
 
 A REST catalog and S3 Tables choose the directory themselves. A table created with `location`
 has its files in that location instead, and a table added by its metadata file keeps them where
-they were. A [renamed table](/docs/pre-aggregations/iceberg-tables#rename-a-table) keeps its directory.
+they were. A [renamed table](/docs/pre-aggregations/iceberg-table-changes#rename-a-table) keeps its directory.
 
 Several directories can start with the name of the same table. A table dropped without `PURGE`
 and a failed `CREATE TABLE ... AS` leave theirs behind, and a renamed table still uses the one
@@ -246,7 +246,7 @@ the name of that source instead of `lake`. Then run the query above for each row
 `table_type` `BASE TABLE`. The rows with `VIEW` are [views](/docs/pre-aggregations/iceberg-views). In
 the built-in catalog and Hive Metastores, a view has a directory of the same form as a table, so keep
 every directory that starts with the name of a view. In a Hive Metastore, the list also has the
-[Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables) that Cube Store can read. For
+[Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables) that Cube Store can read. For
 these, the query fails with an error that says that the table is a Hive table. Keep their directories,
 which `DESCRIBE FORMATTED` shows in Hive. In AWS Glue, the list also has tables and views in other
 formats, and the query fails for them too. Keep the directories of these tables, which AWS Glue shows
@@ -357,7 +357,7 @@ IN TABLE lake.sales.orders FROM audit;
 ```
 
 The new value has to be longer than the age of the snapshot in the error, which you can tell from
-its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspect-a-table). If
+its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-queries#inspect-a-table). If
 `expire_snapshots` then fails because of an older snapshot, raise the setting again.
 
 ## Limitations
@@ -367,7 +367,7 @@ its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspe
   first, then run the statement.
 - `optimize` fails on a table with the property `write.format.default` set to `orc` or `avro`,
   because Cube Store writes only Parquet files. To use it,
-  [change the property](/docs/pre-aggregations/iceberg-tables#change-table-properties) to `parquet`. Small
+  [change the property](/docs/pre-aggregations/iceberg-table-changes#change-table-properties) to `parquet`. Small
   ORC and Avro files that the table already has are then merged into Parquet files.
 - `optimize` fails on a table with a column that has the name of an Iceberg metadata column, such
   as `_pos` or `_file`. For what to do with such a table, see the
@@ -380,14 +380,14 @@ its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspe
     [Tables in two catalogs](#tables-in-two-catalogs).
   - Tables that have their metadata outside of the `metadata` directory in their location, as
     with the table property `write.metadata.path`.
-    [Set this property to `DEFAULT`](/docs/pre-aggregations/iceberg-tables#change-table-properties)
+    [Set this property to `DEFAULT`](/docs/pre-aggregations/iceberg-table-changes#change-table-properties)
     first, which puts the next metadata file there. Files outside of the table's location stay in
     storage.
   - Tables in Amazon S3 Tables, also if you connect to them as a REST or Glue catalog.
 - On a table in AWS Glue or a Hive Metastore, `optimize`, `optimize_manifests` and
   `expire_snapshots` can fail because of where the metadata files of the table are, as other
   changes of the table can. For the cases and what to do, see
-  [Limitations of Iceberg tables](/docs/pre-aggregations/iceberg-tables#limits-of-changes).
+  [Limitations of Iceberg tables](/docs/pre-aggregations/iceberg-table-changes#limits-of-changes).
 - `expire_snapshots` and `remove_orphan_files` stop without deleting files if they can't read a metadata file that may need
   some of the files, such as one of another table. The error names the file. If the file is
   damaged and no table uses it, delete it and run the statement again. `expire_snapshots` looks
@@ -414,7 +414,7 @@ its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspe
   deletes old metadata files. `expire_snapshots` and `remove_orphan_files` then can't find out
   about branches and tags that were removed before the oldest remaining metadata file was written. Queries that still read
   such a branch or tag can fail. The other data of the table isn't affected. To avoid this,
-  [raise the table property](/docs/pre-aggregations/iceberg-tables#change-table-properties)
+  [raise the table property](/docs/pre-aggregations/iceberg-table-changes#change-table-properties)
   `write.metadata.previous-versions-max` above the number of commits that the table gets within
   `retention_threshold`.
 - Old metadata files can stay in storage even if the table property

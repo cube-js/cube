@@ -9,7 +9,7 @@ tables that are already in Cube Store, with no second database to run. Cube can 
 pre-aggregations from those cubes, in the same Cube Store.
 
 In Cube Core and in Cube, the cubes can also read [Iceberg tables][ref-iceberg-model] and
-[Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables) through Cube Store.
+[Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables) through Cube Store.
 Both are in preview. In Cube, reach out to the
 [Cube support team](/admin/account-billing/support) to activate them for your account. In Cube Core,
 they need no activation.
@@ -205,7 +205,7 @@ The rules in this section are for queries that read only tables of Cube Store it
 no indexes in a query that reads an Iceberg or Hive table, in `CREATE TABLE ... AS`, and in
 [pre-aggregations that Cube Store builds by itself](#pre-aggregation-build-strategies). A query
 can also join both kinds of tables. See
-[Join with pre-aggregations and other Cube Store tables](/docs/pre-aggregations/iceberg-tables#join-with-cube-store-tables).
+[Join with pre-aggregations and other Cube Store tables](/docs/pre-aggregations/iceberg-queries#join-with-cube-store-tables).
 
 Cube Store joins two tables if each of them has an index that starts with the columns of the
 join, or has these columns first in `CREATE TABLE`. In both cases, only columns that the query
@@ -344,7 +344,7 @@ CREATE TABLE shop.customers_by_city AS (SELECT * FROM shop.customers)
 ```
 
 The query can read tables of Cube Store itself, [Iceberg tables][ref-iceberg-model] and
-[Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables). The new
+[Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables). The new
 table gets its columns from the query, but not the indexes of the tables that the query reads. List
 every index that the new table needs. You can query the table once it has all rows. If
 the query fails, there's no new table. The query fails if it takes longer than
@@ -432,7 +432,7 @@ differently. They stay in the Cube Store that has the tables, which builds them 
 
 - A statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a row fails. For how
   Cube Store counts them and what to do instead, see
-  [Limitations of Iceberg tables](/docs/pre-aggregations/iceberg-tables#limits-of-statements).
+  [Limitations of Iceberg tables](/docs/pre-aggregations/iceberg-queries#limits-of-statements).
 - A query that reads only tables of Cube Store itself fails with
   `Query plan is nested too deeply to execute` if its plan has more than 150 levels. Subqueries
   inside each other add levels. Each switch between `+` and `-` in a chain such as `a + b - c + d`
@@ -537,7 +537,7 @@ differently. They stay in the Cube Store that has the tables, which builds them 
 [ref-pushdown]: /reference/core-data-apis/queries#query-with-pushdown
 [ref-post-processing]: /reference/core-data-apis/queries#query-with-post-processing
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit
-[ref-iceberg-model]: /docs/pre-aggregations/iceberg-tables#build-a-data-model-on-iceberg-tables
+[ref-iceberg-model]: /docs/pre-aggregations/iceberg-data-models
 [ref-iceberg-catalog]: /docs/pre-aggregations/iceberg-tables#connect-a-catalog
 [ref-time-zone]: /reference/core-data-apis/queries#time-zone
 [ref-sql-utils]: /reference/data-modeling/context-variables#sql_utils
