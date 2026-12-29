@@ -246,10 +246,29 @@ impl MetastoreCatalog {
     }
 }
 
+/// The metastore has no lost answers. It shows a change also if it couldn't save it for the next main
+/// node, so whether the change is there says nothing after this error.
+#[derive(Debug)]
+struct MetastoreError(String);
+
+impl fmt::Display for MetastoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for MetastoreError {}
+
+/// Whether it's misleading to look for the change that failed.
+pub fn is_metastore_error(error: &Error) -> bool {
+    std::error::Error::source(error).is_some_and(|source| source.is::<MetastoreError>())
+}
+
 type Committed = std::result::Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError>;
 
 fn metastore_error(error: CubeError) -> Error {
-    Error::new(ErrorKind::Unexpected, error.message)
+    let message = "The metastore of Cube Store failed";
+    Error::new(ErrorKind::Unexpected, message).with_source(MetastoreError(error.message))
 }
 
 fn checked<T>(
@@ -550,6 +569,82 @@ mod tests {
     use iceberg::io::FileIOBuilder;
     use iceberg::spec::{NestedField, PrimitiveType, Schema, Type};
     use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// A replaced main node shows such a change as made, but the next one may not know it.
+    #[tokio::test]
+    async fn changes_that_may_be_lost_are_not_looked_up() {
+        let name = "iceberg_change_may_be_lost";
+        let config = crate::config::Config::test(name);
+        let root = tempfile::tempdir().unwrap();
+        let start = |node| RocksMetaStore::start_test_node(root.path(), node, &config);
+        let catalog = MetastoreCatalog::new(
+            "lake".to_string(),
+            &format!("file://{}", root.path().join("tables").display()),
+            start("old").await.unwrap(),
+            FileIOBuilder::new(Arc::new(IcebergStorageFactory::new(true, vec![], false))).build(),
+            Runtime::current(),
+        );
+        let namespace = NamespaceIdent::new("sales".to_string());
+        let created = catalog.create_namespace(&namespace, HashMap::new()).await;
+        created.unwrap();
+        let id = NestedField::required(1, "id", Type::Primitive(PrimitiveType::Long));
+        let creation = TableCreation::builder()
+            .name("orders".to_string())
+            .schema(Schema::builder().with_fields([id.into()]).build().unwrap())
+            .build();
+        let table = catalog.create_table(&namespace, creation).await.unwrap();
+
+        start("new").await.unwrap();
+        let file = iceberg::spec::DataFileBuilder::default()
+            .content(iceberg::spec::DataContentType::Data)
+            .file_path(format!("{}/data/a.parquet", table.metadata().location()))
+            .file_format(iceberg::spec::DataFileFormat::Parquet)
+            .partition(iceberg::spec::Struct::empty())
+            .partition_spec_id(0)
+            .record_count(1)
+            .file_size_in_bytes(1)
+            .build()
+            .unwrap();
+        let append = iceberg::spec::Operation::Append;
+        let change =
+            crate::iceberg::commit::TableChange::new(table.clone(), append).add_data_files([file]);
+        let error = change.commit(&catalog).await.unwrap_err();
+        assert!(!error.leaves_table_unchanged());
+        assert!(error.to_string().contains("has taken over"), "{}", error);
+
+        let set = |key: &str| iceberg::TableUpdate::SetProperties {
+            updates: HashMap::from([(key.to_string(), "1".to_string())]),
+        };
+        let changed =
+            crate::iceberg::commit::metadata::commit_metadata(&catalog, table.clone(), |_| {
+                Ok(Some(crate::iceberg::commit::metadata::MetadataChange {
+                    updates: vec![set("a")],
+                    requirements: vec![],
+                }))
+            });
+        let error = changed.await.unwrap_err();
+        assert!(error.message.contains("has taken over"), "{}", error);
+
+        let branch = crate::sql::branches::ReferenceStatement::Create {
+            kind: crate::sql::branches::ReferenceKind::Branch,
+            name: "audit".into(),
+            or_replace: false,
+            if_not_exists: false,
+            retention: Vec::new(),
+            from: None,
+        };
+        let ident = table.identifier();
+        let created = crate::iceberg::branches::change_reference(&catalog, ident, &branch).await;
+        let error = created.unwrap_err();
+        assert!(error.to_string().contains("has taken over"), "{}", error);
+
+        let new_ident = TableIdent::new(namespace, "renamed".to_string());
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
+        let renamed = crate::iceberg::alter::rename_table(&catalog, &table, &new_ident, deadline);
+        let error = renamed.await.unwrap_err();
+        assert!(error.message.contains("has taken over"), "{}", error);
+        assert!(catalog.table_exists(&new_ident).await.unwrap());
+    }
 
     #[tokio::test]
     async fn failed_purge_can_be_repeated() {

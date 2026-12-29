@@ -3,6 +3,7 @@
 use crate::iceberg::commit::metadata::MetadataChange;
 use crate::iceberg::commit::Retries;
 use crate::iceberg::ddl;
+use crate::iceberg::metastore_catalog::is_metastore_error;
 use crate::sql::alter_table::{ColumnPosition, NewColumn, TableAlteration};
 use crate::CubeError;
 use iceberg::metadata_columns::is_metadata_column_name;
@@ -82,7 +83,7 @@ pub async fn rename_table(
     };
     // The answer can be lost, or be to a request that was repeated after the first one worked.
     let is_there = match catalog.load_table(new_ident).await {
-        Ok(found) => is_same(&found),
+        Ok(found) => is_same(&found) && !is_metastore_error(&error),
         Err(_) => false,
     };
     if is_there && matches!(catalog.table_exists(ident).await, Ok(false)) {

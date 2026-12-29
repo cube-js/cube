@@ -1,7 +1,7 @@
 use crate::config::ConfigObj;
 use crate::metastore::snapshot_info::SnapshotInfo;
 use crate::metastore::{RocksStore, RocksStoreDetails, WriteBatchContainer};
-use crate::remotefs::ExtendedRemoteFs;
+use crate::remotefs::{ExtendedRemoteFs, RemoteFile};
 use crate::CubeError;
 use async_trait::async_trait;
 use datafusion::cube_ext;
@@ -52,6 +52,10 @@ pub trait MetaStoreFs: Send + Sync {
     /// Id of the snapshot that a restart would restore, read from the remote storage.
     async fn get_current_snapshot_id(&self) -> Result<Option<u128>, CubeError>;
     async fn write_metastore_current(&self, remote_path: &str) -> Result<(), CubeError>;
+    /// Files that say which main node owns the store, with the times of their last writes.
+    async fn list_owner_files(&self) -> Result<Vec<RemoteFile>, CubeError>;
+    async fn write_owner_file(&self, name: &str) -> Result<(), CubeError>;
+    async fn delete_owner_file(&self, name: &str) -> Result<(), CubeError>;
 }
 
 #[derive(Clone)]
@@ -62,6 +66,8 @@ pub struct BaseRocksStoreFs {
     snapshots_lifetime: u64,
     // A copy of the upload-concurrency config -- we multiply this for our deletes.
     snapshots_deletion_batch_size: u64,
+    /// Held while the local copy of the name of the current snapshot is replaced or read.
+    current_copy_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl BaseRocksStoreFs {
@@ -78,6 +84,7 @@ impl BaseRocksStoreFs {
             minimum_snapshots_count,
             snapshots_lifetime,
             snapshots_deletion_batch_size,
+            current_copy_lock: Arc::new(tokio::sync::Mutex::new(())),
         })
     }
     pub fn new_for_cachestore(
@@ -93,6 +100,7 @@ impl BaseRocksStoreFs {
             minimum_snapshots_count,
             snapshots_lifetime,
             snapshots_deletion_batch_size,
+            current_copy_lock: Arc::new(tokio::sync::Mutex::new(())),
         })
     }
 
@@ -363,16 +371,34 @@ impl BaseRocksStoreFs {
 
         info!("Downloading remote {}", self.name);
 
+        let _lock = self.current_copy_lock.lock().await;
         let current_metastore_file = self
             .remote_fs
             .local_file(format!("{}-current", self.name))
             .await?;
-        if fs::metadata(current_metastore_file.as_str()).await.is_ok() {
-            fs::remove_file(current_metastore_file.as_str()).await?;
-        }
-        self.remote_fs
-            .download_file(format!("{}-current", self.name), None)
+        // Out of the way, or it would be taken for the remote file.
+        let local_copy = self
+            .remote_fs
+            .local_file(format!("previous-{}-current", self.name))
             .await?;
+        let has_local_copy = fs::rename(&current_metastore_file, &local_copy)
+            .await
+            .is_ok();
+        let downloaded = self
+            .remote_fs
+            .download_file(format!("{}-current", self.name), None)
+            .await;
+        if let Err(e) = downloaded {
+            if !has_local_copy {
+                return Err(e);
+            }
+            // Without a remote storage, the local copy is the file itself.
+            let remote = self.remote_fs.list(format!("{}-current", self.name)).await;
+            fs::rename(&local_copy, &current_metastore_file).await?;
+            if !remote?.is_empty() {
+                return Err(e);
+            }
+        }
         self.parse_local_current_snapshot_id().await
     }
 
@@ -564,7 +590,9 @@ impl MetaStoreFs for BaseRocksStoreFs {
                 snapshots.insert(millis);
             }
         }
+        let lock = self.current_copy_lock.lock().await;
         let current_id = self.parse_local_current_snapshot_id().await.unwrap_or(None);
+        drop(lock);
         let res = snapshots
             .into_iter()
             .map(|v| SnapshotInfo {
@@ -578,8 +606,32 @@ impl MetaStoreFs for BaseRocksStoreFs {
         self.load_current_snapshot_id().await
     }
     async fn write_metastore_current(&self, remote_path: &str) -> Result<(), CubeError> {
+        self.write_remote_file(format!("{}-current", self.name), remote_path)
+            .await
+    }
+
+    async fn list_owner_files(&self) -> Result<Vec<RemoteFile>, CubeError> {
+        self.remote_fs.list_with_metadata(self.owner_file("")).await
+    }
+
+    async fn write_owner_file(&self, name: &str) -> Result<(), CubeError> {
+        // Some storages refuse empty files.
+        self.write_remote_file(self.owner_file(name), name).await
+    }
+
+    async fn delete_owner_file(&self, name: &str) -> Result<(), CubeError> {
+        self.remote_fs.delete_file(self.owner_file(name)).await
+    }
+}
+
+impl BaseRocksStoreFs {
+    fn owner_file(&self, name: &str) -> String {
+        format!("{}-owner/{}", self.name, name)
+    }
+
+    async fn write_remote_file(&self, name: String, content: &str) -> Result<(), CubeError> {
         let uploads_dir = self.remote_fs.uploads_dir().await?;
-        let prefix = format!("{}-current", self.name);
+        let prefix = name.replace('/', "-");
         let (file, file_path) = cube_ext::spawn_blocking(move || {
             tempfile::Builder::new()
                 .prefix(&prefix)
@@ -589,16 +641,13 @@ impl MetaStoreFs for BaseRocksStoreFs {
         .into_parts();
 
         let mut file = fs::File::from_std(file);
-        tokio::io::AsyncWriteExt::write_all(&mut file, remote_path.as_bytes()).await?;
+        tokio::io::AsyncWriteExt::write_all(&mut file, content.as_bytes()).await?;
         // `write_all` returns before the data is in the file, and an upload would read it empty.
         tokio::io::AsyncWriteExt::flush(&mut file).await?;
         drop(file);
 
         self.remote_fs
-            .upload_file(
-                file_path.keep()?.to_str().unwrap().to_string(),
-                format!("{}-current", self.name),
-            )
+            .upload_file(file_path.keep()?.to_str().unwrap().to_string(), name)
             .await?;
         Ok(())
     }

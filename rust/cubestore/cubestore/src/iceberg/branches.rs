@@ -6,6 +6,7 @@ use crate::iceberg::commit::{
     SnapshotWriter,
 };
 use crate::iceberg::maintenance::parse_duration;
+use crate::iceberg::metastore_catalog::is_metastore_error;
 use crate::sql::branches::{ReferenceKind, ReferenceSource, ReferenceStatement};
 use iceberg::spec::{
     FormatVersion, Operation, SnapshotReference, SnapshotRetention, TableMetadata, MAIN_BRANCH,
@@ -96,6 +97,9 @@ pub async fn change_reference(
             }
             Err(e) => e,
         };
+        if is_metastore_error(&error) {
+            return Err(CommitError::Unknown(error));
+        }
         // The answer to a commit that was made can be lost, or be wrong after a retry on the way.
         let now = match catalog.load_table(ident).await {
             Ok(now) => now,

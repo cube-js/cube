@@ -6,6 +6,7 @@ pub mod index;
 pub mod job;
 pub mod listener;
 pub mod multi_index;
+mod ownership;
 pub mod partition;
 pub mod replay_handle;
 mod rocks_fs;
@@ -32,6 +33,7 @@ use cuberockstore::rocksdb::{BlockBasedOptions, Cache, Env, MergeOperands, Optio
 use log::info;
 use serde::{Deserialize, Serialize};
 use std::hash::Hash;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::{env, io::Cursor, sync::Arc};
 
@@ -54,6 +56,7 @@ use crate::metastore::multi_index::{
     MultiIndexIndexKey, MultiPartition, MultiPartitionIndexKey, MultiPartitionRocksIndex,
     MultiPartitionRocksTable,
 };
+use crate::metastore::ownership::{Confirmation, Ownership, OwnershipTiming};
 use crate::metastore::partition::PartitionIndexKey;
 use crate::metastore::replay_handle::{
     validate_seq_pointers_by_location, ReplayHandle, ReplayHandleIndexKey, ReplayHandleRocksIndex,
@@ -1173,6 +1176,10 @@ pub trait MetaStore: DIService + Send + Sync {
     async fn all_sources(&self) -> Result<Vec<IdRow<Source>>, CubeError>;
     async fn delete_source(&self, id: u64) -> Result<IdRow<Source>, CubeError>;
 
+    /// Fails if an earlier change of the built-in Iceberg catalog may be lost. This node still shows
+    /// it, so a statement could find that there is nothing left to do.
+    async fn check_iceberg_changes_are_saved(&self) -> Result<(), CubeError>;
+
     // The built-in Iceberg catalog. `catalog` is the name of its source.
     async fn iceberg_namespaces(
         &self,
@@ -1507,6 +1514,8 @@ impl RocksStoreDetails for RocksMetaStoreDetails {
     }
 }
 
+const OVERTAKEN: &str = "Another main node of Cube Store has taken over";
+
 /// Shorter than what the Iceberg module waits when it drops the table of a failed statement.
 const ICEBERG_CATALOG_UPLOAD_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -1690,6 +1699,10 @@ const IN_MEMORY_COMPACTION_FIRST_SCAN_WAIT: Duration = Duration::from_secs(600);
 #[derive(Clone)]
 pub struct RocksMetaStore {
     store: Arc<RocksStore>,
+    /// Of the last change of the built-in Iceberg catalog.
+    iceberg_change_seq: Arc<AtomicU64>,
+    /// Changes up to here are known to be there for the next main node.
+    saved_seq: Arc<AtomicU64>,
     cached_tables: Arc<CachedTables>,
     disk_space_cache: Arc<RwLock<Option<(HashMap<String, u64>, SystemTime)>>>,
     disk_space_compute_lock: Arc<tokio::sync::Mutex<()>>,
@@ -1715,6 +1728,8 @@ impl RocksMetaStore {
 
     fn new_from_store(store: Arc<RocksStore>) -> Arc<Self> {
         Arc::new(Self {
+            iceberg_change_seq: Arc::new(AtomicU64::new(0)),
+            saved_seq: Arc::new(AtomicU64::new(0)),
             store,
             cached_tables: Arc::new(CachedTables::new()),
             disk_space_cache: Arc::new(RwLock::new(None)),
@@ -1878,11 +1893,29 @@ impl RocksMetaStore {
         metastore_fs: Arc<dyn MetaStoreFs>,
         config: Arc<dyn ConfigObj>,
     ) -> Result<Arc<Self>, CubeError> {
-        let store = metastore_fs
-            .load_from_remote(&path, config, Arc::new(RocksMetaStoreDetails {}))
+        let details = Arc::new(RocksMetaStoreDetails {});
+        if !config.upload_to_remote() {
+            let store = metastore_fs.load_from_remote(path, config, details).await?;
+            return Ok(Self::new_from_store(store));
+        }
+        let ownership =
+            Ownership::claim(metastore_fs.clone(), OwnershipTiming::default(), path).await;
+        ownership.set_aside_outdated(path).await?;
+        let is_local = tokio::fs::metadata(path).await.is_ok();
+        let store = ownership
+            .beat_during(metastore_fs.load_from_remote(path, config, details))
             .await?;
-
-        Ok(Self::new_from_store(store))
+        ownership.remember(path).await?;
+        store.set_ownership(ownership);
+        let last_seq = store.last_seq();
+        let meta_store = Self::new_from_store(store);
+        if is_local {
+            // It can have changes that aren't saved.
+            meta_store
+                .iceberg_change_seq
+                .store(last_seq, Ordering::Release);
+        }
+        Ok(meta_store)
     }
 
     pub async fn wait_upload_loop(self: Arc<Self>) {
@@ -1896,7 +1929,7 @@ impl RocksMetaStore {
             .process(
                 self.clone(),
                 move |_| async move { Ok(Delay::new(Duration::from_secs(upload_interval)).await) },
-                async move |m, _| m.store.run_upload().await,
+                async move |m, _| m.store.clone().run_upload_in_loop().await,
             )
             .await;
     }
@@ -1907,6 +1940,21 @@ impl RocksMetaStore {
 
     pub async fn add_listener(&self, listener: Sender<MetaStoreEvent>) {
         self.store.add_listener(listener).await;
+    }
+
+    /// Starts one of several main nodes that share the remote storage in `root`, each with a disk of
+    /// its own.
+    #[cfg(test)]
+    pub async fn start_test_node(
+        root: &Path,
+        node: &str,
+        config: &Config,
+    ) -> Result<Arc<Self>, CubeError> {
+        let local = root.join(node);
+        let path = local.join("metastore");
+        let fs = LocalDirRemoteFs::new(Some(root.join("remote")), local);
+        let metastore_fs = BaseRocksStoreFs::new_for_metastore(fs, config.config_obj());
+        Self::load_from_remote(path.to_str().unwrap(), metastore_fs, config.config_obj()).await
     }
 
     pub fn prepare_test_metastore(test_name: &str) -> (Arc<LocalDirRemoteFs>, Arc<Self>) {
@@ -1957,26 +2005,65 @@ impl RocksMetaStore {
     {
         let result = self.write_operation(op_name, f).await?;
         if result.is_ok() {
-            let store = self.store.clone();
-            // A task of its own, because an upload must not stop halfway when the client leaves.
-            let upload = cube_ext::spawn(async move { store.persist_changes().await });
-            let error = match tokio::time::timeout(ICEBERG_CATALOG_UPLOAD_TIMEOUT, upload).await {
-                Ok(Ok(Ok(()))) => None,
-                Ok(Ok(Err(e))) => Some(e.to_string()),
-                Ok(Err(e)) => Some(e.to_string()),
-                Err(_) => Some("timed out".to_string()),
-            };
-            // The change is made, so an error would only make the client repeat it. The upload loop
-            // tries again.
-            if let Some(error) = error {
-                log::error!(
-                    "Change of the Iceberg catalog ({}) is not uploaded yet: {}",
-                    op_name,
-                    error
-                );
-            }
+            self.iceberg_change_seq
+                .fetch_max(self.store.last_seq(), Ordering::AcqRel);
+            self.save_iceberg_changes(op_name, true).await?;
         }
         Ok(result)
+    }
+
+    /// Fails if the changes made so far may be lost, also if the client was told so before.
+    /// If `can_be_late`, it's enough that the upload loop will save them.
+    async fn save_iceberg_changes(
+        &self,
+        op_name: &str,
+        can_be_late: bool,
+    ) -> Result<(), CubeError> {
+        let seq = self.store.last_seq();
+        let store = self.store.clone();
+        // A task of its own, because an upload must not stop halfway when the client leaves.
+        let upload = cube_ext::spawn(async move { store.persist_changes().await });
+        let error = match tokio::time::timeout(ICEBERG_CATALOG_UPLOAD_TIMEOUT, upload).await {
+            Ok(Ok(Ok(true))) => {
+                self.saved_seq.fetch_max(seq, Ordering::AcqRel);
+                return Ok(());
+            }
+            // The files of the change stay, as after any error with an unknown outcome.
+            Ok(Ok(Ok(false))) => return Err(Self::change_may_be_lost(OVERTAKEN)),
+            Ok(Ok(Err(e))) => e.to_string(),
+            Ok(Err(e)) => e.to_string(),
+            Err(_) => "timed out".to_string(),
+        };
+        log::error!(
+            "Change of the Iceberg catalog ({}) is not uploaded yet: {}",
+            op_name,
+            error
+        );
+        let confirm = self.store.confirm_later();
+        let confirmation = tokio::time::timeout(Duration::from_secs(5), confirm).await;
+        let reason = match confirmation.map_err(CubeError::from).flatten() {
+            // The change is made, so an error would only make the client repeat it. The upload loop
+            // tries again.
+            Ok(Confirmation::Confirmed) if can_be_late => return Ok(()),
+            Ok(Confirmation::Overtaken) => OVERTAKEN.to_string(),
+            Ok(Confirmation::Confirmed | Confirmation::NeedsSnapshot) => {
+                format!("Cube Store can't save its metastore ({})", error)
+            }
+            Err(e) => format!(
+                "Cube Store can't find out which main node is in charge ({})",
+                e
+            ),
+        };
+        Err(Self::change_may_be_lost(&reason))
+    }
+
+    fn change_may_be_lost(reason: &str) -> CubeError {
+        CubeError::user(format!(
+            "{}, so changes may be lost. When only one main node is left, check whether your \
+             change was made, and repeat it if not. If that node goes on to refuse changes, \
+             restart it and check again",
+            reason
+        ))
     }
 
     pub async fn run_upload(&self) -> Result<(), CubeError> {
@@ -4948,6 +5035,14 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
+    async fn check_iceberg_changes_are_saved(&self) -> Result<(), CubeError> {
+        let last_change = self.iceberg_change_seq.load(Ordering::Acquire);
+        if last_change <= self.saved_seq.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        self.save_iceberg_changes("an earlier one", false).await
+    }
+
     #[tracing::instrument(level = "trace", skip_all)]
     async fn create_iceberg_namespace(
         &self,
@@ -7614,6 +7709,92 @@ mod tests {
         let left = left.iter().map(|s| (s.get_id(), *s.get_row().used_at()));
         assert_eq!(left.collect::<Vec<_>>(), [(ids[1], later)]);
         RocksMetaStore::cleanup_test_metastore("iceberg_stages");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn replaced_main_node_confirms_no_catalog_changes() -> Result<(), CubeError> {
+        let config = Config::test("replaced_main_node");
+        let root = tempfile::tempdir()?;
+        let start = |node| RocksMetaStore::start_test_node(root.path(), node, &config);
+        let create = async |store: &Arc<RocksMetaStore>, name: &str| {
+            let levels = vec![name.to_string()];
+            store
+                .create_iceberg_namespace("lake".to_string(), levels, BTreeMap::new())
+                .await
+        };
+        let old = start("old").await?;
+        create(&old, "before").await?.unwrap();
+        let new = start("new").await?;
+        let error = create(&old, "during").await.unwrap_err();
+        assert!(error.message.contains("has taken over"), "{}", error);
+        create(&new, "after").await?.unwrap();
+
+        let next = start("next").await?;
+        let namespaces = next.iceberg_namespaces("lake".to_string()).await?;
+        let names = namespaces.iter().map(|n| n.get_row().levels()[0].as_str());
+        assert_eq!(
+            names.collect::<std::collections::BTreeSet<_>>(),
+            ["after", "before"].into()
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn outdated_local_metastore_is_not_used() -> Result<(), CubeError> {
+        let config = Config::test("outdated_local_metastore");
+        let root = tempfile::tempdir()?;
+        let start = |node| RocksMetaStore::start_test_node(root.path(), node, &config);
+        let old = start("old").await?;
+        old.create_schema("not_uploaded".to_string(), false).await?;
+        drop(old);
+        // Nothing is confirmed yet, and nobody else was here.
+        let old = start("old").await?;
+        old.get_schema("not_uploaded".to_string()).await?;
+        let levels = |name: &str| vec![name.to_string()];
+        let create = async |store: &Arc<RocksMetaStore>, name: &str| {
+            store
+                .create_iceberg_namespace("lake".to_string(), levels(name), BTreeMap::new())
+                .await
+        };
+        old.check_iceberg_changes_are_saved().await?;
+        assert!(root.path().join("remote/metastore-current").exists());
+        create(&old, "first").await?.unwrap();
+        drop(old);
+        let old = start("old").await?;
+        old.create_schema("kept".to_string(), false).await?;
+        drop(old);
+        // Starts that die right after their claim, or while they load the metastore.
+        let local = root.path().join("old");
+        let path = local.join("metastore");
+        let path = path.to_str().unwrap();
+        let claim = async || {
+            let fs = LocalDirRemoteFs::new(Some(root.path().join("remote")), local.clone());
+            let fs = BaseRocksStoreFs::new_for_metastore(fs, config.config_obj());
+            Ownership::claim(fs, OwnershipTiming::default(), path).await
+        };
+        claim().await;
+        claim().await.set_aside_outdated(path).await?;
+        // A start that can't write its claim.
+        let owners = root.path().join("remote/metastore-owner");
+        let hidden = root.path().join("hidden");
+        std::fs::rename(&owners, &hidden)?;
+        std::fs::write(&owners, "")?;
+        drop(start("old").await?);
+        std::fs::remove_file(&owners)?;
+        std::fs::rename(&hidden, &owners)?;
+        let old = start("old").await?;
+        old.get_schema("kept".to_string()).await?;
+
+        create(&start("new").await?, "second").await?.unwrap();
+        drop(old);
+        // The local metastore stays outdated when a start dies.
+        claim().await;
+        let old = start("old").await?;
+        for name in ["first", "second"] {
+            let found = old.iceberg_namespace("lake".to_string(), levels(name));
+            assert!(found.await?.is_ok(), "{}", name);
+        }
         Ok(())
     }
 
