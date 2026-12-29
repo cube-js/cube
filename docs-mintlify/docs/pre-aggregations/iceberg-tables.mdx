@@ -1,6 +1,6 @@
 ---
-title: Query and write Iceberg tables with Cube Store
-description: Connect Cube Store to an Apache Iceberg catalog or a Hive Metastore, query and write its tables with SQL, and build cubes on them.
+title: Connect a catalog and query Iceberg tables
+description: Connect Cube Store to an Apache Iceberg catalog or a Hive Metastore, query and list its tables with SQL, and find the pages on writing and changing them.
 ---
 
 <Warning>
@@ -187,7 +187,8 @@ see [how to read its plan][ref-reuse]. If [workers share the query][ref-workers]
 a part of it, so it can be higher than the number of files.
 
 Cube Store returns dates as timestamps. It returns times and UUIDs as strings,
-and lists, structs and maps as JSON.
+and lists, structs and maps as JSON. For numbers that Cube Store rounds and dates that it can't return, see
+[Numbers and dates](/docs/pre-aggregations/iceberg-queries#limits-of-values).
 
 ### List tables and columns
 

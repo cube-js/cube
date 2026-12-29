@@ -84,6 +84,9 @@ CREATE TABLE lake.reports.revenue PARTITION BY (country) AS
 SELECT country, sum(amount) AS revenue FROM lake.reports.orders GROUP BY country;
 ```
 
+For numbers that are rounded and timestamps that lose precision in the new table, see
+[Numbers and dates](/docs/pre-aggregations/iceberg-queries#limits-of-values).
+
 Other queries can find the new table before its rows are there. If the statement
 fails, Cube Store drops the table again, except in the case described in
 [Limitations](#limits-of-failed-writes).

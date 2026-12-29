@@ -113,6 +113,9 @@ encryption zones, they also need to reach its key servers (Hadoop KMS).
 [`CUBESTORE_LOCATION_DENY_PRIVATE_IPS`][ref-private-ips] apply to the [NameNodes](/docs/pre-aggregations/iceberg-source-options#storage), but not
 to the DataNodes and key servers that a NameNode names.
 
+If a write to HDFS fails while a DataNode is down, see
+[Memory, credentials and HDFS](/docs/pre-aggregations/iceberg-table-writes#limits-of-large-writes).
+
 ## Query Hive tables
 
 A Hive Metastore often also has tables that aren't in the Iceberg format: Parquet files in one
@@ -155,6 +158,8 @@ Other programs can add and delete files while you query the table:
 Cube Store finds columns in files by name, whatever the case of the letters. In
 queries, write column names in lower case, because the metastore keeps them that way: a column
 `userId` in the files is `userid` in a query. A column that a file lacks is `NULL`.
+For numbers that Cube Store rounds and dates that it can't return, see
+[Numbers and dates](/docs/pre-aggregations/iceberg-queries#limits-of-values).
 
 If the table has files in directories below those of its partitions, or below its own
 directory if it has no partitions, set
