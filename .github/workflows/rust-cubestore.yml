@@ -152,15 +152,6 @@ jobs:
       # and rust-cubestore-master.yml and publish.yml keep it for these targets.
       opt-level: 1
 
-  # TEMPORARY: the same build as on master
-  cubestore-opt3:
-    uses: ./.github/workflows/rust-cubestore-cross.yml
-    permissions:
-      contents: read
-      actions: read
-    with:
-      opt-level: 3
-
   cubestore_linux:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
