@@ -332,9 +332,12 @@ If partitions have many small files,
     15 digits. To avoid this in an addition, subtraction or multiplication, cast the number:
     `amount * CAST(1.2 AS DECIMAL(2, 1))`. Don't cast it in a division, because a division of two
     `DECIMAL` values keeps only a few digits after the point.
-- A query can fail when it returns a date or timestamp before September 21, 1677
-  or after April 11, 2262, such as `0001-01-01` or `9999-12-31`. Cast the column
-  to `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`.
+- A query that returns a date or timestamp before September 21, 1677 or after April 11, 2262, such
+  as `0001-01-01` or `9999-12-31`, fails in a MySQL client, and can fail in a
+  [Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs). In both, cast the column to
+  `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`. In the SQL API, cubes can return `NULL`
+  instead of such a value, with no error: see the
+  [limitations of cubes on Cube Store](/admin/connect-to-data/data-sources/cube-store#limitations).
 - Cube Store creates timestamp columns with a precision of microseconds. If you
   [copy a table](/docs/pre-aggregations/iceberg-table-changes#copy-a-table) that has columns of the Iceberg type `timestamp_ns` or
   `timestamptz_ns`, or read such columns in a `CREATE TABLE ... AS`, the new table lacks the

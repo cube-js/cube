@@ -54,13 +54,18 @@ Add Cube Store as one of [multiple data sources][ref-multiple-data-sources]. Kee
 of the other database and, in Cube Core, the `CUBEJS_CUBESTORE_*` variables. Add these:
 
 ```dotenv
-CUBEJS_DATASOURCES=default,cubestore
-CUBEJS_DS_CUBESTORE_DB_TYPE=cubestore
+CUBEJS_DATASOURCES=default,cube_store
+CUBEJS_DS_CUBE_STORE_DB_TYPE=cubestore
 ```
 
-In `CUBEJS_DATASOURCES`, `default` is the other database, and `cubestore` is a name you choose. If
-you already set this variable, add the name to its list. The second variable has this name in
-uppercase, after `CUBEJS_DS_`. Set `data_source` to the name in the cubes that read from Cube Store:
+In `CUBEJS_DATASOURCES`, `default` is the other database, and `cube_store` is a name you choose.
+In Cube, don't choose `cubestore` or `cache`, in any letter case. The [agent](/admin/ai) uses these
+names to query Cube Store in another SQL dialect than
+[the one of your cubes](#write-sql-for-your-cubes).
+
+If you already set `CUBEJS_DATASOURCES`, add the name you chose to its list. The second variable has
+that name in uppercase, after `CUBEJS_DS_`. Set `data_source` to the name in the cubes that read from
+Cube Store:
 
 <CodeGroup>
 
@@ -68,13 +73,13 @@ uppercase, after `CUBEJS_DS_`. Set `data_source` to the name in the cubes that r
 cubes:
   - name: orders
     sql_table: shop.orders
-    data_source: cubestore
+    data_source: cube_store
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
   sql_table: `shop.orders`,
-  data_source: `cubestore`
+  data_source: `cube_store`
 })
 ```
 
@@ -98,9 +103,9 @@ If Cube Store is [next to another data source](#next-to-another-data-source), pu
 the data source in these variables too:
 
 ```dotenv
-CUBEJS_DS_CUBESTORE_DB_TYPE=cubestore
-CUBEJS_DS_CUBESTORE_DB_HOST=another-cube-store-router
-CUBEJS_DS_CUBESTORE_DB_PORT=3030
+CUBEJS_DS_CUBE_STORE_DB_TYPE=cubestore
+CUBEJS_DS_CUBE_STORE_DB_HOST=another-cube-store-router
+CUBEJS_DS_CUBE_STORE_DB_PORT=3030
 ```
 
 Cube uses the address only if a variable sets the type to `cubestore`, as in these examples. If
@@ -159,9 +164,11 @@ Cube Store differs from Postgres in these ways:
   `TO_CHAR(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York', '%Y-%m-%d %H:%M')`.
 - To get the time as a timestamp in the time zone of the query, for example in a measure, use
   `SQL_UTILS.convertTz` alone. To get it in one fixed time zone, use
-  `TO_LOCAL_TIME(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York')`. A query
-  that returns the value without `TO_LOCAL_TIME` fails with `Unsupported data type`. If you cast the
-  value to `timestamp` instead, you get the time in UTC, with no error.
+  `TO_LOCAL_TIME(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York')`. Without
+  `TO_LOCAL_TIME`, a query that reads only tables of Cube Store itself fails with
+  `Unsupported data type`. A query of Iceberg or Hive tables, and a pre-aggregation that
+  [Cube Store builds by itself](#pre-aggregation-build-strategies), get the time in UTC, with no
+  error. If you cast the value to `timestamp` instead, you always get the time in UTC.
 - If the `sql` of a dimension or measure returns a `DATE`, queries that read it can fail with
   `unsupported type Date32`, and so can
   [builds that load rows into Cube](#builds-that-load-rows-into-cube), because Cube Store can't
@@ -169,12 +176,22 @@ Cube Store differs from Postgres in these ways:
   `CAST(created_at AS DATE)`, and `TO_TIMESTAMP` instead of `TO_DATE`. Queries of Iceberg and Hive
   tables don't have this problem, because Cube Store returns their dates as timestamps.
 - Cast the result of `STRING_AGG` to text, as in `STRING_AGG(status, ',')::text`. Without the cast,
-  the query fails, because Cube Store can't return the type of the result.
-- To get the time between two timestamps, use `EXTRACT(EPOCH FROM (shipped_at - created_at))`,
-  which returns whole seconds. Cube Store can't return the difference itself. You can compare it
-  with an interval, as in `shipped_at - created_at > INTERVAL '1 day'`. Sorting, grouping and
-  functions such as `GREATEST` can give a wrong result if they mix differences with intervals. See
-  [Limitations](#limitations).
+  a query that reads only tables of Cube Store itself fails. Queries of Iceberg and Hive tables, and
+  pre-aggregations that Cube Store builds by itself, don't need the cast.
+- To get the time between two timestamps in seconds, use
+  `EXTRACT(EPOCH FROM shipped_at) - EXTRACT(EPOCH FROM created_at)`. Don't use
+  `EXTRACT(EPOCH FROM (shipped_at - created_at))`. It can drop the fraction of a second, and returns
+  `NULL`, with no error, if the timestamps are more than 68 years apart.
+  If the timestamps have fractions of a second, round the result before you group or compare it, as in
+  `ROUND((EXTRACT(EPOCH FROM shipped_at) - EXTRACT(EPOCH FROM created_at)) * 1000) / 1000`.
+- Don't return the difference itself, as in `shipped_at - created_at`. A query that reads only tables
+  of Cube Store itself then fails. Queries of Iceberg and Hive tables, and pre-aggregations that Cube
+  Store builds by itself, return text such as `PT192600S`. In the SQL API, that text is `NULL` if the
+  dimension or measure is a number.
+- You can compare the difference of two timestamps with an interval, as in
+  `shipped_at - created_at > INTERVAL '1 day'`. This fails if the timestamps are centuries
+  apart, as with `9999-12-31`. For this case, and before you use a difference and an interval
+  together in any other way, see [Limitations](#limitations).
 - `EXTRACT(HOUR FROM (shipped_at - created_at))` returns the whole time in hours: 1445 for 60 days
   and 5 hours, where Postgres returns 5. To get 5, use
   `EXTRACT(HOUR FROM (shipped_at - created_at)) % 24`. `MINUTE` and `SECOND` also return the whole
@@ -190,7 +207,7 @@ Cube Store differs from Postgres in these ways:
 ## Environment variables
 
 For a [named data source](#next-to-another-data-source), put its name in each variable, as in
-`CUBEJS_DS_CUBESTORE_DB_HOST` or `CUBEJS_DS_CUBESTORE_CONCURRENCY`.
+`CUBEJS_DS_CUBE_STORE_DB_HOST` or `CUBEJS_DS_CUBE_STORE_CONCURRENCY`.
 
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
@@ -328,9 +345,14 @@ cube(`customers`, {
 
 To add an index to a table with data, or to keep the result of a query as a table, create a table
 from a query. Run the statement against Cube Store, as described in
-[Connecting][ref-sql-connecting]. In a [Source SQL tab][ref-source-sql], turn on
-**Enable DDL operations in SQL** first. If the schema of the new table doesn't exist, create it with
-`CREATE SCHEMA`.
+[Connecting][ref-sql-connecting]. To run it in a [Source SQL tab][ref-source-sql], first turn on
+**Enable DDL operations in SQL** in the deployment's **Settings → Configuration**. If the schema of
+the new table doesn't exist, create it with `CREATE SCHEMA`.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bafbcdeb-1c73-4387-ac9d-286dade175cc/-/format/auto/-/quality/smart/enable-ddl-operations-light.png" alt="Configuration flags in the deployment settings, with the Enable DDL operations in SQL toggle turned off" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/686094cd-2908-40be-aacb-95d42fbf1b5a/-/format/auto/-/quality/smart/enable-ddl-operations-dark.png" alt="Configuration flags in the deployment settings, with the Enable DDL operations in SQL toggle turned off" />
+</Frame>
 
 In Cube, `CREATE TABLE ... AS` also needs Iceberg tables to be activated for your account, even if the
 query reads none. Otherwise, it fails with `Iceberg tables are not enabled for this deployment`. To
@@ -440,9 +462,24 @@ differently. They stay in the Cube Store that has the tables, which builds them 
   the query into several. If you run Cube Store yourself, you can raise
   [`CUBESTORE_MAX_QUERY_PLAN_DEPTH`](/reference/configuration/environment-variables#cubestore_max_query_plan_depth)
   instead, together with the stack sizes described there.
-- A query fails with `has a time outside of 1677-09-21 to 2262-04-11` if it returns such a date or
-  timestamp, for example `9999-12-31`. Cast the column to text, as in
-  `CAST(valid_to AS VARCHAR)`.
+- A query can't always return a date or timestamp outside of 1677-09-21 to 2262-04-11, for example
+  `9999-12-31`. To get such a value in every API, add a `string` dimension that casts the column to
+  text, as in `CAST(valid_to AS VARCHAR)`. Without the cast:
+  - A query that reads only tables of Cube Store itself, which include pre-aggregations, fails with
+    an error such as `has a time outside of 1677-09-21 to 2262-04-11`.
+  - A query of Iceberg or Hive tables returns the value in the REST (JSON) API. In the SQL API,
+    a `time` dimension, or `MIN` or `MAX` of one, returns `NULL` instead, with no error.
+
+  Queries of all these tables also fail in these cases:
+  - They filter by a date outside of this range, as in `valid_to = '9999-12-31'` or a date range
+    that ends in 9999. Filter by a date inside it instead, as in `valid_to > '2262-01-01'`.
+  - They group such values by a granularity of a week or longer, or by a
+    [custom granularity][ref-custom-granularities] with an `interval` other than `1 second`,
+    `1 minute`, `1 hour` or `1 day`, such as `15 minutes` or `24 hours`. Set a date range that leaves
+    these values out, such as `2000-01-01` to `2100-12-31`.
+  - They compare an interval with the difference of two timestamps that are more than about 292 years
+    apart, as in `valid_to - valid_from > INTERVAL '1 day'`. Compare seconds instead, as in
+    `EXTRACT(EPOCH FROM valid_to) - EXTRACT(EPOCH FROM valid_from) > 86400`.
 - If Cube Store is older than Cube, upgrade it to the version of Cube. With a Cube Store before
   1.8.48, queries that read your tables fail with `does not support the Postgres dialect`, and
   pre-aggregation builds fail too. A later Cube Store may still not be able to build
@@ -466,8 +503,9 @@ differently. They stay in the Cube Store that has the tables, which builds them 
   the difference of two timestamps with an interval of days or months, as in
   `GREATEST(shipped_at - created_at, INTERVAL '1 day')`. So can `ORDER BY`, `GROUP BY`, `DISTINCT`
   and `IN` with a subquery. Use seconds instead, as in
-  `GREATEST(EXTRACT(EPOCH FROM (shipped_at - created_at)), 86400)`. Comparisons with `=`, `>`,
-  `BETWEEN` or `IN` with a list are correct, including in `CASE` and in the `WHERE` of a subquery.
+  `GREATEST(EXTRACT(EPOCH FROM shipped_at) - EXTRACT(EPOCH FROM created_at), 86400)`. Comparisons
+  with `=`, `>`, `BETWEEN` or `IN` with a list don't have this problem, including in `CASE` and in
+  the `WHERE` of a subquery.
 - A query fails if two of its dimensions, or two of its measures, differ only in a cast or a time
   zone, such as the dimensions `amount` and `amount::int`. To one of them, add an operation that
   doesn't change its value. If the `sql` of a measure has an aggregate function, put the operation
