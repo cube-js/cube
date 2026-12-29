@@ -57,15 +57,6 @@ jobs:
       contents: read
       actions: read # find and download dependencies from earlier runs
 
-  # TEMPORARY: runs what rust-cubestore-master.yml calls, to test it in this PR
-  debian-deps:
-    uses: ./.github/workflows/rust-cubestore-tests.yml
-    permissions:
-      contents: read
-      actions: read
-    with:
-      deps-only: true
-
   docker-image-latest:
     name: Build only :latest image
     runs-on: ${{ matrix.os }}

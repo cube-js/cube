@@ -7,10 +7,14 @@ export type DataSetSchema = {
   files: string[]
 };
 
-export async function getDataSetDescription(name: string): Promise<DataSetSchema> {
+export async function getDataSetDescription(name: string, timeout?: number): Promise<DataSetSchema> {
   const response = await fetch(
-    `https://raw.githubusercontent.com/cube-js/testing-fixtures/${DATASET_VERSION}/dataset.json`
+    `https://raw.githubusercontent.com/cube-js/testing-fixtures/${DATASET_VERSION}/dataset.json`,
+    { timeout },
   );
+  if (!response.ok) {
+    throw new Error(`Can't download dataset.json: HTTP ${response.status} ${response.statusText}`);
+  }
 
   const dataSets: DataSetSchema[] = await response.json();
 

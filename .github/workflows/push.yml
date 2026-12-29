@@ -798,7 +798,7 @@ jobs:
   docker-dev:
     needs: [latest-tag-sha, build-native-linux]
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
-    name: Build & Test :dev for ${{ matrix.name }}
+    name: Build :dev for ${{ matrix.name }}
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     outputs:
@@ -813,7 +813,6 @@ jobs:
           - 5000:5000
     strategy:
       matrix:
-        node-version: [ 24 ]
         target: [ "x86_64-unknown-linux-gnu" ]
         dockerfile:
           - dev.Dockerfile
@@ -821,6 +820,86 @@ jobs:
           - dockerfile: dev.Dockerfile
             name: Debian
             tag: tmp-dev
+      fail-fast: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Download backend-native artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build-native-linux.outputs.artifact }}
+          path: ./packages/cubejs-backend-native/
+      # current .dockerignore prevents use of native build
+      - name: Unignore native from .dockerignore
+        run: |
+          grep -v -E "packages/cubejs-backend-native/((native)|(index.node))" .dockerignore > .dockerignore.tmp
+          mv .dockerignore.tmp .dockerignore
+      - name: Build image
+        uses: docker/build-push-action@v7
+        timeout-minutes: 30
+        with:
+          context: .
+          file: ./packages/cubejs-docker/${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: localhost:5000/cubejs/cube:${{ matrix.tag }}
+      # The storage of the registry, so the test jobs pull the image from a registry of their own.
+      - name: Export image for tests
+        env:
+          REGISTRY: ${{ job.services.registry.id }}
+        run: docker cp "${REGISTRY}:/var/lib/registry" "${RUNNER_TEMP}/registry"
+      - name: Upload image for tests
+        uses: actions/upload-artifact@v7
+        with:
+          name: dev-image-registry
+          path: ${{ runner.temp }}/registry
+          compression-level: 0
+          # Like the native module, so failed test jobs can be re-run days later
+          retention-days: 5
+          if-no-files-found: error
+      - name: Install crane
+        if: env.ATTEST_CI_IMAGE == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
+        with:
+          version: v0.22.1
+      - name: Export image for attestation
+        id: ci-image
+        if: env.ATTEST_CI_IMAGE == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          SOURCE: localhost:5000/cubejs/cube:${{ matrix.tag }}
+        run: |
+          crane pull --format=oci "$SOURCE" "${RUNNER_TEMP}/ci-image"
+          echo "digest=$(crane digest "$SOURCE")" >> "$GITHUB_OUTPUT"
+      - name: Upload image for attestation
+        if: steps.ci-image.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-image
+          path: ${{ runner.temp }}/ci-image
+          compression-level: 0
+          # As long as the image for tests: re-run tests publish this artifact
+          retention-days: 5
+          if-no-files-found: error
+
+  docker-dev-test:
+    needs: [docker-dev, build-native-linux]
+    name: Test :dev for Debian (${{ matrix.suite }})
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      BIRDBOX_CUBEJS_VERSION: tmp-dev
+      BIRDBOX_CUBEJS_REGISTRY_PATH: localhost:5000/
+      DEBUG: testcontainers
+    strategy:
+      matrix:
+        node-version: [ 24 ]
+        suite: [ birdbox, postgres-driver, cypress ]
       fail-fast: false
     steps:
       - name: Checkout
@@ -861,116 +940,83 @@ jobs:
         run: yarn build
       - name: Lerna tsc
         run: yarn tsc
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-      # current .dockerignore prevents use of native build
-      - name: Unignore native from .dockerignore
+      - name: Download image
+        uses: actions/download-artifact@v8
+        with:
+          name: dev-image-registry
+          path: ${{ runner.temp }}/registry
+      - name: Start registry with the image
         run: |
-          grep -v -E "packages/cubejs-backend-native/((native)|(index.node))" .dockerignore > .dockerignore.tmp
-          mv .dockerignore.tmp .dockerignore
-      - name: Build image
-        uses: docker/build-push-action@v7
-        timeout-minutes: 30
-        with:
-          context: .
-          file: ./packages/cubejs-docker/${{ matrix.dockerfile }}
-          platforms: linux/amd64
-          push: true
-          tags: localhost:5000/cubejs/cube:${{ matrix.tag }}
-      - name: Install crane
-        if: env.ATTEST_CI_IMAGE == 'true'
-        continue-on-error: true
-        timeout-minutes: 5
-        uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
-        with:
-          version: v0.22.1
-      - name: Export image for attestation
-        id: ci-image
-        if: env.ATTEST_CI_IMAGE == 'true'
-        continue-on-error: true
-        timeout-minutes: 10
-        env:
-          SOURCE: localhost:5000/cubejs/cube:${{ matrix.tag }}
-        run: |
-          crane pull --format=oci "$SOURCE" "${RUNNER_TEMP}/ci-image"
-          echo "digest=$(crane digest "$SOURCE")" >> "$GITHUB_OUTPUT"
-      - name: Upload image for attestation
-        if: steps.ci-image.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 10
-        uses: actions/upload-artifact@v7
-        with:
-          name: ci-image
-          path: ${{ runner.temp }}/ci-image
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
+          for _ in 1 2 3 4 5; do
+            docker pull registry:2 && break
+            sleep 5
+          done
+          docker run -d -p 5000:5000 -v "${RUNNER_TEMP}/registry:/var/lib/registry" registry:2
+          for _ in 1 2 3 4 5; do
+            if docker pull "${BIRDBOX_CUBEJS_REGISTRY_PATH}cubejs/cube:${BIRDBOX_CUBEJS_VERSION}"; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Download dataset
+        if: matrix.suite != 'postgres-driver'
+        working-directory: packages/cubejs-testing
+        run: yarn run dataset:minimal
       - name: Testing CubeJS (container mode) via BirdBox
+        if: matrix.suite == 'birdbox'
+        working-directory: packages/cubejs-testing
         run: |
-          cd packages/cubejs-testing/
-          export BIRDBOX_CUBEJS_VERSION=${{ matrix.tag }}
-          export BIRDBOX_CUBEJS_REGISTRY_PATH=localhost:5000/
-          export DEBUG=testcontainers
-          yarn run dataset:minimal
           yarn run birdbox:postgresql
           yarn run birdbox:postgresql-pre-aggregations
       # - name: Testing Athena driver (container mode) via BirdBox
+      #   if: matrix.suite == 'athena-driver'
       #   env:
       #     CUBEJS_AWS_KEY: ${{ secrets.CUBEJS_AWS_KEY }}
       #     CUBEJS_AWS_SECRET: ${{ secrets.CUBEJS_AWS_SECRET }}
       #     CUBEJS_AWS_REGION: us-east-1
       #     CUBEJS_AWS_S3_OUTPUT_LOCATION: s3://cubejs-opensource/testing/output
       #     CUBEJS_DB_EXPORT_BUCKET: s3://cubejs-opensource/testing/export
-      #   run: |
-      #     cd packages/cubejs-testing/
-      #     export BIRDBOX_CUBEJS_VERSION=${{ matrix.tag }}
-      #     export BIRDBOX_CUBEJS_REGISTRY_PATH=localhost:5000/
-      #     export DEBUG=testcontainers
-      #     yarn run driver:athena --log=ignore --mode=docker
+      #   working-directory: packages/cubejs-testing
+      #   run: yarn run driver:athena --log=ignore --mode=docker
       # - name: Testing BigQuery driver (container mode) via BirdBox
+      #   if: matrix.suite == 'bigquery-driver'
       #   env:
       #     CUBEJS_DB_BQ_CREDENTIALS: ${{ secrets.CUBEJS_DB_BQ_CREDENTIALS }}
       #     CUBEJS_DB_BQ_PROJECT_ID: cube-open-source
       #     CUBEJS_DB_EXPORT_BUCKET: cube-open-source-export-bucket
-      #   run: |
-      #     cd packages/cubejs-testing/
-      #     export BIRDBOX_CUBEJS_VERSION=${{ matrix.tag }}
-      #     export BIRDBOX_CUBEJS_REGISTRY_PATH=localhost:5000/
-      #     export DEBUG=testcontainers
-      #     yarn run driver:bigquery --log=ignore --mode=docker
+      #   working-directory: packages/cubejs-testing
+      #   run: yarn run driver:bigquery --log=ignore --mode=docker
       - name: Testing PostgreSQL driver (container mode) via BirdBox
+        if: matrix.suite == 'postgres-driver'
+        working-directory: packages/cubejs-testing
         env:
           CUBEJS_DB_TYPE: postgres
           CUBEJS_DB_USER: postgres
           CUBEJS_DB_PASS: postgres
-        run: |
-          cd packages/cubejs-testing/
-          export BIRDBOX_CUBEJS_VERSION=${{ matrix.tag }}
-          export BIRDBOX_CUBEJS_REGISTRY_PATH=localhost:5000/
-          export DEBUG=testcontainers
-          yarn run driver:postgres --log=ignore --mode=docker
+        run: yarn run driver:postgres --log=ignore --mode=docker
       - name: Testing Docker image via Cypress (Chrome)
+        if: matrix.suite == 'cypress'
+        working-directory: packages/cubejs-testing
         env:
           CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}
           BIRDBOX_CYPRESS_UPDATE_SCREENSHOTS: ${{ contains(github.event.head_commit.message, '[update screenshots]') }}
+          BIRDBOX_CYPRESS_BROWSER: chrome
+          BIRDBOX_CYPRESS_TARGET: postgresql
         run: |
-          cd packages/cubejs-testing/
-          export BIRDBOX_CUBEJS_VERSION=${{ matrix.tag }}
-          export BIRDBOX_CUBEJS_REGISTRY_PATH=localhost:5000/
-          export BIRDBOX_CYPRESS_BROWSER=chrome
-          export BIRDBOX_CYPRESS_TARGET=postgresql
-          export DEBUG=testcontainers
           yarn run cypress:install
           yarn run cypress:birdbox
       - name: Upload screenshots on failure
         uses: actions/upload-artifact@v7
-        if: failure()
+        if: failure() && matrix.suite == 'cypress'
+        continue-on-error: true
         with:
-          name: cypress-screenshots-docker-dev-${{ matrix.name }}
+          name: cypress-screenshots-docker-dev-Debian
           path: packages/cubejs-testing/cypress/screenshots
 
   docker-dev-attest:
-    needs: [docker-dev]
+    # Only an image that passed the tests is published.
+    needs: [docker-dev, docker-dev-test]
     # A separate job so no project code (yarn install, tests) runs with OIDC or package write.
     if: needs.docker-dev.outputs.ci-image-digest != ''
     name: Push & attest :dev CI image

@@ -12,4 +12,5 @@ export * from './trino';
 export * from './oracle';
 export * from './kafka';
 export * from './ksql';
+export * from './retry-with-backoff';
 export * from './start-with-retry';

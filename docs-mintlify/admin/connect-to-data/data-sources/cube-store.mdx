@@ -460,6 +460,10 @@ differently. They stay in the Cube Store that has the tables, which builds them 
 
 ## Limitations
 
+- In Cube, [**Generate data model**](/docs/data-modeling/data-model-ide#generating-data-model-files)
+  and [**Generate Cube**](/docs/data-modeling/visual-modeler#add-a-cube) can't list tables in
+  Cube Store yet, Iceberg and Hive tables included.
+  [Write the cubes](/docs/pre-aggregations/iceberg-data-models#write-a-cube) instead.
 - A statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a row fails. For how
   Cube Store counts them and what to do instead, see
   [Limitations of Iceberg queries](/docs/pre-aggregations/iceberg-queries#limits-of-statements).
