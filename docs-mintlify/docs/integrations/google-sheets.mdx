@@ -120,6 +120,35 @@ To make several changes before the query runs, turn auto-run off: click the paus
 button next to **Run**. Your changes then wait until you click **Run**. Auto-run is
 on by default.
 
+### Check that a pre-aggregation serves the exploration
+
+After a run, a bolt next to **Run** shows that a pre-aggregation or the cache
+served the rows. Use it to check that your [pre-aggregations][ref-pre-aggs] cover
+the exploration.
+
+{/* TODO: video — seeing when an exploration was served from a pre-aggregation or the cache (GTM-446) */}
+
+Hover over the bolt to see where the rows came from:
+
+- **Served from a pre-aggregation:** a pre-aggregation answered the query. The bolt
+  is yellow if it's stored in Cube Store, and purple if it's [stored in your data
+  source][ref-cache-type].
+- **Served from cache:** Cube reused the result of a recent identical query. No
+  pre-aggregation served that query.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/be576ef1-9964-436b-abeb-db5f5b77f562/-/format/auto/-/quality/smart/sheets-served-from-pre-aggregation-light.png" alt="Top of the Cube for Sheets pane with a yellow bolt next to the Run button and its tooltip, Served from a pre-aggregation, next to the result on the sheet" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/883ad594-64de-4db9-8692-b6b9bc535fe4/-/format/auto/-/quality/smart/sheets-served-from-pre-aggregation-dark.png" alt="Top of the Cube for Sheets pane with a yellow bolt next to the Run button and its tooltip, Served from a pre-aggregation, next to the result on the sheet" />
+</Frame>
+
+If a run succeeds and there's no bolt, the query ran in your data source, except on
+[older Cube versions](#limitations). If there's no bolt or it says **Served from
+cache**, [find out why the query misses a pre-aggregation][ref-pre-agg-miss].
+
+The bolt covers only the exploration's own rows. Totals, subtotals and compared
+periods are separate queries. To see whether a pre-aggregation serves them,
+[check them in Query History][ref-pre-agg-check].
+
 ### Save the exploration
 
 When the exploration is ready, click **Save** to add it to your
@@ -409,6 +438,9 @@ Admins and anyone with the **Access chat history** permission can read them on
 
 ## Limitations
 
+- On [Cube versions][ref-cube-version] before v1.7.33, the bolt next to **Run** can
+  miss a pre-aggregation that served the exploration. To know for sure,
+  [check the query in Query History][ref-pre-agg-check].
 - Google Sheets doesn't tell the add-on when you select another cell, so the cell
   address at the top of the editor can lag your selection by a couple of seconds.
   Before you start or move an exploration, click the target button next to the
@@ -434,6 +466,10 @@ Admins and anyone with the **Access chat history** permission can read them on
 [ref-support]: /admin/account-billing/support
 [ref-views]: /docs/data-modeling/views
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
+[ref-pre-agg-miss]: /docs/pre-aggregations/matching-pre-aggregations#finding-out-why-a-query-misses-a-rollup
+[ref-pre-agg-check]: /docs/pre-aggregations/matching-pre-aggregations#troubleshooting
+[ref-cube-version]: /admin/deployment/cube-version
+[ref-cache-type]: /docs/pre-aggregations#cache-type
 [ref-default-ui-filters]: /reference/data-modeling/view#default_ui_filters
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-config-flags]: /admin/deployment/settings#configuration-flags
