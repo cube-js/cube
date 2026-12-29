@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.49](https://github.com/cube-js/cube/compare/v1.8.48...v1.8.49) (2026-12-29)
+
+### Bug Fixes
+
+- **cubestore:** Compare intervals by their length ([#14772](https://github.com/cube-js/cube/issues/14772)) ([f742b12](https://github.com/cube-js/cube/commit/f742b125995f53ed3f0c1d98fd49e54d4cd43ce6))
+- **cubestore:** Import UTC timestamps with a short fraction ([#14768](https://github.com/cube-js/cube/issues/14768)) ([b8aa529](https://github.com/cube-js/cube/commit/b8aa529fd30bae6f47a3ff99c4d0b1e1aefae70c))
+
+### Features
+
+- **cubestore-driver:** Support Cube Store as a data source ([#14580](https://github.com/cube-js/cube/issues/14580)) ([4aac699](https://github.com/cube-js/cube/commit/4aac699048c9069d46b870c424cfa85ca105223b))
+- **cubestore-driver:** Use the Postgres dialect for Cube Store as a data source ([#14760](https://github.com/cube-js/cube/issues/14760)) ([b2de303](https://github.com/cube-js/cube/commit/b2de30336cc1ebba6e13e2411387254bbc73f051))
+- **cubestore:** Query and write Iceberg tables ([#14845](https://github.com/cube-js/cube/issues/14845)) ([e93ce58](https://github.com/cube-js/cube/commit/e93ce5870fc9784175cf55fe5115ec822d9568cf))
+- **cubestore:** Support count_distinct_approx in rollups of a Cube Store data source ([#14594](https://github.com/cube-js/cube/issues/14594)) ([c2d3f29](https://github.com/cube-js/cube/commit/c2d3f29d64b5d7263add18208c37b0597e995681))
+- **prestodb-driver, trino-driver:** Set custom headers with CUBEJS_DB_PRESTO_HEADERS ([#14732](https://github.com/cube-js/cube/issues/14732)) ([c9426cc](https://github.com/cube-js/cube/commit/c9426cce039002918e4de2c115c731d245cf9493)), closes [#10902](https://github.com/cube-js/cube/issues/10902) [#13788](https://github.com/cube-js/cube/issues/13788)
+
 ## [1.8.48](https://github.com/cube-js/cube/compare/v1.8.47...v1.8.48) (2026-12-27)
 
 ### Bug Fixes
