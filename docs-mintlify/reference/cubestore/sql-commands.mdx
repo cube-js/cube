@@ -38,8 +38,8 @@ the hosts you run a MySQL client from, reach them, as in
 Cube doesn't expose Cube Store's port, so a MySQL client can't reach it. In
 Cube, pick **Cube Store** as the data source of a
 [Source SQL tab][ref-source-sql-tabs] or of [source SQL in
-Explore][ref-explore-source-sql] instead. By default, they run only `SELECT`,
-`WITH`, `EXPLAIN`, `SHOW` and `DESCRIBE` statements, so use them for
+Explore][ref-explore-source-sql] instead. By default, they run only
+[some statements][ref-source-sql-statements], such as `SELECT` and `EXPLAIN`, so use them for
 [Diagnostics](#diagnostics). The other commands on this page, `DUMP` and
 `QUEUE LIST` included, are rejected there unless **Enable DDL operations in
 SQL** is on in the deployment's settings. With it on, avoid `DUMP` there: it
@@ -538,6 +538,7 @@ every command, restart the node to open it again.
 [ref-cube-store-architecture]: /docs/pre-aggregations/cube-store-architecture
 [ref-cube-store-auth]: /cube-core/running-in-production#authentication
 [ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs#checking-pre-aggregations-in-cube-store
+[ref-source-sql-statements]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-cache-and-queue]: /docs/pre-aggregations/cube-store-cache-and-queue
 [ref-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache

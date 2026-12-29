@@ -247,9 +247,8 @@ node reads the smaller side of a join whole. To make these estimates better, run
 which counts the distinct values of columns. It works only on [Iceberg tables](#limits-of-analyze).
 The columns that matter are those you join by and filter on.
 Text columns and ids with large gaps between them gain the most, because the other
-statistics of a table don't tell how many distinct values they have. To run it in a
-[Source SQL tab][ref-source-sql], first turn on **Enable DDL operations in SQL** in the
-deployment's **Settings → Configuration**:
+statistics of a table don't tell how many distinct values they have. You can run it in a
+[Source SQL tab][ref-source-sql], even with **Enable DDL operations in SQL** off:
 
 ```sql
 ANALYZE lake.sales.orders;
