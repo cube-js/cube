@@ -12,6 +12,9 @@ account. In Cube Core, they need no activation.
 
 </Warning>
 
+Create Iceberg tables to keep the results of queries in your data lake. You can later correct,
+remove or merge rows in them without writing the tables again.
+
 Run the statements on this page against Cube Store, as described in
 [Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every
 statement on this page except `SELECT` and `EXPLAIN` needs **Enable DDL operations
@@ -243,6 +246,17 @@ the metastore back. For any other reason, follow all steps. If the reason is an 
 storage, first restore the access to it, or contact support.
 
 ## Limitations
+
+### Statements and tables {#limits-of-writes}
+
+- `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
+  two, use `MERGE` or a subquery.
+- Some inserts and changes of rows fail because of the format version, the file format or the column
+  names of the table. See
+  [Names, formats and encryption](/docs/pre-aggregations/iceberg-tables#limits-of-tables).
+- In AWS Glue and Hive Metastores, inserts and changes of rows can also fail because of where the
+  metadata files of the table are. See
+  [Limitations of changes](/docs/pre-aggregations/iceberg-table-changes#limits-of-changes).
 
 ### Failed writes {#limits-of-failed-writes}
 

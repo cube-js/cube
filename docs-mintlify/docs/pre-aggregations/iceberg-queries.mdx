@@ -12,7 +12,15 @@ account. In Cube Core, they need no activation.
 
 </Warning>
 
-This page covers what goes beyond a plain `SELECT`, which [Query tables](/docs/pre-aggregations/iceberg-tables#query-tables) shows.
+Once you can [query a table](/docs/pre-aggregations/iceberg-tables#query-tables), you can also add
+subtotals, keep using queries written for Trino, and join Iceberg tables with pre-aggregations. To
+find out what changed in a table, read an earlier version of it or inspect its snapshots and files.
+
+Run the statements on this page against Cube Store, as described in
+[Connecting](/reference/cubestore/sql-commands#connecting). In a
+[Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries), every
+statement on this page except `SELECT` needs **Enable DDL operations in SQL** to be on.
+
 The examples use a source named `lake`. To create it, see
 [Connect a catalog](/docs/pre-aggregations/iceberg-tables#connect-a-catalog).
 
@@ -294,8 +302,6 @@ If partitions have many small files,
 - `ROLLUP`, `CUBE` and `GROUPING SETS` work only in statements that use an Iceberg or Hive table. In
   queries that read only pre-aggregations and other Cube Store tables, compute each level of grouping in a
   separate query with a plain `GROUP BY`.
-- `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
-  two, use `MERGE` or a subquery.
 - A condition in `WHERE` that calls a function on a column, or that compares a `DATE` column with
   a timestamp, can keep Cube Store from skipping files. The result is right, but the query reads
   more files. This doesn't apply to conditions that use only

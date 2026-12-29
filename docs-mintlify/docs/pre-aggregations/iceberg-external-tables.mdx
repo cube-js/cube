@@ -197,7 +197,10 @@ tables have now.
 
 ## Limitations
 
-The [limitations of Iceberg tables][ref-limitations] apply, except those about files that a failed
+The limitations of [all Iceberg tables][ref-limitations], of
+[queries](/docs/pre-aggregations/iceberg-queries#limitations), of
+[writes](/docs/pre-aggregations/iceberg-table-writes#limitations) and of
+[changes of a table](/docs/pre-aggregations/iceberg-table-changes#limits-of-changes) apply to external tables too, except those about files that a failed
 `CREATE TABLE ... AS` leaves and about tables that Cube Store refuses to drop with `PURGE`.
 External tables also have these:
 

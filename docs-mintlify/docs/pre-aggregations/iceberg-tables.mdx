@@ -18,9 +18,6 @@ Trino, already write to your data lake, without loading a copy of it into
 Cube Store first. You can also build cubes on that data, and store results in a
 catalog where those engines can read them.
 
-Cube Store can also query the plain Parquet tables of a Hive Metastore. See
-[Query Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables).
-
 To create Iceberg tables that only Cube Store uses, you don't need to connect a catalog or set up
 a bucket. See [Create Iceberg tables in the storage of Cube Store][ref-external].
 
@@ -192,10 +189,6 @@ a part of it, so it can be higher than the number of files.
 Cube Store returns dates as timestamps. It returns times and UUIDs as strings,
 and lists, structs and maps as JSON.
 
-To add subtotals, run queries written for Trino, join with tables of Cube Store, read an earlier
-version of a table or look at its files and snapshots, see
-[Query Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-queries).
-
 ### List tables and columns
 
 To find out what a source has, query its `information_schema`. It has the tables
@@ -242,7 +235,28 @@ those that Cube creates for streaming pre-aggregations:
 SELECT name, type FROM system.sources;
 ```
 
+## Subtotals, Trino queries and joins
+
+<span id="join-with-cube-store-tables" />
+<span id="limits-of-statements" />
+
+To add subtotals, run queries written for Trino, or join Iceberg tables with pre-aggregations and
+other tables of Cube Store, see [Query Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-queries).
+That page also has the [limits of statements](/docs/pre-aggregations/iceberg-queries#limits-of-statements).
+
+## Earlier versions and metadata
+
+<span id="query-an-earlier-version-of-a-table" />
+<span id="inspect-a-table" />
+
+To see a table as it was before a change, see
+[Query an earlier version of a table](/docs/pre-aggregations/iceberg-queries#query-an-earlier-version-of-a-table).
+For its snapshots, files, partitions and properties, see
+[Inspect a table](/docs/pre-aggregations/iceberg-queries#inspect-a-table).
+
 ## Query Hive tables
+
+<span id="limits-of-hive-tables" />
 
 A source of type `hive` can also read the tables of the metastore that aren't Iceberg tables, if
 their files are Parquet. See [Query Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables).
@@ -259,11 +273,20 @@ With Cube Store as a data source, cubes can read Iceberg tables. See
 
 ## Change and delete rows
 
+<span id="when-others-write-to-the-table" />
+<span id="how-changes-are-stored" />
+<span id="limits-of-failed-writes" />
+
 `UPDATE`, `DELETE` and `MERGE` change rows of a table. See
 [Change and delete rows](/docs/pre-aggregations/iceberg-table-writes#change-and-delete-rows). If a write fails while Cube Store is updated, see
 [Changes fail during an update of Cube Store](/docs/pre-aggregations/iceberg-table-writes#changes-fail-during-an-update).
 
 ## Change a table
+
+<span id="rename-a-table" />
+<span id="change-the-partitioning" />
+<span id="change-table-properties" />
+<span id="limits-of-changes" />
 
 `ALTER TABLE` changes the name, columns, partitioning and properties of a table. See
 [Change a table](/docs/pre-aggregations/iceberg-table-changes#change-a-table).
@@ -291,6 +314,8 @@ files, delete old ones, find the files of a table, or get back tables and views 
 the built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenance].
 
 ## Options of a source
+
+<span id="storage" />
 
 For the options of each type of catalog and storage, see
 [Options of an Iceberg source](/docs/pre-aggregations/iceberg-source-options).
