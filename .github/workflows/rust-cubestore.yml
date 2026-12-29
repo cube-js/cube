@@ -7,6 +7,7 @@ on:
       - '.github/workflows/rust-cubestore.yml'
       - '.github/workflows/rust-cubestore-cross.yml'
       - '.github/workflows/rust-cubestore-linux.yml'
+      - '.github/workflows/rust-cubestore-tests.yml'
       - '.github/actions/find-artifact/**'
       - '.github/actions/cubestore-deps.sh'
       - '.github/actions/.gitattributes'
@@ -51,66 +52,10 @@ jobs:
         working-directory: rust/cubestore
 
   debian:
-    name: Debian Rust ${{ matrix.rust }} (${{ matrix.shard }})
-    # 22.04 has gcc 11, new binutils (ld)
-    runs-on: ubuntu-22.04
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        rust: [nightly-2026-11-07]
-        shard: [unit, integration-1, integration-2]
-        # Integration tests are split by the last letter of the target name, because cargo can't exclude
-        # a target. Keep the two patterns complementary, so that a new target always runs in one of them.
-        include:
-          # in-process, multi-process
-          - shard: integration-1
-            test: '*s'
-          # cluster, migration
-          - shard: integration-2
-            test: '*[!s]'
-    container:
-      image: cubejs/rust-builder:trixie-llvm-22
-    env:
-      RUST: ${{ matrix.rust }}
-    steps:
-      - name: Prepare directories
-        # See TMPDIR comment below
-        run: mkdir /__w/tmp
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: ${{ matrix.rust }}
-          # override: true # this is by default on
-          rustflags: ""
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ./rust/cubestore -> target
-          # We should use a separate key for testing to pass disk space limitations
-          shared-key: cubestore-testing
-          key: ubuntu-22.04
-          # The shards build the same dependencies, and saving them takes 3 minutes
-          save-if: ${{ matrix.shard == 'unit' }}
-      - name: Run unit and doc tests
-        if: matrix.shard == 'unit'
-        env:
-          # LocalDirRemoteFs expect that std::env::temp_dir and its local dir is on same FS, to use `rename`
-          # On Unix it's controlled by TMPDIR
-          # When using `container` in GHA checkout will be located in `/__w`, and that's a separate mount from `/tmp`
-          TMPDIR: /__w/tmp
-        run: |
-          cargo test --lib --bins -- --test-threads=1
-          cargo test --doc -- --test-threads=1
-        working-directory: rust/cubestore
-      - name: Run integration tests
-        if: matrix.shard != 'unit'
-        env:
-          TMPDIR: /__w/tmp # see above
-          TEST_TARGETS: ${{ matrix.test }}
-        run: cargo test --test "$TEST_TARGETS" -- --test-threads=1
-        working-directory: rust/cubestore
+    uses: ./.github/workflows/rust-cubestore-tests.yml
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
 
   docker-image-latest:
     name: Build only :latest image
