@@ -72,7 +72,9 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          JOB="$(git -c safe.directory='*' rev-parse HEAD:.github/workflows/rust-cubestore-linux.yml)"
+          # The checkout belongs to another user, and the git of the older images ignores this setting in `-c`
+          git config --global --add safe.directory "$PWD"
+          JOB="$(git rev-parse HEAD:.github/workflows/rust-cubestore-linux.yml)"
           DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$JOB")"
           echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
       - name: Find dependencies built from the same versions
