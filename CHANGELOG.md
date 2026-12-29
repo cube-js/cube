@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
+
+### Bug Fixes
+
+- **cubestore:** Fix joins on decimal columns of Iceberg tables ([#14881](https://github.com/cube-js/cube/issues/14881)) ([b2680bd](https://github.com/cube-js/cube/commit/b2680bd09029636e986ec4b6b2294a6caed22027)), closes [cube-js/iceberg-rust#1](https://github.com/cube-js/iceberg-rust/issues/1)
+
+### Performance Improvements
+
+- **cubestore:** Fix slow planning of queries over many wide tables ([#14891](https://github.com/cube-js/cube/issues/14891)) ([2bb903a](https://github.com/cube-js/cube/commit/2bb903a2d88aa5073cbc7a1edc0d17d0f493d148))
+
 ## [1.8.49](https://github.com/cube-js/cube/compare/v1.8.48...v1.8.49) (2026-12-29)
 
 ### Bug Fixes
