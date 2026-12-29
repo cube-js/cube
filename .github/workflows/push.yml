@@ -944,7 +944,18 @@ jobs:
         run: yarn build
       - name: Lerna tsc
         run: yarn tsc
+      # It takes less than a minute, but a stalled download hangs until the job times out
       - name: Download image
+        id: download-image
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/download-artifact@v8
+        with:
+          name: dev-image-registry-missing # TEMPORARY: tests the retry
+          path: ${{ runner.temp }}/registry
+      - name: Download image (retry)
+        if: steps.download-image.outcome != 'success'
+        timeout-minutes: 10
         uses: actions/download-artifact@v8
         with:
           name: dev-image-registry

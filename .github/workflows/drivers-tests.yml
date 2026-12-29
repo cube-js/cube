@@ -426,7 +426,18 @@ jobs:
           cd packages/cubejs-testing-drivers
           yarn tsc
 
+      # It takes less than a minute, but a stalled download hangs until the job times out
       - name: Download Docker image artifact
+        id: download-image
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/download-artifact@v8
+        with:
+          name: docker-image-missing # TEMPORARY: tests the retry
+
+      - name: Download Docker image artifact (retry)
+        if: steps.download-image.outcome != 'success'
+        timeout-minutes: 10
         uses: actions/download-artifact@v8
         with:
           name: docker-image
