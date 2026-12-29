@@ -172,7 +172,9 @@ split partition are moved into its new partitions (see
 
 If you set
 [`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](/reference/configuration/environment-variables#cubestore_compaction_readiness_chunks_threshold),
-a pre-aggregation build loaded from files finishes only once every partition of its
+a pre-aggregation build that Cube Store loads from files or
+[runs by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies)
+finishes only once every partition of its
 new table has at most that many chunks, so the first queries don't read many
 unmerged chunks. Streaming tables don't wait.
 

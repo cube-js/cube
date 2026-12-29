@@ -1581,7 +1581,10 @@ impl SchedulerImpl {
                 .get_active_partitions_by_index_id(index.get_id())
                 .await?
             {
-                if self.has_persistent_chunks(p.get_id()).await? {
+                // Partitions of a partitioned index are never deferred and compact the regular way.
+                if p.get_row().multi_partition_id().is_none()
+                    && self.has_persistent_chunks(p.get_id()).await?
+                {
                     self.schedule_partition_to_compact(&p).await?;
                 }
             }

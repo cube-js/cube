@@ -4144,7 +4144,13 @@ in a compaction after its last import (a deferred build), so rows of large impor
 level of repeated splits. While imports run, it only merges chunks (see
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)).
 After the last import, it splits each partition with no 16-partition cap, into
-as many partitions as the rows and file size it reads need. Set it on the router and on every worker. See [partition
+as many partitions as the rows and file size it reads need. For a table created
+with `CREATE TABLE ... AS`, the first compaction of each partition before the
+table is ready also has no 16-partition cap, and the limits of
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
+and
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
+apply to it. Set it on the router and on every worker. See [partition
 splits][ref-cubestore-partition-splits].
 
 | Possible values | Default |
