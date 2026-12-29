@@ -3861,8 +3861,12 @@ applies to statements that change [Iceberg tables][ref-cubestore-iceberg], inclu
 `CREATE TABLE ... AS` for Cube Store tables, which includes
 [pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies).
 For them, only the router's value counts. Streaming imports have no timeout.
-`CREATE TABLE` fails with `Timeout during create table finalization` if the new
-table isn't ready within twice this value. Set the same value on the router and
+A `CREATE TABLE` that loads files fails with `Timeout during create table
+finalization` if the new table isn't ready within twice this value.
+`CREATE TABLE ... AS` has this value to run its query and store the rows. If
+[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
+is set, it then has twice this value for compaction, and fails with the same
+error past that. Set the same value on the router and
 on every worker.
 
 | Possible values           | Default            |
@@ -4068,6 +4072,8 @@ splits][ref-cubestore-partition-splits] and
 
 Cube Store compacts a partition's persisted chunks into its main file once
 the partition holds more than this many of them. In-memory chunks don't count.
+Partitions of a new table can wait until all its files are loaded: see
+[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build).
 [`CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`](#cubestore_compaction_chunks_threshold_multiplier)
 scales this value.
 
@@ -4078,7 +4084,8 @@ scales this value.
 ### `CUBESTORE_CHUNKS_MAX_LIFETIME_THRESHOLD`
 
 How old, in seconds, a partition's oldest persisted chunk gets before Cube
-Store compacts the partition's chunks.
+Store compacts the partition's chunks. Partitions of a new table can wait until all its files are loaded: see
+[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build).
 
 | Possible values           | Default            |
 | ------------------------- | ------------------ |
@@ -4087,7 +4094,9 @@ Store compacts the partition's chunks.
 ### `CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD`
 
 Cube Store compacts a partition's persisted chunks once all of its chunks,
-in-memory ones included, hold more than this many rows. It also caps the rows
+in-memory ones included, hold more than this many rows. Partitions of a new table can wait until all its files are loaded: see
+[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build).
+It also caps the rows
 one compaction takes in.
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
 caps a [deferred build](#cubestore_deferred_table_build) and the chunk merges before it instead.

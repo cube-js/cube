@@ -21,7 +21,7 @@ use crate::store::{ChunkStore, WALStore};
 use crate::util::lock::acquire_lock;
 use crate::util::time_span::warn_long_fut;
 use crate::util::WorkerLoop;
-use crate::CubeError;
+use crate::{CubeError, CubeErrorCauseType};
 use chrono::Utc;
 use datafusion::cube_ext;
 use futures::future::join_all;
@@ -1567,8 +1567,8 @@ impl SchedulerImpl {
     async fn schedule_deferred_build(&self, table_id: u64) -> Result<(), CubeError> {
         let table = match self.meta_store.get_table_by_id(table_id).await {
             Ok(t) => t,
-            // Dropped meanwhile.
-            Err(_) => return Ok(()),
+            Err(e) if is_not_found(&e) => return Ok(()),
+            Err(e) => return Err(e),
         };
         if table.get_row().is_streaming()
             || table_imports_pending(self.meta_store.as_ref(), &table).await?
@@ -1609,8 +1609,12 @@ impl SchedulerImpl {
             .await
         {
             Ok(p) => p,
-            // Dropped meanwhile.
-            Err(_) => return Ok(()),
+            Err(e) => {
+                return match self.meta_store.get_partition(partition_id).await {
+                    Err(missing) if is_not_found(&missing) => Ok(()),
+                    _ => Err(e),
+                }
+            }
         };
         let ready = table.get_row().is_ready();
         // A deferred build finishes within the create-table deadline, so a table ready past it
@@ -1735,6 +1739,11 @@ pub enum GCTask {
 fn abandoned_table_age(import_job_timeout: u64) -> i64 {
     let timeout = i64::try_from(import_job_timeout).unwrap_or(i64::MAX);
     timeout.saturating_mul(3).max(1800)
+}
+
+// A row lookup fails with a user error only when the row is gone, e.g. its table was dropped.
+fn is_not_found(e: &CubeError) -> bool {
+    e.cause == CubeErrorCauseType::User
 }
 
 #[cfg(test)]
@@ -2127,6 +2136,116 @@ mod tests {
             )
             .await
         );
+    }
+
+    // Partitions of a partitioned index compact the regular way, so the end of the imports and
+    // their finished compactions leave them alone below the regular thresholds.
+    #[tokio::test]
+    async fn deferred_build_skips_partitioned_index() {
+        use crate::metastore::{Column, ColumnType, IndexDef, IndexType};
+        let name = "deferred_build_skips_partitioned_index";
+        let config = Config::test(name).update_config(|mut c| {
+            c.compaction_readiness_chunks_threshold = Some(10);
+            c.compaction_chunks_count_threshold = 10;
+            c.deferred_table_build_enabled = true;
+            c
+        });
+        let (meta_store, scheduler) = test_scheduler(name, config.config_obj());
+        meta_store
+            .create_schema("s".to_string(), false)
+            .await
+            .unwrap();
+        let columns = vec![Column::new("n".to_string(), ColumnType::Int, 0)];
+        meta_store
+            .create_partitioned_index("s".to_string(), "mi".to_string(), columns.clone(), false)
+            .await
+            .unwrap();
+        let table = meta_store
+            .create_table(
+                "s".to_string(),
+                "t".to_string(),
+                columns,
+                Some(vec!["loc".to_string()]),
+                None,
+                vec![IndexDef {
+                    name: "#mi0".to_string(),
+                    columns: vec!["n".to_string()],
+                    multi_index: Some("mi".to_string()),
+                    index_type: IndexType::Regular,
+                }],
+                false,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
+                None,
+            )
+            .await
+            .unwrap();
+        let mut partitions = Vec::new();
+        for index in meta_store.get_table_indexes(table.get_id()).await.unwrap() {
+            for p in meta_store
+                .get_active_partitions_by_index_id(index.get_id())
+                .await
+                .unwrap()
+            {
+                if p.get_row().multi_partition_id().is_some() {
+                    partitions.push(p.get_id());
+                }
+            }
+        }
+        assert!(!partitions.is_empty());
+        for &partition in &partitions {
+            for _ in 0..2 {
+                let chunk = meta_store
+                    .create_chunk(partition, 20, None, None, false)
+                    .await
+                    .unwrap();
+                meta_store.chunk_uploaded(chunk.get_id()).await.unwrap();
+            }
+        }
+        add_import_job(&meta_store, table.get_id(), "loc", "node").await;
+        let import = meta_store
+            .get_job_by_ref(
+                RowKey::Table(TableId::Tables, table.get_id()),
+                JobType::TableImportCSV("loc".to_string()),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        let import = meta_store.delete_job(import.get_id()).await.unwrap();
+        scheduler
+            .process_event(MetaStoreEvent::DeleteJob(import))
+            .await
+            .unwrap();
+        for &partition in &partitions {
+            let compaction = Job::new(
+                RowKey::Table(TableId::Partitions, partition),
+                JobType::PartitionCompaction,
+                "node".to_string(),
+            );
+            scheduler
+                .process_event(MetaStoreEvent::DeleteJob(IdRow::new(0, compaction)))
+                .await
+                .unwrap();
+            assert!(meta_store
+                .get_job_by_ref(
+                    RowKey::Table(TableId::Partitions, partition),
+                    JobType::PartitionCompaction,
+                )
+                .await
+                .unwrap()
+                .is_none());
+        }
+        RocksMetaStore::cleanup_test_metastore(name);
+        let _ = fs::remove_dir_all(config.local_dir());
+        let _ = fs::remove_dir_all(config.remote_dir());
     }
 
     // Whether a compaction is scheduled after the last import ends while a compaction that saw
