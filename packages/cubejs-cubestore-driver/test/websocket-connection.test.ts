@@ -252,6 +252,28 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
   });
 
+  describe('blocked event loop', () => {
+    beforeEach(() => {
+      process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT = '1';
+    });
+
+    afterEach(() => {
+      delete process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT;
+    });
+
+    it('does not discard an answer that has arrived but was not read yet', async () => {
+      server.handler = ({ messageId }, client) => {
+        client.ws.send(buildErrorMessage(messageId, answeredBy(client.index)));
+        // The heartbeat check is overdue by the time the driver can read the answer
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 6000);
+      };
+      connection = new WebSocketConnection(server.url);
+
+      await expectAnsweredBy(query('SELECT 1'), 0);
+      expect(server.connections).toHaveLength(1);
+    }, JEST_TIMEOUT);
+  });
+
   describe('wrong connection', () => {
     const WRONG_CONNECTION = 'WrongConnection: Error while processing query SELECT 1: Internal: ' +
       'Tenant on staging channel, but cubestore trying to start on release channel';

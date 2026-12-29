@@ -196,11 +196,21 @@ export class WebSocketConnection {
             return;
           }
 
-          if (new Date().getTime() - webSocket.lastHeartBeat.getTime() > this.noHeartBeatTimeout * 1000) {
-            // Not close(): it waits up to 30 seconds for the peer's close frame,
-            // which a dead connection never delivers, and everything in flight is
-            // held until 'close' re-sends it over a new connection.
-            webSocket.terminate();
+          const isDead = () => (
+            new Date().getTime() - webSocket.lastHeartBeat.getTime() > this.noHeartBeatTimeout * 1000
+          );
+
+          if (isDead()) {
+            // Checked again once the socket has been read: if the event loop was
+            // blocked, what arrived meanwhile is still waiting there.
+            setImmediate(() => {
+              if (isDead()) {
+                // Not close(): it waits up to 30 seconds for the peer's close frame,
+                // which a dead connection never delivers, and everything in flight is
+                // held until 'close' re-sends it over a new connection.
+                webSocket.terminate();
+              }
+            });
           }
         }, 5000);
 
