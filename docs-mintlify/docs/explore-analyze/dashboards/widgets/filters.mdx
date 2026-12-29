@@ -680,18 +680,16 @@ A date source narrows the list with a filter, so put its dimension under
 `dimensions` too, not only under `time_dimension`. See [Matching queries with
 pre-aggregations][ref-matching-pre-aggregations].
 
-A rollup usually can't serve two kinds of value lists, because Cube reads them
-with [ungrouped queries][ref-matching-ungrouped]:
+For a filter on a [workbook calculated dimension](#calculated-dimensions),
+include every dimension that the field's formula uses, not the field itself. For
+example, include `status` for a filter on `UPPER(status)`. Do the same for each
+source on a workbook calculated dimension of the same view. If a formula uses a
+time dimension, put it under `dimensions` too, not only under `time_dimension`.
 
-- the list of a filter on a [workbook calculated
-  dimension](#calculated-dimensions);
-- a faceted filter's list, while a source on a workbook calculated dimension of
-  the same view narrows it. The exception is a condition that Cube can turn into
-  a filter on a dimension of the view. For example, when `LEFT(status, 3)` `is`
-  the single value `com`, Cube filters by `status` `starts with` `com` instead.
-
-Storing every dimension that the workbook field uses isn't enough. To serve
-these lists from a rollup, [add the field to the data
+A rollup can't serve a formula that uses a function listed for *Cube Store,
+pre-aggregations* in [Pushdown by data source][ref-pushdown-by-data-source],
+such as `TO_CHAR` or `DATEDIFF`, so the list loads from the data source. To
+serve it from a rollup, [add the field to the data
 model](/docs/explore-analyze/workbooks/calculated-fields#promoting-to-the-data-model)
 and include the new dimension in the rollup's `dimensions`. Then, in each filter
 that uses the workbook field, pick the new dimension instead.
@@ -721,9 +719,6 @@ The filter works like any other, except:
   but not map the filter to another member.
 - It doesn't offer [`top` and `bottom`](#top-n-and-bottom-n).
 - Its default can't come [from the data](#defaults-resolved-from-the-data).
-- Its value list usually [can't be served from a
-  pre-aggregation](#serve-the-value-list-from-a-pre-aggregation), so it can load
-  slower. Charts it filters can still use pre-aggregations.
 - It lets [more operators narrow a faceted filter's
   list](#faceted-filter-not-narrowed), such as `is not` on a fixed date.
 - As a source of a faceted filter, it narrows only the value list, not the
@@ -1017,8 +1012,8 @@ No value fits everything that narrows the list. Check each of these:
 [ref-granularities]: /docs/data-modeling/dimensions#custom-granularities
 [ref-matching-case]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#matching-case
 [ref-matching-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations
-[ref-matching-ungrouped]: /docs/pre-aggregations/matching-pre-aggregations#matching-ungrouped-queries
 [ref-pre-aggregations]: /docs/pre-aggregations
+[ref-pushdown-by-data-source]: /reference/core-data-apis/sql-api/reference#pushdown-by-data-source
 [ref-relative-date-values]: /reference/data-modeling/view#default_ui_filters
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-schedule-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
