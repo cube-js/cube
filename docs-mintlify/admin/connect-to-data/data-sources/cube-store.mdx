@@ -343,7 +343,7 @@ CREATE TABLE shop.customers_by_city AS (SELECT * FROM shop.customers)
   INDEX by_city (city);
 ```
 
-The query can read tables of Cube Store itself, [Iceberg tables][ref-iceberg-model] and
+The query can read tables of Cube Store itself, [Iceberg tables](/docs/pre-aggregations/iceberg-tables#query-tables) and
 [Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables). The new
 table gets its columns from the query, but not the indexes of the tables that the query reads. List
 every index that the new table needs. You can query the table once it has all rows. If

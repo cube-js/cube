@@ -259,6 +259,10 @@ storage, first restore the access to it, or contact support.
 - In AWS Glue and Hive Metastores, inserts and changes of rows can also fail because of where the
   metadata files of the table are. See
   [Limitations of changes](/docs/pre-aggregations/iceberg-table-changes#limits-of-changes).
+- In the built-in catalog, a change that succeeded can still be lost if the router is replaced or
+  loses its disk. See [Built-in catalog](/docs/pre-aggregations/iceberg-tables#limits-of-the-built-in-catalog).
+- In Azure Data Lake Storage, changes can fail because of characters in the paths of files. See
+  [Azure Data Lake Storage](/docs/pre-aggregations/iceberg-tables#limits-of-azure).
 
 ### Failed writes {#limits-of-failed-writes}
 

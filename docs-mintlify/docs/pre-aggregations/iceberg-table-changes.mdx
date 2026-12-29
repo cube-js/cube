@@ -301,6 +301,10 @@ read [Tables in two catalogs](/docs/pre-aggregations/iceberg-table-maintenance#t
 - A table that you add by its metadata file keeps the location that the file has. If
   that's an `s3://` address, a Hive Metastore that knows only `s3a://` addresses can't
   add the table. Set up the metastore for `s3://` addresses first.
+- In the built-in catalog, a change that succeeded can still be lost if the router is replaced or
+  loses its disk. See [Built-in catalog](/docs/pre-aggregations/iceberg-tables#limits-of-the-built-in-catalog).
+- In Azure Data Lake Storage, changes can fail because of characters in the paths of files. See
+  [Azure Data Lake Storage](/docs/pre-aggregations/iceberg-tables#limits-of-azure).
 
 [link-properties]: https://iceberg.apache.org/docs/latest/configuration/#write-properties
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
