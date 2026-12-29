@@ -795,7 +795,8 @@ where
     match value {
         FieldValue::Null => builder.append_null(),
         FieldValue::Number(number) => builder.append_value(from_f64(number)),
-        FieldValue::String(s) => match s.parse::<T::Native>() {
+        // Fixed-width CHAR(n) columns pad numbers with spaces, e.g. "12  "
+        FieldValue::String(s) => match s.trim().parse::<T::Native>() {
             Ok(v) => builder.append_value(v),
             Err(error) => {
                 warn!("Unable to parse value {:?} as {}: {}", s, type_name, error);
@@ -2299,6 +2300,29 @@ mod tests {
             vec![Arc::new(Int64Array::from((0..rows as i64).collect::<Vec<_>>())) as ArrayRef],
         )
         .unwrap()
+    }
+
+    #[test]
+    fn append_number_trims_whitespace_around_numeric_strings() {
+        let mut f64_builder = Float64Builder::with_capacity(4);
+        for s in ["12  ", " 7.5", "\t3\n", "abc"] {
+            append_number(&mut f64_builder, FieldValue::String(s.into()), |n| n, "f64").unwrap();
+        }
+        let array = f64_builder.finish();
+        assert_eq!(array.value(0), 12.0);
+        assert_eq!(array.value(1), 7.5);
+        assert_eq!(array.value(2), 3.0);
+        assert!(array.is_null(3));
+
+        let mut i64_builder = Int64Builder::with_capacity(1);
+        append_number(
+            &mut i64_builder,
+            FieldValue::String("42 ".into()),
+            |n| n.round() as i64,
+            "i64",
+        )
+        .unwrap();
+        assert_eq!(i64_builder.finish().value(0), 42);
     }
 
     #[test]
