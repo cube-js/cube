@@ -262,6 +262,13 @@ jobs:
       # secrets as job-level environment variables, then referencing the environment variables
       # to conditionally run steps in the job.
       DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY: ${{ secrets.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY }}
+      # Cube drops pre-aggregation tables it doesn't use, so the legacy planner job gets its own
+      # schema. BigQuery gets one per run: concurrent runs dropped each other's tables there.
+      # Empty means the fixture's default.
+      DRIVERS_TESTS_CUBEJS_PRE_AGGREGATIONS_SCHEMA: >-
+        ${{ matrix.database == 'bigquery-export-bucket-gcs'
+        && format('drivers_tests_preaggs_{0}_{1}', github.run_id, matrix.use_tesseract_sql_planner)
+        || (!matrix.use_tesseract_sql_planner && 'drivers_tests_preaggs_legacy' || '') }}
 
     # redshift Test Serverless Instance is so tiny that it can't serve a few test suites at once,
     # so we constrain it to 1 test suite at time. `queue: max` makes extra suites wait instead of
@@ -405,10 +412,6 @@ jobs:
           DRIVERS_TESTS_CUBEJS_TRANSPILATION_NATIVE: false
           DRIVERS_TESTS_CUBEJS_TESSERACT_SQL_PLANNER: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.use_tesseract_sql_planner) || matrix.use_tesseract_sql_planner }}
 
-          # Cube drops pre-aggregation tables it doesn't use, so the legacy planner job gets its own
-          # schema. Empty means the fixture's default.
-          DRIVERS_TESTS_CUBEJS_PRE_AGGREGATIONS_SCHEMA: ${{ !matrix.use_tesseract_sql_planner && 'drivers_tests_preaggs_legacy' || '' }}
-
           # Athena
           DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY: ${{ secrets.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY }}
           DRIVERS_TESTS_ATHENA_CUBEJS_AWS_SECRET: ${{ secrets.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_SECRET }}
@@ -450,3 +453,31 @@ jobs:
             export DEBUG=testcontainers
             yarn ${{ matrix.database }}-full
 
+      - name: Drop the BigQuery dataset of this run
+        if: |
+          always() && matrix.database == 'bigquery-export-bucket-gcs' && env.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        working-directory: packages/cubejs-bigquery-driver
+        env:
+          BQ_CREDENTIALS: ${{ secrets.DRIVERS_TESTS_CUBEJS_DB_BQ_CREDENTIALS }}
+        run: |
+          node <<'EOF'
+          const { BigQuery } = require('@google-cloud/bigquery');
+
+          const credentials = JSON.parse(Buffer.from(process.env.BQ_CREDENTIALS, 'base64').toString('utf8'));
+          const dataset = process.env.DRIVERS_TESTS_CUBEJS_PRE_AGGREGATIONS_SCHEMA;
+
+          (async () => {
+            try {
+              await new BigQuery({ projectId: 'cube-open-source', credentials }).dataset(dataset).delete({ force: true });
+              console.log(`Dropped ${dataset}`);
+            } catch (e) {
+              // The tests failed before they created it
+              if (e.code !== 404) {
+                throw e;
+              }
+              console.log(`${dataset} doesn't exist`);
+            }
+          })();
+          EOF
