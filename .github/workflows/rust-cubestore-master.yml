@@ -6,7 +6,9 @@ on:
       - '.github/workflows/rust-cubestore-cross.yml'
       - '.github/actions/find-artifact/**'
       - '.github/actions/cubestore-deps.sh'
+      - '.github/actions/.gitattributes'
       - 'rust/cubestore/**'
+      - 'rust/cube/cubeshared/**'
     branches:
       - master
 
