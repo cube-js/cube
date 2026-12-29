@@ -87,6 +87,20 @@ describe('CubeStoreDriver as a data source', () => {
     expect(driver.queries[1]).toContain('arrow_typeof(t.`code`) AS `c1`');
   });
 
+  it.each([
+    ['a line comment', 'SELECT 1 -- all', 'SELECT 1 -- all'],
+    ['a semicolon', 'SELECT 1 ;\n', 'SELECT 1'],
+  ])('gets column types of a query that ends in %s', async (_name, sql, sent) => {
+    const driver = new TestDriver();
+    driver.answers = [[{ id: null }], [{ c0: 'Int32' }]];
+
+    expect(await driver.queryColumnTypes(sql, [])).toEqual([{ name: 'id', type: 'bigint' }]);
+
+    for (const query of driver.queries) {
+      expect(query).toContain(`(SELECT * FROM (${sent}\n) AS q LIMIT 0)`);
+    }
+  });
+
   it('downloads bytes in the form that pre-aggregations take them in', async () => {
     const driver = new TestDriver();
     driver.answers = [

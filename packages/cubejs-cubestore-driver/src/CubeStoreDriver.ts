@@ -79,6 +79,18 @@ const GenericTypeToCubeStore: Record<string, string> = {
  */
 const concatRows = <T>(results: Iterable<T>[]): T[] => results.flatMap(rows => [...rows]);
 
+/**
+ * SQL of a data model may end in semicolons or in a line comment, which must not take the
+ * parenthesis with it.
+ */
+function asSubquery(sql: string) {
+  let query = sql.trimEnd();
+  while (query.endsWith(';')) {
+    query = query.slice(0, -1).trimEnd();
+  }
+  return `(${query}\n)`;
+}
+
 const bytesColumnNames = (types: TableStructure) => types.filter(({ type }) => type === 'bytes').map(({ name }) => name);
 
 /**
@@ -345,7 +357,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     // The outer join returns a row of nulls, which has names and types of the columns, for a
     // query that `LIMIT 0` keeps from reading any data
     const describe = (select: string) => this.query<Record<string, string>>(
-      `SELECT ${select} FROM (SELECT 1 AS one) AS o LEFT JOIN (SELECT * FROM (${sql}) AS q LIMIT 0) AS t ON o.one = 1`,
+      `SELECT ${select} FROM (SELECT 1 AS one) AS o LEFT JOIN (SELECT * FROM ${asSubquery(sql)} AS q LIMIT 0) AS t ON o.one = 1`,
       params,
       options
     );
@@ -683,17 +695,12 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     const { dialect } = source;
     const quoted = (clause: string) => clause.replace(/`/g, '"');
     const buildRangeEnd = queryTracingObj?.buildRangeEnd;
-    let query = sql.trimEnd();
-    while (query.endsWith(';')) {
-      query = query.slice(0, -1).trimEnd();
-    }
-    // The parentheses keep the clauses after the query from being read as a part of it. The query
-    // can end in a line comment.
+    // The parentheses keep the clauses after the query from being read as a part of it
     const createTableSql = [
       // Unquoted, the Postgres dialect turns uppercase letters into lowercase ones
       `CREATE TABLE ${table.split('.').map(name => `"${name}"`).join('.')}`,
       buildRangeEnd && `WITH (build_range_end = '${buildRangeEnd}')`,
-      `AS (${query}\n)`,
+      `AS ${asSubquery(sql)}`,
       quoted(aggregations),
       quoted(indexes),
     ].filter(Boolean).join(' ');

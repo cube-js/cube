@@ -6,8 +6,9 @@ description: Connect Cube Store to an Apache Iceberg catalog or a Hive Metastore
 <Warning>
 
 Iceberg and Hive tables in Cube Store are currently in preview, and the SQL may
-still change. Reach out to the [Cube support team](/admin/account-billing/support)
-to activate them for your account.
+still change. In Cube, reach out to the
+[Cube support team](/admin/account-billing/support) to activate them for your
+account. In Cube Core, they need no activation.
 
 </Warning>
 
@@ -279,8 +280,8 @@ see [how to read its plan][ref-reuse]. If [workers share the query][ref-workers]
 `files` of all parts of the scan. The sum counts a large file once for every worker that reads
 a part of it, so it can be higher than the number of files.
 
-Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
-structs and maps as JSON.
+Cube Store returns dates as timestamps. It returns times and UUIDs as strings,
+and lists, structs and maps as JSON.
 
 ### Add subtotals and a grand total
 
