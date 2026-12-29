@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/rust-cubestore-master.yml'
       - '.github/workflows/rust-cubestore-cross.yml'
+      - '.github/workflows/rust-cubestore-linux.yml'
       - '.github/actions/find-artifact/**'
       - '.github/actions/cubestore-deps.sh'
       - '.github/actions/.gitattributes'
@@ -283,85 +284,7 @@ jobs:
       actions: read # find and download dependencies from earlier runs
 
   cubestore_linux:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    env:
-      OPENSSL_STATIC: 1
-    strategy:
-      matrix:
-        target:
-          - x86_64-unknown-linux-gnu
-          - x86_64-unknown-linux-musl
-          - aarch64-unknown-linux-gnu
-        include:
-          # Please use minimal possible version of ubuntu, because it produces constraint on glibc
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            image: cubejs/rust-cross:x86_64-unknown-linux-gnu-08092026
-            executable_name: cubestored
-            strip: true
-            compress: false
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-musl
-            image: cubejs/rust-cross:x86_64-unknown-linux-musl-08092026
-            executable_name: cubestored
-            strip: true
-            # cubestored: CantPackException: bad DT_HASH nbucket=0x344  len=0x1890
-            compress: false
-          - os: ubuntu-24.04-arm
-            image: cubejs/rust-builder:bullseye-llvm-18
-            target: aarch64-unknown-linux-gnu
-            executable_name: cubestored
-            # Unable to recognise the format of the input file `rust/cubestore/target/aarch64-unknown-linux-gnu/release/cubestored'
-            strip: false
-            # UPX is broken, issue https://github.com/cube-js/cube/issues/4474
-            compress: false
-      fail-fast: false
-    container:
-      image: ${{ matrix.image }}
-    steps:
-      - uses: actions/checkout@v7
-      - name: Setup Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: nightly-2026-11-07
-          target: ${{ matrix.target }}
-          # override: true # this is by default on
-          rustflags: ""
-          components: rustfmt
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ./rust/cubestore -> target
-          prefix-key: v1-rust-cubestore-cross
-          key: target-${{ matrix.target }}
-      - name: Build with Cargo
-        run: |
-          # jemalloc bakes the page size in at build time. This runner has 4 KiB
-          # pages, but arm64 hosts can use up to 64 KiB (Raspberry Pi, Ubuntu
-          # arm64-largemem, Asahi), so build for the largest one there.
-          # TODO: drop once we are on jemalloc 5.3.1+, where this is the default.
-          case "${{ matrix.target }}" in
-            aarch64-*) export JEMALLOC_SYS_WITH_LG_PAGE=16 ;;
-          esac
-          cd rust/cubestore && cargo build --release --target=${{ matrix.target }} -p cubestore
-      - name: Compress binaries
-        uses: svenstaro/upx-action@v3
-        if: ${{ matrix.compress }}
-        with:
-          files: rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }}
-          args: --lzma
-          strip: ${{ matrix.strip }}
-      - name: Create folder for archive
-        run: |
-          mkdir cubestore-archive
-          mkdir cubestore-archive/bin
-      - name: Create archive for release
-        run: |
-          mv rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }} cubestore-archive/bin/${{ matrix.executable_name }}
-          cd cubestore-archive
-          tar -cvzf cubestored-${{ matrix.target }}.tar.gz ./*
-      - uses: actions/upload-artifact@v7
-        with:
-          path: cubestore-archive/cubestored-${{ matrix.target }}.tar.gz
-          name: cubestored-${{ matrix.target }}.tar.gz
-          retention-days: 1
+    uses: ./.github/workflows/rust-cubestore-linux.yml
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
