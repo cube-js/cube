@@ -854,7 +854,8 @@ jobs:
           name: dev-image-registry
           path: ${{ runner.temp }}/registry
           compression-level: 0
-          retention-days: 1
+          # Like the native module, so failed test jobs can be re-run days later
+          retention-days: 5
           if-no-files-found: error
       - name: Install crane
         if: env.ATTEST_CI_IMAGE == 'true'
@@ -972,9 +973,6 @@ jobs:
       #     CUBEJS_DB_EXPORT_BUCKET: s3://cubejs-opensource/testing/export
       #   run: |
       #     cd packages/cubejs-testing/
-      #     export BIRDBOX_CUBEJS_VERSION=${{ matrix.tag }}
-      #     export BIRDBOX_CUBEJS_REGISTRY_PATH=localhost:5000/
-      #     export DEBUG=testcontainers
       #     yarn run driver:athena --log=ignore --mode=docker
       # - name: Testing BigQuery driver (container mode) via BirdBox
       #   env:
@@ -983,9 +981,6 @@ jobs:
       #     CUBEJS_DB_EXPORT_BUCKET: cube-open-source-export-bucket
       #   run: |
       #     cd packages/cubejs-testing/
-      #     export BIRDBOX_CUBEJS_VERSION=${{ matrix.tag }}
-      #     export BIRDBOX_CUBEJS_REGISTRY_PATH=localhost:5000/
-      #     export DEBUG=testcontainers
       #     yarn run driver:bigquery --log=ignore --mode=docker
       - name: Testing PostgreSQL driver (container mode) via BirdBox
         if: matrix.suite == 'postgres-driver'
