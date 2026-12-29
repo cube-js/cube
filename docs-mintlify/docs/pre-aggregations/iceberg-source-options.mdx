@@ -1,6 +1,6 @@
 ---
 title: Options of an Iceberg source
-description: All options of CREATE SOURCE for Iceberg catalogs and their storage in Cube Store.
+description: Options of CREATE SOURCE in Cube Store that connect it to an Iceberg catalog, sign in to it, and give access to the files of its tables.
 ---
 
 <Warning>
@@ -12,7 +12,8 @@ account. In Cube Core, they need no activation.
 
 </Warning>
 
-These options go in the `VALUES` of `CREATE SOURCE OR UPDATE <name> AS 'iceberg'`. For an example of
+Use these options to connect Cube Store to a catalog, sign in to it, and read and write the files of
+its tables. They go in the `VALUES` of `CREATE SOURCE OR UPDATE <name> AS 'iceberg'`. For an example of
 each type of catalog, see [Connect a catalog](/docs/pre-aggregations/iceberg-tables#connect-a-catalog).
 
 Quote option names that have a dot or a dash in them, such as `"s3.region"`. To change a source, run
@@ -26,7 +27,7 @@ When Cube Store takes credentials from its environment, it ignores the `CUBESTOR
 | Option | Description |
 | --- | --- |
 | `type` | `cubestore`, `rest`, `glue`, `s3tables` or `hive`. Required |
-| `uri` | Address of the catalog. Required for `rest` and `hive`. A Hive Metastore can have several, separated by commas. For `glue` and `s3tables`, set it only to use an endpoint other than the AWS default. For `s3tables`, include the path, as in the default `https://s3tables.us-east-1.amazonaws.com/iceberg` |
+| `uri` | Address of the catalog. Required for `rest` and `hive`. A Hive Metastore can have several, separated by commas. For `glue` and `s3tables`, set it only to use an endpoint other than the AWS default. For `glue`, set `s3.endpoint` too, such as `https://s3.us-east-1.amazonaws.com`, because Cube Store otherwise looks for table files at the address in `uri`. For `s3tables`, include the path, as in the default `https://s3tables.us-east-1.amazonaws.com/iceberg` |
 | `warehouse` | Where the catalog keeps its tables. Required for `cubestore`, `glue` and `s3tables`. For `rest`, the name or address that the catalog has for the warehouse, if it asks for one. For `cubestore`, the storage location for tables, such as `s3://my-bucket/warehouse`. For `glue`, the storage location for new tables in databases that have no location of their own. For `s3tables`, the ARN of the table bucket. For `hive`, the storage location for new namespaces, and for new tables in namespaces that aren't in object storage or HDFS |
 | `credential` | OAuth client of a REST catalog, as `id:secret` |
 | `token` | Bearer token for a REST catalog, instead of `credential` |
@@ -41,26 +42,40 @@ When Cube Store takes credentials from its environment, it ignores the `CUBESTOR
 | `catalog_id` | AWS account of the Glue catalog, if it isn't the one of the credentials |
 | `region_name` | AWS region of the Glue catalog |
 | `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue or S3 Tables, and to table files if there are no `s3` keys. Without keys, Cube Store uses the AWS credentials of its environment |
-| `hive.metastore.username` | User that Cube Store takes locks as, and that it records as the owner of the tables it creates or adds. Set it if the Hive Metastore checks who changes a table. The rest depends on `hive.metastore.authentication.type`. With `NONE`, Cube Store also connects as this user. Without the option, it names no user when it connects, and uses `cubestore` for locks and as the owner. With `PLAIN`, the option is required, and Cube Store signs in as this user. With `KERBEROS`, Cube Store signs in as `hive.metastore.client.principal` instead. The option then defaults to the first part of that principal, such as `cube` for `cube@EXAMPLE.COM`, or to `cubestore` if you set no client principal |
-| `iceberg.engine.hive.lock-enabled` | With `false`, Cube Store changes tables without locks, which takes Hive Metastore 4 or later. Set it only if all engines that write to these tables do the same. The table property `engine.hive.lock-enabled` sets this for one table, and wins over the option |
-| `hive.metastore.authentication.type` | How to sign in to the Hive Metastore: `NONE`, `PLAIN` with a user and a password, or `KERBEROS`. The default is `NONE` |
-| `hive.metastore.password` | Password of `hive.metastore.username`, for `PLAIN`. Cube Store sends it only over TLS |
-| `hive.metastore.service.principal` | Principal of the Hive Metastore, for `KERBEROS`. `_HOST` in it stands for the host in `uri` |
-| `hive.metastore.client.principal`, `hive.metastore.client.keytab` | Principal to sign in as, and the content of its keytab encoded as base64, for `KERBEROS`. Without both, Cube Store uses the Kerberos identity of its environment, such as the keytab that `KRB5_CLIENT_KTNAME` names |
+| `hive.metastore.authentication.type` | How to sign in to the Hive Metastore. With `NONE`, the default, Cube Store connects as `hive.metastore.username`, or names no user if you don't set it. With `PLAIN`, it signs in with `hive.metastore.username` and `hive.metastore.password`. With `KERBEROS`, it signs in as `hive.metastore.client.principal`, or with the Kerberos identity of its environment |
+| `hive.metastore.username` | User that Cube Store takes locks as, and that it records as the owner of the tables it creates or adds. Set it if the Hive Metastore checks who changes a table. Required for `PLAIN`. The default is `cubestore`, or the first part of `hive.metastore.client.principal` if you set that, such as `cube` for `cube@EXAMPLE.COM` |
+| `hive.metastore.password` | Password of `hive.metastore.username`. Required for `PLAIN`, together with `hive.metastore.thrift.client.ssl.enabled` = `true`, because Cube Store sends it only over TLS |
+| `hive.metastore.service.principal` | Principal of the Hive Metastore. Required for `KERBEROS`. `_HOST` in it stands for the host in `uri` |
+| `hive.metastore.client.principal`, `hive.metastore.client.keytab` | Principal to sign in as, and the content of its keytab encoded as base64, for `KERBEROS`. Set both or neither. Without them, Cube Store uses the Kerberos identity of its environment, such as the keytab that `KRB5_CLIENT_KTNAME` names |
 | `hive.metastore.thrift.client.ssl.enabled` | With `true`, Cube Store connects to the Hive Metastore over TLS. The default is `false` |
 | `hive.metastore.thrift.client.ssl.trust-certificate` | Text of a PEM file with the certificates to trust. Without it, Cube Store trusts those of its operating system |
 | `hive.metastore.thrift.client.ssl.key` | Text of a PEM file with a private key and its certificate, if the Hive Metastore asks clients for a certificate |
+| `iceberg.engine.hive.lock-enabled` | With `false`, Cube Store changes tables without locks, which takes Hive Metastore 4 or later. Set it only if all engines that write to these tables do the same. The table property `engine.hive.lock-enabled` sets this for one table, and wins over the option |
 | `thrift_transport` | `buffered` or `framed`, as the Hive Metastore is set up. The default is `buffered`, which `PLAIN` and `KERBEROS` require |
 | `hive.recursive-directories` | With `true`, queries on [Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables) also read files in directories below that of a partition, or of a table without partitions. The default is `false` |
 
 ## Storage
 
+Use these options to give Cube Store access to the table files. A REST catalog can send storage
+settings too.
+
 | Option | Description |
 | --- | --- |
-| `s3.region`, `s3.endpoint`, `s3.access-key-id`, `s3.secret-access-key`, `s3.session-token`, `s3.path-style-access` | Access to table files in S3. Without keys, Cube Store uses the `aws_access_key_id` and `aws_secret_access_key` of a Glue or S3 Tables source, then the credentials the catalog sends, then those of its environment |
+| `s3.region` | AWS region of the bucket. The default is `region_name` for AWS Glue, or the region of the table bucket for S3 Tables. For other sources, it's the environment variable `AWS_REGION` or `AWS_DEFAULT_REGION` |
+| `s3.endpoint` | Address of the storage, to use S3-compatible storage or an endpoint other than the AWS default, such as `https://storage.example.com`. [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] has to allow the host |
+| `s3.path-style-access` | With `true`, Cube Store puts the name of the bucket in the path, as in `https://storage.example.com/my-bucket`, and not in the host name. Set it if your S3-compatible storage needs that, or if the name of the bucket has a dot. The default is `false` |
+| `s3.access-key-id`, `s3.secret-access-key`, `s3.session-token` | Access to table files in S3. Without keys, Cube Store uses the `aws_access_key_id` and `aws_secret_access_key` of a Glue or S3 Tables source, then the credentials the catalog sends, then those of its environment |
+| `client.assume-role.arn` | IAM role to use for table files in S3, such as one in the AWS account that owns the bucket. Cube Store assumes it with the `s3` keys of the source, or with the `aws_access_key_id` and `aws_secret_access_key` of a Glue or S3 Tables source. Without these, it uses the AWS credentials of its environment. With a role, it ignores credentials that the catalog sends. The role isn't used to sign in to the catalog |
+| `client.assume-role.external-id`, `client.assume-role.session-name` | External ID, if the trust policy of the role asks for one, and the name of the session. AWS CloudTrail records what Cube Store did under this name. The default name is `reqsign` |
+| `s3.sse.type`, `s3.sse.key`, `s3.sse.md5` | To encrypt table files in S3 with a key that you provide, set `s3.sse.type` to `custom`, `s3.sse.key` to the 256-bit key, and `s3.sse.md5` to its MD5 digest, both encoded as base64. Cube Store sends the key when it reads too. For keys that S3 or AWS KMS manages, set the default encryption of the bucket instead |
+| `s3.allow-anonymous`, `gcs.allow-anonymous` | With `true`, Cube Store opens table files in S3 or Google Cloud Storage without credentials, for tables in public buckets. The default is `false` |
 | `gcs.credentials-json`, `gcs.oauth2.token` | Access to table files in Google Cloud Storage: the key of a service account encoded as base64, or an access token. Other kinds of credential files, such as those of workload identity federation, are refused here. Without either option, Cube Store uses the credentials the catalog sends, then those of its environment |
+| `gcs.service.host` | Address of Google Cloud Storage with its scheme, to use an endpoint other than `https://storage.googleapis.com`. [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] has to allow the host. If it isn't under `googleapis.com`, `*` isn't enough: name the host, because it gets an access token |
 | `adls.account-name` with `adls.account-key` or `adls.sas-token` | Access to table files in Azure Data Lake Storage by account key or shared access signature |
-| `adls.tenant-id`, `adls.client-id`, `adls.client-secret` | Access to table files in Azure Data Lake Storage by service principal. Without any `adls` credentials, Cube Store uses those the catalog sends, then those of its environment |
+| `adls.tenant-id`, `adls.client-id`, `adls.client-secret` | Access to table files in Azure Data Lake Storage by service principal. Without any `adls` credentials, Cube Store uses those the catalog sends, then the managed identity of the Azure machine that it runs on. It ignores `AZURE_*` environment variables, such as `AZURE_CLIENT_ID`. To use a user-assigned managed identity, set only `adls.client-id` |
+| `adls.authority-host` | Address where the service principal signs in, with its scheme, such as `https://login.microsoftonline.us` for Azure Government. The default is `https://login.microsoftonline.com`. [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] has to allow the host. `*` is enough only for `login.microsoftonline.com`, `login.microsoftonline.us`, `login.chinacloudapi.cn` and `login.partner.microsoftonline.cn` |
 | `hdfs.username` | User to read and write table files in HDFS as. In a cluster without Kerberos, the default is the value of the environment variable `HADOOP_USER_NAME`, or the operating system user that Cube Store runs as. In a cluster with Kerberos, it's the user to act for, which the cluster has to allow for the principal. If you don't set it there, Cube Store acts as the principal itself |
 | `hdfs.client.principal`, `hdfs.client.keytab` | Principal to sign in to HDFS as, and the content of its keytab encoded as base64. To use the Kerberos identity of the environment instead, set `hadoop.security.authentication` to `kerberos` |
 | `dfs.*`, `hadoop.security.*`, `hadoop.rpc.*` | Settings of Hadoop, such as `dfs.replication`, with the names that they have in `hdfs-site.xml` and `core-site.xml`. If the environment variable `HADOOP_CONF_DIR` names a directory with these files on the router and every worker, Cube Store reads them too, and the options of the source win. If only `HADOOP_HOME` is set, it reads them from `etc/hadoop` there. With either variable, Cube Store uses the timeouts and defaults of Hadoop instead of its own shorter ones. NameNodes that are only in these files aren't checked against `CUBESTORE_LOCATION_ALLOW_HOSTS`. The list has to allow the cluster name in the `hdfs://` address instead, such as `mycluster` |
+
+[ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
