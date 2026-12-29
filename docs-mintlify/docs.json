@@ -301,6 +301,12 @@
                 "pages": [
                   "docs/pre-aggregations/cube-store-cache-and-queue",
                   "docs/pre-aggregations/iceberg-tables",
+                  "docs/pre-aggregations/iceberg-queries",
+                  "docs/pre-aggregations/iceberg-table-writes",
+                  "docs/pre-aggregations/iceberg-table-changes",
+                  "docs/pre-aggregations/iceberg-data-models",
+                  "docs/pre-aggregations/iceberg-hive-and-hdfs",
+                  "docs/pre-aggregations/iceberg-source-options",
                   "docs/pre-aggregations/iceberg-branches",
                   "docs/pre-aggregations/iceberg-external-tables",
                   "docs/pre-aggregations/iceberg-views",

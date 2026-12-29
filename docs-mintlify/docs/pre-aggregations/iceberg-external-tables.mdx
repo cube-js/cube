@@ -197,7 +197,10 @@ tables have now.
 
 ## Limitations
 
-The [limitations of Iceberg tables][ref-limitations] apply, except those about files that a failed
+The limitations of [all Iceberg tables][ref-limitations], of
+[queries](/docs/pre-aggregations/iceberg-queries#limitations), of
+[writes](/docs/pre-aggregations/iceberg-table-writes#limitations) and of
+[changes of a table](/docs/pre-aggregations/iceberg-table-changes#limits-of-changes) apply to external tables too, except those about files that a failed
 `CREATE TABLE ... AS` leaves and about tables that Cube Store refuses to drop with `PURGE`.
 External tables also have these:
 
@@ -240,16 +243,16 @@ External tables also have these:
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
 [ref-catalog]: /docs/pre-aggregations/iceberg-tables#connect-a-catalog
-[ref-model]: /docs/pre-aggregations/iceberg-tables#build-a-data-model-on-iceberg-tables
-[ref-alter]: /docs/pre-aggregations/iceberg-tables#change-a-table
-[ref-copy]: /docs/pre-aggregations/iceberg-tables#copy-a-table
-[ref-create]: /docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows
-[ref-change]: /docs/pre-aggregations/iceberg-tables#change-and-delete-rows
+[ref-model]: /docs/pre-aggregations/iceberg-data-models
+[ref-alter]: /docs/pre-aggregations/iceberg-table-changes#change-a-table
+[ref-copy]: /docs/pre-aggregations/iceberg-table-changes#copy-a-table
+[ref-create]: /docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows
+[ref-change]: /docs/pre-aggregations/iceberg-table-writes#change-and-delete-rows
 [ref-views]: /docs/pre-aggregations/iceberg-views
 [ref-replace-view]: /docs/pre-aggregations/iceberg-views#replace-or-drop-a-view
-[ref-versions]: /docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table
-[ref-inspect]: /docs/pre-aggregations/iceberg-tables#inspect-a-table
-[ref-access]: /docs/pre-aggregations/iceberg-tables#storage
+[ref-versions]: /docs/pre-aggregations/iceberg-queries#query-an-earlier-version-of-a-table
+[ref-inspect]: /docs/pre-aggregations/iceberg-queries#inspect-a-table
+[ref-access]: /docs/pre-aggregations/iceberg-source-options#storage
 [ref-remote-dir]: /reference/configuration/environment-variables#cubestore_remote_dir
 [ref-data-dir]: /reference/configuration/environment-variables#cubestore_data_dir
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs

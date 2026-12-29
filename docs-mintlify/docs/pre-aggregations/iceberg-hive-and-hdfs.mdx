@@ -1,0 +1,207 @@
+---
+title: Use a Hive Metastore and HDFS with Cube Store
+description: Sign in to a Hive Metastore with TLS, a password or Kerberos, keep Iceberg tables in HDFS, and query Hive tables with Parquet files.
+---
+
+<Warning>
+
+Iceberg and Hive tables in Cube Store are currently in preview, and the SQL may
+still change. In Cube, reach out to the
+[Cube support team](/admin/account-billing/support) to activate them for your
+account. In Cube Core, they need no activation.
+
+</Warning>
+
+Cube Store can find Iceberg tables through a Hive Metastore, read and write them in HDFS,
+and query the plain Parquet tables that the metastore has. For the statement that connects a
+metastore without a sign-in, see the **Hive Metastore** tab in
+[Connect a catalog](/docs/pre-aggregations/iceberg-tables#connect-a-catalog).
+
+Run the statements on this page against Cube Store, as described in
+[Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every
+statement on this page except `SELECT` and `EXPLAIN` needs **Enable DDL operations
+in SQL** to be on.
+
+## Sign in to a Hive Metastore
+
+To connect to a metastore that uses TLS, turn it on in the source. If the certificate of the
+metastore is from a private authority, add the certificate of that authority, as the text of its
+PEM file. If the metastore also asks for a user and a password, set
+`hive.metastore.authentication.type` to `PLAIN` and add both:
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'hive',
+  uri = 'thrift://metastore.example.com:9083',
+  warehouse = 's3a://my-bucket/warehouse',
+  "s3.region" = 'us-east-1',
+  "hive.metastore.thrift.client.ssl.enabled" = 'true',
+  "hive.metastore.thrift.client.ssl.trust-certificate" = '-----BEGIN CERTIFICATE-----
+MIIDCTCCAfGgAwIBAgIUb...
+-----END CERTIFICATE-----',
+  "hive.metastore.authentication.type" = 'PLAIN',
+  "hive.metastore.username" = 'cube',
+  "hive.metastore.password" = 'my-password'
+);
+```
+
+To sign in with Kerberos, set the principal of the metastore, and the principal and the keytab
+that Cube Store signs in with. The keytab is the content of the file as one line of base64, which
+`base64 -w0 cube.keytab` prints on Linux. The `hdfs.client.*` options in this example sign in to
+HDFS, where the `warehouse` is. Leave them out if your tables aren't in an HDFS cluster that uses
+Kerberos:
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'hive',
+  uri = 'thrift://metastore.example.com:9083',
+  warehouse = 'hdfs://namenode.example.com:8020/warehouse',
+  "hive.metastore.authentication.type" = 'KERBEROS',
+  "hive.metastore.service.principal" = 'hive/_HOST@EXAMPLE.COM',
+  "hive.metastore.client.principal" = 'cube@EXAMPLE.COM',
+  "hive.metastore.client.keytab" = 'BQIAAABD...',
+  "hdfs.client.principal" = 'cube@EXAMPLE.COM',
+  "hdfs.client.keytab" = 'BQIAAABD...'
+);
+```
+
+For Kerberos, the router needs the library and the file below. If the tables are in an HDFS cluster
+that uses Kerberos, every worker needs them too:
+
+- The library of MIT Kerberos. The Docker image of Cube Store has it. If you run Cube Store without
+  the image, install the package `libgssapi-krb5-2` on Debian and Ubuntu, or `krb5-libs` on Red Hat.
+  They have the file `libgssapi_krb5.so.2`. On macOS, Cube Store looks for `libgssapi_krb5.dylib`, and
+  on Windows for `gssapi64.dll`. The Cube Store build for Linux with musl, such as Alpine, can't use Kerberos.
+- The file `/etc/krb5.conf` with your realm and its Kerberos servers, or another file that the
+  environment variable `KRB5_CONFIG` names.
+
+## Keep tables in HDFS
+
+Use an `hdfs://` address as the `warehouse` or as the `location` of a table. This works
+with sources of type `cubestore` and `hive`, and with a REST catalog that supports HDFS:
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'cubestore',
+  warehouse = 'hdfs://namenode.example.com:8020/warehouse',
+  "hdfs.username" = 'cube'
+);
+```
+
+If the cluster uses Kerberos, set `hdfs.client.principal` and `hdfs.client.keytab` instead of
+`hdfs.username`, as in the Kerberos example in
+[Sign in to a Hive Metastore](#sign-in-to-a-hive-metastore). The router and every worker also need
+the Kerberos library and the configuration file that are listed there.
+
+If the cluster has several NameNodes under one name, tell Cube Store their addresses with the
+settings of Hadoop:
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'cubestore',
+  warehouse = 'hdfs://mycluster/warehouse',
+  "hdfs.username" = 'cube',
+  "dfs.ha.namenodes.mycluster" = 'nn1,nn2',
+  "dfs.namenode.rpc-address.mycluster.nn1" = 'namenode1.example.com:8020',
+  "dfs.namenode.rpc-address.mycluster.nn2" = 'namenode2.example.com:8020'
+);
+```
+
+The router and every worker need to reach the NameNodes and all DataNodes. If the cluster has
+encryption zones, they also need to reach its key servers (Hadoop KMS).
+[`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] and
+[`CUBESTORE_LOCATION_DENY_PRIVATE_IPS`][ref-private-ips] apply to the [NameNodes](/docs/pre-aggregations/iceberg-source-options#storage), but not
+to the DataNodes and key servers that a NameNode names.
+
+If a write to HDFS fails while a DataNode is down, see
+[Memory, credentials and HDFS](/docs/pre-aggregations/iceberg-table-writes#limits-of-large-writes).
+
+## Query Hive tables
+
+A Hive Metastore often also has tables that aren't in the Iceberg format: Parquet files in one
+directory per partition, such as those that Kafka Connect, Hive or Spark write. You can query
+them through a source of type `hive`, which the **Hive Metastore** tab in
+[Connect a catalog](/docs/pre-aggregations/iceberg-tables#connect-a-catalog) shows how to create. You can also join them with Iceberg
+tables and [tables of Cube Store](/docs/pre-aggregations/iceberg-queries#join-with-cube-store-tables), and [build cubes on them](/docs/pre-aggregations/iceberg-data-models), without changing how
+they are written:
+
+```sql
+SELECT status, count(*) AS requests
+FROM lake.logs.requests
+WHERE day >= '2026-01-01' AND hour = '2026-01-01T14'
+GROUP BY 1;
+```
+
+Filter by partition columns, here `day` and `hour`, to read only the files of the
+partitions that match. This also works with expressions, such as
+`concat(hour, ':00:00') >= '2026-01-01T14:00:00'`. It doesn't work if a filter compares a
+partition column with the value of a subquery, as in
+`day = (SELECT max(day) FROM lake.logs.requests)`. Run the subquery on its own first, and write
+its result in the filter. Conditions on other columns can also skip parts
+of files, but [not with every filter](/docs/pre-aggregations/iceberg-query-performance#limits-of-skipping-parts). A join by a partition column can also
+[skip the partitions][ref-join-skips] that the other side has no rows for.
+
+Cube Store lists the directories of the table to find its files, so the
+[credentials for table files](/docs/pre-aggregations/iceberg-source-options#storage) have to allow that. On S3, it takes `s3:ListBucket` on
+the bucket.
+
+Other programs can add and delete files while you query the table:
+
+- Cube Store lists the files anew for every query, so it reads files added to a known
+  partition right away, with [an exception](#limits-of-hive-tables). It reads a new partition once the metastore has it. If the program
+  that writes the files doesn't add partitions to the metastore, run `MSCK REPAIR TABLE` in
+  Hive or `system.sync_partition_metadata` in Trino.
+- If a file is deleted or replaced while a query runs, Cube Store lists the files again and
+  repeats the query, up to two times. The query fails if it loses a file once more, or if Cube
+  Store has already returned a part of the result. Repeat the query in that case.
+
+Cube Store finds columns in files by name, whatever the case of the letters. In
+queries, write column names in lower case, because the metastore keeps them that way: a column
+`userId` in the files is `userid` in a query. A column that a file lacks is `NULL`.
+For numbers that Cube Store rounds and dates that it can't return, see
+[Numbers and dates](/docs/pre-aggregations/iceberg-queries#limits-of-values).
+
+If the table has files in directories below those of its partitions, or below its own
+directory if it has no partitions, set
+[`hive.recursive-directories`](/docs/pre-aggregations/iceberg-source-options#catalog) in the source. Otherwise, Cube Store leaves these
+files out.
+
+You can't change Hive tables with Cube Store. To change their rows, create an Iceberg table from
+the Hive table with [`CREATE TABLE ... AS`](/docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows), and change that one.
+It doesn't get rows that are written to the Hive table later. For the tables that Cube Store can't read, see [Limitations](#limits-of-hive-tables).
+
+## Limitations {#limits-of-hive-tables}
+
+- Of the tables in a Hive Metastore that aren't Iceberg tables, Cube Store reads only those
+  with Parquet files. It refuses transactional tables, Delta and Hudi tables, tables in other
+  formats, such as ORC or text, and [views][ref-views] that aren't in the Iceberg format. `information_schema` leaves them out. In AWS Glue,
+  Cube Store reads only Iceberg tables.
+- If a [Hive table](#query-hive-tables) with Parquet files has partitions in another format, for
+  example from before it was changed to Parquet, a query that reads one of them fails. Filter by
+  partition columns to leave them out.
+- In a [Hive table](#query-hive-tables), Cube Store leaves out files whose name starts with `_` or
+  `.`, as Hive does, because other programs use such names for files that aren't finished. The same
+  goes for files in directories with such a name below that of a partition, or of a
+  table without partitions. If these files have rows of the table, rename the files or directories.
+- A query on a [Hive table](#query-hive-tables) fails if it reads a column that has another kind
+  of type in a file than in the metastore, for example text instead of a number, or a number that
+  is too large for the type in the metastore. To fix it, change the type of the column in the
+  metastore to one that fits all files. If no type does, for example because some files have text
+  and others have numbers, or some have `DECIMAL` and others `DOUBLE`, leave the column out of the
+  query, or filter by partition columns so that the query reads only files that fit. A `DECIMAL`
+  with more digits after the point than the metastore has for the column is rounded instead.
+- Cube Store leaves out columns of a [Hive table](#query-hive-tables) whose type it can't read,
+  such as `uniontype`. `SELECT *` and `information_schema` don't have them, and a query that names
+  one fails.
+- [Earlier versions](/docs/pre-aggregations/iceberg-queries#query-an-earlier-version-of-a-table), [metadata tables](/docs/pre-aggregations/iceberg-queries#inspect-a-table),
+  [`ANALYZE`](/docs/pre-aggregations/iceberg-query-performance#improve-the-estimates-with-analyze),
+  [branches and tags][ref-branches] and
+  [merging small files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) aren't available for Hive tables.
+
+[ref-views]: /docs/pre-aggregations/iceberg-views
+[ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
+[ref-private-ips]: /reference/configuration/environment-variables#cubestore_location_deny_private_ips
+[ref-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
+[ref-branches]: /docs/pre-aggregations/iceberg-branches
+[ref-join-skips]: /docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops

@@ -1,6 +1,6 @@
 ---
-title: Query and write Iceberg tables with Cube Store
-description: Connect Cube Store to an Apache Iceberg catalog or a Hive Metastore, query and write its tables with SQL, and build cubes on them.
+title: Connect a catalog and query Iceberg tables
+description: Connect Cube Store to an Apache Iceberg catalog or a Hive Metastore, query and list its tables with SQL, and find the pages on writing and changing them.
 ---
 
 <Warning>
@@ -17,9 +17,6 @@ object storage or HDFS. You can use it to query data that other engines, such as
 Trino, already write to your data lake, without loading a copy of it into
 Cube Store first. You can also build cubes on that data, and store results in a
 catalog where those engines can read them.
-
-Cube Store can also query the plain Parquet tables of a Hive Metastore. See
-[Query Hive tables](#query-hive-tables).
 
 To create Iceberg tables that only Cube Store uses, you don't need to connect a catalog or set up
 a bucket. See [Create Iceberg tables in the storage of Cube Store][ref-external].
@@ -106,14 +103,14 @@ access to the `warehouse` too, and to the location of every table that you creat
 `location` or add by its metadata file. Many Hive Metastores know only `s3a://`
 addresses, so use `s3a://` instead of `s3://` in `warehouse` and in the `location` of a
 table. Cube Store reads both. For tables that you add by their metadata file, see
-[Limitations](#limits-of-changes).
+[Limitations](/docs/pre-aggregations/iceberg-table-changes#limits-of-changes).
 
 Cube Store locks a table in the metastore while it commits, like Spark and Trino do, so
 all of them can write to the same tables. If the metastore doesn't answer a commit, the
 table stays locked until the metastore releases the lock, by default after 5 minutes.
 
 If the metastore needs TLS, a password or Kerberos, see
-[Sign in to a Hive Metastore](#sign-in-to-a-hive-metastore).
+[Sign in to a Hive Metastore](/docs/pre-aggregations/iceberg-hive-and-hdfs#sign-in-to-a-hive-metastore).
 
 </Tab>
 </Tabs>
@@ -121,18 +118,18 @@ If the metastore needs TLS, a password or Kerberos, see
 Quote option names that have a dot or a dash in them. To change a source, run
 the statement again with all of its options: they replace the previous ones.
 
-For all options, see [Options of a source](#options-of-a-source).
+For all options, see [Options of a source](/docs/pre-aggregations/iceberg-source-options).
 
 If the source has no keys for storage, Cube Store asks a REST catalog for credentials
 to the files of each table. Shortly before they expire, it gets new ones, so a query
-can run longer than the credentials last. Writes have [a limitation](#limits-of-large-writes).
+can run longer than the credentials last. Writes have [a limitation](/docs/pre-aggregations/iceberg-table-writes#limits-of-large-writes).
 
 When Cube Store takes credentials from its environment, it ignores the
 `CUBESTORE_AWS_*` and `CUBESTORE_GCP_*` variables. If your keys are in those
 variables, set them in the source too.
 
 Tables can be in S3, Google Cloud Storage, Azure Data Lake Storage or
-[HDFS](#keep-tables-in-hdfs), or on the
+[HDFS](/docs/pre-aggregations/iceberg-hive-and-hdfs#keep-tables-in-hdfs), or on the
 local filesystem if [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] is on.
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] has to allow the hosts of Azure
 storage accounts and of every endpoint that the source sets, such as `uri` and
@@ -143,97 +140,6 @@ Tables of the built-in catalog belong to the name of the source: they stay when
 you change its options, but a source with another name doesn't have them. Cube Store
 keeps the built-in catalog in its metastore, so
 [`SYS METASTORE TRUNCATE`][ref-metastore] erases it.
-
-### Sign in to a Hive Metastore
-
-To connect to a metastore that uses TLS, turn it on in the source. If the certificate of the
-metastore is from a private authority, add the certificate of that authority, as the text of its
-PEM file. If the metastore also asks for a user and a password, set
-`hive.metastore.authentication.type` to `PLAIN` and add both:
-
-```sql
-CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
-  type = 'hive',
-  uri = 'thrift://metastore.example.com:9083',
-  warehouse = 's3a://my-bucket/warehouse',
-  "s3.region" = 'us-east-1',
-  "hive.metastore.thrift.client.ssl.enabled" = 'true',
-  "hive.metastore.thrift.client.ssl.trust-certificate" = '-----BEGIN CERTIFICATE-----
-MIIDCTCCAfGgAwIBAgIUb...
------END CERTIFICATE-----',
-  "hive.metastore.authentication.type" = 'PLAIN',
-  "hive.metastore.username" = 'cube',
-  "hive.metastore.password" = 'my-password'
-);
-```
-
-To sign in with Kerberos, set the principal of the metastore, and the principal and the keytab
-that Cube Store signs in with. The keytab is the content of the file as one line of base64, which
-`base64 -w0 cube.keytab` prints on Linux. The `hdfs.client.*` options in this example sign in to
-HDFS, where the `warehouse` is. Leave them out if your tables aren't in an HDFS cluster that uses
-Kerberos:
-
-```sql
-CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
-  type = 'hive',
-  uri = 'thrift://metastore.example.com:9083',
-  warehouse = 'hdfs://namenode.example.com:8020/warehouse',
-  "hive.metastore.authentication.type" = 'KERBEROS',
-  "hive.metastore.service.principal" = 'hive/_HOST@EXAMPLE.COM',
-  "hive.metastore.client.principal" = 'cube@EXAMPLE.COM',
-  "hive.metastore.client.keytab" = 'BQIAAABD...',
-  "hdfs.client.principal" = 'cube@EXAMPLE.COM',
-  "hdfs.client.keytab" = 'BQIAAABD...'
-);
-```
-
-For Kerberos, the router needs the library and the file below. If the tables are in an HDFS cluster
-that uses Kerberos, every worker needs them too:
-
-- The library of MIT Kerberos. The Docker image of Cube Store has it. If you run Cube Store without
-  the image, install the package `libgssapi-krb5-2` on Debian and Ubuntu, or `krb5-libs` on Red Hat.
-  They have the file `libgssapi_krb5.so.2`. On macOS, Cube Store looks for `libgssapi_krb5.dylib`, and
-  on Windows for `gssapi64.dll`. The Cube Store build for Linux with musl, such as Alpine, can't use Kerberos.
-- The file `/etc/krb5.conf` with your realm and its Kerberos servers, or another file that the
-  environment variable `KRB5_CONFIG` names.
-
-### Keep tables in HDFS
-
-Use an `hdfs://` address as the `warehouse` or as the `location` of a table. This works
-with sources of type `cubestore` and `hive`, and with a REST catalog that supports HDFS:
-
-```sql
-CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
-  type = 'cubestore',
-  warehouse = 'hdfs://namenode.example.com:8020/warehouse',
-  "hdfs.username" = 'cube'
-);
-```
-
-If the cluster uses Kerberos, set `hdfs.client.principal` and `hdfs.client.keytab` instead of
-`hdfs.username`, as in the Kerberos example in
-[Sign in to a Hive Metastore](#sign-in-to-a-hive-metastore). The router and every worker also need
-the Kerberos library and the configuration file that are listed there.
-
-If the cluster has several NameNodes under one name, tell Cube Store their addresses with the
-settings of Hadoop:
-
-```sql
-CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
-  type = 'cubestore',
-  warehouse = 'hdfs://mycluster/warehouse',
-  "hdfs.username" = 'cube',
-  "dfs.ha.namenodes.mycluster" = 'nn1,nn2',
-  "dfs.namenode.rpc-address.mycluster.nn1" = 'namenode1.example.com:8020',
-  "dfs.namenode.rpc-address.mycluster.nn2" = 'namenode2.example.com:8020'
-);
-```
-
-The router and every worker need to reach the NameNodes and all DataNodes. If the cluster has
-encryption zones, they also need to reach its key servers (Hadoop KMS).
-[`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] and
-[`CUBESTORE_LOCATION_DENY_PRIVATE_IPS`][ref-private-ips] apply to the [NameNodes](#storage), but not
-to the DataNodes and key servers that a NameNode names.
 
 ## Query tables
 
@@ -264,10 +170,10 @@ that way. In other catalogs, names are case-sensitive.
 
 Data files and delete files can be Parquet, ORC or Avro, also in one table. A query reads
 the latest snapshot of each table, unless you
-[ask for an earlier one](#query-an-earlier-version-of-a-table), and leaves out rows that
+[ask for an earlier one](/docs/pre-aggregations/iceberg-queries#query-an-earlier-version-of-a-table), and leaves out rows that
 delete files or deletion vectors remove. Conditions in `WHERE` on partition columns and on
 columns with statistics let Cube Store skip files, except for the conditions
-described in [Limitations](#limits-of-statements). Conditions in `FILTER (WHERE ...)` don't. To see how many files a query reads, run it with `EXPLAIN ANALYZE`:
+described in [Limitations](/docs/pre-aggregations/iceberg-queries#limits-of-statements). Conditions in `FILTER (WHERE ...)` don't. To see how many files a query reads, run it with `EXPLAIN ANALYZE`:
 
 ```sql
 EXPLAIN ANALYZE
@@ -281,207 +187,8 @@ see [how to read its plan][ref-reuse]. If [workers share the query][ref-workers]
 a part of it, so it can be higher than the number of files.
 
 Cube Store returns dates as timestamps. It returns times and UUIDs as strings,
-and lists, structs and maps as JSON.
-
-### Add subtotals and a grand total
-
-To get subtotals together with the groups, use one of these in `GROUP BY`:
-
-- `ROLLUP (a, b)` returns the groups by `a` and `b`, the total of each `a`, and the
-  grand total.
-- `CUBE (a, b)` returns the same rows as `ROLLUP (a, b)`, and the total of each `b`.
-- `GROUPING SETS ((a, b), (b), ())` returns only the groupings that you list. `()` stands
-  for the grand total.
-
-For example, this query returns the revenue of each city, each country and all countries:
-
-```sql
-SELECT
-  c.country,
-  c.city,
-  grouping(c.country, c.city) AS level,
-  sum(o.amount) AS revenue
-FROM lake.sales.orders AS o
-JOIN lake.sales.customers AS c ON o.customer_id = c.id
-GROUP BY ROLLUP (c.country, c.city)
-ORDER BY level, revenue DESC;
-```
-
-A grouping column is `NULL` in rows that add up all of its values: `city` in the total
-of a country, and both columns in the grand total. To tell these rows from missing
-values in the data, use `grouping`. For one column, it returns `1` if the row adds up
-all values of the column, and `0` otherwise. For several columns, each
-column for which `grouping` alone would return `1` adds a number to the result: the last
-column adds 1, the one before it adds 2, the one before that adds 4, and so on. So here
-`level` is `0` for a city, `1` for a country and `3` for the grand total. With `CUBE`,
-it's also `2` for the total of a city name in all countries.
-
-### Run queries written for Trino
-
-When you move a query from Trino, you can keep these functions in it. They return what they do in
-Trino, except as noted. If a condition in `WHERE` calls one of them on a column, the query can read
-more files than it needs. See [Limitations](#limits-of-statements).
-
-| Function | What differs from Trino |
-| --- | --- |
-| `min_by(x, y)`, `max_by(x, y)` | No third argument. If `y` is `NaN` in some rows, `max_by` returns the `x` of one of them. Trino skips these rows. |
-| `count_if(condition)` | |
-| `approx_percentile(x, percentage)` | The percentage is one number, without weights. The result is always a floating-point number, and can lie between two values. |
-| `date_diff(unit, from, to)`, `date_add(unit, count, time)` | The unit is a constant. The times can't be of type `TIME`. |
-| `from_iso8601_timestamp(string)` | Returns the time in UTC and without a time zone, so `to_iso8601` writes it without `Z`. Reads a string without an offset, such as `2026-12-22T10:00:00`, as UTC, not in the time zone of the session. Keeps up to nine fractional digits of a second. Week dates (`2026-W10-1`) and ordinal dates (`2026-100`) aren't supported. |
-| `to_iso8601(time)` | Writes three, six or nine fractional digits of a second, as many as the value needs, such as `2026-12-22T10:00:00.000`. For a `DATE`, writes only the date. |
-| `with_timezone(timestamp, zone)` | Returns the time in UTC. The zone is a constant. |
-| `json_extract_scalar(json, path)` | The path is a constant. |
-| `try(expression)` | Takes a column, a `CAST` or `json_extract_scalar`, also nested, as in `try(CAST(json_extract_scalar(context, '$.id') AS INT))`. Anything else inside is an error, as in `try(CAST(trim(id) AS INT))`. To get `NULL` when you divide by zero, use `a / NULLIF(b, 0)`. An invalid JSON path is still an error. |
-
-If you pass the result of `from_iso8601_timestamp` or `with_timezone` to `date_trunc`, `date_add` or
-`date_diff`, days and months are those of UTC, not of the original zone.
-
-`date_diff`, `date_add`, `from_iso8601_timestamp`, `to_iso8601` and `with_timezone` fail for times
-before September 21, 1677 or after April 11, 2262, such as `9999-12-31`. `date_add` and
-`to_iso8601` accept such times if they are of type `DATE`.
-
-This query returns the first error of each customer in the last seven days, and the minutes
-between their first and last error:
-
-```sql
-SELECT
-  customer_id,
-  min_by(message, created_at) AS first_error,
-  date_diff('minute', min(created_at), max(created_at)) AS minutes
-FROM lake.sales.errors
-WHERE created_at >= date_add('day', -7, NOW())
-GROUP BY 1;
-```
-
-`min_by`, `max_by`, `count_if` and `approx_percentile` don't work as window functions, with `OVER`.
-All functions in the table also work in queries of pre-aggregations and other Cube Store tables.
-
-### Join with pre-aggregations and other Cube Store tables {#join-with-cube-store-tables}
-
-To add detail from your data lake to results that Cube already keeps in Cube Store, or to
-export a pre-aggregation to a catalog where Spark or Trino can read it, name both kinds of
-tables in one statement. Iceberg tables have names of three parts, `source.namespace.table`,
-and Cube Store tables of two, `schema.table`. The exceptions are
-[external tables](/docs/pre-aggregations/iceberg-external-tables) and the views in their schemas,
-which are in Iceberg but have names of two parts.
-
-This query adds the number of open orders in the data lake to the revenue of each country in a
-pre-aggregation:
-
-```sql
-SELECT r.orders__country, r.orders__revenue, count(o.id) AS open_orders
-FROM prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r AS r
-LEFT JOIN lake.sales.orders AS o
-  ON o.country = r.orders__country AND o.status = 'open'
-GROUP BY 1, 2;
-```
-
-This statement exports the pre-aggregation to an Iceberg table. If the namespace `lake.reports`
-doesn't exist, [create it](#create-tables-and-insert-rows) first:
-
-```sql
-CREATE TABLE lake.reports.revenue_by_country AS
-SELECT orders__country AS country, orders__revenue AS revenue
-FROM prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r;
-```
-
-The columns of a pre-aggregation are named after the cube and the member, such as
-`orders__country`. The column of a time dimension also has the granularity, such as
-`orders__created_at_day`.
-
-Every build of a pre-aggregation is a new table, and older builds can still be there. Each
-partition, time zone and security context can have tables of its own too. To find the current
-ones, send a [pre-aggregation jobs](/api-reference/data/pre-aggregation-jobs) request with
-`"dryRun": true`, which builds nothing. The request needs the `jobs`
-[API scope](/reference/core-data-apis/rest-api#api-scopes), which isn't granted by default. In
-`contexts` and `timezones`, list the security contexts and time zones whose tables you want to
-read:
-
-```json
-{
-  "action": "post",
-  "selector": {
-    "contexts": [{ "securityContext": {} }],
-    "timezones": ["UTC"],
-    "preAggregations": ["orders.revenue_by_country"],
-    "dryRun": true
-  }
-}
-```
-
-The response has an entry for each partition, in each time zone and security context that you
-listed. If the pre-aggregation uses
-[`use_original_sql_pre_aggregations`](/reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations),
-there are also entries for the `original_sql` pre-aggregation that it's built from. The `selector`
-of an entry names its pre-aggregation, time zone and security context. Use only the entries of the
-pre-aggregation that you want to read. If the `status` is `done`, `table` is the name of the
-current table, such as
-`prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r`. With any other
-`status`, the current version isn't built yet. If the pre-aggregation has a
-`partition_granularity`, combine the tables of all partitions with `UNION ALL` to read all of it.
-Combine only entries with the same time zone and security context, because others can have the
-same data again.
-
-Except in the query of a [view][ref-views], you can use Cube Store tables wherever a statement
-reads rows: in joins, unions and subqueries, in `INSERT` and `CREATE TABLE ... AS`, as the source
-of a [`MERGE`](#change-and-delete-rows), and in the subqueries of an `UPDATE` or `DELETE`.
-`INSERT INTO ... SELECT`, `MERGE`, `UPDATE` and `DELETE` can't write to a Cube Store table. To store
-the rows of a query in Cube Store, use
-[`CREATE TABLE ... AS`](/admin/connect-to-data/data-sources/cube-store#copy-a-table) with the name of
-a new Cube Store table.
-
-### Query Hive tables
-
-A Hive Metastore often also has tables that aren't in the Iceberg format: Parquet files in one
-directory per partition, such as those that Kafka Connect, Hive or Spark write. You can query
-them through a source of type `hive`, which the **Hive Metastore** tab in
-[Connect a catalog](#connect-a-catalog) shows how to create. You can also join them with Iceberg
-tables and [tables of Cube Store](#join-with-cube-store-tables), and [build cubes on them](#build-a-data-model-on-iceberg-tables), without changing how
-they are written:
-
-```sql
-SELECT status, count(*) AS requests
-FROM lake.logs.requests
-WHERE day >= '2026-01-01' AND hour = '2026-01-01T14'
-GROUP BY 1;
-```
-
-Filter by partition columns, here `day` and `hour`, to read only the files of the
-partitions that match. This also works with expressions, such as
-`concat(hour, ':00:00') >= '2026-01-01T14:00:00'`. It doesn't work if a filter compares a
-partition column with the value of a subquery, as in
-`day = (SELECT max(day) FROM lake.logs.requests)`. Run the subquery on its own first, and write
-its result in the filter. Conditions on other columns can also skip parts
-of files, but [not with every filter](/docs/pre-aggregations/iceberg-query-performance#limits-of-skipping-parts). A join by a partition column can also
-[skip the partitions][ref-join-skips] that the other side has no rows for.
-
-Cube Store lists the directories of the table to find its files, so the
-[credentials for table files](#storage) have to allow that. On S3, it takes `s3:ListBucket` on
-the bucket.
-
-Other programs can add and delete files while you query the table:
-
-- Cube Store lists the files anew for every query, so it reads files added to a known
-  partition right away, with [an exception](#limits-of-hive-tables). It reads a new partition once the metastore has it. If the program
-  that writes the files doesn't add partitions to the metastore, run `MSCK REPAIR TABLE` in
-  Hive or `system.sync_partition_metadata` in Trino.
-- If a file is deleted or replaced while a query runs, Cube Store lists the files again and
-  repeats the query, up to two times. The query fails if it loses a file once more, or if Cube
-  Store has already returned a part of the result. Repeat the query in that case.
-
-Cube Store finds columns in files by name, whatever the case of the letters. In
-queries, write column names in lower case, because the metastore keeps them that way: a column
-`userId` in the files is `userid` in a query. A column that a file lacks is `NULL`.
-
-If the table has files in directories below those of its partitions, or below its own
-directory if it has no partitions, set
-[`hive.recursive-directories`](#catalog) in the source. Otherwise, Cube Store leaves these
-files out.
-
-You can't change Hive tables with Cube Store. To change their rows, create an Iceberg table from
-the Hive table with [`CREATE TABLE ... AS`](#create-tables-and-insert-rows), and change that one.
-It doesn't get rows that are written to the Hive table later. For the tables that Cube Store can't read, see [Limitations](#limits-of-hive-tables).
+and lists, structs and maps as JSON. For numbers that Cube Store rounds and dates that it can't return, see
+[Numbers and dates](/docs/pre-aggregations/iceberg-queries#limits-of-values).
 
 ### List tables and columns
 
@@ -529,581 +236,73 @@ those that Cube creates for streaming pre-aggregations:
 SELECT name, type FROM system.sources;
 ```
 
-### Query an earlier version of a table
+## Subtotals, Trino queries and joins
 
-Read a table as it was before a change, for example to repeat a report on the same data
-or to find rows that a bad load removed. Put the version after the name of the table and
-before its alias. To read the table as of a time:
+<span id="join-with-cube-store-tables" />
+<span id="limits-of-statements" />
 
-```sql
-SELECT count(*) FROM lake.sales.orders FOR TIMESTAMP AS OF '2026-01-01T00:00:00Z' AS o;
-```
+To add subtotals, run queries written for Trino, or join Iceberg tables with pre-aggregations and
+other tables of Cube Store, see [Join Iceberg tables, inspect them and query earlier versions](/docs/pre-aggregations/iceberg-queries).
+That page also has the [limits of statements](/docs/pre-aggregations/iceberg-queries#limits-of-statements).
 
-The time can be a date, a timestamp or an expression such as `now() - INTERVAL '1 day'`.
-A date means the start of that day. The time is in UTC unless it has an offset. The query
-reads the last snapshot that the table had at that time.
+## Earlier versions and metadata
 
-To read a certain snapshot, give its id, which you can find in
-[`$snapshots`](#inspect-a-table):
+<span id="query-an-earlier-version-of-a-table" />
+<span id="inspect-a-table" />
 
-```sql
-SELECT count(*) FROM lake.sales.orders FOR VERSION AS OF 3051729675574597004;
-```
+To see a table as it was before a change, see
+[Query an earlier version of a table](/docs/pre-aggregations/iceberg-queries#query-an-earlier-version-of-a-table).
+For its snapshots, files, partitions and properties, see
+[Inspect a table](/docs/pre-aggregations/iceberg-queries#inspect-a-table).
 
-To read a [branch or a tag][ref-branches], give its name, which you can find in
-[`$refs`](#inspect-a-table):
+## Query Hive tables
 
-```sql
-SELECT count(*) FROM lake.sales.orders FOR VERSION AS OF 'end-of-year';
-```
+<span id="limits-of-hive-tables" />
 
-You can use different versions of a table in one query. This one returns the orders that
-the table had a day ago and doesn't have now:
-
-```sql
-SELECT was.*
-FROM lake.sales.orders FOR TIMESTAMP AS OF now() - INTERVAL '1 day' AS was
-LEFT JOIN lake.sales.orders AS current_orders ON current_orders.id = was.id
-WHERE current_orders.id IS NULL;
-```
-
-A version has the columns that the table had when the snapshot was written, not those it has
-now. The query fails if the snapshot has expired, or if the table had no snapshot yet at the
-time you give.
-
-### Inspect a table
-
-To find out when a table changed, or why queries read many files, query its metadata
-tables. Add the name of the metadata table to the name of the table, and quote both
-together:
-
-```sql
-SELECT committed_at, snapshot_id, operation FROM lake.sales."orders$snapshots";
-```
-
-| Metadata table | Rows |
-| --- | --- |
-| `$snapshots` | Snapshots of the table, with the operation that made each one |
-| `$history` | Snapshots in the order in which they became the current one |
-| `$refs` | Branches and tags |
-| `$metadata_log_entries` | The current metadata file of the table and those before it that it still lists |
-| `$properties` | Table properties |
-| `$partitions` | Partitions, with the number of rows and files, their size, and ranges of column values |
-| `$files` | Data files, delete files and deletion vectors of the current snapshot, with their partition, size and column statistics |
-| `$manifests` | Manifest files of the current snapshot |
-| `$entries` | Files that the manifests of the current snapshot list, including files that were removed |
-| `$all_entries` | The same for the manifests of all snapshots |
-
-To see the columns of a metadata table, select `*` from it. In `$files`, `content` is `0`
-for data files, `1` for position delete files and deletion vectors, and `2` for equality
-delete files. In
-`$entries` and `$all_entries`, `status` is `1` if a snapshot added the file, `2` if it
-removed the file, and `0` if it only listed the file again.
-
-In `$partitions`, the `data` column has the range of values of each column, except nested
-columns and columns that the table is partitioned by without a function such as `month`.
-For example, `data['amount']['max']` is the highest `amount` of the partition.
-
-`record_count` and the ranges don't take delete files or deletion vectors into account. The ranges come from
-the statistics of the data files. They can be wider than the actual values, because some
-engines shorten long strings there. `min` and `max` are `null` if the data files have
-only `NULL` values in the column. They are also `null` if the statistics of one data
-file have no range for the column and don't show that all its values are `NULL`.
-
-The `partition` column has the values that the table is or was partitioned by. A value is
-`NULL` for files that aren't partitioned by it. For a function,
-that's its result: `year`, `month` and `hour` are counted from the start of 1970, so
-`672` is January 2026. Read one value by its name in brackets, as in
-`WHERE "partition"['created_at_month'] = 672`. To see the names, select the whole column.
-A table that never had partitions doesn't have this column.
-
-To find partitions with many small files, which make queries slower, compare the number of
-files with their average size:
-
-```sql
-SELECT "partition", file_count, total_size / file_count AS average_size
-FROM lake.sales."orders$partitions"
-WHERE file_count > 0
-ORDER BY file_count DESC
-LIMIT 10;
-```
-
-If partitions have many small files,
-[merge them](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files).
-
-`$files`, `$entries` and `$partitions` can also describe
-[an earlier version](#query-an-earlier-version-of-a-table) of the table.
+A source of type `hive` can also read the tables of the metastore that aren't Iceberg tables, if
+their files are Parquet. See [Query Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables).
 
 ## Build a data model on Iceberg tables
 
-A cube can read an Iceberg table or a [Hive table](#query-hive-tables) if Cube Store is its
-data source. By default, that is the
-Cube Store that Cube also uses for pre-aggregations. In Cube, the deployment is already
-connected to it. In Cube Core, set its address with
-[`CUBEJS_CUBESTORE_HOST`](/reference/configuration/environment-variables#cubejs_cubestore_host)
-and [`CUBEJS_CUBESTORE_PORT`](/reference/configuration/environment-variables#cubejs_cubestore_port).
-These variables don't take a `CUBEJS_DS_<NAME>_` prefix. To use another Cube Store with Cube Core, see
-[A separate Cube Store](/admin/connect-to-data/data-sources/cube-store#a-separate-cube-store).
-
-To make Cube Store the default data source, set `CUBEJS_DB_TYPE=cubestore`. To use it
-next to other data sources, add it as a [named data source][ref-multiple-data-sources]. In Cube, these
-variables go in the deployment's **Settings → Environment variables**. List the names of all your data sources in `CUBEJS_DATASOURCES`:
-
-```dotenv
-CUBEJS_DATASOURCES=default,cube_store
-CUBEJS_DS_CUBE_STORE_DB_TYPE=cubestore
-```
-
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-</Frame>
-
-In the cube, name the table in `sql_table`, and set [`data_source`][ref-data-source] to
-the name of the data source, here `cube_store`. If Cube Store is the default data source,
-leave `data_source` out:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    sql_table: lake.sales.orders
-    data_source: cube_store
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  sql_table: `lake.sales.orders`,
-  data_source: `cube_store`
-})
-```
-
-</CodeGroup>
-
-If a name has uppercase letters, put it in double quotes in the cube, as in
-`lake.sales."Orders"`. See
-[Write SQL for your cubes](/admin/connect-to-data/data-sources/cube-store#write-sql-for-your-cubes).
-
-You can also [generate the cubes][ref-generate]. The tables to choose from include the
-tables and views of all Iceberg sources, except
-[external tables and the views in their schemas](/docs/pre-aggregations/iceberg-external-tables#limitations) and
-[tables and views whose metadata Cube Store can't read](#limits-of-lists).
-The list can also have views of other engines that Cube Store
-[can't query](/docs/pre-aggregations/iceberg-views#query-views-of-other-engines), so run a query on
-such a view before you generate a cube from it.
-The schemas of tables and views are named `<source>.<namespace>`, such as `lake.sales`. In the generated cubes, a namespace with several levels is in quotes of its own:
-`lake."sales.europe".orders`.
-
-If the tables can't be listed, a catalog may be down: see
-[Tables can't be listed](#tables-cant-be-listed).
+With Cube Store as a data source, cubes can read Iceberg tables. See
+[Build a data model on Iceberg tables](/docs/pre-aggregations/iceberg-data-models).
 
 ## Create tables and insert rows
 
-Create a namespace if you need one, then a table in it:
+<span id="limits-of-failed-writes" />
 
-```sql
-CREATE SCHEMA IF NOT EXISTS lake.reports;
-```
-
-```sql
-CREATE TABLE lake.reports.orders (
-  id BIGINT NOT NULL,
-  country VARCHAR,
-  amount DECIMAL(18, 2),
-  created_at TIMESTAMP
-)
-WITH ("write.parquet.compression-codec" = 'zstd')
-PARTITION BY (country, month(created_at));
-```
-
-Columns can be `BOOLEAN`, `INT` (32-bit), `BIGINT`, `REAL`, `DOUBLE`,
-`DECIMAL(precision, scale)` with a precision of up to 38, `VARCHAR`, `DATE`,
-`TIME`, `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` or `VARBINARY`. `FLOAT` is the
-same as `DOUBLE`, and `DECIMAL` on its own means `DECIMAL(18, 5)`. The only constraint a column can have is `NOT NULL`.
-
-`WITH` sets [table properties][link-properties]. Use `location` there to choose the
-directory for the files of the table. That directory can't have any files yet, and it can't
-be the root of a bucket. Cube Store lists the directory to check this, so the credentials for
-the files have to allow it. On S3, that takes `s3:ListBucket` on the bucket. S3 Tables doesn't take a
-`location`, because it chooses one itself.
-
-To partition by more than plain columns, use
-`year`, `month`, `day` or `hour` of a column, `bucket(16, id)` or
-`truncate(2, country)`.
-
-New tables have format version 2. To let other engines follow a row through its changes, create
-the table with version 3: add `"format-version" = '3'` to `WITH`. A row then keeps its row ID
-when you update it or [merge small files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files),
-so these engines can tell it from a new row. Cube Store also marks deleted rows with
-[deletion vectors](#how-changes-are-stored) instead of delete files. Use version 3 only if
-every engine that reads or writes the table supports it. You can't create tables of version 1.
-To change the version of an existing table, see
-[Change table properties](#change-table-properties).
-
-Insert values or the result of a query. The statement returns the number of
-rows it added:
-
-```sql
-INSERT INTO lake.reports.orders (id, country, amount, created_at)
-SELECT o.id, c.country, o.amount, o.created_at
-FROM lake.sales.orders AS o
-JOIN lake.sales.customers AS c ON o.customer_id = c.id;
-```
-
-To create a table with the result of a query in one step, use
-`CREATE TABLE ... AS`:
-
-```sql
-CREATE TABLE lake.reports.revenue PARTITION BY (country) AS
-SELECT country, sum(amount) AS revenue FROM lake.reports.orders GROUP BY country;
-```
-
-Other queries can find the new table before its rows are there. If the statement
-fails, Cube Store drops the table again, except in the case described in
-[Limitations](#limits-of-failed-writes).
-
-Other queries see either all rows of an insert or none of them. Inserts and
-`CREATE TABLE ... AS` stop after
-[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. An insert
-that ran out of time or got no answer from the catalog can still have added its rows,
-so check the table before you repeat it. After an error about the main node of Cube Store or its metastore, first follow
-[Changes fail during an update of Cube Store](#changes-fail-during-an-update).
-
-`DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
-its files in storage. Add `PURGE` to delete them too. A REST catalog deletes
-them itself. In the built-in catalog, AWS Glue and Hive Metastores, Cube Store deletes
-them, but only in the location of the table. The [credentials for table files](#storage) have
-to allow deleting them, which takes `s3:DeleteObject` on S3. Otherwise, the statement drops the
-table and fails, and the files stay in storage. In Azure Data Lake Storage, [some files can stay](#limits-of-azure). For some tables, Cube Store
-[refuses `PURGE`](#limits-of-purge). S3 Tables always deletes the files, so `PURGE` is required
-there. For external tables, see [Drop a table](/docs/pre-aggregations/iceberg-external-tables#drop-a-table).
-
-`DROP TABLE` stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] too. With `PURGE`,
-Cube Store reads the file lists of all snapshots first, which can take long. If the statement ran
-out of time, check whether the table still exists. If it does, raise the limit on the router, or contact the
-[Cube support team](/admin/account-billing/support) to raise it if Cube runs Cube Store for you. Then
-repeat the statement. If it's gone and you used `PURGE` in the built-in catalog, AWS Glue or a
-Hive Metastore, Cube Store goes on to delete the files in the background.
-
-After you drop its tables and [views][ref-views], remove a namespace with `DROP SCHEMA lake.reports`.
+`CREATE TABLE`, `INSERT` and `CREATE TABLE ... AS` write to the catalog of a source. See
+[Create tables and insert rows](/docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows).
+A failed write can leave a table or files behind. See
+[Failed writes](/docs/pre-aggregations/iceberg-table-writes#limits-of-failed-writes).
 
 ## Change and delete rows
 
-Correct or remove rows without writing the table again. `UPDATE`, `DELETE` and `MERGE` return
-the number of rows they changed:
+<span id="when-others-write-to-the-table" />
+<span id="how-changes-are-stored" />
 
-```sql
-UPDATE lake.reports.orders
-SET amount = amount * 1.2, country = 'DE'
-WHERE country = 'Germany';
-```
+`UPDATE`, `DELETE` and `MERGE` change rows of a table. See
+[Change and delete rows](/docs/pre-aggregations/iceberg-table-writes#change-and-delete-rows). If a write fails while Cube Store is updated, see
+[Changes fail during an update of Cube Store](/docs/pre-aggregations/iceberg-table-writes#changes-fail-during-an-update).
 
-Arithmetic with a number such as `1.2` can [round large `DECIMAL` values](#limits-of-values).
+## Drop a table
 
-```sql
-DELETE FROM lake.reports.orders
-WHERE id IN (SELECT order_id FROM lake.sales.cancellations);
-```
-
-To apply a batch of changes, such as the latest rows of a source system, use `MERGE`. It
-finds the rows of the table that match the batch, and changes, deletes or adds rows in one
-step:
-
-```sql
-MERGE INTO lake.reports.orders AS o
-USING lake.sales.order_changes AS c
-ON o.id = c.id
-WHEN MATCHED AND c.is_deleted THEN DELETE
-WHEN MATCHED THEN UPDATE SET amount = c.amount, country = c.country
-WHEN NOT MATCHED AND NOT c.is_deleted THEN
-  INSERT (id, country, amount, created_at)
-  VALUES (c.id, c.country, c.amount, c.created_at);
-```
-
-The first `WHEN` whose condition is true applies. To change or delete rows that the batch
-lacks, use `WHEN NOT MATCHED BY SOURCE`.
-
-If a statement would change a row of the table twice, because several rows of the batch
-match it, it fails and changes nothing. `MERGE` doesn't check new rows this way: if the batch
-has several rows for a key that the table lacks, it adds them all. To avoid both, leave one
-row per key in the batch, for example with `row_number()` in a subquery after `USING`.
-
-To remove all rows and keep the table with its columns, partitioning and properties, use
-`TRUNCATE`:
-
-```sql
-TRUNCATE TABLE lake.reports.orders;
-```
-
-Rows that others add before it finishes are removed too. The files stay in storage for
-[earlier versions](#query-an-earlier-version-of-a-table) of the table until you
-[expire its snapshots](/docs/pre-aggregations/iceberg-table-maintenance#delete-old-snapshots).
-`TRUNCATE TABLE IF EXISTS` does nothing if the table doesn't exist.
-
-### When others write to the table
-
-You can change a table while other statements or engines write to it. Cube Store checks for
-conflicts by data file, not by row. If another writer replaced a data file that the statement
-changes, changed any row in it, or added rows that the statement might have to change,
-Cube Store can run the statement again on the latest rows, up to four times. By default, if the
-statement also reads the table in another place, such as a subquery or a [view][ref-views], it runs again after others add, change or delete
-any rows of the table. After the last attempt, it returns an error and changes nothing, so you
-can repeat the statement.
-
-Like inserts, changes stop after
-[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout]. A change that ran out of time or got
-no answer from the catalog can still have been made, so check the table before you repeat
-it. Otherwise, a statement such as `SET amount = amount * 1.2` can apply twice. After an error about the main node of Cube Store or its metastore, first follow
-[Changes fail during an update of Cube Store](#changes-fail-during-an-update).
-
-Each time a statement runs again because of a conflict, the router logs a line that starts
-with `Running a change of an Iceberg table again` and ends with the reason. If that happens
-too often because others keep adding rows, let the statement ignore them: set the
-[table property][link-properties] `write.delete.isolation-level`,
-`write.update.isolation-level` or `write.merge.isolation-level` to `snapshot`. The statement
-then ignores every row that others add while it runs, including rows that match its
-condition. If the statement also reads the table in another place, such as a subquery or a
-[view][ref-views], its result can depend on rows
-that others have changed or deleted by the time it commits. With
-`write.merge.isolation-level` set to `snapshot`, two `MERGE` statements that run at the same
-time can both add a row for the same key.
-
-For a new table, set the property in the `WITH` of `CREATE TABLE`. For an existing table,
-[change its properties](#change-table-properties).
-
-### How changes are stored
-
-Cube Store never rewrites a data file to change some of its rows. It adds a delete file that
-lists the old rows, or a deletion vector in tables of format version 3, and writes the new
-versions of the rows to new data files. This makes changes fast, also in large files, but
-queries have to read the delete files and deletion vectors too. If queries get slower after many
-changes to a table, [merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files).
-S3 Tables does this itself.
-
-Cube Store ignores the table properties `write.delete.mode`, `write.update.mode` and
-`write.merge.mode`.
+`DROP TABLE` removes a table from the catalog, and with `PURGE` also deletes its files. See
+[Drop a table](/docs/pre-aggregations/iceberg-table-writes#drop-a-table).
 
 ## Change a table
 
-`ALTER TABLE` changes the name, columns, partitioning and properties of a table without writing its
-files again, so it takes about as long for a large table as for a small one. Queries that already
-run finish with the table as it was. [Earlier versions](#query-an-earlier-version-of-a-table) of the table keep
-the columns that they had.
+<span id="rename-a-table" />
+<span id="change-the-partitioning" />
+<span id="change-table-properties" />
+<span id="limits-of-changes" />
 
-An `INSERT` can fail without adding rows if the columns, the partitioning or the format version of
-its table change while it runs. Run it again.
-
-Each statement changes one column, the partitioning, one or more properties, or the name of a table. If another statement or engine changes the
-table at the same time, Cube Store makes the change again on top of the other one, except when it
-[renames a table in AWS Glue](#rename-a-table). If the
-statement says that the change may have been made, check the table before you repeat it. After an error about the main node of Cube Store or its metastore, first follow
-[Changes fail during an update of Cube Store](#changes-fail-during-an-update). With
-`ALTER TABLE IF EXISTS`, a table that doesn't exist is not an error.
-
-### Rename a table
-
-<Warning>
-
-In AWS Glue, stop all writes to the table before you rename it. The catalog can't rename a table, so
-Cube Store adds it under the new name and then removes the old one. Rows that others add in between
-are lost.
-
-</Warning>
-
-To rename a table in its namespace:
-
-```sql
-ALTER TABLE lake.reports.orders RENAME TO orders_2025;
-```
-
-To also move it to another namespace of the same source, which has to exist:
-
-```sql
-ALTER TABLE lake.reports.orders_2025 RENAME TO archive.orders;
-```
-
-A table can't move to another source. Some REST catalogs [can't rename tables](#limits-of-changes).
-
-Queries, data models and other engines have to use the new name from then on.
-[Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the table. Statements that
-still write to it under the old name fail.
-
-If a rename fails with an error about the main node of Cube Store or its metastore, follow
-[Changes fail during an update of Cube Store](#changes-fail-during-an-update). After any other error,
-check which of the two names exists. If it's only the old one, run the statement
-again. If it keeps failing, the catalog may not be able to [rename tables](#limits-of-changes). If it's only the new one, the table was renamed. If both exist, compare their
-[directories](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table):
-
-- Different directories mean that the new name belongs to another table. Choose another name.
-- The same directory means that a rename in AWS Glue stopped halfway. Drop the old name without
-  `PURGE`, because both names use the same files.
-
-The files stay in the same directory, so its path can still have the name and namespace that the
-table was created with.
-
-### Change columns
-
-To add a column:
-
-```sql
-ALTER TABLE lake.reports.orders ADD COLUMN channel VARCHAR COMMENT 'Where the order came from' AFTER country;
-```
-
-The new column can have [the same types](#create-tables-and-insert-rows) as in `CREATE TABLE`. It's
-`NULL` in the rows that the table has already, so it can't be `NOT NULL` or have a default. It goes to
-the end, or where `FIRST` or `AFTER <column>` says. `ADD COLUMN IF NOT EXISTS` leaves a
-column that exists as it is, also if it has another type.
-
-You can't add a column, or rename one, to the name of a partition field that the table has or had.
-For a table partitioned by `country` and `month(created_at)`, these names are `country` and
-`created_at_month`. If you rename the column `country`, only that column can get the name back.
-
-To rename a column:
-
-```sql
-ALTER TABLE lake.reports.orders RENAME COLUMN country TO region;
-```
-
-Queries and data models that use the old name fail, so change them too. [Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view)
-that read the column, because queries on them fail.
-
-To drop a column, which also needs changes in queries and data models that use it:
-
-```sql
-ALTER TABLE lake.reports.orders DROP COLUMN channel;
-```
-
-[Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the column, because
-queries on them fail. `DROP COLUMN` leaves the values in the files until those are written again. A new column
-with the same name doesn't show them. You can't drop the only column, or a column that the table is
-sorted or partitioned by, or was partitioned by before. `RENAME COLUMN` and `DROP COLUMN` also take
-`IF EXISTS` before the name of the column.
-
-To change the type of a column:
-
-```sql
-ALTER TABLE lake.reports.orders ALTER COLUMN amount SET DATA TYPE DECIMAL(30, 2);
-```
-
-A column can change from `INT` to `BIGINT`, from `REAL` to `DOUBLE`, or to a `DECIMAL` with a
-higher precision and the same scale. For any other type, add a column, fill it with an `UPDATE`,
-drop the old column, and rename the new one. If you can't drop the old column,
-[copy the table](#copy-a-table) instead, and cast the column to its new type in the `SELECT`.
-After a change of type, queries on views that read the column can fail. If they do,
-[replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view).
-
-To allow `NULL` in a column that was created with `NOT NULL`:
-
-```sql
-ALTER TABLE lake.reports.orders ALTER COLUMN id DROP NOT NULL;
-```
-
-Other engines can set identifier fields, the columns that identify a row. You can't drop these
-columns or remove their `NOT NULL`.
-
-To change a field of a struct, write the path to it, such as `address.city`. In the path,
-`element` stands for the elements of a list, and `value` for the values of a map:
-`ALTER TABLE lake.sales.orders ADD COLUMN items.element.discount DOUBLE`.
-After `TO` and `AFTER`, write only the name of the field, without the path.
-
-### Change the partitioning
-
-Partition a table by the columns that your queries filter on, so that they can
-[skip files](#query-tables):
-
-```sql
-ALTER TABLE lake.reports.orders SET PARTITION BY (day(created_at), bucket(16, id));
-```
-
-This replaces the whole partitioning, with the same functions as
-[in `CREATE TABLE`](#create-tables-and-insert-rows). To have no partitions, use `SET PARTITION BY ()`.
-
-Only rows that you write from then on are in the new partitions. Queries still skip the older files
-by their own partitions. To write small older files again, run
-[`optimize`](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files). To
-have all rows in the new partitions, [copy the table](#copy-a-table).
-
-### Change table properties
-
-[Table properties][link-properties] control how the table is written, for example how its files are
-compressed or how changes of rows handle conflicts:
-
-```sql
-ALTER TABLE lake.reports.orders SET PROPERTIES
-  "write.merge.isolation-level" = 'snapshot',
-  "write.parquet.compression-codec" = DEFAULT;
-```
-
-`DEFAULT` removes a property. To see the ones that are set, query
-[`$properties`](#inspect-a-table). You can't change the `location` of a table.
-
-To upgrade a table to a later format version, set `"format-version"` to `2` or `3`. For example,
-tables of version 1 need this before you can run
-[`UPDATE`, `DELETE` or `MERGE`](#change-and-delete-rows) on them, change their partitioning, or [create branches and tags][ref-branches]. A table can't go back to an earlier version, so first make sure that every engine that
-uses the table supports the new one. If the table has delete files in the ORC or Avro format,
-changes of rows [can fail](#limits-of-tables) after the upgrade to version 3, until you
-[merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files).
+`ALTER TABLE` changes the name, columns, partitioning and properties of a table. See
+[Change a table](/docs/pre-aggregations/iceberg-table-changes#change-a-table).
 
 ## Copy a table
 
-Copy a table to write all of its rows again, for example to have them all in new
-[partitions](#change-the-partitioning):
-
-1. Stop all writes to the table, inserts included. The copy lacks rows that are written after
-   it starts.
-2. Look up how the old table is defined. To see its table properties, query its
-   [`$properties`](#inspect-a-table). To see its columns, partitioning and format version, open
-   its current metadata file. This query returns the path of the file:
-
-   ```sql
-   SELECT file FROM lake.sales."orders$metadata_log_entries"
-   ORDER BY "timestamp" DESC, file DESC LIMIT 1;
-   ```
-
-   If the file lists several schemas or partition specs, `current-schema-id` and
-   `default-spec-id` tell which ones the table uses.
-3. In the old table, rename the columns that [can't be read](#limits-of-tables) because of their name.
-   Then [create a new table](#create-tables-and-insert-rows), here `lake.sales.orders_copy`, with the same columns, and with the
-   partitioning and table properties that you want.
-   For a copy of format version 3, add `"format-version" = '3'` to `WITH`. Timestamps with
-   nanoseconds [lose precision](#limits-of-values) in the copy.
-4. Copy the rows with `INSERT INTO ... SELECT`.
-5. Compare the number of rows in both tables. If they differ, stop the remaining writes to the old
-   table, drop the new one, and go back to step 3.
-6. Put the new table in the place of the old one. Between these two statements, queries of
-   `lake.sales.orders` fail:
-
-   ```sql
-   ALTER TABLE lake.sales.orders RENAME TO orders_old;
-   ```
-
-   ```sql
-   ALTER TABLE lake.sales.orders_copy RENAME TO orders;
-   ```
-
-   You can't rename them if the new table is in another source or the catalog
-   [can't rename tables](#limits-of-changes). Then use the name of the new table in your queries and
-   writes instead, and [replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view)
-   that read the old table.
-7. Drop the old table once you don't need it anymore. Only the old table has its
-   [earlier versions](#query-an-earlier-version-of-a-table), [branches and tags][ref-branches], so
-   keep it as long as you need them.
-
-A column list doesn't accept the types UUID, fixed, list, struct and map. If the old table has
-such columns, rename columns as step 3 says, but don't create the new table there. Instead, create
-and fill it with one statement, which replaces step 4 too and takes the types from the query,
-[except for timestamps with nanoseconds](#limits-of-values). Set the partitioning, table properties and
-format version in it as in step 3. Then go on with step 5:
-
-```sql
-CREATE TABLE lake.sales.orders_copy
-WITH ("write.merge.isolation-level" = 'snapshot')
-PARTITION BY (day(created_at))
-AS SELECT * FROM lake.sales.orders;
-```
-
-All columns of a table created this way accept `NULL`, also those that were `NOT NULL`.
+To write all rows of a table again, for example in new partitions, see [Copy a table](/docs/pre-aggregations/iceberg-table-changes#copy-a-table).
 
 ## Use branches and tags
 
@@ -1113,43 +312,8 @@ keep a version of a table under a name, add a tag. See
 
 ## Add a table that already exists
 
-To add a table that already exists in storage to a catalog, give its current
-metadata file instead of the columns:
-
-```sql
-CREATE TABLE lake.sales.orders
-WITH (metadata_location = 's3://my-bucket/sales/orders/metadata/00002-d58dc249.metadata.json');
-```
-
-S3 Tables doesn't take tables this way.
-
-Take the address of the file from the catalog that has the table. In AWS Glue and Hive
-Metastore, it's the `metadata_location` parameter of the table. With an older metadata file, the
-table lacks the rows added after it, and has the rows deleted or updated after it as they
-were before. The file has to be where its table has its metadata:
-in the `metadata` directory of its location, or in the one that the table property
-`write.metadata.path` names. If the metastore was erased, see
-[Tables of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone).
-
-Once you have added a table, you may need to [change it](#change-a-table) before Cube Store can
-work with it well:
-
-- Upgrade a table of format version 1 to version 2, so that you can run
-  [`UPDATE`, `DELETE` and `MERGE`](#change-and-delete-rows) on it.
-- Set `write.datafusion.fanout.enabled` to `false` on a partitioned table, so that writes to it
-  [take less memory](#limits-of-large-writes).
-- Set `write.format.default` to `parquet` if it's `orc` or `avro`, so that you can
-  [insert rows, update rows and merge small files](#limits-of-tables).
-- Rename columns that have the [name of a metadata column](#limits-of-tables), such as `_row_id`.
-
-Other engines can't change a table that is in the built-in catalog. Before you add a table
-there, use the engine that manages it if you want to sort the rows by a column that you join
-by, so that joins can [skip more files][ref-join-skips].
-
-Don't write through two catalogs to a table that you added by its metadata file: neither
-of them sees the commits of the other. While another catalog still has the table, drop it without
-`PURGE`, because `PURGE` deletes the files that both catalogs use. If both will keep it,
-read [Tables in two catalogs](/docs/pre-aggregations/iceberg-table-maintenance#tables-in-two-catalogs) before you add it.
+To add a table that another catalog or engine left in storage, see
+[Add a table that already exists](/docs/pre-aggregations/iceberg-table-changes#add-a-table-that-already-exists).
 
 ## Maintain tables
 
@@ -1160,49 +324,10 @@ the built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maint
 
 ## Options of a source
 
-### Catalog
+<span id="storage" />
 
-| Option | Description |
-| --- | --- |
-| `type` | `cubestore`, `rest`, `glue`, `s3tables` or `hive`. Required |
-| `uri` | Address of the catalog. Required for `rest` and `hive`. A Hive Metastore can have several, separated by commas. For `glue` and `s3tables`, set it only to use an endpoint other than the AWS default. For `s3tables`, include the path, as in the default `https://s3tables.us-east-1.amazonaws.com/iceberg` |
-| `warehouse` | Where the catalog keeps its tables. Required for `cubestore`, `glue` and `s3tables`. For `rest`, the name or address that the catalog has for the warehouse, if it asks for one. For `cubestore`, the storage location for tables, such as `s3://my-bucket/warehouse`. For `glue`, the storage location for new tables in databases that have no location of their own. For `s3tables`, the ARN of the table bucket. For `hive`, the storage location for new namespaces, and for new tables in namespaces that aren't in object storage or HDFS |
-| `credential` | OAuth client of a REST catalog, as `id:secret` |
-| `token` | Bearer token for a REST catalog, instead of `credential` |
-| `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from. The default address is `<uri>/v1/oauth/tokens`, where `<uri>` is the address of the catalog |
-| `audience`, `resource` | Audience and resource to request a token for, if the token server needs them |
-| `rest.auth.type` | How to sign in to a REST catalog: `oauth2`, `sigv4` for a catalog that takes requests signed for AWS, such as one behind Amazon API Gateway, `google` for a catalog that takes access tokens of Google Cloud, or `none`. For AWS Glue and Amazon S3 Tables, use their own source types instead. By default, it's `oauth2` if `token`, `credential` or `oauth2-server-uri` is set, and `none` otherwise |
-| `rest.signing-name`, `rest.signing-region` | Service and region to sign requests for with `sigv4`, such as `execute-api` and `us-east-1`. The default service is `execute-api`, which is Amazon API Gateway. With keys from the environment, the service can only be `execute-api`, `glue` or `s3tables`. Without `rest.signing-region`, the region is `client.region` if the catalog sends it, then `s3.region`, then the one of the AWS configuration in the environment |
-| `rest.access-key-id`, `rest.secret-access-key`, `rest.session-token` | Keys to sign requests with. Without them, Cube Store uses the AWS credentials of its environment |
-| `gcp.auth.credentials-json` | Key of the service account to sign in with for `google`, encoded as base64. Without it, Cube Store uses `gcs.credentials-json`, then the Google credentials of its environment |
-| `gcp.auth.scopes` | Scopes to request for `google`, separated by commas. The default is `https://www.googleapis.com/auth/cloud-platform` |
-| `header.<name>` | Header to send to a REST catalog with every request, such as `header.x-goog-user-project`. With `sigv4` or `google`, it can't be `host` |
-| `catalog_id` | AWS account of the Glue catalog, if it isn't the one of the credentials |
-| `region_name` | AWS region of the Glue catalog |
-| `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue or S3 Tables, and to table files if there are no `s3` keys. Without keys, Cube Store uses the AWS credentials of its environment |
-| `hive.metastore.username` | User that Cube Store takes locks as, and that it records as the owner of the tables it creates or adds. Set it if the Hive Metastore checks who changes a table. The rest depends on `hive.metastore.authentication.type`. With `NONE`, Cube Store also connects as this user. Without the option, it names no user when it connects, and uses `cubestore` for locks and as the owner. With `PLAIN`, the option is required, and Cube Store signs in as this user. With `KERBEROS`, Cube Store signs in as `hive.metastore.client.principal` instead. The option then defaults to the first part of that principal, such as `cube` for `cube@EXAMPLE.COM`, or to `cubestore` if you set no client principal |
-| `iceberg.engine.hive.lock-enabled` | With `false`, Cube Store changes tables without locks, which takes Hive Metastore 4 or later. Set it only if all engines that write to these tables do the same. The table property `engine.hive.lock-enabled` sets this for one table, and wins over the option |
-| `hive.metastore.authentication.type` | How to sign in to the Hive Metastore: `NONE`, `PLAIN` with a user and a password, or `KERBEROS`. The default is `NONE` |
-| `hive.metastore.password` | Password of `hive.metastore.username`, for `PLAIN`. Cube Store sends it only over TLS |
-| `hive.metastore.service.principal` | Principal of the Hive Metastore, for `KERBEROS`. `_HOST` in it stands for the host in `uri` |
-| `hive.metastore.client.principal`, `hive.metastore.client.keytab` | Principal to sign in as, and the content of its keytab encoded as base64, for `KERBEROS`. Without both, Cube Store uses the Kerberos identity of its environment, such as the keytab that `KRB5_CLIENT_KTNAME` names |
-| `hive.metastore.thrift.client.ssl.enabled` | With `true`, Cube Store connects to the Hive Metastore over TLS. The default is `false` |
-| `hive.metastore.thrift.client.ssl.trust-certificate` | Text of a PEM file with the certificates to trust. Without it, Cube Store trusts those of its operating system |
-| `hive.metastore.thrift.client.ssl.key` | Text of a PEM file with a private key and its certificate, if the Hive Metastore asks clients for a certificate |
-| `thrift_transport` | `buffered` or `framed`, as the Hive Metastore is set up. The default is `buffered`, which `PLAIN` and `KERBEROS` require |
-| `hive.recursive-directories` | With `true`, queries on [Hive tables](#query-hive-tables) also read files in directories below that of a partition, or of a table without partitions. The default is `false` |
-
-### Storage
-
-| Option | Description |
-| --- | --- |
-| `s3.region`, `s3.endpoint`, `s3.access-key-id`, `s3.secret-access-key`, `s3.session-token`, `s3.path-style-access` | Access to table files in S3. Without keys, Cube Store uses the `aws_access_key_id` and `aws_secret_access_key` of a Glue or S3 Tables source, then the credentials the catalog sends, then those of its environment |
-| `gcs.credentials-json`, `gcs.oauth2.token` | Access to table files in Google Cloud Storage: the key of a service account encoded as base64, or an access token. Other kinds of credential files, such as those of workload identity federation, are refused here. Without either option, Cube Store uses the credentials the catalog sends, then those of its environment |
-| `adls.account-name` with `adls.account-key` or `adls.sas-token` | Access to table files in Azure Data Lake Storage by account key or shared access signature |
-| `adls.tenant-id`, `adls.client-id`, `adls.client-secret` | Access to table files in Azure Data Lake Storage by service principal. Without any `adls` credentials, Cube Store uses those the catalog sends, then those of its environment |
-| `hdfs.username` | User to read and write table files in HDFS as. In a cluster without Kerberos, the default is the value of the environment variable `HADOOP_USER_NAME`, or the operating system user that Cube Store runs as. In a cluster with Kerberos, it's the user to act for, which the cluster has to allow for the principal. If you don't set it there, Cube Store acts as the principal itself |
-| `hdfs.client.principal`, `hdfs.client.keytab` | Principal to sign in to HDFS as, and the content of its keytab encoded as base64. To use the Kerberos identity of the environment instead, set `hadoop.security.authentication` to `kerberos` |
-| `dfs.*`, `hadoop.security.*`, `hadoop.rpc.*` | Settings of Hadoop, such as `dfs.replication`, with the names that they have in `hdfs-site.xml` and `core-site.xml`. If the environment variable `HADOOP_CONF_DIR` names a directory with these files on the router and every worker, Cube Store reads them too, and the options of the source win. If only `HADOOP_HOME` is set, it reads them from `etc/hadoop` there. With either variable, Cube Store uses the timeouts and defaults of Hadoop instead of its own shorter ones. NameNodes that are only in these files aren't checked against `CUBESTORE_LOCATION_ALLOW_HOSTS`. The list has to allow the cluster name in the `hdfs://` address instead, such as `mycluster` |
+For the options of each type of catalog and storage, see
+[Options of an Iceberg source](/docs/pre-aggregations/iceberg-source-options).
 
 ## Troubleshooting
 
@@ -1236,7 +361,7 @@ With AWS Glue, a Hive Metastore or the built-in catalog, Cube Store reads the co
 from its metadata file in storage. In a Hive Metastore and the built-in catalog, it reads the columns and the
 SQL of a view the same way. The error also appears if the credentials for storage can't
 read any of these files. Give them read access to the files, or set other credentials for
-table files in the [options of the source](#storage).
+table files in the [options of the source](/docs/pre-aggregations/iceberg-source-options#storage).
 
 The error also appears if the metadata files of all tables that Cube Store looks up in
 the source are gone. A query on `columns` looks up tables and views together, and one on `views`
@@ -1265,104 +390,7 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 );
 ```
 
-### Changes fail during an update of Cube Store {#changes-fail-during-an-update}
-
-When an update replaces the router, the new one can start before the old one stops. Error messages
-call the router the main node. Once the new one has started, every change to namespaces, tables and
-views of the built-in catalog, inserts included, fails on the old router with the error
-`Another main node of Cube Store has taken over`.
-
-A router that refused a change still shows it, although the change may be lost. To find out whether a change
-was made:
-
-1. Wait until only one router is left. If Cube runs Cube Store for you, wait a few minutes.
-2. Run `CREATE SCHEMA IF NOT EXISTS` for a schema that exists in the built-in catalog, such as
-   `lake.reports`. If you have only external tables, repeat the `CREATE EXTERNAL TABLE` statement of an
-   existing one with `IF NOT EXISTS`. Either statement succeeds only if all earlier changes that the
-   router shows are saved.
-3. If it still fails after a few minutes, restart the router that is left, or
-   [contact support](/admin/account-billing/support) if Cube runs Cube Store for you. Then repeat step 2.
-4. Check whether your change was made, and repeat it if not.
-
-The error `Another main node of Cube Store has taken over` also appears without an update if the router
-couldn't list or write files in the [persistent storage](/cube-core/running-in-production#persistent-storage)
-of Cube Store when it started. The log of the router then has the error `Unable to own the metastore`.
-Make sure that the router can list and write files there, then restart it. If Cube runs Cube Store for
-you, [contact support](/admin/account-billing/support) instead. Then follow the steps from step 2.
-
-The error `Cube Store can't find out which main node is in charge` means that the router can't read
-or write files in the persistent storage of Cube Store, or that this storage answers too slowly.
-Restore the access, or contact support. Then follow all steps, because another router can have taken over in the meantime.
-
-The error `Cube Store can't save its metastore` gives the reason in parentheses. After
-[`SYS METASTORE SET_CURRENT`][ref-metastore], changes fail with it until you finish the steps to roll
-the metastore back. For any other reason, follow all steps. If the reason is an error of the persistent
-storage, first restore the access to it, or contact support.
-
 ## Limitations
-
-### Statements and queries {#limits-of-statements}
-
-- Cube Store refuses a statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a
-  row. Each `JOIN`, `UNION`, `INTERSECT`, `EXCEPT` or query of a `WITH` clause counts as two of them.
-  - To compare a column with many values, use `IN` with a list instead of a chain of `OR`. Divide other
-    statements that reach the limit into several.
-  - A `UNION ALL` of 1,000 to 100,000 tables, such as the partitions of a pre-aggregation, doesn't count
-    if each of its queries is only `SELECT * FROM` and the name of a table. To add conditions,
-    `ORDER BY` or `LIMIT`, put the `UNION ALL` in parentheses and add them after it, as in
-    `SELECT * FROM (SELECT * FROM s.a UNION ALL SELECT * FROM s.b) AS t WHERE amount > 0`.
-  - Cube Store can also refuse a statement whose parts are each below the limit, because its subqueries,
-    `WITH` queries and views add up. Divide such a statement into several too.
-  - Queries that read only tables of Cube Store itself also have a
-    [limit on the levels of their plan](/admin/connect-to-data/data-sources/cube-store#limitations).
-  - The query that defines a view has
-    [a lower limit on operators](/docs/pre-aggregations/iceberg-views#limitations).
-- `FILTER (WHERE ...)` works only in statements that use an Iceberg or Hive table. In queries that read
-  only pre-aggregations and other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
-  `count(CASE WHEN amount > 1000 THEN 1 END)` instead of
-  `count(*) FILTER (WHERE amount > 1000)`.
-- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in statements that use an Iceberg or Hive table. In
-  queries that read only pre-aggregations and other Cube Store tables, compute each level of grouping in a
-  separate query with a plain `GROUP BY`.
-- `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
-  two, use `MERGE` or a subquery.
-- A condition in `WHERE` that calls a function on a column, or that compares a `DATE` column with
-  a timestamp, can keep Cube Store from skipping files. The result is right, but the query reads
-  more files. This doesn't apply to conditions that use only
-  [partition columns of a Hive table](#query-hive-tables). For other columns, compare the column
-  itself with a constant of its type instead. For example, take a string column `hour` with values such as `2026-12-22T11`, and a `DATE` column
-  `day`. Write
-  `hour >= '2026-12-22T11'` instead of
-  `from_iso8601_timestamp(concat(hour, ':00:00')) >= from_iso8601_timestamp('2026-12-22T11')`, and
-  `day >= CAST(from_iso8601_timestamp('2026-12-23') AS DATE)` instead of
-  `day >= from_iso8601_timestamp('2026-12-23')`. `CAST(... AS DATE)` drops the time of day, so this
-  returns the same rows only if the timestamp is at midnight. For any other time of day, write `>`
-  instead of `>=`, and `<=` instead of `<`.
-
-### Numbers and dates {#limits-of-values}
-
-- In statements on Iceberg or Hive tables, Cube Store treats some numbers as a `DOUBLE`, which
-  keeps only about 15 digits. These are numbers with a decimal point or an exponent, and whole numbers below
-  `-9223372036854775808` or above `18446744073709551615`. Such a number keeps all of its digits only
-  where you write it directly to a `DECIMAL` column, compare it with a `DECIMAL`, or cast it to
-  `DECIMAL`. Everywhere else, Cube Store can round it, for example in arithmetic, function calls,
-  `CASE`, a subquery, a `UNION`, a `VALUES` list after `FROM` or `USING`, or the query of a
-  `CREATE TABLE ... AS`.
-  - To keep all digits, cast the number itself where you write it, for example inside the subquery.
-    Use a `DECIMAL` with enough precision and scale, such as
-    `CAST(9007199254740993.25 AS DECIMAL(18, 2))`.
-  - Arithmetic with a number that Cube Store treats as a `DOUBLE`, even a short one as in
-    `amount * 1.2`, also rounds the `DECIMAL` values in the calculation and its result to about
-    15 digits. To avoid this in an addition, subtraction or multiplication, cast the number:
-    `amount * CAST(1.2 AS DECIMAL(2, 1))`. Don't cast it in a division, because a division of two
-    `DECIMAL` values keeps only a few digits after the point.
-- A query can fail when it returns a date or timestamp before September 21, 1677
-  or after April 11, 2262, such as `0001-01-01` or `9999-12-31`. Cast the column
-  to `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`.
-- Cube Store creates timestamp columns with a precision of microseconds. If you
-  [copy a table](#copy-a-table) that has columns of the Iceberg type `timestamp_ns` or
-  `timestamptz_ns`, or read such columns in a `CREATE TABLE ... AS`, the new table lacks the
-  nanoseconds.
 
 ### Lists of tables {#limits-of-lists}
 
@@ -1376,40 +404,12 @@ storage, first restore the access to it, or contact support.
   If nothing that a query asks for is accessible or readable, the query can
   [fail](#tables-cant-be-listed) instead.
 
-### Hive tables {#limits-of-hive-tables}
-
-- Of the tables in a Hive Metastore that aren't Iceberg tables, Cube Store reads only those
-  with Parquet files. It refuses transactional tables, Delta and Hudi tables, tables in other
-  formats, such as ORC or text, and [views][ref-views] that aren't in the Iceberg format. `information_schema` leaves them out. In AWS Glue,
-  Cube Store reads only Iceberg tables.
-- If a [Hive table](#query-hive-tables) with Parquet files has partitions in another format, for
-  example from before it was changed to Parquet, a query that reads one of them fails. Filter by
-  partition columns to leave them out.
-- In a [Hive table](#query-hive-tables), Cube Store leaves out files whose name starts with `_` or
-  `.`, as Hive does, because other programs use such names for files that aren't finished. The same
-  goes for files in directories with such a name below that of a partition, or of a
-  table without partitions. If these files have rows of the table, rename the files or directories.
-- A query on a [Hive table](#query-hive-tables) fails if it reads a column that has another kind
-  of type in a file than in the metastore, for example text instead of a number, or a number that
-  is too large for the type in the metastore. To fix it, change the type of the column in the
-  metastore to one that fits all files. If no type does, for example because some files have text
-  and others have numbers, or some have `DECIMAL` and others `DOUBLE`, leave the column out of the
-  query, or filter by partition columns so that the query reads only files that fit. A `DECIMAL`
-  with more digits after the point than the metastore has for the column is rounded instead.
-- Cube Store leaves out columns of a [Hive table](#query-hive-tables) whose type it can't read,
-  such as `uniontype`. `SELECT *` and `information_schema` don't have them, and a query that names
-  one fails.
-- [Earlier versions](#query-an-earlier-version-of-a-table), [metadata tables](#inspect-a-table),
-  [`ANALYZE`](/docs/pre-aggregations/iceberg-query-performance#improve-the-estimates-with-analyze),
-  [branches and tags][ref-branches] and
-  [merging small files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) aren't available for Hive tables.
-
 ### Names, formats and encryption {#limits-of-tables}
 
 - You can't read a column that has the name of an Iceberg metadata column: `_file`, `_pos`,
   `_deleted`, `_spec_id`, `_partition`, `_row_id` or `_last_updated_sequence_number`.
   `SELECT *` fails too, so list the other columns instead. Changes of rows can also fail in
-  such a table. To avoid this, [rename the column](#change-columns). `CREATE TABLE` and
+  such a table. To avoid this, [rename the column](/docs/pre-aggregations/iceberg-table-changes#change-columns). `CREATE TABLE` and
   `ALTER TABLE` refuse these names.
 - Cube Store can't list or query the tables of a top-level namespace named
   `information_schema`, or of a namespace that has a dot inside the name of a level.
@@ -1421,7 +421,7 @@ storage, first restore the access to it, or contact support.
   of them fail. This doesn't apply to encryption by the storage itself, such as server-side
   encryption in S3.
 - `UPDATE`, `DELETE` and `MERGE` don't work on tables with format version 1. You also can't change
-  the partitioning of these tables, or create branches and tags in them. [Upgrade such a table](#change-table-properties) to version 2 first.
+  the partitioning of these tables, or create branches and tags in them. [Upgrade such a table](/docs/pre-aggregations/iceberg-table-changes#change-table-properties) to version 2 first.
 - `DELETE`, `UPDATE` and `MERGE` can fail on a table of format version 3 that has position
   delete files in the ORC or Avro format from before its upgrade to that version. To remove
   these delete files,
@@ -1430,25 +430,8 @@ storage, first restore the access to it, or contact support.
   [its limitations](/docs/pre-aggregations/iceberg-table-maintenance#limitations).
 - Cube Store writes only Parquet files. `INSERT`, `UPDATE`, `MERGE` and `optimize` fail on a table with the
   property `write.format.default` set to `orc` or `avro`. To use them,
-  [set the property](#change-table-properties) to `parquet`. The files that the table already has
+  [set the property](/docs/pre-aggregations/iceberg-table-changes#change-table-properties) to `parquet`. The files that the table already has
   can stay as they are.
-
-### Changes of tables {#limits-of-changes}
-
-- `ALTER TABLE` can't move a column that exists, or change the sort order. Some REST catalogs
-  can't rename tables. There, [copy the table](#copy-a-table) to one with the new name instead.
-- In AWS Glue and Hive Metastores, every change of a table except a rename fails, inserts included, if its
-  current metadata file isn't in the directory where the table has its metadata. That directory
-  is `write.metadata.path` or, without this property, the `metadata` directory of the table's
-  location. With another engine that uses the catalog, set `write.metadata.path` to the directory
-  that has the current metadata file.
-- In AWS Glue, a change of a table also fails if the property
-  `write.metadata.delete-after-commit.enabled` is `true` and the change would delete an old
-  metadata file that isn't in the same directory as the current one.
-  [Set the property](#change-table-properties) to `false`.
-- A table that you add by its metadata file keeps the location that the file has. If
-  that's an `s3://` address, a Hive Metastore that knows only `s3a://` addresses can't
-  add the table. Set up the metastore for `s3://` addresses first.
 
 ### Built-in catalog {#limits-of-the-built-in-catalog}
 
@@ -1459,61 +442,6 @@ storage, first restore the access to it, or contact support.
   such change.
 - If you create or change a source while an update of Cube Store replaces the router, the change can be
   lost without an error. Run its `CREATE SOURCE OR UPDATE` statement again after the update.
-
-### Failed writes {#limits-of-failed-writes}
-
-- A failed `CREATE TABLE ... AS` can leave its table in the catalog. The next
-  attempt then says that the table already exists. With `IF NOT EXISTS`, the next
-  attempt succeeds but adds no rows. After an error about the main node of Cube Store or its metastore, first follow
-  [Changes fail during an update of Cube Store](#changes-fail-during-an-update).
-  Check the table before you drop it. If it's
-  empty, drop it, delete the files that the failed attempt left in its `location` if you
-  set one, and repeat the statement. If it has rows, keep it: either the
-  earlier attempt added its whole result, or another statement created the table or
-  added rows to it.
-- A failed `CREATE TABLE ... AS` also leaves files in storage, even when its table is
-  gone. This doesn't apply to S3 Tables, which deletes the files with the table. In other
-  catalogs, to know where the files go, set `location` in the `WITH` of the statement. The next
-  attempt with the same `location` fails while the files are there, so delete them first
-  if the table isn't in the catalog. If the error says that the location has files already,
-  the statement didn't write those files. Delete them only if they are from an earlier
-  attempt, and choose another location otherwise. Without `location`, the built-in catalog,
-  Glue and Hive Metastore use a new directory for each attempt. To delete an old one, look for the
-  [directory of the table](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table).
-- Files that an insert, a change of rows or `optimize` wrote can stay in storage if the
-  statement fails, or if it loses a worker and the router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
-  again and succeeds can leave files of its earlier attempts too. S3 Tables removes
-  such files itself. In other catalogs, use
-  [`remove_orphan_files`](/docs/pre-aggregations/iceberg-table-maintenance#delete-files-that-no-snapshot-has).
-
-### Memory, credentials and HDFS {#limits-of-large-writes}
-
-- An `INSERT`, `UPDATE`, `MERGE` or `optimize` on a partitioned table that Cube Store didn't
-  create takes more memory for every partition it writes to, and doesn't move it to disk. To avoid
-  this, [set the table property](#change-table-properties) `write.datafusion.fanout.enabled` to
-  `false`. Cube Store does so for the partitioned tables it creates, and when you change the
-  partitioning of a table that doesn't have the property.
-- An insert, a `CREATE TABLE ... AS`, a change of rows or `optimize` can fail if Cube Store takes more
-  than about 5 minutes to write a single file with credentials that a REST catalog sent. They can expire in that time, and Cube Store
-  doesn't renew them for a file that it's writing. To avoid this, set your own
-  [keys for the storage](#storage) in the source.
-- An insert or another statement that writes a file larger than one HDFS block can fail while a
-  DataNode is down. Run the statement again after the DataNode is back, or after the NameNode
-  has marked it as dead and no longer chooses it for new blocks.
-
-### Drop with `PURGE` {#limits-of-purge}
-
-- In the built-in catalog, AWS Glue and Hive Metastores, Cube Store refuses `PURGE` and keeps
-  the table in the cases below. Drop such a table without `PURGE`, which leaves its files in
-  storage. For a REST catalog and S3 Tables, Cube Store doesn't check any of this.
-  - The table property `gc.enabled` is `false`.
-  - The current metadata file isn't in the `metadata` directory of the table's location, for
-    example because the table property `write.metadata.path` names another directory. To use `PURGE`,
-    first [set this property to `DEFAULT`](#change-table-properties), which puts the next metadata
-    file there. Files outside of the table's location stay in storage.
-  - Cube Store can't read a manifest list or a manifest, which together list the files of the
-    table. If storage says that such a file doesn't exist, `PURGE` drops the table anyway, and
-    files that only the missing file listed stay in storage.
 
 ### Azure Data Lake Storage {#limits-of-azure}
 
@@ -1534,19 +462,13 @@ storage, first restore the access to it, or contact support.
     first.
 
 [link-iceberg]: https://iceberg.apache.org
-[link-properties]: https://iceberg.apache.org/docs/latest/configuration/#write-properties
 [ref-external]: /docs/pre-aggregations/iceberg-external-tables
 [ref-views]: /docs/pre-aggregations/iceberg-views
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
-[ref-private-ips]: /reference/configuration/environment-variables#cubestore_location_deny_private_ips
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
-[ref-data-source]: /reference/data-modeling/cube#data_source
-[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources#under-the-hood
-[ref-generate]: /docs/data-modeling/data-model-ide#generating-data-model-files
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
-[ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
 [ref-branches]: /docs/pre-aggregations/iceberg-branches
 [ref-maintenance]: /docs/pre-aggregations/iceberg-table-maintenance
 [ref-performance]: /docs/pre-aggregations/iceberg-query-performance
