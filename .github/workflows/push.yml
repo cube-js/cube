@@ -883,7 +883,8 @@ jobs:
           name: ci-image
           path: ${{ runner.temp }}/ci-image
           compression-level: 0
-          retention-days: 1
+          # As long as the image for tests: re-run tests publish this artifact
+          retention-days: 5
           if-no-files-found: error
 
   docker-dev-test:
