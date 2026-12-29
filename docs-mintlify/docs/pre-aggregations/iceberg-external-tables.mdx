@@ -92,22 +92,16 @@ tables in a local directory don't need [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref
 `DROP TABLE sales.orders` also deletes the files of the table, including those that failed statements
 left, because nothing else uses them. Queries that still read the table then fail. If the statement
 fails, some files can be gone already, so repeat it until it succeeds. After a
-[change of storage](#limitations), it can't succeed.
+[change of storage](#move-external-tables-to-another-storage), it can't succeed.
 
 ## Get lost rows back
 
-[`SYS METASTORE TRUNCATE`][ref-metastore] erases external tables and the views in their schemas,
-and `SYS METASTORE SET_CURRENT` takes them back to an earlier state. Neither statement deletes files
-from the directory `iceberg-tables`. After `SYS METASTORE SET_CURRENT`, a table that you renamed after
-the restored state has the name from that state again. External tables are also gone if Cube Store
-[loses its metastore in another way][ref-find-file]. You can get their rows back as long as their
-files are still there.
+If external tables are gone, lack rows or can't be queried after Cube Store
+[lost, erased or restored its metastore](#why-rows-get-lost), you can copy the rows from the files of
+the tables, as long as the files are still there.
 
-`SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that state. `DROP TABLE`
-deleted their files, so queries to them fail and their rows can't be recovered. Drop these tables
-again.
-
-Don't drop a table that only lacks rows, because that deletes the files with the missing rows too.
+Until you have copied the rows of a table, don't drop it, even if queries of it fail. `DROP TABLE`
+deletes its files too.
 
 If Cube runs Cube Store for you and doesn't keep its files in a bucket of yours, you don't have
 access to the files, so [contact support][ref-support]. Otherwise, read the files through another
@@ -180,20 +174,101 @@ source, and copy the rows:
    `INSERT INTO ... SELECT`.
 
 6. Drop `rescue.sales.orders` without `PURGE`. If the old `sales.orders` still exists, drop it
-   too, unless you [changed the storage](#limitations) after you created it. Then give the new table
-   its name:
+   too, unless you [changed the storage](#move-external-tables-to-another-storage) after you created
+   it. Then give the new table its name:
 
    ```sql
    ALTER TABLE sales.orders_recovered RENAME TO orders;
    ```
 
    If you had to keep the old table, use the name of the new one in your queries and writes instead.
-   Then [replace the views][ref-replace-view] that read the old table, unless you
-   [changed the storage](#limitations) after you created them.
+   Then [replace the views][ref-replace-view] that read the old table. You can't replace or drop views
+   in the schemas of external tables if you
+   [changed the storage](#move-external-tables-to-another-storage) after you created them, so create
+   these under other names.
 
 To get lost views back, follow the steps in
 [Views of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#views-of-the-built-in-catalog-are-gone). In their SQL, use the names that the
 tables have now.
+
+### Why rows get lost
+
+- [`SYS METASTORE TRUNCATE`][ref-metastore] erases external tables and the views in their schemas.
+- `SYS METASTORE SET_CURRENT` takes them back to an earlier state:
+  - Tables and views created after that state are gone.
+  - In older tables, later inserts, updates and deletes are undone. Queries of these tables fail if
+    `expire_snapshots` or `remove_orphan_files` deleted files that the earlier state needs.
+  - A table that you renamed after that state has its earlier name again, and a view that you
+    replaced has its earlier query.
+  - Tables and views that you dropped after that state are back, but queries to them fail. Their files
+    are deleted, so the rows of these tables can't be recovered. Drop these tables and views again.
+- Cube Store starts with an empty metastore if its data directory is gone and it can't restore the
+  metastore from [persistent storage][ref-storage], for example because none is set up, or because
+  Cube Store now uses another bucket.
+
+The two statements don't delete files from the directory `iceberg-tables`. If Cube Store loses its
+data directory and has no persistent storage, the files are gone too.
+
+## Move external tables to another storage
+
+When you change the bucket, sub path or directory that Cube Store keeps its files in, the external
+tables that you have and the views in their schemas stop working. To keep them, copy the tables to the
+new storage and create the views again. Queries of the views fail from step 3 on, and queries of the
+tables from step 4 on, until you create them again.
+
+If you already changed the storage, set the earlier one again before you start. If you can't, follow
+[Get lost rows back](#get-lost-rows-back) instead.
+
+1. Stop all writes to the external tables, inserts included.
+2. Save the SQL of the views and the names of their columns, because `DROP VIEW` deletes both:
+
+   ```sql
+   SELECT table_schema, table_name, view_definition FROM cubestore.information_schema.views;
+   ```
+
+   ```sql
+   SELECT table_schema, table_name, column_name FROM cubestore.information_schema.columns;
+   ```
+
+   Comments and the properties set in `WITH` aren't in these listings. Save them from the
+   [metadata file of the view](/docs/pre-aggregations/iceberg-table-maintenance#views-of-the-built-in-catalog-are-gone),
+   which `DROP VIEW` deletes too.
+3. Drop all of the views, and the tables that you don't need. You can't drop them after the change.
+4. Rename each table that you keep, so that its copy can have the name:
+
+   ```sql
+   ALTER TABLE sales.orders RENAME TO orders_old;
+   ```
+
+   Then save the path of its current metadata file:
+
+   ```sql
+   SELECT file FROM sales."orders_old$metadata_log_entries" ORDER BY "timestamp" DESC, file DESC LIMIT 1;
+   ```
+
+5. Set the [storage variables][ref-storage] to the new storage, and restart Cube Store. Keep the files
+   in the earlier storage.
+6. If Cube Store ran with the new storage before, query `cubestore.information_schema.tables`. It can
+   still list the old tables and views under their earlier names. With the new storage, you
+   can't drop or rename them. Give the new ones other names in the next steps, and use these names in
+   the SQL of the views, and in your queries, writes and data models.
+7. Copy each table as in steps 1 to 5 of [Get lost rows back](#get-lost-rows-back), with these
+   differences:
+
+   - In step 1, use the address of the earlier storage. You need only one source for all tables, and
+     in step 2 one namespace for each schema.
+   - In step 3, add the metadata file whose path you saved.
+   - In step 5, name the new table `sales.orders`.
+
+   Then drop `rescue.sales.orders` without `PURGE`. You can write to `sales.orders` again.
+8. [Double the backslashes](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns) in the SQL
+   of the views. Then [create the views](/docs/pre-aggregations/iceberg-views#create-a-view) again, with
+   the column names, comments and properties that you saved. Leave out the column names if the view
+   itself selects `*`. If a view reads other views, start with those.
+9. Only the old files have the earlier versions, branches and tags of the tables. When you no longer
+   need them, delete the directories of the old tables from the earlier storage. The directory of a
+   table is the part before `/metadata/` in the path that you saved in step 4. `sales.orders_old` can
+   stay listed, and you can ignore it.
 
 ## Limitations
 
@@ -216,18 +291,8 @@ External tables also have these:
 - External tables don't take `location`, `metadata_location` or table properties that move files,
   such as `write.data.path`. To choose where the files go, or to
   add a table that already exists, [connect a catalog][ref-catalog].
-- External tables and the views in their schemas stop working when you change the bucket, sub path or
-  directory that Cube Store keeps its files in. Queries, writes, `DROP TABLE`,
-  `CREATE OR REPLACE VIEW` and `DROP VIEW` then fail for those created before the change. Before the
-  change, save the SQL of the views from `cubestore.information_schema.views` and their column names
-  from `cubestore.information_schema.columns`, because `DROP VIEW` deletes both. Comments and
-  the properties set in `WITH` aren't in these listings, but in the [metadata file of the view](/docs/pre-aggregations/iceberg-table-maintenance#views-of-the-built-in-catalog-are-gone).
-  Before you use the SQL again,
-  [double its backslashes](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns). Then drop
-  all of the views, and the tables that you don't need. To move the rows of
-  the other tables, [copy them from the earlier address](#get-lost-rows-back) to a table with another
-  name, and create the views again on the new tables. To drop old tables or views after the change, set the earlier
-  storage again first.
+- External tables and the views in their schemas don't follow a change of storage. To keep them,
+  [move them](#move-external-tables-to-another-storage).
 - [Encryption keys][ref-keys] that you add to a deployment encrypt pre-aggregations, but not the files
   of external tables.
 - An external table, or a view in the same schema, can't have the name of a Cube Store table in that
