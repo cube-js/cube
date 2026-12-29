@@ -94,7 +94,20 @@ jobs:
           # No cache: exporting it takes 5-10 minutes, and it's usually evicted before the next run can use it
           push: false
 
+  # TEMPORARY: installs the tools first, so that the build below tests restoring them in the same run
+  windows-tools:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: ./.github/actions/cubestore-windows-tools
+
   cubestore:
+    needs: [windows-tools]
     uses: ./.github/workflows/rust-cubestore-cross.yml
     permissions:
       contents: read
