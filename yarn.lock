@@ -3171,7 +3171,6 @@ __metadata:
   dependencies:
     "@cubejs-backend/linter": "npm:1.8.49"
     "@cubejs-backend/schema-compiler": "npm:1.8.49"
-    "@cubejs-backend/testing": "npm:1.8.49"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     fs-extra: "npm:^11.1.1"
@@ -3965,7 +3964,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/testing@npm:1.8.49, @cubejs-backend/testing@workspace:packages/cubejs-testing":
+"@cubejs-backend/testing@workspace:packages/cubejs-testing":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/testing@workspace:packages/cubejs-testing"
   dependencies:

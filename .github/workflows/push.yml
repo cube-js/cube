@@ -138,8 +138,9 @@ jobs:
       - name: Build client
         run: yarn build
       - name: Lerna test
+        # @cubejs-backend/cubestore needs a Cube Store binary, so it runs in integration-cubestore
         run: |
-          yarn lerna run --concurrency 1 --stream --no-prefix \
+          yarn lerna run --concurrency 1 --stream --no-prefix --ignore @cubejs-backend/cubestore \
             "$FILTER=@cubejs-backend/schema-compiler" "$FILTER=@cubejs-backend/server-core" unit
         env:
           FILTER: ${{ matrix.shard == 'slow' && '--scope' || '--ignore' }}
@@ -490,9 +491,13 @@ jobs:
     timeout-minutes: 60
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
 
+    env:
+      # Only to check that secrets are available: forks and Dependabot don't get them
+      DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY: ${{ secrets.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY }}
+
     strategy:
       matrix:
-        node-version: [24.x]
+        node-version: [24.x, 26.x]
       fail-fast: false
 
     steps:
@@ -527,6 +532,8 @@ jobs:
           retry_wait_seconds: 15
           timeout_minutes: 20
           command: yarn install --immutable
+      - name: Build client
+        run: yarn build
       - name: Lerna tsc
         run: yarn tsc
       - name: Download backend-native artifact
@@ -539,9 +546,31 @@ jobs:
         with:
           path: ./rust/cubestore/target/release/
           name: ${{ needs.build-cubestore.outputs.artifact }}
-      - name: Run Cube Store in background
+      # Without this binary, the next two steps download the one of the latest release, which
+      # doesn't exist yet while that release is being built.
+      - name: Install cubestored for the JS wrapper
         run: |
           chmod +x ./rust/cubestore/target/release/cubestored
+          install -D ./rust/cubestore/target/release/cubestored ./rust/cubestore/downloaded/latest/bin/cubestored
+      # These start a Cube Store of their own on the same ports, so they run before the one in background.
+      - name: Run Cube Store JS wrapper unit tests
+        timeout-minutes: 10
+        run: yarn workspace @cubejs-backend/cubestore unit
+      - name: Run Snowflake smoke test
+        if: env.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY != ''
+        uses: nick-fields/retry@v4
+        with:
+          max_attempts: 3
+          retry_on: error
+          retry_wait_seconds: 15
+          timeout_minutes: 10
+          command: ./.github/actions/integration/snowflake.sh smoke
+        env:
+          DRIVERS_TESTS_SNOWFLAKE_CUBEJS_DB_USER: ${{ secrets.DRIVERS_TESTS_CUBEJS_DB_SNOWFLAKE_USER }}
+          DRIVERS_TESTS_SNOWFLAKE_CUBEJS_DB_PRIVATE_KEY: ${{ secrets.DRIVERS_TESTS_CUBEJS_DB_SNOWFLAKE_PRIVATE_KEY }}
+          DRIVERS_TESTS_SNOWFLAKE_CUBEJS_DB_PRIVATE_KEY_PASS: ${{ secrets.DRIVERS_TESTS_CUBEJS_DB_SNOWFLAKE_PRIVATE_KEY_PASS }}
+      - name: Run Cube Store in background
+        run: |
           ./rust/cubestore/target/release/cubestored &
       - name: Run Cubestore Integration
         timeout-minutes: 10
