@@ -1,16 +1,13 @@
 name: Rust
 
+# Not on push: a commit of a PR would run everything twice. rust-cubestore-master.yml covers master.
 on:
-  push:
-    paths:
-      - '.github/workflows/rust-cubestore.yml'
-      - 'rust/cubestore/**'
-    branches-ignore:
-      - master
   pull_request:
     paths:
       - '.github/workflows/rust-cubestore.yml'
       - 'rust/cubestore/**'
+  # For a branch without a PR
+  workflow_dispatch:
 
 env:
   CARGO_INCREMENTAL: 0
@@ -19,6 +16,10 @@ env:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   debian:
@@ -108,6 +109,9 @@ jobs:
     env:
       RUSTFLAGS: '-Ctarget-feature=+crt-static'
       OPENSSL_STATIC: 1
+      # This job only checks that Cube Store builds and links. Full optimization is most of its time;
+      # cubestore_linux keeps it here, and rust-cubestore-master.yml and publish.yml keep it for these targets.
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
     strategy:
       matrix:
         target:
@@ -142,7 +146,8 @@ jobs:
         if: ${{ startsWith(matrix.os, 'windows') }}
       - name: Install OpenSSL for Windows
         if: ${{ startsWith(matrix.os, 'windows') }}
-        run: vcpkg integrate install; vcpkg install openssl:x64-windows
+        # The -release triplet skips the debug build of OpenSSL, which nothing here uses
+        run: vcpkg integrate install; vcpkg install openssl:x64-windows-release
       - name: Instal LLVM for Windows
         if: ${{ startsWith(matrix.os, 'windows') }}
         run: choco install -y --force llvm --version 22.1.0
@@ -151,10 +156,10 @@ jobs:
         shell: bash
         run: |
           {
-            echo "OPENSSL_DIR=C:/vcpkg/packages/openssl_x64-windows"
+            echo "OPENSSL_DIR=C:/vcpkg/packages/openssl_x64-windows-release"
             # This paths are required to work with static linking
-            echo "OPENSSL_LIB_DIR=C:/vcpkg/packages/openssl_x64-windows/lib"
-            echo "OPENSSL_INCLUDE_DIR=C:/vcpkg/packages/openssl_x64-windows/include"
+            echo "OPENSSL_LIB_DIR=C:/vcpkg/packages/openssl_x64-windows-release/lib"
+            echo "OPENSSL_INCLUDE_DIR=C:/vcpkg/packages/openssl_x64-windows-release/include"
             printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin'
           } >> "$GITHUB_ENV"
       # openssl-sys (via cloud-storage) has only been built against OpenSSL 3 here.
@@ -183,7 +188,7 @@ jobs:
           mkdir cubestore-archive/bin
       - name: Copy/paste OpenSSL to Archive (hotfix for Windows)
         if: ${{ startsWith(matrix.os, 'windows') }}
-        run: cp C:/vcpkg/packages/openssl_x64-windows/bin/*.dll cubestore-archive/bin
+        run: cp C:/vcpkg/packages/openssl_x64-windows-release/bin/*.dll cubestore-archive/bin
       - name: Create archive for release
         run: |
           mv rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }} cubestore-archive/bin/${{ matrix.executable_name }}
