@@ -1012,11 +1012,16 @@ Its `renderKind` says how:
 
 - `point`: one marker per row, at `latitudeField` and `longitudeField`.
   `sizeField`, when set, is the measure that scales the markers, from the
-  smallest to the largest radius in `sizeRange`, in pixels.
+  smallest to the largest radius in `sizeRange`, in pixels. `colorField`, when
+  set, colors the markers: with `colorMode: "palette"`, one color per value;
+  with `colorMode: "column"`, the column holds the color itself. When
+  `density.enabled` is `true`, draw a heat surface instead of markers, with
+  each row weighted by `density.weightField`, or by 1 when it's not set.
 - `region`: one area per row, filled by `measureField`. Your application
-  supplies the area outlines: match each row's `joinDimension` value to the
-  property `regionProperty` of an outline, from the boundaries `regionSource`
-  names.
+  supplies the area outlines, from the boundaries that `regionSource` names.
+  `joinDimension` is the column that identifies each row's area, and
+  `regionProperty` is the name of the outline property that holds the same
+  value.
 
 | `regionSource` | Boundaries | `regionProperty` | Example value |
 | --- | --- | --- | --- |
@@ -1030,8 +1035,8 @@ Its `renderKind` says how:
 The property names are those of the linked GeoJSON files. With other files,
 match on the property that holds the same value. `tooltipFields` lists the
 columns to show when the user points at a marker or an area, and `projection`
-is `mercator` for a flat map or `globe` for a globe. Other fields, such as
-colors and density, style the map. For example, a map of store revenue:
+is `mercator` for a flat map or `globe` for a globe. For example, a map of
+store revenue:
 
 ```json
 {
