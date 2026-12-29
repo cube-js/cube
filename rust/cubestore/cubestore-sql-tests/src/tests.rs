@@ -8444,7 +8444,9 @@ async fn now(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
     let r = service.exec_query("SELECT now(), unix_timestamp()").await?;
     match r.get_rows()[0].values().as_slice() {
         &[TableValue::Timestamp(v), TableValue::Int(t)] => {
-            assert_eq!(v.get_time_stamp() / 1_000_000_000, t)
+            // They read the clock one after the other, so a new second can start in between.
+            let now = v.get_time_stamp() / 1_000_000_000;
+            assert!((t - now).abs() <= 1, "now: {}, unix_timestamp: {}", now, t);
         }
         _ => panic!("unexpected values: {:?}", r.get_rows()[0]),
     }

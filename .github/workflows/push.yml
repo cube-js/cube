@@ -892,7 +892,7 @@ jobs:
           if-no-files-found: error
 
   docker-dev-test:
-    needs: [docker-dev, build-native-linux]
+    needs: [docker-dev, build-native-linux, build-cubestore]
     name: Test :dev for Debian (${{ matrix.suite }})
     runs-on: ubuntu-22.04
     timeout-minutes: 30
@@ -974,6 +974,21 @@ jobs:
             sleep 2
           done
           exit 1
+      - name: Download cubestored artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build-cubestore.outputs.artifact }}
+          path: ${{ runner.temp }}/cubestored
+      # Without this binary, the container downloads the one of the latest release, which
+      # doesn't exist yet while that release is being built.
+      - name: Add cubestored to the image
+        run: |
+          chmod +x "${RUNNER_TEMP}/cubestored/cubestored"
+          IMAGE="${BIRDBOX_CUBEJS_REGISTRY_PATH}cubejs/cube:${BIRDBOX_CUBEJS_VERSION}"
+          docker build -t "$IMAGE" -f - "${RUNNER_TEMP}/cubestored" <<EOF
+          FROM $IMAGE
+          COPY cubestored /cubejs/rust/cubestore/downloaded/latest/bin/cubestored
+          EOF
       - name: Download dataset
         if: matrix.suite != 'postgres-driver'
         working-directory: packages/cubejs-testing
