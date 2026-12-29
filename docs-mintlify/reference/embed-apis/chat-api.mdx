@@ -665,7 +665,7 @@ its `aggType`:
 ### cubeSqlApi
 
 `cubeSqlApi` runs a query through the [SQL API][ref-sql-api] and, when the agent
-draws a chart, returns its Vega-Lite spec.
+draws a chart, returns its spec.
 
 Its input has:
 
@@ -679,16 +679,20 @@ Its input has:
   - `lookup`: the query finds something a later query needs, such as an ID, a
     name or which values exist.
 - `chartCategory` (string): the kind of chart the agent drew: `vega`, `table`,
-  `kpi`, `html`, `map` or `sankey`. Only a `vega` chart comes as a standard
-  spec, in `vegaSpec`.
-- `vegaSpec` (object): the chart's Vega-Lite spec, when the agent draws one.
+  `kpi`, `html`, `map` or `sankey`. See
+  [Displaying charts](#displaying-charts) for the ones your application can
+  draw.
+- `vegaSpec` (object): the chart's Vega-Lite spec, for a `vega` chart.
+- `mapChartSpec` (object): how to draw the rows on a map, for a `map` chart.
+  See [Displaying maps](#displaying-maps).
 - `periodComparisons` (array): the period comparisons the agent asked for, such
   as month over month, each with `measure`, `timeDimension`, `offset` and
   `outputs`. Present when the user asks to compare periods. See
   [Period comparisons][ref-mcp-period-comparisons].
 
 Its result has the input's `sqlQuery`, `queryTitle`, `description`,
-`userRequest`, `purpose`, `chartCategory` and `vegaSpec`, and adds:
+`userRequest`, `purpose`, `chartCategory`, `vegaSpec` and `mapChartSpec`, and
+adds:
 
 - `schema` (array): the result's columns, each with its `name` and
   `column_type`.
@@ -956,8 +960,11 @@ if (result.vegaSpec) {
 }
 ```
 
-Other kinds of charts, and some `vega` charts, such as a funnel, come without a
-`vegaSpec`. Show their `data` in your own way, for example as a table.
+A `map` chart comes with a `mapChartSpec` instead (see
+[Displaying maps](#displaying-maps)). Other kinds of charts, and some `vega`
+charts, such as a funnel, come with neither. Show their `data` in your own way,
+for example as a table. Only the spec of the result's `chartCategory` is set;
+the others are `null`.
 
 #### Styling charts
 
@@ -995,6 +1002,50 @@ const spec = {
 
 See [Config](https://vega.github.io/vega-lite/docs/config.html) in the
 Vega-Lite docs for every option.
+
+#### Displaying maps
+
+When the user asks for a map, such as revenue by state, the result has
+`chartCategory: "map"` and a `mapChartSpec` that names the columns of `data` to
+draw with your map library. Its `renderKind` says how:
+
+- `point`: one marker per row, at `latitudeField` and `longitudeField`.
+  `sizeField`, when set, is the measure that scales the markers.
+- `region`: colors areas by `measureField`. `regionSource` names the
+  boundaries: `countries` or `us-states`. Match each row's `joinDimension`
+  value to the boundary property `regionProperty`: `name`, `ISO3166-1-Alpha-2`
+  or `ISO3166-1-Alpha-3` for `countries`, and `name` or `state_code` for
+  `us-states`.
+
+`tooltipFields` lists the columns to show when the user points at a marker or
+an area. For example, a map of store revenue:
+
+```json
+{
+  "chartCategory": "map",
+  "vegaSpec": null,
+  "mapChartSpec": {
+    "renderKind": "point",
+    "latitudeField": "latitude",
+    "longitudeField": "longitude",
+    "sizeField": "revenue",
+    "sizeRange": [6, 30],
+    "tooltipFields": ["metro", "revenue"],
+    "projection": "mercator"
+  },
+  "schema": [
+    { "name": "metro", "column_type": "String" },
+    { "name": "latitude", "column_type": "Double" },
+    { "name": "longitude", "column_type": "Double" },
+    { "name": "revenue", "column_type": "Double" }
+  ],
+  "data": [["Austin", "30.26115729717004", "-97.8039888143094", "500"]]
+}
+```
+
+`sizeRange` is the smallest and largest marker radius in pixels. When your
+application can't draw maps, show the rows as a table rather than another kind
+of chart, so a user who asked for a map isn't shown a different chart.
 
 ### Tool errors
 
