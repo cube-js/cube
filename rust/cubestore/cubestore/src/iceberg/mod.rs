@@ -1,8 +1,5 @@
 //! Queries over Iceberg tables. A query that names a table with three parts,
-//! `source.namespace.table`, runs here instead of on the pre-aggregation planner. The first part
-//! is a source created with `CREATE SOURCE OR UPDATE ... AS 'iceberg'`, or the source `cubestore`,
-//! which always exists. The parser adds that one to the names of tables created with
-//! `CREATE EXTERNAL TABLE schema.table`.
+//! `source.namespace.table`, runs here instead of on the pre-aggregation planner.
 
 mod admission;
 mod alter;

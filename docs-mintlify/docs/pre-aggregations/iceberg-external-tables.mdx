@@ -201,6 +201,10 @@ The [limitations of Iceberg tables][ref-limitations] apply, except those about f
 `CREATE TABLE ... AS` leaves and about tables that Cube Store refuses to drop with `PURGE`.
 External tables also have these:
 
+- If you go back to a version of Cube Store that can't read Iceberg tables, it can delete the files of
+  your external tables. This happens only if the variable
+  `CUBESTORE_ENABLE_REMOVE_ORPHANED_REMOTE_FILES` is `true`, which it isn't by default. Set it to
+  `false` on all nodes before you go back.
 - `DROP TABLE` deletes the files of an external table even if its table property `gc.enabled` is
   `false`.
 - You can create external tables only if Cube Store keeps its files in a local directory, S3,

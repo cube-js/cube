@@ -43,7 +43,7 @@ ALTER TABLE lake.reports.orders EXECUTE optimize;
 The statement merges data files that are smaller than 100 MB with others of their partition.
 New files can be as large as the table property `write.target-file-size-bytes` says, 512 MB
 by default. The statement also rewrites every data file that has a deletion vector or that a delete
-file [applies to](/docs/pre-aggregations/iceberg-query-performance#limitations), whatever its size.
+file [applies to](/docs/pre-aggregations/iceberg-query-performance#limits-of-reused-results), whatever its size.
 The new files lack the deleted rows, and the delete files and deletion vectors are removed from the
 table. Some tables [can't be merged](#limitations).
 To merge only smaller files, set a limit:
@@ -100,7 +100,7 @@ files of a [branch](/docs/pre-aggregations/iceberg-branches) that you dropped or
 publishing it, with an [exception](#limitations).
 
 If you ran `ANALYZE` on the table, expiring snapshots can remove
-[the numbers that it added](/docs/pre-aggregations/iceberg-query-performance#limitations). Run
+[the numbers that it added](/docs/pre-aggregations/iceberg-query-performance#limits-of-analyze). Run
 `ANALYZE` again after that.
 
 You can't undo the statement, and queries that read an older version than it keeps can fail
@@ -113,7 +113,7 @@ ALTER TABLE lake.reports.orders EXECUTE expire_snapshots(retention_threshold => 
 
 It returns what it did as rows with a `metric_name` and a `metric_value`. It doesn't delete
 files outside of the location of the table, or
-[some files in Azure Data Lake Storage](/docs/pre-aggregations/iceberg-tables#limitations).
+[some files in Azure Data Lake Storage](/docs/pre-aggregations/iceberg-tables#limits-of-azure).
 `skipped_files_count` is the number of those that the table doesn't need anymore.
 
 | Argument | Description |
@@ -157,7 +157,7 @@ ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold 
 The statement has the same time limit as `expire_snapshots`. It deletes files only from the
 `data` and `metadata` directories in the location of the table, also Iceberg metadata files that
 aren't needed anymore. It leaves
-[some files in Azure Data Lake Storage](/docs/pre-aggregations/iceberg-tables#limitations) and
+[some files in Azure Data Lake Storage](/docs/pre-aggregations/iceberg-tables#limits-of-azure) and
 doesn't count them in `orphan_files_count`. If it finds metadata files of another table in the location, or those of
 commits that the catalog doesn't know, it keeps them and all files that they need.
 `other_metadata_files_count` is the number of such metadata files. For tables that the
@@ -249,7 +249,7 @@ which `DESCRIBE FORMATTED` shows in Hive. In AWS Glue, the list also has tables 
 formats, and the query fails for them too. Keep the directories of these tables, which AWS Glue shows
 as their location.
 
-The list [leaves out some tables](/docs/pre-aggregations/iceberg-tables#limitations), such as ORC
+The list [leaves out some tables](/docs/pre-aggregations/iceberg-tables#limits-of-lists), such as ORC
 tables in a Hive Metastore and tables that the credentials of the source have no access to. If no
 table in the list uses a directory, check in the catalog itself that no other table does. Also keep
 every directory whose table you can't identify.
@@ -368,7 +368,7 @@ its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspe
   ORC and Avro files that the table already has are then merged into Parquet files.
 - `optimize` fails on a table with a column that has the name of an Iceberg metadata column, such
   as `_pos` or `_file`. For what to do with such a table, see the
-  [limitation on these names](/docs/pre-aggregations/iceberg-tables#limitations).
+  [limitation on these names](/docs/pre-aggregations/iceberg-tables#limits-of-tables).
 - When `optimize` rewrites files from before the partitioning of the table changed, the files
   that it writes get the current partitioning. The same run doesn't merge them with the other files
   of their partitions. To merge those too, run `optimize` again.
@@ -384,7 +384,7 @@ its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-tables#inspe
 - On a table in AWS Glue or a Hive Metastore, `optimize`, `optimize_manifests` and
   `expire_snapshots` can fail because of where the metadata files of the table are, as other
   changes of the table can. For the cases and what to do, see
-  [Limitations of Iceberg tables](/docs/pre-aggregations/iceberg-tables#limitations).
+  [Limitations of Iceberg tables](/docs/pre-aggregations/iceberg-tables#limits-of-changes).
 - `expire_snapshots` and `remove_orphan_files` stop without deleting files if they can't read a metadata file that may need
   some of the files, such as one of another table. The error names the file. If the file is
   damaged and no table uses it, delete it and run the statement again. `expire_snapshots` looks

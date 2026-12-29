@@ -3210,7 +3210,7 @@ and [`CUBESTORE_MAX_QUERY_PLAN_DEPTH`](#cubestore_max_query_plan_depth) allow,
 so when you raise either limit, raise this value too. Cube Store raises a value
 below 2 MiB to 2 MiB. With less than the default, a statement with thousands of operators
 in a row can end the process, although it's below the
-[limit on them](/docs/pre-aggregations/iceberg-tables#limitations).
+[limit on them](/docs/pre-aggregations/iceberg-tables#limits-of-statements).
 
 | Possible values   | Default             |
 | ----------------- | ------------------- |
@@ -4550,7 +4550,7 @@ the tables. Some joins and filters can stay after the joins written before them:
   let it move,
   [run `ANALYZE`](/docs/pre-aggregations/iceberg-query-performance#improve-the-estimates-with-analyze)
   on both the table that you filter and the table in the subquery. `ANALYZE` works only on
-  [Iceberg tables][ref-iceberg-reuse-limits]. Copy the rows that you need from a Hive table into an Iceberg table with
+  [Iceberg tables](/docs/pre-aggregations/iceberg-query-performance#limits-of-analyze). Copy the rows that you need from a Hive table into an Iceberg table with
   [`CREATE TABLE ... AS`](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows),
   run `ANALYZE` on that one and query it instead.
 - In a query that joins more than 64 tables, the joins and filters after the first 64
@@ -4639,7 +4639,7 @@ that start while others hold all of it still get some memory, so the total can g
 the limit.
 
 Some rows of Cube Store tables, such as pre-aggregations,
-[don't count towards the limit][ref-iceberg-reuse-limits].
+[don't count towards the limit](/docs/pre-aggregations/iceberg-query-performance#limits-of-cube-store-tables).
 
 The router also uses its own value to decide how many Iceberg queries and writes run at
 the same time. Each takes a share of the limit, by an estimate of the memory it needs on
@@ -4743,7 +4743,7 @@ tables runs on the router alone.
 Lower the value to spread smaller queries over more workers.
 Cube Store never divides a data file of 24 MiB or less, so a query that reads only one
 such file runs on the router with any value. The same goes for
-[some Avro files](/docs/pre-aggregations/iceberg-query-performance#limitations).
+[some Avro files](/docs/pre-aggregations/iceberg-query-performance#limits-of-skipping-parts).
 Set the variable on the router.
 
 | Possible values                   | Default |
@@ -5060,7 +5060,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-cubestore-iceberg-maintain]: /docs/pre-aggregations/iceberg-table-maintenance
 [ref-cubestore-iceberg-speed]: /docs/pre-aggregations/iceberg-query-performance
 [ref-cubestore-iceberg-stages]: /docs/pre-aggregations/iceberg-query-performance#reuse-results-between-queries
-[ref-iceberg-reuse-limits]: /docs/pre-aggregations/iceberg-query-performance#limitations
+[ref-iceberg-reuse-limits]: /docs/pre-aggregations/iceberg-query-performance#limits-of-reused-results
 [ref-cubestore-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache
 [ref-cubestore-compaction]: /docs/pre-aggregations/cube-store-architecture#compaction-in-detail
 [ref-cubestore-distributed-execution]: /docs/pre-aggregations/cube-store-architecture#distributed-execution

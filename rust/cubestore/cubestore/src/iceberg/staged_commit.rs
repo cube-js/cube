@@ -35,12 +35,16 @@ impl StagedCommit {
             renamed = Some(location);
         }
         let base_metadata = current.metadata_ref();
-        let table = commit.apply(current)?;
-        let location = MetadataLocation::from_str(table.metadata_location_result()?)?;
-        table
-            .metadata()
-            .write_to(table.file_io(), &location)
-            .await?;
+        let file_io = current.file_io().clone();
+        let table = match write_change(commit, current).await {
+            Ok(table) => table,
+            Err(e) => {
+                if let Some(renamed) = &renamed {
+                    discard_metadata(&file_io, renamed).await;
+                }
+                return Err(e);
+            }
+        };
         Ok(Self {
             base_location,
             base_metadata,
@@ -81,6 +85,14 @@ impl StagedCommit {
         .await;
         table
     }
+}
+
+async fn write_change(commit: TableCommit, current: Table) -> Result<Table> {
+    let table = commit.apply(current)?;
+    let location = MetadataLocation::from_str(table.metadata_location_result()?)?;
+    let metadata = table.metadata();
+    metadata.write_to(table.file_io(), &location).await?;
+    Ok(table)
 }
 
 /// Writes the first metadata file of a table that the catalog doesn't know yet.
@@ -138,4 +150,48 @@ pub fn path_part(name: &str) -> String {
         |c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_',
         "_",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iceberg::spec::Schema;
+    use iceberg::{TableIdent, TableRequirement};
+
+    #[tokio::test]
+    async fn failed_change_leaves_no_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        let file_io = FileIO::new_with_fs();
+        let creation = TableCreation::builder()
+            .name("t".to_string())
+            .location(format!("file://{}", dir.path().display()))
+            .schema(Schema::builder().build().unwrap())
+            .build();
+        let (metadata, location) = write_new_metadata(&file_io, creation).await.unwrap();
+        // The name that writers without a catalog use.
+        let files = dir.path().join("metadata");
+        let name = location.rsplit('/').next().unwrap();
+        std::fs::rename(files.join(name), files.join("v1.metadata.json")).unwrap();
+
+        let ident = TableIdent::from_strs(["db", "t"]).unwrap();
+        let runtime = Runtime::try_current().unwrap();
+        let table = Table::builder()
+            .file_io(file_io)
+            .metadata_location(location.replace(name, "v1.metadata.json"))
+            .metadata(metadata)
+            .identifier(ident.clone())
+            .runtime(runtime.clone())
+            .build()
+            .unwrap();
+        let commit = TableCommit::builder()
+            .ident(ident)
+            .requirements(vec![TableRequirement::NotExist])
+            .updates(vec![])
+            .build();
+        assert!(StagedCommit::write(commit, table, runtime).await.is_err());
+
+        let left = std::fs::read_dir(files).unwrap();
+        let left = left.map(|file| file.unwrap().file_name());
+        assert_eq!(left.collect::<Vec<_>>(), ["v1.metadata.json"]);
+    }
 }

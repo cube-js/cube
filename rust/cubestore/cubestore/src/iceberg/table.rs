@@ -449,7 +449,9 @@ impl TableProvider for IcebergTable {
         let snapshot = self.version.as_ref().or(current);
         let statistics = async {
             match cache.zip(snapshot) {
-                Some((cache, snapshot)) => cache.load(&self.table, snapshot).await,
+                Some((cache, snapshot)) => {
+                    cache.load(&self.table, snapshot, self.source.clone()).await
+                }
                 None => Default::default(),
             }
         };

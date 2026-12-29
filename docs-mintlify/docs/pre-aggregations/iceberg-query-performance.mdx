@@ -18,7 +18,7 @@ also set how much memory, disk and time queries and writes can use.
 
 The settings on this page also apply to queries of
 [Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables), but `ANALYZE` and merging
-small files [work only on Iceberg tables](/docs/pre-aggregations/iceberg-tables#limitations).
+small files [work only on Iceberg tables](/docs/pre-aggregations/iceberg-tables#limits-of-hive-tables).
 
 To connect a catalog, or to query, create, fill and change tables, start with
 [Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
@@ -30,8 +30,8 @@ If queries got slower after many changes to the rows of a table, see
 In a [cluster][ref-cluster] with at least two workers, workers share the work of a query
 that reads more than [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] from one of its tables,
 64 MiB by default. The router runs smaller queries itself. It also runs all queries that start
-while fewer than two workers are available, with [an exception](#limitations), and
-[some other queries](#limitations), such as those that read metadata tables.
+while fewer than two workers are available, with [an exception](#limits-of-cube-store-tables), and
+[some other queries](#limits-of-workers), such as those that read metadata tables.
 Workers read and write the files directly, so:
 
 - Give each worker the same access to storage as the router. Set the same values of
@@ -48,7 +48,7 @@ Workers read and write the files directly, so:
   when theirs are about to expire.
 - Run the same version of Cube Store on all nodes. The router leaves out workers with
   another version, and workers that don't answer, and says so in its log.
-  Queries that read Cube Store tables can then [fail](#limitations).
+  Queries that read Cube Store tables can then [fail](#limits-of-cube-store-tables).
 
 To see whether workers took part, run the query with
 [`EXPLAIN ANALYZE`][ref-explain-analyze]. It returns one row, for the router, in either
@@ -60,7 +60,7 @@ on the router. This doesn't spread the read of a Cube Store table whose partitio
 to one worker.
 
 If a worker stops while it runs its part, the router runs the query again, up to two
-times, with [an exception](#limitations). The workers that are still available take over that part. If none is available, or
+times, with [an exception](#limits-of-cube-store-tables). The workers that are still available take over that part. If none is available, or
 if [workers can't connect to each other](#queries-run-on-the-router-after-a-worker-error),
 the router runs the query itself. A repeat on workers can reuse the finished parts whose
 results Cube Store [kept](#reuse-results-between-queries). An insert or a change of
@@ -69,7 +69,7 @@ rows that runs again still takes effect only once.
 The query fails if it loses a worker during the second repeat, or after workers returned
 more than 16 MiB of its result. Repeat it in that case. Before you repeat a
 `CREATE TABLE ... AS` for an Iceberg table, check what the failed attempt
-[left behind](/docs/pre-aggregations/iceberg-tables#limitations).
+[left behind](/docs/pre-aggregations/iceberg-tables#limits-of-failed-writes).
 
 ## Keep files on local disks
 
@@ -77,7 +77,7 @@ Each node keeps the parts of table files that it reads from object storage or HD
 local disk, so later queries that need the same columns of the same files read them from there.
 This also helps queries that filter or aggregate the data in another way, which can't
 [reuse results](#reuse-results-between-queries). Workers get the same files in every query
-where possible (see [Limitations](#limitations)). Queries never see outdated rows. The files
+where possible (see [Limitations](#limits-of-local-files)). Queries never see outdated rows. The files
 of an Iceberg table don't change, because a write adds new ones. In a
 [Hive table](/docs/pre-aggregations/iceberg-tables#query-hive-tables), another program can replace a
 file under the same name, and Cube Store then reads the new file.
@@ -113,7 +113,7 @@ a part of the files. If a scan read all of its data from the disk, the plan leav
 `storage_bytes`. Neither number includes some reads, such as those of the footers of Parquet
 files.
 A repeated query that still shows a high `storage_bytes` can mean that
-[other workers ran it, or that the options of the source changed](#limitations). It can also
+[other workers ran it, or that the options of the source changed](#limits-of-local-files). It can also
 mean that the tables you query need more space than the limit or the disk leaves for Iceberg
 files, or that the disk was too slow to keep all that earlier queries read.
 
@@ -137,7 +137,7 @@ that joins the results. If a worker's part of a stage took long enough, Cube Sto
 copies its result to its remote storage, with [some exceptions][ref-stage-cache-size].
 
 If a query itself needs the same result more than once, such as a `WITH` query that it uses
-twice, workers compute it once, with [some exceptions](#limitations). This doesn't apply to
+twice, workers compute it once, with [some exceptions](#limits-of-shared-results). This doesn't apply to
 parts of a query that only read, filter or union rows, or compute columns from them, such as
 both sides of many self-joins. Workers read the files again for those parts, because that takes
 about as long as to write the rows to disk and read them back.
@@ -151,7 +151,7 @@ Some results don't depend on which worker reads a file. When a query filters and
 single table into few groups, such as the number of orders on each day, Cube Store keeps
 the result of each file, or of each range of a large file. After you add or delete rows,
 the next query reads only the new files and those that lost rows, except in the cases
-described in [Limitations](#limitations).
+described in [Limitations](#limits-of-reused-results).
 
 Cube Store keeps other results of a table only for all files of a worker together.
 Examples are results with many groups, such as one for each order, the first rows of a
@@ -164,7 +164,7 @@ A stage that uses the exact value of `now()` can't reuse results of earlier quer
 that value is different in each query. A stage that reads a
 [Cube Store table](/docs/pre-aggregations/iceberg-tables#join-with-cube-store-tables), such as
 a pre-aggregation, can't reuse them either. The same goes for a stage that reads the rows of
-such stages, or that [skips rows of a join](#limitations) based on them. To reuse results of a
+such stages, or that [skips rows of a join](#limits-of-reused-results) based on them. To reuse results of a
 query with `now()`, round the value. For example,
 `created_at >= date_trunc('day', now())` stays the same for a day. You don't need to round
 the time in
@@ -238,7 +238,7 @@ Cube Store uses estimates to pick the order of joins and of filters by other tab
 `IN` and `NOT EXISTS` with a subquery. It also uses them to pick
 [which side of a join it reads first](#skip-rows-that-a-join-drops), and to decide whether every
 node reads the smaller side of a join whole. To make these estimates better, run `ANALYZE`,
-which counts the distinct values of columns. It works only on [Iceberg tables](#limitations).
+which counts the distinct values of columns. It works only on [Iceberg tables](#limits-of-analyze).
 The columns that matter are those you join by and filter on.
 Text columns and ids with large gaps between them gain the most, because the other
 statistics of a table don't tell how many distinct values they have. To run it in a
@@ -265,14 +265,14 @@ ANALYZE lake.sales.orders (status, country);
 ```
 
 Later queries keep using the numbers after you add rows, so run it again only when a table
-has changed a lot or [its old snapshots expired](#limitations). Cube Store stores the numbers
+has changed a lot or [its old snapshots expired](#limits-of-analyze). Cube Store stores the numbers
 in the table, as Trino does with its `ANALYZE` and Spark with
 [`compute_table_stats`][link-table-stats]. If other engines can
 connect to the catalog of the table, the engines can use each other's numbers.
 
 To run `ANALYZE`, Cube Store needs write access to the storage of the table and to its
 catalog. Columns with lists, structs or maps are left out, and naming one is an error. Cube Store on Windows
-[can't run `ANALYZE`](#limitations).
+[can't run `ANALYZE`](#limits-of-analyze).
 
 ### Check the join order
 
@@ -318,13 +318,13 @@ If a join needs only a few rows of a large table, such as the items of the ten l
 orders, Cube Store doesn't have to read all of that table. It reads one side of the join first,
 usually the one that it estimates to be smaller. The values of the join columns on that side tell
 which files of the other side, and which parts of them, can't have a match. Cube Store skips
-those, with [some exceptions](#limitations). It can also drop other rows without a match right
+those, with [some exceptions](#limits-of-join-filters). It can also drop other rows without a match right
 after it reads them, if that saves more time than it takes. Cube Store skips and drops rows this
 way for equality conditions of inner joins, and of outer joins and subqueries such as `IN` that
 drop rows of the large table.
 
 If one side is a `GROUP BY` that includes the join columns, Cube Store can also drop rows without
-a match before it groups them, with [some exceptions](#limitations).
+a match before it groups them, with [some exceptions](#limits-of-join-filters).
 
 To benefit most, keep nearby values of the join column in the same files, so that each file
 has a small range of values and more files can be skipped. Sort the large table by the join
@@ -368,11 +368,11 @@ the plan can lack this step or count only a part of the table. To see all of it,
 This also removes the results that Cube Store kept before.
 
 - `join_filters` lists the join columns by which the scan can skip rows, with
-  [an exception](#limitations). They are listed even if their values came too late to skip any.
+  [an exception](#limits-of-join-filters). They are listed even if their values came too late to skip any.
   If it's missing, the usual reasons are:
   - The join needs all rows of this table, as a `LEFT JOIN` does for its left table.
   - Cube Store doesn't read the other side first, usually because it doesn't estimate that side to
-    be smaller. If the join reads a `GROUP BY` of this table, [other conditions](#limitations)
+    be smaller. If the join reads a `GROUP BY` of this table, [other conditions](#limits-of-join-filters)
     apply.
   - The other side has no condition and probably matches every row.
   - An equality condition of the join uses an expression on this table, such as `lower(email)`,
@@ -449,7 +449,7 @@ the default. The same limit applies to jobs such as imports and compactions. Bef
 [change of rows](/docs/pre-aggregations/iceberg-tables#when-others-write-to-the-table) that timed
 out, check the table, because the statement can have taken effect already. If a
 `CREATE TABLE ... AS` for an Iceberg table timed out, check what it
-[left behind](/docs/pre-aggregations/iceberg-tables#limitations) before you repeat it.
+[left behind](/docs/pre-aggregations/iceberg-tables#limits-of-failed-writes) before you repeat it.
 
 ## Troubleshooting
 
@@ -464,6 +464,8 @@ sure that each worker can connect to every other worker at its address in
 
 ## Limitations
 
+### Cube Store tables {#limits-of-cube-store-tables}
+
 - A query that reads a Cube Store table, such as a pre-aggregation, needs the workers that own
   the partitions it reads. No other node can read them instead, so the query fails while one of
   these workers is down or runs another version of Cube Store. Repeat it once the worker is
@@ -477,31 +479,24 @@ sure that each worker can connect to every other worker at its address in
   alone. On the owner, these rows don't count towards
   [`CUBESTORE_ICEBERG_MEMORY_LIMIT`][ref-memory-limit]. To take less memory there, select only
   the columns you need, and compare columns with fixed values in `WHERE`.
-- `ANALYZE` works only on Iceberg tables. For a Cube Store table, such as a pre-aggregation,
-  Cube Store doesn't know how many distinct values a column has. So a filter with a subquery that
-  compares columns of such a table often stays after the joins, even if it drops many rows. To
-  run it earlier, turn off the reordering and put the filter in a subquery, as described in
-  [Check the join order](#check-the-join-order).
 - A query can return two versions of a row from a Cube Store table with a unique key. This can
   happen shortly after Cube Store splits a partition of the table, if its old and new partitions
   belong to different workers. Queries that read only Cube Store tables have the same limitation.
   If this happens during a `CREATE TABLE ... AS` or a pre-aggregation build, the new table keeps both
   versions until you build it again.
-- A join [skips rows](#skip-rows-that-a-join-drops) only of Iceberg and Hive tables, not of
-  Cube Store tables such as pre-aggregations. To read less of a large Cube Store table, compare the first
-  columns of one of its indexes with fixed values in `WHERE`. This doesn't work with an
-  [aggregating index](/docs/pre-aggregations/indexing-pre-aggregations#aggregating-indexes),
-  because queries that also read Iceberg or Hive tables don't use it.
-- In these cases, workers compute a result again each time the query needs it:
-  - It is computed from a Cube Store table.
-  - It uses `random()` or the value of a subquery.
-  - The parts of the query that use it need different columns of it, or have different conditions
-    that Cube Store applies before it computes the result, such as conditions on its `GROUP BY`
-    columns or on columns of the tables that it joins. Cube Store then computes only what each
-    part needs.
-  - The query uses it in joins that [skip](#skip-rows-that-a-join-drops) different rows of it.
-  - It doesn't fit on the disk of a worker, within
-    [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`][ref-spill-size].
+
+### Queries that run on the router {#limits-of-workers}
+
+- Only the router reads the tables below. A query that reads one of them runs on the router alone,
+  even if it also reads a large table. To let workers share the read of the large table, query the
+  metadata in a separate statement.
+  - [Metadata tables](/docs/pre-aggregations/iceberg-tables#inspect-a-table), such as `$snapshots`
+    and `$files`
+  - The `information_schema` of a source
+  - The `information_schema` and `system` tables of Cube Store
+
+### Files on local disks {#limits-of-local-files}
+
 - When a query needs fewer workers than there are, Cube Store picks them by the text of the
   query and by how busy they are. So a query that is large enough to
   [run on workers](#run-queries-on-workers), but reads less than about
@@ -524,28 +519,22 @@ sure that each worker can connect to every other worker at its address in
 - If a table is itself on the local filesystem, Cube Store reads its files where they are and
   doesn't copy them. `EXPLAIN ANALYZE` then shows neither `disk_cache_bytes` nor
   `storage_bytes` for its scans.
-- Only the router reads the tables below. A query that reads one of them runs on the router alone,
-  even if it also reads a large table. To let workers share the read of the large table, query the
-  metadata in a separate statement.
-  - [Metadata tables](/docs/pre-aggregations/iceberg-tables#inspect-a-table), such as `$snapshots`
-    and `$files`
-  - The `information_schema` of a source
-  - The `information_schema` and `system` tables of Cube Store
-- A filter doesn't let Cube Store skip parts of an Avro file, and a query reads all columns
-  of the file, even those it doesn't need. If queries on large Avro tables are slow, copy
-  the tables into Parquet ones with [`CREATE TABLE ... AS`][ref-create]. Cube Store can
-  skip parts of Parquet and ORC files, but not with every filter. For example, comparing a
-  `DOUBLE` or `DECIMAL` column doesn't let it skip parts of an ORC file. In the Parquet files of
-  a Hive table, a condition on a `FLOAT` or `DOUBLE` column doesn't let it skip parts of the file
-  either. The same goes for a timestamp column stored as `INT96`, which is how Hive writes
-  timestamps.
-- A join by a `DECIMAL` column doesn't let Cube Store skip parts of a file in any format, but it
-  can still skip whole files.
-- Cube Store can't divide an Avro data file between workers if position deletes or a
-  deletion vector apply to it, or if a `DELETE`, `UPDATE` or `MERGE` changes its table. A
-  statement that reads only one such file runs on the router with any value of
-  [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size]. To let workers share the work, copy the
-  table into a Parquet one with [`CREATE TABLE ... AS`][ref-create].
+
+### Results that a query uses twice {#limits-of-shared-results}
+
+- In these cases, workers compute a result again each time the query needs it:
+  - It is computed from a Cube Store table.
+  - It uses `random()` or the value of a subquery.
+  - The parts of the query that use it need different columns of it, or have different conditions
+    that Cube Store applies before it computes the result, such as conditions on its `GROUP BY`
+    columns or on columns of the tables that it joins. Cube Store then computes only what each
+    part needs.
+  - The query uses it in joins that [skip](#skip-rows-that-a-join-drops) different rows of it.
+  - It doesn't fit on the disk of a worker, within
+    [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`][ref-spill-size].
+
+### Results kept between queries {#limits-of-reused-results}
+
 - A repeated query can read data files of more than 24 MiB again, even if they lost no
   rows. Cube Store keeps results for ranges of such files, and the size of a range depends
   on how much data the query reads, on the number of workers and on
@@ -554,22 +543,6 @@ sure that each worker can connect to every other worker at its address in
 - A repeated query reads a data file again if a new delete file applies to it, even if the
   data file lost no rows. For example, an equality delete file applies to all older data
   files of its partition, or of the whole table if the delete file isn't partitioned.
-- A join with `mode=Partitioned` [skips no rows](#skip-rows-that-a-join-drops) if one of its
-  columns is `REAL`, `DOUBLE` or `TIME`, even if it also joins by other columns. The plan still
-  lists the columns of such a join in `join_filters`.
-- If a join reads the result of a `GROUP BY` and Cube Store estimates the other side to be larger
-  than that result, it still reads the other side first and
-  [drops rows before it groups them](#skip-rows-that-a-join-drops), but only if all of these are
-  true:
-  - No condition, such as `HAVING`, filters the results of the `GROUP BY`.
-  - The join has [`mode=Partitioned`](#speed-up-joins).
-  - The `GROUP BY` includes the join columns and reads a single Iceberg or Hive table without a `LIMIT`.
-    The join columns are columns of that table, not expressions such as `lower(email)`.
-  - The join doesn't convert these columns to another type, as it does with an `INT` column when
-    the other side is `BIGINT`.
-  - Cube Store estimates that filters or joins on the other side drop some of its rows, and that
-    far fewer rows are left than the `GROUP BY` reads.
-  - Cube Store estimates that most groups have no match on the other side.
 - If a join [skips rows](#skip-rows-that-a-join-drops) of a table, the results that Cube Store
   keeps for that table also depend on the other side of the join. A later query can read the
   table again if rows were added to or deleted from the other side, or if the query has a
@@ -588,6 +561,56 @@ sure that each worker can connect to every other worker at its address in
   has more than 4,096 files and ranges of a table, if the result of one file or range
   takes more than 1 MiB, or if the results take more than 64 MiB together. After you add
   or delete rows, the worker can read all of these files again.
+
+### Parts of files that a filter skips {#limits-of-skipping-parts}
+
+- A filter doesn't let Cube Store skip parts of an Avro file, and a query reads all columns
+  of the file, even those it doesn't need. If queries on large Avro tables are slow, copy
+  the tables into Parquet ones with [`CREATE TABLE ... AS`][ref-create]. Cube Store can
+  skip parts of Parquet and ORC files, but not with every filter. For example, comparing a
+  `DOUBLE` or `DECIMAL` column doesn't let it skip parts of an ORC file. In the Parquet files of
+  a Hive table, a condition on a `FLOAT` or `DOUBLE` column doesn't let it skip parts of the file
+  either. The same goes for a timestamp column stored as `INT96`, which is how Hive writes
+  timestamps.
+- A join by a `DECIMAL` column doesn't let Cube Store skip parts of a file in any format, but it
+  can still skip whole files.
+- Cube Store can't divide an Avro data file between workers if position deletes or a
+  deletion vector apply to it, or if a `DELETE`, `UPDATE` or `MERGE` changes its table. A
+  statement that reads only one such file runs on the router with any value of
+  [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size]. To let workers share the work, copy the
+  table into a Parquet one with [`CREATE TABLE ... AS`][ref-create].
+
+### Rows that a join drops {#limits-of-join-filters}
+
+- A join [skips rows](#skip-rows-that-a-join-drops) only of Iceberg and Hive tables, not of
+  Cube Store tables such as pre-aggregations. To read less of a large Cube Store table, compare the first
+  columns of one of its indexes with fixed values in `WHERE`. This doesn't work with an
+  [aggregating index](/docs/pre-aggregations/indexing-pre-aggregations#aggregating-indexes),
+  because queries that also read Iceberg or Hive tables don't use it.
+- A join with `mode=Partitioned` [skips no rows](#skip-rows-that-a-join-drops) if one of its
+  columns is `REAL`, `DOUBLE` or `TIME`, even if it also joins by other columns. The plan still
+  lists the columns of such a join in `join_filters`.
+- If a join reads the result of a `GROUP BY` and Cube Store estimates the other side to be larger
+  than that result, it still reads the other side first and
+  [drops rows before it groups them](#skip-rows-that-a-join-drops), but only if all of these are
+  true:
+  - No condition, such as `HAVING`, filters the results of the `GROUP BY`.
+  - The join has [`mode=Partitioned`](#speed-up-joins).
+  - The `GROUP BY` includes the join columns and reads a single Iceberg or Hive table without a `LIMIT`.
+    The join columns are columns of that table, not expressions such as `lower(email)`.
+  - The join doesn't convert these columns to another type, as it does with an `INT` column when
+    the other side is `BIGINT`.
+  - Cube Store estimates that filters or joins on the other side drop some of its rows, and that
+    far fewer rows are left than the `GROUP BY` reads.
+  - Cube Store estimates that most groups have no match on the other side.
+
+### `ANALYZE` {#limits-of-analyze}
+
+- `ANALYZE` works only on Iceberg tables. For a Cube Store table, such as a pre-aggregation,
+  Cube Store doesn't know how many distinct values a column has. So a filter with a subquery that
+  compares columns of such a table often stays after the joins, even if it drops many rows. To
+  run it earlier, turn off the reordering and put the filter in a subquery, as described in
+  [Check the join order](#check-the-join-order).
 - Cube Store stops using the numbers that `ANALYZE` added once the snapshot that it read is
   removed from the table, for example by
   [`expire_snapshots`](/docs/pre-aggregations/iceberg-table-maintenance#delete-old-snapshots). Run

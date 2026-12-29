@@ -431,9 +431,15 @@ impl Default for StatisticsCache {
 
 impl StatisticsCache {
     /// Statistics of a snapshot, or what is known if they can't be read.
-    pub async fn load(&self, table: &Table, snapshot: &SnapshotRef) -> TableStatistics {
+    pub async fn load(
+        &self,
+        table: &Table,
+        snapshot: &SnapshotRef,
+        source: Option<Arc<[u8]>>,
+    ) -> TableStatistics {
+        let columns = self.columns(table, snapshot, source);
         TableStatistics {
-            columns: columns_or_none(table, self.columns(table, snapshot), LOAD_TIMEOUT).await,
+            columns: columns_or_none(table, columns, LOAD_TIMEOUT).await,
             distinct: distinct_counts(table.metadata(), snapshot),
         }
     }
@@ -442,10 +448,12 @@ impl StatisticsCache {
         &self,
         table: &Table,
         snapshot: &SnapshotRef,
+        source: Option<Arc<[u8]>>,
     ) -> Result<Arc<Columns>, Arc<iceberg::Error>> {
-        let path = snapshot.manifest_list().to_string();
-        let load = load_columns(self.columns.clone(), table.clone(), snapshot.clone());
-        self.columns.try_get_with(path, load).await
+        let key = (source.clone(), snapshot.manifest_list().to_string());
+        let cache = self.columns.clone();
+        let load = load_columns(cache, table.clone(), snapshot.clone(), source);
+        self.columns.try_get_with(key, load).await
     }
 
     /// Bounds of columns in files of a snapshot, by the ids of the columns. Has less if
@@ -533,7 +541,8 @@ impl StatisticsCache {
     }
 }
 
-type Cache = moka::future::Cache<String, Arc<Columns>>;
+/// The key has the source of the table and the path of the manifest or the list.
+type Cache = moka::future::Cache<(Option<Arc<[u8]>>, String), Arc<Columns>>;
 
 /// A query doesn't wait long for statistics and doesn't need them.
 async fn columns_or_none(
@@ -553,13 +562,14 @@ async fn load_columns(
     cache: Cache,
     table: Table,
     snapshot: SnapshotRef,
+    source: Option<Arc<[u8]>>,
 ) -> iceberg::Result<Arc<Columns>> {
     let manifests = table.manifest_list_reader(&snapshot).load().await?;
     let loads = manifests
         .consume_entries()
         .into_iter()
         .filter(|manifest| manifest.content == ManifestContentType::Data)
-        .map(|manifest| columns_in(cache.clone(), table.clone(), manifest).boxed())
+        .map(|manifest| columns_in(cache.clone(), table.clone(), source.clone(), manifest).boxed())
         .collect::<Vec<_>>();
     let mut loaded = futures::stream::iter(loads).buffer_unordered(CONCURRENT_LOADS);
     let mut all = Columns::new();
@@ -574,14 +584,15 @@ async fn load_columns(
 async fn columns_in(
     cache: Cache,
     table: Table,
+    source: Option<Arc<[u8]>>,
     file: ManifestFile,
 ) -> Result<Arc<Columns>, Arc<iceberg::Error>> {
-    let path = file.manifest_path.clone();
+    let key = (source, file.manifest_path.clone());
     let load = async move {
         let manifest = table.manifest_reader().read(&file).await?;
         Ok(Arc::new(columns_of_manifest(&manifest)))
     };
-    cache.try_get_with(path, load).await
+    cache.try_get_with(key, load).await
 }
 
 #[cfg(test)]
@@ -678,12 +689,27 @@ mod tests {
     async fn unreadable_statistics_are_left_out() {
         let table = table_without_files();
         let statistics = StatisticsCache::default()
-            .load(&table, table.metadata().current_snapshot().unwrap())
+            .load(&table, table.metadata().current_snapshot().unwrap(), None)
             .await;
         assert!(statistics.columns.is_empty());
         let schema = ArrowSchema::new(vec![Field::new("n", DataType::Int64, true)]);
         let columns = statistics.columns(&schema, &[1], Some(10));
         assert_eq!(columns[0].byte_size, Precision::Inexact(80));
+    }
+
+    #[tokio::test]
+    async fn sources_do_not_share_statistics() {
+        let table = table_without_files();
+        let snapshot = table.metadata().current_snapshot().unwrap();
+        let cache = StatisticsCache::default();
+        let source = |name: &str| Some(Arc::from(name.as_bytes()));
+        let columns = Arc::new(Columns::from([(1, column(10, 100, None))]));
+        let key = (source("first"), snapshot.manifest_list().to_string());
+        cache.columns.insert(key, columns).await;
+        let first = cache.load(&table, snapshot, source("first")).await;
+        assert_eq!(first.columns.len(), 1);
+        let second = cache.load(&table, snapshot, source("second")).await;
+        assert!(second.columns.is_empty());
     }
 
     #[test]

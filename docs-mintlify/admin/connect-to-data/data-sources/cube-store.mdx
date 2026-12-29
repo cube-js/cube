@@ -425,7 +425,7 @@ differently. They stay in the Cube Store that has the tables, which builds them 
 
 - A statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a row fails. For how
   Cube Store counts them and what to do instead, see
-  [Limitations of Iceberg tables](/docs/pre-aggregations/iceberg-tables#limitations).
+  [Limitations of Iceberg tables](/docs/pre-aggregations/iceberg-tables#limits-of-statements).
 - A query that reads only tables of Cube Store itself fails with
   `Query plan is nested too deeply to execute` if its plan has more than 150 levels. Subqueries
   inside each other add levels. Each switch between `+` and `-` in a chain such as `a + b - c + d`
@@ -433,6 +433,9 @@ differently. They stay in the Cube Store that has the tables, which builds them 
   the query into several. If you run Cube Store yourself, you can raise
   [`CUBESTORE_MAX_QUERY_PLAN_DEPTH`](/reference/configuration/environment-variables#cubestore_max_query_plan_depth)
   instead, together with the stack sizes described there.
+- A query fails with `has a time outside of 1677-09-21 to 2262-04-11` if it returns such a date or
+  timestamp, for example `9999-12-31`. Versions of Cube Store that can't read Iceberg tables return a
+  wrong value instead. Cast the column to text, as in `CAST(valid_to AS VARCHAR)`.
 - If Cube Store is older than Cube, upgrade it to the version of Cube. With a Cube Store before
   1.8.48, queries that read your tables fail with `does not support the Postgres dialect`, and
   pre-aggregation builds fail too. A later Cube Store may still not be able to build
