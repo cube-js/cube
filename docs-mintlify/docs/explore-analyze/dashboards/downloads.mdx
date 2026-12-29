@@ -9,9 +9,10 @@ its row limit. A single chart downloads as CSV, PNG or PDF.
 
 ## Prerequisites
 
-You need the **Download data** permission. When an admin turns off downloads
-for the account, the download buttons are hidden for everyone (see [Restricting
-data downloads][ref-data-download-controls]).
+You need the **Download data** permission, except in [Usage
+Analytics][ref-usage-analytics-download]. When an admin turns off downloads for
+the account, the download buttons are hidden for everyone (see [Restricting data
+downloads][ref-data-download-controls]).
 
 ## Download a dashboard as PNG or PDF {#download-as-png-or-pdf}
 
@@ -37,7 +38,9 @@ header. In a window narrower than 920 pixels, it is the **Download** item in the
 
 Click **Download** to start. The file is named after the dashboard's title.
 
-For an [app][ref-app-download], the dialog has only **Format**.
+For an [app][ref-app-download], the dialog has only **Format**. The file keeps the
+[filters from a drill-through, a link or the embedding page][ref-app-filters],
+but not the ones you picked in the app.
 
 {/* TODO: video — downloading a dashboard as PNG or PDF with Download settings, from the published page and the builder */}
 
@@ -60,6 +63,19 @@ Download from the dashboard builder to get the draft, with its unpublished
 changes, whether or not the dashboard was ever published. The builder's header
 has the same **Download** button and dialog, and each chart on the canvas has
 its own [**Download** button](#download-a-single-chart).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/6355f0a0-18ae-4c94-a093-3f73f3755029/-/format/auto/-/quality/smart/dashboard-builder-download-light.png"
+    alt="Dashboard builder with the Download icon at the right end of the header, and another on each chart"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/1e2697b1-0bbc-4425-a527-0868041f4fdb/-/format/auto/-/quality/smart/dashboard-builder-download-dark.png"
+    alt="Dashboard builder with the Download icon at the right end of the header, and another on each chart"
+  />
+</Frame>
 
 - Cube saves the draft before it makes a PNG or PDF, so your latest edits are
   in the file. If the save fails, nothing is downloaded.
@@ -89,11 +105,12 @@ arrive (see [CSV of a chart](#csv-of-a-chart)). In the dialog, choose:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/81aa0925-cbcd-4d90-8710-463e371f3a62/-/format/auto/-/quality/smart/chart-download-settings-csv-dark.png" alt="A chart's Download settings dialog with Format on CSV and the CSV settings: Headers, Include granularity in time dimensions and Values" />
 </Frame>
 
-The file always carries your current control selections and
+The file carries your current control selections and
 [cross-filters][ref-cross-filtering], so the dialog has no **Control values**
-row.
+row. For a PNG or PDF made after you switched a filter's operator, see
+[Limitations of control values in links][ref-control-values-limitations].
 
-{/* TODO: video — the Download settings dialog for charts and workbook tabs (GTM-340) */}
+{/* TODO: video — the Download settings dialog for charts and workbook tabs */}
 
 On a draft preview or a version in the version history, a chart downloads as
 CSV only. PNG and PDF need the published dashboard or the dashboard builder.
@@ -130,7 +147,18 @@ With **PNG** or **PDF** picked, the dialog shows a **Preview** of the file, and
 **Download** saves the file the preview shows. Use it to check the file before
 you share it. The file captures only that chart and is named after its title.
 
-{/* TODO: screenshot — a chart's Download settings dialog on PDF, with the Preview frame and its page count */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/7134cfca-f68f-4515-b6e6-b37f622a5a6a/-/format/auto/-/quality/smart/chart-download-settings-pdf-light.png"
+    alt="Download settings dialog of a chart with Format on PDF, and a Preview of the file with 1 page"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/877377b1-ff63-467d-b703-be0922315a06/-/format/auto/-/quality/smart/chart-download-settings-pdf-dark.png"
+    alt="Download settings dialog of a chart with Format on PDF, and a Preview of the file with 1 page"
+  />
+</Frame>
 
 - A PDF shows every page in a frame you can scroll, with the page count beside
   **Preview**.
@@ -151,7 +179,9 @@ each region:
 
 - **Current**, the default: the selections you applied, including the controls
   you [added to the Dynamic controls widget][ref-dynamic-controls], and your
-  [cross-filters][ref-cross-filtering].
+  [cross-filters][ref-cross-filtering]. If you switched a filter's operator, its
+  value can land on another filter on the same field: see [Limitations of control
+  values in links][ref-control-values-limitations].
 - **Default**: every control takes the dashboard's published default, as if you
   had just opened it. None of your selections, added controls or cross-filters
   is in the file.
@@ -261,18 +291,32 @@ To print one table, hover it, click its **Download** button, pick **PDF**, and
 pick **Print version** under **Layout**. Only tables, including a table inside a
 [layout container][ref-layout], have this option.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/490d899d-a3c4-4070-9354-5d8e2e13a7c7/-/format/auto/-/quality/smart/table-download-settings-print-light.png"
+    alt="Download settings dialog of a table with Format on PDF, Layout on Print version, and a Preview of the file with 6 pages"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/4cc20744-94d5-4e50-a69d-10f9e85c8bb7/-/format/auto/-/quality/smart/table-download-settings-print-dark.png"
+    alt="Download settings dialog of a table with Format on PDF, Layout on Print version, and a Preview of the file with 6 pages"
+  />
+</Frame>
+
 The file is the same A4 document with that table alone: the dashboard's title,
 the line of control values, then the table's rows up to its row limit. A table
 in a tab prints under that tab's heading and the line of its controls. The table uses your
-current control selections, and the file is named after the table's title.
+current control selections, with the exception in
+[Limitations of control values in links][ref-control-values-limitations], and the file is named after the table's title.
 Automations and the API print the whole dashboard only.
 
 ## Other ways to get the file
 
 - **On a schedule:** the **Deliver a dashboard** template in
-  [Automations][ref-automations] sends the dashboard by email or Slack as a PNG
-  or PDF, including the print version. The file shows the published defaults
-  of the dashboard's controls.
+  [Automations][ref-automations] sends the dashboard by email or to Slack as
+  a PDF, a PNG or both, or as the print version in PDF. The file shows the
+  published defaults of the dashboard's controls.
 - **Through the API:** the Platform API's [Dashboard Exports][ref-export-api]
   endpoint exports a published dashboard or a workbook's draft as PNG or PDF, and as the print
   version with `layout: print`. It takes control values too, so a script can
@@ -288,8 +332,11 @@ Automations and the API print the whole dashboard only.
   dashboard's filters and download it again.
 
 [ref-app-download]: /docs/explore-analyze/apps#download-and-schedule-the-app
+[ref-app-filters]: /docs/explore-analyze/apps#filters-from-outside-the-app
 [ref-automations]: /docs/explore-analyze/automations
+[ref-control-values-limitations]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
+[ref-usage-analytics-download]: /admin/monitoring/usage-analytics#download-data
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-live-refresh]: /docs/explore-analyze/dashboards/presentation-mode#auto-refresh
 [ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters

@@ -6,19 +6,23 @@ import express from 'express';
 import { CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
 import { CubejsServerCore } from '../../../src';
 
-const suffix = `${process.pid}_${Date.now()}`;
-const SCHEMA = `source_${suffix}`;
+class TestServerCore extends CubejsServerCore {
+  public apiGateway() {
+    return super.apiGateway();
+  }
+}
 
-const model = `
+const modelOf = (schema: string) => `
 cubes:
   - name: customers
-    sql_table: ${SCHEMA}.customers
+    sql_table: ${schema}.customers
     dimensions:
       - { name: id, sql: id, type: number, primary_key: true }
       - { name: city, sql: city, type: string }
+      - { name: zip_code, sql: "COALESCE(\\"zipCode\\", 'none')::text", type: string }
 
   - name: orders
-    sql_table: ${SCHEMA}.orders
+    sql_table: ${schema}.orders
     joins:
       - { name: customers, sql: "{CUBE}.customer_id = {customers.id}", relationship: many_to_one }
     segments:
@@ -40,12 +44,25 @@ cubes:
       - { name: rates, sql: rate, type: count_distinct_approx }
       - { name: rolling_rates, sql: rate, type: count_distinct_approx, rolling_window: { trailing: 1 quarter } }
       - { name: rolling_amount, sql: amount, type: sum, rolling_window: { trailing: 1 quarter } }
+      - name: rolling_amount_2020
+        sql: "{rolling_amount}"
+        type: number
+        multi_stage: true
+        filter:
+          include:
+            - { member: orders.created_at, operator: inDateRange, values: ["2020-01-01", "2020-12-31"] }
       - name: prev_month_amount
         sql: "{amount}"
         type: number
         multi_stage: true
         time_shift:
           - { time_dimension: created_at, interval: 1 month, type: prior }
+
+  - name: events
+    sql_table: ${schema}.events
+    dimensions:
+      - { name: id, sql: id, type: number, primary_key: true }
+      - { name: payload, sql: payload, type: string }
 
   - name: orders_rollup
     extends: orders
@@ -57,13 +74,42 @@ cubes:
         time_dimension: created_at
         granularity: day
         partition_granularity: month
+
+  - name: orders_indexed
+    extends: orders
+    pre_aggregations:
+      - name: main
+        measures: [count, amount, rates]
+        dimensions: [code, paid]
+        time_dimension: created_at
+        granularity: day
+        partition_granularity: month
+        refresh_key: { every: 1 hour, incremental: true, update_window: 1 day }
+        indexes:
+          - { name: by_code, columns: [code, paid] }
+          - { name: totals, columns: [paid], type: aggregate }
+
+  - name: orders_original
+    extends: orders
+    pre_aggregations:
+      - { name: base, type: original_sql }
+      - { name: main, measures: [count, rates], dimensions: [code], use_original_sql_pre_aggregations: true }
 `;
 
-describe('Cube Store data source', () => {
+describe.each([
+  { source: 'own tables', prefix: 'own', isIceberg: false },
+  { source: 'Iceberg tables', prefix: 'iceberg', isIceberg: true },
+])('Cube Store data source with $source', ({ prefix, isIceberg }) => {
   jest.setTimeout(60 * 1000);
 
+  const suffix = `${prefix}_${process.pid}_${Date.now()}`;
+  const SCHEMA = `source_${suffix}`;
+  const createTable = isIceberg ? 'CREATE EXTERNAL TABLE' : 'CREATE TABLE';
+  // Joins of Iceberg tables need no indexes
+  const index = (sql: string) => (isIceberg ? '' : `INDEX ${sql}`);
+
   let cubeStore: CubeStoreDriver;
-  let core: CubejsServerCore;
+  let core: TestServerCore;
   let http: Server;
   let apiUrl: string;
 
@@ -72,11 +118,11 @@ describe('Cube Store data source', () => {
 
     for (const statement of [
       `CREATE SCHEMA ${SCHEMA}`,
-      `CREATE TABLE ${SCHEMA}.customers (id int, city varchar) INDEX by_id (id)`,
-      `CREATE TABLE ${SCHEMA}.orders (
+      `${createTable} ${SCHEMA}.customers (id int, city varchar, \`zipCode\` varchar) ${index('by_id (id)')}`,
+      `${createTable} ${SCHEMA}.orders (
         id int, customer_id int, status varchar, code varchar, amount decimal(18, 4), rate double, paid boolean, created_at timestamp
-      ) INDEX by_customer (customer_id)`,
-      `INSERT INTO ${SCHEMA}.customers (id, city) VALUES (1, 'Berlin'), (2, 'Paris'), (3, 'Berlin')`,
+      ) ${index('by_customer (customer_id)')}`,
+      `INSERT INTO ${SCHEMA}.customers (id, city, \`zipCode\`) VALUES (1, 'Berlin', '10115'), (2, 'Paris', '75001'), (3, 'Berlin', NULL)`,
       `INSERT INTO ${SCHEMA}.orders (id, customer_id, status, code, amount, rate, paid, created_at) VALUES
         (1, 1, 'new', '0012', 10.5, 0.5, true, '2024-01-01T03:00:00.000Z'),
         (2, 1, 'done', '0012', 20.25, 1.5, false, '2024-01-15T12:00:00.000Z'),
@@ -88,7 +134,7 @@ describe('Cube Store data source', () => {
       await cubeStore.query(statement, []);
     }
 
-    core = new CubejsServerCore({
+    core = new TestServerCore({
       apiSecret: 'secret',
       checkAuth: async (req) => { req.securityContext = {}; },
       devServer: false,
@@ -98,11 +144,12 @@ describe('Cube Store data source', () => {
       externalDbType: 'cubestore',
       externalDriverFactory: () => new CubeStoreDriver({}),
       cacheAndQueueDriver: 'memory',
-      preAggregationsSchema: `pre_aggs_${suffix}`,
+      // The Postgres dialect of the source has it in lowercase, pre-aggregations as it is
+      preAggregationsSchema: `Pre_aggs_${suffix}`,
       orchestratorOptions: { preAggregationsOptions: { externalRefresh: false } },
       repositoryFactory: () => ({
         localPath: () => '',
-        dataSchemaFiles: async () => [{ fileName: 'orders.yml', content: model }],
+        dataSchemaFiles: async () => [{ fileName: 'orders.yml', content: modelOf(SCHEMA) }],
       }),
     });
 
@@ -167,6 +214,18 @@ describe('Cube Store data source', () => {
     ]);
   });
 
+  test('SQL of the data model and filters are in the Postgres dialect', async () => {
+    const zipCodes = async (operator: string, value: string) => (await load({
+      dimensions: ['customers.zip_code'],
+      filters: [{ member: 'customers.zip_code', operator, values: [value] }],
+      order: { 'customers.zip_code': 'asc' },
+    })).rows.map((r: any) => r['customers.zip_code']);
+
+    expect(await zipCodes('contains', 'O')).toEqual(['none']);
+    expect(await zipCodes('notEquals', 'none')).toEqual(['10115', '75001']);
+    expect(await zipCodes('notEquals', 'it\'s \\ $1 ?')).toEqual(['10115', '75001', 'none']);
+  });
+
   test('time zones follow daylight saving time', async () => {
     const { rows } = await load({
       ...byMonth('orders.count', 'hour'),
@@ -200,6 +259,20 @@ describe('Cube Store data source', () => {
       ['2024-03-01T00:00:00.000', '142.85'],
       ['2024-04-01T00:00:00.000', '112.1'],
     ]);
+  });
+
+  test('rolling window over a single period', async () => {
+    const { rows } = await load(byMonth('orders.rolling_amount', 'year'));
+
+    expect(rows.map((r: any) => [r['orders.created_at.year'], r['orders.rolling_amount']])).toEqual([
+      ['2024-01-01T00:00:00.000', null],
+    ]);
+  });
+
+  test('rolling window over an empty time range', async () => {
+    const { rows } = await load({ ...byMonth('orders.count'), measures: ['orders.count', 'orders.rolling_amount_2020'] });
+
+    expect(rows.map((r: any) => [r['orders.count'], r['orders.rolling_amount_2020']])).toEqual([['2', null], ['1', null], ['2', null]]);
   });
 
   test('rolling window over the time range of the data', async () => {
@@ -283,6 +356,64 @@ describe('Cube Store data source', () => {
     expect(rows).toEqual([{ 'orders_rollup.rates': '5' }]);
   });
 
+  test('pre-aggregation with indexes is built inside Cube Store', async () => {
+    const query = jest.spyOn(CubeStoreDriver.prototype, 'query');
+    const download = jest.spyOn(CubeStoreDriver.prototype, 'downloadQueryResults');
+    const upload = jest.spyOn(CubeStoreDriver.prototype, 'uploadTableWithIndexes');
+
+    try {
+      const { rows, preAggregations } = await load({
+        measures: ['orders_indexed.count', 'orders_indexed.amount', 'orders_indexed.rates'],
+        dimensions: ['orders_indexed.paid'],
+        timeDimensions: [{ dimension: 'orders_indexed.created_at', dateRange: ['2024-01-01', '2024-04-30'] }],
+        order: { 'orders_indexed.paid': 'asc' },
+      });
+
+      expect(preAggregations).toEqual([expect.stringContaining('orders_indexed_main')]);
+      expect(rows).toEqual([
+        { 'orders_indexed.paid': false, 'orders_indexed.count': '2', 'orders_indexed.amount': '120.25', 'orders_indexed.rates': '2' },
+        { 'orders_indexed.paid': true, 'orders_indexed.count': '3', 'orders_indexed.amount': '22.6', 'orders_indexed.rates': '3' },
+      ]);
+
+      const builds = query.mock.calls.map(([sql]) => sql).filter(sql => sql.startsWith('CREATE TABLE'));
+      // One for each month, also for the one without rows
+      expect(builds).toHaveLength(4);
+
+      for (const build of builds) {
+        expect(build).toMatch(/^CREATE TABLE \S+orders_indexed_main\S+ WITH \(build_range_end = '2024-[^']+'\) AS \(/);
+        expect(build).toMatch(/\) AGGREGATIONS \(.+\) .*AGGREGATE INDEX orders_indexed_main_totals\S+ \(\S+paid\S\)/);
+        expect(build).toMatch(/\) INDEX orders_indexed_main_by_code\S+ \(\S+code\S,\S+paid\S\)/);
+      }
+      expect(download).not.toHaveBeenCalled();
+      expect(upload).not.toHaveBeenCalled();
+    } finally {
+      jest.restoreAllMocks();
+    }
+
+    const indexes = await cubeStore.query(`
+      SELECT DISTINCT i.index_type AS type FROM system.indexes i JOIN system.tables t ON i.table_id = t.id
+      WHERE t.table_name LIKE 'orders_indexed_main%' ORDER BY 1
+    `, []);
+    expect([...indexes]).toHaveLength(2);
+  });
+
+  test('pre-aggregation is built from an original_sql one', async () => {
+    const { rows, preAggregations } = await load({
+      measures: ['orders_original.count', 'orders_original.rates'],
+      dimensions: ['orders_original.code'],
+      order: { 'orders_original.code': 'asc' },
+    });
+
+    expect(preAggregations).toEqual([
+      expect.stringContaining('orders_original_base'), expect.stringContaining('orders_original_main')
+    ]);
+    expect(rows).toEqual([
+      { 'orders_original.code': '0012', 'orders_original.count': '2', 'orders_original.rates': '2' },
+      { 'orders_original.code': '0100', 'orders_original.count': '3', 'orders_original.rates': '2' },
+      { 'orders_original.code': '7', 'orders_original.count': '1', 'orders_original.rates': '1' },
+    ]);
+  });
+
   test('SQL API functions over a pre-aggregation', async () => {
     const query = jest.spyOn(CubeStoreDriver.prototype, 'query');
     // Queries of the pre-aggregation, without the ones that build it
@@ -318,9 +449,73 @@ describe('Cube Store data source', () => {
         GROUP BY 1 ORDER BY 1
       `)).toEqual([['2024-01', '30.75'], ['2024-02', '5.1']]);
       expect(queries()).toEqual([expect.not.stringContaining('YYYY')]);
+
+      // The pre-aggregation is a table of Cube Store itself, also if the source tables are Iceberg tables
+      await expect(run(`
+        SELECT code, SUM(amount) AS amount
+        FROM (SELECT code, paid, SUM(amount) AS amount FROM orders_rollup GROUP BY 1, 2) by_paid
+        GROUP BY ROLLUP(code)
+      `)).rejects.toThrow(/Iceberg tables only/);
     } finally {
       query.mockRestore();
     }
+  });
+
+  test('large results are streamed in parts', async () => {
+    const rowCount = 6000;
+    const batch = 1000;
+    const maxMessageSize = process.env.CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE;
+    await cubeStore.query(`${createTable} ${SCHEMA}.events (id int, payload varchar)`, []);
+
+    for (let first = 0; first < rowCount; first += batch) {
+      const rows = Array.from({ length: batch }, (_, i) => `(${first + i}, '${`${first + i}-`.padEnd(1000, 'x')}')`);
+      await cubeStore.query(`INSERT INTO ${SCHEMA}.events (id, payload) VALUES ${rows.join(', ')}`, []);
+    }
+
+    // The whole result is twice as large, so it can only arrive in parts
+    process.env.CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE = `${3 * 1024 * 1024}`;
+    // Streams with its first call, before it knows the version of Cube Store
+    const smallMessages = new CubeStoreDriver({});
+
+    try {
+      const { rowStream } = await smallMessages.stream(
+        `SELECT id, payload FROM ${SCHEMA}.events ORDER BY id`, [], { highWaterMark: 100 }
+      );
+      const ids: number[] = [];
+
+      for await (const row of rowStream as any) {
+        if (!ids.length) {
+          // Cube Store waits for the reader
+          await new Promise(resolve => { setTimeout(resolve, 1000); });
+        }
+        expect(row.payload).toHaveLength(1000);
+        ids.push(Number(row.id));
+      }
+
+      expect(ids).toEqual(Array.from({ length: rowCount }, (_, i) => i));
+
+      await expect(smallMessages.query(`SELECT id, payload FROM ${SCHEMA}.events`, []))
+        .rejects.toThrow(/exceeds the maximum message size/);
+    } finally {
+      if (maxMessageSize === undefined) {
+        delete process.env.CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE;
+      } else {
+        process.env.CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE = maxMessageSize;
+      }
+      await smallMessages.release();
+    }
+
+    const result = await core.apiGateway().stream(
+      { securityContext: {}, requestId: `stream-${suffix}` } as any,
+      { measures: [], dimensions: ['events.id', 'events.payload'], timezone: 'UTC' }
+    );
+    const ids = new Set<number>();
+
+    for await (const row of result!.stream as any) {
+      ids.add(Number(row['events.id']));
+    }
+
+    expect(ids.size).toBe(rowCount);
   });
 
   test('SQL API functions', async () => {
@@ -344,12 +539,34 @@ describe('Cube Store data source', () => {
     `)).toEqual([[
       expect.stringContaining('2024-07-01'), '2024-07-01', '2024-07-01', 'true', '7', '183', '2', '3', '1500', expect.stringContaining('2024-08-01T06:30:00'), '2024', '1', '50', expect.stringContaining('2024-07-01T06:30:00'),
     ]]);
+    expect(await run(`
+      SELECT
+        id_and_code,
+        COALESCE(LEAST(created_at, TIMESTAMP '2024-06-01'), created_at) AS capped,
+        CASE WHEN created_at + INTERVAL '1 day' > TIMESTAMP '2024-07-01' THEN 'late' ELSE 'early' END AS part
+      FROM (SELECT CONCAT(status, '-', code) AS id_and_code, created_at FROM orders) o
+      ORDER BY 1 DESC LIMIT 2
+    `)).toEqual([
+      ['new-0100', expect.stringContaining('2024-03-10T09:30:00'), 'early'],
+      ['new-0012', expect.stringContaining('2024-01-01T03:00:00'), 'early'],
+    ]);
     expect(await run('SELECT STRING_AGG(DISTINCT code, \',\') AS codes FROM orders WHERE LOWER(status) = \'new\' AND amount_value < 10'))
       .toEqual([['0100']]);
     expect(await run('SELECT APPROX_DISTINCT(amount_value) AS amounts FROM orders WHERE created_at < CURRENT_DATE'))
       .toEqual([['6']]);
     expect(await run('SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY amount_value) AS median FROM orders WHERE amount_value < 25'))
       .toEqual([['7']]);
+    const totals = run(`
+      SELECT code, SUM(amount) AS amount
+      FROM (SELECT code, status, SUM(amount) AS amount FROM orders GROUP BY 1, 2) by_status
+      GROUP BY ROLLUP(code)
+    `);
+
+    if (isIceberg) {
+      expect((await totals).sort()).toEqual([['0012', '30.75'], ['0100', '108'], ['7', '5.1'], [null, '143.85']].sort());
+    } else {
+      await expect(totals).rejects.toThrow(/Iceberg tables only/);
+    }
     await expect(run("SELECT DATEDIFF('dayz', created_at, CURRENT_DATE) AS days FROM orders WHERE amount_value < 10"))
       .rejects.toThrow(/dayz/);
   });

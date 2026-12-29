@@ -21,14 +21,18 @@ use datafusion::logical_expr::{
 pub fn compat_aggregate_udfs() -> impl Iterator<Item = AggregateUDF> {
     [
         (average::avg_udaf(), OldState::DecimalSum),
-        (
-            approx_percentile_cont::approx_percentile_cont_udaf(),
-            OldState::DigestCount,
-        ),
         (approx_median::approx_median_udaf(), OldState::DigestCount),
     ]
     .into_iter()
     .map(|(inner, old_state)| AggregateUDF::new_from_impl(CompatAggregate { inner, old_state }))
+    .chain([compat_approx_percentile_cont()])
+}
+
+pub fn compat_approx_percentile_cont() -> AggregateUDF {
+    AggregateUDF::new_from_impl(CompatAggregate {
+        inner: approx_percentile_cont::approx_percentile_cont_udaf(),
+        old_state: OldState::DigestCount,
+    })
 }
 
 /// The state field whose type changed after DataFusion 46.

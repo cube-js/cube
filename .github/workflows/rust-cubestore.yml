@@ -1,12 +1,7 @@
 name: Rust
 
+# Not on push: a commit of a PR would run everything twice. rust-cubestore-master.yml covers master.
 on:
-  push:
-    paths:
-      - '.github/workflows/rust-cubestore.yml'
-      - 'rust/cubestore/**'
-    branches-ignore:
-      - master
   pull_request:
     paths:
       - '.github/workflows/rust-cubestore.yml'
@@ -20,9 +15,37 @@ env:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
+  # Not a step of the test job: it builds only metadata, which the tests can't reuse
+  check:
+    name: Check
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    container:
+      image: cubejs/rust-builder:trixie-llvm-22
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: nightly-2026-11-07
+          # override: true # this is by default on
+          rustflags: ""
+          components: rustfmt
+      - name: Run cargo fmt
+        run: cargo fmt --check
+        working-directory: rust/cubestore
+      - name: Run cargo check
+        run: cargo check --benches --profile test
+        working-directory: rust/cubestore
+
   debian:
-    name: Debian Rust ${{ matrix.rust }}
+    name: Debian Rust ${{ matrix.rust }} (${{ matrix.shard }})
     # 22.04 has gcc 11, new binutils (ld)
     runs-on: ubuntu-22.04
     timeout-minutes: 90
@@ -30,6 +53,16 @@ jobs:
       fail-fast: false
       matrix:
         rust: [nightly-2026-11-07]
+        shard: [unit, integration-1, integration-2]
+        # Integration tests are split by the last letter of the target name, because cargo can't exclude
+        # a target. Keep the two patterns complementary, so that a new target always runs in one of them.
+        include:
+          # in-process, multi-process
+          - shard: integration-1
+            test: '*s'
+          # cluster, migration
+          - shard: integration-2
+            test: '*[!s]'
     container:
       image: cubejs/rust-builder:trixie-llvm-22
     env:
@@ -46,27 +79,31 @@ jobs:
           toolchain: ${{ matrix.rust }}
           # override: true # this is by default on
           rustflags: ""
-          components: rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ./rust/cubestore -> target
           # We should use a separate key for testing to pass disk space limitations
           shared-key: cubestore-testing
           key: ubuntu-22.04
-      - name: Run cargo fmt
-        run: cargo fmt --check
-        working-directory: rust/cubestore
-      - name: Run cargo check
-        # Re-using test profile to speedup builds
-        run: cargo check --benches --profile test
-        working-directory: rust/cubestore
-      - name: Run cargo test
+          # The shards build the same dependencies, and saving them takes 3 minutes
+          save-if: ${{ matrix.shard == 'unit' }}
+      - name: Run unit and doc tests
+        if: matrix.shard == 'unit'
         env:
           # LocalDirRemoteFs expect that std::env::temp_dir and its local dir is on same FS, to use `rename`
           # On Unix it's controlled by TMPDIR
           # When using `container` in GHA checkout will be located in `/__w`, and that's a separate mount from `/tmp`
           TMPDIR: /__w/tmp
-        run: cargo test -- --test-threads=1
+        run: |
+          cargo test --lib --bins -- --test-threads=1
+          cargo test --doc -- --test-threads=1
+        working-directory: rust/cubestore
+      - name: Run integration tests
+        if: matrix.shard != 'unit'
+        env:
+          TMPDIR: /__w/tmp # see above
+          TEST_TARGETS: ${{ matrix.test }}
+        run: cargo test --test "$TEST_TARGETS" -- --test-threads=1
         working-directory: rust/cubestore
 
   docker-image-latest:
@@ -108,6 +145,9 @@ jobs:
     env:
       RUSTFLAGS: '-Ctarget-feature=+crt-static'
       OPENSSL_STATIC: 1
+      # This job only checks that Cube Store builds and links. Full optimization is most of its time;
+      # cubestore_linux keeps it here, and rust-cubestore-master.yml and publish.yml keep it for these targets.
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
     strategy:
       matrix:
         target:
@@ -142,7 +182,8 @@ jobs:
         if: ${{ startsWith(matrix.os, 'windows') }}
       - name: Install OpenSSL for Windows
         if: ${{ startsWith(matrix.os, 'windows') }}
-        run: vcpkg integrate install; vcpkg install openssl:x64-windows
+        # The -release triplet skips the debug build of OpenSSL, which nothing here uses
+        run: vcpkg integrate install; vcpkg install openssl:x64-windows-release
       - name: Instal LLVM for Windows
         if: ${{ startsWith(matrix.os, 'windows') }}
         run: choco install -y --force llvm --version 22.1.0
@@ -151,10 +192,10 @@ jobs:
         shell: bash
         run: |
           {
-            echo "OPENSSL_DIR=C:/vcpkg/packages/openssl_x64-windows"
+            echo "OPENSSL_DIR=C:/vcpkg/packages/openssl_x64-windows-release"
             # This paths are required to work with static linking
-            echo "OPENSSL_LIB_DIR=C:/vcpkg/packages/openssl_x64-windows/lib"
-            echo "OPENSSL_INCLUDE_DIR=C:/vcpkg/packages/openssl_x64-windows/include"
+            echo "OPENSSL_LIB_DIR=C:/vcpkg/packages/openssl_x64-windows-release/lib"
+            echo "OPENSSL_INCLUDE_DIR=C:/vcpkg/packages/openssl_x64-windows-release/include"
             printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin'
           } >> "$GITHUB_ENV"
       # openssl-sys (via cloud-storage) has only been built against OpenSSL 3 here.
@@ -183,7 +224,7 @@ jobs:
           mkdir cubestore-archive/bin
       - name: Copy/paste OpenSSL to Archive (hotfix for Windows)
         if: ${{ startsWith(matrix.os, 'windows') }}
-        run: cp C:/vcpkg/packages/openssl_x64-windows/bin/*.dll cubestore-archive/bin
+        run: cp C:/vcpkg/packages/openssl_x64-windows-release/bin/*.dll cubestore-archive/bin
       - name: Create archive for release
         run: |
           mv rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }} cubestore-archive/bin/${{ matrix.executable_name }}

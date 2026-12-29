@@ -1,13 +1,14 @@
 ---
 title: Orchestration API
-description: "Trigger pre-aggregation refreshes from Airflow, Dagster, or Prefect instead of relying on Cube's scheduled refresh."
+description: "Rebuild pre-aggregations from Airflow, Dagster, Prefect or your own scripts, as soon as your data pipeline loads new data."
 ---
 
-Orchestration API enables Cube to work with data orchestration tools and let
-them _push_ changes from upstream data sources to Cube, as opposed to letting
-Cube _pull_ changes from upstream data sources via the
-[`scheduledRefresh`][ref-scheduled-refresh] configration option of
-pre-aggregations.
+With the Orchestration API, your data pipeline tells Cube when to rebuild
+[pre-aggregations][ref-pre-aggs]. Use it when an orchestrator already knows when
+the source data changes: the last step of the pipeline starts the builds, so queries
+get the new data as soon as it's ready (see [Limitations](#limitations)). By default, Cube
+checks for changes on the schedule of each pre-aggregation's
+[`refresh_key`][ref-refresh-key].
 
 ```mermaid actions={false}
 flowchart TB
@@ -26,67 +27,293 @@ flowchart TB
   O --> L
 ```
 
-Orchestration API can be used to implement both [embedded analytics][cube-ea]
-and internal or self-serve [business intelligence][cube-issbi] use cases. When
-implementing [real-time analytics][cube-rta], consider pulling data from
-upstream data sources with [lambda pre-aggregations][ref-lambda-pre-aggs].
+The Orchestration API is one endpoint of the [REST (JSON) API][ref-rest-api],
+[`/v1/pre-aggregations/jobs`][ref-jobs-endpoint]. It starts builds and reports
+their status.
 
-Under the hood, the Orchestration API is exposed via the
-[`/v1/pre-aggregations/jobs`][ref-ref-jobs-endpoint] endpoint of the
-[REST (JSON) API][ref-rest-api].
+## Choose your orchestrator
 
-## Supported tools
-
-Orchestration API has integration packages to work with popular data
-orchestration tools. Check the following guides to get tool-specific
-instructions:
+Each guide sets up an integration package, runs a query and builds
+pre-aggregations:
 
 <CardGroup cols={3}>
   <Card title="Apache Airflow" href="/reference/orchestration-api/airflow">
-    Trigger pre-aggregation builds from Apache Airflow DAGs.
+    Build pre-aggregations from Airflow DAGs, on Astro too.
   </Card>
   <Card title="Dagster" href="/reference/orchestration-api/dagster">
-    Trigger pre-aggregation builds from Dagster assets and jobs.
+    Build pre-aggregations from Dagster assets.
   </Card>
   <Card title="Prefect" href="/reference/orchestration-api/prefect">
-    Trigger pre-aggregation builds from Prefect flows.
+    Build pre-aggregations from Prefect flows.
   </Card>
 </CardGroup>
 
-## Configuration
+With any other tool, [call the endpoint yourself](#call-the-endpoint-yourself).
 
-Orchestration API is enabled by default, but it needs the `jobs` [API
-scope][ref-api-scopes], which no request has by default. Grant it only to your
-orchestrator's token, using [`contextToApiScopes`][ref-conf-contexttoapiscopes],
-as each tool's guide shows. Don't add `jobs` to
-[`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes):
-that would give it to every token, including ones held by browsers.
+## Let your orchestrator start builds {#configuration}
 
-## Building pre-aggregations
+Builds need the `jobs` [API scope][ref-api-scopes], which no request has by default.
+Grant it only to your orchestrator:
 
-Orchestration API allows to trigger pre-aggregation builds programmatically. It
-can be useful for data orchestration tools to push changes from upstream data
-sources to Cube or for any third parties to invalidate and rebuild
-pre-aggregations on demand.
+1. Pick a marker for the security context of the orchestrator's token, such as
+   `"orchestrator": true`.
+2. In `cube.py` or `cube.js` of your Cube deployment, return `jobs` for that
+   marker from [`context_to_api_scopes`][ref-context-to-api-scopes]:
 
-You can trigger pre-aggregation builds and check build statuses using the
-[`/v1/pre-aggregations/jobs`][ref-ref-jobs-endpoint] endpoint. It is possible to
-rebuild all pre-aggregations or specify the ones to be rebuilt:
+<CodeGroup>
 
-* Particular pre-aggregations.
-* Pre-aggregations that reference particular cubes.
-* Pre-aggregations that reference cubes from particular data sources.
-* For [partitioned pre-aggregations][ref-pre-agg-partitions], only partitions that contain
-data from a particular date range.
+```python title="Python"
+from cube import config
 
+@config('context_to_api_scopes')
+def context_to_api_scopes(context: dict, default_scopes: list[str]) -> list[str]:
+  if context.get('orchestrator'):
+    return [*default_scopes, 'jobs']
+  return default_scopes
+```
 
+```javascript title="JavaScript"
+module.exports = {
+  contextToApiScopes: (securityContext, defaultScopes) => {
+    return securityContext.orchestrator
+      ? [...defaultScopes, 'jobs']
+      : defaultScopes
+  }
+}
+```
+
+</CodeGroup>
+
+Without the scope, a request gets `403` with `API scope is missing: jobs`.
+
+<Warning>
+
+Don't add `jobs` to [`CUBEJS_DEFAULT_API_SCOPES`][ref-env-api-scopes]. That grants it
+to every token, including the ones in browsers, and lets any holder start builds that
+query your data source.
+
+</Warning>
+
+### Get the API secret {#api-secret}
+
+The integration guides sign the orchestrator's tokens with your deployment's
+[`CUBEJS_API_SECRET`][ref-env-api-secret]. In Cube Core, it's the value you set. In Cube, go
+to **Settings → Environment variables**. Under **General variables**, click **Show
+variables**, then **Reveal all values**, and copy the value. Only users who can [manage the
+deployment's secrets][ref-custom-roles] see it. If the variable is marked
+[**Secret**][ref-secret-values], Cube shows its value to nobody: use the copy saved before it
+was marked.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page; the General variables list has the Hide variables and Reveal all values buttons and CUBEJS_API_SECRET with a masked value" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page; the General variables list has the Hide variables and Reveal all values buttons and CUBEJS_API_SECRET with a masked value" />
+</Frame>
+
+Some settings of your deployment change which tokens it accepts:
+
+- **[`CUBEJS_API_SECRETS`][ref-env-api-secrets]:** Cube ignores `CUBEJS_API_SECRET`. Use the
+  new secret from this list, the one that stays after the [rotation][ref-rotate]. The
+  rotation steps list it last.
+- **[`CUBEJS_JWT_KEY`][ref-env-jwt-key] with a shared secret:** Cube ignores both variables
+  above. Use this secret.
+- **A required [audience][ref-env-jwt-audience], [issuer][ref-env-jwt-issuer] or
+  [subject][ref-env-jwt-subject]:** add the `aud`, `iss` or `sub` claim to the security
+  context of every token that the guide signs, such as
+  `{"orchestrator": true, "aud": "<AUDIENCE>"}` for builds. The query examples for Dagster
+  and Prefect pass no security context: add one with the claim.
+- **A public key or a key set:** Cube refuses tokens signed with a secret. Have your token
+  issuer add the marker to the payload of the orchestrator's token, and [call the endpoint
+  yourself](#call-the-endpoint-yourself) with that token.
+- **A custom [`check_auth`][ref-check-auth]:** this function decides which tokens Cube
+  accepts. Make sure that it accepts the orchestrator's token and returns the marker in
+  `security_context`.
+
+## Choose what to build
+
+The `selector` of a request names the pre-aggregations to build. `contexts` and
+`timezones` are required: Cube builds the pre-aggregations for each security context
+and time zone you list. Add any of these to narrow the selection:
+
+| To build | Add to the selector |
+| --- | --- |
+| Particular pre-aggregations | `"preAggregations": ["orders.main"]` |
+| Every pre-aggregation of particular cubes | `"cubes": ["orders"]` |
+| Every pre-aggregation of particular data sources | `"dataSources": ["default"]` |
+| Only the [partitions][ref-partitioning] of a date range (for hourly partitions, see [Limitations](#limitations)). Pre-aggregations without partitions are still built in full | `"dateRange": ["2025-02-01", "2025-02-28"]` |
+| Only what isn't up to date, by its `refresh_key` (see [Limitations](#limitations)) | `"force": false` |
+
+A selector with none of them builds every pre-aggregation in full.
+
+The security contexts in `contexts` are the ones the builds run with. They're separate
+from the security context of the request's token, which carries the
+[marker](#configuration).
+
+## Build only from your pipeline
+
+To keep the refresh worker from building a pre-aggregation that your pipeline builds,
+set its [`scheduled_refresh`][ref-scheduled-refresh] to `false`. Then start a job for it with
+`"force": false` more often than every 12 hours, such as every 6 hours, even if its data
+hasn't changed. By default, Cube can [drop a table][ref-env-touch] after 24 hours without a
+recorded build or freshness check. After an instance records one, it [doesn't record checks of
+the same table][ref-env-touch-cache] for 12 hours.
+
+Such a job keeps a table that's up to date. It rebuilds the table if its
+[`refresh_key`][ref-refresh-key] has changed (see [Limitations](#limitations)) or if its
+definition has changed. A `refresh_key` that depends on time, such as a rollup's default
+`every: 1 hour`, changes even when the data doesn't. To avoid these rebuilds, give the
+`refresh_key` a `sql` query whose result changes only when the data does.
+
+Leave `dateRange` out of this job, and list every security context and time zone that your
+queries use. Cube can drop the tables that the job doesn't cover.
+
+Leave `scheduled_refresh` on for a pre-aggregation in a [refresh group][ref-refresh-groups].
+With `false`, it's no longer in its cube's group. If it sets `refresh_group` itself, the data
+model doesn't compile.
+
+## Call the endpoint yourself
+
+Sign a [JSON Web Token][ref-jwt] with the [marker](#configuration) in its payload, and
+start the builds with it. Replace
+`https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api/v1` with the [REST (JSON)
+API endpoint of your deployment][ref-endpoints]. In Cube Core, it's your Cube Core URL,
+followed by `/cubejs-api/v1`:
+
+```bash
+curl -X POST "https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api/v1/pre-aggregations/jobs" \
+  -H "Authorization: $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "post",
+    "selector": {
+      "contexts": [{ "securityContext": {} }],
+      "timezones": ["UTC"],
+      "cubes": ["orders"]
+    }
+  }'
+```
+
+The response lists a token for each job. There's one job per partition, security context
+and time zone, plus jobs for the pre-aggregations that the selected ones are built from (see
+[Limitations](#limitations)):
+
+```json
+["ec364bd1349e845d15b317058640549b", "6eab4325a47525221a913a3d1f746bea"]
+```
+
+If you get `{"error": "Continue wait"}` instead, Cube needs more time to start the
+jobs, for example because a refresh key query is slow. Send the same request again
+until you get the tokens.
+
+To follow the builds, send the tokens back with `"action": "get"`:
+
+```bash
+curl -X POST "https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api/v1/pre-aggregations/jobs" \
+  -H "Authorization: $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "get",
+    "tokens": ["ec364bd1349e845d15b317058640549b", "6eab4325a47525221a913a3d1f746bea"]
+  }'
+```
+
+The response has the status of each job:
+
+```json
+[
+  {
+    "token": "ec364bd1349e845d15b317058640549b",
+    "table": "prod_pre_aggregations.orders_main20250101_d2ejpu53_cq3kexo3_1lj4n62",
+    "status": "done",
+    "selector": {
+      "cubes": ["orders"],
+      "preAggregations": ["orders.main"],
+      "contexts": [{ "securityContext": {} }],
+      "timezones": ["UTC"],
+      "dataSources": ["default"]
+    }
+  },
+  {
+    "token": "6eab4325a47525221a913a3d1f746bea",
+    "table": "prod_pre_aggregations.orders_main20250201_j4lo50pj_qsnjbjpx_1lj4n62",
+    "status": "processing",
+    "selector": {
+      "cubes": ["orders"],
+      "preAggregations": ["orders.main"],
+      "contexts": [{ "securityContext": {} }],
+      "timezones": ["UTC"],
+      "dataSources": ["default"]
+    }
+  }
+]
+```
+
+Repeat the request while any job is `scheduled`, `processing`, `stalled` or `orphaned`.
+Then check that every job is `done`. Any other status, such as `failure: <error>`, means
+that the build failed or that Cube can't confirm it.
+
+See [Pre-aggregation jobs][ref-jobs-endpoint] in the API reference for every selector
+option and job status.
+
+## Limitations
+
+- Right after the data changes, a job with `"force": false` can report `done` without
+  rebuilding the table, because it can use a `refresh_key` result that is up to an hour
+  old. To avoid this, leave out `"force": false`.
+- A job for a pre-aggregation whose SQL reads [`WATERMARKS`][ref-watermarks] can build it for
+  the previous load. This happens with or without `"force": false`, because the job can use a
+  `watermark` value that is up to an hour old. To build it for the new load, start a job more
+  than an hour after the load finishes.
+- A job for a rollup [built from an `original_sql` pre-aggregation][ref-use-original-sql]
+  doesn't wait for that pre-aggregation to be rebuilt. If the `original_sql` pre-aggregation
+  was already built with its current definition, the rollup is built from the existing table
+  and the job reports `done`, even when the same request rebuilds the `original_sql`
+  pre-aggregation. Otherwise, the request can fail with `Pre-aggregation table is not found`.
+  To avoid both, start a job for the `original_sql` pre-aggregation first. If its SQL reads
+  `WATERMARKS`, start this job more than an hour after the load finishes. Once it's `done`,
+  start a job for the rollup, without `"force": false`.
+- A job for a [partitioned][ref-partitioning] pre-aggregation can miss rows that your
+  pipeline just loaded and still report `done`, with or without `"force": false`. Cube
+  caches the pre-aggregation's [build range][ref-build-range] for up to 24 hours, and a job
+  can leave out rows outside it. By default, the range runs from the earliest to the latest
+  value of the time dimension.
+  - To include newer rows, end the range at least two days ahead, such as with a
+    `build_range_end` of `SELECT CURRENT_DATE + INTERVAL '2 day'`. An end one day ahead isn't
+    enough, because it can pass while the range is cached. Use a later end if the time
+    dimension holds future dates, or local times east of UTC.
+  - To include rows older than the earliest value, set `build_range_start` to a date before
+    them.
+  - Don't move the end ahead for a rollup that a [`rollup_lambda`][ref-lambda] combines with
+    newer data, from the data source or from a later rollup. There, `build_range_end` sets
+    where the newer data begins.
+- With hourly partitions, a `dateRange` that ends with a date builds only the first hour of
+  that day, because Cube reads the date as midnight. To build the whole day, end the range
+  with a time, such as `["2025-02-01", "2025-02-28T23:59:59.999"]`.
+
+[ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
+[ref-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-scheduled-refresh]: /reference/data-modeling/pre-aggregations#scheduled_refresh
-[cube-ea]: https://cube.dev/use-cases/embedded-analytics
-[cube-issbi]: https://cube.dev/use-cases/semantic-layer
-[cube-rta]: https://cube.dev/use-cases/real-time-analytics
-[ref-lambda-pre-aggs]: /docs/pre-aggregations/lambda-pre-aggregations
+[ref-refresh-groups]: /docs/pre-aggregations/refresh-groups
+[ref-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
+[ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
+[ref-watermarks]: /reference/data-modeling/context-variables#watermarks
+[ref-use-original-sql]: /reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations
+[ref-lambda]: /docs/pre-aggregations/lambda-pre-aggregations
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-api-scopes]: /reference/core-data-apis/rest-api#api-scopes
-[ref-conf-contexttoapiscopes]: /reference/configuration/config#context_to_api_scopes
-[ref-ref-jobs-endpoint]: /api-reference/data/pre-aggregation-jobs
-[ref-pre-agg-partitions]: /docs/pre-aggregations/using-pre-aggregations#partitioning
+[ref-jobs-endpoint]: /api-reference/data/pre-aggregation-jobs
+[ref-context-to-api-scopes]: /reference/configuration/config#context_to_api_scopes
+[ref-env-api-secret]: /reference/configuration/environment-variables#cubejs_api_secret
+[ref-env-api-secrets]: /reference/configuration/environment-variables#cubejs_api_secrets
+[ref-rotate]: /embedding/authentication/jwt#rotate-the-api-secret
+[ref-check-auth]: /reference/configuration/config#check_auth
+[ref-env-jwt-key]: /reference/configuration/environment-variables#cubejs_jwt_key
+[ref-env-jwt-audience]: /reference/configuration/environment-variables#cubejs_jwt_audience
+[ref-env-jwt-issuer]: /reference/configuration/environment-variables#cubejs_jwt_issuer
+[ref-env-jwt-subject]: /reference/configuration/environment-variables#cubejs_jwt_subject
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-secret-values]: /admin/deployment/settings#keep-a-value-secret
+[ref-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-env-touch]: /reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout
+[ref-env-touch-cache]: /reference/configuration/environment-variables#cubejs_touch_pre_agg_cache_max_age
+[ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
+[ref-env-api-scopes]: /reference/configuration/environment-variables#cubejs_default_api_scopes

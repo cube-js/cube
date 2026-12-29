@@ -140,14 +140,19 @@ the partition has grown past either threshold:
 
 - more rows, counting its pending chunks, than the table's row threshold;
 - a main file larger than
-  `CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`, 100 MiB by default.
+  [`CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`](/reference/configuration/environment-variables#cubestore_partition_size_split_threshold),
+  100 MiB by default.
 
 Most pre-aggregation builds are loaded into Cube Store from files, and a
 table loaded that way gets its own row threshold: the estimated row count of
 the files divided by the number of workers, kept between
-`CUBESTORE_PARTITION_SPLIT_THRESHOLD`, 2,097,152 by default, and
-`CUBESTORE_PARTITION_MAX_SPLIT_THRESHOLD`, 8,388,608 by default. A table
-loaded with `INSERT` uses `CUBESTORE_PARTITION_SPLIT_THRESHOLD`.
+[`CUBESTORE_PARTITION_SPLIT_THRESHOLD`](/reference/configuration/environment-variables#cubestore_partition_split_threshold),
+2,097,152 by default, and
+[`CUBESTORE_PARTITION_MAX_SPLIT_THRESHOLD`](/reference/configuration/environment-variables#cubestore_partition_max_split_threshold),
+8,388,608 by default. A table
+loaded with `INSERT` or created with `CREATE TABLE ... AS`, such as a
+[pre-aggregation that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
+uses `CUBESTORE_PARTITION_SPLIT_THRESHOLD`.
 
 ```text
 Before compaction:                    After a split at compaction:
@@ -177,9 +182,11 @@ one of these is true:
 - it has more than
   [`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](/reference/configuration/environment-variables#cubestore_chunks_count_threshold)
   chunks, 4 by default;
-- its chunks hold more than `CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD` rows,
-  2,097,152 by default;
-- its oldest chunk is older than `CUBESTORE_CHUNKS_MAX_LIFETIME_THRESHOLD`,
+- its chunks hold more than
+  [`CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD`](/reference/configuration/environment-variables#cubestore_chunks_total_size_threshold)
+  rows, 2,097,152 by default;
+- its oldest chunk is older than
+  [`CUBESTORE_CHUNKS_MAX_LIFETIME_THRESHOLD`](/reference/configuration/environment-variables#cubestore_chunks_max_lifetime_threshold),
   600 seconds by default.
 
 A compaction pass works like this:
@@ -229,8 +236,9 @@ where queries can read them right away.
 
 Every 5 seconds, Cube Store checks each partition's in-memory chunks and
 compacts them when there are more than
-`CUBESTORE_IN_MEMORY_CHUNKS_COUNT_THRESHOLD` of them, 10 by default, or the
-oldest row is older than `CUBESTORE_IN_MEMORY_CHUNKS_MAX_LIFETIME_THRESHOLD`,
+[`CUBESTORE_IN_MEMORY_CHUNKS_COUNT_THRESHOLD`](/reference/configuration/environment-variables#cubestore_in_memory_chunks_count_threshold)
+of them, 10 by default, or the oldest row is older than
+[`CUBESTORE_IN_MEMORY_CHUNKS_MAX_LIFETIME_THRESHOLD`](/reference/configuration/environment-variables#cubestore_in_memory_chunks_max_lifetime_threshold),
 60 seconds by default. Small, young chunks are merged into in-memory chunks
 of about 65,536 rows each. Chunks with more than 65,536 rows, or older than
 the lifetime threshold, are written to Parquet. So streamed rows reach durable storage within about a
@@ -345,14 +353,16 @@ To bring a worker under the limit, reduce what the pre-aggregations store:
 
 On the Cube cloud platform, the limit is set for your deployment. When you
 run Cube Store yourself, you set it with
-`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`, in gibibytes; it's `0` by default,
-which means no limit. You can also add
+[`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](/reference/configuration/environment-variables#cubestore_max_disk_space_per_worker_gb),
+in gibibytes; it's `0` by default, which means no limit. You can also add
 workers, which spreads partitions over more of them, but moves most
 partitions to other workers, which download them again (see
 [Router and workers](#router-and-workers)).
 
-A second setting, `CUBESTORE_MAX_DISK_SPACE_GB`, caps the total across all
-workers. Cube Store checks it when it creates a table and fails with
+A second setting,
+[`CUBESTORE_MAX_DISK_SPACE_GB`](/reference/configuration/environment-variables#cubestore_max_disk_space_gb),
+caps the total across all workers. Cube Store checks it when it creates a
+table and fails with
 `Exceeded available storage space: <used> GB out of <limit> GB allowed`
 followed by the same advice. It's also `0`, no limit, by default.
 
@@ -487,8 +497,9 @@ flowchart TB
 ### Distributed joins
 
 A query on a [`rollup_join`](/reference/data-modeling/pre-aggregations#rollup_join)
-pre-aggregation joins tables inside Cube Store. Cube Store joins tables by
-merging two streams sorted by the join key in one pass, with no hash table.
+pre-aggregation joins tables inside Cube Store. Except in the
+cases listed in [Join tables](/admin/connect-to-data/data-sources/cube-store#join-tables),
+Cube Store joins tables by merging two streams sorted by the join key in one pass, with no hash table.
 Sorting billions of rows at query time would defeat the purpose, so each side
 has to be read through an index whose sort key starts with the join columns,
 in the order of the join condition. Only columns that the query filters with
@@ -530,7 +541,8 @@ flowchart TB
   B2 -.-> CS
 ```
 
-`CUBESTORE_MAX_JOINED_PARTITIONS`, 5 by default, caps the partitions in a
+[`CUBESTORE_MAX_JOINED_PARTITIONS`](/reference/configuration/environment-variables#cubestore_max_joined_partitions),
+5 by default, caps the partitions in a
 batch, so by default the right side can have at most 4 partitions in total.
 Past that, the query fails fast instead of fanning out:
 

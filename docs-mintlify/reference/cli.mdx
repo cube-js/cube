@@ -146,9 +146,12 @@ or `--data` wins for the same field.
 
 ### Pagination
 
-List commands return one page of results. `--first` sets the page size. To get
-the next page, pass the `endCursor` from the `pageInfo` of the `--json` output
-to `--after`; with `--json`, the page's results are under `items`:
+If a command's reference lists `--first` and `--after`, the command can return
+its results in pages. `--first` sets the page size. Without it, some commands
+return everything, and others only the first page: `cube groups list` returns the
+first 100 results. To get the next page, pass the `endCursor` from the `pageInfo`
+of the `--json` output to `--after`; with `--json`, the page's results are under
+`items`:
 
 ```bash
 cube regions --first 10 --json > page1.json
@@ -285,12 +288,12 @@ in its area, with an example and their options:
 | --- | --- |
 | [Deployments](/reference/cli/deployments) | `deployments`, `deploy`, `regions`, `github`, `environments`, `variables`, `logs`, `query-history` |
 | [Data model](/reference/cli/data-model) | `data-model`, `validate` |
-| [dbt](/reference/cli/dbt) | `dbt` |
-| [Evals](/reference/cli/evals) | `evals` |
-| [Apache Ossie](/reference/cli/ossie) | `ossie` |
-| [Databricks Metric Views](/reference/cli/databricks-metric-views) | `dbx-mv` |
+| [dbt](/reference/cli/dbt), on Premium and above plans | `dbt` |
+| [Evals](/reference/cli/evals) (preview) | `evals` |
+| [Apache Ossie](/reference/cli/ossie) (preview) | `ossie` |
+| [Databricks Metric Views](/reference/cli/databricks-metric-views) (preview) | `dbx-mv` |
 | [Workspace content](/reference/cli/workspace) | `folders`, `workbooks`, `reports`, `workspace`, `notifications` |
-| [Users and access](/reference/cli/users-and-access) | `users`, `attributes`, `roles`, `api-keys`, `scim` |
+| [Users and access](/reference/cli/users-and-access) | `users`, `groups`, `attributes`, `roles`, `api-keys`, `scim` |
 | [Administration](/reference/cli/administration) | `tenant`, `oidc`, `embed`, `app` |
 
 This page covers `login`, `logout`, `whoami`, `context`, `onboarding`,

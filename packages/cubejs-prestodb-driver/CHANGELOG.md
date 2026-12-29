@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.49](https://github.com/cube-js/cube/compare/v1.8.48...v1.8.49) (2026-12-29)
+
+### Features
+
+- **prestodb-driver, trino-driver:** Set custom headers with CUBEJS_DB_PRESTO_HEADERS ([#14732](https://github.com/cube-js/cube/issues/14732)) ([c9426cc](https://github.com/cube-js/cube/commit/c9426cce039002918e4de2c115c731d245cf9493)), closes [#10902](https://github.com/cube-js/cube/issues/10902) [#13788](https://github.com/cube-js/cube/issues/13788)
+
 ## [1.8.48](https://github.com/cube-js/cube/compare/v1.8.47...v1.8.48) (2026-12-27)
 
 **Note:** Version bump only for package @cubejs-backend/prestodb-driver

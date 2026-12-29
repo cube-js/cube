@@ -63,6 +63,23 @@ describe('TrinoDriver headers', () => {
     });
   });
 
+  it('sends the CUBEJS_DB_PRESTO_HEADERS headers on testConnection() and query()', async () => {
+    process.env.CUBEJS_DB_PRESTO_HEADERS = '{"X-Trino-Client-Tags": "team=analytics,app=cube"}';
+
+    try {
+      const driver = new TrinoDriver({ host: 'trino.local', port: '8080' });
+
+      await driver.testConnection();
+      await driver.query('SELECT 1', []);
+    } finally {
+      delete process.env.CUBEJS_DB_PRESTO_HEADERS;
+    }
+
+    const headers = { 'X-Trino-Client-Tags': 'team=analytics,app=cube' };
+    expect(mockFetch.mock.calls[0][1].headers).toEqual(headers);
+    expect(mockExecute.mock.calls[0][0].headers).toEqual(headers);
+  });
+
   it('forwards configured custom headers when useSelectTestConnection is enabled', async () => {
     const driver = new TrinoDriver({
       host: 'trino.local',

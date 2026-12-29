@@ -4,19 +4,19 @@ description: "Connect Microsoft Power BI to Cube with the DAX API, which Power B
 hidden: true
 ---
 
-The DAX API enables Cube to connect to Microsoft Power BI.
-It derives its name from [data analysis expressions][link-dax], a query language
-for Power BI and SQL Server Analysis Services.
-
-Unlike with the [SQL API][ref-sql-api], Power BI connects to it as to SQL Server
-Analysis Services and queries it in DAX.
-
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing).
 Also requires the Large [deployment size](/admin/account-billing/pricing#deployment-tiers).
 
 </Note>
+
+With the DAX API, you build Microsoft Power BI reports on the [views][ref-views]
+in your data model, not on its cubes. Power BI connects to Cube as it would to SQL
+Server Analysis Services, and queries it in [DAX][link-dax].
+
+To connect Power BI Desktop or Power BI Service step by step, see [Microsoft Power
+BI][ref-power-bi]. This page covers the settings behind those steps.
 
 See the [DAX API reference][ref-ref-dax-api] for the list of supported DAX functions.
 
@@ -32,45 +32,82 @@ See the [DAX API reference][ref-ref-dax-api] for the list of supported DAX funct
 
 ## Configuration
 
-To enable or disable the DAX API on a specific deployment, go to **Settings**
-in the sidebar, then **Configuration**, and then toggle the
-**Enable DAX API and MDX API** option. The DAX API and MDX API connect through
-the SQL API, so **Enable SQL API** must be on too.
+To enable or disable the DAX API on a specific deployment, go to **Settings →
+Configuration** and toggle the **Enable DAX API and MDX API** option. The DAX API and MDX API
+connect through the [SQL API][ref-sql-api], so **Enable SQL API** must be on too. Then click
+**Apply**. Applying a change [restarts the deployment][ref-config-flags] and closes its open
+SQL API connections, so connected tools have to reconnect.
 
-{/* TODO: screenshot — Enable DAX API and MDX API toggle under Settings → Configuration */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/257001ce-8dec-45be-878b-70eb62241697/-/format/auto/-/quality/smart/dax-api-flags-light.png" alt="Configuration flags on the Configuration page with Enable SQL API and Enable DAX API and MDX API turned on, and the Token-based authentication in DAX API and MDX API option" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/79ffd3cd-53ad-4f77-8405-0b4eb2958458/-/format/auto/-/quality/smart/dax-api-flags-dark.png" alt="Configuration flags on the Configuration page with Enable SQL API and Enable DAX API and MDX API turned on, and the Token-based authentication in DAX API and MDX API option" />
+</Frame>
 
-The DAX API only exposes [views][ref-views], not cubes.
+Check that **Enable Cloud Auth Integration** is on as well. It's on by default only for new
+deployments. Without it, Cube ignores the XMLA service account that you set on the **Settings →
+Power BI** page and doesn't match people to Cube users.
 
 ### Date hierarchies
 
-By default, the DAX API exposes all [time dimensions][ref-time-dimensions] as _date
-hierarchies_ in Power BI. You can set the [`CUBEJS_DAX_CREATE_DATE_HIERARCHIES`](/reference/configuration/environment-variables#cubejs_dax_create_date_hierarchies)
-environment variable to `false` to disable this behavior.
+By default, each [time dimension][ref-time-dimensions] comes with two hierarchies in Power
+BI, so that people can drill from years down to days:
 
-Each date hierarchy includes additional columns, suffixed by `_year`,
-`_quarter`, `_month`, `_day`. If the data model has other members with names that follow
-this pattern (e.g., a time dimension named `date` and another dimension named `date_year`
-in the same cube or view), they conflict.
+| Hierarchy | Levels | Columns, for a time dimension named `date` |
+| --- | --- | --- |
+| **Calendar** | Truncated dates, such as the first day of the month: **Year**, **Year-Quarter**, **Year-Month**, **Week Start Date**, **Date** | `date_trunc_year`, `date_trunc_quarter`, `date_trunc_month`, `date_trunc_week`, `date_trunc_day` |
+| **Date Part Calendar** | Date parts, such as the number of the week: **Year**, **Quarter**, **Month**, **Week**, **Day** | `date_year`, `date_quarter`, `date_month`, `date_week`, `date_day` |
+
+To keep only one of them, set
+[`CUBEJS_DAX_CREATE_DATE_HIERARCHIES`](/reference/configuration/environment-variables#cubejs_dax_create_date_hierarchies)
+to `datetrunc` for **Calendar** or to `datepart` for **Date Part Calendar**. To turn both
+off, set it to `false`.
+
+If a view has another dimension with one of these names, such as `date_year`, the names
+conflict, and queries read that dimension instead of the hierarchy's column. Rename the
+dimension, or disable date hierarchies.
+
+The name of a hierarchy starts with the title of the time dimension, such as **Created At
+Calendar**. Power BI hides the columns: use the levels of the hierarchy in visuals, and the
+column names in DAX.
 
 ## Authentication
 
-The DAX API supports [Kerberos][ref-kerberos] and [NTLM][ref-ntlm] authentication
-methods, as well as user name and password authentication.
+In Power BI, sign in with [Kerberos][ref-kerberos], [NTLM][ref-ntlm] or a [personal
+connection URL](#personal-connection-urls) (preview). To pick one, see [Choose an
+authentication method][ref-choose-method]. The DAX API also accepts a user name and password over
+HTTP Basic authentication, but to connect Power BI, use one of the methods above.
 
 {/* TODO: video — connecting Power BI Desktop with personal credentials: the cmdkey command, a personal connection URL, and Resume on /pbi (GTM-354) */}
 
-In production, connect Power BI Desktop with [Kerberos][ref-kerberos], and Power BI Service through
-the on-premises data gateway with [NTLM][ref-ntlm]. Use NTLM from Power BI Desktop with
-the shared service account password only for testing.
+Configure authentication on the **Settings → Power BI** page of your deployment. The page
+shows the XMLA endpoint that Power BI connects to, with a path that ends in `/dax`. On the
+same page, you set the XMLA service account credentials and set up Kerberos, including the
+keytab upload.
 
-Authentication is configured on the **Settings → Power BI** page of your deployment.
-It shows the XMLA endpoint URL and manages the XMLA service account credentials and
-the Kerberos setup, including the keytab upload. For quick connectivity tests, you can
-also set **Token-based authentication in DAX API and MDX API** in **Settings →
-Configuration** to **Expire tokens after 24 hours** or **Expire tokens after 7
-days**. Don't use it in production.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4712fe17-dd84-4a8a-8fa0-395b881f057a/-/format/auto/-/quality/smart/power-bi-settings-page-light.png" alt="Power BI page in deployment settings with the XMLA endpoint, the XMLA service account and password fields, and the NTLM and Kerberos sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/549e7c92-7072-4ab3-87cb-4db0ee8044a4/-/format/auto/-/quality/smart/power-bi-settings-page-dark.png" alt="Power BI page in deployment settings with the XMLA endpoint, the XMLA service account and password fields, and the NTLM and Kerberos sections" />
+</Frame>
 
-{/* TODO: screenshot — Settings → Power BI page with the XMLA endpoint, the XMLA service account and the Kerberos setup */}
+When **Token-based authentication in DAX API and MDX API** is **Disabled**, the **DAX API** tab of
+**Settings → API credentials** shows the user name and password of the [XMLA service
+account][ref-ntlm-verify]. Use them to set up the on-premises data gateway, or to test Power BI
+Desktop with NTLM. If the tab hides either one, see [Troubleshooting][ref-credentials-hidden].
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b9f041d6-bab9-4e56-8935-f2c182cb3ea3/-/format/auto/-/quality/smart/dax-api-credentials-light.png" alt="DAX API tab of the API credentials page with the XMLA endpoint, Username and masked Password, each with a copy button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3530298c-9bd9-4cf0-a10d-69b473eea0e9/-/format/auto/-/quality/smart/dax-api-credentials-dark.png" alt="DAX API tab of the API credentials page with the XMLA endpoint, Username and masked Password, each with a copy button" />
+</Frame>
+
+For quick connectivity tests, you can also connect with a short-lived token. Don't use these
+tokens in production.
+
+1. In **Settings → Configuration**, set **Token-based authentication in DAX API and MDX API**
+   to **Expire tokens after 24 hours** or **Expire tokens after 7 days**, and click **Apply**.
+2. On the **DAX API** tab of **Settings → API credentials**, copy the whole **XMLA
+   endpoint**, including `?token=…`.
+3. In Power BI Desktop, choose the **SQL Server Analysis Services database** source, paste
+   the endpoint as the server, and select **Connect live**.
 
 ### Power BI Desktop with personal credentials
 
@@ -87,7 +124,7 @@ the **Connect Power BI Desktop** panel on the **DAX API** tab of **Settings → 
 It offers two options. Try option 1 first:
 
 1. **Save your credential in Windows**: run a `cmdkey` command once per computer, then
-connect with the DAX API endpoint without a `?token=` parameter. See [NTLM
+connect with the XMLA endpoint without a `?token=` parameter. See [NTLM
 authentication][ref-ntlm-desktop].
 2. **Personal connection URL**: use it when `cmdkey` can't save the credential, when Power
 BI Desktop still shows `This computer isn't set up for Power BI` after you ran the command,
@@ -105,8 +142,8 @@ short-lived token URLs: a setup that creates them for a service user and relies 
 #### Personal connection URLs
 
 To turn personal connection URLs on, set **Token-based authentication in DAX API and MDX
-API** in **Settings → Configuration** to **Personal connection URLs**. With
-this setting, the DAX API endpoint on **Settings → API credentials** carries no
+API** in **Settings → Configuration** to **Personal connection URLs**, and click **Apply**. With
+this setting, the XMLA endpoint on **Settings → API credentials** carries no
 short-lived token.
 
 To create a URL, click **Create connection URL** in the panel and give it a name. Copy it
@@ -139,15 +176,11 @@ the DAX API and the [MDX API][ref-mdx-api]; other APIs refuse it with
 
 ## Cross-view filtering
 
-By default, each view is exposed as a separate perspective in Power BI, so
-visualizations from different views can't share the same filters. Cross-view
-filtering lets you build dashboards that span multiple views and apply filters
-consistently across visualizations.
+By default, all views are in one perspective in Power BI, so one report can show several
+views, and a slicer on one view also filters the other views that include the same member. See [Cross-view
+filtering][ref-cross-view-filter].
 
-See [Cross-view filtering][ref-cross-view-filter] for details on how to enable
-and use it.
-
-
+[ref-power-bi]: /docs/integrations/power-bi
 [ref-cross-view-filter]: /reference/core-data-apis/dax-api/cross-view-filter
 [link-dax]: https://learn.microsoft.com/en-us/dax/
 [ref-sql-api]: /reference/core-data-apis/sql-api
@@ -157,5 +190,9 @@ and use it.
 [ref-kerberos]: /reference/core-data-apis/dax-api/kerberos
 [ref-ntlm]: /reference/core-data-apis/dax-api/ntlm
 [ref-ntlm-desktop]: /reference/core-data-apis/dax-api/ntlm#power-bi-desktop
+[ref-ntlm-verify]: /reference/core-data-apis/dax-api/ntlm#verifying-the-credentials
+[ref-choose-method]: /docs/integrations/power-bi#choose-an-authentication-method
+[ref-credentials-hidden]: /admin/deployment/environments#troubleshooting
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
 [ref-config-can-switch-sql-user]: /reference/configuration/config#can_switch_sql_user

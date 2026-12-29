@@ -2,6 +2,7 @@ use crate::queryplanner::compat_udafs::compat_aggregate_udfs;
 use crate::queryplanner::compat_udfs::compat_scalar_udfs;
 use crate::queryplanner::hll::{Hll, HllUnion};
 use crate::queryplanner::info_schema::timestamp_nanos_or_panic;
+use crate::queryplanner::trino_udfs::{date_add_units, trino_aggregate_udfs, trino_scalar_udfs};
 use crate::queryplanner::udf_xirr::{XirrUDF, XIRR_UDAF_NAME};
 use crate::CubeError;
 use chrono::{DateTime, Datelike, Duration, Months, NaiveDateTime};
@@ -37,6 +38,7 @@ pub fn registerable_scalar_udfs_iter() -> impl Iterator<Item = ScalarUDF> {
     ]
     .into_iter()
     .chain(compat_scalar_udfs())
+    .chain(trino_scalar_udfs())
 }
 
 #[derive(Copy, Clone, Debug, Serialize, Deserialize)]
@@ -53,6 +55,7 @@ pub fn registerable_aggregate_udfs_iter() -> impl Iterator<Item = AggregateUDF> 
     ]
     .into_iter()
     .chain(compat_aggregate_udfs())
+    .chain(trino_aggregate_udfs())
 }
 
 pub fn aggregate_udf_by_kind(k: CubeAggregateUDFKind) -> AggregateUDF {
@@ -566,7 +569,19 @@ impl DateAddSub {
         }
     }
     pub fn new_add() -> DateAddSub {
-        Self::new(true)
+        let mut function = Self::new(true);
+        if let TypeSignature::OneOf(variants) = &mut function.signature.type_signature {
+            // `date_add(unit, count, time)`, as in Trino.
+            let times = [
+                DataType::Date32,
+                DataType::Timestamp(TimeUnit::Nanosecond, None),
+                DataType::Timestamp(TimeUnit::Nanosecond, Some(TIMEZONE_WILDCARD.into())),
+            ];
+            variants.extend(
+                times.map(|time| TypeSignature::Exact(vec![DataType::Utf8, DataType::Int64, time])),
+            );
+        }
+        function
     }
     pub fn new_sub() -> DateAddSub {
         Self::new(false)
@@ -590,6 +605,9 @@ impl ScalarUDFImpl for DateAddSub {
         &self.signature
     }
     fn return_type(&self, arg_types: &[DataType]) -> Result<DataType, DataFusionError> {
+        if let [_, _, time] = arg_types {
+            return Ok(time.clone());
+        }
         if arg_types.len() != 2 {
             return Err(DataFusionError::Internal(format!(
                 "DateAddSub return_type expects 2 arguments, got {:?}",
@@ -608,6 +626,9 @@ impl ScalarUDFImpl for DateAddSub {
         &self,
         args: datafusion::logical_expr::ScalarFunctionArgs,
     ) -> Result<ColumnarValue, DataFusionError> {
+        if args.args.len() == 3 {
+            return date_add_units(&args);
+        }
         let inputs = &args.args[..];
         use datafusion::arrow::compute::kernels::numeric::add;
         use datafusion::arrow::compute::kernels::numeric::sub;

@@ -83,13 +83,13 @@ use AI, then open the dashboard on the topic you need.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/monitoring/usage-analytics/overview-v2-light.png"
-    alt="Usage Analytics Overview dashboard with the date range, granularity and deployment filters and the user, AI and request KPIs"
+    src="https://lgo0ecceic.ucarecd.net/a3b132a2-4a54-4ad3-8c9d-a15562f1f005/-/format/auto/-/quality/smart/overview-v3-light.png"
+    alt="Usage Analytics Overview dashboard with the Download button in the header and another on the Requests Over Time chart, the date range, granularity and deployment filters and the user, AI and request KPIs"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/monitoring/usage-analytics/overview-v2-dark.png"
-    alt="Usage Analytics Overview dashboard with the date range, granularity and deployment filters and the user, AI and request KPIs"
+    src="https://lgo0ecceic.ucarecd.net/1936fb6e-4c45-4841-9183-016c67ce40dc/-/format/auto/-/quality/smart/overview-v3-dark.png"
+    alt="Usage Analytics Overview dashboard with the Download button in the header and another on the Requests Over Time chart, the date range, granularity and deployment filters and the user, AI and request KPIs"
   />
 </Frame>
 
@@ -105,10 +105,6 @@ use AI, then open the dashboard on the topic you need.
 
 Today's numbers are partial, and yesterday's can be too, because usage data
 [arrives with a delay](#data-freshness-and-isolation).
-
-To share numbers outside Cube, download a dashboard as PNG or PDF, or a chart
-as CSV, PNG or PDF, the same way as any other
-[dashboard][ref-dashboard-download].
 
 ### Content Usage
 
@@ -143,13 +139,13 @@ query the [**Dashboard Usage** view](#build-your-own-dashboards).
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/monitoring/usage-analytics/content-usage-light.png"
-    alt="Content Usage dashboard with the date range, time granularity, dashboard owner, viewed in and dashboard filters and the viewers, views, dashboards viewed and unused dashboards KPIs"
+    src="https://lgo0ecceic.ucarecd.net/e875c7c8-709e-494f-8638-21c71391b7fc/-/format/auto/-/quality/smart/content-usage-v2-light.png"
+    alt="Content Usage dashboard with the Download button in the header, the date range, time granularity, dashboard owner, viewed in and dashboard filters and the viewers, views, dashboards viewed and unused dashboards KPIs"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/monitoring/usage-analytics/content-usage-dark.png"
-    alt="Content Usage dashboard with the date range, time granularity, dashboard owner, viewed in and dashboard filters and the viewers, views, dashboards viewed and unused dashboards KPIs"
+    src="https://lgo0ecceic.ucarecd.net/f179093e-ccb5-4496-b485-9c8f1e795e07/-/format/auto/-/quality/smart/content-usage-v2-dark.png"
+    alt="Content Usage dashboard with the Download button in the header, the date range, time granularity, dashboard owner, viewed in and dashboard filters and the viewers, views, dashboards viewed and unused dashboards KPIs"
   />
 </Frame>
 
@@ -258,11 +254,45 @@ To find when collection started, remove the deployment filter and group the
 report by day. If the first day with data is less than 90 days ago, wait before
 you delete anything.
 
+## Download data
+
+To share usage numbers outside Cube, download a whole dashboard or a single
+chart. To work with the numbers in a spreadsheet, download a chart as CSV. You
+can download from the pre-built dashboards and the ones you [build
+yourself](#build-your-own-dashboards).
+
+Everyone who can [open Usage Analytics](#open-usage-analytics) can download, even
+without the **Download data** permission. If an admin [turns off data
+downloads][ref-restrict-downloads] for your account, the **Download** buttons
+disappear for everyone, admins included.
+
+- **A dashboard:** click **Download** (the download icon) next to **Duplicate**
+  in the header. In the **Download settings** dialog, pick **PNG** or **PDF**,
+  then click **Download**. See [Download a dashboard as PNG or
+  PDF][ref-dashboard-download] for the other settings.
+- **A chart:** hover it and click **Download** (the download icon) at its top
+  right. In the **Download settings** dialog, pick **CSV**, **PNG** or **PDF**,
+  then click **Download**. See [Download a single chart][ref-chart-download] for
+  the other settings.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/7e56b8ad-ff67-43be-b8f6-cf58fccaa797/-/format/auto/-/quality/smart/chart-download-settings-csv-light.png"
+    alt="A chart's Download settings dialog with Format on CSV and the CSV settings: Headers, Include granularity in time dimensions and Values"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/81aa0925-cbcd-4d90-8710-463e371f3a62/-/format/auto/-/quality/smart/chart-download-settings-csv-dark.png"
+    alt="A chart's Download settings dialog with Format on CSV and the CSV settings: Headers, Include granularity in time dimensions and Values"
+  />
+</Frame>
+
 ## Query programmatically
 
-To use the same usage and billing data in a script or a BI tool, get a
-short-lived Cube API token, then query the [REST (JSON)
-API](/reference/core-data-apis/rest-api) with it.
+To use the same usage and billing data in a script, get a short-lived Cube API
+token, then query the [REST (JSON) API](/reference/core-data-apis/rest-api) with
+it.
 
 ### Get a token
 
@@ -395,4 +425,6 @@ your data model.
 
 [ref-schedules]: /docs/explore-analyze/dashboard-deliveries
 [ref-dashboard-download]: /docs/explore-analyze/dashboards/downloads#download-as-png-or-pdf
+[ref-chart-download]: /docs/explore-analyze/dashboards/downloads#download-a-single-chart
+[ref-restrict-downloads]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-api-token]: /api-reference/usage-analytics/issue-a-cube-api-token-for-usage-analytics

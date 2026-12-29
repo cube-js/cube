@@ -1663,10 +1663,17 @@ exception to reject the user. Return an object with these fields:
 | `skipPasswordCheck` | If `true`, Cube doesn't compare passwords, so any password is accepted. |
 
 Cube calls it on each new SQL API connection. It also calls it when a session
-changes its user, with `SET USER` or the `__user` field, and every
+changes its user, with `SET ROLE` or the `__user` virtual column, and on the
+first query after the session's security context is
 [`CUBESQL_AUTH_EXPIRE_SECS`](/reference/configuration/environment-variables#cubesql_auth_expire_secs)
-seconds. In those calls, the `password` argument is empty. Cube uses only the
-returned security context and doesn't check the returned `password`.
+seconds old. In these later calls, the function gets no password: the argument is
+`None` in Python, and `null` or `undefined` in JavaScript. Cube then doesn't check
+the returned `password`.
+
+If your function validates passwords, let it accept calls with no password, but
+don't return `skipPasswordCheck: true` for them. NTLM sign-ins to the DAX API have
+no password either, and Cube would accept them unchecked. An empty string is a
+password that a client sent, so validate it.
 
 <CodeGroup>
 
@@ -1807,6 +1814,11 @@ The user that the default [`can_switch_sql_user`](#can_switch_sql_user) lets
 switch to any other user. Unset by default, so only the sessions whose
 [`check_sql_auth`](#check_sql_auth) returned `superuser: true` can switch.
 
+On the Cube cloud platform, the [authentication
+integration](/docs/data-modeling/access-control/context#authentication-integration)
+sets it to the deployment's SQL API user. Anyone with that user's credentials can
+then run queries as any Cube user.
+
 <CodeGroup>
 
 ```python title="Python"
@@ -1830,14 +1842,19 @@ environment variable. The option takes precedence.
 ### `can_switch_sql_user`
 
 A function that decides whether a [SQL API][ref-sql-api] session can switch to
-another user, with `SET USER` or the `__user` field in a query. It receives the
-current user and the new user, and returns `true` to allow the switch. Cube
-then calls [`check_sql_auth`](#check_sql_auth) for the new user to get its
-security context. See [virtual user filter][ref-sql-api-virtual-user].
+another user, with `SET ROLE` or the `__user` virtual column in a query. It
+receives the current user and the new user, and returns `true` to allow the
+switch. Cube then calls [`check_sql_auth`](#check_sql_auth) for the new user to
+get its security context. See [Run queries as another
+user][ref-sql-api-virtual-user].
 
 Cube calls it on each switch, except for sessions whose `check_sql_auth`
-returned `superuser: true`: they can always switch. By default, a session can
-switch only if its user is [`sql_super_user`](#sql_super_user).
+returned `superuser: true`: they can always switch. `SET ROLE` to the user that
+the session already has counts as a switch too. If your tool sends `SET ROLE`
+before each query, also return `true` when both users are the same.
+
+By default, a session can switch to a different user only if its current user is
+[`sql_super_user`](#sql_super_user).
 
 <CodeGroup>
 

@@ -252,6 +252,11 @@ key's owner must be an admin or have the **Manage audit log** permission. A key
 limited to specific deployments gets `403 Forbidden`. For a SIEM tool,
 [limit the key][ref-api-keys-endpoint-scope] to this endpoint only.
 
+Use `search` to export the events whose attributes, error, or user email contain
+the given text. Unlike **Search logs...** on the page, `search` is case-sensitive
+and doesn't find events by the names that the page shows: `search=Approved` misses
+`Approved change request through a pull request` events.
+
 ## Event types
 
 Use these names in the **Event name** filter, or as `eventName` when you [export
@@ -271,10 +276,23 @@ events through the API](#exporting-events-via-api):
 | [OIDC](/admin/deployment/oidc) | `Created OIDC token config`<br/>`Updated OIDC token config`<br/>`Deleted OIDC token config`<br/>`Issued OIDC token` |
 | [OAuth integrations](/admin/connect-to-data/oauth-authentication) | `Created OAuth integration`<br/>`Updated OAuth integration`<br/>`Deleted OAuth integration` |
 | [Agent LLMs](/admin/ai/bring-your-own-model) | `Created agent LLM`<br/>`Updated agent LLM`<br/>`Deleted agent LLM` |
-| Branches and [dev mode](/docs/data-modeling/dev-mode) | `Created Git branch`<br/>`Deleted Git branch`<br/>`Entered dev mode`<br/>`Exited dev mode`<br/>`Pulled changes to data model`<br/>`Committed and merged changes to data model`<br/>`Merged changes to data model`<br/>`Reverted changes to data model in branch`<br/>`Updated change request branch` |
+| Branches and [dev mode](/docs/data-modeling/dev-mode) | `Created Git branch`<br/>`Deleted Git branch`<br/>`Entered dev mode`<br/>`Exited dev mode`<br/>`Pulled changes to data model`<br/>`Committed and merged changes to data model`<br/>`Merged changes to data model`<br/>`Reverted changes to data model in branch`<br/>`Opened a pull request with data model changes` |
+| [Change requests](/docs/explore-analyze/automations/review-changes) | `Approved change request to merge once it compiles`<br/>`Approved change request through a pull request`<br/>`Cancelled change request merge`<br/>`Updated change request branch` |
 | [Continuous deployment](/admin/deployment/continuous-deployment) | `Requested connection of GitHub account`<br/>`Connected deployment to GitHub repository`<br/>`Generated SSH key for deployment`<br/>`Connected deployment to Git upstream`<br/>`Updated Git upstream credentials`<br/>`Rotated Git upstream webhook secret`<br/>`Generated Git credentials for Cube repository`<br/>`Generated webhook token for Git repository`<br/>`Received a Git hook`<br/>`Started uploading files`<br/>`Finished uploading files`<br/>`Triggered new build` |
 | [Budgets](/admin/account-billing/budgets) | `Created budget`<br/>`Deleted budget`<br/>`Updated budget` |
 | [Dashboard comments](/docs/explore-analyze/dashboards/comments) | `Posted a dashboard comment`<br/>`Edited a dashboard comment`<br/>`Deleted a dashboard comment`<br/>`Moved a dashboard comment between threads`<br/>`Resolved or re-opened a dashboard comment thread` |
+
+The event for merging a change request depends on what happens next:
+
+- **It merges right away:** `Merged changes to data model`, the same as for a
+  branch merged from the IDE.
+- **The deploy branch has newer changes, so Cube first adds them and checks that
+  the result compiles:** `Approved change request to merge once it compiles`.
+- **GitHub accepts changes to the deploy branch only through a pull request, and
+  Cube opens one:** `Approved change request through a pull request`.
+
+The last two record the approval, not the merge. To see whether the changes
+merged, open the change request.
 
 Changes to the following, made through the [Platform API][ref-platform-api]
 with an API key or an OAuth access token, are recorded under the same event
@@ -284,7 +302,8 @@ types as changes made in the UI:
 - OIDC token configs and OAuth integrations
 - Deployments and their environment variables
 - Git branches and dev mode
-- Data model commits, pulls, and file uploads
+- Data model commits, merges, pulls, and file uploads
+- Change request merges, cancelled merges, and branch updates
 - GitHub connections
 
 Comments that embed users post, edit, delete, and resolve through the

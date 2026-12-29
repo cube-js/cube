@@ -286,6 +286,15 @@ pub mod test_capture {
     static SAMPLES: Mutex<Option<HashMap<&'static str, Vec<(i64, Vec<String>)>>>> =
         Mutex::new(None);
 
+    // Not a std mutex: tests hold it across awaits, and one failed test must not poison the rest.
+    static EXCLUSIVE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    /// Tests of one process share the recorded samples. A test asserting that a metric did not
+    /// change holds this guard, and so does every other test reporting the same metric and tags.
+    pub async fn exclusive() -> tokio::sync::MutexGuard<'static, ()> {
+        EXCLUSIVE.lock().await
+    }
+
     /// Starts recording samples of `name`. Only watched metrics are kept, so the whole suite
     /// does not accumulate every sample it ever reports.
     pub fn watch(name: &'static str) {

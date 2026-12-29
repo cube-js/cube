@@ -1032,6 +1032,15 @@ mod tests {
             &run_single_value_query(select_statement).await,
             "2023-06-05T03:12:23.000Z",
         );
+
+        // `.SSS` reads a fraction of any length.
+        for (fraction, expected) in [("3", "300"), ("93", "930"), ("930123", "930")] {
+            let select_statement = format!("SELECT PARSE_TIMESTAMP('2023-06-05T03:00:00.{fraction}Z', 'yyyy-MM-dd''T''HH:mm:ss.SSSX', 'UTC')");
+            assert_timestamp_val(
+                &run_single_value_query(&select_statement).await,
+                &format!("2023-06-05T03:00:00.{expected}Z"),
+            );
+        }
     }
 
     #[tokio::test]

@@ -39,6 +39,8 @@ fn main() {
         "--skip".to_string(),
         "topk_having_decimal_sum".to_string(),
         "--skip".to_string(),
+        "timestamp_short_frac".to_string(),
+        "--skip".to_string(),
         "cache_remove_prefix".to_string(),
         "--skip".to_string(),
         "rolling_window_cast_dimension".to_string(),
@@ -48,6 +50,12 @@ fn main() {
         "approx_set".to_string(),
         "--skip".to_string(),
         "join_union_without_alias".to_string(),
+        "--skip".to_string(),
+        "trino_functions".to_string(),
+        "--skip".to_string(),
+        "rolling_window_one_period".to_string(),
+        "--skip".to_string(),
+        "compare_intervals".to_string(),
     ];
     run_sql_tests("migration", extra_args, move |test_name, test_fn| {
         let r = Builder::new_current_thread()

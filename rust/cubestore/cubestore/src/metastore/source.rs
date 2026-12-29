@@ -5,6 +5,8 @@ use crate::rocks_table_impl;
 use byteorder::{BigEndian, WriteBytesExt};
 
 use serde::{Deserialize, Deserializer, Serialize};
+use std::collections::BTreeMap;
+use std::fmt;
 use std::io::{Cursor, Write};
 
 #[derive(Clone, Serialize, Deserialize, Debug, Hash)]
@@ -20,6 +22,44 @@ pub enum SourceCredentials {
         host: String,
         use_ssl: bool,
     },
+    Iceberg(IcebergCatalogSettings),
+}
+
+/// An Iceberg catalog and the properties to open it and its storage with.
+#[derive(Clone, Serialize, Deserialize, Hash, PartialEq, Eq)]
+pub struct IcebergCatalogSettings {
+    pub catalog_type: String,
+    pub properties: BTreeMap<String, String>,
+}
+
+/// Properties that are safe to print. Any other may hold a secret, under names this version may
+/// not know.
+const PRINTABLE_ICEBERG_PROPERTIES: &[&str] = &[
+    "warehouse",
+    "prefix",
+    "catalog_id",
+    "region_name",
+    "s3.region",
+    "s3.path-style-access",
+    "gcs.project-id",
+    "adls.account-name",
+];
+
+impl fmt::Debug for IcebergCatalogSettings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let properties = self
+            .properties
+            .iter()
+            .map(|(key, value)| {
+                let printable = PRINTABLE_ICEBERG_PROPERTIES.contains(&key.as_str());
+                (key, if printable { value.as_str() } else { "***" })
+            })
+            .collect::<BTreeMap<_, _>>();
+        f.debug_struct("IcebergCatalogSettings")
+            .field("catalog_type", &self.catalog_type)
+            .field("properties", &properties)
+            .finish()
+    }
 }
 
 impl DataFrameValue<String> for SourceCredentials {
@@ -103,5 +143,29 @@ impl RocksSecondaryIndex<Source, SourceIndexKey> for SourceRocksIndex {
 
     fn get_id(&self) -> IndexId {
         *self as IndexId
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn iceberg_properties_are_redacted() {
+        let credentials = SourceCredentials::Iceberg(IcebergCatalogSettings {
+            catalog_type: "rest".to_string(),
+            properties: [
+                ("warehouse", "main"),
+                ("uri", "https://user:hidden@example.com"),
+                ("s3.secret-access-key", "hidden"),
+                ("unheard-of", "hidden"),
+            ]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect(),
+        });
+        let printed = SourceCredentials::value(&credentials);
+        assert!(printed.contains("main"), "{}", printed);
+        assert!(!printed.contains("hidden"), "{}", printed);
     }
 }

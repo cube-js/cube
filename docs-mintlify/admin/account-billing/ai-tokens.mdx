@@ -46,19 +46,27 @@ model still do, such as voice input transcription (see
 2. **The AI token balance**, prepaid tokens that admins [buy](#buy-ai-tokens).
 
 When both run out, AI requests of seat users fail with [Token limit
-exceeded](#token-limit-exceeded) until an admin buys more tokens.
-
-External users of your [embedded analytics][ref-embedding], the ones signed
-embedding or the Chat API identifies by `externalId`, aren't seats, so they have
-no allowance. Their AI usage is paid from the AI token balance. When it runs
-out, their usage is billed on your next invoice instead of being blocked, so
-that your embedded analytics keeps working. To cap it, set an [AI token spend
-budget](#cap-ai-spend). Users your app embeds as Cube users, with `internalId`
-or private embedding, are seats like any other user.
+exceeded](#token-limit-exceeded) until an admin buys more tokens or the
+allowance resets.
 
 **Contract customers** pay from the AI token allowance in their order form (see
 [Enterprise subscriptions][ref-enterprise-subscriptions]) and from [token
 packages](#token-packages).
+
+**External users** of your [embedded analytics][ref-embedding], the ones signed
+embedding or the Chat API identifies by `externalId`, aren't seats, so they have
+no seat allowance. On both payment plans, their AI usage continues after the AI
+tokens run out, so that your embedded analytics keeps working:
+
+- On the on-demand payment plan, it's paid from the AI token balance, then
+  billed on your next invoice.
+- On a contract, ask your account team how usage beyond your AI tokens is
+  billed.
+
+To cap external users' AI usage, set an [AI token budget](#cap-ai-spend) for each
+of them, for each embed tenant, for the whole account, or any combination. Users
+your app embeds as Cube users, with `internalId` or private embedding, are seats
+like any other user.
 
 **On the Free plan,** the account gets a monthly AI token allowance shared by
 all its users. It resets on the first day of each month.
@@ -118,26 +126,69 @@ invoice][ref-billing-invoices] to resume them.
 
 ## Cap AI spend {#cap-ai-spend}
 
+<Note>
+
+Available on [Starter and above plans](https://cube.dev/pricing).
+
+</Note>
+
 AI token budgets under **Credits and limits** stop AI usage once spend reaches
-an amount you set, even when tokens are still available. On the on-demand
-payment plan, they count AI usage paid from the AI token balance or billed on an
-invoice, not usage your seats' allowance covers. On a contract, they count AI usage paid from the AI
-token allowance in your order form and from token packages. Only admins can set
-them.
+an amount you set, even when tokens are still available. Only admins can set
+them. What they count depends on your payment plan:
+
+- On the on-demand payment plan, AI usage paid from the AI token balance or
+  billed on an invoice, not usage your seats' allowance covers.
+- On a contract, AI usage paid from the AI token allowance in your order form and
+  from token packages, and external users' usage after those run out.
+
+Cube checks the budgets before each AI request, and requests that are already
+running finish. So spend can end above the amount, by the cost of those requests.
+
+{/* TODO: video — capping AI spend for the account, per user, per embedded user and per embed tenant (GTM-433) */}
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/32965615-7a00-4168-aad5-be94db7c7ee2/-/format/auto/-/quality/smart/billing-spend-budgets-light.png" alt="Credits and limits section with the AI token spend budget and the Per-user AI token budget, each with its Edit button" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dccf51d6-8f97-492a-8e80-606fed7e131d/-/format/auto/-/quality/smart/billing-spend-budgets-dark.png" alt="Credits and limits section with the AI token spend budget and the Per-user AI token budget, each with its Edit button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/11168b78-cbbc-49fa-9a23-58c9e09a1a10/-/format/auto/-/quality/smart/billing-spend-budgets-light.png" alt="Credits and limits section with the AI token spend budget, the Per-user AI token budget, the AI token budget per embedded user and the AI token budget per embed tenant, each with its Edit button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fd100c09-0006-4fa8-a4ba-158bf49f87fe/-/format/auto/-/quality/smart/billing-spend-budgets-dark.png" alt="Credits and limits section with the AI token spend budget, the Per-user AI token budget, the AI token budget per embedded user and the AI token budget per embed tenant, each with its Edit button" />
 </Frame>
 
 - **AI token spend budget** caps the whole account, external users included.
   When spend reaches it, AI usage pauses for everyone until the next day or
-  month.
-- **Per-user AI token budget** caps each user separately. A user who reaches it
-  is paused until the next day or month, and nobody else is affected. It
-  applies to seats only, not to external users.
+  month, even for users who have allowance left or are within their own budget.
+- **Per-user AI token budget** caps each seat user separately, including users
+  your app embeds with `internalId` or private embedding. A user who reaches it
+  is paused until the next day or month, and nobody else is affected.
+- **AI token budget per embedded user** caps each external user separately, so
+  that one user of your [embedded analytics][ref-embedding] can't use up the
+  account's budget for everyone else. A user who reaches it is paused until the
+  next day or month.
+- **AI token budget per embed tenant** caps what all external users of one [embed
+  tenant][ref-embed-tenants] spend together, so that one of your customers can't
+  use up the account's budget for the others. When an embed tenant reaches it, AI
+  usage pauses for all its external users until the next day or month.
 
-To set either one, click **Edit**, turn on **Enable budget**, enter the
+The last two budgets appear only on accounts with embedding, which is available on
+[Premium and above plans](https://cube.dev/pricing).
+
+For the budget per embed tenant to work, put each customer in their own embed
+tenant: pass a different `embedTenantName` for each one when you [generate a
+session][ref-embed-tenant-name], or a [tenant claim][ref-chat-api-tenant-claim]
+in the Cube token you use with the Chat API. External users without one share the
+default embed tenant's budget, so one customer can still use it up for the
+others. That includes every `externalId` user of the Chat API when you
+authenticate with an API key. To cap those customers separately, authenticate with
+a Cube token that has a tenant claim.
+
+Decide this before a customer's users start. When you put existing users in another
+embed tenant, Cube treats them as new users there: they lose access to their
+earlier chats and to the content they built in Creator Mode.
+
+A user's AI usage pauses once any budget that covers them is reached. Each budget
+for users is one amount that applies separately to every user it covers, across all
+their sessions. You can't set a different amount for one user, but you can [give
+one embed tenant its own budget](#embed-tenant-own-budget). Days and calendar
+months start at midnight UTC.
+
+To set a budget, click **Edit** next to it, turn on its switch, enter the
 **Amount** in whole US dollars, choose **Per day** or **Per month**, and click
 **Save**.
 
@@ -148,6 +199,99 @@ To set either one, click **Edit**, turn on **Enable budget**, enter the
 
 To get notified when spend grows, without pausing AI usage, use
 [Budgets][ref-budgets].
+
+### Give one embed tenant its own budget {#embed-tenant-own-budget}
+
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+Give a customer who pays you for a higher tier more AI usage, or hold one customer
+to a lower amount than the rest. An embed tenant's own budget replaces the AI
+token budget per embed tenant for that embed tenant only, and can be higher or
+lower. If you don't set an AI token budget per embed tenant, only the embed
+tenants with their own budget are capped. The account's budget and the budget per
+embedded user still apply.
+
+Admins set it from the CLI or the API, by the embed tenant's name: the
+`embedTenantName` or tenant claim that you [pass for that customer](#cap-ai-spend).
+A tenant claim works here only if it's a [valid embed tenant
+name][ref-chat-api-tenant-claim]. The examples use `acme-corp`.
+
+The embed tenant must already exist. Cube creates it on the first session or Chat
+API request with that name. To set the budget before that, [create the embed
+tenant][ref-create-embed-tenant] yourself.
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube api PATCH /api/v1/embed-tenants/acme-corp \
+  -d '{"aiTokenBudget": {"amount": 200, "period": "month"}}'
+```
+
+</Tab>
+<Tab title="API">
+
+Call [`PATCH /api/v1/embed-tenants/{embedTenantName}`][ref-api-update-embed-tenant]
+with an admin's [API key][ref-api-keys]:
+
+```bash
+curl -X PATCH "https://your-account.cubecloud.dev/api/v1/embed-tenants/acme-corp" \
+  -H "Authorization: Api-Key YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"aiTokenBudget": {"amount": 200, "period": "month"}}'
+```
+
+</Tab>
+</Tabs>
+
+`amount` is in whole US dollars, from 1 to 1,000,000,000, and `period` is `day`
+or `month`. You can't exempt one embed tenant from the AI token budget per embed
+tenant. To lift its cap, give it an amount it won't reach.
+
+To remove an embed tenant's own budget, send `{"aiTokenBudget": null}`. The AI
+token budget per embed tenant then applies to it again, if you set one.
+
+A change takes effect within about a minute and counts what the embed tenant
+already spent in the current day or month, though [recent spend can be counted
+late](#limitations). To resume AI usage for a paused embed tenant, set an amount
+above that spend. A lower one pauses AI usage until the next day or month. To see
+what each embed tenant costs, open the **AI Cost Breakdown** dashboard in [Usage
+Analytics][ref-usage-analytics]. Its data arrives with a delay, so set an amount
+well above what it shows.
+
+**Credits and limits** doesn't show these budgets. [Check one embed
+tenant][ref-api-get-embed-tenant] or [list all of
+them][ref-api-list-embed-tenants], and look for `aiTokenBudget` in the output:
+
+```bash
+cube api GET /api/v1/embed-tenants/acme-corp
+cube api GET /api/v1/embed-tenants
+```
+
+The list returns 100 embed tenants at a time. To get the rest, see
+[Pagination][ref-api-pagination].
+
+### Get notified about an embed tenant's budget {#embed-tenant-budget-notifications}
+
+When an embed tenant reaches 80% or 100% of its budget, either [its
+own](#embed-tenant-own-budget) or the one for every embed tenant, admins get a
+notification in their [inbox][ref-inbox], and by email unless they turned off
+**Alerts** under [Preferences → Notifications][ref-preferences-notifications].
+One notification covers all embed tenants that reached a threshold at the same
+time, with the percentage of the budget each has spent, so you can raise the
+budget or talk to the customer.
+
+Each threshold notifies once per day or month for each embed tenant, and again
+after you change the budget's amount or period. You can't change the thresholds,
+and the other AI token budgets don't notify you.
+
+The spend behind these notifications updates about once an hour, so an embed
+tenant that spends quickly can be paused before you hear about it. If it reaches
+both thresholds between two updates, you get only the notification at 100%.
 
 ## Token packages {#token-packages}
 
@@ -164,8 +308,8 @@ tokens**, with how much of each is left and [an estimate of when it runs
 out][ref-credit-packages].
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d941ddc9-1500-4f64-980b-cf8b185895a3/-/format/auto/-/quality/smart/billing-credit-packages-light.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1dcf70e3-66eb-4fe9-af38-e0bff9a61b6f/-/format/auto/-/quality/smart/billing-credit-packages-dark.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/30f6d6c5-b5ca-48ae-8ec4-290992244263/-/format/auto/-/quality/smart/billing-credit-packages-light.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b032fc0d-8412-469f-965a-128ecb287524/-/format/auto/-/quality/smart/billing-credit-packages-dark.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
 </Frame>
 
 ## Track AI usage {#tracking-usage}
@@ -197,10 +341,10 @@ the requests behind a spike. It opens on the last 24 hours and updates live. The
 table shows the 1,000 most recent requests in the range. To see every request,
 narrow the range or [export the requests](#export-ai-requests).
 
-Times in the chart and the table are in UTC. Unless you use a preset, such as
-**Last 24 hours**, choose the range in UTC too (see
-[Limitations](#limitations)). A range can be up to 24 hours long and can't start
-more than 30 days ago.
+The time range, the chart and the table on this tab use your browser's time
+zone. A range can be up to 24 hours long and can't start more than 30 days ago.
+Days on **AI usage** are in UTC. To see the requests behind one of them, pick the
+hours of that UTC day: in New York in winter, 19:00 the day before to 19:00.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a74cf2cf-bbaa-4f83-8467-63005ee1bde1/-/format/auto/-/quality/smart/billing-ai-requests-light.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field, the Export CSV button and requests with their user, role, model, agent and deployment" />
@@ -224,8 +368,8 @@ To analyze AI cost yourself, for example to charge it back to teams, click
 every request in the time range that matches your search, including requests the
 table leaves out. It covers all deployments in the account.
 
-Times in the file are in UTC, like in the table. Choose the range in UTC too, as
-described in [Limitations](#limitations).
+Times in the file are in UTC, in the **Timestamp (UTC)** column. The table shows
+them in your browser's time zone.
 
 To export more than 24 hours, export one day at a time, soon after each day
 ends: a range can't start more than 30 days ago. If totals by user or role are
@@ -256,31 +400,49 @@ When the account runs out of AI tokens, admins also get a notification in their
 [inbox][ref-inbox].
 
 On the on-demand payment plan, an admin [buys AI tokens](#buy-ai-tokens) to fix
-it. To keep it from happening again, turn on [automatic top-up](#automatic-top-up) with an amount
-that covers more than an hour of AI usage. Contract customers
-contact their account team. On the Free plan, AI features work again when the
-allowance resets on the first day of the month, or right away after you
-[upgrade to a paid plan][ref-billing-upgrade].
+it right away. Otherwise, AI features work again when each user's allowance
+resets on the first day of the month. To keep it from happening again, turn on
+[automatic top-up](#automatic-top-up) with an amount that covers more than an
+hour of AI usage. Contract customers contact their account team. On the Free
+plan, AI features work again when the allowance resets on the first day of the
+month, or right away after you [upgrade to a paid plan][ref-billing-upgrade].
 
 ### AI usage is paused by a budget
 
-When an [AI token budget](#cap-ai-spend) is reached, AI features say that AI
-usage is paused until the budget resets: for everyone, when it's the AI token
-spend budget, or only for you, when it's the per-user AI token budget. To resume
-sooner, an admin raises the budget or turns it off under **Credits and
-limits**.
+When an [AI token budget](#cap-ai-spend) is reached, AI usage is paused until the
+budget resets. The message in the chat tells you which budget it is:
+
+- **AI token budget reached:** the AI token spend budget. AI usage is paused for
+  everyone.
+- **Daily AI budget reached** or **Monthly AI budget reached:** the text under
+  the title says whose budget it is.
+  - "You've reached your personal daily AI token budget", or "monthly": the AI
+    token budget per embedded user for external users, and the per-user AI token
+    budget for everyone else. AI usage is paused only for the user who sees the
+    message.
+  - "Your organization has reached its daily AI token budget", or "monthly": the
+    AI token budget per embed tenant, or the embed tenant's own budget. AI usage
+    is paused for all external users of that embed tenant.
+
+To resume sooner, an admin raises the budget or turns it off under **Credits and
+limits**. A higher budget there applies to every user, or to every embed tenant
+without its own budget. To resume only the paused embed tenant, or one that has
+its own budget, [set a higher budget for it](#embed-tenant-own-budget).
+
+If AI usage is still paused a few minutes later, check which budget the message
+names: another one may be reached too.
+
+The message doesn't tell external users how to get more, so they may contact you.
 
 ## Limitations
 
-- The time range on **AI requests** shows your local time, but Cube reads it as
-  UTC. So the chart, the table and the export cover different hours than the
-  ones you picked. Convert the hours to UTC before you pick them. For a day in
-  New York in winter (UTC−5), pick 05:00 to 05:00 the next day. For a day in
-  Tokyo (UTC+9), pick 15:00 the day before to 15:00.
-
-  A preset, such as **Last 24 hours**, covers the right hours until you pause
-  live updates or move the range. If you're west of UTC, you can't pick the
-  latest hours, so use a preset for them.
+- When several embed tenants reach a budget threshold at the same time, the [inbox
+  notification](#embed-tenant-budget-notifications) cuts the list short. The email
+  lists up to 20 of them and says how many more there are.
+- When you set [an embed tenant's own budget](#embed-tenant-own-budget), up to
+  about the last hour of its spend is counted late, unless an embed tenant budget
+  with the same period already applied to it. It can go over the new amount by that
+  much before AI usage pauses.
 
 [ref-ai-overview]: /admin/ai
 [ref-pricing-ai-tokens]: /admin/account-billing/pricing#ai-tokens
@@ -292,6 +454,15 @@ limits**.
 [ref-byom]: /admin/ai/bring-your-own-model
 [ref-byom-billing]: /admin/ai/bring-your-own-model#billing
 [ref-embedding]: /embedding
+[ref-embed-tenants]: /embedding/iframe/embed-tenants
+[ref-create-embed-tenant]: /embedding/iframe/embed-tenants#create-an-embed-tenant
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-api-list-embed-tenants]: /api-reference/embed-tenants/list-embed-tenants
+[ref-api-get-embed-tenant]: /api-reference/embed-tenants/get-embed-tenant
+[ref-api-update-embed-tenant]: /api-reference/embed-tenants/update-embed-tenant
+[ref-api-pagination]: /api-reference/introduction#pagination
+[ref-embed-tenant-name]: /reference/embed-apis/generate-session#embed-tenant-admin-api
+[ref-chat-api-tenant-claim]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-enterprise-subscriptions]: /admin/account-billing/pricing#enterprise-subscriptions
 [ref-support]: /admin/account-billing/support
 [ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions

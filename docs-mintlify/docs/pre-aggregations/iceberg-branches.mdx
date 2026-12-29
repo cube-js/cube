@@ -1,0 +1,174 @@
+---
+title: Use branches and tags of Iceberg tables
+description: Check changes of an Iceberg table on a branch before you publish them, keep versions under a name, and take a table back to an earlier state.
+---
+
+<Warning>
+
+Iceberg tables in Cube Store are currently in preview, and the SQL may still
+change. In Cube, reach out to the [Cube support team](/admin/account-billing/support)
+to activate them for your account. In Cube Core, they need no activation.
+
+</Warning>
+
+Use a branch to check changes before anyone else sees them, and a tag to keep a version of a
+table under a name, such as the state at the end of a year. Both share the data files of the
+table, so creating one copies no rows. The table has to have format version 2 or
+later, as new tables do.
+[Upgrade a table of version 1](/docs/pre-aggregations/iceberg-table-changes#change-table-properties) first.
+
+To connect a catalog, start with
+[Connect a catalog and query Iceberg tables](/docs/pre-aggregations/iceberg-tables). To create and fill tables, see
+[Create Iceberg tables and change their rows](/docs/pre-aggregations/iceberg-table-writes).
+
+Run the statements against Cube Store, as described in [Connecting][ref-connecting]. In a
+[Source SQL tab][ref-source-sql], all of them except `SELECT` need **Enable DDL operations in SQL**
+to be on.
+
+## Check changes on a branch before you publish them
+
+1. Create a branch. It starts with the rows that the table has now:
+
+   ```sql
+   CREATE BRANCH audit IN TABLE lake.reports.orders;
+   ```
+
+2. Change the rows of the branch. Put `@` and its name after the table in `INSERT`, `UPDATE`,
+   `DELETE` or `MERGE`:
+
+   ```sql
+   INSERT INTO lake.reports.orders @ audit
+   SELECT * FROM lake.sales.new_orders;
+   ```
+
+   ```sql
+   DELETE FROM lake.reports.orders @ audit WHERE amount < 0;
+   ```
+
+   Queries of the table don't see these changes. If the statement also reads the same table,
+   for example in a subquery, that part gets the rows without the changes of the branch. To read
+   the branch there, add `FOR VERSION AS OF 'audit'` after the name of the table.
+3. Check the rows of the branch:
+
+   ```sql
+   SELECT country, sum(amount)
+   FROM lake.reports.orders FOR VERSION AS OF 'audit'
+   GROUP BY country;
+   ```
+
+4. Publish the changes. `main` is the branch that queries read by default:
+
+   ```sql
+   ALTER BRANCH main IN TABLE lake.reports.orders FAST FORWARD TO audit;
+   ```
+
+   This fails if `main` has changed since you created the branch, also if only
+   [its files were merged](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files).
+   In that case, start the branch over with
+   `CREATE OR REPLACE BRANCH audit IN TABLE lake.reports.orders`, and repeat the changes.
+   It can also fail if [snapshots of the branch have expired](#limitations).
+5. Drop the branch:
+
+   ```sql
+   DROP BRANCH audit IN TABLE lake.reports.orders;
+   ```
+
+   If you drop a branch without publishing it, or start it over, the files of its changes stay in
+   storage until you
+   [delete old snapshots](/docs/pre-aggregations/iceberg-table-maintenance#delete-old-snapshots),
+   with an [exception](/docs/pre-aggregations/iceberg-table-maintenance#limitations).
+
+Writes use the columns that the table has now, also if the branch is older. Put the name of a
+branch in double quotes if it has characters such as `-`.
+
+## Keep a version under a name
+
+Tag the rows that the table has now, for example to repeat a report on them later:
+
+```sql
+CREATE TAG "end-of-year" IN TABLE lake.reports.orders;
+```
+
+Read them with `FOR VERSION AS OF` and the name of the tag in single quotes:
+
+```sql
+SELECT count(*) FROM lake.reports.orders FOR VERSION AS OF 'end-of-year';
+```
+
+You can't write to a tag, so it keeps the same rows until someone
+[moves it](#move-a-branch-or-tag).
+
+To tag an earlier snapshot, put its ID after `FROM`. You can find the ID in
+[`$snapshots`](/docs/pre-aggregations/iceberg-queries#inspect-a-table):
+
+```sql
+CREATE TAG "before-import" IN TABLE lake.reports.orders FROM 3051729675574597004;
+```
+
+Instead of an ID, `FROM` can have the name of a branch or tag. `CREATE BRANCH` takes `FROM` in the
+same way.
+
+To see all branches and tags of a table, query its `$refs`:
+
+```sql
+SELECT name, type FROM lake.reports."orders$refs";
+```
+
+Remove a tag with `DROP TAG "end-of-year" IN TABLE lake.reports.orders`.
+
+In a script that runs repeatedly, use `CREATE BRANCH IF NOT EXISTS` or `CREATE TAG IF NOT EXISTS`,
+which leave a branch or tag that is already there as it is, and `DROP BRANCH IF EXISTS` or
+`DROP TAG IF EXISTS`.
+
+## Move a branch or tag
+
+To move a branch or tag to another snapshot, use `CREATE OR REPLACE`. For example, this takes the
+table back to the state before an import:
+
+```sql
+CREATE OR REPLACE BRANCH main IN TABLE lake.reports.orders FROM "before-import";
+```
+
+The branch then lacks its later changes. To bring them back, move the branch to the snapshot it had
+before, unless that snapshot has expired. For `main`, find the ID in
+[`$history`](/docs/pre-aggregations/iceberg-queries#inspect-a-table), which lists the snapshots that
+`main` had, in order. For another branch, look in
+[`$snapshots`](/docs/pre-aggregations/iceberg-queries#inspect-a-table), which lists the snapshots of
+all branches together. Without `FROM`, the branch or tag moves to the latest snapshot of `main`.
+
+## Choose how long branches and tags stay
+
+[`expire_snapshots`](/docs/pre-aggregations/iceberg-table-maintenance) keeps the latest snapshot of
+every branch and tag. Set limits in `WITH`, before `IN TABLE`:
+
+```sql
+CREATE TAG "end-of-month" WITH (max_reference_age = '90d') IN TABLE lake.reports.orders;
+```
+
+| Property | Description |
+| --- | --- |
+| `max_reference_age` | `expire_snapshots` removes the branch or tag when its latest snapshot is older than this. Not for `main`. By default, the table property `history.expire.max-ref-age-ms` applies |
+| `max_snapshot_age` | How long `expire_snapshots` keeps the earlier snapshots of a branch. For this branch, it replaces the `retention_threshold` of the statement. See [when this makes it fail](/docs/pre-aggregations/iceberg-table-maintenance#expire_snapshots-fails-because-of-a-branch) |
+| `min_snapshots_to_keep` | How many of the latest snapshots of a branch `expire_snapshots` keeps whatever their age. For this branch, it replaces the `retain_last` of the statement |
+
+Give an age as a number with the unit `d`, `h`, `m`, `s` or `ms`. To change a property later,
+replace the branch or tag with itself. Properties that you leave out stay as they are:
+
+```sql
+CREATE OR REPLACE BRANCH audit WITH (max_snapshot_age = '30d')
+IN TABLE lake.reports.orders FROM audit;
+```
+
+## Limitations
+
+- As long as a table in Amazon S3 Tables has a branch or tag besides `main`, the service
+  [stops deleting its old snapshots][link-s3-tables]. Drop branches and tags there once you don't
+  need them, or storage keeps the files of all snapshots.
+- `FAST FORWARD` also fails if snapshots between `main` and the latest one of the branch have
+  expired, for example because of the `max_snapshot_age` of the branch. The error is the same as
+  when `main` has changed. In both cases, start the branch over and repeat the changes. Set
+  `max_snapshot_age` to more than the time until you publish the branch.
+
+[link-s3-tables]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-tables-maintenance.html
+[ref-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries

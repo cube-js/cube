@@ -3,6 +3,8 @@ use crate::cachestore::{
     QueueGetResponse, QueueItem, QueueItemStatus, QueueKey, QueueListItem, QueueResult,
     QueueResultResponse, QueueRetrieveResponse,
 };
+use crate::metastore::iceberg::{IcebergCatalogResult, IcebergNamespace, IcebergTable};
+use crate::metastore::iceberg_stage::IcebergStage;
 use crate::metastore::job::{Job, JobRunnerPool, JobStatus, JobType};
 use crate::metastore::multi_index::{MultiIndex, MultiPartition};
 use crate::metastore::replay_handle::{ReplayHandle, SeqPointer};
@@ -18,7 +20,7 @@ use crate::table::Row;
 use crate::CubeError;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -685,11 +687,174 @@ impl MetaStore for MetaStoreMock {
         panic!("MetaStore mock!")
     }
 
+    async fn find_source_by_name(&self, _name: String) -> Result<Option<IdRow<Source>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn all_sources(&self) -> Result<Vec<IdRow<Source>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
     async fn get_source_by_name(&self, _name: String) -> Result<IdRow<Source>, CubeError> {
         panic!("MetaStore mock!")
     }
 
     async fn delete_source(&self, _id: u64) -> Result<IdRow<Source>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn check_iceberg_changes_are_saved(&self) -> Result<(), CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn iceberg_namespaces(
+        &self,
+        _catalog: String,
+    ) -> Result<Vec<IdRow<IcebergNamespace>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn iceberg_namespace(
+        &self,
+        _catalog: String,
+        _namespace: Vec<String>,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergNamespace>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn create_iceberg_namespace(
+        &self,
+        _catalog: String,
+        _namespace: Vec<String>,
+        _properties: BTreeMap<String, String>,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergNamespace>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn update_iceberg_namespace(
+        &self,
+        _catalog: String,
+        _namespace: Vec<String>,
+        _properties: BTreeMap<String, String>,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergNamespace>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn drop_iceberg_namespace(
+        &self,
+        _catalog: String,
+        _namespace: Vec<String>,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergNamespace>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn iceberg_tables(
+        &self,
+        _catalog: String,
+        _namespace: Vec<String>,
+    ) -> Result<IcebergCatalogResult<Vec<IdRow<IcebergTable>>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn iceberg_table(
+        &self,
+        _catalog: String,
+        _namespace: Vec<String>,
+        _name: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn find_iceberg_tables(
+        &self,
+        _catalog: String,
+        _names: Vec<(Vec<String>, String)>,
+    ) -> Result<Vec<(Vec<String>, String)>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn create_iceberg_table(
+        &self,
+        _catalog: String,
+        _namespace: Vec<String>,
+        _name: String,
+        _metadata_location: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn create_iceberg_view(
+        &self,
+        _catalog: String,
+        _namespace: Vec<String>,
+        _name: String,
+        _metadata_location: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn commit_iceberg_table(
+        &self,
+        _catalog: String,
+        _namespace: Vec<String>,
+        _name: String,
+        _base_location: String,
+        _metadata_location: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn rename_iceberg_table(
+        &self,
+        _catalog: String,
+        _namespace: Vec<String>,
+        _name: String,
+        _new_namespace: Vec<String>,
+        _new_name: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn drop_iceberg_table(
+        &self,
+        _catalog: String,
+        _namespace: Vec<String>,
+        _name: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn iceberg_stages(&self) -> Result<Vec<IdRow<IcebergStage>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn find_iceberg_stages(
+        &self,
+        _keys: Vec<String>,
+    ) -> Result<Vec<IdRow<IcebergStage>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn find_iceberg_stage_parts(
+        &self,
+        _steps: Vec<String>,
+    ) -> Result<Vec<IdRow<IcebergStage>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn put_iceberg_stage(&self, _stage: IcebergStage) -> Result<(), CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn use_iceberg_stages(
+        &self,
+        _ids: Vec<u64>,
+        _used_at: DateTime<Utc>,
+    ) -> Result<(), CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn delete_iceberg_stages(&self, _ids: Vec<u64>) -> Result<(), CubeError> {
         panic!("MetaStore mock!")
     }
 

@@ -13,19 +13,23 @@ for the Chat API, and [Authenticate with an API key](/docs/integrations/mcp-serv
 for the MCP server.
 
 The **API keys** page lists each key with its owner, the last characters of
-the key, what it's limited to, and when it was last used, so you can find keys
-that nobody uses anymore.
+the key, what it's limited to, when it was last used and when it expires, so
+you can find keys that nobody uses anymore or that are about to expire. The
+**Expires** column shows the date and time a key expires, **Never** for a key
+without an expiry, or **Expired** with the date once that has passed. Requests
+made with an expired key fail, but the key stays in the list until you [delete
+it](#delete-api-keys).
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/5c635d15-2d8d-4ed7-ba44-1a160b72a8ed/-/format/auto/-/quality/smart/api-keys-page-light.png"
-    alt="API keys page with the Create API key button and a table with the Name, User, Key, Deployments, Endpoints and Last active columns"
+    src="https://lgo0ecceic.ucarecd.net/bf600b19-8bb4-4903-9fac-65df3963ab4f/-/format/auto/-/quality/smart/api-keys-page-light.png"
+    alt="API keys page with the Create API key button and a table with the Name, User, Key, Created at and Expires columns"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/f894f1bc-49c0-4b7f-9e9c-137c6201fe5a/-/format/auto/-/quality/smart/api-keys-page-dark.png"
-    alt="API keys page with the Create API key button and a table with the Name, User, Key, Deployments, Endpoints and Last active columns"
+    src="https://lgo0ecceic.ucarecd.net/97d09a4a-8856-4c79-a51e-d7d9183a1558/-/format/auto/-/quality/smart/api-keys-page-dark.png"
+    alt="API keys page with the Create API key button and a table with the Name, User, Key, Created at and Expires columns"
   />
 </Frame>
 
@@ -44,12 +48,12 @@ that nobody uses anymore.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/3e15de3d-c7b7-4954-bdcc-2a21f3066992/-/format/auto/-/quality/smart/api-key-created-light.png"
+    src="https://lgo0ecceic.ucarecd.net/b60e2dd7-dd9f-4b28-801a-c402122cadde/-/format/auto/-/quality/smart/api-key-created-light.png"
     alt="Your API key dialog with the new key, its copy button and the Ok button"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/bd94165c-82cc-4ef6-a3b9-38f9c31eaa41/-/format/auto/-/quality/smart/api-key-created-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/2e782595-3e5a-4c90-b3c5-3fb6d9ffd961/-/format/auto/-/quality/smart/api-key-created-dark.png"
     alt="Your API key dialog with the new key, its copy button and the Ok button"
   />
 </Frame>
@@ -126,7 +130,10 @@ pick deployments they have access to.
 </Frame>
 
 A key limited to specific deployments works only on requests for those
-deployments. A request for another deployment is rejected with `403 Forbidden`.
+deployments. A request for another deployment is rejected with `403 Forbidden`. The
+exception is [revoking an embed
+session](/reference/embed-apis/generate-session#revoke-a-session), which works for
+sessions of any deployment.
 
 These endpoints act on the whole account, with no deployment to check the key
 against. They need a key with **All deployments** and reject any other key with
@@ -169,6 +176,11 @@ against. They need a key with **All deployments** and reject any other key with
   - [audit log](/api-reference/audit-log/export-the-audit-log): exporting it
   - [email](/api-reference/email/send-email-to-yourself-workspace-members-or-user-groups):
     sending it
+
+A key limited to specific deployments also can't act as an existing Cube user: [Generate
+Session](/reference/embed-apis/generate-session#authentication) and the [Chat
+API](/reference/embed-apis/chat-api#api-key-authentication) refuse it when the request
+passes `internalId`.
 
 A key limited to specific deployments can still [create API
 keys](/api-reference/api-keys/create-api-key), but each new key must be limited
@@ -297,7 +309,10 @@ later](/docs/integrations/mcp-server/api-keys#cut-off-a-key).
   />
 </Frame>
 
-Admins can also delete a key by its ID, which `cube api-keys list` shows.
+Admins can also delete a key by its ID. [`cube api-keys
+list`](/reference/cli/users-and-access#api-keys-list) shows the IDs of the 100
+newest keys. To find an older one, see
+[Limitations](/reference/cli/users-and-access#limitations).
 
 <Tabs>
 <Tab title="CLI">
@@ -346,8 +361,8 @@ every key in the account, with its owner in the **User** column. Creating, listi
 keys from the CLI or the API stays admin-only.
 
 While the switch is off, every request made with a personal key is rejected.
-That includes a key whose owner has stopped being an admin. Turning the switch
-off doesn't delete personal keys, so they work again once you turn it on.
+Turning the switch off doesn't delete personal keys, so they work again once you
+turn it on.
 
 Endpoints that act on behalf of someone else still require an admin's key:
 [generating an embed session](/reference/embed-apis/generate-session), calling

@@ -104,13 +104,13 @@ Not every comparison type exists at every granularity. **Same period previous qu
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/6b4c0b5b-50a8-422b-a78a-42cf141a6580/-/format/auto/-/quality/smart/period-comparison-unavailable-at-week-light.png"
-    alt="Table chart with the time granularity switcher on Week, a Count (1 week earlier) column, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out sliders icon's tooltip"
+    src="https://lgo0ecceic.ucarecd.net/a2d11ab6-5018-4811-a310-21a8189c4574/-/format/auto/-/quality/smart/switcher-comparison-light.png"
+    alt="Table chart with the time granularity switcher on Week, a filled Count (1 week earlier) column, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out sliders icon's tooltip"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/ba78b0af-8147-43ab-8614-30c7704acad9/-/format/auto/-/quality/smart/period-comparison-unavailable-at-week-dark.png"
-    alt="Table chart with the time granularity switcher on Week, a Count (1 week earlier) column, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out sliders icon's tooltip"
+    src="https://lgo0ecceic.ucarecd.net/69367e38-7efd-4b29-9c39-08b679795a0e/-/format/auto/-/quality/smart/switcher-comparison-dark.png"
+    alt="Table chart with the time granularity switcher on Week, a filled Count (1 week earlier) column, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out sliders icon's tooltip"
   />
 </Frame>
 
@@ -191,7 +191,7 @@ A chart that can't take the switch keeps showing the member it was built on, rat
 
 If the selected member isn't in the data model, the chart shows an error instead of data. See [A chart shows "Member not found"](#member-not-found).
 
-A chart on an [advanced query][ref-advanced-queries], such as one with a CTE, a `UNION`, a subquery or several semantic views, never takes a field switcher. The skipped switcher adds no warning icon. In the dashboard builder, the chart's controls icon counts it as not applied.
+A chart on an [advanced query][ref-advanced-queries], such as one with a CTE, a `UNION`, a subquery or several semantic views, doesn't take a field switcher, with [one exception][ref-advanced-queries]. The skipped switcher adds no warning icon. In the dashboard builder, the chart's controls icon counts it as not applied.
 
 A chart whose query doesn't use the replaced member has nothing to swap, so it stays as it is, with no warning icon.
 
@@ -264,7 +264,7 @@ The switcher, or a [parent control](/docs/explore-analyze/dashboards/widgets/par
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-granularities]: /docs/data-modeling/dimensions
 [ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls
-[ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
+[ref-period-comparison]: /docs/explore-analyze/workbooks/comparing-periods
 [ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
 [ref-print-version]: /docs/explore-analyze/dashboards/downloads#print-version
 [ref-schedule-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values

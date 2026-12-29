@@ -124,6 +124,7 @@ export class PrestoDriver extends BaseDriver implements DriverInterface {
       ...(authToken ? { custom_auth: `Bearer ${authToken}` } : {}),
       ...(dbPassword ? { basic_auth: { user: dbUser, password: dbPassword } } : {}),
       ssl: this.getSslOptions(dataSource, preAggregations),
+      headers: getEnv('prestoHeaders', { dataSource, preAggregations }),
       bucketType: getEnv('dbExportBucketType', { supported: SUPPORTED_BUCKET_TYPES, dataSource, preAggregations }),
       exportBucket: getEnv('dbExportBucket', { dataSource, preAggregations }),
       accessKeyId: getEnv('dbExportBucketAwsKey', { dataSource, preAggregations }),

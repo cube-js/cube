@@ -89,6 +89,9 @@ COPY packages/cubejs-templates/package.json packages/cubejs-templates/package.js
 #COPY packages/cubejs-client-ngx/package.json packages/cubejs-client-ngx/package.json
 #COPY packages/cubejs-client-ws-transport/package.json packages/cubejs-client-ws-transport/package.json
 #COPY packages/cubejs-playground/package.json packages/cubejs-playground/package.json
+# server-core lists the playground, so yarn would look for it on npm, where the version of a release
+# doesn't exist until it is published.
+RUN npm pkg delete 'devDependencies[@cubejs-client/playground]' --prefix packages/cubejs-server-core
 
 # Stub post-install: the real one requires the driver's dist/, which doesn't exist before build.
 COPY packages/cubejs-databricks-jdbc-driver/package.json packages/cubejs-databricks-jdbc-driver/package.json

@@ -113,8 +113,8 @@ from the data source's connection, so the database part comes from there:
 - On **Databricks**, it's the catalog in the deployment's
   `CUBEJS_DB_DATABRICKS_CATALOG` environment variable, or `hive_metastore` when
   it's not set.
-- On **Trino**, it's the **Catalog** from the connection form unless you
-  override it with `CUBEJS_DB_PRESTO_CATALOG`.
+- On **Trino**, it's **Catalog** in the default data source's connection form,
+  which sets `CUBEJS_DB_PRESTO_CATALOG`.
 
 ### Models in several schemas
 
@@ -218,17 +218,24 @@ See [Primary keys](/docs/integrations/dbt/pull-settings#primary-key-detection).
 
 ### A pull from the Git source uses the wrong Trino catalog {#a-git-pull-uses-the-wrong-trino-catalog}
 
-The pull takes the catalog from `CUBEJS_DB_PRESTO_CATALOG` or, if it's unset,
-from **Catalog** in the data source's connection form. Change the one in effect
-to the catalog that holds your production models, then pull again.
+The pull uses **Catalog** from the default data source's connection form.
 
-Check your other cubes before you change it, because queries use the same
-catalog. A `sql_table` without a catalog, such as `sales.orders`, resolves in
-the new one. To keep a cube on its old catalog, such as `iceberg`, prefix its
+Check your other cubes before you change **Catalog**, because queries use the
+same catalog. A `sql_table` without a catalog, such as `sales.orders`, resolves
+in the new one. To keep a cube on its old catalog, such as `iceberg`, prefix its
 table: `sql_table: iceberg.sales.orders`. With an
 [export bucket](/admin/connect-to-data/data-sources/trino#export-bucket), Cube
 writes temporary export tables to the new catalog, so check that the
 pre-aggregation schema exists there.
+
+In **Settings → Data sources**, click **Edit** on the default data source, change
+**Catalog** to the catalog that holds your production models, and click **Test &
+save**. Then pull again.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/dd41bb38-c135-412f-8853-19c8366ceef4/-/format/auto/-/quality/smart/trino-connection-form-light.png" alt="Trino connection form with the Hostname, Port and Username fields, the Password authentication and Token authentication options, the Password, Catalog and Schema fields, the SSL checkbox, and the Cancel, Save without testing and Test & create buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7e1e7daf-2cc6-4b71-b463-b7f8f8543522/-/format/auto/-/quality/smart/trino-connection-form-dark.png" alt="Trino connection form with the Hostname, Port and Username fields, the Password authentication and Token authentication options, the Password, Catalog and Schema fields, the SSL checkbox, and the Cancel, Save without testing and Test & create buttons" />
+</Frame>
 
 ### A query can't join two cubes in one direction
 

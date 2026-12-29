@@ -5,9 +5,10 @@ description: Publish a curated view of a workbook's charts, share it with stakeh
 
 A dashboard is the published face of a [workbook][ref-workbooks]. In the
 dashboard builder, you arrange charts from the workbook's reports alongside
-text, controls and other [widgets][ref-widgets], then publish. Viewers see the
+text, [controls][ref-controls] and other [widgets][ref-widgets],
+[style the dashboard][ref-styling] to match your brand, then publish. Viewers see the
 published version, with the filters, cross-filtering and drill-throughs you set
-up, and never your work in progress.
+up, while you keep working on your draft.
 
 Once it's published, you can:
 
@@ -17,7 +18,8 @@ Once it's published, you can:
 - [Download or print it](#download-as-png-or-pdf) as PNG or PDF, or download
   one chart's data as CSV.
 - [Send it on a schedule](#send-on-a-schedule) by email or Slack, or when a
-  metric changes.
+  metric changes. You can also send a report's rows to Google Sheets (preview).
+- Ask the [Dashboard Agent][ref-dashboard-agent] about its data.
 - Discuss it in [comments][ref-comments] on the dashboard or on one chart.
 - Turn it into an [app][ref-apps] with its own code.
 
@@ -25,8 +27,9 @@ Once it's published, you can:
 
 A workbook holds a single dashboard, which stays a **draft** until you publish
 it. Click **Publish** in the dashboard builder to publish the current draft as a
-new **version**. Viewers always see the latest published version, never your
-draft.
+new **version**. The published dashboard always shows the latest version, never
+your draft. People who can view the workbook can also [open its draft in an AI
+client][ref-mcp-draft].
 
 The button next to **Publish** opens the [version history](#revision-history).
 It reads `v{N}` when the published version and your draft match, and **Draft**
@@ -150,7 +153,7 @@ workspace items][ref-list-workspace-items], with `types` set to `WORKBOOK` and
 </Tab>
 </Tabs>
 
-To keep a dashboard's definition in Git and apply it to several deployments,
+To keep a dashboard's definition in Git and apply it from a CI/CD pipeline,
 see [Dashboards as code][ref-as-code].
 
 ## Share a dashboard {#share}
@@ -160,7 +163,8 @@ users or groups, or share with your whole organization. You need **Full
 access** on the workbook to share it. Sharing a dashboard shares its workbook,
 at the same access level:
 
-- **Can view** lets them open the published dashboard.
+- **Can view** lets them open the published dashboard, and [its draft in an AI
+  client][ref-mcp-draft].
 - **Can edit** also lets them edit the draft in the dashboard builder and
   publish it.
 - **Full access** also lets them share, [deprecate][ref-deprecation], move,
@@ -219,13 +223,17 @@ To send a dashboard to people regularly, create an
   its charts and sends the dashboard when the metric meets your rule.
 - **Refresh a dashboard** re-runs its queries every day and sends nothing, so
   it opens with current data.
+- [**Deliver a report to Google Sheets**][ref-sheets-delivery] (preview) writes the rows of one report to
+  a spreadsheet instead of sending the dashboard.
 
 A dashboard that an automation delivers shows the published defaults of its
 controls. To send it filtered to other values, change those defaults or make a
 copy of the dashboard with its own.
 
 A dashboard's existing refreshes, deliveries and alerts are listed on
-[Refreshes, deliveries and alerts][ref-schedules].
+[Refreshes, deliveries and alerts][ref-schedules]. Google Sheets deliveries that
+were set up without an automation are on [Report
+deliveries][ref-report-deliveries].
 
 ## Rename, transfer, unpublish or delete a dashboard {#workbook-menu}
 
@@ -287,7 +295,8 @@ dashboard's link opens it read-only, its [schedules][ref-schedules] and
 [alerts][ref-alerts] don't run, and [automations][ref-automations] don't send
 it. Unpublishing keeps the workbook and its draft:
 publishing the workbook again brings the same dashboard back with its link,
-versions, sharing, comments, reviews, schedules and alerts.
+versions, sharing, comments, reviews, schedules and alerts. If the dashboard
+requires [review][ref-reviews], restore it instead.
 
 ## Live updates
 
@@ -480,6 +489,7 @@ link.
 [ref-trash]: /docs/organize-content/trash
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-mcp-server]: /docs/integrations/mcp-server
+[ref-mcp-draft]: /docs/integrations/mcp-server/tools#review-and-publish-a-draft
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
@@ -487,3 +497,8 @@ link.
 [ref-dimension-links]: /docs/data-modeling/dimensions#links
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
 [ref-creator-mode]: /embedding/iframe/creator-mode#slugs-and-drill-throughs
+[ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
+[ref-styling]: /docs/explore-analyze/dashboards/styling
+[ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
+[ref-report-deliveries]: /docs/explore-analyze/report-deliveries
+[ref-sheets-delivery]: /docs/explore-analyze/automations/create#deliver-a-report-to-google-sheets

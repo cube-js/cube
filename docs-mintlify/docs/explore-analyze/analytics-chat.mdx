@@ -53,9 +53,7 @@ dashboard and ask "Why did revenue drop in December?"
 The menu lists your **Dashboards** and **Explorations**, and the agent's
 [**Skills**](/docs/explore-analyze/skills). You reach a chart through its
 dashboard. Type to search, move with the arrow keys, and press Enter to insert
-the highlighted item. What you insert shows in the message as a chip. A skill's
-chip shows its title, as when you pick it from the
-[slash menu](/docs/explore-analyze/skills#slash-menu).
+the highlighted item.
 
 In the chat panel of a dashboard or a workbook, its dashboard comes first under
 **Suggested**. For a workbook that isn't published yet, that's its draft
@@ -90,8 +88,10 @@ dashboard, a workbook, and Explore, but not in an
 Ask any question your semantic model can answer, such as "What was revenue by
 region last quarter?" The agent queries with the access rules of your
 [security context](/docs/explore-analyze/workbooks/security-context#applying-a-security-context),
-including an override that a developer or admin applied, and you can
-[ask it to use a given security context](/docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context).
+including an override you applied yourself. If you have edit access to the
+deployment, you can
+[ask the agent to run a query under another security context](/docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context)
+to see the data a given end user would see.
 
 An answer can be filtered even when you didn't ask for a filter. If a view has
 [default filters](/docs/explore-analyze/workbooks/filtering#default-filters),
@@ -206,7 +206,8 @@ the configuration doesn't use queries certified this way.
 
 Point to a finished answer to see **Copy**, 👍 and 👎 under it. On touch
 screens, they're always visible. Your own messages have **Copy** too. If you
-stopped an answer, click **Continue** under it to let the agent finish.
+[stopped an answer](#stopping-an-answer), click **Continue** under it to let the
+agent finish.
 
 <Frame>
   <img
@@ -276,6 +277,9 @@ PNG, GIF, and WebP files count as images. Any other file, including an image in
 another format, can be up to 10 MB. The 10 MB limit in the **+** menu doesn't
 apply to files that count as images: Cube scales large ones down.
 
+The agent reads PDFs of up to 100 pages, and sees
+[at most 100 PDF pages at a time](#context-usage) in a chat.
+
 In an [embedded chat](/embedding/iframe/analytics-chat), the **+** menu doesn't
 offer **Add files or images**. Drag files onto the chat or paste an image
 instead.
@@ -297,13 +301,24 @@ file. A file that fails to upload when you send the message also shows
 | Attachment storage is full | Start a new chat and attach the file there: each chat has its own limit. If the error comes back, you or your account reached the limit across all chats. Contact [Cube support](/admin/account-billing/support). |
 | The upload didn't go through | Check your connection and send again. |
 
+A PDF over 100 pages attaches, but the agent replies that it's too long to
+read. Export only the pages you need and attach that file. If you need the whole
+PDF, split it into parts of up to 100 pages and attach each part in its own
+chat, to stay within the [limit for one chat](#context-usage).
+
 ## Queued messages
 
 You can send more messages while the agent is still answering, for example to
 narrow the question or add details it should take into account. These messages
 wait in a queue above the message input. The agent takes the queued messages
 after its next tool call, or when it finishes the answer, so a correction can
-reach it before the answer is done.
+reach it before the answer is done. A message you queue from
+[another page](#moving-between-pages), such as another workbook or the Semantic
+Model IDE, waits until the agent finishes the answer.
+
+To send a new message right away instead of queueing it, press ⌘Enter on macOS
+or Ctrl+Enter on Windows and Linux. This stops the current answer. The agent
+gets the new message first and then the queued messages.
 
 {/* TODO: video — reordering queued messages by dragging them (GTM-258) */}
 
@@ -324,13 +339,11 @@ message is cut off: point to it to read the whole text.
   />
 </Frame>
 
-To manage a queued message, use the buttons on its row. The first message
-always shows them. On the others, point to the message or move focus to it to
-see them.
+To manage a queued message, use the buttons on its row. If you don't see them,
+point to the message or move focus to it.
 
-- **Edit** opens the message in the message input, and the queue stays open.
-  Change the message and press Enter to save it in its place in the queue, or
-  press Esc to cancel.
+- **Edit** opens the message in the message input. Change the message and press
+  Enter to save it in its place in the queue, or press Esc to cancel.
 - **Send now** stops the current answer and sends the message right away.
 - **Delete** removes the message from the queue.
 
@@ -341,16 +354,47 @@ Space to drop it or Esc to cancel. The new order stays after you reload the
 page. Once the agent takes a queued message, editing, moving, or deleting it
 has no effect.
 
-If you stop the answer, the queued messages stay in the queue. When you send a
-new message, the agent gets it first and then the queued messages. You can
-also click **Send now** on a queued message.
+A chat can have up to 50 queued messages. If there's no room for another one,
+wait for the agent to take the queued messages, or delete some.
+
+### Stopping an answer
+
+To stop the answer without sending a message, click **Stop**, which takes the
+place of the send button while the message input is empty. The queued messages
+stay in the queue. The agent takes them after the next message you send, or you
+can click **Send now** on one of them.
+
+## Continuing a chat on another page {#moving-between-pages}
+
+A chat you open on its own page, in a workbook, on the Explore page, or in the
+Semantic Model IDE stays with you when you go to a workbook, the Explore page,
+or the IDE, so you can finish a task that spans several pages in one
+conversation. For example, ask why a number in a workbook looks wrong, fix the
+measure with the agent in the IDE, then go back to the workbook and check the
+result. If the page you open hides the chat, click **Show chat**.
+
+{/* TODO: video — one chat thread that follows you across workbooks, Explore and the IDE (GTM-258) */}
+
+You can leave a workbook while the agent is still working in it. Its changes go
+to the workbook where you asked for them: if you ask for a new report and then
+open another workbook, the report is added to the first one. Messages you send
+from the second workbook [wait in the queue](#queued-messages), and the agent
+works on them in that workbook.
+
+To start another chat, click **New chat** in the panel header. To return to an
+earlier one, open it from [**Chat history**](#history).
+
+The [chat on a published dashboard](/docs/explore-analyze/dashboards/dashboard-agent)
+is separate. If you can edit the dashboard, its chat stays open when you click
+**Edit** to open the dashboard's workbook, and when you click **View** to go
+back. It doesn't follow you to any other page.
 
 ## Context usage
 
-After the agent's first reply, the **+** menu shows how much of the model's
-context window the chat uses, for example "34% of 200K context". When the chat
-reaches 70% of the window, the agent summarizes the earlier part of the
-conversation, so you can continue in the same chat.
+You can keep a long conversation in one chat. When the chat reaches 70% of the
+AI model's context window, the agent summarizes the earlier part, and you can
+continue. To see how much of the window the chat uses, for example "34% of 200K
+context", click **+** in the message input after the agent's first reply.
 
 <Frame>
   <img
@@ -365,11 +409,18 @@ conversation, so you can continue in the same chat.
   />
 </Frame>
 
+The agent sees at most 100 PDF pages at a time in a chat, even when you attach
+several PDFs to one message. It keeps the PDFs it read most recently that fit
+in that total. It doesn't see the others, so its answers about them can be
+incomplete. To ask about several long PDFs, start a separate chat for each one.
+To compare PDFs in one chat, attach only the pages you need, up to 100 in total.
+
 ## Voice input
 
 You can dictate a message instead of typing it. Click the microphone icon
-next to the send button in the message input, speak, and finish the recording.
-The transcript goes into the message input at the cursor, with punctuation and
+next to the send button in the message input and speak. To finish, press Enter
+or click the level bars that replace the icon. On a touch screen, tap ✓. The
+transcript goes into the message input at the cursor, with punctuation and
 without filler words. Edit it if you need to, then send it.
 
 <iframe
@@ -396,9 +447,8 @@ On desktop, use the dictation shortcut, a right-hand modifier key:
 - Press **Esc** to cancel a recording, or **Enter** to finish it. Press
   **Enter** again to send the message.
 
-A single tap does nothing, and the shortcut doesn't start a recording when you
-use the key as part of another shortcut. The shortcut works while the Cube tab
-is active.
+The shortcut doesn't start a recording when you use the key as part of another
+shortcut. It works while the Cube tab is active.
 
 The default key is Right Option (⌥) on macOS and Right Ctrl on Windows and
 Linux. To pick another key or turn the shortcut off, use
@@ -407,9 +457,8 @@ page.
 
 ### Recording limit
 
-A recording can be up to 2 minutes long. The level bars in the message input
-turn amber after 1 minute and red in the last 15 seconds. At 2 minutes, the
-recording stops and is transcribed.
+A recording can be up to 2 minutes long. At 2 minutes, the recording stops and
+is transcribed.
 
 ### When dictation fails
 
@@ -504,11 +553,11 @@ from a workbook's chat panel, Cube for Sheets, or Cube for Excel.
 
 {/* TODO: screenshot — Recent chats in the main sidebar with a running-chat spinner, a branch icon, and the ⋮ menu open on Rename */}
 
-To find any chat, click the magnifier next to **Recent chats**, or press ⌘K on
-macOS or Ctrl+K on Windows and Linux. Type to search your chats, workbooks, and
-explorations by name, or pick a command such as **Start new chat** or
-**Create workbook**. Without a search term, the dialog shows your recent chats,
-workbooks, and explorations.
+To search your chats, workbooks, and explorations by name, click the magnifier
+next to **Recent chats**, or press ⌘K on macOS or Ctrl+K on Windows and Linux.
+The search also finds chats from Cube for Sheets and Cube for Excel, but not
+chats from a workbook's chat panel. You can also pick a command there, such as
+**Start new chat** or **Create workbook**.
 
 {/* TODO: screenshot — the search dialog with Recent Chats, Recent Workspace and Recent Explorations sections and the Commands section */}
 
@@ -516,13 +565,12 @@ To rename a chat, click ⋮ next to it in **Recent chats** and click **Rename**,
 or double-click its name in the chat header. Only the owner of a chat can
 rename it.
 
-In the chat panel of a workbook, a dashboard, or the Semantic Model IDE, click
-**Chat history** in the panel header to reopen an earlier chat. In a workbook
-or a dashboard, it lists the chats started there and the chats not tied to a
-workbook. In the Semantic Model IDE, it lists all your chats in the deployment.
-Chats from Cube for Sheets or Cube for Excel aren't in either list. They're
-under **Chat History** in the [Cube for Sheets](/docs/integrations/google-sheets#chat)
-or [Cube for Excel](/docs/integrations/microsoft-excel#chat) pane.
+To reopen a chat from a chat panel, click **Chat history** in the panel header.
+In Explore and the Semantic Model IDE, it lists your most recent chats in the
+deployment, including the ones you started in a workbook or a dashboard. In a
+workbook or a dashboard, it lists only the chats started there and the chats not
+tied to a workbook. If you don't see a chat there, look for it in Explore or the
+IDE, or open the workbook or dashboard where you started it.
 
 <Frame>
   <img
@@ -536,6 +584,11 @@ or [Cube for Excel](/docs/integrations/microsoft-excel#chat) pane.
     alt="Chat history picker opened from the chat panel of a workbook, with a search field and two past chats"
   />
 </Frame>
+
+**Chat history** doesn't list chats from Cube for Sheets or Cube for Excel. Find
+them with the search, or under **Chat History** in the
+[Cube for Sheets](/docs/integrations/google-sheets#chat) or
+[Cube for Excel](/docs/integrations/microsoft-excel#chat) pane.
 
 ## Sharing
 

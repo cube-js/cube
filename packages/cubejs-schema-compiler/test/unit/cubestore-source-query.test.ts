@@ -1,4 +1,4 @@
-import { createQuery, CubeStoreQuery, CubeStoreSourceQuery } from '../../src';
+import { createQuery, CubeStoreQuery, CubeStoreSourceQuery, PostgresQuery } from '../../src';
 import { prepareYamlCompiler } from './PrepareCompiler';
 
 const compilers = prepareYamlCompiler(`
@@ -7,7 +7,6 @@ cubes:
     sql_table: lake.shop.orders
     dimensions:
       - { name: id, sql: id, type: number, primary_key: true }
-      - { name: status, sql: status, type: string }
       - { name: created_at, sql: created_at, type: time }
     measures:
       - { name: count, type: count }
@@ -27,11 +26,12 @@ describe('Cube Store dialect', () => {
     const source = query({ measures: ['orders.count'] });
 
     expect(source).toBeInstanceOf(CubeStoreSourceQuery);
+    expect(source).toBeInstanceOf(PostgresQuery);
 
     const external = source.externalQuery();
 
     expect(external).toBeInstanceOf(CubeStoreQuery);
-    expect(external).not.toBeInstanceOf(CubeStoreSourceQuery);
+    expect(external).not.toBeInstanceOf(PostgresQuery);
   });
 
   it('converts time zones by name in the data source', () => {

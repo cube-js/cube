@@ -2,7 +2,8 @@ use crate::app_metrics;
 use crate::di_service;
 use crate::remotefs::ExtendedRemoteFs;
 use crate::remotefs::{
-    join_remote_path, CommonRemoteFsUtils, LocalDirRemoteFs, RemoteFile, RemoteFs,
+    join_remote_path, CommonRemoteFsUtils, IcebergLocation, LocalDirRemoteFs, RemoteFile, RemoteFs,
+    ICEBERG_TABLES_DIR,
 };
 use crate::util::lock::acquire_lock;
 use crate::CubeError;
@@ -606,6 +607,14 @@ impl RemoteFs for S3RemoteFs {
 
 #[async_trait]
 impl ExtendedRemoteFs for S3RemoteFs {
+    fn iceberg_location(&self) -> Result<IcebergLocation, CubeError> {
+        IcebergLocation::in_s3(
+            &self.bucket.load(),
+            &self.s3_path(ICEBERG_TABLES_DIR),
+            false,
+        )
+    }
+
     async fn list_by_page(
         &self,
         remote_prefix: String,

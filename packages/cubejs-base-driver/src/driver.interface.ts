@@ -136,6 +136,10 @@ export type StreamOptions = {
    * database job/query for tracing (e.g. BigQuery job labels).
    */
   requestId?: string;
+  /**
+   * The rows are going to be written as CSV that Cube Store reads.
+   */
+  forImport?: boolean;
 };
 
 export type StreamingSourceOptions = {
@@ -249,6 +253,13 @@ export interface DriverInterface {
   uploadTableWithIndexes(
     table: string, columns: TableStructure, tableData: DownloadTableData, indexesSql: IndexesSQL, uniqueKeyColumns: string[], queryTracingObj: any, externalOptions: ExternalCreateTableOptions
   ): Promise<void>;
+  /**
+   * Creates a table with the rows of a query on `source`, if both are the same database, which
+   * then runs the query and keeps its rows. Resolves to `false`, with nothing done, if it can't.
+   */
+  createTableFromQuery?: (
+    source: DriverInterface, table: string, sql: string, params: unknown[], queryTracingObj: any, externalOptions: ExternalCreateTableOptions
+  ) => Promise<boolean>;
   loadPreAggregationIntoTable: (preAggregationTableName: string, loadSql: string, params: any, options: any) => Promise<any>;
   //
   query<R = unknown>(query: string, params: unknown[], options?: QueryOptions): Promise<R[]>;

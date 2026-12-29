@@ -1,23 +1,44 @@
 ---
 title: Cube Store
-description: Build a data model on tables that are in Cube Store, over the same connection that Cube uses for pre-aggregations.
+description: Build a data model on tables that are in Cube Store, or on Iceberg and Hive tables that Cube Store reads, over the same connection that Cube uses for pre-aggregations.
 ---
 
-[Cube Store][ref-cube-store] keeps [pre-aggregations][ref-pre-aggs] for Cube. It can also be
-a data source. Connect it to build cubes on tables that are already in Cube Store, with no
-second database to run. Cube can also build pre-aggregations from those cubes, in the same
-Cube Store.
+[Cube Store][ref-cube-store] keeps [pre-aggregations][ref-pre-aggs] for Cube. In Cube Core,
+where you run Cube Store yourself, it can also be a data source. Connect it to build cubes on
+tables that are already in Cube Store, with no second database to run. Cube can also build
+pre-aggregations from those cubes, in the same Cube Store.
+
+In Cube Core and in Cube, the cubes can also read [Iceberg tables][ref-iceberg-model] and
+[Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables) through Cube Store.
+Both are in preview. In Cube, reach out to the
+[Cube support team](/admin/account-billing/support) to activate them for your account. In Cube Core,
+they need no activation.
 
 ## Prerequisites
 
-- Cube Store of the same version as Cube, already
-  [set up for pre-aggregations][ref-connecting].
-- Tables to query in Cube Store.
+- In Cube Core, Cube Store of the same version as Cube, already
+  [set up for pre-aggregations][ref-connecting]. In Cube, every deployment already has
+  Cube Store.
+- Tables to query: Iceberg or Hive tables in a [catalog connected to Cube Store][ref-iceberg-catalog],
+  [Iceberg tables in the storage of Cube Store](/docs/pre-aggregations/iceberg-external-tables)
+  or, in Cube Core only, other tables that are in Cube Store.
 
 ## Setup
 
-This data source is for Cube Core, where you run Cube Store yourself. Add the following to the
-`.env` file of your project:
+In Cube, if Cube Store is your only data source, set `CUBEJS_DB_TYPE=cubestore` in the
+deployment's **Settings → Environment variables**. If you have a data warehouse or another
+database too, set the variables from [Next to another data source](#next-to-another-data-source)
+there instead. In both cases, don't add the `CUBEJS_CUBESTORE_*` variables from the examples
+below, because the deployment is already connected to its Cube Store.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
+In Cube Core, if you have a data warehouse or another database too, go to
+[Next to another data source](#next-to-another-data-source). If Cube Store is your only data
+source, add the following to the `.env` file of your project:
 
 ```dotenv
 CUBEJS_DB_TYPE=cubestore
@@ -29,20 +50,46 @@ Cube then queries your tables over the connection it already has for pre-aggrega
 
 ### Next to another data source
 
-If you have a data warehouse too, add Cube Store as one of
-[multiple data sources][ref-multiple-data-sources], and set `data_source` in the cubes
-that read from it:
+Add Cube Store as one of [multiple data sources][ref-multiple-data-sources]. Keep the variables
+of the other database and, in Cube Core, the `CUBEJS_CUBESTORE_*` variables. Add these:
 
 ```dotenv
-CUBEJS_DATASOURCES=default,cubestore
-CUBEJS_DB_TYPE=postgres
-CUBEJS_DS_CUBESTORE_DB_TYPE=cubestore
+CUBEJS_DATASOURCES=default,cube_store
+CUBEJS_DS_CUBE_STORE_DB_TYPE=cubestore
 ```
+
+In `CUBEJS_DATASOURCES`, `default` is the other database, and `cube_store` is a name you choose.
+In Cube, don't choose `cubestore` or `cache`, in any letter case. The [agent](/admin/ai) uses these
+names to query Cube Store in another SQL dialect than
+[the one of your cubes](#write-sql-for-your-cubes).
+
+If you already set `CUBEJS_DATASOURCES`, add the name you chose to its list. The second variable has
+that name in uppercase, after `CUBEJS_DS_`. Set `data_source` to the name in the cubes that read from
+Cube Store:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: shop.orders
+    data_source: cube_store
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `shop.orders`,
+  data_source: `cube_store`
+})
+```
+
+</CodeGroup>
 
 ### A separate Cube Store
 
-To query tables in another Cube Store than the one with your pre-aggregations, set its
-address with the variables of the data source:
+In Cube Core, to query tables in another Cube Store than the one with your
+pre-aggregations, keep the `CUBEJS_CUBESTORE_*` variables, and set the address of the
+other one in `CUBEJS_DB_*`:
 
 ```dotenv
 CUBEJS_DB_TYPE=cubestore
@@ -52,33 +99,146 @@ CUBEJS_DB_PORT=3030
 
 You can also set the address as a URL, `CUBEJS_DB_URL=ws://another-cube-store-router:3030`.
 
-Cube uses these variables only together with `CUBEJS_DB_TYPE=cubestore`. If
+If Cube Store is [next to another data source](#next-to-another-data-source), put the name of
+the data source in these variables too:
+
+```dotenv
+CUBEJS_DS_CUBE_STORE_DB_TYPE=cubestore
+CUBEJS_DS_CUBE_STORE_DB_HOST=another-cube-store-router
+CUBEJS_DS_CUBE_STORE_DB_PORT=3030
+```
+
+Cube uses the address only if a variable sets the type to `cubestore`, as in these examples. If
 [`driver_factory`][ref-driver-factory] sets the type instead, return the `host` and `port`
 from it too.
 
+## Write SQL for your cubes
+
+Write the SQL of cubes on Cube Store tables in the Postgres dialect. Put a name in double quotes
+if it has uppercase letters, because Cube Store reads an unquoted `customerId` as `customerid`.
+Backticks don't work.
+
+<CodeGroup>
+
+```yaml title="YAML"
+dimensions:
+  - name: customer
+    sql: '{CUBE}."customerId"'
+    type: string
+```
+
+```javascript title="JavaScript"
+dimensions: {
+  customer: {
+    sql: `${CUBE}."customerId"`,
+    type: `string`
+  }
+}
+```
+
+</CodeGroup>
+
+Statements that you run through a MySQL client, or in a [Source SQL tab][ref-source-sql] with
+**Cube Store** selected, such as the ones in [Join tables](#join-tables), use a different dialect,
+similar to MySQL. There, you can put names in backticks, and unquoted
+names keep their case. So, a column that you create there as `customerId` needs double quotes in
+your cubes.
+
+Cube converts a `time` dimension to the [time zone of the query][ref-time-zone], so don't convert
+it to local time in its `sql`. In other dimensions and measures, convert the column, not a reference
+to a `time` dimension, such as `{created_at}`, because Cube already converts the dimension.
+
+Cube Store differs from Postgres in these ways:
+
+- Give `TO_CHAR` and `TO_TIMESTAMP` strftime patterns, such as `'%Y-%m-%d'`. With a Postgres
+  pattern, such as `'YYYY-MM-DD'`, `TO_TIMESTAMP` fails, and `TO_CHAR` returns the pattern itself,
+  with no error.
+- `TO_TIMESTAMP` needs a full date: a pattern such as `'%Y-%m'` fails. If the pattern has hours, it
+  also needs minutes, and `%p` with the 12-hour `%I`. Otherwise, `TO_TIMESTAMP` returns midnight,
+  with no error.
+- `TO_CHAR` can't format numbers. Use `amount::decimal(18, 2) || ''` instead, which returns text
+  such as `10.50`.
+- To get the time as text in the time zone of the query, for example in a `string` dimension, use
+  `TO_CHAR` on the result of [`SQL_UTILS.convertTz`][ref-sql-utils]. To get it in one fixed time
+  zone, use
+  `TO_CHAR(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York', '%Y-%m-%d %H:%M')`.
+- To get the time as a timestamp in the time zone of the query, for example in a measure, use
+  `SQL_UTILS.convertTz` alone. To get it in one fixed time zone, use
+  `TO_LOCAL_TIME(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York')`. Without
+  `TO_LOCAL_TIME`, a query that reads only tables of Cube Store itself fails with
+  `Unsupported data type`. A query of Iceberg or Hive tables, and a pre-aggregation that
+  [Cube Store builds by itself](#pre-aggregation-build-strategies), get the time in UTC, with no
+  error. If you cast the value to `timestamp` instead, you always get the time in UTC.
+- If the `sql` of a dimension or measure returns a `DATE`, queries that read it can fail with
+  `unsupported type Date32`, and so can
+  [builds that load rows into Cube](#builds-that-load-rows-into-cube), because Cube Store can't
+  return dates. Use `DATE_TRUNC('day', created_at)` instead of `created_at::date` or
+  `CAST(created_at AS DATE)`, and `TO_TIMESTAMP` instead of `TO_DATE`. Queries of Iceberg and Hive
+  tables don't have this problem, because Cube Store returns their dates as timestamps.
+- Cast the result of `STRING_AGG` to text, as in `STRING_AGG(status, ',')::text`. Without the cast,
+  a query that reads only tables of Cube Store itself fails. Queries of Iceberg and Hive tables, and
+  pre-aggregations that Cube Store builds by itself, don't need the cast.
+- To get the time between two timestamps in seconds, use
+  `EXTRACT(EPOCH FROM shipped_at) - EXTRACT(EPOCH FROM created_at)`. Don't use
+  `EXTRACT(EPOCH FROM (shipped_at - created_at))`. It can drop the fraction of a second, and returns
+  `NULL`, with no error, if the timestamps are more than 68 years apart.
+  If the timestamps have fractions of a second, round the result before you group or compare it, as in
+  `ROUND((EXTRACT(EPOCH FROM shipped_at) - EXTRACT(EPOCH FROM created_at)) * 1000) / 1000`.
+- Don't return the difference itself, as in `shipped_at - created_at`. A query that reads only tables
+  of Cube Store itself then fails. Queries of Iceberg and Hive tables, and pre-aggregations that Cube
+  Store builds by itself, return text such as `PT192600S`. In the SQL API, that text is `NULL` if the
+  dimension or measure is a number.
+- You can compare the difference of two timestamps with an interval, as in
+  `shipped_at - created_at > INTERVAL '1 day'`. This fails if the timestamps are centuries
+  apart, as with `9999-12-31`. For this case, and before you use a difference and an interval
+  together in any other way, see [Limitations](#limitations).
+- `EXTRACT(HOUR FROM (shipped_at - created_at))` returns the whole time in hours: 1445 for 60 days
+  and 5 hours, where Postgres returns 5. To get 5, use
+  `EXTRACT(HOUR FROM (shipped_at - created_at)) % 24`. `MINUTE` and `SECOND` also return the whole
+  time, and need `% 60`.
+- You can't multiply an interval, as in `INTERVAL '1 day' * days`. Calculate with seconds
+  instead: `TO_TIMESTAMP(EXTRACT(EPOCH FROM created_at) + days * 86400)`.
+- `SIMILAR TO` reads its pattern as a regular expression, and matches any part of the value, with no
+  error. So, `'a%'` doesn't match `active`, and `'active'` matches `inactive`. Use
+  `status LIKE 'a%'`, or `~` with a regular expression, as in `status ~ '^(active|new)$'`.
+- Cube Store doesn't have some functions of Postgres, such as `MOD` (use `%`), `AGE` and
+  `PERCENTILE_DISC`. A query that calls one fails with an error such as `Invalid function 'mod'`.
+
 ## Environment variables
+
+For a [named data source](#next-to-another-data-source), put its name in each variable, as in
+`CUBEJS_DS_CUBE_STORE_DB_HOST` or `CUBEJS_DS_CUBE_STORE_CONCURRENCY`.
 
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host of a Cube Store other than the one for pre-aggregations. If it, `CUBEJS_DB_PORT` and `CUBEJS_DB_URL` aren't set, Cube uses the connection for pre-aggregations. If only the port is set, the host is `CUBEJS_CUBESTORE_HOST`. | A valid host name | ❌ |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the Cube Store at `CUBEJS_DB_HOST`. If it isn't set, Cube uses `CUBEJS_CUBESTORE_PORT`. | A valid port number | ❌ |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host of a Cube Store other than the one for pre-aggregations. If it, `CUBEJS_DB_PORT` and `CUBEJS_DB_URL` aren't set, Cube uses the connection for pre-aggregations. | A valid host name | ❌ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the Cube Store at `CUBEJS_DB_HOST`. If it isn't set, Cube uses `CUBEJS_CUBESTORE_PORT`. If only the port is set, the host is `CUBEJS_CUBESTORE_HOST`. | A valid port number | ❌ |
 | [`CUBEJS_DB_URL`](/reference/configuration/environment-variables#cubejs_db_url) | The WebSocket URL of a Cube Store other than the one for pre-aggregations. It takes precedence over `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT`. | A valid URL | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `5`. | A valid number | ❌ |
 
 ## Join tables
 
-Cube Store joins two tables only if both have an index that starts with the columns of the
-join, or have those columns first. Otherwise, the query fails with
+The rules in this section are for queries that read only tables of Cube Store itself. Joins need
+no indexes in a query that reads an Iceberg or Hive table, in `CREATE TABLE ... AS`, and in
+[pre-aggregations that Cube Store builds by itself](#pre-aggregation-build-strategies). A query
+can also join both kinds of tables. See
+[Join with pre-aggregations and other Cube Store tables](/docs/pre-aggregations/iceberg-queries#join-with-cube-store-tables).
+
+Cube Store joins two tables if each of them has an index that starts with the columns of the
+join, or has these columns first in `CREATE TABLE`. In both cases, only columns that the query
+filters with `=` can come before them. Otherwise, the query fails with
 `Can't find index to join table`.
 
 The tables you join to, such as `customers` below, must also be small. By default, they can
 have at most 4 Cube Store partitions in total, or the query fails with
 `Max number of joined partitions per batch limit is hit`. See
-[Distributed joins][ref-distributed-joins] for all the rules and how to raise the limit.
+[Distributed joins][ref-distributed-joins] for all the rules and how to raise the limit. In the SQL
+API, a join of two subqueries can also return a wrong result, with no error. See
+[Limitations](#limitations).
 
 Create the indexes together with the tables, because Cube Store can't add an index to a table
-that has data. If a table with data lacks the index, create the table again with the index and
-reload the data. To run these statements, [connect to Cube Store][ref-sql-connecting] with a
+that has data. If a table with data lacks the index, [copy it](#copy-a-table) into a table that
+has the index. To run these statements, [connect to Cube Store][ref-sql-connecting] with a
 MySQL client:
 
 ```sql
@@ -92,6 +252,8 @@ CREATE TABLE shop.customers (id int, city varchar);
 INSERT INTO shop.orders (id, customer_id, amount) VALUES (1, 1, 10.5), (2, 1, 20);
 INSERT INTO shop.customers (id, city) VALUES (1, 'Berlin');
 ```
+
+`shop.customers` needs no `INDEX`, because `id`, its column in the join, is its first column.
 
 You can then join the cubes as usual:
 
@@ -179,6 +341,65 @@ cube(`customers`, {
 
 </CodeGroup>
 
+### Copy a table
+
+To add an index to a table with data, or to keep the result of a query as a table, create a table
+from a query. Run the statement against Cube Store, as described in
+[Connecting][ref-sql-connecting]. To run it in a [Source SQL tab][ref-source-sql], first turn on
+**Enable DDL operations in SQL** in the deployment's **Settings → Configuration**. If the schema of
+the new table doesn't exist, create it with `CREATE SCHEMA`.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bafbcdeb-1c73-4387-ac9d-286dade175cc/-/format/auto/-/quality/smart/enable-ddl-operations-light.png" alt="Configuration flags in the deployment settings, with the Enable DDL operations in SQL toggle turned off" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/686094cd-2908-40be-aacb-95d42fbf1b5a/-/format/auto/-/quality/smart/enable-ddl-operations-dark.png" alt="Configuration flags in the deployment settings, with the Enable DDL operations in SQL toggle turned off" />
+</Frame>
+
+In Cube, `CREATE TABLE ... AS` also needs Iceberg tables to be activated for your account, even if the
+query reads none. Otherwise, it fails with `Iceberg tables are not enabled for this deployment`. To
+activate them, reach out to the [Cube support team](/admin/account-billing/support).
+
+Put the query in parentheses if you add indexes after it:
+
+```sql
+CREATE TABLE shop.customers_by_city AS (SELECT * FROM shop.customers)
+  INDEX by_city (city);
+```
+
+The query can read tables of Cube Store itself, [Iceberg tables](/docs/pre-aggregations/iceberg-tables#query-tables) and
+[Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables). The new
+table gets its columns from the query, but not the indexes of the tables that the query reads. List
+every index that the new table needs. You can query the table once it has all rows. If
+the query fails, there's no new table. The query fails if it takes longer than
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. It can also reach the
+same memory and disk limits as [pre-aggregation builds](#pre-aggregation-build-strategies).
+
+You can query the copy in SQL, and in Cube Core also from a cube: set `sql_table` of the cube to
+the name of the copy, here `shop.customers_by_city`. Rows
+that you add to `shop.customers` later aren't added to the copy.
+
+## Large results
+
+By default, Cube loads the whole result of a query into memory before it returns it, and the
+result must fit within the [message size limits][ref-message-size]. To read larger results
+through the SQL API, turn on [streaming][ref-sql-api-streaming]. Cube Store then sends the result
+in parts, and only as fast as the client reads them.
+
+A streamed query on Iceberg or Hive tables runs while the client reads. For tables of Cube Store itself,
+the Cube Store router first loads the whole result into its memory, so it needs enough memory for
+the result.
+
+Cube Store stops a streamed query that runs for longer than
+[`CUBESTORE_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubestore_query_timeout),
+120 seconds by default. The time that Cube Store waits for the client to read doesn't count, but
+no single wait can be longer than the timeout either. If you run Cube
+Store yourself, you can raise `CUBESTORE_QUERY_TIMEOUT` to let a query run longer. If your clients pause for longer than the timeout, or if a
+query needs more than 10 minutes to return its first row, see
+[`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_stream_idle_timeout)
+for the two timeouts to raise.
+
+If the connection to Cube Store breaks after the first rows, the query fails, and you have
+to run it again.
+
 ## Pre-aggregation feature support
 
 ### `count_distinct_approx`
@@ -188,29 +409,147 @@ pre-aggregations that Cube builds from Cube Store tables.
 
 ## Pre-aggregation build strategies
 
-Cube builds pre-aggregations from Cube Store tables with the
-[simple][ref-build-strategies] strategy: it loads the whole result of the query into memory,
-and uploads it to Cube Store as a new table. Batching and export buckets aren't supported, so
-a large pre-aggregation needs a lot of memory on the Cube instance. The result of each build
-query must also fit in one message from Cube Store, 100 MiB by default (see
-[Message size limits][ref-message-size]). To make these results smaller, split the
-pre-aggregation into partitions with [`partition_granularity`][ref-partition-granularity].
+Cube Store builds pre-aggregations from its own tables and from Iceberg and Hive tables by itself.
+Depending on how much data the query reads and which nodes have it,
+[workers share the query](/docs/pre-aggregations/iceberg-query-performance#run-queries-on-workers)
+and each writes its part of the rows, or the router does all the work. In both cases, no rows pass
+through Cube. This way, a large pre-aggregation needs no more memory on the Cube instance than a
+small one, and you don't need an [export bucket][ref-export-bucket]. Partitions and
+incremental refresh work as with other data sources, and so do indexes, except with
+[`external: false`](#limitations).
+
+The build of one partition, or of a pre-aggregation without partitions, fails if it takes longer
+than 10 minutes. Split the pre-aggregation into smaller partitions with
+[`partition_granularity`][ref-partition-granularity]. If you run Cube Store yourself, you can also raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the
+router, together with [`CUBEJS_DB_QUERY_TIMEOUT`][ref-query-timeout] in Cube, which has the same
+default. The time that a build waits for memory counts too. If you run Cube Store yourself and builds
+time out while they wait, see
+[Set memory, disk and time limits](/docs/pre-aggregations/iceberg-query-performance#set-memory-disk-and-time-limits).
+
+In Cube Store, these builds share the memory and disk limits of Iceberg queries, even if they
+read no Iceberg or Hive table. If a build reaches one of these limits, split the pre-aggregation into smaller
+partitions. If you run Cube Store yourself, you can also raise
+[`CUBESTORE_ICEBERG_MEMORY_LIMIT`](/reference/configuration/environment-variables#cubestore_iceberg_memory_limit)
+for the memory limit, or
+[`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](/reference/configuration/environment-variables#cubestore_iceberg_max_spill_size)
+for the disk limit.
+
+### Builds that load rows into Cube
+
+If the tables are in [a separate Cube Store](#a-separate-cube-store), Cube builds pre-aggregations
+with the [simple][ref-build-strategies] strategy.
+
+Cube loads the whole result of the query into memory, and uploads it to the Cube Store with
+your pre-aggregations, so a large pre-aggregation needs a lot of memory on the Cube instance. The
+result of each build query must also fit in one message from Cube Store, 100 MiB by default.
+Otherwise, the build fails with
+`Cube Store response size exceeds the maximum message size`. To make the results smaller, use
+[`partition_granularity`][ref-partition-granularity]. You can also raise the limit (see
+[Message size limits][ref-message-size]).
+
+Pre-aggregations with [`external: false`][ref-external], the default for `original_sql`, are built
+differently. They stay in the Cube Store that has the tables, which builds them by itself.
 
 ## Limitations
 
-- Pre-aggregations with [`external: false`][ref-external] don't work, because Cube Store has no
-  `CREATE TABLE AS SELECT`. This includes `original_sql` pre-aggregations, which default to
-  `external: false`.
-- A query that returns a value of type `DATE` fails. In the `sql` of a dimension, use
-  `DATE_TRUNC('day', created_at)` instead of `CAST(created_at AS DATE)`.
-- In the SQL API, `CURRENT_DATE`, `DATE` and casts to `DATE` return midnight timestamps
-  instead of dates. To get a date as text, use `created_at::date::text`. A
-  cast to text of an expression with a date in it, such as `MAX(created_at::date)::text`,
-  includes the time.
-- In the SQL API, `GROUP BY ROLLUP` and `GROUP BY CUBE` fail.
-- In the SQL API, streamed queries fail, because Cube Store can't stream. Keep
-  [`CUBESQL_STREAM_MODE`](/reference/configuration/environment-variables#cubesql_stream_mode)
-  set to `false`, its default.
+- A statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a row fails. For how
+  Cube Store counts them and what to do instead, see
+  [Limitations of Iceberg queries](/docs/pre-aggregations/iceberg-queries#limits-of-statements).
+- A query that reads only tables of Cube Store itself fails with
+  `Query plan is nested too deeply to execute` if its plan has more than 150 levels. Subqueries
+  inside each other add levels. Each switch between `+` and `-` in a chain such as `a + b - c + d`
+  adds one too, but a chain of only `+` or only `OR` adds a single level, however long it is. Divide
+  the query into several. If you run Cube Store yourself, you can raise
+  [`CUBESTORE_MAX_QUERY_PLAN_DEPTH`](/reference/configuration/environment-variables#cubestore_max_query_plan_depth)
+  instead, together with the stack sizes described there.
+- A query can't always return a date or timestamp outside of 1677-09-21 to 2262-04-11, for example
+  `9999-12-31`. To get such a value in every API, add a `string` dimension that casts the column to
+  text, as in `CAST(valid_to AS VARCHAR)`. Without the cast:
+  - A query that reads only tables of Cube Store itself, which include pre-aggregations, fails with
+    an error such as `has a time outside of 1677-09-21 to 2262-04-11`.
+  - A query of Iceberg or Hive tables returns the value in the REST (JSON) API. In the SQL API,
+    a `time` dimension, or `MIN` or `MAX` of one, returns `NULL` instead, with no error.
+
+  Queries of all these tables also fail in these cases:
+  - They filter by a date outside of this range, as in `valid_to = '9999-12-31'` or a date range
+    that ends in 9999. Filter by a date inside it instead, as in `valid_to > '2262-01-01'`.
+  - They group such values by a granularity of a week or longer, or by a
+    [custom granularity][ref-custom-granularities] with an `interval` other than `1 second`,
+    `1 minute`, `1 hour` or `1 day`, such as `15 minutes` or `24 hours`. Set a date range that leaves
+    these values out, such as `2000-01-01` to `2100-12-31`.
+  - They compare an interval with the difference of two timestamps that are more than about 292 years
+    apart, as in `valid_to - valid_from > INTERVAL '1 day'`. Compare seconds instead, as in
+    `EXTRACT(EPOCH FROM valid_to) - EXTRACT(EPOCH FROM valid_from) > 86400`.
+- If Cube Store is older than Cube, upgrade it to the version of Cube. With a Cube Store before
+  1.8.48, queries that read your tables fail with `does not support the Postgres dialect`, and
+  pre-aggregation builds fail too. A later Cube Store may still not be able to build
+  pre-aggregations by itself. Cube then [loads the rows](#builds-that-load-rows-into-cube), and the
+  build of a pre-aggregation with [`external: false`][ref-external] fails with
+  `does not support CREATE TABLE ... AS SELECT`.
+- If a pre-aggregation with [`external: false`][ref-external] has indexes, its build fails with
+  `table already has data`. Remove the indexes. A rollup can keep them if you remove
+  `external: false` instead.
+- By default, a decimal column keeps up to 27 digits. If its type has more than 5 digits after the
+  decimal point, the column keeps 10 there and up to 17 before the point. A pre-aggregation build,
+  or a `CREATE TABLE ... AS`, rounds digits after the point that don't fit. It fails with
+  `Can't store a value of the column` if the digits before the point don't fit. To keep up to 38
+  digits, set
+  [`CUBESTORE_ALLOW_DECIMAL128`](/reference/configuration/environment-variables#cubestore_allow_decimal128)
+  to `true` on every node if you run Cube Store yourself. Otherwise, if a build fails, cast the value
+  to a decimal type with at most 5 digits after the point, such as `DECIMAL(27, 2)`. If the value has
+  too many digits before the point for that, cast it to `DOUBLE`. For a pre-aggregation, add the cast
+  to the `sql` of the dimension or measure. For a `CREATE TABLE ... AS`, add it to the query.
+- `GREATEST`, `LEAST`, `NULLIF`, `MIN` and `MAX` can give a wrong result, with no error, if they mix
+  the difference of two timestamps with an interval of days or months, as in
+  `GREATEST(shipped_at - created_at, INTERVAL '1 day')`. So can `ORDER BY`, `GROUP BY`, `DISTINCT`
+  and `IN` with a subquery. Use seconds instead, as in
+  `GREATEST(EXTRACT(EPOCH FROM shipped_at) - EXTRACT(EPOCH FROM created_at), 86400)`. Comparisons
+  with `=`, `>`, `BETWEEN` or `IN` with a list don't have this problem, including in `CASE` and in
+  the `WHERE` of a subquery.
+- A query fails if two of its dimensions, or two of its measures, differ only in a cast or a time
+  zone, such as the dimensions `amount` and `amount::int`. To one of them, add an operation that
+  doesn't change its value. If the `sql` of a measure has an aggregate function, put the operation
+  inside it, as in `SUM(amount::int + 0)`. If more than two differ this way, repeat the operation,
+  as in `+ 0 + 0`, so that each one is different. The operation depends on the type:
+  - For text, `|| ''`, as in `amount::text || ''`. This also works after `TO_CHAR(…)`.
+  - For a number, `+ 0`, as in `amount::int + 0`.
+  - For a timestamp, `+ INTERVAL '0 days'`, as in `TO_LOCAL_TIME(…) + INTERVAL '0 days'`.
+- In the SQL API, a cast to text of an expression with a date in it, such as
+  `MAX(created_at::date)::text`, includes the time. A cast of the date itself, such as
+  `created_at::date::text`, doesn't.
+- In the SQL API, Cube runs some joins of two subqueries with `GROUP BY` itself, as
+  [post-processing][ref-post-processing], and not in Cube Store. Without
+  [streaming][ref-sql-api-streaming], Cube then reads each subquery only up to the
+  [row limit][ref-row-limit], 50,000 rows by default, so the result can be wrong, with no error.
+  This affects:
+  - **`RIGHT` and `FULL` joins,** always. Instead of a `RIGHT` join, swap the subqueries and use a
+    `LEFT` join. If the cube in its right subquery has pre-aggregations, also set the variable from
+    the next item. A `FULL` join can't run in Cube Store.
+  - **`LEFT` and `INNER` joins,** if the cube in the right subquery has pre-aggregations. Some of
+    these joins still run in Cube Store. To run all of them there, set
+    [`CUBESQL_SQL_PUSH_DOWN_PRE_AGGREGATIONS`](/reference/configuration/environment-variables#cubesql_sql_push_down_pre_aggregations)
+    to `false`. All [queries with pushdown][ref-pushdown] then read your tables, not
+    pre-aggregations.
+
+  To make Cube read every row of the subqueries in a join that it runs itself, such as a `FULL`
+  join, turn on streaming, or raise the [row limit][ref-row-limit] above the number of rows that
+  each subquery returns.
+
+  If you don't turn on streaming, you can get an error instead of a wrong result. Set
+  [`CUBESQL_FAIL_ON_LIMITLESS_POST_PROCESSING`](/reference/configuration/environment-variables#cubesql_fail_on_limitless_post_processing)
+  to `true`. Such a join then fails unless each subquery has a `LIMIT` within the row limit. With
+  the `LIMIT`, the join uses only the rows within it. The variable applies to all SQL API queries,
+  so it can also reject others with post-processing, such as a sort or a filter that Cube runs
+  itself.
+- In the SQL API, `GROUP BY ROLLUP` and `GROUP BY CUBE` over a subquery that has its own `GROUP BY`
+  fail if the query reads only tables of Cube Store itself, which include pre-aggregations.
+  Without such a subquery, as in a query directly on a cube, they can return no subtotals, with no
+  error. In both cases, get the subtotals with separate queries instead.
+
+  If a query fails because it reads a pre-aggregation of a cube on Iceberg or Hive tables, you can
+  also set
+  [`CUBESQL_SQL_PUSH_DOWN_PRE_AGGREGATIONS`](/reference/configuration/environment-variables#cubesql_sql_push_down_pre_aggregations)
+  to `false`. All [queries with pushdown][ref-pushdown] then read your tables, not pre-aggregations.
 - A [custom granularity][ref-custom-granularities] can't have an `interval` that mixes years,
   quarters or months with weeks, days or smaller units, such as `1 month 2 days`.
 
@@ -219,12 +558,24 @@ pre-aggregation into partitions with [`partition_granularity`][ref-partition-gra
 [ref-connecting]: /cube-core/running-in-production
 [ref-distributed-joins]: /docs/pre-aggregations/cube-store-architecture#distributed-joins
 [ref-sql-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#simple
 [ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
+[ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
 [ref-message-size]: /docs/pre-aggregations/cube-store-cache-and-queue#message-size-limits
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
 [ref-driver-factory]: /reference/configuration/config#driver_factory
 [ref-measure-types]: /reference/data-modeling/measures#type
+[ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
+[ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
+[ref-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
 [ref-external]: /reference/data-modeling/pre-aggregations#external
+[ref-pushdown]: /reference/core-data-apis/queries#query-with-pushdown
+[ref-post-processing]: /reference/core-data-apis/queries#query-with-post-processing
+[ref-row-limit]: /reference/core-data-apis/queries#row-limit
+[ref-iceberg-model]: /docs/pre-aggregations/iceberg-data-models
+[ref-iceberg-catalog]: /docs/pre-aggregations/iceberg-tables#connect-a-catalog
+[ref-time-zone]: /reference/core-data-apis/queries#time-zone
+[ref-sql-utils]: /reference/data-modeling/context-variables#sql_utils

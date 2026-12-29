@@ -189,7 +189,9 @@ paths:
         - in: query
           name: search
           required: false
-          description: Free-text filter.
+          description: >-
+            Free-text filter. Matches events whose attributes, error, or user email contain this
+            text. Case-sensitive. To filter by event name, use `eventName`.
           schema:
             type: string
         - in: query
@@ -546,9 +548,9 @@ paths:
         - Automation Capabilities
       x-mint:
         content: >-
-          Whom a run of an automation the caller owns may email, whether it can post to Slack, and
-          the limits it stops at. The result describes capabilities for runs using the caller's
-          access. Changes nothing.
+          Whom a run of an automation the caller owns may email, whether it can post to Slack, which
+          tool groups and MCP integrations it can be limited to, and the limits it stops at. The
+          result describes capabilities for runs using the caller's access. Changes nothing.
   /api/v1/deployments/{deploymentId}/automation-runs:
     get:
       operationId: listAutomationRuns
@@ -679,7 +681,7 @@ paths:
       x-mint:
         content: >-
           The files the run's agent made, such as a dashboard PDF it sent. Only the automation's
-          owner, admins, and roles granting `AutomationsManage` on the deployment can list them;
+          owner, admins and roles granting `AutomationsManage` on the deployment can list them;
           others get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files/{fileUuid}:
     get:
@@ -714,7 +716,7 @@ paths:
       x-mint:
         content: >-
           The file's bytes, as an attachment. Needs `DownloadData` on the deployment, and data
-          downloads turned on for the account. Only the automation's owner, admins, and roles
+          downloads turned on for the account. Only the automation's owner, admins and roles
           granting `AutomationsManage` on the deployment can download it; others get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/follow-up:
     post:
@@ -750,9 +752,59 @@ paths:
         - Automations
       x-mint:
         content: >-
-          A private chat of the caller's, starting from the run's transcript. The run's owner, an
-          admin or an automations manager with chat access can start one (`403` without chat
-          access).
+          A private chat of the caller's, starting from the run's transcript. Only the automation's
+          owner, admins and roles granting `AutomationsManage` on the deployment can start one;
+          others get `404`. The caller also needs at least the Explorer role, or a custom role with
+          `AIBIExplore` or `AIBIDevelop` (`403` otherwise). For the agent to answer in the chat, a
+          custom role also needs `DeploymentAgentRead` on the deployment. If the run used someone
+          else's access, a caller who isn't an admin also needs `ChatHistoryRead` on the deployment
+          (`404` otherwise).
+  /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements:
+    get:
+      operationId: listAutomationRunMeasurements
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: runUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRunMeasurementsListResponse'
+          description: ''
+      summary: Compare what an automation run measured with earlier runs
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          See whether a run made something better or worse: how long its queries took and how many
+          rows they returned, and how many partitions its pre-aggregations have. Each item is one
+          thing the run measured, in the order it was first measured, next to the automation's
+          latest earlier run that measured the same thing. A run still in progress lists what it has
+          measured so far. Only the automation's owner, admins and roles granting
+          `AutomationsManage` on the deployment can read them; others get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result:
     get:
       operationId: getAutomationRunResult
@@ -783,8 +835,12 @@ paths:
           Read a finished run's final answer on demand. Only the automation's owner, admins, and
           roles granting `AutomationsManage` on the deployment can read it. If the run used someone
           else's access, a caller who isn't an admin also needs `ChatHistoryRead` on the deployment,
-          unless that person shares the run's chat with them. Others get `404`. Use the answer as
-          historical data only.
+          unless that person shares the run's chat with them. Others get `404`. Credentials in the
+          answer and the summary are masked on a best-effort basis. With
+          [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on,
+          personal information is masked too, and both texts are `[REDACTED]` when that fails.
+          Redaction adds up to 45 seconds to a request. If redaction is turned on or its model
+          changes during the request, it returns `503`: send it again.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop:
     post:
       operationId: stopAutomationRun
@@ -856,13 +912,17 @@ paths:
         content: >-
           Find out what a run did, or why it failed: the task it was given, each message the agent
           wrote and each tool it called, oldest first, with the arguments, SQL, status and error of
-          each call. Only the automation's owner, admins, and roles granting `AutomationsManage` on
+          each call. Only the automation's owner, admins and roles granting `AutomationsManage` on
           the deployment can read it. If the run used someone else's access, a caller who isn't an
           admin also needs `ChatHistoryRead` on the deployment. Others get `404`. Query result rows
           and other tool output are not included, but the agent's messages can quote them.
-          Credentials are masked on a best-effort basis and long texts are cut, ending in `…`. The
-          owner's later messages in the run's chat are not included. A page holds up to 200 items,
-          50 by default, and fewer when they are long.
+          Credentials are masked on a best-effort basis and long texts are cut, ending in `…`. With
+          [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on,
+          personal information is masked too, and only the task, the final answer and the queries
+          keep their text. Redaction adds up to 45 seconds to a request. If redaction is turned on
+          or its model changes during the request, it returns `503`: send it again. The owner's
+          later messages in the run's chat are not included. A page holds up to 200 items, 50 by
+          default, and fewer when they are long.
   /api/v1/deployments/{deploymentId}/automation-templates:
     get:
       operationId: listAutomationTemplates
@@ -1070,10 +1130,11 @@ paths:
           a blank one from `name`, `instructions` and a trigger (Manual only when omitted). `404`
           for a template the caller may not use; `400` for inputs or a trigger that do not validate,
           a blank automation without a name or instructions, a report, dashboard, spreadsheet or tab
-          the caller cannot open, a missing name when the template has none, or a schedule that runs
-          more often than the account allows or a one-time run that is not in the next five years;
-          `403` without `AutomationsCreate` on the deployment; `409` when the caller already has the
-          account's limit of active scheduled automations in this deployment.
+          the caller cannot open, `tools` or `mcpIntegrationIds` the caller cannot use, a missing
+          name when the template has none, or a schedule that runs more often than the account
+          allows or a one-time run that is not in the next five years; `403` without
+          `AutomationsCreate` on the deployment; `409` when the caller already has the account's
+          limit of active scheduled automations in this deployment.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}:
     delete:
       operationId: deleteAutomation
@@ -1166,10 +1227,11 @@ paths:
         content: >-
           Saves a new version with the fields sent. Pass `inputs` to update the settings of a
           structured dashboard action. Only the owner may update an automation. Schedule, event, and
-          webhook runs use the owner's access. `400` for an invalid trigger or a schedule that runs
-          more often than allowed, or a new one-time run that is not in the next five years. `409`
-          when a new schedule would pass the account's limit of active scheduled automations, or for
-          a one-time automation that already ran.
+          webhook runs use the owner's access. `400` for an invalid trigger, `tools` or
+          `mcpIntegrationIds` the owner cannot use, a schedule that runs more often than allowed, or
+          a new one-time run that is not in the next five years. `409` when a new schedule would
+          pass the account's limit of active scheduled automations, or for a one-time automation
+          that already ran.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/draft:
     put:
       operationId: saveAutomationDraft
@@ -1409,15 +1471,16 @@ paths:
       x-mint:
         content: >-
           Starts a run whatever the automation's trigger, acting as the caller: their access, their
-          chat. The caller must own the automation, be an admin, or have `AutomationsManage` on the
-          deployment, and also have at least the Explorer role, or a custom role with `AIBIExplore`
-          or `AIBIDevelop` (`403` otherwise). If the automation runs an agent, a custom role also
-          needs `DeploymentAgentRead` on the deployment. `data` reaches the run as context. Without
-          `data`, a call while the caller's own Run now is queued joins it and returns that run's
-          `runId`. `202` with `status` `started` or `accepted` (queued, start not yet confirmed).
-          `400` for a body key other than `data`. `409` when it is paused, is a one-time automation
-          that already ran, or has no owner or prompt; `413` for `data` over 64 KB; `503` when the
-          run could not start.
+          chat. Only the automation's owner, admins and roles granting `AutomationsManage` on the
+          deployment can run it; others get `403`, or `404` if they can't see the automation. The
+          caller also needs at least the Explorer role, or a custom role with `AIBIExplore` or
+          `AIBIDevelop` (`403` otherwise). If the automation runs an agent, a custom role also needs
+          `DeploymentAgentRead` on the deployment, or the run fails. `data` reaches the run as
+          context. Without `data`, a call while the caller's own Run now is queued joins it and
+          returns that run's `runId`. `202` with `status` `started` or `accepted` (queued, start not
+          yet confirmed). `400` for a body key other than `data`. `409` when it is paused, is a
+          one-time automation that already ran, or has no owner or prompt; `413` for `data` over 64
+          KB; `503` when the run could not start.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over:
     post:
       operationId: takeOverAutomation
@@ -2096,7 +2159,8 @@ paths:
           personal information is masked on a best-effort basis, and these are withheld: user
           details, including who rated a query; the thread's `title`, `initialContext` and
           `dashboard`; files; steps; and each query's `dataSource`, `columns` and `rows`. Redaction
-          adds up to 45 seconds to a request. See [Read chats with redaction
+          adds up to 45 seconds to a request. If redaction is turned on or its model changes during
+          the request, it returns `503`: send it again. See [Read chats with redaction
           on](/admin/monitoring/chats-history#read-chats-with-redaction-on).
   /api/v1/deployments/{deploymentId}/chat-history/threads/{chatId}:
     get:
@@ -2143,7 +2207,8 @@ paths:
           personal information is masked on a best-effort basis, and these are withheld: user
           details, including who rated a query; the thread's `title`, `initialContext` and
           `dashboard`; files; steps; and each query's `dataSource`, `columns` and `rows`. Redaction
-          adds up to 45 seconds to a request. See [Read chats with redaction
+          adds up to 45 seconds to a request. If redaction is turned on or its model changes during
+          the request, it returns `503`: send it again. See [Read chats with redaction
           on](/admin/monitoring/chats-history#read-chats-with-redaction-on).
   /api/v1/deployments/{deploymentId}/creation-step/advance:
     post:
@@ -3084,6 +3149,40 @@ paths:
 
           Variables whose values Cube has to read, such as `CUBEJS_DB_TYPE` and
           `CUBEJS_DATASOURCES`, can't be secrets: marking one returns `400`.
+  /api/v1/deployments/{deploymentId}/env-vars/{name}:
+    delete:
+      operationId: deleteEnvVariable
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: name
+          required: true
+          description: >-
+            Exact name of the variable, case-sensitive. Percent-encode a name with other characters
+            than letters, digits and `_`.
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Environment variable deleted.
+      summary: Delete an environment variable
+      tags:
+        - Env Variables
+      x-mint:
+        content: >-
+          Deletes one deployment environment variable by name, secrets included, and keeps every
+          other one. No value is returned. The deployment picks the change up as it does one made
+          with `PUT`. Answers 404 when the deployment has no variable with that name, so a client
+          that repeats a delete can treat 404 as done. Credentials Cube generates for the deployment
+          (`CUBEJS_API_SECRET`, `CUBEJS_SQL_USER`, `CUBEJS_SQL_PASSWORD`,
+          `CUBE_CLOUD_MONITORING_METRICS_USER`, `CUBE_CLOUD_MONITORING_METRICS_PASSWORD`) cannot be
+          deleted (400): set a new value with `PUT` instead. Neither can `CUBEJS_SCHEMA_PATH` where
+          Cube sets it back to `schema`: on Cube 0.33.52 or older, or an image with no release
+          version.
   /api/v1/deployments/{deploymentId}/environments:
     get:
       operationId: getDeploymentEnvironments
@@ -3242,7 +3341,7 @@ paths:
 
 
           The `security_context` selects the compiled data model under your multi-tenancy
-          configuration, and [data access policies](/docs/data-modeling/data-access-policies)
+          configuration, and [access policies](/docs/data-modeling/data-access-policies)
           evaluate it to decide which members are visible. The token carries it only if you can edit
           the deployment, as [Query an environment from a
           script](/admin/deployment/environments#query-an-environment-from-a-script) explains.
@@ -3259,7 +3358,7 @@ paths:
 
           With an [API key](/admin/account-billing/api-keys), the token is issued for the key's
           owner. So a personal key gets `meta-private` only if its owner has **View data model** on
-          the deployment, and data access policies hide from the token whatever they hide from that
+          the deployment, and access policies hide from the token whatever they hide from that
           user. The key must be scoped to this deployment or to all deployments. A dedicated user
           for the integration keeps what the catalog sees independent of any one person's access.
   /api/v1/deployments/{deploymentId}/folders:
@@ -3322,6 +3421,10 @@ paths:
           are surfaced as navigation. A workbook, exploration, or dashboard the user owns but hasn't
           been granted access to doesn't surface the folders above it. Admins see every folder
           outside the Trash.
+
+
+          Each folder's `canEdit` says whether the calling user can save content into it: they own
+          it, or have **edit** or **manage** access to it or to a folder above it.
 
 
           Except with `teamSpace=true`, this endpoint is not recursive — it returns a single level
@@ -3527,7 +3630,8 @@ paths:
 
 
           Use this to render a breadcrumb path for a nested folder. For example, for `Root / Sales /
-          Q1` requested on the `Q1` folder, the response is `[Root, Sales, Q1]`.
+          Q1` requested on the `Q1` folder, the response is `[Root, Sales, Q1]`. Each folder carries
+          `canEdit`, as in `GET /folders`.
 
 
           Requires visibility access to the target folder. Returns `404` if the folder does not
@@ -5000,9 +5104,8 @@ paths:
         - Reports
       x-mint:
         content: >-
-          Idempotent create-or-update ("upsert") of a report keyed by its portable `publicId` — the
-          stable identity for managing dashboards as code (CI/CD pipelines re-applying the same
-          definition against any environment).
+          Idempotent create-or-update ("upsert") of a report keyed by its `publicId`, so a
+          CI/CD pipeline can re-apply the same definition to a deployment on every run.
 
 
           If a report with this `publicId` exists in the deployment, it is updated with the fields
@@ -5621,7 +5724,7 @@ paths:
           pages (general, configuration flags, deploy, launchpad, Cube Store private storage), plus
           the read-only values displayed alongside them. Secrets are excluded; read environment
           variables through `/env-vars` instead. Writes go to `PUT /:deploymentId`, which accepts
-          the same fields and returns this payload.
+          these fields except the read-only ones, and returns this payload.
   /api/v1/deployments/{deploymentId}/shared-workspace:
     get:
       operationId: sharedWorkspaceObjects
@@ -6170,9 +6273,8 @@ paths:
         - Workbooks
       x-mint:
         content: >-
-          Idempotent create-or-update ("upsert") of a workbook keyed by its deployment-scoped slug —
-          the portable identity for managing dashboards as code (CI/CD pipelines re-applying the
-          same definition against any environment).
+          Idempotent create-or-update ("upsert") of a workbook keyed by its deployment-scoped slug,
+          so a CI/CD pipeline can re-apply the same definition to a deployment on every run.
 
 
           If a workbook with this slug exists in the deployment, it is updated: only the fields you
@@ -6693,23 +6795,52 @@ paths:
         - Dashboard Embed Access
       x-mint:
         content: >-
-          Return the embed audience of a workbook's published dashboard: the global `allowEmbed`
-          (signed-embedding) flag, whether it is shared with **all embed users**, and the list of
-          individual embed **tenants** it is shared with.
+          Returns who a workbook and its dashboard are shared with: **all embed users**, individual
+          embed **tenants**, or neither. `allowEmbed` tells whether **Allow signed embedding** is on
+          for the published dashboard.
 
 
-          Embed access is a share of the workbook, so this is scoped to the workbook that owns the
-          dashboard. Requires **read** access to the workbook.
+          The response covers only shares set on the workbook itself, not access inherited from a
+          shared folder. For the workbooks in your main workspace, [List workbooks accessible to an
+          embed
+          tenant](/api-reference/dashboard-embed-access/list-workbooks-accessible-to-an-embed-tenant)
+          includes inherited access.
 
 
-          In a Creator Mode session of an embed user (`externalId`), this operation reaches only
-          workbooks in the user's own embed tenant. With any other credential, it reaches only main
-          workspace workbooks. A workbook in an embed tenant is shared through its **General
-          access**, so for such a workbook both `allEmbedUsers` and an `embedTenantName` that names
-          its own tenant mean everyone in that tenant.
+          Your credential decides which workbooks you can reach:
 
 
-          Returns `404` if the workbook does not exist or belongs to a different deployment.
+          - **Workbooks in your main workspace**: use an [API key](/admin/account-billing/api-keys).
+
+          - **Workbooks that [Creator Mode](/embedding/iframe/creator-mode) users created**: use the
+          [embed token](/api-reference/embed/exchange-a-session-for-an-embed-token) of a session
+          with `creatorMode: true` and the user's `externalId`, sent as `Authorization: Bearer
+          <YOUR_EMBED_TOKEN>`. It reaches only the workbooks of that user's [embed
+          tenant](/embedding/iframe/embed-tenants).
+
+
+          An API key can't reach a Creator Mode user's workbook, not even an admin's key. The key
+          looks up the ID in your main workspace, so the request returns `404`, or the embed access
+          of a different workbook with the same ID.
+
+
+          A Creator Mode user's workbook is shared with its embed tenant through **General access**
+          in the share dialog. When General access is set on the workbook, at any level,
+          `allEmbedUsers.action` and the `action` of the tenant's entry in `tenants` are both
+          `read`.
+
+
+          Requires **read** access to the workbook.
+
+
+          Errors:
+
+
+          - `403`: you don't have read access to the workbook, or the embed token's session was
+          created without `creatorMode: true`.
+
+          - `404`: the workbook does not exist, belongs to a different deployment, or is out of
+          reach of your credential.
     put:
       operationId: updateEmbedAccess
       parameters:
@@ -6742,34 +6873,68 @@ paths:
         - Dashboard Embed Access
       x-mint:
         content: >-
-          Add, update, or remove one embed audience from a workbook's published dashboard, and/or
-          toggle signed embedding. Returns the updated embed-access view.
+          Shares a workbook and its dashboard with embed users, or stops sharing it. Can also turn
+          **Allow signed embedding** on or off for the published dashboard. Returns the updated
+          embed access.
 
 
-          Provide exactly one target — `embedTenantName` (a single embed tenant) or `allEmbedUsers:
-          true` (every embed tenant) — together with `action`: `"read"` grants access, `"none"`
-          removes it. Include `allowEmbed` to also flip "Allow signed embedding" in the same
-          request; omit both targets to change only `allowEmbed`.
+          To change the sharing, provide `action` and exactly one target: `embedTenantName` or
+          `allEmbedUsers: true`. `"read"` grants access, and `"none"` removes it. Access inherited
+          from a shared folder stays. To change **Allow signed embedding**, provide `allowEmbed`,
+          alone or in the same request.
 
 
-          In a Creator Mode session of an embed user (`externalId`), this operation reaches only
-          workbooks in the user's own embed tenant. With any other credential, it reaches only main
-          workspace workbooks. A workbook in an embed tenant is shared through its **General
-          access**, so for such a workbook both `allEmbedUsers` and an `embedTenantName` that names
-          its own tenant mean everyone in that tenant. On such a workbook:
+          Your credential decides which workbooks you can reach, and what a target means:
 
 
-          - an `embedTenantName` that names another tenant returns `400`;
+          - **Workbooks in your main workspace**: use an [API key](/admin/account-billing/api-keys).
+          `embedTenantName` shares with one embed tenant, and `allEmbedUsers` with every embed
+          tenant.
 
-          - `"none"` also removes **General access** set in the share dialog;
+          - **Workbooks that [Creator Mode](/embedding/iframe/creator-mode) users created**: use the
+          [embed token](/api-reference/embed/exchange-a-session-for-an-embed-token) of a session
+          with `creatorMode: true` and the user's `externalId`, sent as `Authorization: Bearer
+          <YOUR_EMBED_TOKEN>`. You can share the workbook only with its own [embed
+          tenant](/embedding/iframe/embed-tenants): the tenant's `embedTenantName` and
+          `allEmbedUsers` both mean everyone in it.
 
-          - `"read"` never lowers **General access**.
+
+          An API key can't reach a Creator Mode user's workbook, not even an admin's key. The key
+          looks up the ID in your main workspace, so the request returns `404`. If a workbook there
+          has the same ID, the request changes that workbook, or returns `403` if you don't have
+          Full access to it.
 
 
-          Requires **manage** access to the workbook. Returns `404` if the workbook does not exist.
-          For a main workspace workbook, it also returns `404` if `embedTenantName` names an embed
-          tenant that does not exist. Returns `400` if the request specifies no change or sets
-          `allowEmbed` on a workbook that has no published dashboard.
+          For a Creator Mode user's workbook, the request changes **General access**, the same
+          setting as in the share dialog:
+
+
+          - `"read"` sets it to **Organization** with **Can view**. Here, **Organization** means
+          everyone in the embed tenant. A higher level stays as it is.
+
+          - `"none"` removes the General access set on the workbook, at any level, even if someone
+          set it in the dialog.
+
+
+          Requires **manage** access (Full access) to the workbook.
+
+
+          Errors:
+
+
+          - `400`: the request specifies no change, names both targets, omits `action` for a target,
+          or sets `allEmbedUsers` to `false`.
+
+          - `400`: the request sets `allowEmbed` on a workbook that has no published dashboard, or
+          names another embed tenant for a Creator Mode user's workbook.
+
+          - `403`: you don't have Full access to the workbook, or the embed token's session was
+          created without `creatorMode: true`.
+
+          - `404`: the workbook does not exist, belongs to a different deployment, or is out of
+          reach of your credential.
+
+          - `404`: the embed tenant you share a main workspace workbook with does not exist.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/name-suggestion:
     post:
       operationId: suggestWorkbookName
@@ -7623,6 +7788,75 @@ paths:
           (lowercase, per the `embedTenantName` rule); unlike the routes below, a name that differs
           only in case is rejected with `400` rather than being lowercased, so a typo can never
           cascade-delete a tenant the caller did not name exactly.
+    get:
+      operationId: getEmbedTenant
+      parameters:
+        - in: path
+          name: embedTenantName
+          required: true
+          schema:
+            type: string
+          description: Name of the embed tenant (the `embedTenantName` used to generate embed sessions).
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmbedTenant'
+          description: ''
+      summary: Get embed tenant
+      tags:
+        - Embed Tenants
+      x-mint:
+        content: >-
+          **🔒 Admin only.** Requires administrator privileges — the authenticated principal (API
+          key, embed JWT, or any bearer token) must belong to a user with the admin role.
+
+
+          Returns one embed tenant with its user count and its own AI token budget, if it has one.
+          Returns `404` if no embed tenant has this name; it doesn't create one.
+    patch:
+      operationId: updateEmbedTenant
+      parameters:
+        - in: path
+          name: embedTenantName
+          required: true
+          schema:
+            type: string
+          description: Name of the embed tenant (the `embedTenantName` used to generate embed sessions).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEmbedTenantInput'
+        description: UpdateEmbedTenantInput
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmbedTenant'
+          description: ''
+      summary: Update embed tenant
+      tags:
+        - Embed Tenants
+      x-mint:
+        content: >-
+          **🔒 Admin only.** Requires administrator privileges — the authenticated principal (API
+          key, embed JWT, or any bearer token) must belong to a user with the admin role.
+
+
+          Sets or removes the AI token budget of one embed tenant. The account-wide budget per embed
+          tenant is the **AI token budget per embed tenant** that an admin sets on the billing page,
+          under **Credits and limits**: the same amount for each embed tenant. This budget replaces
+          it for one embed tenant, and may be higher or lower. The [AI token spend
+          budget](/admin/account-billing/ai-tokens#cap-ai-spend) of the whole account still applies
+          on top. A change takes effect within about a minute and counts what the embed tenant
+          already spent in the current period, so a budget below that pauses AI for its users until
+          the next period. For a first budget, or one that moves between day and month, spend from
+          about the last hour can be counted later. Returns `403` when the account’s plan has no AI
+          token budgets. Returns `404` if no embed tenant has this name; it doesn't create one.
   /api/v1/embed-tenants/{embedTenantName}/groups:
     get:
       operationId: getGroups
@@ -7665,8 +7899,7 @@ paths:
           Lists the embed tenant's own groups (`embed_user_groups`), cursor-paginated, newest first,
           each with its member count. These are the groups an embed session references through
           `tenantGroups`; the implicit `system:tenant:*` sharing group is not included. An embed
-          tenant that does not exist lists as empty, and nothing is created: only the provisioning
-          endpoints create an embed tenant on demand.
+          tenant that does not exist lists as empty, and nothing is created.
     post:
       operationId: createGroup
       parameters:
@@ -7739,8 +7972,7 @@ paths:
 
           Deletes one of the embed tenant’s groups. Returns `400` while the group still has members
           — remove them first — and `404` if the group does not exist in this tenant. Returns `404`
-          if no embed tenant has this name, and creates nothing: only the provisioning endpoints
-          create an embed tenant on demand.
+          if no embed tenant has this name; it doesn't create one.
     get:
       operationId: getGroup
       parameters:
@@ -7773,8 +8005,8 @@ paths:
 
 
           Returns one of the embed tenant’s groups with its member count, or `404` if no such group
-          exists in this tenant. Returns `404` if no embed tenant has this name, and creates
-          nothing: only the provisioning endpoints create an embed tenant on demand.
+          exists in this tenant. Returns `404` if no embed tenant has this name; it doesn't create
+          one.
     patch:
       operationId: updateGroup
       parameters:
@@ -7817,8 +8049,7 @@ paths:
           security context an embed session carries (`system:tenant:{embedTenantName}:{name}`), so
           renaming would silently detach the data-model access policies written against it — create
           a new group instead. Pass an empty `description` to clear it. Returns `404` if no embed
-          tenant has this name, and creates nothing: only the provisioning endpoints create an embed
-          tenant on demand.
+          tenant has this name; it doesn't create one.
   /api/v1/embed-tenants/{embedTenantName}/groups/{id}/users:
     delete:
       operationId: removeGroupMembers
@@ -7863,8 +8094,8 @@ paths:
           membership is dropped; the users themselves and their other groups are left alone, and
           unlike adding, an unknown `externalId` is never provisioned. Idempotent: removing a user
           who is not a member is a no-op. Returns `204 No Content`, or `404` if the group does not
-          exist in this tenant. Returns `404` if no embed tenant has this name, and creates nothing:
-          only the provisioning endpoints create an embed tenant on demand.
+          exist in this tenant. Returns `404` if no embed tenant has this name; it doesn't create
+          one.
     get:
       operationId: getGroupMembers
       parameters:
@@ -7911,8 +8142,8 @@ paths:
 
           Lists the embed users that belong to a group, cursor-paginated, most recently added first.
           Each member carries both its numeric `id` and its `externalId`. Returns `404` if the group
-          does not exist in this tenant. Returns `404` if no embed tenant has this name, and creates
-          nothing: only the provisioning endpoints create an embed tenant on demand.
+          does not exist in this tenant. Returns `404` if no embed tenant has this name; it doesn't
+          create one.
     post:
       operationId: addGroupMembers
       parameters:
@@ -7958,8 +8189,7 @@ paths:
           `embedUserId` is a `404` instead. Memberships are added, never replaced: the user’s other
           groups — including the account-wide `groups` that drive data-model access — are left
           untouched. Idempotent: the response buckets every requested member into `addedMembers` or
-          `unchangedMembers`. Returns `404` if no embed tenant has this name, and creates nothing:
-          only the provisioning endpoints create an embed tenant on demand.
+          `unchangedMembers`. Returns `404` if no embed tenant has this name; it doesn't create one.
   /api/v1/embed-tenants/{embedTenantName}/user:
     post:
       operationId: provisionEmbedUser
@@ -8059,8 +8289,7 @@ paths:
           though they stay addressable by it everywhere it is accepted as input. Use `search` to
           match a substring of the email or external id, or a complete external id, which resolves a
           user even when the response cannot echo it back. An embed tenant that does not exist lists
-          as empty, and nothing is created: only the provisioning endpoints create an embed tenant
-          on demand.
+          as empty, and nothing is created.
     post:
       operationId: provisionEmbedUsers
       parameters:
@@ -8121,6 +8350,7 @@ paths:
           required: true
           schema:
             type: string
+          description: The dashboard's public ID, as in its [embed URL](/embedding/iframe/dashboards).
       responses:
         '200':
           content:
@@ -8133,26 +8363,41 @@ paths:
         - Embed
       x-mint:
         content: >-
-          Returns the dashboard identified by its `publicId` — including its reports/widgets —
-          resolved within the caller's embed session scope, for rendering inside an embedded view.
+          Returns a published dashboard with its widgets, their queries and chart settings. Use it
+          to read a dashboard's contents in your application as an embed user. To show the dashboard
+          itself, [embed it with an iframe](/embedding/iframe/dashboards).
 
 
-          Access is authorized against the embed user: the dashboard is returned when the user owns
-          its workbook or has been granted workbook access (folder-based or direct). Outside Creator
-          Mode, a session generated with `externalId` can also read the dashboard it names in
-          `publicDashboardId`, or every dashboard if it doesn't pass `publicDashboardId`. A Creator
-          Mode session can also read a dashboard shared with all embed users or with the session's
-          embed tenant. Returns `404` if the dashboard does not exist, is in the Trash or has no
-          published version. A Creator Mode session also gets `404` for a main-workspace dashboard
-          that isn't shared with all embed users or with the session's embed tenant. Any other
-          dashboard the session can't read returns `403`, including one outside the session's
-          `publicDashboardId`.
+          Send the embed token of a session as `Authorization: Bearer <YOUR_EMBED_TOKEN>`. To get
+          one, [generate a session](/api-reference/embed/generate-an-embed-session) and [exchange it
+          for an embed token](/api-reference/embed/exchange-a-session-for-an-embed-token). The
+          session decides which dashboards you can read:
 
 
-          Signed embedding additionally requires the dashboard to have **Allow signed embedding**
-          turned on. Creator Mode sessions are exempt, and so are PNG and PDF renders of the
-          dashboard, such as downloads and deliveries. Returns `403` when embedding is not permitted
-          for the dashboard.
+          - **`internalId`**: the dashboards the Cube user can read.
+
+          - **`externalId`**: the dashboard named in `publicDashboardId`, or every dashboard without
+          it.
+
+          - **`externalId` with `creatorMode: true`**: every published dashboard of the session's
+          embed tenant, and the dashboards shared with **All embed users** or with the embed tenant.
+          With `publicDashboardId`, only the shared ones, and the ones whose workbook the embed user
+          owns or has access to.
+
+
+          Outside [Creator Mode](/embedding/iframe/creator-mode), **Allow signed embedding** must
+          also be on for the dashboard.
+
+
+          Errors:
+
+
+          - `403`: the session can't read the dashboard, or **Allow signed embedding** is off for
+          it.
+
+          - `404`: the dashboard doesn't exist, is in the Trash or has no published version. With a
+          Creator Mode session, also a dashboard of your main workspace that isn't shared with **All
+          embed users** or with the session's embed tenant.
     patch:
       operationId: updateDashboardEmbedding
       parameters:
@@ -8616,7 +8861,8 @@ paths:
           - `403`: embedding isn't enabled for your account; the API key doesn't belong to an admin,
           is scoped to deployments that don't include `deploymentId`, or is limited to endpoints
           that don't include this one; `internalId` is passed with a key limited to specific
-          endpoints; or `creatorMode` is `true` and Creator Mode isn't activated for your account.
+          deployments or endpoints; or `creatorMode` is `true` and Creator Mode isn't activated for
+          your account.
 
           - `404`: `branchName` isn't a branch of the deployment, no Cube user has the `internalId`
           username, or `publicDashboardId` names no dashboard.
@@ -10047,15 +10293,14 @@ paths:
         - Data Model
       x-mint:
         content: >-
-          Enabling a branch lets its staging environment answer queries at any time at
-          `<deploymentUrl>/dev-mode/{branchName}/cubejs-api/v1`; disabled (the default) it is only
-          active while the branch is viewed in Cube Cloud. Enabled branches are the ones listed by
-          `GET /api/v1/deployments/{deploymentId}/environments?type=staging`. Only shared branches
-          qualify — personal dev branches and the deploy branch are rejected.
-
-
-          An enabled staging environment still suspends after 10 minutes without requests and
-          resumes on the next one.
+          Enabling a branch keeps its staging environment available at
+          `<deploymentUrl>/dev-mode/{branchName}/cubejs-api/v1` even when nobody has the branch
+          selected in Cube. It still suspends after 10 minutes without requests and resumes on the
+          next one. Disabled (the default), it is available only while someone has the branch
+          selected. Enabled branches are the ones that [Get deployment
+          environments](/api-reference/environments/get-deployment-environments) lists with
+          `type=staging`, along with their endpoints. Only shared branches qualify — personal dev
+          branches and the deploy branch are rejected.
   /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge:
     post:
       operationId: approveAndMerge
@@ -10090,7 +10335,8 @@ paths:
         - Change Request Merging
       x-mint:
         content: >-
-          Squash-merges the change request's branch into the deploy branch and deletes the branch.
+          Squash-merges the change request's branch into the deploy branch and removes the branch
+          from Cube. The branch stays in the connected Git repository.
 
 
           When the deploy branch has changes the change request lacks, they don't conflict, and
@@ -10245,7 +10491,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/DataModelWriteResponse'
           description: ''
-      summary: Commit (and push) the active branch's pending changes
+      summary: Commit (and push) a dev branch's pending changes to its parent branch
       tags:
         - Data Model
   /build/api/v1/deployments/{deploymentId}/data-model/branch-diff:
@@ -10622,6 +10868,58 @@ paths:
           The comparison is with production as it is now, so what production gained after the branch
           was created shows as deleted or modified: update the branch first. Answers 422, naming the
           side, when the branch or production does not compile or its API did not come up.
+  /build/api/v1/deployments/{deploymentId}/data-model/test-measures:
+    post:
+      operationId: testMeasures
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestMeasuresRequest'
+        description: TestMeasuresRequest
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestMeasuresResponse'
+          description: ''
+      summary: Run a test query for each measure a branch adds or modifies
+      tags:
+        - Data Model
+      x-mint:
+        content: >-
+          Takes the added and modified measures from the semantic diff with production and runs a
+          test query for each on the data source, through the branch's API and with the caller's
+          access policies. Pass either `branchName`, or `devMode: true` for the caller's active
+          dev-mode branch. Answers 200 whatever the results: fail a CI job when `failedCount` is not
+          0, and look at `skippedCount` too, because a skipped measure was not tested.
+
+
+          The queries skip the results cache and pre-aggregations, and run on your data warehouse.
+          Each reads the last 7 days when the cube has a time dimension; it reads everything when it
+          has none, when those days have no rows, or when that query failed. One call tests up to
+          100 measures, 4 at a time, for up to 2 minutes each and 4 minutes in all. Pass the skipped
+          ones in `measures` to test them in another call.
+
+
+          A pass means the data source ran the SQL of the measure once. It does not prove that the
+          value is right, that rows outside the ones read cannot fail, that the measure works with
+          other dimensions or for users with other access, or that its pre-aggregations build. A
+          measure whose own definition did not change is not tested, even when a measure, a cube or
+          a table it depends on did. Nor is one where only `rolling_window` or `time_shift` changed:
+          the semantic diff does not see these, so the answer does not list it.
+
+
+          Answers 400 when the branch has no running environment, and 422, naming the side, when the
+          branch or production does not compile, or its API did not come up or refuses the queries.
   /build/api/v1/deployments/{deploymentId}/data-model/upload/file:
     post:
       operationId: uploadFile
@@ -11502,16 +11800,28 @@ components:
         maxOpenChangeRequests:
           description: Change requests one automation may keep open at once unless it sets a lower limit.
           type: integer
+        mcpIntegrations:
+          description: The MCP integrations an automation can limit its `mcp` tools to.
+          items:
+            $ref: '#/components/schemas/AutomationMcpIntegrationCapabilityResponse'
+          type: array
         runLimits:
           $ref: '#/components/schemas/AutomationRunLimitsResponse'
           description: What a run stops at unless its automation sets lower limits.
         slack:
           $ref: '#/components/schemas/AutomationSlackCapabilityResponse'
+        toolGroups:
+          description: The tool groups an automation can limit its runs to.
+          items:
+            $ref: '#/components/schemas/AutomationToolGroupCapabilityResponse'
+          type: array
       required:
         - email
         - slack
         - runLimits
         - maxOpenChangeRequests
+        - toolGroups
+        - mcpIntegrations
       type: object
     AutomationChangeRequestLimitsResponse:
       properties:
@@ -11637,6 +11947,30 @@ components:
               minimum: 1
             - type: 'null'
       type: object
+    AutomationMcpIntegrationCapabilityResponse:
+      properties:
+        access:
+          $ref: '#/components/schemas/AutomationMcpIntegrationCapabilityResponseAccess'
+          description: >-
+            Whether the caller's runs could use it now: `signInNeeded` until they sign in to it in
+            their connected accounts, `unavailable` until an admin connects it and allows a tool.
+            The agent may allow less.
+        id:
+          description: What `mcpIntegrationIds` on an automation takes.
+          type: integer
+        title:
+          type: string
+      required:
+        - id
+        - title
+        - access
+      type: object
+    AutomationMcpIntegrationCapabilityResponseAccess:
+      enum:
+        - ready
+        - signInNeeded
+        - unavailable
+      type: string
     AutomationOnFailureSettings:
       properties:
         channels:
@@ -11722,6 +12056,15 @@ components:
           description: The limits it sets for itself; a `null` bound is not set.
         name:
           type: string
+        needsAttention:
+          description: >-
+            Why its runs fail until a person acts, from how the last finished run as its owner
+            ended: the owner has to sign in to a chosen MCP integration, or that integration is
+            unavailable, for example because it was disconnected or removed, or has no allowed
+            tools. `null` when nothing is known to be wrong.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationResponseNeedsAttention'
+            - type: 'null'
         onFailure:
           description: Who hears about a failed run; `null` when unset.
           oneOf:
@@ -11790,6 +12133,11 @@ components:
         - updatedAt
         - runsLast30Days
       type: object
+    AutomationResponseNeedsAttention:
+      enum:
+        - mcp-sign-in-needed
+        - mcp-integration-unavailable
+      type: string
     AutomationResponseStatus:
       enum:
         - active
@@ -12129,6 +12477,134 @@ components:
       required:
         - maxDurationSec
         - maxCostMicrodollars
+      type: object
+    AutomationRunMeasureResponse:
+      properties:
+        baseline:
+          description: The same measure in the baseline run.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationRunMeasuredValueResponse'
+            - type: 'null'
+        difference:
+          description: >-
+            `value` minus `baseline`. `null` without a baseline, and when the two were measured in
+            different ways.
+          oneOf:
+            - type: number
+            - type: 'null'
+        key:
+          description: What was measured, such as `query.duration_ms`.
+          type: string
+        percentChange:
+          description: '`difference` as a percentage of the baseline; `null` from a baseline of zero.'
+          oneOf:
+            - type: number
+            - type: 'null'
+        rating:
+          description: >-
+            `unchanged` covers a change too small to matter. `null` when nothing was compared, or
+            when neither direction is better, as for a row count.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationRunMeasureResponseRating'
+            - type: 'null'
+        value:
+          $ref: '#/components/schemas/AutomationRunMeasuredValueResponse'
+      required:
+        - key
+        - value
+      type: object
+    AutomationRunMeasureResponseRating:
+      enum:
+        - improved
+        - regressed
+        - unchanged
+      type: string
+    AutomationRunMeasuredValueResponse:
+      properties:
+        number:
+          description: The value, or `null` for a measure that holds text.
+          oneOf:
+            - type: number
+            - type: 'null'
+        source:
+          description: '`measured`, or `estimated` for a value nothing measured.'
+          type: string
+        text:
+          description: The value of a measure that holds text.
+          oneOf:
+            - type: string
+            - type: 'null'
+        unit:
+          description: Its UCUM unit, such as `ms`, `%` or `{row}`.
+          oneOf:
+            - type: string
+            - type: 'null'
+      required:
+        - source
+      type: object
+    AutomationRunMeasurementsBaselineResponse:
+      properties:
+        recordedAt:
+          format: date-time
+          type: string
+        runUuid:
+          format: uuid
+          type: string
+      required:
+        - runUuid
+        - recordedAt
+      type: object
+    AutomationRunMeasurementsListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AutomationRunMeasurementsResponse'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - items
+        - pageInfo
+      type: object
+    AutomationRunMeasurementsResponse:
+      properties:
+        baseline:
+          description: The automation's latest earlier run that measured it; `null` when this is the first.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationRunMeasurementsBaselineResponse'
+            - type: 'null'
+        kind:
+          description: What kind of thing was measured, such as `query_result` or `pre_aggregation`.
+          type: string
+        measures:
+          items:
+            $ref: '#/components/schemas/AutomationRunMeasureResponse'
+          type: array
+        name:
+          description: The query's columns, or the pre-aggregation's id.
+          oneOf:
+            - type: string
+            - type: 'null'
+        recordedAt:
+          format: date-time
+          type: string
+        requestId:
+          description: The query's request id in Query History; `null` for other kinds.
+          oneOf:
+            - type: string
+            - type: 'null'
+        subjectKey:
+          description: Identifies the measured thing; the same in every run.
+          type: string
+        timesMeasured:
+          description: How many times the run measured it. `measures` holds the last values.
+          type: integer
+      required:
+        - kind
+        - subjectKey
+        - recordedAt
+        - timesMeasured
+        - measures
       type: object
     AutomationRunResponse:
       properties:
@@ -12595,6 +13071,31 @@ components:
       required:
         - items
       type: object
+    AutomationToolGroupCapabilityResponse:
+      properties:
+        available:
+          description: >-
+            Whether the caller can use the group now. Its runs check again, and their agent may
+            allow less.
+          type: boolean
+        key:
+          $ref: '#/components/schemas/AutomationToolGroupCapabilityResponseKey'
+          description: What `tools` on an automation takes.
+      required:
+        - key
+        - available
+      type: object
+    AutomationToolGroupCapabilityResponseKey:
+      enum:
+        - email
+        - slack
+        - inbox
+        - content
+        - dataModel
+        - sourceSql
+        - web
+        - mcp
+      type: string
     AutomationTriggerInput:
       properties:
         key:
@@ -14028,6 +14529,13 @@ components:
       type: string
     CommitChangesRequest:
       properties:
+        branchName:
+          description: >-
+            The dev branch to commit, one of your own. Defaults to your active dev-mode branch when
+            omitted. With `exitDevMode: true`, it has to be your active dev-mode branch.
+          oneOf:
+            - type: string
+            - type: 'null'
         exitDevMode:
           oneOf:
             - type: boolean
@@ -14333,6 +14841,19 @@ components:
           oneOf:
             - $ref: '#/components/schemas/AutomationLimitsSettings'
             - type: 'null'
+        mcpIntegrationIds:
+          description: >-
+            The only MCP integrations its runs may use, from `mcpIntegrations` of the automation
+            capabilities. Needs `mcp` in `tools`. `null`, the default, allows every integration the
+            owner and the agent can use, ones added later included; `[]` allows none. A run fails
+            when one of these is disconnected or removed, has no allowed tools, or needs a new
+            sign-in.
+          oneOf:
+            - items:
+                type: integer
+              type: array
+              maxItems: 100
+            - type: 'null'
         name:
           description: Required for a blank automation, and unless the template has a `name` of its own.
           oneOf:
@@ -14350,6 +14871,26 @@ components:
           oneOf:
             - minLength: 1
               type: string
+            - type: 'null'
+        tools:
+          description: >-
+            The groups of tools its runs may use, from `toolGroups` of the automation capabilities.
+            Reading data is always allowed, so `[]` limits a run to that. `null`, the default, sets
+            no limit: runs use every tool the owner and the agent can.
+          oneOf:
+            - items:
+                type: string
+                enum:
+                  - email
+                  - slack
+                  - inbox
+                  - content
+                  - dataModel
+                  - sourceSql
+                  - web
+                  - mcp
+              type: array
+              maxItems: 8
             - type: 'null'
         trigger:
           description: Replaces the template's trigger.
@@ -14506,6 +15047,15 @@ components:
             `multiCluster`. `simpleCluster` needs a paid plan.
           oneOf:
             - $ref: '#/components/schemas/CreateDeploymentInputTemplate'
+            - type: 'null'
+        templateVariables:
+          description: >-
+            Configuration settings to start with. The rest, and any sent as `null`, take their
+            defaults. Settings not listed here are ignored. One the account doesn’t have, or a value
+            over its limits, is refused with `400`.
+          oneOf:
+            - $ref: '#/components/schemas/DeploymentTemplateVariablesInput'
+              type: object
             - type: 'null'
       required:
         - name
@@ -14994,8 +15544,10 @@ components:
       properties:
         allowEmbed:
           type: boolean
+          description: Whether **Allow signed embedding** is on.
         config:
           $ref: '#/components/schemas/DashboardConfig'
+          description: Layout, widgets, theme and settings of the dashboard.
         createdBy:
           oneOf:
             - type: integer
@@ -15010,18 +15562,29 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+          description: >-
+            `true` when a Creator Mode session reads the dashboard through a share, which makes it
+            read-only. Only [Get an embeddable
+            dashboard](/api-reference/embed/get-an-embeddable-dashboard) returns it.
         id:
           type: integer
         publicId:
           type: string
+          description: The dashboard's public ID, as in its embed URL.
         reportSnapshots:
           items:
             $ref: '#/components/schemas/ReportSnapshot'
           type: array
+          description: The queries and chart settings behind the widgets, as they were published.
         restrictDataDownload:
           oneOf:
             - type: boolean
             - type: 'null'
+          description: >-
+            Whether data downloads are
+            [restricted](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads)
+            for the whole account. Only [Get an embeddable
+            dashboard](/api-reference/embed/get-an-embeddable-dashboard) returns it.
         status:
           $ref: '#/components/schemas/DashboardStatus'
         title:
@@ -15036,22 +15599,23 @@ components:
                 - format: date-time
                   type: string
             - type: 'null'
+          description: >-
+            When the dashboard or its workbook was moved to the
+            [Trash](/docs/organize-content/trash), or `null` while it is active.
         trashedById:
           oneOf:
             - type: integer
             - type: 'null'
+          description: ID of the Cube user who moved it to the Trash.
         trashedByName:
           oneOf:
             - type: string
-            - type: 'null'
-        useBoardDashboards:
-          oneOf:
-            - type: boolean
             - type: 'null'
         versionId:
           type: integer
         versionNumber:
           type: integer
+          description: Number of the published version.
         workbookId:
           type: integer
       required:
@@ -17477,6 +18041,22 @@ components:
         - deploymentUrl
         - creationStep
       type: object
+    DeploymentChatHistoryRedactionModel:
+      enum:
+        - claude-haiku-5-5
+        - gpt-6-luna
+        - claude_5_5_sonnet
+        - claude_5_opus
+      type: string
+    DeploymentCubeStoreWorkerTier:
+      enum:
+        - cubeStoreWorkerHours
+        - cubeStoreWorkerHoursM
+        - cubeStoreWorkerHoursL
+        - cubeStoreWorkerHoursXL
+        - cubeStoreWorkerHoursXXL
+        - cubeStoreWorkerHoursXXXL
+      type: string
     DeploymentDeleteResponse:
       properties:
         success:
@@ -17596,6 +18176,12 @@ components:
       required:
         - items
       type: object
+    DeploymentLogExportTier:
+      enum:
+        - logExportTierHoursXS
+        - logExportTierHoursS
+        - logExportTierHoursM
+      type: string
     DeploymentLogLine:
       properties:
         date:
@@ -17677,6 +18263,14 @@ components:
       required:
         - items
       type: object
+    DeploymentQueryHistoryTier:
+      enum:
+        - apmTierHoursXS
+        - apmTierHoursS
+        - apmTierHoursM
+        - apmTierHoursL
+        - apmTierHoursXL
+      type: string
     DeploymentSettings:
       properties:
         autoAgentEnabled:
@@ -17778,9 +18372,10 @@ components:
         template:
           $ref: '#/components/schemas/DeploymentSettingsTemplate'
         templateVariables:
+          description: The deployment’s configuration settings.
           oneOf:
             - type: object
-              additionalProperties: true
+              $ref: '#/components/schemas/DeploymentTemplateVariables'
             - type: 'null'
       required:
         - id
@@ -17832,6 +18427,408 @@ components:
         - simpleCluster
         - multiCluster
       type: string
+    DeploymentSizeTier:
+      enum:
+        - deploymentTierS
+        - deploymentTierM
+      type: string
+    DeploymentTemplateVariables:
+      additionalProperties: true
+      description: >-
+        A deployment’s configuration settings as stored, so a value saved before these types were
+        published can differ from them. Settings described as set by Cube or deprecated are
+        read-only: don’t send them.
+      properties:
+        acceptPersonalTokens:
+          description: Whether the deployment’s APIs accept personal Core Data API tokens.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        apmTier:
+          description: >-
+            Query History tier. `apmTierHoursL` and `apmTierHoursXL` are enabled by support.
+            `simpleCluster` and `multiCluster` only.
+          oneOf:
+            - $ref: '#/components/schemas/DeploymentQueryHistoryTier'
+            - type: 'null'
+        autoSuspend:
+          description: >-
+            Whether the deployment is suspended when idle. `simpleCluster` only. On an account where
+            this is the default, a new deployment starts with it on, whatever the request says.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        autoSuspendTimeoutInMinutes:
+          description: >-
+            Idle minutes before auto-suspension. Some accounts are offered only 10, 30, 60, 120,
+            180, 240 and 480. On an account where auto-suspension is the default, a new deployment
+            starts at 10, whatever the request says; change it with an update.
+          oneOf:
+            - maximum: 1440
+              type: integer
+              minimum: 10
+            - type: 'null'
+        chatHistoryRedactionModel:
+          description: The model that redacts chats for `redactChatHistory`.
+          oneOf:
+            - $ref: '#/components/schemas/DeploymentChatHistoryRedactionModel'
+            - type: 'null'
+        cubeStoreImageTag:
+          description: 'Set by Cube: the Cube Store image tag.'
+          oneOf:
+            - type: string
+            - type: 'null'
+        cubeStoreWorkerTier:
+          description: >-
+            Cube Store worker size, from Standard (`cubeStoreWorkerHours`) to 4X-Large
+            (`cubeStoreWorkerHoursXXXL`). The largest ones depend on the account. `simpleCluster`
+            and `multiCluster` only.
+          oneOf:
+            - $ref: '#/components/schemas/DeploymentCubeStoreWorkerTier'
+            - type: 'null'
+        cubeStoreWorkers:
+          description: >-
+            Number of Cube Store workers, as a string: `2`, `4`, `8`, `16` or `32`. The highest one
+            depends on the account. `simpleCluster` and `multiCluster` only.
+          oneOf:
+            - pattern: ^\d+$
+              type: string
+            - type: 'null'
+        currentCubeStoreRegionId:
+          description: 'Set by Cube: the Cube Store region the deployment uses.'
+          oneOf:
+            - type: string
+            - type: 'null'
+        deploymentTier:
+          description: >-
+            Deployment size: `deploymentTierS` (Standard) or `deploymentTierM` (Large, 2x
+            throughput).
+          oneOf:
+            - $ref: '#/components/schemas/DeploymentSizeTier'
+            - type: 'null'
+        eagerModelCompilation:
+          description: >-
+            Whether the data model is compiled before a new version serves. `simpleCluster` and
+            `multiCluster` only.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableAiApi:
+          deprecated: true
+          description: 'Kept on older deployments, with no effect: the AI API it enabled is gone.'
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableApmExport:
+          description: 'Set by Cube: whether the last successful build exports Query History.'
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableCloudAuth:
+          description: Whether the Cloud Auth Integration is on.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableCubeAuthForChat:
+          description: Whether the Chat and embedding APIs accept a Cube token in `X-Cube-Auth-Token`.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableCubeSql:
+          description: Whether the SQL API is on.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableCubeStoreStagingForLatestReleaseChannel:
+          description: 'Set by Cube: which Cube Store release channel the deployment uses.'
+          oneOf:
+            - type: string
+            - type: 'null'
+        enableCubeStoreStagingReleaseChannel:
+          description: 'Set by Cube: which Cube Store release channel the deployment uses (legacy).'
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableLogExport:
+          description: Whether monitoring integrations (Vector) export logs and metrics. A paid service.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableLogExportRedactedValues:
+          description: Whether filter values and SQL literals are removed from the exported Query History.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableSqlRunnerDdl:
+          description: Whether SQL Runner may run DDL statements.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableXmlaApi:
+          description: 'Whether the DAX API and MDX API are on. They need `deploymentTier: deploymentTierM`.'
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        keepAliveEnabled:
+          description: Whether the instance is kept alive. `single` only.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        logExportTier:
+          description: >-
+            Monitoring Integrations tier, by data exported a month: `logExportTierHoursXS` (X-Small)
+            up to 10 GB, `logExportTierHoursS` (Small) up to 25 GB, `logExportTierHoursM` (Medium)
+            up to 50 GB.
+          oneOf:
+            - $ref: '#/components/schemas/DeploymentLogExportTier'
+            - type: 'null'
+        maxObservedOrchestratorIds:
+          deprecated: true
+          description: 'Kept on older deployments, with no effect: it follows from `numberOfBuckets`.'
+          oneOf:
+            - type: integer
+            - type: 'null'
+        multiRouterCubeStore:
+          description: >-
+            Whether each Cube Store router id gets its own Cube Store router. Needs
+            `context_to_cube_store_router_id` or `context_to_orchestrator_id` in the configuration.
+            `multiCluster` only.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        noIngress:
+          description: 'Set by Cube: how the deployment is exposed inside its cluster.'
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        numberOfBuckets:
+          description: >-
+            Number of clusters, from 2 up to a limit that depends on the plan, usually 10.
+            `multiCluster` only.
+          oneOf:
+            - minimum: 2
+              type: integer
+            - type: 'null'
+        productionClusterTier:
+          deprecated: true
+          description: 'Set by Cube on older deployments: their size, before `deploymentTier`.'
+          oneOf:
+            - type: string
+            - type: 'null'
+        redactChatHistory:
+          description: >-
+            Whether personal information is redacted in exported chats, the Chat History API, and
+            the results and transcripts of automation runs.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        replicasRange:
+          description: >-
+            Cube API autoscaling limits, `[minimum, maximum]` instances, up to the account’s limit,
+            10 by default. `simpleCluster` and `multiCluster` only.
+          oneOf:
+            - items:
+                minimum: 2
+                type: integer
+              type: array
+              maxItems: 2
+              minItems: 2
+            - type: 'null'
+        rollupOnly:
+          description: Whether queries may use only pre-aggregations, never the data source.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        useNpmStart:
+          description: 'Set by Cube: how the server process is started.'
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        warmupMode:
+          description: Whether pre-aggregations are built before a new version serves. `simpleCluster` only.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        xmlaApiAuthTokenPolicy:
+          description: >-
+            Token-based authentication in the DAX API and MDX API: off, tokens that expire after 24
+            hours or 7 days, or, on some accounts, personal connection URLs (`ip`).
+          oneOf:
+            - $ref: '#/components/schemas/DeploymentXmlaApiAuthTokenPolicy'
+            - type: 'null'
+      type: object
+    DeploymentTemplateVariablesInput:
+      additionalProperties: true
+      description: >-
+        A deployment’s configuration settings. Which ones apply depends on the deployment type
+        (`template`), the plan and the Cube version. A setting left out keeps its value on update
+        and takes its default on create.
+      properties:
+        acceptPersonalTokens:
+          description: Whether the deployment’s APIs accept personal Core Data API tokens.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        apmTier:
+          description: >-
+            Query History tier. `apmTierHoursL` and `apmTierHoursXL` are enabled by support.
+            `simpleCluster` and `multiCluster` only.
+          oneOf:
+            - $ref: '#/components/schemas/DeploymentQueryHistoryTier'
+            - type: 'null'
+        autoSuspend:
+          description: >-
+            Whether the deployment is suspended when idle. `simpleCluster` only. On an account where
+            this is the default, a new deployment starts with it on, whatever the request says.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        autoSuspendTimeoutInMinutes:
+          description: >-
+            Idle minutes before auto-suspension. Some accounts are offered only 10, 30, 60, 120,
+            180, 240 and 480. On an account where auto-suspension is the default, a new deployment
+            starts at 10, whatever the request says; change it with an update.
+          oneOf:
+            - maximum: 1440
+              type: integer
+              minimum: 10
+            - type: 'null'
+        chatHistoryRedactionModel:
+          description: The model that redacts chats for `redactChatHistory`.
+          oneOf:
+            - $ref: '#/components/schemas/DeploymentChatHistoryRedactionModel'
+            - type: 'null'
+        cubeStoreWorkerTier:
+          description: >-
+            Cube Store worker size, from Standard (`cubeStoreWorkerHours`) to 4X-Large
+            (`cubeStoreWorkerHoursXXXL`). The largest ones depend on the account. `simpleCluster`
+            and `multiCluster` only.
+          oneOf:
+            - $ref: '#/components/schemas/DeploymentCubeStoreWorkerTier'
+            - type: 'null'
+        cubeStoreWorkers:
+          description: >-
+            Number of Cube Store workers, as a string: `2`, `4`, `8`, `16` or `32`. The highest one
+            depends on the account. `simpleCluster` and `multiCluster` only.
+          oneOf:
+            - pattern: ^\d+$
+              type: string
+            - type: 'null'
+        deploymentTier:
+          description: >-
+            Deployment size: `deploymentTierS` (Standard) or `deploymentTierM` (Large, 2x
+            throughput).
+          oneOf:
+            - $ref: '#/components/schemas/DeploymentSizeTier'
+            - type: 'null'
+        eagerModelCompilation:
+          description: >-
+            Whether the data model is compiled before a new version serves. `simpleCluster` and
+            `multiCluster` only.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableCloudAuth:
+          description: Whether the Cloud Auth Integration is on.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableCubeAuthForChat:
+          description: Whether the Chat and embedding APIs accept a Cube token in `X-Cube-Auth-Token`.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableCubeSql:
+          description: Whether the SQL API is on.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableLogExport:
+          description: Whether monitoring integrations (Vector) export logs and metrics. A paid service.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableLogExportRedactedValues:
+          description: Whether filter values and SQL literals are removed from the exported Query History.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableSqlRunnerDdl:
+          description: Whether SQL Runner may run DDL statements.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        enableXmlaApi:
+          description: 'Whether the DAX API and MDX API are on. They need `deploymentTier: deploymentTierM`.'
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        keepAliveEnabled:
+          description: Whether the instance is kept alive. `single` only.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        logExportTier:
+          description: >-
+            Monitoring Integrations tier, by data exported a month: `logExportTierHoursXS` (X-Small)
+            up to 10 GB, `logExportTierHoursS` (Small) up to 25 GB, `logExportTierHoursM` (Medium)
+            up to 50 GB.
+          oneOf:
+            - $ref: '#/components/schemas/DeploymentLogExportTier'
+            - type: 'null'
+        multiRouterCubeStore:
+          description: >-
+            Whether each Cube Store router id gets its own Cube Store router. Needs
+            `context_to_cube_store_router_id` or `context_to_orchestrator_id` in the configuration.
+            `multiCluster` only.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        numberOfBuckets:
+          description: >-
+            Number of clusters, from 2 up to a limit that depends on the plan, usually 10.
+            `multiCluster` only.
+          oneOf:
+            - minimum: 2
+              type: integer
+            - type: 'null'
+        redactChatHistory:
+          description: >-
+            Whether personal information is redacted in exported chats, the Chat History API, and
+            the results and transcripts of automation runs.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        replicasRange:
+          description: >-
+            Cube API autoscaling limits, `[minimum, maximum]` instances, up to the account’s limit,
+            10 by default. `simpleCluster` and `multiCluster` only.
+          oneOf:
+            - items:
+                minimum: 2
+                type: integer
+              type: array
+              maxItems: 2
+              minItems: 2
+            - type: 'null'
+        rollupOnly:
+          description: Whether queries may use only pre-aggregations, never the data source.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        warmupMode:
+          description: Whether pre-aggregations are built before a new version serves. `simpleCluster` only.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        xmlaApiAuthTokenPolicy:
+          description: >-
+            Token-based authentication in the DAX API and MDX API: off, tokens that expire after 24
+            hours or 7 days, or, on some accounts, personal connection URLs (`ip`).
+          oneOf:
+            - $ref: '#/components/schemas/DeploymentXmlaApiAuthTokenPolicy'
+            - type: 'null'
+      type: object
     DeploymentTokenResponse:
       properties:
         cubeApiToken:
@@ -17876,6 +18873,13 @@ components:
       required:
         - items
       type: object
+    DeploymentXmlaApiAuthTokenPolicy:
+      enum:
+        - disabled
+        - exp24h
+        - exp7d
+        - ip
+      type: string
     DeploymentsListResponse:
       properties:
         items:
@@ -18209,7 +19213,7 @@ components:
         allowAi:
           description: >-
             Whether this session may use AI at all. This is the master switch over every AI surface
-            in the embed: the dashboard agent, the workbook chat, the AI summary widgets and the
+            in the embed: the dashboard agent, the workbook chat, the Analysis widgets and the
             standalone embedded chat. Omit to inherit the account-wide embed setting (allowed by
             default); `false` disables AI even if it is enabled account-wide. Unlike the `show*`
             keys below it is enforced server-side — the session cannot obtain AI Chat credentials at
@@ -18223,21 +19227,21 @@ components:
         allowChatWorkspaceAuthoring:
           description: >-
             Whether AI Chat authenticated with this session may create or modify persistent Cube
-            Workspace content. Set to `false` for headless chat integrations that render answers in
-            their own UI: ad-hoc data analysis and inline tables/charts remain available, but the
-            agent cannot save or update standalone explorations/reports, create or modify workbooks,
-            create or publish dashboards, or direct users to those Cube UI surfaces. Omit or set to
-            `true` to preserve the session user's role-derived authoring capabilities; `true` never
-            grants access the user does not already have. For an `externalId` session, authoring
-            also requires `creatorMode: true`: outside creator mode the agent never saves workspace
-            content. This setting changes only AI Chat tools and instructions. It does not change
-            user roles or permissions for direct API calls.
+            Workspace content. With `false`, ad-hoc data analysis and inline tables/charts remain
+            available, but the agent cannot save or update standalone explorations/reports, create
+            or modify workbooks, create or publish dashboards, or direct users to those Cube UI
+            surfaces. Omit or set to `true` to preserve the session user's role-derived authoring
+            capabilities; `true` never grants access the user does not already have. For an
+            `externalId` session, authoring also requires `creatorMode: true`: outside creator mode
+            the agent never saves workspace content. The Chat API agent never saves workspace
+            content, whatever this setting says. This setting changes only AI Chat tools and
+            instructions. It does not change user roles or permissions for direct API calls.
           oneOf:
             - type: boolean
             - type: 'null'
         locale:
           description: >-
-            UI language for every embed viewed with this session, as a BCP-47 code — a full code
+            UI language for the embed opened with this session, as a BCP-47 code — a full code
             (`es-ES`), a short code (`es`) or a regional variant all resolve to a shipped locale.
             Sits between the per-iframe `?locale=` parameter, which still wins because it is the
             more specific answer, and the account-wide default under Embed → Settings. A language
@@ -18247,13 +19251,12 @@ components:
             - type: 'null'
         showAiWidgets:
           description: >-
-            Whether AI summary widgets are authorable and refreshable with this session: the "AI
-            widget" entry in the dashboard editor's Add widgets menu, and the prompt input plus
-            Generate/Regenerate controls on an existing widget. An already-generated summary still
-            renders, so a published dashboard keeps its content — it simply cannot be regenerated.
-            Omit to inherit the account-wide embed setting (enabled by default); `false` disables
-            them even if they are enabled account-wide, `true` enables them even if they are
-            disabled account-wide.
+            Whether Analysis widgets can be added, run and refreshed with this session: **Analysis**
+            in the dashboard builder's **Other** menu, and a widget's prompt box, **Run** button and
+            **Refresh**. An analysis that already ran still shows, so a published dashboard keeps
+            its content. Omit to inherit the account-wide embed setting (enabled by default);
+            `false` disables them even if they are enabled account-wide, `true` enables them even if
+            they are disabled account-wide.
           oneOf:
             - type: boolean
             - type: 'null'
@@ -18270,9 +19273,11 @@ components:
         showDashboardSettings:
           description: >-
             Whether the dashboard editor viewed with this session offers its settings panel — the
-            gear button and the sidebar behind it. The panel sets the dashboard's time zone, agent,
-            cross-filtering, live refresh and theme, and the builder's grid behavior, so `false`
-            hides all of these. Omit or set to `true` to keep the panel (the default).
+            gear button and the sidebar behind it, which hold the dashboard's time zone, agent,
+            cross-filtering, live refresh and theme, and the editor's grid behaviour switches.
+            `false` hides the panel. The agent in chat can still change the dashboard's settings: to
+            prevent that, also set `allowChatWorkspaceAuthoring` to `false`. Omit or set to `true`
+            to keep the panel (the default).
           oneOf:
             - type: boolean
             - type: 'null'
@@ -18292,11 +19297,10 @@ components:
           description: >-
             Whether the workbook data pane viewed with this session may display raw member NAMES
             instead of their titles (the "Show Member Names" item in the pane's more-actions menu).
-            Member names are the data model's own identifiers, so this is a schema-protection
-            setting in the same family as the account-wide Show Generated SQL switch. `false` hides
-            the menu item AND pins the pane to titles, so a user who already switched to names is
-            returned to titles — hiding the control alone would leave them stuck on names with no
-            way back. Omit or set to `true` to leave the choice with the user (the default).
+            `false` hides the menu item and shows titles wherever the embed shows a member, CSV
+            downloads included, so a user who already switched to names is returned to titles. It
+            changes only what the UI shows: member names are still in API responses. Omit or set to
+            `true` to leave the choice with the user (the default).
           oneOf:
             - type: boolean
             - type: 'null'
@@ -18324,11 +19328,10 @@ components:
             - type: 'null'
         timezone:
           description: >-
-            IANA time zone the agent runs its queries in for every embed viewed with this session
-            (e.g. `America/New_York`). Sits between the per-iframe `?timezone=` parameter and the
-            account-wide default, and remains subject to the tenant time-zone policy — it is not a
-            way around it. A bare UTC offset or an unknown name falls through to the account default
-            rather than failing the session, because Cube would compute in UTC and report nothing.
+            IANA time zone that the embed opened with this session runs its queries in, such as
+            `America/New_York`. Applies only while [user time zones](/admin/time-zones#turn-it-on)
+            are on. A bare UTC offset or an unknown name is ignored, and the next source applies.
+            See [How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved).
           oneOf:
             - type: string
             - type: 'null'
@@ -18366,6 +19369,13 @@ components:
       type: object
     EmbedTenant:
       properties:
+        aiTokenBudget:
+          description: >-
+            The embed tenant’s own AI token budget. Empty when it has none and the account-wide
+            budget per embed tenant applies, if one is set.
+          oneOf:
+            - $ref: '#/components/schemas/EmbedTenantAiTokenBudget'
+            - type: 'null'
         createdAt:
           oneOf:
             - oneOf:
@@ -18389,6 +19399,27 @@ components:
         - name
         - userCount
       type: object
+    EmbedTenantAiTokenBudget:
+      properties:
+        amount:
+          description: >-
+            The most all users of the embed tenant may spend on AI together in one period, in whole
+            US dollars.
+          maximum: 1000000000
+          minimum: 1
+          type: integer
+        period:
+          $ref: '#/components/schemas/EmbedTenantAiTokenBudgetPeriod'
+          description: 'How often the budget resets: at the start of each day or of each calendar month.'
+      required:
+        - amount
+        - period
+      type: object
+    EmbedTenantAiTokenBudgetPeriod:
+      enum:
+        - day
+        - month
+      type: string
     EmbedTenantProfile:
       properties:
         displayName:
@@ -18753,6 +19784,14 @@ components:
       type: object
     Folder:
       properties:
+        canEdit:
+          oneOf:
+            - type: boolean
+            - type: 'null'
+          description: >-
+            Whether the caller can save content into the folder. Only [List
+            folders](/api-reference/folders/list-folders) and [List folder
+            ancestors](/api-reference/folders/list-folder-ancestors) return it.
         color:
           oneOf:
             - type: string
@@ -18997,7 +20036,7 @@ components:
             environment enabled, a shared branch, or a personal dev branch. The branch must be
             served when the session is generated, otherwise the request is rejected: a branch
             without a staging environment runs only while someone has it open in Cube (dev mode or
-            the branch switcher), so enable its staging environment for a branch an embedded app
+            the branch picker), so enable its staging environment for a branch an embedded app
             should be able to reach at any time. A name that is not a branch of the deployment
             returns `404`. Content (dashboards, workbooks, reports) is not branch-scoped — the same
             saved content is rendered against the branch’s data model.
@@ -19484,6 +20523,63 @@ components:
         - locale
         - value
       type: object
+    MeasureTestResult:
+      properties:
+        change:
+          $ref: '#/components/schemas/MeasureTestResultChange'
+        message:
+          description: >-
+            The error of a failed measure, or more on why one was skipped. What looks like a value
+            from a row, such as one the data source quotes, is replaced with `…`.
+          oneOf:
+            - type: string
+            - type: 'null'
+        name:
+          description: 'The full name: `orders.count`.'
+          type: string
+        query:
+          description: The Cube query that decided the result, to run it yourself.
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: 'null'
+        reason:
+          description: >-
+            Why a skipped measure was not tested. `needs_context`: its cube refuses queries without
+            a filter or a security context value. `no_access`: the caller's access policies deny or
+            mask it. `pre_aggregation`: every query tried would read a pre-aggregation, or Rollup
+            Only mode refuses queries to the data source. The deployment's **Rollup Only mode**
+            setting doesn't apply in dev mode, so with that setting on, test with `devMode: true`.
+            `timeout`: time ran out. `limit`: the call already had as many measures as it tests.
+          oneOf:
+            - $ref: '#/components/schemas/MeasureTestResultReason'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/MeasureTestResultStatus'
+      required:
+        - name
+        - change
+        - status
+      type: object
+    MeasureTestResultChange:
+      enum:
+        - added
+        - modified
+      type: string
+    MeasureTestResultReason:
+      enum:
+        - needs_context
+        - no_access
+        - pre_aggregation
+        - timeout
+        - limit
+      type: string
+    MeasureTestResultStatus:
+      enum:
+        - passed
+        - failed
+        - skipped
+      type: string
     MemoryUserSettingsInput:
       properties:
         generateFromChats:
@@ -20325,6 +21421,7 @@ components:
               - AuditLogManage
               - BillingRead
               - UsageAnalyticsRead
+              - ScimProvisioningManage
               - SqlRunnerRead
               - DataAssetsRead
               - DataAssetsManage
@@ -22063,6 +23160,7 @@ components:
               - AuditLogManage
               - BillingRead
               - UsageAnalyticsRead
+              - ScimProvisioningManage
               - SqlRunnerRead
               - DataAssetsRead
               - DataAssetsManage
@@ -22207,6 +23305,19 @@ components:
           oneOf:
             - $ref: '#/components/schemas/AutomationLimitsSettings'
             - type: 'null'
+        mcpIntegrationIds:
+          description: >-
+            The only MCP integrations its runs may use, from `mcpIntegrations` of the automation
+            capabilities. Needs `mcp` in `tools`. `null`, the default, allows every integration the
+            owner and the agent can use, ones added later included; `[]` allows none. A run fails
+            when one of these is disconnected or removed, has no allowed tools, or needs a new
+            sign-in.
+          oneOf:
+            - items:
+                type: integer
+              type: array
+              maxItems: 100
+            - type: 'null'
         name:
           oneOf:
             - maxLength: 255
@@ -22221,6 +23332,26 @@ components:
           oneOf:
             - minLength: 1
               type: string
+            - type: 'null'
+        tools:
+          description: >-
+            The groups of tools its runs may use, from `toolGroups` of the automation capabilities.
+            Reading data is always allowed, so `[]` limits a run to that. `null`, the default, sets
+            no limit: runs use every tool the owner and the agent can.
+          oneOf:
+            - items:
+                type: string
+                enum:
+                  - email
+                  - slack
+                  - inbox
+                  - content
+                  - dataModel
+                  - sourceSql
+                  - web
+                  - mcp
+              type: array
+              maxItems: 8
             - type: 'null'
         trigger:
           description: Kept only when it validates; otherwise the last one stays.
@@ -23572,6 +24703,61 @@ components:
             - type: boolean
             - type: 'null'
       type: object
+    TestMeasuresRequest:
+      properties:
+        branchName:
+          oneOf:
+            - type: string
+            - type: 'null'
+        devMode:
+          description: Test the caller's active dev-mode branch.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        measures:
+          description: >-
+            Test only these changed measures, by full name (`orders.count`), such as the ones an
+            earlier call skipped. Every changed measure when omitted.
+          oneOf:
+            - items:
+                type: string
+              type: array
+              maxItems: 100
+              minItems: 1
+            - type: 'null'
+      type: object
+    TestMeasuresResponse:
+      properties:
+        branchCommit:
+          description: >-
+            The commit the branch's API started from, as in the semantic diff; null when it was
+            still starting.
+          oneOf:
+            - type: string
+            - type: 'null'
+        branchName:
+          type: string
+        deploymentId:
+          type: integer
+        failedCount:
+          type: integer
+        measures:
+          description: Every changed measure asked for, sorted by name.
+          items:
+            $ref: '#/components/schemas/MeasureTestResult'
+          type: array
+        passedCount:
+          type: integer
+        skippedCount:
+          type: integer
+      required:
+        - deploymentId
+        - branchName
+        - passedCount
+        - failedCount
+        - skippedCount
+        - measures
+      type: object
     TextReplacementInput:
       properties:
         newText:
@@ -23682,6 +24868,19 @@ components:
           oneOf:
             - $ref: '#/components/schemas/AutomationLimitsSettings'
             - type: 'null'
+        mcpIntegrationIds:
+          description: >-
+            The only MCP integrations its runs may use, from `mcpIntegrations` of the automation
+            capabilities. Needs `mcp` in `tools`. `null`, the default, allows every integration the
+            owner and the agent can use, ones added later included; `[]` allows none. A run fails
+            when one of these is disconnected or removed, has no allowed tools, or needs a new
+            sign-in.
+          oneOf:
+            - items:
+                type: integer
+              type: array
+              maxItems: 100
+            - type: 'null'
         name:
           oneOf:
             - maxLength: 255
@@ -23692,6 +24891,26 @@ components:
           description: Who hears about a failed run, and how; `null` unsets it.
           oneOf:
             - $ref: '#/components/schemas/AutomationOnFailureSettings'
+            - type: 'null'
+        tools:
+          description: >-
+            The groups of tools its runs may use, from `toolGroups` of the automation capabilities.
+            Reading data is always allowed, so `[]` limits a run to that. `null`, the default, sets
+            no limit: runs use every tool the owner and the agent can.
+          oneOf:
+            - items:
+                type: string
+                enum:
+                  - email
+                  - slack
+                  - inbox
+                  - content
+                  - dataModel
+                  - sourceSql
+                  - web
+                  - mcp
+              type: array
+              maxItems: 8
             - type: 'null'
         trigger:
           oneOf:
@@ -23936,9 +25155,14 @@ components:
             - $ref: '#/components/schemas/UpdateDeploymentInputTemplate'
             - type: 'null'
         templateVariables:
+          description: >-
+            Configuration settings to change, merged setting by setting: the ones left out keep
+            their value, and `null` for the whole object changes nothing. `null` for one setting is
+            stored as no value; it doesn’t bring the default back. Sending a setting not listed
+            here, or a value of another type, is deprecated: it is stored as sent.
           oneOf:
             - type: object
-              additionalProperties: true
+              $ref: '#/components/schemas/DeploymentTemplateVariablesInput'
             - type: 'null'
       type: object
     UpdateDeploymentInputCloudProvider:
@@ -24010,6 +25234,18 @@ components:
           oneOf:
             - maxLength: 500
               type: string
+            - type: 'null'
+      type: object
+    UpdateEmbedTenantInput:
+      properties:
+        aiTokenBudget:
+          description: >-
+            The embed tenant’s own AI token budget, which replaces the account-wide budget per embed
+            tenant. Pass `null` to remove it and go back to the account-wide one. Omit to leave it
+            unchanged.
+          oneOf:
+            - $ref: '#/components/schemas/EmbedTenantAiTokenBudget'
+              type: object
             - type: 'null'
       type: object
     UpdateFolderInput:
@@ -24590,11 +25826,9 @@ components:
     UserAttributeValueCreateInput:
       properties:
         userAttributeId:
-          minLength: 1
-          type: string
+          type: integer
         userId:
-          minLength: 1
-          type: string
+          type: integer
         value:
           oneOf:
             - {}
