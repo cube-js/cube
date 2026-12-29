@@ -85,6 +85,8 @@ jobs:
         node-version: [24.x, 26.x]
         # Don't forget to update build-native-release
         python-version: [3.13]
+        # `slow` runs the two packages that take more than half of the time, `rest` all the others
+        shard: [slow, rest]
       fail-fast: false
 
     steps:
@@ -136,8 +138,11 @@ jobs:
       - name: Build client
         run: yarn build
       - name: Lerna test
-        run: yarn lerna run --concurrency 1 --stream --no-prefix unit
+        run: |
+          yarn lerna run --concurrency 1 --stream --no-prefix \
+            "$FILTER=@cubejs-backend/schema-compiler" "$FILTER=@cubejs-backend/server-core" unit
         env:
+          FILTER: ${{ matrix.shard == 'slow' && '--scope' || '--ignore' }}
           # Coverage is only uploaded from the 24.x leg
           CUBE_TEST_COVERAGE: ${{ matrix.node-version == '24.x' }}
       - name: Fix lcov paths
@@ -153,7 +158,7 @@ jobs:
         if: (matrix.node-version == '24.x')
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-unit
+          name: coverage-unit-${{ matrix.shard }}
           path: ./combined-unit.lcov
 
   lint:
