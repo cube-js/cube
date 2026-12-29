@@ -30,7 +30,6 @@
   },
   "devDependencies": {
     "@cubejs-backend/linter": "1.8.49",
-    "@cubejs-backend/testing": "1.8.49",
     "@types/jest": "^29",
     "@types/node": "^22",
     "jest": "^29",
