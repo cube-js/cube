@@ -45,9 +45,12 @@ case "$1" in
     mkdir -p "$ARCHIVE_DIR"
     # tar on Windows takes the C: of a native path for a host name
     CARGO_DIR="$(cd "$CARGO_DIR" && pwd)"
+    # tar on Windows can't create a symlink before the file it points to, so the archive gets a copy of the file
+    DEREFERENCE=
+    if [[ "${RUNNER_OS:-}" == Windows ]]; then DEREFERENCE=--dereference; fi
     # -f: a download that failed can leave a part of the old archive
     # pax: the default format of GNU tar cuts timestamps to seconds
-    tar --format=pax -cPf - "$CARGO_DIR/registry" "$CARGO_DIR/git" "$PWD/rust/cubestore/target" |
+    tar --format=pax ${DEREFERENCE:+"$DEREFERENCE"} -cPf - "$CARGO_DIR/registry" "$CARGO_DIR/git" "$PWD/rust/cubestore/target" |
       zstd -T0 -3 -f -o "$ARCHIVE_DIR/deps.tar.zst"
     ls -lh "$ARCHIVE_DIR"
     ;;

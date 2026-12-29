@@ -118,12 +118,18 @@ jobs:
             echo "PKG_CONFIG_PATH=$OPENSSL_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
           } >> "$GITHUB_ENV"
       # Not in bash on Windows: its link.exe would hide the one of MSVC
+      # Only the crates of this repository are named, so that dependencies are the same at every level
       - name: Build with Cargo
         working-directory: rust/cubestore
         run: >-
           cargo build --release --target=${{ matrix.target }} -p cubestore
-          --config "profile.release.opt-level=${{ inputs.opt-level }}"
-          --config "profile.release.package.'*'.opt-level=3"
+          --config "profile.release.package.cubestore.opt-level=${{ inputs.opt-level }}"
+          --config "profile.release.package.cuberockstore.opt-level=${{ inputs.opt-level }}"
+          --config "profile.release.package.cubehll.opt-level=${{ inputs.opt-level }}"
+          --config "profile.release.package.cubezetasketch.opt-level=${{ inputs.opt-level }}"
+          --config "profile.release.package.cubedatasketches.opt-level=${{ inputs.opt-level }}"
+          --config "profile.release.package.cuberpc.opt-level=${{ inputs.opt-level }}"
+          --config "profile.release.package.cubeshared.opt-level=${{ inputs.opt-level }}"
       - name: Compress binaries
         uses: svenstaro/upx-action@v3
         if: ${{ matrix.compress }}
