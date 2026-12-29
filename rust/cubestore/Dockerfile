@@ -20,6 +20,8 @@ RUN mkdir -p cubestore/src/bin && \
 
 ARG WITH_AVX2=1
 ARG TARGETARCH
+# Cargo reads it from the environment. 3 is the default of the release profile.
+ARG CARGO_PROFILE_RELEASE_OPT_LEVEL=3
 # jemalloc bakes the page size in at build time. The arm64 builders use 4 KiB
 # pages, but arm64 hosts can use up to 64 KiB (Raspberry Pi, Ubuntu
 # arm64-largemem, Asahi), so build for the largest one there.

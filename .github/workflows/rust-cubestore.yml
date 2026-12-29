@@ -134,10 +134,13 @@ jobs:
           context: ./rust/
           file: ./rust/cubestore/Dockerfile
           platforms: ${{ matrix.platforms }}
-          build-args: ${{ matrix.build-args }}
+          # Full optimization is a big part of the build. cubestore_linux keeps it here, and
+          # rust-cubestore-master.yml and publish.yml keep it for the image.
+          build-args: |
+            ${{ matrix.build-args }}
+            CARGO_PROFILE_RELEASE_OPT_LEVEL=1
+          # No cache: exporting it takes 5-10 minutes, and it's usually evicted before the next run can use it
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
   cubestore:
     runs-on: ${{ matrix.os }}
