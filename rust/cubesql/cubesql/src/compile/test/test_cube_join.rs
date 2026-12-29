@@ -676,3 +676,34 @@ FROM
     // Expect that query is executable, and properly assigns alias for cast
     insta::assert_snapshot!(context.execute_query(query).await.unwrap());
 }
+
+/// Repro for https://github.com/cube-js/cube/issues/14877
+/// An aggregated sub-query on the right side of a CROSS JOIN must keep its grain:
+/// it must not be merged into the ungrouped scan on the left.
+#[tokio::test]
+async fn test_cross_join_with_aggregated_subquery_keeps_grain() {
+    init_testing_logger();
+
+    let query_plan = convert_select_to_query_plan(
+        r#"
+        SELECT c.content, g.n
+        FROM Logs c
+        CROSS JOIN (SELECT COUNT(*) AS n FROM KibanaSampleDataEcommerce) g
+        ORDER BY 1
+        "#
+        .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await;
+
+    let logical_plan = query_plan.as_logical_plan();
+    let request = logical_plan.find_cube_scan().request;
+    // Expected: the sub-query keeps its own grain (one row). Merging it into the
+    // left scan as one CubeScan groups the count by the left side's dimension.
+    let plan_str = format!("{}", logical_plan.display_indent());
+    assert!(
+        plan_str.matches("CubeScan").count() >= 2 || plan_str.contains("CubeScanWrapper"),
+        "sub-query was merged into a single CubeScan: {:?}",
+        request
+    );
+}
