@@ -6,8 +6,6 @@ on:
     paths:
       - '.github/workflows/rust-cubestore.yml'
       - 'rust/cubestore/**'
-  # For a branch without a PR
-  workflow_dispatch:
 
 env:
   CARGO_INCREMENTAL: 0
@@ -18,8 +16,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   debian:
