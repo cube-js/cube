@@ -163,6 +163,11 @@ export class WebSocketConnection {
         webSocket.cubeStoreFeatures = new Set(
           `${response.headers['x-cubestore-features'] || ''}`.split(',').map(feature => feature.trim())
         );
+        // Cube Store can't answer pings while it sends a result, so any bytes count
+        // as a heartbeat, not just pongs and complete messages.
+        response.socket.on('data', () => {
+          webSocket.lastHeartBeat = new Date();
+        });
       });
 
       webSocket.readyPromise = new Promise<CubeStoreWebSocket>((resolve, reject) => {

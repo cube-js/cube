@@ -211,6 +211,33 @@ describe('WebSocketConnection', () => {
       expect(Date.now() - startedAt).toBeLessThan(15000);
       expect(server.connections).toHaveLength(2);
     }, JEST_TIMEOUT);
+
+    it('is not assumed while a slow response keeps arriving', async () => {
+      server.handler = ({ messageId }, client) => {
+        // Cube Store doesn't answer pings while it sends a result
+        client.ws.pong = () => undefined;
+
+        const payload = buildErrorMessage(messageId, answeredBy(client.index).padEnd(200));
+        const header = Buffer.from([0x82, 126, 0, 0]);
+        header.writeUInt16BE(payload.length, 2);
+        const frame = Buffer.concat([header, payload]);
+        const chunkSize = Math.ceil(frame.length / 40);
+
+        // Takes 12 seconds, so two heartbeat checks happen in the meantime
+        let sent = 0;
+        const timer = setInterval(() => {
+          client.socket.write(frame.slice(sent, sent + chunkSize));
+          sent += chunkSize;
+          if (sent >= frame.length || client.socket.destroyed) {
+            clearInterval(timer);
+          }
+        }, 300);
+      };
+      connection = new WebSocketConnection(server.url);
+
+      await expect(query('SELECT 1')).rejects.toThrow(answeredBy(0));
+      expect(server.connections).toHaveLength(1);
+    }, JEST_TIMEOUT);
   });
 
   describe('wrong connection', () => {
