@@ -1,6 +1,6 @@
 ---
 title: Build a data model on Iceberg tables
-description: Make Cube Store a data source, and write or generate cubes on its Iceberg and Hive tables.
+description: Make Cube Store a data source, and write cubes on its Iceberg and Hive tables, or generate them in Cube Core.
 ---
 
 <Warning>
@@ -45,6 +45,9 @@ CUBEJS_DS_CUBE_STORE_DB_TYPE=cubestore
 
 ## Write a cube
 
+[List the columns of the table](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns) with SQL,
+and add a dimension or a measure for each one you want to query.
+
 In the cube, name the table in `sql_table`, and set [`data_source`][ref-data-source] to
 the name of the data source, here `cube_store`. If Cube Store is the default data source,
 leave `data_source` out:
@@ -56,12 +59,36 @@ cubes:
   - name: orders
     sql_table: lake.sales.orders
     data_source: cube_store
+
+    dimensions:
+      - name: created_at
+        sql: created_at
+        type: time
+
+    measures:
+      - name: revenue
+        sql: amount
+        type: sum
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
   sql_table: `lake.sales.orders`,
-  data_source: `cube_store`
+  data_source: `cube_store`,
+
+  dimensions: {
+    created_at: {
+      sql: `created_at`,
+      type: `time`
+    }
+  },
+
+  measures: {
+    revenue: {
+      sql: `amount`,
+      type: `sum`
+    }
+  }
 })
 ```
 
@@ -73,8 +100,23 @@ If a name has uppercase letters, put it in double quotes in the cube, as in
 
 ## Generate cubes
 
-You can also [generate the cubes][ref-generate]. The tables to choose from include the
-tables and views of all Iceberg sources, except
+In Cube, **Generate data model** and **Generate Cube** can't list tables in Cube Store yet.
+[Write the cubes](#write-a-cube) instead.
+
+{/* TODO: screenshot — Generate data model dialog on the Cubes step, with Cube Store as the data source and the schemas of an Iceberg source in the table list */}
+
+In Cube Core, you can [generate the cubes in Playground][ref-generate] if Cube Store is the default
+data source. For a named one, write the cubes: Playground lists only tables of the default data
+source.
+
+<Warning>
+
+When Playground generates cubes, it first deletes all files in the `cubes` and `views` folders of
+your data model, including cubes you wrote. Back them up before you generate.
+
+</Warning>
+
+The list in Playground includes the tables and views of all Iceberg sources, except
 [external tables and the views in their schemas](/docs/pre-aggregations/iceberg-external-tables#limitations) and
 [tables and views whose metadata Cube Store can't read](/docs/pre-aggregations/iceberg-tables#limits-of-lists).
 The list can also have views of other engines that Cube Store
@@ -83,11 +125,11 @@ such a view before you generate a cube from it.
 The schemas of tables and views are named `<source>.<namespace>`, such as `lake.sales`. In the generated cubes, a namespace with several levels is in quotes of its own:
 `lake."sales.europe".orders`.
 
-{/* TODO: screenshot — Generate data model dialog on the Cubes step, with Cube Store as the data source and the schemas of an Iceberg source in the table list */}
+{/* TODO: screenshot — Data Model tab of Playground with Cube Store as the default data source and the schemas of an Iceberg source, such as lake.sales, in the table list */}
 
-If the tables can't be listed, a catalog may be down: see
+If Playground can't list the tables, a catalog may be down: see
 [Tables can't be listed](/docs/pre-aggregations/iceberg-tables#tables-cant-be-listed).
 
 [ref-data-source]: /reference/data-modeling/cube#data_source
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources#under-the-hood
-[ref-generate]: /docs/data-modeling/data-model-ide#generating-data-model-files
+[ref-generate]: /cube-core/getting-started/create-a-project#generate-a-data-model

@@ -290,13 +290,13 @@ SELECT name, type FROM system.sources;
 ### Tables can't be listed {#tables-cant-be-listed}
 
 The error `Unable to list iceberg source '<name>'` means that Cube Store couldn't read the
-catalog of that source, or the tables and views in it. Until you fix it, generating cubes from tables of
-Cube Store and browsing its schemas can fail, even for pre-aggregations and other sources. Meanwhile, you
-can list pre-aggregations [with SQL](/reference/cubestore/sql-commands#diagnostics).
+catalog of that source, or the tables and views in it. Until you fix it, browsing the
+schemas of Cube Store can fail, even for pre-aggregations and other sources. In Cube Core,
+[generating cubes](/docs/pre-aggregations/iceberg-data-models#generate-cubes) from its tables can fail
+too. Meanwhile, you can list pre-aggregations [with SQL](/reference/cubestore/sql-commands#diagnostics).
 
 In Cube, you can also get the error `Iceberg tables are not enabled for this deployment`. Cube Store then
-can't list the catalogs you connected, so generating cubes from its tables and browsing its schemas fail
-too. What to do depends on the cause:
+can't list the catalogs you connected, so browsing its schemas fails too. What to do depends on the cause:
 
 - **The deployment has [encryption keys](/admin/deployment/encryption-keys#how-cube-store-uses-the-keys).**
   [Stop using encryption](/admin/deployment/encryption-keys#drop-a-key). While the deployment has a key,
@@ -323,7 +323,7 @@ Then find the text of the error and the first query that failed:
 | --- | --- | --- | --- |
 | `NotFound`, or for HDFS `file not found` or `doesn't exist` | `columns` | The metadata files of the tables are gone | [Drop these tables](#drop-tables-without-metadata-files) |
 | `PermissionDenied` | `columns` | The credentials for storage can't read the metadata files of the tables | Give them read access to the files, or set [other credentials for storage](/docs/pre-aggregations/iceberg-source-options#storage). If they have access, [check whether the files are gone](#drop-tables-without-metadata-files) |
-| `status: 403` or `AccessDeniedException`, without `PermissionDenied` | `schemata` | The credentials can't list the namespaces of the catalog | Give them that permission. Generating cubes needs it. Without it, you can only list tables with SQL, if you name a namespace, as in `WHERE table_schema = 'sales'` |
+| `status: 403` or `AccessDeniedException`, without `PermissionDenied` | `schemata` | The credentials can't list the namespaces of the catalog | Give them that permission. Browsing schemas needs it, and so does generating cubes in Cube Core. Without it, you can only list tables with SQL, if you name a namespace, as in `WHERE table_schema = 'sales'` |
 | The same | `tables` | The credentials have no access to any namespace that the query asks for | Give them access to the namespaces you need |
 | The same | `columns` | The credentials can't read any of the tables and views that the query asks for | Give them permission to read tables and views |
 | `status: 429`, `Throttling` or `RateLimited` | Any | The catalog or the storage limits requests | Run the query again later, or filter it by `table_schema` and `table_name` |
