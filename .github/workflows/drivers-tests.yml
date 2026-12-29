@@ -493,7 +493,8 @@ jobs:
           max_attempts: 3
           retry_on: error
           retry_wait_seconds: 15
-          timeout_minutes: 20
+          # Redshift runs two suites. A timeout isn't retried, so one hung test (15 minutes) has to fit.
+          timeout_minutes: ${{ matrix.database == 'redshift' && 25 || 20 }}
           command: |
             cd ./packages/cubejs-testing-drivers
             export DEBUG=testcontainers
