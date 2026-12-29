@@ -403,7 +403,7 @@ jobs:
       - name: Build native (with Python)
         if: steps.reuse.outcome != 'success'
         env:
-          PYO3_PYTHON: python${{ env.PYTHON_VERSION_CURRENT }}
+          PYO3_PYTHON: python${{ matrix.python-version }}
           CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
         working-directory: ./packages/cubejs-backend-native
         run: npm run native:build-release-python
