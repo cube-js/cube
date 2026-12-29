@@ -185,6 +185,18 @@ describe('WebSocketConnection', () => {
     await expectAnsweredBy(query('SELECT 1'), 1);
   }, JEST_TIMEOUT);
 
+  it('reads what arrives along with the handshake', async () => {
+    let pongs = 0;
+    server.greet = ({ ws }) => {
+      ws.on('pong', () => { pongs += 1; });
+      ws.ping();
+    };
+    connection = new WebSocketConnection(server.url);
+
+    await expectAnsweredBy(query('SELECT 1'), 0);
+    await waitUntil(() => pongs === 1, 'the ping to be answered');
+  }, JEST_TIMEOUT);
+
   describe('dead connection', () => {
     beforeEach(() => {
       process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT = '1';

@@ -164,9 +164,12 @@ export class WebSocketConnection {
           `${response.headers['x-cubestore-features'] || ''}`.split(',').map(feature => feature.trim())
         );
         // Cube Store can't answer pings while it sends a result, so any bytes count
-        // as a heartbeat, not just pongs and complete messages.
-        response.socket.on('data', () => {
-          webSocket.lastHeartBeat = new Date();
+        // as a heartbeat, not just pongs and complete messages. Not before 'open':
+        // a listener would take what arrived along with the handshake from `ws`.
+        webSocket.once('open', () => {
+          response.socket.on('data', () => {
+            webSocket.lastHeartBeat = new Date();
+          });
         });
       });
 
@@ -305,7 +308,6 @@ export class WebSocketConnection {
           if (webSocket === this.webSocket) {
             this.currentConnectionTry = 0;
           }
-          webSocket.lastHeartBeat = new Date();
         });
         webSocket.on('close', (code: number, reason: Buffer) => {
           webSocket.teardown();
