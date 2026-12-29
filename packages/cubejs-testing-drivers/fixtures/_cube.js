@@ -4,6 +4,8 @@ const driverOptions = {
   // By default the client waits 800ms before each request for the state of a query, which is most
   // of the run time of the suite.
   trino: { checkInterval: 50 },
+  // In seconds. By default the pause between the checks of a query grows by 500ms each time.
+  athena: { pollMaxInterval: 0.2 },
 };
 
 const dbType = process.env.CUBEJS_DB_TYPE;

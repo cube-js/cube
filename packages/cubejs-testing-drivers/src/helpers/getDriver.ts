@@ -5,6 +5,7 @@ import { CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
 const DRIVER_OPTIONS: Record<string, Record<string, unknown>> = {
   snowflake: { queryTag: { tenant: 'cube-ci-oss', deployment: 'testing-drivers' } },
   trino: { checkInterval: 50 },
+  athena: { pollMaxInterval: 0.2 },
 };
 
 export async function getDriver(type: string): Promise<{
