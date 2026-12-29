@@ -962,7 +962,11 @@ if (result.vegaSpec) {
 }
 ```
 
-A `map` chart comes with a `mapChartSpec` instead (see
+When the result's `truncated` is `true`, `data` holds only part of the rows,
+and so does a chart drawn from it. [Load all results](#loading-all-results)
+first, and draw from the rows you get there.
+
+A `map` chart comes with a `mapChartSpec` instead of a `vegaSpec` (see
 [Displaying maps](#displaying-maps)). Other kinds of charts, and some `vega`
 charts, such as a funnel, come with neither. Show their `data` in your own way,
 for example as a table.
@@ -1008,20 +1012,29 @@ Vega-Lite docs for every option.
 
 When the agent draws a map, the result has `chartCategory: "map"` and a
 `mapChartSpec` that names the columns of `data` to draw with your map library.
-Its `renderKind` says how:
+Its `renderKind` is `point` or `region`.
 
-- `point`: one marker per row, at `latitudeField` and `longitudeField`.
-  `sizeField`, when set, is the measure that scales the markers, from the
-  smallest to the largest radius in `sizeRange`, in pixels. `colorField`, when
-  set, colors the markers: with `colorMode: "palette"`, one color per value;
-  with `colorMode: "column"`, the column holds the color itself. When
-  `density.enabled` is `true`, draw a heat surface instead of markers, with
-  each row weighted by `density.weightField`, or by 1 when it's not set.
-- `region`: one area per row, filled by `measureField`. Your application
-  supplies the area outlines, from the boundaries that `regionSource` names.
-  `joinDimension` is the column that identifies each row's area, and
-  `regionProperty` is the name of the outline property that holds the same
-  value.
+A `point` map draws one marker per row:
+
+- `latitudeField` and `longitudeField`: the columns that place each marker.
+- `sizeField`: the measure that scales the markers. When it's not set, all
+  markers have the same size.
+- `sizeRange`: the smallest and largest marker radius, in pixels.
+- `colorField`: the column that colors the markers, as `colorMode` says.
+- `colorMode`: `palette` gives each value of `colorField` its own color, and
+  `column` means `colorField` holds the color itself.
+- `density`: when its `enabled` is `true`, draw a heat surface instead of
+  markers. Its `weightField` is the measure that weights each row; when it's
+  not set, each row counts as 1.
+
+A `region` map fills one area per row. Your application supplies the area
+outlines:
+
+- `regionSource`: the boundaries to draw, from the table below.
+- `joinDimension`: the column that identifies each row's area.
+- `regionProperty`: the name of the outline property that holds the same value
+  as `joinDimension`.
+- `measureField`: the measure that fills the areas.
 
 | `regionSource` | Boundaries | `regionProperty` | Example value |
 | --- | --- | --- | --- |
@@ -1033,10 +1046,15 @@ Its `renderKind` says how:
 | `custom` | The GeoJSON file at `geojsonUrl` | A property of that file | |
 
 The property names are those of the linked GeoJSON files. With other files,
-match on the property that holds the same value. `tooltipFields` lists the
-columns to show when the user points at a marker or an area, and `projection`
-is `mercator` for a flat map or `globe` for a globe. For example, a map of
-store revenue:
+match on the property that holds the same value.
+
+Both kinds of map also have:
+
+- `tooltipFields`: the columns to show when the user points at a marker or an
+  area.
+- `projection`: `mercator` for a flat map, or `globe` for a globe.
+
+For example, a map of store revenue:
 
 ```json
 {
@@ -1061,8 +1079,9 @@ store revenue:
 }
 ```
 
-When your application can't draw maps, show the rows as a table rather than
-another kind of chart.
+When `truncated` is `true`, [load all results](#loading-all-results) before you
+draw the map, as for [other charts](#displaying-charts). When your application
+can't draw maps, show the rows as a table rather than another kind of chart.
 
 ### Tool errors
 
