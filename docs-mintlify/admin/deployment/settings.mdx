@@ -244,9 +244,9 @@ cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.examp
 
 `variables list` shows `[ENCRYPTED]` instead of the values of variables marked
 **Secret**, and of variables whose names contain `PASS`, `SECRET`, `TOKEN`,
-`KEY`, `CREDENTIAL`, or `PAT` as a separate word, such as `CUBEJS_API_SECRET` or
-`GITHUB_PAT`. `variables set` adds or updates the variables you pass and keeps
-the others.
+`KEY`, `CREDENTIAL`, `PRESTO_HEADERS`, or `PAT` as a separate word, such as
+`CUBEJS_API_SECRET` or `GITHUB_PAT`. `variables set` adds or updates the
+variables you pass and keeps the others.
 
 To delete a variable, call the API with [`cube api`][ref-cli-api], because
 `cube variables` has no command for it:
