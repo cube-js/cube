@@ -52,7 +52,7 @@ jobs:
         run: rustup set auto-self-update disable
         if: contains(runner.os, 'windows')
         shell: bash
-      # Compiling the dependencies is most of the build. They are reused until their versions, a Cargo.toml, the Cargo configuration or this file changes.
+      # A new runner image is not in the hash: it brings a new OpenSSL, and only the few crates that use it are compiled again.
       # Artifacts and no cargo cache: at 2 GB, the cache is usually evicted before the next run can use it.
       # Cargo checks what is restored and compiles what doesn't match. If a step fails, it compiles everything.
       - name: Hash dependencies
@@ -61,7 +61,8 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$(git rev-parse HEAD:.github/workflows/rust-cubestore-cross.yml)")"
+          JOB="$(git rev-parse HEAD:.github/workflows/rust-cubestore-cross.yml HEAD:.github/actions/cubestore-windows-tools)"
+          DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$JOB")"
           echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
       - name: Find dependencies built from the same versions
         id: find-deps
@@ -89,24 +90,9 @@ jobs:
         run: ./.github/actions/cubestore-deps.sh restore
       - uses: ilammy/msvc-dev-cmd@v1
         if: ${{ startsWith(matrix.os, 'windows') }}
-      - name: Install OpenSSL for Windows
+      - name: Set up OpenSSL and LLVM for Windows
         if: ${{ startsWith(matrix.os, 'windows') }}
-        # The -release triplet skips the debug build of OpenSSL, which nothing here uses
-        run: vcpkg integrate install; vcpkg install openssl:x64-windows-release
-      - name: Instal LLVM for Windows
-        if: ${{ startsWith(matrix.os, 'windows') }}
-        run: choco install -y --force llvm --version 22.1.0
-      - name: Set Env Variables for Windows
-        if: ${{ startsWith(matrix.os, 'windows') }}
-        shell: bash
-        run: |
-          {
-            echo "OPENSSL_DIR=C:/vcpkg/packages/openssl_x64-windows-release"
-            # This paths are required to work with static linking
-            echo "OPENSSL_LIB_DIR=C:/vcpkg/packages/openssl_x64-windows-release/lib"
-            echo "OPENSSL_INCLUDE_DIR=C:/vcpkg/packages/openssl_x64-windows-release/include"
-            printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin'
-          } >> "$GITHUB_ENV"
+        uses: ./.github/actions/cubestore-windows-tools
       # openssl-sys (via cloud-storage) has only been built against OpenSSL 3 here.
       - name: Use OpenSSL 3 for macOS
         if: ${{ startsWith(matrix.os, 'macos') }}
@@ -143,7 +129,7 @@ jobs:
           mkdir cubestore-archive/bin
       - name: Copy/paste OpenSSL to Archive (hotfix for Windows)
         if: ${{ startsWith(matrix.os, 'windows') }}
-        run: cp C:/vcpkg/packages/openssl_x64-windows-release/bin/*.dll cubestore-archive/bin
+        run: cp C:/cubestore-tools/openssl/bin/*.dll cubestore-archive/bin
       - name: Create archive for release
         run: |
           mv rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }} cubestore-archive/bin/${{ matrix.executable_name }}
