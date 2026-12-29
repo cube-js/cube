@@ -4129,8 +4129,8 @@ its chunks reach
 ### `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`
 
 If set, Cube Store marks a table that it loads from files or creates with
-`CREATE TABLE ... AS` as ready only when each of its partitions has at most this many chunks, so that queries don't
-read a table before compaction. Streaming tables don't wait. With it set,
+`CREATE TABLE ... AS` as ready only when each of its partitions has at most this
+many chunks, so that the first queries don't read many unmerged chunks. Streaming tables don't wait. With it set,
 [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) takes
 effect, so by default Cube Store compacts a new table's partitions only after
 all its imports finish. It can't be lower than
