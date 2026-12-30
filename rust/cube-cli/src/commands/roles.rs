@@ -168,8 +168,6 @@ fn grants_sign_in(policy: &Value) -> bool {
 /// `--tier` becomes the `Global` policy the console calls the Base Role, and
 /// the deployment flags the `Deployment` one; both are appended to whatever
 /// `--data` carried, so the two compose instead of overwriting each other.
-/// The tier's policy also grants `SignIn`, which the console ticks on a new
-/// role, unless `--data` already does or `no_sign_in` withholds it.
 /// `required_empty` is for create, where the server requires `policies`: with
 /// nothing to send it becomes `[]`, a role that grants nothing yet. Update
 /// omits it instead, because there a `[]` would strip the role's existing
