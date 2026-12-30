@@ -54,7 +54,7 @@ jobs:
         shell: bash
       # A new runner image is not in the hash: it brings a new OpenSSL, and only the few crates that use it are compiled again.
       # Artifacts and no cargo cache: at 2 GB, the cache is usually evicted before the next run can use it.
-      # Cargo checks what is restored and compiles what doesn't match. If a step fails, it compiles everything.
+      # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
       - name: Hash dependencies
         id: deps
         shell: bash
@@ -64,7 +64,7 @@ jobs:
           JOB="$(git rev-parse HEAD:.github/workflows/rust-cubestore-cross.yml HEAD:.github/actions/cubestore-windows-tools)"
           DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$JOB")"
           echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
-      - name: Find dependencies built from the same versions
+      - name: Find dependencies of an earlier build
         id: find-deps
         continue-on-error: true
         timeout-minutes: 2
@@ -87,7 +87,9 @@ jobs:
         if: steps.download-deps.outcome == 'success'
         continue-on-error: true
         shell: bash
-        run: ./.github/actions/cubestore-deps.sh restore
+        env:
+          TARGET: ${{ matrix.target }}
+        run: ./.github/actions/cubestore-deps.sh restore "$TARGET"
       - uses: ilammy/msvc-dev-cmd@v1
         if: ${{ startsWith(matrix.os, 'windows') }}
       - name: Set up OpenSSL and LLVM for Windows
@@ -142,7 +144,7 @@ jobs:
           retention-days: 1
       - name: Pack dependencies
         id: pack-deps
-        if: steps.restore-deps.outcome != 'success'
+        if: steps.restore-deps.outputs.exact != 'true'
         continue-on-error: true
         shell: bash
         env:

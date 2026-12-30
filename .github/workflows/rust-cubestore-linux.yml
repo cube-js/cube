@@ -64,9 +64,9 @@ jobs:
           rustflags: ""
           components: rustfmt
           cache: false
-      # Compiling the dependencies is most of the build. They are reused until their versions, a Cargo.toml, the Cargo configuration or this file changes.
+      # Compiling the dependencies is most of the build. They are reused until the Cargo configuration or this file changes.
       # Artifacts and no cargo cache: at 2 GB, the cache is usually evicted before the next run can use it.
-      # Cargo checks what is restored and compiles what doesn't match. If a step fails, it compiles everything.
+      # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
       - name: Hash dependencies
         id: deps
         env:
@@ -77,7 +77,7 @@ jobs:
           JOB="$(git rev-parse HEAD:.github/workflows/rust-cubestore-linux.yml)"
           DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$JOB")"
           echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
-      - name: Find dependencies built from the same versions
+      - name: Find dependencies of an earlier build
         id: find-deps
         continue-on-error: true
         timeout-minutes: 2
@@ -102,7 +102,9 @@ jobs:
         id: restore-deps
         if: steps.download-deps.outcome == 'success'
         continue-on-error: true
-        run: ./.github/actions/cubestore-deps.sh restore
+        env:
+          TARGET: ${{ matrix.target }}
+        run: ./.github/actions/cubestore-deps.sh restore "$TARGET"
       - name: Build with Cargo
         run: |
           # jemalloc bakes the page size in at build time. This runner has 4 KiB
@@ -136,7 +138,7 @@ jobs:
           retention-days: 1
       - name: Pack dependencies
         id: pack-deps
-        if: steps.restore-deps.outcome != 'success'
+        if: steps.restore-deps.outputs.exact != 'true'
         continue-on-error: true
         env:
           TARGET: ${{ matrix.target }}
