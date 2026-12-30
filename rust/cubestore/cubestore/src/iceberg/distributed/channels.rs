@@ -23,7 +23,9 @@ use url::Url;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Finds workers that are gone without closing the connection, and ends the queries they hold up.
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
-const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(20);
+/// Steps of a query can hold up the answers of a busy worker, and a query that loses a connection
+/// starts again.
+const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(60);
 const DEFAULT_BUFFER: usize = 64 << 20;
 /// What a worker sends ahead for one stream before anyone reads it. No memory pool counts it.
 const STREAM_WINDOW: u32 = 256 << 10;
@@ -204,7 +206,7 @@ fn with_config(context: &TaskContext, config: SessionConfig) -> TaskContext {
 mod tests {
     use super::*;
     use crate::iceberg::distributed::connector::{NodeStream, ServedStream};
-    use crate::iceberg::distributed::TcpWorkerConnector;
+    use crate::iceberg::distributed::{server, TcpWorkerConnector};
 
     use crate::CubeError;
     use datafusion::execution::SessionStateBuilder;
@@ -215,7 +217,6 @@ mod tests {
     use tokio::net::TcpListener;
     use tokio::sync::Notify;
     use tokio::time::Instant;
-    use tonic::transport::Server;
 
     #[tokio::test]
     async fn silent_workers_are_given_up() {
@@ -348,6 +349,8 @@ mod tests {
     /// Reaches a worker that can vanish without closing its connections.
     struct VanishingWorker {
         vanish: Arc<Notify>,
+        /// When the worker is back on the same connections.
+        returns_after: Option<Duration>,
         connected: AtomicUsize,
     }
 
@@ -362,15 +365,20 @@ mod tests {
             let server = Ok::<_, std::io::Error>(ServedStream(Box::new(server)));
             let connections = futures::stream::iter([server]).chain(futures::stream::pending());
             let worker = Worker::default().into_worker_server();
-            let worker = Server::builder().add_service(worker);
+            let worker = server::builder().add_service(worker);
             tokio::spawn(worker.serve_with_incoming(connections));
-            let vanish = self.vanish.clone();
+            let (vanish, returns_after) = (self.vanish.clone(), self.returns_after);
             tokio::spawn(async move {
                 tokio::select! {
-                    _ = tokio::io::copy_bidirectional(&mut near, &mut far) => {}
-                    // Keeps both ends open.
-                    _ = vanish.notified() => std::future::pending().await,
+                    _ = tokio::io::copy_bidirectional(&mut near, &mut far) => return,
+                    _ = vanish.notified() => {}
                 }
+                match returns_after {
+                    Some(time) => tokio::time::sleep(time).await,
+                    // Keeps both ends open.
+                    None => std::future::pending().await,
+                }
+                let _ = tokio::io::copy_bidirectional(&mut near, &mut far).await;
             });
             Ok(Box::new(client))
         }
@@ -380,10 +388,12 @@ mod tests {
         }
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn idle_connections_to_lost_workers_are_closed() {
+    /// Asks a worker before and after it vanishes for a while. Returns the time of the second answer
+    /// and the number of connections.
+    async fn ask_again(returns_after: Option<Duration>, wait: Duration) -> (Duration, usize) {
         let connector = Arc::new(VanishingWorker {
             vanish: Default::default(),
+            returns_after,
             connected: Default::default(),
         });
         let channels = Channels::new(connector.clone());
@@ -392,13 +402,28 @@ mod tests {
             let mut worker = channels.get_worker_client_for_url(&url).await.unwrap();
             let started_at = Instant::now();
             let answer = worker.get_worker_info(GetWorkerInfoRequest {}).await;
-            answer.map(|_| started_at.elapsed())
+            answer.unwrap();
+            started_at.elapsed()
         };
-        ask().await.unwrap();
+        ask().await;
         connector.vanish.notify_waiters();
-        tokio::time::sleep(2 * (KEEPALIVE_INTERVAL + KEEPALIVE_TIMEOUT)).await;
+        tokio::time::sleep(wait).await;
+        (ask().await, connector.connected.load(Ordering::Relaxed))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn idle_connections_to_lost_workers_are_closed() {
+        let wait = 2 * (KEEPALIVE_INTERVAL + KEEPALIVE_TIMEOUT);
+        let (answered_in, connections) = ask_again(None, wait).await;
         // It is reachable again, as after a restart.
-        assert!(ask().await.unwrap() < Duration::from_secs(1));
-        assert_eq!(connector.connected.load(Ordering::Relaxed), 2);
+        assert!(answered_in < Duration::from_secs(1));
+        assert_eq!(connections, 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connections_to_busy_workers_stay_open() {
+        let busy = Duration::from_secs(50);
+        let (_, connections) = ask_again(Some(busy), 2 * busy).await;
+        assert_eq!(connections, 1);
     }
 }
