@@ -63,3 +63,4 @@ fn main(cx: ModuleContext) -> NeonResult<()> {
 
     Ok(())
 }
+// Temporary: tests that a change of the sources reuses the dependencies
