@@ -1,0 +1,37 @@
+name: Latest tag
+
+# Release commits are tagged, and the release workflow builds and tests them. The callers compare `sha`
+# with `github.sha` to skip jobs for them.
+on:
+  workflow_call:
+    outputs:
+      sha:
+        description: 'The commit of this run if a tag points at it, otherwise empty'
+        value: ${{ jobs.find.outputs.sha }}
+
+permissions: {}
+
+jobs:
+  find:
+    name: Find
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.find.outputs.sha }}
+    steps:
+      # No checkout: all other jobs wait for this one, and fetching the history with its tags takes over 30 seconds
+      - name: Find a tag of the commit
+        id: find
+        env:
+          SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          for attempt in 1 2 3; do
+            TAGS="$(git ls-remote --tags "$REPOSITORY")" && break
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 5
+          done
+          # An annotated tag has a second line with the commit it points at
+          if grep "^$SHA" <<< "$TAGS"; then
+            echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          fi

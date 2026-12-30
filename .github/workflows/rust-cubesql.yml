@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/rust-cubesql.yml'
+      - '.github/workflows/latest-tag-sha.yml'
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
       - '.github/actions/deps-archive.sh'
@@ -17,6 +18,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/rust-cubesql.yml'
+      - '.github/workflows/latest-tag-sha.yml'
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
       - '.github/actions/deps-archive.sh'
@@ -31,17 +33,7 @@ permissions:
 
 jobs:
   latest-tag-sha:
-    runs-on: ubuntu-24.04
-    outputs:
-      sha: ${{ steps.get-tag.outputs.sha }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - id: get-tag
-        run: echo "sha=$(git rev-list -n 1 "$(git tag --contains "$SHA")")" >> "$GITHUB_OUTPUT"
-        env:
-          SHA: ${{ github.sha }}
+    uses: ./.github/workflows/latest-tag-sha.yml
 
   lint:
     runs-on: ubuntu-24.04
