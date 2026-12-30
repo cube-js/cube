@@ -157,6 +157,8 @@ export type PreAggregationDefinitionRollup = BasePreAggregationDefinition & {
   segmentReferences: (...args: any[]) => ToString[];
   measureReferences: (...args: any[]) => ToString[];
   rollupReferences: (...args: any[]) => ToString[];
+  /** Members whose columns lead the rollup table's sort order in Cube Store, rollups only */
+  clusterBy?: (...args: any[]) => ToString[];
   scheduledRefresh: boolean;
   external: boolean;
   /** Run a query whose date range isn't fully within the build range against the data source */

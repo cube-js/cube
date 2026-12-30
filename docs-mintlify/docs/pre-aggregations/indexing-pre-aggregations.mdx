@@ -14,7 +14,8 @@ make little difference.
 
 Every pre-aggregation has a default index. It sorts by the dimensions in
 alphabetical order of their names, then by the time dimension, then by the
-measures. You can add more indexes in the pre-aggregation's
+measures. A rollup's [`cluster_by`][ref-ref-cluster-by] puts the dimensions it
+lists first. You can add more indexes in the pre-aggregation's
 [`indexes`][ref-ref-indexes].
 
 Cube Store picks an index for each query ([index
@@ -147,6 +148,36 @@ the query reads only them and aggregates them as it reads. Without
 instead. To check which index a query uses, run it with
 [`EXPLAIN`][ref-explain].
 
+## Sort the default index instead
+
+An index is a full copy of the pre-aggregation, so it adds as much storage and
+build time as the pre-aggregation itself. When most queries filter on the same
+dimension, such as a tenant, sort the pre-aggregation's own table by it with
+[`cluster_by`][ref-ref-cluster-by] instead:
+
+```yaml
+cubes:
+  - name: orders
+    # ...
+
+    pre_aggregations:
+      - name: by_tenant
+        measures:
+          - CUBE.count
+        dimensions:
+          - CUBE.category
+          - CUBE.tenant_id
+        time_dimension: CUBE.created_at
+        granularity: day
+        cluster_by:
+          - CUBE.tenant_id
+```
+
+The default index then starts with `tenant_id`, and a query for one tenant
+reads only that tenant's rows, with no extra copy of the table. In `EXPLAIN`,
+the scan of the default index shows `sort_on` with the column the query filters
+on.
+
 ## Aggregating indexes
 
 An aggregating index stores only its own columns and the pre-aggregation's
@@ -244,6 +275,7 @@ explains the process.
 
 
 [ref-ref-indexes]: /reference/data-modeling/pre-aggregations#indexes
+[ref-ref-cluster-by]: /reference/data-modeling/pre-aggregations#cluster_by
 [ref-ref-index-type]: /reference/data-modeling/pre-aggregations#index-type
 [ref-additivity]: /docs/data-modeling/measures#additivity
 [ref-explain]: /docs/pre-aggregations/using-pre-aggregations#explain-queries

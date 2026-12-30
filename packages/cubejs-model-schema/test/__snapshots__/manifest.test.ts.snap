@@ -4,7 +4,7 @@ exports[`the generated manifest marks the same places where it differs from Core
 Object {
   "converts-string": 44,
   "custom": 270,
-  "function": 537,
+  "function": 547,
   "function-condition": 78,
   "limit": 7,
   "list-of-either": 2,
@@ -6412,6 +6412,14 @@ Object {
                             ],
                             "deprecated": true,
                           },
+                          "^clusterBy$": Object {
+                            "allOf": Array [
+                              Object {
+                                "$ref": "#/definitions/pre_aggregation_cluster_by",
+                              },
+                            ],
+                            "deprecated": true,
+                          },
                           "^dimensionReferences$": Object {
                             "items": Object {
                               "type": Array [
@@ -6754,6 +6762,9 @@ Object {
                           "build_range_start": Object {
                             "$ref": "#/definitions/pre_aggregation_build_range_start",
                           },
+                          "cluster_by": Object {
+                            "$ref": "#/definitions/pre_aggregation_cluster_by",
+                          },
                           "external": Object {
                             "$ref": "#/definitions/pre_aggregation_external",
                           },
@@ -6875,6 +6886,14 @@ Object {
                                 "allOf": Array [
                                   Object {
                                     "$ref": "#/definitions/pre_aggregation_build_range_start",
+                                  },
+                                ],
+                                "deprecated": true,
+                              },
+                              "^clusterBy$": Object {
+                                "allOf": Array [
+                                  Object {
+                                    "$ref": "#/definitions/pre_aggregation_cluster_by",
                                   },
                                 ],
                                 "deprecated": true,
@@ -7115,6 +7134,9 @@ Object {
                               "build_range_start": Object {
                                 "$ref": "#/definitions/pre_aggregation_build_range_start",
                               },
+                              "cluster_by": Object {
+                                "$ref": "#/definitions/pre_aggregation_cluster_by",
+                              },
                               "dimensions": Object {
                                 "description": "Dimensions to include in the pre-aggregation",
                                 "items": Object {
@@ -7286,6 +7308,14 @@ Object {
                                 "allOf": Array [
                                   Object {
                                     "$ref": "#/definitions/pre_aggregation_build_range_start",
+                                  },
+                                ],
+                                "deprecated": true,
+                              },
+                              "^clusterBy$": Object {
+                                "allOf": Array [
+                                  Object {
+                                    "$ref": "#/definitions/pre_aggregation_cluster_by",
                                   },
                                 ],
                                 "deprecated": true,
@@ -7512,6 +7542,9 @@ Object {
                               "build_range_start": Object {
                                 "$ref": "#/definitions/pre_aggregation_build_range_start",
                               },
+                              "cluster_by": Object {
+                                "$ref": "#/definitions/pre_aggregation_cluster_by",
+                              },
                               "dimensions": Object {
                                 "description": "Dimensions to include in the pre-aggregation",
                                 "items": Object {
@@ -7662,6 +7695,14 @@ Object {
                             "allOf": Array [
                               Object {
                                 "$ref": "#/definitions/pre_aggregation_build_range_start",
+                              },
+                            ],
+                            "deprecated": true,
+                          },
+                          "^clusterBy$": Object {
+                            "allOf": Array [
+                              Object {
+                                "$ref": "#/definitions/pre_aggregation_cluster_by",
                               },
                             ],
                             "deprecated": true,
@@ -7973,6 +8014,9 @@ Object {
                           "build_range_start": Object {
                             "$ref": "#/definitions/pre_aggregation_build_range_start",
                           },
+                          "cluster_by": Object {
+                            "$ref": "#/definitions/pre_aggregation_cluster_by",
+                          },
                           "external": Object {
                             "$ref": "#/definitions/pre_aggregation_external",
                           },
@@ -8063,6 +8107,14 @@ Object {
                             "allOf": Array [
                               Object {
                                 "$ref": "#/definitions/pre_aggregation_build_range_start",
+                              },
+                            ],
+                            "deprecated": true,
+                          },
+                          "^clusterBy$": Object {
+                            "allOf": Array [
+                              Object {
+                                "$ref": "#/definitions/pre_aggregation_cluster_by",
                               },
                             ],
                             "deprecated": true,
@@ -8277,6 +8329,9 @@ Object {
                           },
                           "build_range_start": Object {
                             "$ref": "#/definitions/pre_aggregation_build_range_start",
+                          },
+                          "cluster_by": Object {
+                            "$ref": "#/definitions/pre_aggregation_cluster_by",
                           },
                           "dimensions": Object {
                             "description": "Dimensions to include in the pre-aggregation",
@@ -11957,6 +12012,23 @@ Object {
         "sql",
       ],
       "type": "object",
+    },
+    "pre_aggregation_cluster_by": Object {
+      "description": "Dimensions or segments of the rollup whose columns lead its table's sort order in Cube Store, in this order. Cube Store reads only the matching rows of a query that filters on them. The other columns follow in the default order",
+      "items": Object {
+        "type": Array [
+          "string",
+          "number",
+          "boolean",
+        ],
+      },
+      "type": Array [
+        "string",
+        "number",
+        "boolean",
+        "array",
+        "object",
+      ],
     },
     "pre_aggregation_external": Object {
       "description": "Whether to store the pre-aggregation in Cube Store instead of the source database; defaults to true for rollup and rollup_join unless CUBEJS_EXTERNAL_DEFAULT is false, and to false for original_sql",

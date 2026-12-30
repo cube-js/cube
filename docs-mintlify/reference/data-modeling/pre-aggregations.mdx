@@ -1895,6 +1895,76 @@ cube(`orders`, {
 
 </CodeGroup>
 
+### `cluster_by`
+
+The dimensions or segments that lead the sort order of a `rollup`'s table in
+Cube Store, in the order you list them. The rest of the table's columns follow
+in the default order: the other dimensions in alphabetical order of their
+paths, then the time dimension, then the measures.
+
+Cube Store sorts every table by its [default index][ref-indexes], which covers
+the table's columns in order. A query that filters on the leading columns of
+the default index with single values, such as one `org_id`, reads only that
+range of the table. Without `cluster_by`, the leading column is the dimension
+whose path sorts first, which often isn't the one queries filter on.
+
+Unlike an entry in [`indexes`](#indexes), `cluster_by` doesn't add a copy of
+the table, so it costs no extra storage or build time. Use it for the filter
+that most queries share, such as a tenant in a multi-tenant pre-aggregation,
+and add indexes for other query shapes.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: orders
+
+    pre_aggregations:
+      - name: by_tenant
+        measures:
+          - CUBE.count
+        dimensions:
+          - CUBE.category
+          - CUBE.status
+          - CUBE.tenant_id
+        time_dimension: CUBE.created_at
+        granularity: day
+        cluster_by:
+          - CUBE.tenant_id
+
+    # ...
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `orders`,
+
+  pre_aggregations: {
+    by_tenant: {
+      measures: [CUBE.count],
+      dimensions: [CUBE.category, CUBE.status, CUBE.tenant_id],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
+      cluster_by: [CUBE.tenant_id]
+    }
+  },
+
+  // ...
+})
+```
+
+</CodeGroup>
+
+Each member of `cluster_by` must also be in the pre-aggregation's
+[`dimensions`](#dimensions) or [`segments`](#segments). `cluster_by` can't be
+combined with [`unique_key_columns`](#unique_key_columns), which sets the sort
+order of a streaming pre-aggregation itself.
+
+Adding, changing or removing `cluster_by` changes the columns of the
+pre-aggregation's table, so Cube rebuilds every partition of it. Leaving it out
+keeps the table as it is.
+
 ### `indexes`
 
 The [indexes][ref-indexes] of the pre-aggregation's table, by name: in Cube

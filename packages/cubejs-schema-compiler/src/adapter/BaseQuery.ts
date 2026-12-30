@@ -1424,7 +1424,9 @@ export class BaseQuery {
       const lambdaQuery = this.newSubQuery(
         {
           measures: references.measures,
-          dimensions: references.dimensions,
+          // The source rows are unioned with the rollup's partitions by position, so select
+          // the columns in the order the rollup's table has them
+          dimensions: this.preAggregations.clusteredDimensions(lambdaPreAgg.cube, lambdaPreAgg.preAggregation, references.dimensions),
           timeDimensions: references.timeDimensions,
           filters: [
             ...this.options.filters ?? [],

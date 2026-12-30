@@ -1686,7 +1686,7 @@ export class PreAggregations {
       rowLimit: null,
       offset: null,
       measures: references.measures,
-      dimensions: references.dimensions,
+      dimensions: this.clusteredDimensions(cube, aggregation, references.dimensions),
       timeDimensions: this.mergePartitionTimeDimensions(
         references,
         aggregation.partitionTimeDimensions
@@ -1704,6 +1704,40 @@ export class PreAggregations {
           this.query.cubeEvaluator.memberShortNameFromPath(d)
         ).primaryKey),
     });
+  }
+
+  /**
+   * The rollup's dimensions in the column order of its table: its `cluster_by` members
+   * first, as listed, then the others in the usual order. Cube Store sorts a table's
+   * default index by its columns in order, so this sets the table's sort order. Every
+   * query that loads rows into the table must select its columns in this order, because
+   * the partitions and a lambda's source rows are combined with `SELECT *`.
+   */
+  public clusteredDimensions(cube: string, preAggregation: Pick<PreAggregationDefinitionExtended, 'clusterBy'>, dimensions: string[]): string[] {
+    if (!preAggregation.clusterBy) {
+      return dimensions;
+    }
+
+    // A single member written without a list evaluates to a string
+    const clusterBy = ([] as string[]).concat(this.query.cubeEvaluator.evaluateReferences(
+      cube,
+      preAggregation.clusterBy,
+      { collectJoinHints: true, originalSorting: true }
+    ));
+    // A member can be written with or without its join path, so fall back to its cube and name
+    const memberPath = (path: string) => path.split('.').slice(-2).join('.');
+    const leading = clusterBy.map(member => {
+      const dimension = dimensions.find(d => d === member) ||
+        dimensions.find(d => memberPath(d) === memberPath(member));
+      if (!dimension) {
+        throw new UserError(
+          `cluster_by member '${member}' isn't one of the dimensions or segments of its pre-aggregation in cube '${cube}'`
+        );
+      }
+      return dimension;
+    });
+
+    return R.uniq(leading).concat(dimensions.filter(d => !leading.includes(d)));
   }
 
   public autoRollupPreAggregationQuery(cube: string, aggregation: PreAggregationDefinitionExtended): BaseQuery {
