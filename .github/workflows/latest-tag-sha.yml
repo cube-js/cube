@@ -23,7 +23,7 @@ jobs:
       - name: Find a tag of the commit
         id: find
         env:
-          SHA: 2f3165e595838cddebe51388ffdb321560ea1caa
+          SHA: ${{ github.sha }}
           REPOSITORY: ${{ github.server_url }}/${{ github.repository }}
         run: |
           for attempt in 1 2 3; do
