@@ -439,10 +439,12 @@ back to the deploy branch, pick it in the branch picker.
 You can still ask for a review on GitHub before you merge or publish. In
 development mode, commit your changes to a shared branch, then click **Create
 pull request** above the editor. It opens GitHub's page for a pull request from
-that branch to its parent. If the link isn't there, [update the
-branch](#updating-the-branch) first. Once the pull request exists, the link reads
-**View pull request**. If the repository is connected over HTTP, **Create pull
-request** doesn't appear: create the pull request on GitHub.
+that branch to its parent. Once the pull request exists, the link reads **View
+pull request**.
+
+If your GitHub repository is connected over HTTP, this link doesn't appear: create
+the pull request on GitHub. Otherwise, if the link isn't there, [update the
+branch](#updating-the-branch) first.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1bea9c00-4169-49cb-a01b-431bec2a2336/-/format/auto/-/quality/smart/create-pull-request-link-light.png" alt="Create pull request above the editor in development mode, left of the Commit button" />
@@ -469,8 +471,14 @@ and [its API endpoint][ref-api-merge]:
   create a pull request from it into `main` in your Git host.
 - If it's on, your role needs **Edit data model** on the production deployment.
 
-When both deployments deploy from the same branch, **Publish to …** follows the
-settings and permissions of both.
+Branch protection in your Git host applies too. If it requires a pull request for
+`main` and Cube's access can't bypass it, your Git host refuses the merge, even when
+**Merge into …** is available. Create a pull request instead.
+
+When both deployments deploy from the same branch, publishing follows the settings
+and permissions of both. This covers **Publish to …**, [`data-model
+merge-to-default`][ref-cli-merge-to-default] and [its API
+endpoint][ref-api-merge-to-default].
 
 ### When the button doesn't send changes {#when-the-button-doesnt-send-changes}
 
