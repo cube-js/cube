@@ -155,7 +155,6 @@ fn deployment_policy(deployments: &[String], actions: &[String]) -> Result<Optio
     }
 }
 
-/// Whether a policy from `--data` lets the role's holders sign in to the console.
 fn grants_sign_in(policy: &Value) -> bool {
     policy["resourceType"] == "Global"
         && policy["actions"]
@@ -471,7 +470,6 @@ mod tests {
         assert!(policies_for(&body, None, false, &[], &[], true).is_err());
     }
 
-    /// The policies a tier sends beside the ones `--data` carried.
     fn with_tier(body: &Map<String, Value>, no_sign_in: bool) -> Result<Option<Value>> {
         policies_for(body, Some(Tier::View), no_sign_in, &[], &[], false)
     }

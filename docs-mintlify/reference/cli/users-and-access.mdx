@@ -65,8 +65,9 @@ cube roles create --name "Reporting service" --tier view --no-sign-in \
 ```
 
 `--tier` doesn't grant the chat with the agent in Cube, so the first example
-adds `UIChatUse` in `--data`. It works together with `DeploymentAgentRead` on the
-deployment. To give the role [AI without the chat in
+adds `UIChatUse` in `--data`. Chatting also needs `DeploymentAgentRead` on the
+deployment, which the example grants with `--action`. To give the role [AI
+without the chat in
 Cube](/admin/users-and-permissions/custom-roles#ai-without-the-chat-in-cube),
 leave out `UIChatUse` and keep `DeploymentAgentRead`.
 
