@@ -278,6 +278,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       # Everything the binary is built from. This job's definition is included for the image, toolchain and build command.
+      # The scripts for the dependencies are included so that master builds, and keeps dependencies for PRs, when they change.
       - name: Hash Cube Store sources
         id: sources
         shell: bash
@@ -285,7 +286,8 @@ jobs:
           # Not the whole workflow: an edit to another job would rebuild it
           JOB="$(awk -v name="$GITHUB_JOB:" '/^  [A-Za-z0-9_-]+:$/ { found = ($1 == name) } found' .github/workflows/push.yml)"
           test -n "$JOB"
-          TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cubestore HEAD:rust/cube/cubeshared HEAD:rust/cube/Cargo.toml)"
+          TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cubestore HEAD:rust/cube/cubeshared HEAD:rust/cube/Cargo.toml \
+            HEAD:.github/actions/cubestore-deps.sh HEAD:.github/actions/deps-archive.sh)"
           echo "$TREES"
           echo "artifact=cubestored-x86_64-unknown-linux-gnu-release-$(sha256sum <<< "$TREES$JOB" | cut -c1-16)" >> "$GITHUB_OUTPUT"
           DEPS="$(./.github/actions/cubestore-deps.sh key x86_64-unknown-linux-gnu "$JOB")"
@@ -319,9 +321,9 @@ jobs:
           rustflags: ""
           components: rustfmt
           cache: false
-      # Compiling the dependencies is most of the build. They are reused until their versions, a Cargo.toml, the Cargo configuration or this job changes.
-      # Cargo checks what is restored and compiles what doesn't match. If a step fails, it compiles everything.
-      - name: Find dependencies built from the same versions
+      # Compiling the dependencies is most of the build. They are reused until a Cargo.toml, the Cargo configuration or this job changes.
+      # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
+      - name: Find dependencies of an earlier build
         id: find-deps
         if: steps.reuse.outcome != 'success'
         continue-on-error: true
@@ -366,7 +368,7 @@ jobs:
           retention-days: 5
       - name: Pack dependencies
         id: pack-deps
-        if: steps.reuse.outcome != 'success' && steps.restore-deps.outcome != 'success'
+        if: steps.reuse.outcome != 'success' && steps.restore-deps.outputs.exact != 'true'
         continue-on-error: true
         run: ./.github/actions/cubestore-deps.sh pack
       - name: Upload dependencies
