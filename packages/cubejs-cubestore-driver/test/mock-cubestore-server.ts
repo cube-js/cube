@@ -109,8 +109,14 @@ export class MockCubeStoreServer {
   /** What the server lists in its header of features. An older Cube Store has no such header. */
   public features?: string;
 
+  /** Sends something in the same write as the handshake. */
+  public greet?: (connection: MockConnection) => void;
+
   protected constructor(protected readonly wss: WebSocket.Server, public version?: string) {
-    wss.on('headers', (headers) => {
+    wss.on('headers', (headers, request) => {
+      if (this.greet) {
+        request.socket.cork();
+      }
       if (this.version) {
         headers.push(`x-cubestore-version: ${this.version}`);
       }
@@ -125,6 +131,11 @@ export class MockCubeStoreServer {
         socket: request.socket,
       };
       this.connections.push(connection);
+
+      if (this.greet) {
+        this.greet(connection);
+        connection.socket.uncork();
+      }
 
       ws.on('message', (raw: Buffer) => {
         const httpMessage = HttpMessage.getRootAsHttpMessage(new flatbuffers.ByteBuffer(raw));

@@ -163,6 +163,14 @@ export class WebSocketConnection {
         webSocket.cubeStoreFeatures = new Set(
           `${response.headers['x-cubestore-features'] || ''}`.split(',').map(feature => feature.trim())
         );
+        // Cube Store can't answer pings while it sends a result, so any bytes count
+        // as a heartbeat, not just pongs and complete messages. Not before 'open':
+        // a listener would take what arrived along with the handshake from `ws`.
+        webSocket.once('open', () => {
+          response.socket.on('data', () => {
+            webSocket.lastHeartBeat = new Date();
+          });
+        });
       });
 
       webSocket.readyPromise = new Promise<CubeStoreWebSocket>((resolve, reject) => {
@@ -188,8 +196,21 @@ export class WebSocketConnection {
             return;
           }
 
-          if (new Date().getTime() - webSocket.lastHeartBeat.getTime() > this.noHeartBeatTimeout * 1000) {
-            webSocket.close();
+          const isDead = () => (
+            new Date().getTime() - webSocket.lastHeartBeat.getTime() > this.noHeartBeatTimeout * 1000
+          );
+
+          if (isDead()) {
+            // Checked again once the socket has been read: if the event loop was
+            // blocked, what arrived meanwhile is still waiting there.
+            setImmediate(() => {
+              if (isDead()) {
+                // Not close(): it waits up to 30 seconds for the peer's close frame,
+                // which a dead connection never delivers, and everything in flight is
+                // held until 'close' re-sends it over a new connection.
+                webSocket.terminate();
+              }
+            });
           }
         }, 5000);
 
@@ -297,7 +318,6 @@ export class WebSocketConnection {
           if (webSocket === this.webSocket) {
             this.currentConnectionTry = 0;
           }
-          webSocket.lastHeartBeat = new Date();
         });
         webSocket.on('close', (code: number, reason: Buffer) => {
           webSocket.teardown();
