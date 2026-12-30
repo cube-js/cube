@@ -233,6 +233,31 @@ spreadsheet. A placement whose data hasn't changed is left as it is.
 A placement shows **Out of date** when someone edited the exploration after the
 placement was last written. Refresh it to apply the changes.
 
+### Pick up changes made in Cube
+
+If someone saves a change to an exploration's query in Cube while you have it open,
+the add-on loads the new version when you come back to the pane, for example from
+another browser tab. The sheet keeps the old data, even with auto-run on, until you
+click **Run** or [refresh the exploration](#refresh-an-exploration).
+
+{/* TODO: video — picking up changes made in Cube to an open exploration (GTM-447) */}
+
+If you have unsaved changes, the add-on keeps them and shows a notice. Choose which
+version to keep:
+
+- **The version from Cube:** click **Load new version**, then **Run** to update the
+  sheet. This discards your changes.
+- **Your version:** click **Save**. This replaces the query saved in Cube with yours.
+  You need edit access to the exploration.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e3594e63-ffdd-4c70-b85d-c593519e5ba6/-/format/auto/-/quality/smart/add-in-exploration-changed-in-cube-light.png" alt="Cube for Sheets pane with a notice that the exploration changed in Cube and its Load new version button, below an active Save button, next to the exploration's data on the sheet" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/46ea0e08-3ed4-48b9-b01d-dc49cfb78501/-/format/auto/-/quality/smart/add-in-exploration-changed-in-cube-dark.png" alt="Cube for Sheets pane with a notice that the exploration changed in Cube and its Load new version button, below an active Save button, next to the exploration's data on the sheet" />
+</Frame>
+
+If others edit the exploration too, see [Limitations](#limitations) before you click
+**Save**.
+
 ### Refresh every exploration in the spreadsheet
 
 To refresh every placement in the spreadsheet, click the **Refresh all** button at
@@ -426,6 +451,11 @@ Admins and anyone with the **Access chat history** permission can read them on
 - The folder picker also lists folders you can only view. Saving an exploration
   into one of them fails with "You do not have permission to access this folder".
   Pick a folder as [Save the exploration](#save-the-exploration) describes.
+- The add-on doesn't watch for changes made in Cube while you work in the pane. If
+  someone saves the exploration there in the meantime, your **Save** can replace
+  their version without a warning. Before you save an exploration that others edit
+  too, switch to another browser tab and back, and check whether [the
+  notice](#pick-up-changes-made-in-cube) appears.
 
 
 [link-marketplace-listing]: https://workspace.google.com/marketplace/app/cube_cloud_for_sheets/641460343379
