@@ -9,6 +9,7 @@ on:
       - '.github/actions/find-artifact/**'
       - '.github/actions/native-artifact.sh'
       - 'packages/cubejs-docker/testing-drivers.Dockerfile'
+      - 'tsconfig.json'
 
       - 'packages/cubejs-testing-drivers/**'
       - 'packages/cubejs-testing-shared/**'
@@ -44,6 +45,7 @@ on:
       - '.github/actions/find-artifact/**'
       - '.github/actions/native-artifact.sh'
       - 'packages/cubejs-docker/testing-drivers.Dockerfile'
+      - 'tsconfig.json'
 
       - 'packages/cubejs-testing-drivers/**'
       - 'packages/cubejs-testing-shared/**'
@@ -245,7 +247,8 @@ jobs:
           context: .
           file: ./packages/cubejs-docker/testing-drivers.Dockerfile
           tags: cubejs/cube:testing-drivers
-          push: ${{ (env.DOCKERHUB_USERNAME != '') }}
+          # The tests load the image from the artifact. Docker Hub has the one of master, for local runs.
+          push: ${{ github.event_name == 'push' && env.DOCKERHUB_USERNAME != '' }}
       - name: Verify JDBC runtime
         timeout-minutes: 1
         run: |

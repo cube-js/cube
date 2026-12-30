@@ -172,7 +172,11 @@ COPY packages/cubejs-templates/ packages/cubejs-templates/
 #COPY packages/cubejs-playground/ packages/cubejs-playground/
 
 # As we don't need any UI to test drivers, it's enough to transpile ts only.
-RUN yarn lerna run build
+# One tsc for all packages: a tsc per package parses the shared types again each time and takes much longer.
+# The root tsconfig.json also lists packages that aren't copied.
+RUN --mount=type=bind,source=tsconfig.json,target=tsconfig.json \
+    PROJECTS="$(node -p "require('./tsconfig.json').references.map((r) => r.path).filter(require('fs').existsSync).join(' ')")" \
+    && yarn tsc $PROJECTS
 
 RUN find . -name 'node_modules' -type d -prune -exec rm -rf '{}' +
 

@@ -5,6 +5,7 @@ module.exports = {
   ...base,
   rootDir: '.',
   setupFilesAfterEnv: [
-    '<rootDir>/dist/test/setup.js'
+    '<rootDir>/dist/test/setup.js',
+    '<rootDir>/../cubejs-schema-compiler/test/transpiler-pool.js',
   ],
 };

@@ -105,10 +105,6 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
             await test(connection);
           } finally {
             await connection.end();
-
-            if (type.includes('redshift')) {
-              await delay(OP_DELAY);
-            }
           }
         });
       }
@@ -149,9 +145,6 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
         try {
           for (const q of queries) {
             await driver.createTableRaw(q);
-            if (type.includes('redshift')) {
-              await delay(10 * OP_DELAY);
-            }
           }
           // CrateDB is eventually consistent: make the freshly loaded rows visible
           // before any queries run against the fixture tables.
