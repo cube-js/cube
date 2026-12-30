@@ -39,46 +39,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      # Compiling the dependencies is most of the build. The layers of the `deps` stage are reused until this file, the Dockerfile, its base image or a file which that stage copies changes.
-      # An artifact and no cache of GitHub Actions: at this size, it's usually evicted before the next run can use it.
-      # Docker checks each layer and builds what doesn't match. If a step fails, it builds everything.
-      - name: Hash dependencies
+      - name: Restore dependencies
         id: deps
-        env:
-          ARCH: ${{ matrix.arch }}
-        run: |
-          # The tag of the base image can move, and Docker reuses no layer after that
-          BASE="$(awk '/^FROM / && $NF == "deps" { print $2 }' rust/cubestore/Dockerfile)"
-          test -n "$BASE"
-          if ! DIGEST="$(docker buildx imagetools inspect "$BASE" --format '{{.Manifest.Digest}}')"; then
-            echo "::warning::Can't look up $BASE, so no layers are reused"
-            exit 0
-          fi
-          # The paths are read from the Dockerfile, so that the hash covers what a changed stage copies
-          SOURCES="$(awk '/^FROM / { found = ($NF == "deps") } found && $1 == "COPY" { print "HEAD:rust/" $2 }' rust/cubestore/Dockerfile)"
-          test -n "$SOURCES"
-          # shellcheck disable=SC2086 # one argument per path
-          HASHES="$(git rev-parse HEAD:.github/workflows/rust-cubestore-image.yml HEAD:rust/cubestore/Dockerfile $SOURCES)"
-          echo "artifact=cubestore-image-deps-$ARCH-$(sha256sum <<< "$DIGEST $HASHES" | cut -c1-16)" >> "$GITHUB_OUTPUT"
-      - name: Find layers built from the same files
-        id: find-deps
-        if: steps.deps.outputs.artifact != ''
         continue-on-error: true
-        timeout-minutes: 2
-        uses: ./.github/actions/find-artifact
+        timeout-minutes: 15
+        uses: ./.github/actions/cubestore-image-deps
         with:
-          name: ${{ steps.deps.outputs.artifact }}
-      - name: Download layers
-        id: download-deps
-        if: steps.find-deps.outputs.run-id != '' && !inputs.deps-only
-        continue-on-error: true
-        timeout-minutes: 10
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ steps.deps.outputs.artifact }}
-          path: ${{ runner.temp }}/deps-cache
-          run-id: ${{ steps.find-deps.outputs.run-id }}
-          github-token: ${{ github.token }}
+          command: restore
+          arch: ${{ matrix.arch }}
+          build-args: ${{ env.BUILD_ARGS }}
+          download: ${{ !inputs.deps-only }}
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
       - name: Build only
@@ -89,32 +59,15 @@ jobs:
           file: ./rust/cubestore/Dockerfile
           platforms: linux/${{ matrix.arch }}
           build-args: ${{ env.BUILD_ARGS }}
-          cache-from: ${{ steps.download-deps.outcome == 'success' && format('type=local,src={0}/deps-cache', runner.temp) || '' }}
+          cache-from: ${{ steps.deps.outputs.cache-from }}
           push: false
       # After the image, whose build has left these layers in the builder
-      - name: Export layers
-        id: export-deps
-        if: >-
-          steps.deps.outputs.artifact != '' && steps.download-deps.outcome != 'success'
-          && !(inputs.deps-only && steps.find-deps.outputs.run-id != '')
+      - name: Save dependencies
+        if: steps.deps.outputs.missing == 'true'
         continue-on-error: true
-        uses: docker/build-push-action@v7
+        uses: ./.github/actions/cubestore-image-deps
         with:
-          context: ./rust/
-          file: ./rust/cubestore/Dockerfile
-          target: deps
-          platforms: linux/${{ matrix.arch }}
+          command: save
+          arch: ${{ matrix.arch }}
           build-args: ${{ env.BUILD_ARGS }}
-          cache-to: type=local,dest=${{ runner.temp }}/deps-cache-new,mode=max,compression=zstd
-          push: false
-      - name: Upload layers
-        if: steps.export-deps.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 10
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ steps.deps.outputs.artifact }}
-          path: ${{ runner.temp }}/deps-cache-new
-          compression-level: 0
-          retention-days: 14
-          overwrite: true
+          artifact: ${{ steps.deps.outputs.artifact }}
