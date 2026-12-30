@@ -101,8 +101,8 @@ enum Cmd {
         /// Name
         #[arg(value_parser = util::nonempty)]
         name: String,
-        /// Point your dev-mode session at the new branch (file writes still need
-        /// the `dev-…` name that `dev-mode` returns)
+        /// Enter dev mode on the new branch (prints the personal dev-mode branch
+        /// that data-model writes must target)
         #[arg(long)]
         dev_mode: bool,
     },
@@ -240,6 +240,30 @@ fn dev_branch_hint(dev_branch: &str) -> String {
     )
 }
 
+/// Report the dev mode the server entered on `branch`.
+///
+/// Dev mode runs on a personal `dev-…` branch forked from the requested one —
+/// expose it, since file writes only accept it.
+fn print_dev_mode_entered(res: &serde_json::Value, branch: &str) {
+    let dev_branch = output::field(res, "branchName");
+    // Trimmed on both sides: `nonempty` passes `'x '` through unchanged, so a server
+    // that trims before echoing must not make an equal pair read as a fork.
+    if util::is_blank(&dev_branch) || dev_branch.trim() == branch.trim() {
+        output::success(&format!("Entered dev mode on {branch}"));
+    } else {
+        output::success(&format!(
+            "Entered dev mode on {dev_branch} (forked from {branch})"
+        ));
+        println!("{}", dev_branch_hint(&dev_branch));
+    }
+}
+
+/// The API drops body fields it doesn't know without an error, so a misspelled
+/// `activate` creates the branch and never enters dev mode.
+fn create_branch_body(name: &str, dev_mode: bool) -> serde_json::Value {
+    json!({ "name": name, "activate": dev_mode })
+}
+
 /// The source tree reports absolute paths (`/model/cubes/orders.yml`) while the
 /// write endpoints accept them with or without the leading slash, so compare
 /// paths without it.
@@ -324,11 +348,10 @@ fn read_content(file: Option<String>, content: Option<String>) -> Result<String>
 
 /// The command that opens a branch for compilation, rendered in one place.
 ///
-/// Three messages hand it over — the `Branch is not active` verdict and the
-/// `none`/`stopped` backstop in [`crate::commands::deployments`], and `create-branch
-/// --dev-mode` below — and their prose deliberately differs: one answers a verdict, one
-/// answers absence, one follows a branch that was just created. What a reader COPIES
-/// shouldn't differ, so only the sentences around it are written three times. It lives
+/// Two messages hand it over — the `Branch is not active` verdict and the
+/// `none`/`stopped` backstop in [`crate::commands::deployments`] — and their prose
+/// deliberately differs: one answers a verdict, one answers absence. What a reader
+/// COPIES shouldn't differ, so only the sentences around it are written twice. It lives
 /// here because this module owns the subcommand it names.
 ///
 /// The branch is user-supplied and goes into a command meant to be pasted, so it is
@@ -472,50 +495,18 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
             name,
             dev_mode,
         } => {
-            let body = json!({ "name": name, "enterDevMode": dev_mode });
             let res = api
                 .post(
                     &format!("/build/api/v1/deployments/{deployment}/branches"),
-                    Some(&body),
+                    Some(&create_branch_body(&name, dev_mode)),
                 )
                 .await?;
             if ctx.json {
                 output::print_json(&res);
             } else {
-                // The server points the session at the new branch rather than
-                // forking a personal dev branch off it, so `branchName` comes back
-                // equal to `name` and this hint stays silent — measured against a
-                // live tenant, where writes to that name are then rejected with
-                // "is not a dev-mode branch". Kept for the case where a server does
-                // fork, since the forked name is what writes would have to target.
-                let dev_branch = output::field(&res, "branchName");
-                // Both halves decide on trimmed text, or the condition would hold two
-                // ideas of what a name IS: `nonempty` passes `--branch 'x '` through
-                // unchanged, so a server that trims before echoing makes an equal pair
-                // look different — and this arm would announce a fork that didn't happen.
-                // The printed value stays raw; only the decision trims.
-                if dev_mode && !util::is_blank(&dev_branch) && dev_branch.trim() != name.trim() {
-                    output::success(&format!(
-                        "Created branch {name}; entered dev mode on {dev_branch}"
-                    ));
-                    println!("{}", dev_branch_hint(&dev_branch));
-                } else if dev_mode {
-                    // Say what happened: this re-points per-credential state, and
-                    // silence here reads exactly like a plain `create-branch`. Worded
-                    // as the request, not the outcome, because this arm fires on the
-                    // flag we sent — the response's `active` is false here whether or
-                    // not `--dev-mode` was passed, so it can't confirm the session
-                    // moved, and asserting it would invent the state the message
-                    // exists to stop hiding.
-                    output::success(&format!(
-                        "Created branch {name} and asked to enter dev mode on it"
-                    ));
-                    println!(
-                        "File writes still need a dev-… branch: run {}.",
-                        dev_mode_command(deployment, &name)
-                    );
-                } else {
-                    output::success(&format!("Created branch {name}"));
+                output::success(&format!("Created branch {name}"));
+                if dev_mode {
+                    print_dev_mode_entered(&res, &name);
                 }
             }
         }
@@ -567,19 +558,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
             if ctx.json {
                 output::print_json(&res);
             } else {
-                // Dev mode runs on a personal `dev-…` branch forked from the
-                // requested one — expose it, since file writes only accept it.
-                let dev_branch = output::field(&res, "branchName");
-                // Trimmed on both sides, for the reason given at the `create-branch`
-                // arm above: an equal pair must not read as a fork.
-                if util::is_blank(&dev_branch) || dev_branch.trim() == branch.trim() {
-                    output::success(&format!("Entered dev mode on {branch}"));
-                } else {
-                    output::success(&format!(
-                        "Entered dev mode on {dev_branch} (forked from {branch})"
-                    ));
-                    println!("{}", dev_branch_hint(&dev_branch));
-                }
+                print_dev_mode_entered(&res, &branch);
             }
         }
         Cmd::ExitDevMode { deployment } => {
@@ -679,8 +658,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn create_branch_asks_for_dev_mode_with_the_field_the_api_reads() {
+        assert_eq!(
+            create_branch_body("my-branch", true),
+            json!({ "name": "my-branch", "activate": true })
+        );
+        assert_eq!(
+            create_branch_body("my-branch", false),
+            json!({ "name": "my-branch", "activate": false })
+        );
+    }
+
+    #[test]
     fn the_dev_mode_command_survives_a_branch_name_with_a_metacharacter() {
-        // Three messages hand this over, and a ref may legally carry `#` — which
+        // Two messages hand this over, and a ref may legally carry `#` — which
         // unquoted comments out the rest of the line, so the command runs against the
         // wrong branch and looks to the reader like it worked.
         assert_eq!(
