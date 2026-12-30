@@ -2352,12 +2352,8 @@ mod tests {
 
     #[tokio::test]
     async fn repartition_chunk_range_merges_only_range() {
-        // repartition_chunk_range must merge only the active persisted chunks within
-        // [start, end], leaving the rest active, and conserve rows into the children.
         // The memory limit lets it merge two chunks at once, so the range takes two passes.
-        // Run with batched metastore RPC off so the per-item insert_chunks path in
-        // merge_chunk_group_into_children is exercised (the batched path is the default and is
-        // covered by the other repartition tests).
+        // Batched metastore RPC is off to cover the creation of chunks one by one.
         let config =
             Config::test("repartition_chunk_range_merges_only_range").update_config(|mut c| {
                 c.metastore_batch_rpc = false;
