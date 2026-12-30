@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/rust-cubesql.yml'
+      - '.github/actions/cubesql-test-runner.sh'
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
       - '.github/actions/deps-archive.sh'
@@ -17,6 +18,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/rust-cubesql.yml'
+      - '.github/actions/cubesql-test-runner.sh'
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
       - '.github/actions/deps-archive.sh'
@@ -123,6 +125,9 @@ jobs:
           CUBESQL_REWRITE_TIMEOUT: 60
           # Keeps the node limit guard tests as tight as before the default was raised
           CUBESQL_REWRITE_MAX_NODES: 10000
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: ${{ github.workspace }}/.github/actions/cubesql-test-runner.sh
+          # The runner starts hundreds of processes: they merge their coverage into a few files instead of one each
+          LLVM_PROFILE_FILE_NAME: cubesql-%4m.profraw
         run: |
           cd rust/cubesql
           # See https://github.com/taiki-e/cargo-llvm-cov/blob/main/README.md#get-coverage-of-external-tests
