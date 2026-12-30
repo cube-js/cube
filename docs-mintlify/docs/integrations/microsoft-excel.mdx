@@ -109,11 +109,11 @@ Use the **Limit & Order** tab to sort the data and limit the number of rows.
   <img src="https://static.cube.dev/docs/integrations/microsoft-excel/limit-and-order-v2.png" alt="Limit & Order tab of the Cube for Excel pane with the row limit and Count sorted from 9 to 0, next to the re-sorted result on the sheet" />
 </Frame>
 
-The add-in runs the query and updates the sheet after every change. Until the
-first run, the exploration follows your selection, so you can still change where it
-starts. If the cells it would cover already hold content, the add-in asks before
-overwriting them. To make the sheet update faster, serve the view's queries from
-[pre-aggregations][ref-pre-aggs].
+With auto-run on, the add-in runs the query and updates the sheet after every
+change. Until the first run, the exploration follows your selection, so you can
+still change where it starts. If the cells it would cover already hold content,
+the add-in asks before overwriting them. To make the sheet update faster, serve
+the view's queries from [pre-aggregations][ref-pre-aggs].
 
 To move the exploration, select its new top-left cell, open the editor's **⋮**
 menu, and click **Move to selection**.
@@ -240,6 +240,31 @@ current workbook. A placement whose data hasn't changed is left as it is.
 
 A placement shows **Out of date** when someone edited the exploration after the
 placement was last written. Refresh it to apply the changes.
+
+### Pick up changes made in Cube
+
+If someone saves a change to an exploration's query in Cube while you have it open,
+the add-in loads the new version when you come back to the pane, for example from
+another window. The sheet keeps the old data, even with auto-run on, until you click
+**Run** or [refresh the exploration](#refresh-an-exploration).
+
+{/* TODO: video — picking up changes made in Cube to an open exploration (GTM-447) */}
+
+If you have unsaved changes, the add-in keeps them and shows a notice. Choose which
+version to keep:
+
+- **The version from Cube:** click **Load new version**, then **Run** to update the
+  sheet. This discards your changes.
+- **Your version:** click **Save**. This replaces the query saved in Cube with yours.
+  You need edit access to the exploration.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e3594e63-ffdd-4c70-b85d-c593519e5ba6/-/format/auto/-/quality/smart/add-in-exploration-changed-in-cube-light.png" alt="Cube for Excel pane with a notice that the exploration changed in Cube and its Load new version button, below an active Save button, next to the exploration's data on the sheet" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/46ea0e08-3ed4-48b9-b01d-dc49cfb78501/-/format/auto/-/quality/smart/add-in-exploration-changed-in-cube-dark.png" alt="Cube for Excel pane with a notice that the exploration changed in Cube and its Load new version button, below an active Save button, next to the exploration's data on the sheet" />
+</Frame>
+
+If others edit the exploration too, see [Limitations](#limitations) before you click
+**Save**.
 
 ### Refresh every exploration in the workbook
 
@@ -419,6 +444,11 @@ the main sidebar or in a chat panel's **Chat history**, but the
 - The folder picker also lists folders you can only view. Saving an exploration
   into one of them fails with "You do not have permission to access this folder".
   Pick a folder as [Save the exploration](#save-the-exploration) describes.
+- The add-in doesn't watch for changes made in Cube while you work in the pane. If
+  someone saves the exploration there in the meantime, your **Save** can replace
+  their version without a warning. Before you save an exploration that others edit
+  too, switch to another window and back to the pane, and check whether [the
+  notice](#pick-up-changes-made-in-cube) appears.
 
 
 [link-pivottable]: https://support.microsoft.com/en-us/office/create-a-pivottable-to-analyze-worksheet-data-a9a84538-bfe9-40a9-a8e9-f99134456576
