@@ -246,6 +246,8 @@ jobs:
         with:
           toolchain: 1.100.0
           components: rustfmt
+          # Without it, the action looks for Cargo.toml in the root of the repository and caches nothing
+          cache-workspaces: rust/cube
       # cubesqlplanner pre-aggregation tests run against this binary; the
       # resolver picks up target/release first (see cubestore_service.rs).
       - name: Download cubestored artifact
