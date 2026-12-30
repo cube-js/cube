@@ -1,14 +1,10 @@
-//! Memory of a k-way merge of sorted Parquet files, as compaction and repartition run it.
-//!
-//! The merge reads all of its inputs at once. For each input it holds the encoded row group it is
-//! in and a few decoded batches. Batches are counted in rows, so with long text values they are
-//! large, also where the file is small: a dictionary holds a repeated value once, a batch holds it
-//! for each row.
+//! Memory of a k-way merge of sorted Parquet files, as compaction and repartition run it. Batches
+//! are counted in rows, so a small file with repeated long texts still decodes into large batches.
 
 use crate::queryplanner::metadata_cache::{MetadataCacheFactory, ParquetEncryptionFactoryConfig};
 use crate::queryplanner::QueryPlannerImpl;
 use crate::CubeError;
-use datafusion::arrow::record_batch::RecordBatch;
+use datafusion::arrow::datatypes::Schema;
 use datafusion::config::EncryptionFactoryOptions;
 use datafusion::datasource::listing::PartitionedFile;
 use datafusion::execution::TaskContext;
@@ -39,17 +35,12 @@ pub struct MergeInputSize {
 }
 
 impl MergeInputSize {
-    pub fn from_batch(batch: &RecordBatch) -> Self {
-        let bytes = crate::iceberg::batch_size(batch) as u64;
-        Self {
-            // The batch is in memory already, the merge only adds what it holds per row.
-            row_group_bytes: 0,
-            row_bytes: bytes.div_ceil(batch.num_rows().max(1) as u64),
-        }
-    }
-
-    /// Reads the footer of a local Parquet file.
-    pub async fn read(path: &str, factory: &dyn MetadataCacheFactory) -> Result<Self, CubeError> {
+    /// Reads the footer of a local Parquet file with the columns of `schema`.
+    pub async fn read(
+        path: &str,
+        schema: &Schema,
+        factory: &dyn MetadataCacheFactory,
+    ) -> Result<Self, CubeError> {
         let file = PartitionedFile::from_path(path.to_string())?;
         let mut options = ArrowReaderOptions::new();
         let session_config = factory.make_session_config();
@@ -70,15 +61,17 @@ impl MergeInputSize {
             .make_noop_cache()
             .create_reader(0, file, None, &metrics)?;
         let metadata = reader.get_metadata(Some(&options)).await?;
-        Ok(Self::from_metadata(&metadata))
+        Ok(Self::from_metadata(&metadata, schema))
     }
 
-    fn from_metadata(metadata: &ParquetMetaData) -> Self {
+    fn from_metadata(metadata: &ParquetMetaData, schema: &Schema) -> Self {
         let mut size = Self::default();
         for group in metadata.row_groups() {
             let rows = group.num_rows().max(1) as u64;
             size.row_group_bytes = size.row_group_bytes.max(group.compressed_size() as u64);
-            size.row_bytes = size.row_bytes.max(decoded_bytes(group).div_ceil(rows));
+            size.row_bytes = size
+                .row_bytes
+                .max(decoded_bytes(group, schema).div_ceil(rows));
         }
         size
     }
@@ -90,11 +83,20 @@ impl MergeInputSize {
 
 /// Files of older versions have no size of decoded texts, for them it is the size before
 /// compression, which is too small for texts in a dictionary.
-fn decoded_bytes(group: &RowGroupMetaData) -> u64 {
+fn decoded_bytes(group: &RowGroupMetaData, schema: &Schema) -> u64 {
     group
         .columns()
         .iter()
-        .map(|column| {
+        .enumerate()
+        .map(|(i, column)| {
+            // A decoded number takes its full width, also where the file hardly has any bytes for it.
+            let width = schema
+                .fields()
+                .get(i)
+                .and_then(|field| field.data_type().primitive_width());
+            if let Some(width) = width {
+                return group.num_rows().max(0) as u64 * width as u64;
+            }
             let decoded = column.unencoded_byte_array_data_bytes().unwrap_or(0);
             decoded.max(column.uncompressed_size()).max(0) as u64
         })
@@ -115,7 +117,7 @@ pub fn inputs_within_limit(inputs: &[MergeInputSize], limit: u64) -> usize {
 }
 
 /// Rows per batch that keep a merge of all `inputs` within `limit` bytes.
-pub fn batch_rows(inputs: &[MergeInputSize], limit: u64) -> usize {
+fn batch_rows(inputs: &[MergeInputSize], limit: u64) -> usize {
     let encoded = inputs.iter().map(|i| i.row_group_bytes).sum::<u64>();
     let per_row = inputs.iter().map(|i| i.row_bytes).sum::<u64>() * HELD_BATCHES;
     let rows = limit.saturating_sub(encoded) / per_row.max(1);
@@ -125,17 +127,28 @@ pub fn batch_rows(inputs: &[MergeInputSize], limit: u64) -> usize {
     ) as usize
 }
 
-/// Task context of a merge that reads and returns batches of `batch_rows` rows.
-pub fn merge_task_context(session_config: SessionConfig, batch_rows: usize) -> Arc<TaskContext> {
+/// Task context of a merge of all `inputs`, with batches that keep it within `limit` bytes.
+pub fn merge_task_context(
+    session_config: SessionConfig,
+    inputs: &[MergeInputSize],
+    limit: u64,
+) -> Arc<TaskContext> {
     let context = QueryPlannerImpl::make_execution_context(session_config);
     let context = TaskContext::from(&context);
-    let config = context.session_config().clone().with_batch_size(batch_rows);
+    let config = context
+        .session_config()
+        .clone()
+        .with_batch_size(batch_rows(inputs, limit));
     Arc::new(context.with_session_config(config))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use datafusion::arrow::array::{Array, ArrayRef, Decimal128Array, Int64Array};
+    use datafusion::arrow::datatypes::{DataType, Field};
+    use datafusion::arrow::record_batch::RecordBatch;
+    use datafusion::parquet::arrow::ArrowWriter;
 
     const MB: u64 = 1024 * 1024;
 
@@ -168,6 +181,31 @@ mod tests {
             .map(|i| i.held_bytes(rows as u64))
             .sum::<u64>();
         assert!(held <= 1024 * MB, "{}", held);
+        let context = merge_task_context(SessionConfig::new(), &inputs, 1024 * MB);
+        assert_eq!(context.session_config().batch_size(), rows);
+    }
+
+    #[test]
+    fn numbers_count_with_their_decoded_width() {
+        const ROWS: usize = 10_000;
+        let number = Decimal128Array::from(vec![None; ROWS])
+            .with_precision_and_scale(18, 5)
+            .unwrap();
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("a", DataType::Int64, true),
+            Field::new("b", number.data_type().clone(), true),
+        ]));
+        let columns: Vec<ArrayRef> =
+            vec![Arc::new(Int64Array::from(vec![1; ROWS])), Arc::new(number)];
+        let batch = RecordBatch::try_new(schema.clone(), columns).unwrap();
+        let mut file = Vec::new();
+        let mut writer = ArrowWriter::try_new(&mut file, schema.clone(), None).unwrap();
+        writer.write(&batch).unwrap();
+        let metadata = writer.close().unwrap();
+
+        let size = MergeInputSize::from_metadata(&metadata, &schema);
+        assert!(size.row_group_bytes < 1000, "{:?}", size);
+        assert_eq!(size.row_bytes, 8 + 16);
     }
 
     #[test]

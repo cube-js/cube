@@ -196,7 +196,7 @@ A compaction pass works like this:
    most files per unit of work. It stops at 2,097,152 rows, at 1 GiB on disk,
    or when merging more files would take over 1 GiB of memory (see
    [`CUBESTORE_COMPACTION_CHUNKS_IN_MEMORY_SIZE_THRESHOLD`](/reference/configuration/environment-variables#cubestore_compaction_chunks_in_memory_size_threshold)).
-   The next pass takes the rest.
+   Later passes take the rest.
 2. **Merge.** The main file and the chunks are each sorted already, so it
    merges them as streams, without sorting again.
 3. **Deduplicate or aggregate.** In a table with a unique key, it keeps only

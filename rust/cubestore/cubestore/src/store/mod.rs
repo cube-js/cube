@@ -28,9 +28,7 @@ use crate::metastore::{
 };
 use crate::queryplanner::{try_make_memory_data_source, QueryPlannerImpl};
 use crate::remotefs::{ensure_temp_file_is_dropped, RemoteFs};
-use crate::store::merge_memory::{
-    batch_rows, inputs_within_limit, merge_task_context, MergeInputSize,
-};
+use crate::store::merge_memory::{inputs_within_limit, merge_task_context, MergeInputSize};
 use crate::table::{Row, TableValue};
 use crate::util::batch_memory::columns_vec_buffer_size;
 use crate::CubeError;
@@ -306,7 +304,7 @@ pub trait ChunkDataStore: DIService + Send + Sync {
         partition: IdRow<Partition>,
         index: IdRow<Index>,
     ) -> Result<Arc<dyn ExecutionPlan>, CubeError>;
-    /// What a merge holds in memory for the chunk. Downloads the chunk's file.
+    /// What a merge holds in memory for a persisted chunk. Downloads the chunk's file.
     async fn chunk_merge_size(
         &self,
         chunk: IdRow<Chunk>,
@@ -849,17 +847,15 @@ impl ChunkDataStore for ChunkStore {
         index: IdRow<Index>,
     ) -> Result<MergeInputSize, CubeError> {
         if chunk.get_row().in_memory() {
-            let batches = self
-                .get_chunk_columns_with_preloaded_meta(chunk, partition, index)
-                .await?;
-            return Ok(batches
-                .first()
-                .map(MergeInputSize::from_batch)
-                .unwrap_or_default());
+            return Err(CubeError::internal(format!(
+                "Only files are sized for a merge, not in-memory chunk {:?}",
+                chunk
+            )));
         }
-        let (local_file, _) = self.download_chunk(chunk, partition, index).await?;
+        let (local_file, index) = self.download_chunk(chunk, partition, index).await?;
         MergeInputSize::read(
             &local_file,
+            &arrow_schema(&index),
             self.metadata_cache_factory.cache_factory().as_ref(),
         )
         .await
@@ -1220,7 +1216,7 @@ impl ChunkStore {
                 children,
                 boundaries,
                 &group[start..end],
-                batch_rows(&sizes[start..end], limit),
+                &sizes[start..end],
                 data_loaded_size.clone(),
             )
             .await?;
@@ -1242,7 +1238,7 @@ impl ChunkStore {
         children: &[IdRow<Partition>],
         boundaries: &[Row],
         group: &[IdRow<Chunk>],
-        batch_rows: usize,
+        sizes: &[MergeInputSize],
         data_loaded_size: Arc<DataLoadedSize>,
     ) -> Result<(), CubeError> {
         if group.is_empty() {
@@ -1278,7 +1274,8 @@ impl ChunkStore {
             self.metadata_cache_factory
                 .cache_factory()
                 .make_session_config(),
-            batch_rows,
+            sizes,
+            self.config.compaction_chunks_in_memory_size_threshold(),
         );
         // merge_chunks aggregates / last-row-dedups the group, the same way compaction
         // does. For unique-key tables the full sort key ends with the seq column, so the

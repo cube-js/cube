@@ -15,9 +15,7 @@ use crate::queryplanner::metadata_cache::MetadataCacheFactory;
 use crate::queryplanner::trace_data_loaded::{DataLoadedSize, TraceDataLoadedExec};
 use crate::queryplanner::{try_make_memory_data_source, QueryPlannerImpl};
 use crate::remotefs::{ensure_temp_file_is_dropped, RemoteFs};
-use crate::store::merge_memory::{
-    batch_rows, inputs_within_limit, merge_task_context, MergeInputSize,
-};
+use crate::store::merge_memory::{inputs_within_limit, merge_task_context, MergeInputSize};
 use crate::store::{min_max_values_from_data, ChunkDataStore, ChunkStore, ROW_GROUP_SIZE};
 use crate::table::data::{cmp_min_rows, cmp_partition_key};
 use crate::table::parquet::{arrow_schema, CubestoreMetadataCacheFactory, ParquetTableStore};
@@ -576,8 +574,12 @@ impl CompactionService for CompactionServiceImpl {
             let file = result?;
             // The first input, so that the chunks get only the memory it leaves.
             input_sizes.push(
-                MergeInputSize::read(&file, self.metadata_cache_factory.cache_factory().as_ref())
-                    .await?,
+                MergeInputSize::read(
+                    &file,
+                    &arrow_schema(index.get_row()),
+                    self.metadata_cache_factory.cache_factory().as_ref(),
+                )
+                .await?,
             );
             Some(file)
         } else {
@@ -764,8 +766,7 @@ impl CompactionService for CompactionServiceImpl {
             IndexType::Regular => None,
             IndexType::Aggregate => Some(table.get_row().aggregate_columns()),
         };
-        let task_context =
-            merge_task_context(session_config, batch_rows(&input_sizes, memory_limit));
+        let task_context = merge_task_context(session_config, &input_sizes, memory_limit);
         let records = merge_chunks(
             key_size,
             main_table,
@@ -1834,6 +1835,8 @@ mod tests {
     use datafusion::arrow::record_batch::RecordBatch;
     use datafusion::datasource::physical_plan::parquet::DefaultParquetFileReaderFactory;
     use datafusion::physical_plan::collect;
+    use datafusion::prelude::SessionConfig;
+    use futures::TryStreamExt;
     use object_store::local::LocalFileSystem;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -3179,6 +3182,33 @@ mod tests {
                     .chunk_merge_size(chunk, partition.clone(), index.clone())
                     .await?;
                 assert_eq!(inputs_within_limit(&[size; CHUNKS], LIMIT), 2);
+
+                // Both the files and the merged rows are read in batches of the size for the limit.
+                let context = merge_task_context(SessionConfig::new(), &[size; 2], LIMIT);
+                let batch_rows = context.session_config().batch_size();
+                assert!(batch_rows < 100, "{}", batch_rows);
+                let mut inputs = Vec::new();
+                for id in 1..=2 {
+                    let chunk = services.meta_store.get_chunk(id).await?;
+                    // A plan reads its file once, so the merge gets a new one.
+                    let input = chunk_store
+                        .chunk_exec(chunk.clone(), partition.clone(), index.clone())
+                        .await?;
+                    let batches = collect(input, context.clone()).await?;
+                    assert!(batches.iter().all(|b| b.num_rows() <= batch_rows));
+                    assert_eq!(batches.iter().map(|b| b.num_rows()).sum::<usize>(), ROWS);
+                    inputs.push(
+                        chunk_store
+                            .chunk_exec(chunk, partition.clone(), index.clone())
+                            .await?,
+                    );
+                }
+                let main_table = Arc::new(EmptyExec::new(schema.clone()));
+                let merged = merge_chunks(1, main_table, inputs, None, None, context).await?;
+                let batches = TryStreamExt::try_collect::<Vec<_>>(merged).await?;
+                assert!(batches.iter().all(|b| b.num_rows() <= batch_rows));
+                let rows = batches.iter().map(|b| b.num_rows()).sum::<usize>();
+                assert_eq!(rows, 2 * ROWS);
 
                 let mut left = CHUNKS;
                 let mut merged = 2;

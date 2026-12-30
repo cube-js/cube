@@ -139,3 +139,43 @@ impl BatchBuffer {
         r
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use datafusion::arrow::array::StringArray;
+    use datafusion::arrow::datatypes::{DataType, Field, Schema};
+    use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
+    use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn long_texts_end_groups_by_size() {
+        const BATCHES: usize = 100;
+        const BATCH_ROWS: usize = 10;
+        let schema = Arc::new(Schema::new(vec![Field::new("s", DataType::Utf8, false)]));
+        // 1 MB each
+        let texts = StringArray::from_iter_values((0..BATCH_ROWS).map(|_| "x".repeat(100_000)));
+        let batch = RecordBatch::try_new(schema.clone(), vec![Arc::new(texts)]).unwrap();
+        let stream = futures::stream::iter((0..BATCHES).map(move |_| Ok(batch.clone())));
+        let stream = Box::pin(RecordBatchStreamAdapter::new(schema, stream));
+
+        let groups = Mutex::new(Vec::new());
+        redistribute(stream, 16_384, |group| {
+            groups
+                .lock()
+                .unwrap()
+                .push((group.num_rows(), batch_size(&group)));
+            async { Ok(None) }
+        })
+        .await
+        .unwrap();
+
+        let groups = groups.into_inner().unwrap();
+        assert!(groups.len() >= 3, "{:?}", groups);
+        for (_, bytes) in &groups {
+            assert!(*bytes <= ROW_GROUP_BYTES + 2_000_000, "{:?}", groups);
+        }
+        let rows = groups.iter().map(|(rows, _)| rows).sum::<usize>();
+        assert_eq!(rows, BATCHES * BATCH_ROWS);
+    }
+}
