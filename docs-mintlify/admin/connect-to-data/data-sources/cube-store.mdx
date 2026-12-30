@@ -159,6 +159,10 @@ Cube Store differs from Postgres in these ways:
 - `TO_TIMESTAMP` needs a full date: a pattern such as `'%Y-%m'` fails. If the pattern has hours, it
   also needs minutes, and `%p` with the 12-hour `%I`. Otherwise, `TO_TIMESTAMP` returns midnight,
   with no error.
+- A division of decimals, such as `{revenue} / {total_revenue}` in a measure, returns the digits that
+  it has in Postgres: at least 16 significant ones, unless that takes more than 28 digits after the
+  point. A ratio in a query that Cube runs on a pre-aggregation has only 4 more digits after the
+  point than the first value. If you need more there, cast that value to `DOUBLE PRECISION`.
 - `TO_CHAR` can't format numbers. Use `amount::decimal(18, 2) || ''` instead, which returns text
   such as `10.50`.
 - To get the time as text in the time zone of the query, for example in a `string` dimension, use

@@ -106,6 +106,19 @@ function formatBytesForImport(row: Record<string, unknown>, columns: string[]) {
 }
 
 /**
+ * Columns keep up to 38 digits, and quotients in the Postgres dialect have more. Same rule as in
+ * `CREATE TABLE ... AS SELECT` of Cube Store: digits after the point go first, down to 6.
+ */
+function storedDecimal(args: string): string {
+  const [precision, scale] = args.split(',').map(Number);
+  const whole = precision - scale;
+
+  return precision <= 38
+    ? `decimal(${precision}, ${scale})`
+    : `decimal(38, ${Math.max(38 - whole, Math.min(scale, 6))})`;
+}
+
+/**
  * Generic type of a column by its Arrow type, as `arrow_typeof` spells it
  */
 function arrowTypeToGenericType(arrowType: string): string {
@@ -128,8 +141,9 @@ function arrowTypeToGenericType(arrowType: string): string {
     case 'Decimal32':
     case 'Decimal64':
     case 'Decimal128':
-    case 'Decimal256':
       return `decimal(${args})`;
+    case 'Decimal256':
+      return storedDecimal(args);
     case 'Boolean':
       return 'boolean';
     // Cube Store returns dates as timestamps

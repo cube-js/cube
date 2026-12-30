@@ -2,6 +2,7 @@ use crate::queryplanner::compat_udafs::compat_aggregate_udfs;
 use crate::queryplanner::compat_udfs::compat_scalar_udfs;
 use crate::queryplanner::hll::{Hll, HllUnion};
 use crate::queryplanner::info_schema::timestamp_nanos_or_panic;
+use crate::queryplanner::numeric_ops::numeric_op_udfs;
 use crate::queryplanner::trino_udfs::{date_add_units, trino_aggregate_udfs, trino_scalar_udfs};
 use crate::queryplanner::udf_xirr::{XirrUDF, XIRR_UDAF_NAME};
 use crate::CubeError;
@@ -39,6 +40,7 @@ pub fn registerable_scalar_udfs_iter() -> impl Iterator<Item = ScalarUDF> {
     .into_iter()
     .chain(compat_scalar_udfs())
     .chain(trino_scalar_udfs())
+    .chain(numeric_op_udfs())
 }
 
 #[derive(Copy, Clone, Debug, Serialize, Deserialize)]

@@ -427,6 +427,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("join_multi_partition_small", join_multi_partition_small),
         t("join_multi_partition_large", join_multi_partition_large),
         t("postgres_dialect", postgres_dialect),
+        t("postgres_decimal_division", postgres_decimal_division),
         t("iceberg_select", iceberg_select),
         t("iceberg_changed_schema", iceberg_changed_schema),
         t("iceberg_analyze", iceberg_analyze),
@@ -528,6 +529,10 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             iceberg_partitions_of_cube_store_tables,
         ),
         t("iceberg_external_tables", iceberg_external_tables),
+        t(
+            "iceberg_postgres_decimal_division",
+            iceberg_postgres_decimal_division,
+        ),
         t("iceberg_merge", iceberg_merge),
         t("iceberg_row_ids", iceberg_row_ids),
         t("iceberg_update", iceberg_update),
@@ -640,6 +645,7 @@ lazy_static::lazy_static! {
         "iceberg_writes_from_cube_store_tables",
         "iceberg_partitions_of_cube_store_tables",
         "iceberg_external_tables",
+        "iceberg_postgres_decimal_division",
         "iceberg_information_schema",
         "iceberg_information_schema_failures",
         "iceberg_insert",
@@ -718,6 +724,7 @@ lazy_static::lazy_static! {
         "join_multi_partition_small",
         "join_multi_partition_large",
         "postgres_dialect",
+        "postgres_decimal_division",
         "decimal_math",
         "math_functions_on_decimals",
         "planning_filter_multiple_in_for_decimal",
@@ -9819,6 +9826,106 @@ async fn aggregate_index_decimal_overflow(service: Box<dyn SqlClient>) -> Result
             );
         }
     }
+    Ok(())
+}
+
+/// The expected values are what Postgres returns.
+async fn postgres_decimal_division(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    let postgres = SqlQueryContext::default().with_dialect(SqlDialect::Postgres);
+    let exec = async |query: &str| {
+        let context = postgres.clone();
+        service.exec_query_with_context(context, query).await
+    };
+
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.sales (region text, amount decimal(15, 2), cost decimal(15, 2), items int, weight double)")
+        .await?;
+    service
+        .exec_query("INSERT INTO s.sales (region, amount, cost, items, weight) VALUES ('a', 1, 3, 3, 4), ('b', 0.01, 90000000, 7, 4), ('c', -200, 300, 8, 4), ('d', 5, 0, 0, 4), ('e', NULL, 3, 1, 4)")
+        .await?;
+
+    // DataFusion's own division, which queries to pre-aggregations still use.
+    let ratios = "SELECT CAST(amount / NULLIF(cost, 0) AS text) FROM s.sales ORDER BY region";
+    let legacy = service.exec_query(ratios).await?;
+    assert_eq!(
+        to_rows(&legacy)[..3],
+        rows(&["0.333333", "0.000000", "-0.666666"])[..]
+    );
+
+    let result = exec("SELECT amount / NULLIF(cost, 0) FROM s.sales ORDER BY region").await?;
+    assert_eq!(
+        to_rows(&result),
+        rows(&[
+            Some("0.33333333333333333333"),
+            Some("0.0000000001111111111111111111"),
+            Some("-0.66666666666666666667"),
+            None,
+            None,
+        ])
+    );
+    assert_eq!(
+        result.get_columns()[0].get_name(),
+        "s.sales.amount / nullif(s.sales.cost,Int64(0))"
+    );
+
+    for (query, expected) in [
+        ("sum(amount) / sum(cost)", "-0.000002155437115958250186"),
+        ("sum(amount) / count(*)", "-38.798"),
+        ("sum(amount) / arrow_cast(4, 'UInt64')", "-48.4975"),
+        ("100 / sum(cost)", "0.000001111107333346177734"),
+        ("CAST(1 AS decimal(5, 0)) / 3", "0.33333333333333333333"),
+        ("sum(items) / 2", "9"),
+        ("sum(amount / 7)", "-27.71285714285714282858"),
+        ("(sum(amount) / 7) + 1", "-26.7128571428571429"),
+        ("abs(sum(amount) / 7)", "27.7128571428571429"),
+        ("round(sum(amount) / 7, 2)", "-27.71"),
+        ("CAST(sum(amount) / 7 AS decimal(10, 3))", "-27.713"),
+        ("coalesce(sum(amount) / NULLIF(0, 0), 0)", "0"),
+        (
+            "CASE WHEN sum(items) < 0 THEN 0 ELSE sum(amount) / 7 END",
+            "-27.7128571428571429",
+        ),
+        ("greatest(sum(amount) / 7, 0.1)", "0.1"),
+        // Each has 28 digits after the point, and Decimal256 has 76 in all.
+        (
+            "(sum(amount) / 2) * (sum(amount) / 4) * (sum(amount) / 5)",
+            "-182506.374454975",
+        ),
+        ("count(CASE WHEN amount / 10 = 0.1 THEN 1 END)", "1"),
+        ("count(CASE WHEN amount / 10 > 0.1 THEN 1 END)", "1"),
+        ("count(CASE WHEN amount / 10 IN (0.1, 0.5) THEN 1 END)", "2"),
+    ] {
+        let query = format!("SELECT CAST({} AS text) FROM s.sales", query);
+        let result = exec(&query).await?;
+        let TableValue::String(value) = &result.get_rows()[0].values()[0] else {
+            panic!("{}: {:?}", query, result);
+        };
+        let value = if value.contains('.') {
+            value.trim_end_matches('0').trim_end_matches('.')
+        } else {
+            value
+        };
+        assert_eq!(value, expected, "{}", query);
+    }
+
+    let query = "SELECT region, sum(amount) / sum(cost) AS ratio FROM s.sales WHERE cost > 0 GROUP BY region HAVING sum(amount) / sum(cost) > 0.0000000001 ORDER BY ratio DESC";
+    let result = exec(query).await?;
+    assert_eq!(
+        to_rows(&result),
+        rows(&[
+            ("a", "0.33333333333333333333"),
+            ("b", "0.0000000001111111111111111111"),
+        ])
+    );
+
+    // Doubles stay doubles.
+    let result =
+        exec("SELECT amount / weight, amount / 4.0 FROM s.sales WHERE region = 'a'").await?;
+    assert_eq!(to_rows(&result), rows(&[(0.25, 0.25)]));
+
+    let error = exec("SELECT amount / cost FROM s.sales").await.unwrap_err();
+    assert!(error.message.contains("Divide by zero"), "{}", error);
     Ok(())
 }
 
