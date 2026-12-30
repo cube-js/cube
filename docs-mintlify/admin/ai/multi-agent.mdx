@@ -187,10 +187,12 @@ Each deployment can have a **default agent**. To set it, open the deployment,
 not Admin, and go to **Settings → Configuration → Agents** in its sidebar. You
 can't set it in `agents/config.yml`.
 
-You see the **Agents** card if you have the **Edit deployment**
-[permission](/admin/users-and-permissions/custom-roles#actions) and the
-deployment has an agent to choose. If your agents are only in the configuration
-so far, [reconcile](#reconciliation) them first.
+To see the **Agents** card, you need the Admin or Developer role, or a
+[custom role](/admin/users-and-permissions/custom-roles) with **Manage
+deployments (account-wide)**, or with **Edit deployment** on the deployment.
+The card shows only when the deployment has an agent other than Auto. If your
+agents are only in the configuration so far, [reconcile](#reconciliation) them
+first.
 
 A new chat in Analytics Chat starts on the agent you picked last in your
 browser. Until you pick one, it starts on the default agent. With no default,
@@ -220,6 +222,34 @@ URL, which otherwise always talks to Auto.
     alt="Agents card in the deployment's Configuration settings, with the Default agent picker open on Auto, store-assistant, and data-analyst, and the Let users choose Auto toggle"
   />
 </Frame>
+
+To set the default agent from a script, pass its ID, which
+`cube agents list DEPLOYMENT_ID` prints:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube deployments update DEPLOYMENT_ID -d '{"defaultAgentId": 7}'
+```
+
+</Tab>
+<Tab title="API">
+
+Send `defaultAgentId` to
+[Update a deployment](/api-reference/deployments/update-a-deployment):
+
+```json
+{
+  "defaultAgentId": 7
+}
+```
+
+</Tab>
+</Tabs>
+
+The `autoAgentEnabled` field of the same request is the **Let users choose
+Auto** setting.
 
 ## Spaces
 
