@@ -248,7 +248,7 @@ The query the builder holds. Each field changes one part of it:
 | `measures`, `dimensions`, `segments` | `add(name)`, `remove(nameOrIndex)`, `replace(name, newName)`, `set(names)`, and `asArray()` for the members with their metadata. |
 | `timeDimensions` | `add(name)` replaces the time dimensions with this one. `setGranularity(nameOrIndex, granularity)`, `setDateRange(nameOrIndex, dateRange)`, `remove(name)`, `set(timeDimensions)`, `asArray()`. |
 | `filters` | `add({ member, operator, values })`, `update(memberOrIndex, fields)`, `remove(memberOrIndex)`, `replace(member, newMember)`, `set(filters)`, `asArray()`. |
-| `order` | `setMemberOrder(name, "asc" \| "desc" \| "none")`, `reorder(fromIndex, toIndex)`, `set(order)` (see [Limitations](#limitations)), `of(name)`, `asObject()`, `asArray()`, and `orderMembers`, a `BehaviorSubject` of the members you can sort by. |
+| `order` | `setMemberOrder(name, "asc" \| "desc" \| "none")`, `reorder(fromIndex, toIndex)` (see [Limitations](#limitations)), `set(order)` (see [Limitations](#limitations)), `of(name)`, `asObject()`, `asArray()`, and `orderMembers`, a `BehaviorSubject` of the members you can sort by. |
 
 The query itself has `setQuery(query)`, `setPartialQuery(fields)`,
 `setLimit(limit)`, `asCubeQuery()` for the query object to pass to
@@ -273,6 +273,9 @@ The members a user can add to the query, from the data model's metadata:
   or time dimension in the query, such as a name with a granularity. Pass an
   object with plain member names, such as
   `{ "orders.created_at": "asc", "orders.count": "desc" }`.
+- `order.reorder` moves members in `orderMembers`, but doesn't change the sort
+  priority in the query. To change it, pass `order.set` an object with the
+  members in the order you want.
 
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi

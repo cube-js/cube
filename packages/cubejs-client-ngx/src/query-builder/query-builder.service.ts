@@ -147,13 +147,32 @@ export class QueryBuilderService {
     }
 
     if (!shouldApplyHeuristicOrder) {
-      return query;
+      return this._withoutStaleOrder(query);
     }
 
     // The old layout doesn't fit the new query, such as a dimension on a time axis
     this.pivotConfig.set(ResultSet.getNormalizedPivotConfig(query as PivotQuery));
 
     return { ...query, order: defaultOrder(query) };
+  }
+
+  // Otherwise `Order` removes these keys while the query is being emitted, and
+  // the subscribers after it get the stale query last
+  protected _withoutStaleOrder(query: TCubeQuery): TCubeQuery {
+    if (!query.order || Array.isArray(query.order)) {
+      return query;
+    }
+
+    const members = [
+      ...(query.measures || []),
+      ...(query.dimensions || []),
+      ...(query.timeDimensions || []).map(({ dimension }) => dimension),
+    ];
+    const order = Object.fromEntries(
+      Object.entries(query.order).filter(([member]) => members.includes(member))
+    );
+
+    return { ...query, order };
   }
 
   protected _startDryRun(query: TCubeQuery | null) {

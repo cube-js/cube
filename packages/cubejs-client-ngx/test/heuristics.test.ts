@@ -237,6 +237,30 @@ describe('QueryBuilderService heuristics', () => {
       expect(service.pivotConfig.get()).toBe(pivotConfig);
     });
 
+    test.each<[string, number, (query: Query) => void]>([
+      ['the ordered time dimension', 1, (query) => query.timeDimensions.remove('Orders.createdAt')],
+      ['the ordered measure', 3, (query) => {
+        query.dimensions.add('Orders.status');
+        query.measures.add('Orders.totalAmount');
+        query.measures.remove('Orders.count');
+      }],
+    ])('removing %s emits each change once, without its order', async (_, changes, remove) => {
+      const { client, service, query } = await start();
+      query.measures.add('Orders.count');
+      const emitted: TCubeQuery[] = [];
+      query.subject.subscribe((value) => emitted.push(value));
+      emitted.length = 0;
+      client.dryRuns.length = 0;
+
+      remove(query);
+
+      expect(query.asCubeQuery().order).toEqual({});
+      expect(emitted[emitted.length - 1]).toBe(query.asCubeQuery());
+      expect(service.state.getValue().query).toBe(query.asCubeQuery());
+      expect(emitted).toHaveLength(changes);
+      expect(client.dryRuns).toHaveLength(changes);
+    });
+
     test('an answer for a query that is now empty is dropped', async () => {
       const { client, service, query } = await start();
       query.measures.add('Orders.count');
