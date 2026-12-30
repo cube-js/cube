@@ -289,6 +289,7 @@ impl AnalyzerRule for ExactDecimals {
                 let name = names.save(&expr);
                 let expr = expr.transform_up(|expr| match &expr {
                     LogicalExpr::Cast(Cast { field, .. })
+                    | LogicalExpr::TryCast(TryCast { field, .. })
                         if self.only_wide
                             && !matches!(field.data_type(), DataType::Decimal256(_, _)) =>
                     {

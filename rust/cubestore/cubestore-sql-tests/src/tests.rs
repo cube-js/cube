@@ -9852,6 +9852,17 @@ async fn postgres_decimal_division(service: Box<dyn SqlClient>) -> Result<(), Cu
         to_rows(&legacy)[..3],
         rows(&["0.333333", "0.000000", "-0.666666"])[..]
     );
+    // Numbers are exact only next to quotients of the Postgres dialect.
+    for cast in ["CAST", "TRY_CAST"] {
+        let query = format!("SELECT CAST({}(1.1 AS decimal(38, 20)) AS text)", cast);
+        let legacy = service.exec_query(&query).await?;
+        assert_eq!(
+            to_rows(&legacy),
+            rows(&["1.10000000000000016384"]),
+            "{}",
+            cast
+        );
+    }
 
     let result = exec("SELECT amount / NULLIF(cost, 0) FROM s.sales ORDER BY region").await?;
     assert_eq!(

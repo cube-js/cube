@@ -1,13 +1,6 @@
-//! Division of decimals as Postgres does it, for statements in the Postgres dialect.
-//!
-//! DataFusion gives the result 4 more digits after the point than the left operand has and cuts off
-//! the rest, so a small ratio loses most of its digits. Postgres keeps at least 16 significant
-//! digits and rounds.
-//!
-//! The parser marks operators of the Postgres dialect with [`mark_numeric_ops`], and
-//! [`NumericOpPlanner`] plans them as functions, because the types of operands are only known after
-//! type coercion. [`ResolveNumericOps`] then turns those that need nothing special back into
-//! operators.
+//! Division of decimals as Postgres does it, for statements in the Postgres dialect. DataFusion's own
+//! keeps only 4 more digits than the left operand. Operators are planned as functions first, because
+//! the types of operands are known only after type coercion.
 
 use datafusion::arrow::array::{Array, ArrayRef, AsArray, Decimal256Array, StringArray};
 use datafusion::arrow::compute::kernels::numeric::{div, mul_wrapping};
