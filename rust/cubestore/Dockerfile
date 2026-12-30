@@ -14,10 +14,13 @@ COPY cubestore/cubehll cubehll
 COPY cubestore/cubezetasketch cubezetasketch
 COPY cubestore/cubedatasketches cubedatasketches
 COPY cubestore/cuberpc cuberpc
-COPY cubestore/cubestore-sql-tests cubestore-sql-tests
+# Only the manifest: the image has no tests, and a change of one would compile all dependencies again.
+# Cargo loads it with the workspace, and wants the file of a bench without a path to exist.
+COPY cubestore/cubestore-sql-tests/Cargo.toml cubestore-sql-tests/Cargo.toml
 COPY cubestore/cubestore/benches cubestore/benches
 COPY cubestore/cubestore/Cargo.toml cubestore/Cargo.toml
-RUN mkdir -p cubestore/src/bin && \
+RUN mkdir -p cubestore/src/bin cubestore-sql-tests/benches && \
+    touch cubestore-sql-tests/benches/in_process.rs && \
     echo "fn main() {print!(\"Dummy main\");} // dummy file" > cubestore/src/bin/cubestored.rs
 
 ARG WITH_AVX2=1
