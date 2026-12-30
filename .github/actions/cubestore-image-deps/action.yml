@@ -1,8 +1,6 @@
 name: 'Dependencies of the Cube Store image'
 description: 'Restore the layers of the `deps` stage of the Cube Store image from an earlier run, or keep them'
-# Compiling the dependencies is most of the build. Their layers are reused until this action, the Dockerfile, its base image, a build argument or a file which that stage copies changes.
 # An artifact and no cache of GitHub Actions: at this size, it's usually evicted before the next run can use it.
-# Docker checks each layer and builds what doesn't match. If a step fails, it builds everything.
 # The caller needs `actions: read`.
 inputs:
   command:
