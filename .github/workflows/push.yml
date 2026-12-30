@@ -91,7 +91,7 @@ jobs:
         node-version: [24.x, 26.x]
         # Don't forget to update build-native-release
         python-version: [3.13]
-        # The two packages that take more than half of the time have a shard each, `rest` runs all the others
+        # server-core has its own shard, schema-compiler shares one with query-orchestrator, `rest` runs all the others
         shard: [schema-compiler, server-core, rest]
       fail-fast: false
 
@@ -146,11 +146,13 @@ jobs:
       - name: Lerna test
         # @cubejs-backend/cubestore needs a Cube Store binary, so it runs in integration-cubestore
         run: |
-          if [ "$SHARD" = rest ]; then
-            FILTER=(--ignore @cubejs-backend/cubestore --ignore @cubejs-backend/schema-compiler --ignore @cubejs-backend/server-core)
-          else
-            FILTER=(--scope "@cubejs-backend/$SHARD")
-          fi
+          case "$SHARD" in
+            schema-compiler) FILTER=(--scope @cubejs-backend/schema-compiler --scope @cubejs-backend/query-orchestrator) ;;
+            server-core) FILTER=(--scope @cubejs-backend/server-core) ;;
+            rest) FILTER=(--ignore @cubejs-backend/cubestore --ignore @cubejs-backend/schema-compiler
+              --ignore @cubejs-backend/query-orchestrator --ignore @cubejs-backend/server-core) ;;
+            *) echo "Unknown shard: $SHARD"; exit 1 ;;
+          esac
           yarn lerna run --concurrency 1 --stream --no-prefix "${FILTER[@]}" unit
         env:
           SHARD: ${{ matrix.shard }}
