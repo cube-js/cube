@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.deps-only && '["unit"]' || '["unit", "integration-1", "integration-2"]') }}
+        shard: ${{ fromJSON(inputs.deps-only && '["unit"]' || '["unit", "unit-iceberg", "integration-1", "integration-2", "integration-3"]') }}
     container:
       image: cubejs/rust-builder:trixie-llvm-22
     env:
@@ -88,24 +88,31 @@ jobs:
         run: cargo test --lib --bins --no-run
         working-directory: rust/cubestore
       - name: Run unit and doc tests
-        if: matrix.shard == 'unit' && !inputs.deps-only
+        if: startsWith(matrix.shard, 'unit') && !inputs.deps-only
         env:
           # LocalDirRemoteFs expect that std::env::temp_dir and its local dir is on same FS, to use `rename`
           # On Unix it's controlled by TMPDIR
           # When using `container` in GHA checkout will be located in `/__w`, and that's a separate mount from `/tmp`
           TMPDIR: /__w/tmp
+          SHARD: ${{ matrix.shard }}
         run: |
-          cargo test --lib --bins -- --test-threads=1
-          cargo test --doc -- --test-threads=1
+          # Split by the name of the test and not with -p, which can change the features of the dependencies and compile them again.
+          # Both shards use the same pattern, so that a new test always runs in one of them.
+          if [ "$SHARD" = "unit-iceberg" ]; then
+            cargo test --lib --bins -- --test-threads=1 iceberg::
+          else
+            cargo test --lib --bins -- --test-threads=1 --skip iceberg::
+            cargo test --doc -- --test-threads=1
+          fi
         working-directory: rust/cubestore
       - name: Run integration tests
-        if: matrix.shard != 'unit'
+        if: startsWith(matrix.shard, 'integration')
         env:
           TMPDIR: /__w/tmp # see above
-          # Integration tests are split by the last letter of the target name, because cargo can't exclude
-          # a target. Keep the two patterns complementary, so that a new target always runs in one of them.
-          # integration-1: in-process, multi-process. integration-2: cluster, migration
-          TEST_TARGETS: ${{ matrix.shard == 'integration-1' && '*s' || '*[!s]' }}
+          # Integration tests are split by the first and last letter of the target name, because cargo can't exclude
+          # a target. Keep the patterns complementary, so that a new target always runs in one of them.
+          # integration-1: in-process. integration-2: cluster, migration. integration-3: multi-process
+          TEST_TARGETS: ${{ matrix.shard == 'integration-1' && 'i*s' || matrix.shard == 'integration-2' && '*[!s]' || '[!i]*s' }}
         run: cargo test --test "$TEST_TARGETS" -- --test-threads=1
         working-directory: rust/cubestore
       # The shards compile the same dependencies, so one of them keeps them
