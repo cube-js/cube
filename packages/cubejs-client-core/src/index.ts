@@ -291,7 +291,7 @@ export type CubeApiOptions = {
   resType?: 'default' | 'compact' | 'columnar';
   castNumerics?: boolean;
   /**
-   * How many network errors would be retried before returning to users. Default to 0.
+   * How many network errors and HTTP 502 responses would be retried before returning to users. Default to 0.
    */
   networkErrorRetries?: number;
   /**
@@ -468,8 +468,8 @@ class CubeApi {
 
       skipAuthorizationUpdate = false;
 
-      if (('status' in response && response.status === 502) ||
-        ('error' in response && response.error?.toLowerCase() === 'network error') &&
+      if ((('status' in response && response.status === 502) ||
+        ('error' in response && response.error?.toLowerCase() === 'network error')) &&
         --networkRetries >= 0
       ) {
         await checkMutex();
