@@ -27,7 +27,8 @@ To see which charts a control applies to, hover the mapping icon in its header,
 or move keyboard focus onto it. Those charts are outlined, and the tooltip counts
 them. On a dashboard with [tabs][ref-layout-tabs], the count leaves out the charts
 on tabs that aren't open. On a published dashboard, hover the control to show the
-icon.
+icon. There, the count also leaves out a chart that shows a [warning
+icon](#incompatible-controls) because it skipped the control.
 
 {/* TODO: video — which charts a control applies to (GTM-344) */}
 
@@ -251,7 +252,8 @@ data there, but viewers can see an error instead. The table below says what they
 see in each case.
 
 Hover the icon to see the reason, and click it to open the chart's Controls
-mapping. Viewers see an icon only when they hover the chart, and can't click it.
+mapping. Viewers can't click it. They see it without hovering the chart, unless
+only a period comparison is missing: then they need to hover the chart.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-light.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
