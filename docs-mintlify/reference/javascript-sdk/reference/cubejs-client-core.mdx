@@ -28,8 +28,11 @@ const cubeApi = cube(CUBE_API_TOKEN, {
 ```
 
 When your token can expire, pass an async function that returns a fresh one
-instead of a string. The client calls it before each request, except
-[`cubeSqlStream`](#cubesqlstream), and uses the token it returns:
+instead of a string. The client gets a token from it at the start of each method
+call, except [`cubeSqlStream`](#cubesqlstream). Retries and the wait for a slow query
+reuse that token, so return one that stays valid longer than your slowest query takes.
+A [`subscribe`](#subscribe) also gets a token between requests (see
+[Limitations](#limitations)):
 
 ```javascript
 const cubeApi = cube(async () => await getFreshToken(), {
@@ -49,7 +52,7 @@ Options of [`cube`](#cube).
 | `method` | `'GET' \| 'POST'` | HTTP method of every request to the REST (JSON) API. Requests to the SQL API always use `POST`. Leave it unset: requests use `GET`, and switch to `POST` when the URL with the query would be 2,000 characters or longer. |
 | `signal` | `AbortSignal` | Cancels the requests of this instance when aborted, including later ones, except those with a `signal` of their own. To cancel one request, use the `signal` in [`LoadMethodOptions`](#loadmethodoptions). |
 | `fetchTimeout` | `number` | Time in milliseconds after which a request is cancelled, including its retries and the wait for a slow query. No timeout by default. It has no effect while a `signal` is set, and it breaks a [`subscribe`](#subscribe) over HTTP: see [Limitations](#limitations). |
-| `networkErrorRetries` | `number` | How many times a call retries after a [`network Error`](#requesterror) or an HTTP 502 response before it fails. `0` by default. All polls of a [`subscribe`](#subscribe) over HTTP share this number: once it's used up, `callback` gets each such error, and polling continues. [`cubeSqlStream`](#cubesqlstream) never retries. |
+| `networkErrorRetries` | `number` | How many times a call retries after a [`network Error`](#requesterror) or an HTTP 502 response before it fails. `0` by default. All polls of a [`subscribe`](#subscribe) over HTTP share this number: once it's used up, `callback` gets each such error, and polling continues. [`cubeSqlStream`](#cubesqlstream) never retries. It has no effect with [`WebSocketTransport`][ref-ws-transport]: see [Limitations](#limitations). |
 | `pollInterval` | `number` | Seconds between polls when you [`subscribe`](#subscribe) over HTTP, and between retries. `5` by default. |
 | `castNumerics` | `boolean` | Default for the `castNumerics` option of [`load`](#load) and [`subscribe`](#subscribe). `false` by default. |
 | `parseDateMeasures` | `boolean` | Return the values of measures of the `time` type as `Date` objects in [`chartPivot`](#chartpivot) and [`series`](#series). Without it, these methods parse a date such as `2024-04-02T11:20:00.000` as the number `2024`. `false` by default. |
@@ -71,7 +74,7 @@ promise: the callback misses some errors (see [Limitations](#limitations)).
 load(query: Query | Query[], options?: LoadMethodOptions, callback?, responseFormat?: 'default' | 'compact' | 'columnar'): Promise<ResultSet>
 ```
 
-Runs a [query][ref-query-format] and resolves with its [`ResultSet`](#resultset):
+Runs a [`Query`](#query-2) and resolves with its [`ResultSet`](#resultset):
 
 ```javascript
 const resultSet = await cubeApi.load({
@@ -88,11 +91,14 @@ Pass an array of queries to run a [data blending][ref-data-blending] query, and
 a time dimension with `compareDateRange` to run a
 [compare date range query][ref-compare-date-range]. Use
 [`decompose`](#decompose) to get the result of each query from such a result set.
+On the whole result set, [`tablePivot`](#tablepivot) and [`chartPivot`](#chartpivot)
+can put values in the wrong row (see [Limitations](#limitations)).
 
 To make the response of a large result smaller, pass `compact` or `columnar` as
 `responseFormat`, with `undefined` as the callback. Cube then sends each row as
 an array, or each column as one. The `ResultSet` is the same, but this doesn't
-work with `castNumerics` (see [Limitations](#limitations)).
+work with `castNumerics` or with an array of queries (see
+[Limitations](#limitations)).
 
 When the query fails, the promise rejects with a [`RequestError`](#requesterror).
 
@@ -272,12 +278,12 @@ Options of a single request, passed as the `options` argument of most
 
 | Option | Type | Description |
 | --- | --- | --- |
-| `castNumerics` | `boolean` | Convert values of members of the `number` type in the result of [`load`](#load) and [`subscribe`](#subscribe) from strings to JavaScript numbers. Numbers outside [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] and `Number.MIN_SAFE_INTEGER` lose precision, so the values come as strings by default. |
+| `castNumerics` | `boolean` | Convert values of members of the `number` type in the result of [`load`](#load) and [`subscribe`](#subscribe) from strings to JavaScript numbers. Numbers outside [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] and `Number.MIN_SAFE_INTEGER` lose precision, so most data sources return the values as strings. |
 | `cache` | [`CacheMode`](#cachemode) | How Cube uses its cache for this query. Applies to [`load`](#load), [`cubeSql`](#cubesql) and [`cubeSqlStream`](#cubesqlstream). [`subscribe`](#subscribe) ignores it. |
 | `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. Call `abort()` without a reason: with one, the message can differ (see [Limitations](#limitations)). To stop a subscription, call its [`unsubscribe()`](#subscribe) instead. With a `signal`, the request has no `fetchTimeout`. |
-| `progressCallback` | `(progress: ProgressResult) => void` | Called with a [`ProgressResult`](#progressresult) each time Cube reports that the query is still running. Use it to show progress on a slow query. |
+| `progressCallback` | `(progress: ProgressResult) => void` | Called with a [`ProgressResult`](#progressresult) each time Cube reports that the query is still running. Use it to tell users that a query is slow. |
 | `mutexObj`, `mutexKey` | `object`, `string` | Keep only the latest of several requests. When requests share a `mutexObj` and a `mutexKey`, every one but the last resolves with `null`. Use it when, for example, a chart reloads on every filter change. `mutexKey` is `default` by default. |
-| `baseRequestId` | `string` | Prefix of the [request ID][ref-request-id] that Cube logs: Cube gets `<baseRequestId>-span-1`, then `-span-2` for each retry or poll. Use a random, unique value. A random UUID by default. |
+| `baseRequestId` | `string` | Prefix of the [request ID][ref-request-id] that Cube logs: over HTTP, Cube gets `<baseRequestId>-span-1`, then `-span-2` and so on for each retry or poll. Use a random, unique value. A random UUID by default. |
 
 This example cancels a request that the user no longer waits for:
 
@@ -304,10 +310,11 @@ How Cube uses its cache for a query, set with the `cache` option of
 The result of [`load`](#load). Its methods return the data in the shape a table
 or a chart needs.
 
-In [`chartPivot`](#chartpivot) and [`series`](#series), measure values are
-numbers. In [`tablePivot`](#tablepivot) and [`rawData`](#rawdata), they're strings,
-unless you set `castNumerics`. A `tablePivot` cell that `fillWithValue` fills holds
-that value as is, which is the number `0` by default.
+In [`chartPivot`](#chartpivot) and [`series`](#series), the values of numeric
+measures are numbers. In [`tablePivot`](#tablepivot) and [`rawData`](#rawdata),
+they're strings with most data sources, unless you set `castNumerics`. A `tablePivot`
+cell that `fillWithValue` fills holds that value as is, which is the number `0` by
+default.
 
 The examples below use the result of this query:
 
@@ -361,8 +368,14 @@ resultSet.tableColumns()
 // ]
 ```
 
-When `pivotConfig` puts dimensions on the `y` axis, the columns are nested: a
-column per dimension value, with `children`. See [`PivotConfig`](#pivotconfig).
+When the `y` axis has more than one member, counting `measures`, its columns are
+nested: a column per value of the first member, with `children`. Among these columns,
+only the innermost ones have a `dataIndex`. A compare date range query has nested
+columns by default, with a column per date range that has data. See
+[`PivotConfig`](#pivotconfig).
+
+In a data blending query, the time column, such as `time.day`, has no `title` or
+`shortTitle`. Set your own.
 
 ### `chartPivot`
 
@@ -386,10 +399,27 @@ In a data blending query, a measure that more than one query has gets the index
 of its series among all series as a prefix when `y` has no dimensions. For
 example, with the queries `[orders.count, orders.amount]` and `[orders.count]`,
 the keys are `0,orders.count` and `2,orders.count`. When the queries have
-dimensions, `y` has them by default, and the series of such a measure get the
-same key, so only the last one is kept. Set `aliasSeries` in
-[`PivotConfig`](#pivotconfig) to use your own prefixes, which keeps those series
-apart.
+dimensions, `y` has them by default, and the series of such a measure with the same
+dimension values get the same key, so only the last one is kept. To keep those series
+apart, set your own prefixes in `aliasSeries` of [`PivotConfig`](#pivotconfig), together
+with `x` and `y`. Give each series the prefix of its query. The number of series depends
+on the data, so count the series of each query with [`decompose`](#decompose). Set the
+same `dateRange` in all the queries: without one, series that only have rows with an
+empty date are counted but not charted, so the prefixes shift. For example, when the
+first query counts all orders by status, and the second one only some of them:
+
+```javascript
+const pivotConfig = { x: ['time.month'], y: ['orders.status', 'measures'] }
+const prefixes = ['all', 'filtered'] // One per query
+
+const aliasSeries = resultSet.decompose().flatMap((result, index) =>
+  result.seriesNames(pivotConfig).map(() => prefixes[index])
+)
+// ['all', 'all', 'all', 'filtered', 'filtered']
+
+resultSet.chartPivot({ ...pivotConfig, aliasSeries })
+// The keys are 'all,completed,orders.count', 'filtered,completed,orders.count', and so on
+```
 
 ### `series`
 
@@ -454,9 +484,17 @@ drillDown(locator: { xValues: string[], yValues?: string[] }, pivotConfig?: Pivo
 Returns a query for the rows behind one value, so you can show them when someone
 clicks a point on a chart or a cell in a table. Pass the `xValues` of the
 point's [`chartPivot`](#chartpivot) row and the `pivotConfig` you used to
-display it. When `y` has dimensions, also pass the `yValues` of the point's
-series from [`seriesNames`](#seriesnames). Without them, the query filters each
-`y` dimension to values that are not set.
+display it. When the query has several measures, or `y` has dimensions, also pass
+the `yValues` of the point's series from [`seriesNames`](#seriesnames), called with
+the same `pivotConfig`. Without `yValues`, the query can drill into the wrong measure,
+and gets the wrong rows when `y` has dimensions.
+
+Without a `pivotConfig`, `drillDown` uses the default axes of a chart, which can
+differ from those of a table. To drill down from a table, set both axes in the
+`pivotConfig` of [`tablePivot`](#tablepivot), and pass the same one to `seriesNames`
+and `drillDown`. As `xValues`, pass the row's values of the members on `x`, in the
+same order: `pivotConfig.x.map((member) => row[member])`. For this, name a time
+dimension with its granularity in `x`, such as `orders.created_at.month`.
 
 The query has the dimensions and measures listed in the measure's
 [`drill_members`][ref-drill-members], and filters for the measure, the original
@@ -539,7 +577,9 @@ Returns the number of rows the query has without its `limit`, when you run a
 ### `serialize` and `deserialize`
 
 `serialize()` returns a plain object you can store, such as in local storage.
-`ResultSet.deserialize()` restores a `ResultSet` from it.
+`ResultSet.deserialize()` restores a `ResultSet` from it. The object doesn't keep
+`parseDateMeasures` of [`CubeApiOptions`](#cubeapioptions). If you set it, pass it
+again: `ResultSet.deserialize(data, { parseDateMeasures: true })`.
 
 ```javascript
 import { ResultSet } from '@cubejs-client/core'
@@ -575,17 +615,32 @@ values of a dimension into columns of a table or series of a chart.
 | --- | --- | --- |
 | `x` | `string[]` | Members on the `x` axis: the rows of a table, or the points of a chart. |
 | `y` | `string[]` | Members on the `y` axis: the columns of a table, or the series of a chart. |
-| `fillMissingDates` | `boolean` | Add the dates with no data when the `x` axis holds only the query's time dimension with a granularity, so a chart has no gaps. `true` by default. While it applies, rows come in ascending date order, whatever the query's `order`. Set it to `false` to keep the query's order. |
+| `fillMissingDates` | `boolean` | Add the dates with no data when the `x` axis holds only the query's time dimension with a granularity, so a chart has no gaps. That time dimension must be the first one in the query's `timeDimensions`. `true` by default. While it applies, rows come in ascending date order, whatever the query's `order`. Set it to `false` to keep the query's order. |
 | `fillWithValue` | `string \| number` | Value of every empty cell: on the added dates, for dimension values with no data, and where a measure is `null`. `0` by default, so a `null` measure shows as `0`. |
-| `aliasSeries` | `string[]` | Prefixes of the series, one per series in order, such as `['all', 'completed']`. Use it to tell apart the same measure from different queries of a data blending query. |
+| `aliasSeries` | `string[]` | Prefixes of the series, one per series in order, such as `['all', 'completed']`. Use it to tell apart the same measure from different queries of a data blending query in [`chartPivot`](#chartpivot), [`series`](#series) and [`seriesNames`](#seriesnames). [`tablePivot`](#tablepivot) and [`tableColumns`](#tablecolumns) ignore it: see [Limitations](#limitations). |
 
 To place the measures, add `measures` to either axis, as its last item. Elsewhere
 on an axis, it mislabels the columns of [`tablePivot`](#tablepivot) and
-[`tableColumns`](#tablecolumns).
+[`tableColumns`](#tablecolumns). In a data blending query, keep `measures` on `y`: on
+`x`, the values of one query can replace those of another.
 
-By default, `x` has the time dimension and `y` has the other dimensions and
-`measures`. Without a time dimension, `x` has the dimensions and `y` has
-`measures`.
+When you pass a `pivotConfig`, set both axes. A dimension you leave out goes on `x`,
+and `measures` on `y`. For example, `chartPivot({ fillMissingDates: false })` on a query
+by month and status returns a point per month and status, not a series per status.
+
+Without a `pivotConfig`, the axes depend on the method:
+
+- [`tablePivot`](#tablepivot) and [`tableColumns`](#tablecolumns) put all dimensions
+  on `x` and `measures` on `y`.
+- The other methods put the time dimension on `x`, and the other dimensions and
+  `measures` on `y`. When the query has no time dimension with a granularity, `x` has
+  the dimensions and `y` has `measures`.
+
+In a compare date range query, the date ranges are a member too, `compareDateRange`.
+If your `pivotConfig` leaves it out, it goes on `y`. `tablePivot` and `tableColumns`
+also put it on `y` when you pass no `pivotConfig`. Don't put it on `x`, where the
+values of one date range replace those of another. Without a `pivotConfig`, a chart
+puts it there when the query has no granularity (see [Limitations](#limitations)).
 
 For example, take this query:
 
@@ -621,8 +676,9 @@ The data model as [`meta`](#meta) returns it.
 
 | Member | Description |
 | --- | --- |
-| `cubes` | All cubes and views, each with its `name`, `title`, `type` (`cube` or `view`), `measures`, `dimensions`, `segments`, `folders` and `hierarchies`. |
+| `cubes` | All cubes and views, each with its `name`, `title`, `type` (`cube` or `view`), `measures`, `dimensions`, `segments`, `folders`, `nestedFolders` and `hierarchies`. `nestedFolders` keeps folders inside their parent folders. |
 | `cubesMap` | The measures, dimensions and segments of each cube, keyed by cube name and member name. |
+| `meta` | The response of the REST (JSON) API as is. Use it to get the [view groups][ref-view-groups]: after `const meta = await cubeApi.meta()`, they're in `meta.meta.viewGroups`, which is missing when there are none. |
 | `resolveMember(name, type)` | Returns a member by its full name, such as `orders.total_amount`, with its `title`, `shortTitle`, `type`, `format` and other properties. `type` is `measures`, `dimensions` or `segments`, or an array of them. When there's no such member, returns an object with `title` and `error`. |
 | `membersForQuery(query, type)` | Returns all members of one type, across cubes, sorted by title. It ignores `query`: pass `null`. |
 | `membersGroupedByCube()` | Returns the `measures`, `dimensions`, `segments` and `timeDimensions`, each grouped by cube. Use it for a member picker. |
@@ -639,6 +695,9 @@ pre-aggregations it uses.
 
 The error a request rejects with when Cube returns an error. `message` is the
 error from Cube, `status` the HTTP status, and `response` the response body.
+
+When a proxy in front of Cube responds instead, such as with status `502`, `message`
+can be HTML, plain text or empty. Check `status` before you show `message` to users.
 
 ```javascript
 import { RequestError } from '@cubejs-client/core'
@@ -688,10 +747,9 @@ later.
 
 ## `ProgressResult`
 
-The progress of a running query, passed to `progressCallback` in
-[`LoadMethodOptions`](#loadmethodoptions). `stage()` returns what Cube is doing,
-such as `Executing query`, and `timeElapsed()` the milliseconds since the query
-started.
+The object that `progressCallback` in [`LoadMethodOptions`](#loadmethodoptions) gets.
+Its methods, `stage()` and `timeElapsed()`, return `undefined` (see
+[Limitations](#limitations)).
 
 ## Format API
 
@@ -713,9 +771,27 @@ Formats a value of a member. `options` takes the member's `type`, `format` and
 `currency`, from a [`tableColumns`](#tablecolumns) column or [`Meta`](#meta-2),
 and `granularity`, the granularity name, such as `month`. A `tableColumns`
 column has that name, and so does `granularity.name` in
-[`annotation`](#annotation). Pass these too:
+[`annotation`](#annotation).
 
-- `locale`, such as `en-US` or `de-DE`. The runtime's locale by default.
+The API returns most named formats, such as `currency_2`, as an object with the name in
+`alias`. Pass the name, because `currency` and `locale` have no effect with the object.
+For example, for a measure in euros:
+
+```javascript
+const column = resultSet.tableColumns().find(({ key }) => key === 'orders.amount')
+
+formatValue(1234.5, {
+  ...column,
+  format: column.format?.alias ?? column.format,
+  locale: 'de-DE'
+})
+// '1.234,5€'
+```
+
+Pass these too:
+
+- `locale`, such as `en-US` or `de-DE`. The runtime's locale by default. It applies
+  to numbers. Names of months are always in English.
 - `emptyPlaceholder`, returned for `null` and `undefined`. `∅` by default.
 
 The precision of a named format is the maximum number of decimal places, such as 2
@@ -723,9 +799,6 @@ for `currency_2`. For `abbr`, it's the number of significant digits: `abbr_2`
 formats `12345.678` as `12k`. Trailing zeros are dropped.
 
 ```javascript
-formatValue(1234.5, { type: 'number', format: 'currency', currency: 'EUR', locale: 'de-DE' })
-// '1.234,5€'
-
 formatValue(0.1234, { type: 'number', format: 'percent', locale: 'en-US' })
 // '12.34%'
 ```
@@ -811,9 +884,9 @@ const cubeApi = cube(async () => CUBE_API_TOKEN, {
 ```
 
 With a `transport`, `cube` ignores `apiUrl`, `headers`, `credentials`, `method`,
-`fetchTimeout` and `signal`: they configure the default transport. The client
-sets the token on the transport before each request, when the token is a
-function. With a string token, pass it to the transport as `authorization`.
+`fetchTimeout` and `signal`: they configure the default transport. When the
+token is a function, the client sets each token it gets on the transport (see
+[`cube`](#cube)). With a string token, pass it to the transport as `authorization`.
 
 `WebSocketTransport` doesn't run SQL API queries or take a `signal` (see
 [Limitations](#limitations)).
@@ -824,14 +897,15 @@ To extend the default transport, import `HttpTransport`. Its constructor takes
 
 To write your own, implement the `ITransport` interface:
 
-- `authorization`, a property the client sets to the token.
+- `authorization`, a property that holds the token. The client sets it only when the
+  token is a function.
 - `request(method, params)`, which returns an object with a `subscribe(callback)`
   method. `subscribe` sends the request and returns what
   `callback(response, resubscribe)` returns. `response` is a `fetch()` `Response`,
   or an object with its `status` and `text()`. For a request that never reached
-  Cube, it's `{ error: 'network Error' }`, which the client retries up to
-  `networkErrorRetries` times. `resubscribe` sends the request again; the client
-  calls it to poll or retry.
+  Cube, it's `{ error: 'network Error' }`. The client retries this error and a
+  response with `status` `502`, up to `networkErrorRetries` times in total.
+  `resubscribe` sends the request again; the client calls it to poll or retry.
 - Optionally, an `unsubscribe()` method on that object. Add it only to a transport
   where Cube pushes results, such as WebSocket: with it, the client waits on
   `resubscribe` for the next result of [`subscribe`](#subscribe) instead of
@@ -840,9 +914,7 @@ To write your own, implement the `ITransport` interface:
 - Optionally, `requestStream(method, params)`, for
   [`cubeSqlStream`](#cubesqlstream).
 
-## Types
-
-### `Query` {#query-2}
+## `Query` {#query-2}
 
 A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 `{ measures: ['orders.count'], dimensions: ['orders.status'] }`.
@@ -882,10 +954,53 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - With a callback, [`cubeSql`](#cubesql) doesn't pass it the errors of the SQL API,
   such as an unknown column. They become unhandled promise rejections, which stop a
   Node.js process by default. Use the promise instead.
+- When the token function throws an error, no method passes it to its callback. The
+  error becomes an unhandled promise rejection, and a [`subscribe`](#subscribe) stops.
+  Use the promise, which rejects with the error. With `subscribe`, catch errors in the
+  token function and return the previous token.
+- Over HTTP, the second request of a [`subscribe`](#subscribe) reuses the token of the
+  first one. If the token has expired by then, `callback` gets an error, and the next
+  poll uses a new token. Return a token that stays valid longer than `pollInterval`
+  and the first request together.
+- With [`WebSocketTransport`][ref-ws-transport], a token function that returns a new
+  token on every call makes a [`subscribe`](#subscribe) reconnect in a loop. Return the
+  same token until it's about to expire.
 - With [`WebSocketTransport`][ref-ws-transport], [`cubeSql`](#cubesql),
   [`cubeSqlParams`](#cubesqlparams) and any request with a `signal` fail with status
   `400`, and [`cubeSqlStream`](#cubesqlstream) throws an error. Use a second client
   with the default transport for them.
+- With [`WebSocketTransport`][ref-ws-transport], `networkErrorRetries` has no effect.
+  While Cube is unreachable, the transport keeps reconnecting, and calls stay pending
+  until it succeeds.
+- With [`WebSocketTransport`][ref-ws-transport], [`load`](#load) of a slow query can take
+  up to one `heartBeatInterval` longer, 60 seconds by default. Load slow queries with a
+  second client over HTTP.
+- `stage()` and `timeElapsed()` of [`ProgressResult`](#progressresult) return
+  `undefined`, because Cube doesn't send the progress of the query. To show the elapsed
+  time, measure it from when you call [`load`](#load).
+- In [`chartPivot`](#chartpivot) and [`series`](#series), a value of a `string` measure
+  that starts with a number is cut to that number, such as `2nd` to `2`. Use
+  [`tablePivot`](#tablepivot), which keeps the value.
+- [`formatValue`](#formatvalue) and [`getFormat`](#getformat) ignore `currency` and
+  `locale` with a custom [d3-format][link-d3-format]. Separators are always in the US
+  style, and a `$` in the format stays a `$`.
+- In a data blending or a compare date range query, the client joins the rows of the
+  queries by position, and drops the rows that the shortest result doesn't have. For
+  example, comparing the days of January and February drops the last days of January.
+  A value can also end up on the wrong date. To prevent this, put only the time
+  dimension on `x`, and keep `fillMissingDates` of [`PivotConfig`](#pivotconfig) on. In
+  a data blending query, also set the same `dateRange` in all the queries. When `x` has
+  dimensions, a value can also end up in the row of another dimension value. Use
+  [`decompose`](#decompose) to get the result of each query, and join them yourself.
+- When several queries of a data blending query have the same measure,
+  [`tablePivot`](#tablepivot) gives its values the same key, so the values of a later
+  query can replace those of an earlier one. `aliasSeries` doesn't change these keys.
+  Use [`decompose`](#decompose) to get the table of each query.
+- When a compare date range query has no granularity, [`chartPivot`](#chartpivot) and
+  [`series`](#series) put `compareDateRange` on `x` by default, and return the values
+  of only one date range. Use [`decompose`](#decompose) here too.
+- The TypeScript type of `joinDateRange` in [`PivotConfig`](#pivotconfig) accepts a
+  function, but the client never calls it. Leave it as `false`.
 - With `method: 'POST'`, [`meta`](#meta) fails with a 404 error, because Cube
   serves the data model only to `GET` requests.
 - The TypeScript type of a `data` chunk of [`cubeSqlStream`](#cubesqlstream)
@@ -895,8 +1010,13 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   the result.
 - With `castNumerics` and a `compact` or `columnar` `responseFormat`,
   [`load`](#load) rejects with `result.data.map is not a function`.
-  [`subscribe`](#subscribe) never calls `callback`, and the error becomes an
-  unhandled promise rejection. Use the default `responseFormat` with `castNumerics`.
+  [`subscribe`](#subscribe) never passes a result to `callback`, and the error
+  becomes an unhandled promise rejection. Use the default `responseFormat` with
+  `castNumerics`.
+- With an array of queries and a `compact` or `columnar` `responseFormat`,
+  [`load`](#load) rejects with a `TypeError`. [`subscribe`](#subscribe) never passes
+  a result to `callback`, and the error becomes an unhandled promise rejection. Use
+  the default `responseFormat` with an array of queries.
 - In Node.js, the `timeout` or `fetchTimeout` of a
   [`cubeSqlStream`](#cubesqlstream) keeps the process running until the time runs
   out, even when the stream ended earlier. In a script, pass
@@ -929,5 +1049,6 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 [ref-drilldowns-limitations]: /recipes/core-data-api/drilldowns#limitations
 [ref-drill-queries]: /reference/data-modeling/measures#drill_queries
 [ref-format]: /reference/data-modeling/measures#format
+[ref-view-groups]: /reference/data-modeling/view-group
 [ref-total-query]: /reference/core-data-apis/queries#total-query
 [ref-default-order]: /reference/core-data-apis/queries#order
