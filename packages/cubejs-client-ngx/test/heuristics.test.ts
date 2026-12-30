@@ -310,6 +310,20 @@ describe('QueryBuilderService heuristics', () => {
       expect(service.pivotConfig.get()).toMatchObject({ x: ['Orders.status'] });
     });
 
+    test('holds an error that dryRun throws, and the next change starts a dry run', async () => {
+      const { client, service, query } = await start();
+      jest.spyOn(client, 'dryRun').mockImplementationOnce(() => {
+        throw error;
+      });
+
+      query.measures.add('Orders.count');
+      expect(service.queryError.getValue()).toBe(error);
+
+      query.dimensions.add('Orders.status');
+      expect(service.queryError.getValue()).toBeNull();
+      expect(client.dryRuns).toHaveLength(1);
+    });
+
     test('ignores the late error of an older query', async () => {
       const { client, service, query } = await start();
       query.measures.add('Orders.count');

@@ -10,7 +10,7 @@ import {
   defaultHeuristics,
   defaultOrder,
 } from '@cubejs-client/core';
-import { BehaviorSubject, EMPTY, of, Subject } from 'rxjs';
+import { BehaviorSubject, defer, EMPTY, of, Subject } from 'rxjs';
 import { catchError, switchMap } from 'rxjs/operators';
 
 import { CubeClient } from '../client';
@@ -67,7 +67,8 @@ export class QueryBuilderService {
     this._dryRunQuery$
       .pipe(
         switchMap((query) => (query
-          ? this._cube.dryRun(query).pipe(catchError((error) => {
+          // `dryRun` throws when the client has no config: `defer` keeps the stream alive
+          ? defer(() => this._cube.dryRun(query)).pipe(catchError((error) => {
             console.error(error);
             this.queryError.next(error);
             return of(null);
