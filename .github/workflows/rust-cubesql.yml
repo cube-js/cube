@@ -97,18 +97,21 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ./rust/cubesql -> target
-          # default key
-          key: cubesql-${{ runner.OS }}-x86_64-unknown-linux-gnu
-          shared-key: cubesql-${{ runner.OS }}-x86_64-unknown-linux-gnu
+          # Change this key when the flags of the dependencies change, e.g. with a new cargo-llvm-cov:
+          # an exact match is never saved again, so every run would compile them again
+          key: cubesql-unit-${{ runner.OS }}-x86_64-unknown-linux-gnu
+          shared-key: cubesql-unit-${{ runner.OS }}-x86_64-unknown-linux-gnu
       - name: Install lld
         run: |
           # ubuntu 24.04 has lld-18
           sudo apt-get update && sudo apt install -y lld
-      - name: Install cargo-llvm-cov@0.6.10
+      # Before 0.7 it also counted coverage in dependencies. All test threads write to the same
+      # counters, so with the hash maps of egg counted, 4 threads were as slow as one.
+      - name: Install cargo-llvm-cov@0.9.4
         uses: baptiste0928/cargo-install@v3
         with:
           crate: cargo-llvm-cov
-          version: "0.6.10"
+          version: "0.9.4"
       - name: Install cargo-insta@1.42.0
         uses: baptiste0928/cargo-install@v3
         with:
@@ -127,7 +130,7 @@ jobs:
           cd rust/cubesql
           # See https://github.com/taiki-e/cargo-llvm-cov/blob/main/README.md#get-coverage-of-external-tests
           # shellcheck source=/dev/null
-          source <(cargo llvm-cov show-env --export-prefix)
+          source <(cargo llvm-cov show-env --sh)
           # Without these the e2e suite skips itself (e2e/tests/postgres.rs), so its snapshots
           # would be reported as unreferenced; secrets are not available to fork/Dependabot PRs.
           if [ -z "$CUBESQL_TESTING_CUBE_TOKEN" ] || [ -z "$CUBESQL_TESTING_CUBE_URL" ]; then
