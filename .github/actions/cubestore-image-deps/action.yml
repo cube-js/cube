@@ -1,0 +1,92 @@
+name: 'Dependencies of the Cube Store image'
+description: 'Restore the layers of the `deps` stage of the Cube Store image from an earlier run, or keep them'
+# An artifact and no cache of GitHub Actions: at this size, it's usually evicted before the next run can use it.
+# The caller needs `actions: read`.
+inputs:
+  command:
+    description: 'restore, before the build, or save, after it. The build has to leave the layers in the builder.'
+    required: true
+  arch:
+    description: 'amd64 or arm64'
+    required: true
+  build-args:
+    description: 'Build arguments of the image'
+    required: true
+  download:
+    description: 'false to only look for the layers. Only for restore.'
+    default: 'true'
+  artifact:
+    description: 'The `artifact` output of restore. Only for save.'
+    default: ''
+outputs:
+  artifact:
+    description: 'Name of the artifact, empty if there is none for this build'
+    value: ${{ steps.key.outputs.artifact }}
+  cache-from:
+    description: 'cache-from of the build, empty if no layers are restored'
+    value: ${{ steps.download.outcome == 'success' && format('type=local,src={0}/deps-cache', runner.temp) || '' }}
+  missing:
+    description: 'true if there are no layers to reuse, so the caller should save them'
+    value: ${{ steps.key.outputs.artifact != '' && steps.download.outcome != 'success' && (inputs.download == 'true' || steps.find.outputs.run-id == '') }}
+runs:
+  using: "composite"
+  steps:
+    - name: Hash dependencies
+      id: key
+      if: inputs.command == 'restore'
+      shell: bash
+      env:
+        ARCH: ${{ inputs.arch }}
+        BUILD_ARGS: ${{ inputs.build-args }}
+      run: |
+        # The tag of the base image can move, and Docker reuses no layer after that
+        BASE="$(awk '/^FROM / && $NF == "deps" { print $2 }' rust/cubestore/Dockerfile)"
+        test -n "$BASE"
+        if ! DIGEST="$(docker buildx imagetools inspect "$BASE" --format '{{.Manifest.Digest}}')"; then
+          echo "::warning::Can't look up $BASE, so no layers are reused"
+          exit 0
+        fi
+        # The paths are read from the Dockerfile, so that the hash covers what a changed stage copies
+        SOURCES="$(awk '/^FROM / { found = ($NF == "deps") } found && $1 == "COPY" { print "HEAD:rust/" $2 }' rust/cubestore/Dockerfile)"
+        test -n "$SOURCES"
+        # shellcheck disable=SC2086 # one argument per path
+        HASHES="$(git rev-parse HEAD:.github/actions/cubestore-image-deps HEAD:rust/cubestore/Dockerfile $SOURCES)"
+        echo "artifact=cubestore-image-deps-$ARCH-$(sha256sum <<< "$DIGEST $HASHES $BUILD_ARGS" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    - name: Find layers built from the same files
+      id: find
+      if: steps.key.outputs.artifact != ''
+      continue-on-error: true
+      uses: ./.github/actions/find-artifact
+      with:
+        name: ${{ steps.key.outputs.artifact }}
+    - name: Download layers
+      id: download
+      if: steps.find.outputs.run-id != '' && inputs.download == 'true'
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: ${{ steps.key.outputs.artifact }}
+        path: ${{ runner.temp }}/deps-cache
+        run-id: ${{ steps.find.outputs.run-id }}
+        github-token: ${{ github.token }}
+    - name: Export layers
+      id: export
+      if: inputs.command == 'save'
+      uses: docker/build-push-action@v7
+      with:
+        context: ./rust/
+        file: ./rust/cubestore/Dockerfile
+        target: deps
+        platforms: linux/${{ inputs.arch }}
+        build-args: ${{ inputs.build-args }}
+        cache-to: type=local,dest=${{ runner.temp }}/deps-cache-new,mode=max,compression=zstd
+        push: false
+    - name: Upload layers
+      if: steps.export.outcome == 'success'
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/deps-cache-new
+        compression-level: 0
+        retention-days: 14
+        overwrite: true

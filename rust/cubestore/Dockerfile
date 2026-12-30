@@ -1,5 +1,5 @@
-# Compiles only the dependencies. PRs keep the layers of this stage between CI runs, see
-# .github/workflows/rust-cubestore-image.yml
+# Compiles only the dependencies. CI keeps the layers of this stage between runs, see
+# .github/actions/cubestore-image-deps
 FROM cubejs/rust-builder:trixie-llvm-22 AS deps
 
 WORKDIR /build/cubestore
