@@ -9903,6 +9903,10 @@ async fn postgres_decimal_division(service: Box<dyn SqlClient>) -> Result<(), Cu
             "(sum(amount) / 2) * (sum(amount) / 4) * (sum(amount) / 5)",
             "-182506.374454975",
         ),
+        (
+            "(sum(amount) * 100000000000 / 100) * (sum(cost) * 100000000 / 100)",
+            "-17459159360940000000000000",
+        ),
         ("count(CASE WHEN amount / 10 = 0.1 THEN 1 END)", "1"),
         ("count(CASE WHEN amount / 10 > 0.1 THEN 1 END)", "1"),
         ("count(CASE WHEN amount / 10 IN (0.1, 0.5) THEN 1 END)", "2"),
