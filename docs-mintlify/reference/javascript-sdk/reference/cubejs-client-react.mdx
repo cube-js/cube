@@ -113,7 +113,7 @@ one `ResultSet`. Use
 [`tablePivot`][ref-core-tablepivot], [`chartPivot`][ref-core-chartpivot] and
 other [`ResultSet`][ref-core-resultset] methods to shape the result for a table
 or a chart. With an array of queries or a `compareDateRange`, they can put values
-in the wrong row (see [Limitations][ref-core-limitations]).
+in the wrong row (see [Tables and charts][ref-core-tables-limitations]).
 
 ### `UseCubeQueryOptions`
 
@@ -133,7 +133,7 @@ in the wrong row (see [Limitations][ref-core-limitations]).
 | `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result, or `null` while there is none. |
 | `isLoading` | `boolean` | `true` while the query runs. |
 | `error` | `Error` \| `null` | The error of the last run. |
-| `progress` | `ProgressResponse` \| `null` | An object once the API responds with [`Continue wait`][ref-continue-wait], and `null` before that and after the query finishes. Use it to tell users that a query is slow. Its `stage` and `timeElapsed` are `undefined`: see [Limitations][ref-core-limitations]. |
+| `progress` | `ProgressResponse` \| `null` | An object once the API responds with [`Continue wait`][ref-continue-wait], and `null` before that and after the query finishes. Use it to tell users that a query is slow. Its `stage` and `timeElapsed` are `undefined`: see [Requests and subscriptions][ref-core-requests-limitations]. |
 | `previousQuery` | `Query` \| `null` | The query the hook last started to load. |
 | `refetch` | `() => Promise<void>` | Runs the query again, for example from a **Refresh** button. Don't call it if `subscribe` is `true`: see [Limitations](#limitations). |
 
@@ -444,7 +444,8 @@ of `timeDimensions` lists the granularities you can offer in
 [ref-core-pivotconfig]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
 [ref-core-cachemode]: /reference/javascript-sdk/reference/cubejs-client-core#cachemode
 [ref-core-meta]: /reference/javascript-sdk/reference/cubejs-client-core#meta-2
-[ref-core-limitations]: /reference/javascript-sdk/reference/cubejs-client-core#limitations
+[ref-core-requests-limitations]: /reference/javascript-sdk/reference/cubejs-client-core#requests-and-subscriptions
+[ref-core-tables-limitations]: /reference/javascript-sdk/reference/cubejs-client-core#tables-and-charts
 [ref-react-guide]: /reference/javascript-sdk/react
 [ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
