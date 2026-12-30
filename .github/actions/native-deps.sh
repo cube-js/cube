@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Keeps the compiled dependencies of the native module between CI runs. .github/actions/native-deps calls this.
+#
+#   key <name> <workflow file>   Print the name of the artifact. <name> tells apart the builds of a job.
+#   restore                      Unpack the downloaded archive. If it's broken, leave nothing of it.
+#   clean                        Delete what a restore that was stopped halfway has left.
+#   pack [<target>]              Create the archive after a debug build, with --target if one is given.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+NATIVE=packages/cubejs-backend-native
+# tar on Windows takes the C: of a native path for a host name
+ARCHIVE_DIR="$(cd "$RUNNER_TEMP" && pwd)/native-deps"
+
+case "$1" in
+  key)
+    NAME="$2"
+    # Not the whole workflow: an edit to another job would compile them again
+    JOB="$(awk -v name="$GITHUB_JOB:" '/^  [A-Za-z0-9_-]+:$/ { found = ($1 == name) } found' "$3")"
+    # The versions of the crates in this repository are left out: every release changes them, and no dependency
+    LOCK="$(git show "HEAD:$NATIVE/Cargo.lock" | awk 'BEGIN { RS = ""; ORS = "\n\n" } /\nsource = /')"
+    MANIFESTS="$(git grep -hv '^version = ' HEAD -- "$NATIVE/Cargo.toml" 'rust/cube/*Cargo.toml' 'rust/cubesql/*Cargo.toml')"
+    CONFIG="$(git rev-parse "HEAD:$NATIVE/rust-toolchain.toml" "HEAD:$NATIVE/.cargo" \
+      HEAD:.github/actions/native-deps.sh HEAD:.github/actions/native-deps HEAD:.github/actions/deps-archive.sh)"
+    # Only the build commands: a release changes the versions in this file
+    BUILD="$(git show "HEAD:$NATIVE/package.json" | grep '"native:build')"
+    test -n "$JOB"
+    test -n "$LOCK"
+    test -n "$MANIFESTS"
+    test -n "$BUILD"
+    HASH="$(git hash-object --stdin <<< "$JOB$LOCK$MANIFESTS$CONFIG$BUILD")"
+    echo "native-deps-$NAME-${HASH:0:16}"
+    ;;
+  restore)
+    ./.github/actions/deps-archive.sh restore "$ARCHIVE_DIR" "$NATIVE/target"
+    ;;
+  clean)
+    # Cargo would trust a file that was cut off
+    rm -rf "${CARGO_HOME:-$HOME/.cargo}/registry" "${CARGO_HOME:-$HOME/.cargo}/git" "$NATIVE/target" "$ARCHIVE_DIR"
+    ;;
+  pack)
+    # Without the crates of this repository, which are compiled in every build
+    CRATES="$(awk 'BEGIN { RS = "" } /^\[\[package\]\]/ && !/\nsource = / { gsub(/"/, "", $4); print "-p", $4 }' "$NATIVE/Cargo.lock")"
+    test -n "$CRATES"
+    # shellcheck disable=SC2086 # one argument per word
+    (cd "$NATIVE" && cargo clean --locked --profile dev ${2:+--target "$2"} $CRATES)
+    ./.github/actions/deps-archive.sh pack "$ARCHIVE_DIR" "$NATIVE/target"
+    ;;
+  *)
+    echo "Unknown command: $1" >&2
+    exit 1
+    ;;
+esac

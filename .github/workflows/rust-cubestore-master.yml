@@ -10,6 +10,7 @@ on:
       - '.github/actions/find-artifact/**'
       - '.github/actions/cubestore-deps.sh'
       - '.github/actions/cubestore-image-deps/**'
+      - '.github/actions/deps-archive.sh'
       - '.github/actions/cubestore-windows-tools/**'
       - '.github/actions/.gitattributes'
       - 'rust/cubestore/**'
