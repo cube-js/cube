@@ -197,7 +197,7 @@ doesn't recognize can still appear in an attribute.
 
 Audit Log never stores the values of environment variables and encryption
 keys. Such a value is shown as `[HIDDEN]` when its name includes `PASS`,
-`SECRET`, `TOKEN`, or `KEY`, and as `[REDACTED]` otherwise.
+`SECRET`, `TOKEN`, `KEY`, or `PRESTO_HEADERS`, and as `[REDACTED]` otherwise.
 
 In other event-specific attributes, a value is replaced with `[HIDDEN]` when
 the attribute's name includes one of the same substrings. So is a value that is

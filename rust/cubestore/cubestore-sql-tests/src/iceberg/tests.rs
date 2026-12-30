@@ -3809,6 +3809,19 @@ pub async fn iceberg_join_filters(service: Box<dyn SqlClient>) -> TestResult {
     let plan = self::plan(service, sql).await;
     assert!(plan.contains("join_filters=[id]"), "{}", plan);
     assert_eq!(query(service, sql).await, rows(&[3]));
+    // Workers get the bounds of decimals, also of a precision that needs less than 16 bytes.
+    for (table, from) in [("prices", "visits"), ("few_prices", "few")] {
+        let sql = format!(
+            "CREATE TABLE lake.db.{} AS SELECT CAST(id AS decimal(15, 2)) price, name FROM lake.db.{}",
+            table, from
+        );
+        query(service, &sql).await;
+    }
+    let sql = "SELECT count(*), max(v.name) FROM lake.db.prices v JOIN lake.db.few_prices t ON v.price = t.price WHERE v.name <> 'name 70005'";
+    let plan = self::plan(service, sql).await;
+    let mut scans = plan.lines().filter(|l| l.contains("join_filters=[price]"));
+    assert!(scans.any(|l| l.contains("predicate=name")), "{}", plan);
+    assert_eq!(query(service, sql).await, rows(&[(2, "name 79999")]));
     // Files of other formats, which lack bounds here.
     lake.create_table("mixed", vec![("id", long()), ("name", string())], None)
         .await;

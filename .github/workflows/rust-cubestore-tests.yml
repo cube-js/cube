@@ -1,0 +1,129 @@
+name: Cube Store tests
+
+# One definition for PRs (rust-cubestore.yml) and master (rust-cubestore-master.yml). A PR can only reuse
+# dependencies compiled on master or in the same PR, so master runs this with deps-only.
+on:
+  workflow_call:
+    inputs:
+      deps-only:
+        description: 'Only compile and keep the dependencies if there are none to reuse, and run no tests'
+        type: boolean
+        default: false
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
+
+permissions:
+  contents: read
+  actions: read # find and download dependencies from earlier runs
+
+jobs:
+  tests:
+    name: Debian Rust nightly-2026-11-07 (${{ inputs.deps-only && 'dependencies' || matrix.shard }})
+    # 22.04 has gcc 11, new binutils (ld)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.deps-only && '["unit"]' || '["unit", "integration-1", "integration-2"]') }}
+    container:
+      image: cubejs/rust-builder:trixie-llvm-22
+    env:
+      DEPS_PROFILE: dev
+    steps:
+      - name: Prepare directories
+        # See TMPDIR comment below
+        run: mkdir /__w/tmp
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: nightly-2026-11-07
+          # override: true # this is by default on
+          rustflags: ""
+          cache: false
+      # Compiling the dependencies is half of the job. They are reused until their versions, a Cargo.toml, the Cargo configuration or this file changes.
+      # Artifacts and no cargo cache: a PR can't read the cache of another PR, and at 2 GB it's usually evicted before the next run.
+      # Cargo checks what is restored and compiles what doesn't match. If a step fails, it compiles everything.
+      - name: Hash dependencies
+        id: deps
+        run: |
+          # The checkout belongs to another user
+          git config --global --add safe.directory "$PWD"
+          JOB="$(git rev-parse HEAD:.github/workflows/rust-cubestore-tests.yml)"
+          DEPS="$(./.github/actions/cubestore-deps.sh key x86_64-unknown-linux-gnu "$JOB")"
+          echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
+      - name: Find dependencies built from the same versions
+        id: find-deps
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.github/actions/find-artifact
+        with:
+          name: ${{ steps.deps.outputs.artifact }}
+      - name: Download dependencies
+        id: download-deps
+        if: steps.find-deps.outputs.run-id != '' && !inputs.deps-only
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.deps.outputs.artifact }}
+          path: ./rust/cubestore/downloaded/deps/
+          run-id: ${{ steps.find-deps.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Install zstd
+        continue-on-error: true
+        run: apt-get update && apt-get install -y --no-install-recommends zstd
+      - name: Restore dependencies
+        id: restore-deps
+        if: steps.download-deps.outcome == 'success'
+        continue-on-error: true
+        run: ./.github/actions/cubestore-deps.sh restore
+      - name: Compile dependencies
+        if: inputs.deps-only && steps.find-deps.outputs.run-id == ''
+        run: cargo test --lib --bins --no-run
+        working-directory: rust/cubestore
+      - name: Run unit and doc tests
+        if: matrix.shard == 'unit' && !inputs.deps-only
+        env:
+          # LocalDirRemoteFs expect that std::env::temp_dir and its local dir is on same FS, to use `rename`
+          # On Unix it's controlled by TMPDIR
+          # When using `container` in GHA checkout will be located in `/__w`, and that's a separate mount from `/tmp`
+          TMPDIR: /__w/tmp
+        run: |
+          cargo test --lib --bins -- --test-threads=1
+          cargo test --doc -- --test-threads=1
+        working-directory: rust/cubestore
+      - name: Run integration tests
+        if: matrix.shard != 'unit'
+        env:
+          TMPDIR: /__w/tmp # see above
+          # Integration tests are split by the last letter of the target name, because cargo can't exclude
+          # a target. Keep the two patterns complementary, so that a new target always runs in one of them.
+          # integration-1: in-process, multi-process. integration-2: cluster, migration
+          TEST_TARGETS: ${{ matrix.shard == 'integration-1' && '*s' || '*[!s]' }}
+        run: cargo test --test "$TEST_TARGETS" -- --test-threads=1
+        working-directory: rust/cubestore
+      # The shards compile the same dependencies, so one of them keeps them
+      - name: Pack dependencies
+        id: pack-deps
+        if: >-
+          matrix.shard == 'unit' && steps.restore-deps.outcome != 'success'
+          && !(inputs.deps-only && steps.find-deps.outputs.run-id != '')
+        continue-on-error: true
+        run: ./.github/actions/cubestore-deps.sh pack
+      - name: Upload dependencies
+        if: steps.pack-deps.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.deps.outputs.artifact }}
+          path: ./rust/cubestore/downloaded/deps/deps.tar.zst
+          compression-level: 0
+          retention-days: 14
+          overwrite: true

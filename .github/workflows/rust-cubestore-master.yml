@@ -3,7 +3,18 @@ on:
   push:
     paths:
       - '.github/workflows/rust-cubestore-master.yml'
+      - '.github/workflows/rust-cubestore-cross.yml'
+      - '.github/workflows/rust-cubestore-image.yml'
+      - '.github/workflows/rust-cubestore-linux.yml'
+      - '.github/workflows/rust-cubestore-tests.yml'
+      - '.github/actions/find-artifact/**'
+      - '.github/actions/cubestore-deps.sh'
+      - '.github/actions/cubestore-image-deps/**'
+      - '.github/actions/deps-archive.sh'
+      - '.github/actions/cubestore-windows-tools/**'
+      - '.github/actions/.gitattributes'
       - 'rust/cubestore/**'
+      - 'rust/cube/cubeshared/**'
     branches:
       - master
 
@@ -71,6 +82,26 @@ jobs:
         run: cargo test -- --test-threads=1
         working-directory: rust/cubestore
 
+  # The tests above run outside of a container, so PRs can't reuse what they compile
+  debian-deps:
+    name: Dependencies for the tests of PRs
+    uses: ./.github/workflows/rust-cubestore-tests.yml
+    permissions:
+      contents: read
+      actions: read # find dependencies from earlier runs
+    with:
+      deps-only: true
+
+  # The :dev image is built with full optimization, so PRs can't reuse what it compiles
+  image-deps:
+    name: Dependencies for the image of PRs
+    uses: ./.github/workflows/rust-cubestore-image.yml
+    permissions:
+      contents: read
+      actions: read # find dependencies from earlier runs
+    with:
+      deps-only: true
+
   cubestore-docker-image-dev-prepare:
     name: Release Cube Store :dev image (prepare)
     runs-on: ubuntu-24.04
@@ -120,6 +151,9 @@ jobs:
             platforms: linux/arm64
             build-args: WITH_AVX2=0
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7
@@ -135,6 +169,15 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Restore dependencies
+        id: deps
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/cubestore-image-deps
+        with:
+          command: restore
+          arch: ${{ matrix.arch }}
+          build-args: ${{ matrix.build-args }}
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
       - name: Push to Docker Hub
@@ -146,8 +189,7 @@ jobs:
           platforms: ${{ matrix.platforms }}
           build-args: ${{ matrix.build-args }}
           outputs: type=image,name=cubejs/cubestore,push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=cubestore-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=cubestore-${{ matrix.arch }}
+          cache-from: ${{ steps.deps.outputs.cache-from }}
           labels: |
             org.opencontainers.image.title=${{ fromJson(steps.repo.outputs.result).name }}
             org.opencontainers.image.description=${{ fromJson(steps.repo.outputs.result).description }}
@@ -170,6 +212,17 @@ jobs:
           path: ${{ runner.temp }}/digests/*
           if-no-files-found: error
           retention-days: 1
+      # After the image, whose build has left these layers in the builder
+      - name: Save dependencies
+        if: steps.deps.outputs.missing == 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/cubestore-image-deps
+        with:
+          command: save
+          arch: ${{ matrix.arch }}
+          build-args: ${{ matrix.build-args }}
+          artifact: ${{ steps.deps.outputs.artifact }}
 
   cubestore-docker-image-dev-manifest:
     name: Release Cube Store :dev image (multi-arch manifest)
@@ -272,178 +325,13 @@ jobs:
           readme-filepath: ./rust/cubestore/README.md
 
   cubestore:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    env:
-      RUSTFLAGS: '-Ctarget-feature=+crt-static'
-      OPENSSL_STATIC: 1
-    strategy:
-      matrix:
-        target:
-          - x86_64-pc-windows-msvc
-          - aarch64-apple-darwin
-        include:
-          - os: windows-2022
-            target: x86_64-pc-windows-msvc
-            executable_name: cubestored.exe
-            strip: true
-            # cubestored.exe: CantPackException: superfluous data between sections
-            compress: false
-          - os: macos-15
-            target: aarch64-apple-darwin
-            executable_name: cubestored
-            # upx has been disabled because it is crashing for macOS Ventura or above! It was disabled on 2024-09-05.
-            strip: false
-            compress: false
-      fail-fast: false
-    steps:
-      - uses: actions/checkout@v7
-      - name: Disable rustup update (issue workaround for Windows)
-        run: rustup set auto-self-update disable
-        if: contains(runner.os, 'windows')
-        shell: bash
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ./rust/cubestore -> target
-          prefix-key: v0-rust-cubestore-cross
-          key: target-${{ matrix.target }}
-      - uses: ilammy/msvc-dev-cmd@v1
-        if: ${{ startsWith(matrix.os, 'windows') }}
-      - name: Install OpenSSL for Windows
-        if: ${{ startsWith(matrix.os, 'windows') }}
-        run: vcpkg integrate install; vcpkg install openssl:x64-windows
-      - name: Instal LLVM for Windows
-        if: ${{ startsWith(matrix.os, 'windows') }}
-        run: choco install -y --force llvm --version 22.1.0
-      - name: Set Env Variables for Windows
-        if: ${{ startsWith(matrix.os, 'windows') }}
-        shell: bash
-        run: |
-          {
-            echo "OPENSSL_DIR=C:/vcpkg/packages/openssl_x64-windows"
-            # This paths are required to work with static linking
-            echo "OPENSSL_LIB_DIR=C:/vcpkg/packages/openssl_x64-windows/lib"
-            echo "OPENSSL_INCLUDE_DIR=C:/vcpkg/packages/openssl_x64-windows/include"
-            printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin'
-          } >> "$GITHUB_ENV"
-      # openssl-sys (via cloud-storage) has only been built against OpenSSL 3 here.
-      - name: Use OpenSSL 3 for macOS
-        if: ${{ startsWith(matrix.os, 'macos') }}
-        run: |
-          brew install openssl@3
-          OPENSSL_PREFIX="$(brew --prefix openssl@3)"
-          {
-            echo "OPENSSL_DIR=$OPENSSL_PREFIX"
-            echo "PKG_CONFIG_PATH=$OPENSSL_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-          } >> "$GITHUB_ENV"
-      - name: Build with Cargo
-        run: |
-          cd rust/cubestore && cargo build --release --target=${{ matrix.target }} -p cubestore
-      - name: Compress binaries
-        uses: svenstaro/upx-action@v3
-        if: ${{ matrix.compress }}
-        with:
-          files: rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }}
-          args: --lzma
-          strip: ${{ matrix.strip }}
-      - name: Create folder for archive
-        run: |
-          mkdir cubestore-archive
-          mkdir cubestore-archive/bin
-      - name: Copy/paste OpenSSL to Archive (hotfix for Windows)
-        if: ${{ startsWith(matrix.os, 'windows') }}
-        run: cp C:/vcpkg/packages/openssl_x64-windows/bin/*.dll cubestore-archive/bin
-      - name: Create archive for release
-        run: |
-          mv rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }} cubestore-archive/bin/${{ matrix.executable_name }}
-          cd cubestore-archive
-          tar -cvzf cubestored-${{ matrix.target }}.tar.gz ./*
-      - uses: actions/upload-artifact@v7
-        with:
-          path: cubestore-archive/cubestored-${{ matrix.target }}.tar.gz
-          name: cubestored-${{ matrix.target }}.tar.gz
-          retention-days: 1
+    uses: ./.github/workflows/rust-cubestore-cross.yml
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
 
   cubestore_linux:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    env:
-      OPENSSL_STATIC: 1
-    strategy:
-      matrix:
-        target:
-          - x86_64-unknown-linux-gnu
-          - x86_64-unknown-linux-musl
-          - aarch64-unknown-linux-gnu
-        include:
-          # Please use minimal possible version of ubuntu, because it produces constraint on glibc
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            image: cubejs/rust-cross:x86_64-unknown-linux-gnu-08092026
-            executable_name: cubestored
-            strip: true
-            compress: false
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-musl
-            image: cubejs/rust-cross:x86_64-unknown-linux-musl-08092026
-            executable_name: cubestored
-            strip: true
-            # cubestored: CantPackException: bad DT_HASH nbucket=0x344  len=0x1890
-            compress: false
-          - os: ubuntu-24.04-arm
-            image: cubejs/rust-builder:bullseye-llvm-18
-            target: aarch64-unknown-linux-gnu
-            executable_name: cubestored
-            # Unable to recognise the format of the input file `rust/cubestore/target/aarch64-unknown-linux-gnu/release/cubestored'
-            strip: false
-            # UPX is broken, issue https://github.com/cube-js/cube/issues/4474
-            compress: false
-      fail-fast: false
-    container:
-      image: ${{ matrix.image }}
-    steps:
-      - uses: actions/checkout@v7
-      - name: Setup Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: nightly-2026-11-07
-          target: ${{ matrix.target }}
-          # override: true # this is by default on
-          rustflags: ""
-          components: rustfmt
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ./rust/cubestore -> target
-          prefix-key: v1-rust-cubestore-cross
-          key: target-${{ matrix.target }}
-      - name: Build with Cargo
-        run: |
-          # jemalloc bakes the page size in at build time. This runner has 4 KiB
-          # pages, but arm64 hosts can use up to 64 KiB (Raspberry Pi, Ubuntu
-          # arm64-largemem, Asahi), so build for the largest one there.
-          # TODO: drop once we are on jemalloc 5.3.1+, where this is the default.
-          case "${{ matrix.target }}" in
-            aarch64-*) export JEMALLOC_SYS_WITH_LG_PAGE=16 ;;
-          esac
-          cd rust/cubestore && cargo build --release --target=${{ matrix.target }} -p cubestore
-      - name: Compress binaries
-        uses: svenstaro/upx-action@v3
-        if: ${{ matrix.compress }}
-        with:
-          files: rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }}
-          args: --lzma
-          strip: ${{ matrix.strip }}
-      - name: Create folder for archive
-        run: |
-          mkdir cubestore-archive
-          mkdir cubestore-archive/bin
-      - name: Create archive for release
-        run: |
-          mv rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }} cubestore-archive/bin/${{ matrix.executable_name }}
-          cd cubestore-archive
-          tar -cvzf cubestored-${{ matrix.target }}.tar.gz ./*
-      - uses: actions/upload-artifact@v7
-        with:
-          path: cubestore-archive/cubestored-${{ matrix.target }}.tar.gz
-          name: cubestored-${{ matrix.target }}.tar.gz
-          retention-days: 1
+    uses: ./.github/workflows/rust-cubestore-linux.yml
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs

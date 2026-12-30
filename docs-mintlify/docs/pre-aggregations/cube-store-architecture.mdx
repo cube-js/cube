@@ -86,7 +86,8 @@ trades storage and build time for read speed:
 - **Sorted data compresses well.** Equal and similar values sit next to
   each other and encode into short runs. Smaller files are faster to scan.
 - **Sorted data is easy to skip.** Data is stored as Parquet files, in row
-  groups of 16,384 rows with the minimum and maximum of each column. In
+  groups of up to 16,384 rows or about 32 MiB, whichever comes first, with
+  the minimum and maximum of each column. In
   sorted data each row group covers a narrow slice of the sort key, so a
   filter on the leading columns rules most of them out.
 - **Sorted data merges cheaply.** Cube Store joins and compacts data by
@@ -212,8 +213,13 @@ one of these is true:
 
 A compaction pass works like this:
 
-1. **Select chunks.** It takes the smallest chunks first, up to 2,097,152
-   rows and 1 GiB on disk, which removes the most files per unit of work.
+1. **Select chunks.** It takes the smallest chunks first, which removes the
+   most files per unit of work. By default, it stops at 2,097,152 rows (see
+   [`CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD`](/reference/configuration/environment-variables#cubestore_chunks_total_size_threshold)),
+   at 1 GiB on disk, or when merging more files would take over 1 GiB of
+   memory.
+   [`CUBESTORE_COMPACTION_CHUNKS_IN_MEMORY_SIZE_THRESHOLD`](/reference/configuration/environment-variables#cubestore_compaction_chunks_in_memory_size_threshold)
+   sets both the disk and the memory limit. Later passes take the rest.
 2. **Merge.** The main file and the chunks are each sorted already, so it
    merges them as streams, without sorting again.
 3. **Deduplicate or aggregate.** In a table with a unique key, it keeps only
@@ -229,8 +235,8 @@ A compaction pass works like this:
 ```mermaid actions={false}
 flowchart TB
   accTitle: Persistent chunk compaction
-  accDescr: Compaction selects the smallest chunks within the row and byte budgets, then merges them with the main file as sorted streams. An aggregating index combines rows, a table with a unique key keeps the last row per key, and other indexes skip this step. A partition that has outgrown its thresholds is written into several partitions, otherwise into one main file. The files are uploaded and swapped in with one metastore transaction.
-  S(["<b>1. Select chunks</b><br/>Smallest first, within the<br/>row and byte budgets"]):::start
+  accDescr: Compaction selects the smallest chunks within the row, file size and memory limits, then merges them with the main file as sorted streams. An aggregating index combines rows, a table with a unique key keeps the last row per key, and other indexes skip this step. A partition that has outgrown its thresholds is written into several partitions, otherwise into one main file. The files are uploaded and swapped in with one metastore transaction.
+  S(["<b>1. Select chunks</b><br/>Smallest first, within the<br/>row, size and memory limits"]):::start
   M["<b>2. Merge</b><br/>Main file and chunks,<br/>as sorted streams"]:::tile
   U{{"3. How are rows merged?"}}:::ask
   D["<b>Deduplicate</b><br/>Last row per unique key"]:::tile

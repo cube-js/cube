@@ -20,8 +20,14 @@ For tables that other engines read or write too, or to choose where the files go
 
 ## Create a table
 
-Run the statements against Cube Store, as described in [Connecting][ref-connecting]. In a
-[Source SQL tab][ref-source-sql], turn on **Enable DDL operations in SQL** first.
+Run the statements against Cube Store, as described in [Connecting][ref-connecting]. To
+run them in a [Source SQL tab][ref-source-sql], first turn on **Enable DDL operations in SQL** in
+the deployment's **Settings → Configuration**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bafbcdeb-1c73-4387-ac9d-286dade175cc/-/format/auto/-/quality/smart/enable-ddl-operations-light.png" alt="Configuration flags in the deployment settings, with the Enable DDL operations in SQL toggle turned off" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/686094cd-2908-40be-aacb-95d42fbf1b5a/-/format/auto/-/quality/smart/enable-ddl-operations-dark.png" alt="Configuration flags in the deployment settings, with the Enable DDL operations in SQL toggle turned off" />
+</Frame>
 
 ```sql
 CREATE SCHEMA IF NOT EXISTS sales;
@@ -197,7 +203,10 @@ tables have now.
 
 ## Limitations
 
-The [limitations of Iceberg tables][ref-limitations] apply, except those about files that a failed
+The limitations of [all Iceberg tables][ref-limitations], of
+[queries](/docs/pre-aggregations/iceberg-queries#limitations), of
+[writes](/docs/pre-aggregations/iceberg-table-writes#limitations) and of
+[changes of a table](/docs/pre-aggregations/iceberg-table-changes#limits-of-changes) apply to external tables too, except those about files that a failed
 `CREATE TABLE ... AS` leaves and about tables that Cube Store refuses to drop with `PURGE`.
 External tables also have these:
 
@@ -225,8 +234,11 @@ External tables also have these:
   the other tables, [copy them from the earlier address](#get-lost-rows-back) to a table with another
   name, and create the views again on the new tables. To drop old tables or views after the change, set the earlier
   storage again first.
-- [Encryption keys][ref-keys] that you add to a deployment encrypt pre-aggregations, but not the files
-  of external tables.
+- In Cube, a deployment that has [encryption keys][ref-keys] can't use external tables, because Cube Store
+  can't encrypt their files with these keys. A `SELECT` from `sales.orders` fails with
+  `Table sales.orders was not found`, and `CREATE EXTERNAL TABLE` fails with
+  `Iceberg tables are not enabled for this deployment`. The tables that you already have stay in
+  storage, and work again after you [stop using encryption](/admin/deployment/encryption-keys#drop-a-key).
 - An external table, or a view in the same schema, can't have the name of a Cube Store table in that
   schema.
 - `SHOW TABLES` and `information_schema` don't list external tables or the views in their schemas, and
@@ -240,16 +252,16 @@ External tables also have these:
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
 [ref-catalog]: /docs/pre-aggregations/iceberg-tables#connect-a-catalog
-[ref-model]: /docs/pre-aggregations/iceberg-tables#build-a-data-model-on-iceberg-tables
-[ref-alter]: /docs/pre-aggregations/iceberg-tables#change-a-table
-[ref-copy]: /docs/pre-aggregations/iceberg-tables#copy-a-table
-[ref-create]: /docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows
-[ref-change]: /docs/pre-aggregations/iceberg-tables#change-and-delete-rows
+[ref-model]: /docs/pre-aggregations/iceberg-data-models
+[ref-alter]: /docs/pre-aggregations/iceberg-table-changes#change-a-table
+[ref-copy]: /docs/pre-aggregations/iceberg-table-changes#copy-a-table
+[ref-create]: /docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows
+[ref-change]: /docs/pre-aggregations/iceberg-table-writes#change-and-delete-rows
 [ref-views]: /docs/pre-aggregations/iceberg-views
 [ref-replace-view]: /docs/pre-aggregations/iceberg-views#replace-or-drop-a-view
-[ref-versions]: /docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table
-[ref-inspect]: /docs/pre-aggregations/iceberg-tables#inspect-a-table
-[ref-access]: /docs/pre-aggregations/iceberg-tables#storage
+[ref-versions]: /docs/pre-aggregations/iceberg-queries#query-an-earlier-version-of-a-table
+[ref-inspect]: /docs/pre-aggregations/iceberg-queries#inspect-a-table
+[ref-access]: /docs/pre-aggregations/iceberg-source-options#storage
 [ref-remote-dir]: /reference/configuration/environment-variables#cubestore_remote_dir
 [ref-data-dir]: /reference/configuration/environment-variables#cubestore_data_dir
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
@@ -259,5 +271,5 @@ External tables also have these:
 [ref-maintenance]: /docs/pre-aggregations/iceberg-table-maintenance
 [ref-merge]: /docs/pre-aggregations/iceberg-table-maintenance#merge-small-files
 [ref-limitations]: /docs/pre-aggregations/iceberg-tables#limitations
-[ref-keys]: /admin/deployment/encryption-keys
+[ref-keys]: /admin/deployment/encryption-keys#how-cube-store-uses-the-keys
 [ref-support]: /admin/account-billing/support

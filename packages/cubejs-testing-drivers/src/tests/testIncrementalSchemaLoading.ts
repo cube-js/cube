@@ -15,6 +15,23 @@ export function incrementalSchemaLoadingSuite(
   driver: () => BaseDriver & { stream?: (query: string, values: string[], options: { highWaterMark: number }) => Promise<any> },
   tables: string[]
 ) {
+  // Listing the whole account takes 40 seconds or more in Athena and BigQuery, so each list is
+  // loaded once. A failed load isn't kept, and a test that runs alone loads what it needs.
+  let loadedSchemas: QuerySchemasResult[] | undefined;
+  let loadedTables: QueryTablesResult[] | undefined;
+
+  const getSchemas = async () => {
+    loadedSchemas ??= await driver().getSchemas();
+    return loadedSchemas;
+  };
+
+  const getTables = async () => {
+    loadedTables ??= await driver().getTablesForSpecificSchemas(
+      (await getSchemas()).filter((s) => !!s.schema_name)
+    );
+    return loadedTables;
+  };
+
   execute('should establish a connection', async () => {
     await driver().testConnection();
   });
@@ -26,7 +43,7 @@ export function incrementalSchemaLoadingSuite(
   });
 
   execute('should load schemas', async () => {
-    const inputSchemas: QuerySchemasResult[] = await driver().getSchemas();
+    const inputSchemas = await getSchemas();
     expect(inputSchemas).toBeInstanceOf(Array);
     expect(inputSchemas.length).toBeGreaterThan(0);
     expect(inputSchemas).toContainEqual({
@@ -35,9 +52,7 @@ export function incrementalSchemaLoadingSuite(
   });
 
   execute('should load tables for specific schemas', async () => {
-    let inputSchemas: QuerySchemasResult[] = await driver().getSchemas();
-    inputSchemas = inputSchemas.filter((s) => !!s.schema_name);
-    const inputTables = await driver().getTablesForSpecificSchemas(inputSchemas);
+    const inputTables = await getTables();
     expect(inputTables).toBeInstanceOf(Array);
     expect(inputTables.length).toBeGreaterThan(0);
     expect(inputTables).toContainEqual({
@@ -48,9 +63,7 @@ export function incrementalSchemaLoadingSuite(
 
   execute('should load columns for specific tables', async () => {
     const createdTables = tables.map((t) => t.split('.').pop()?.toUpperCase());
-    const inputSchemas: QuerySchemasResult[] = await driver().getSchemas();
-    let inputTables: QueryTablesResult[] = await driver().getTablesForSpecificSchemas(inputSchemas);
-    inputTables = inputTables.filter((t) => createdTables.includes(t.table_name.toUpperCase()));
+    const inputTables = (await getTables()).filter((t) => createdTables.includes(t.table_name.toUpperCase()));
     const columnsForTables = await driver().getColumnsForSpecificTables(inputTables);
     expect(columnsForTables).toBeInstanceOf(Array);
     expect(columnsForTables.length).toBeGreaterThan(0);

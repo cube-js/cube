@@ -1,9 +1,11 @@
 import { BaseDriver } from '@cubejs-backend/base-driver';
 import { CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
 
-// Labels the statements in Snowflake QUERY_HISTORY, so test load can be told apart in usage stats.
+// Keep in sync with fixtures/_cube.js, which explains the options.
 const DRIVER_OPTIONS: Record<string, Record<string, unknown>> = {
   snowflake: { queryTag: { tenant: 'cube-ci-oss', deployment: 'testing-drivers' } },
+  trino: { checkInterval: 50 },
+  athena: { pollMaxInterval: 0.2 },
 };
 
 export async function getDriver(type: string): Promise<{

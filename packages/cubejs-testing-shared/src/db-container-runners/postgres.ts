@@ -2,9 +2,31 @@ import fetch from 'node-fetch';
 import { execSync } from 'child_process';
 import { GenericContainer, StartedTestContainer } from 'testcontainers';
 import { DbRunnerAbstract, DBRunnerContainerOptions } from './db-runner.abstract';
+import { retryWithBackoff } from './retry-with-backoff';
 import { startContainerWithRetry } from './start-with-retry';
 
+const ECOM_DUMP_URL = 'https://cube.dev/downloads/ecom-dump-d3-example.sql';
+const DOWNLOAD_ATTEMPTS = 3;
+const DOWNLOAD_RETRY_DELAY = 1000;
+const DOWNLOAD_TIMEOUT = 30 * 1000;
+
+async function download(url: string): Promise<string> {
+  try {
+    // `signal` covers the whole request; `timeout` would start again for the body
+    const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT) });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} ${res.statusText}`);
+    }
+
+    return await res.text();
+  } catch (error) {
+    throw new Error(`Can't download ${url}: ${error instanceof Error ? error.message : error}`);
+  }
+}
+
 export class PostgresDBRunner extends DbRunnerAbstract {
+  protected static ecomDump: string | undefined;
+
   public static startContainer(options: DBRunnerContainerOptions) {
     const version = process.env.TEST_PGSQL_VERSION || options.version || '12.22';
 
@@ -34,7 +56,12 @@ export class PostgresDBRunner extends DbRunnerAbstract {
   }
 
   public static async loadEcom(db: StartedTestContainer) {
-    const ecom = await (await fetch('https://cube.dev/downloads/ecom-dump-d3-example.sql')).text();
+    // Suites that start several databases load the same dump into each of them
+    PostgresDBRunner.ecomDump ??= await retryWithBackoff(
+      () => download(ECOM_DUMP_URL),
+      { label: 'ecom dump', attempts: DOWNLOAD_ATTEMPTS, delay: DOWNLOAD_RETRY_DELAY },
+    );
+    const ecom = PostgresDBRunner.ecomDump;
     const url = `postgresql://test:test@${db.getHost()}:${db.getMappedPort(5432)}/test`;
 
     // The port opens before PostgreSQL finishes its first start, which restarts the server:

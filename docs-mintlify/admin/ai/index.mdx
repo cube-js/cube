@@ -70,10 +70,33 @@ suggestions:
   - Show revenue by region
 ```
 
-Cube validates the YAML files under `agents/` with the data model. A key it doesn't know,
-or a value a key doesn't take, is a data model error: the data model on that
-branch doesn't compile until you fix it, and the IDE shows the error. Check the
-spelling against the table below.
+Cube validates `agents/config.yml` when it compiles the data model. If the file has an
+error, the data model on that branch doesn't compile, and the agent there can't answer
+until you fix it. The IDE shows the error under **Errors**. The same goes for any other
+YAML file that configures [spaces or agents](/admin/ai/multi-agent). Look for:
+
+- Invalid YAML, such as wrong indentation.
+- A property Cube doesn't know, or a value the property doesn't take. Check an agent's
+  properties against the table below. An entry in an `agents` list also takes the
+  properties under [Agents](/admin/ai/multi-agent#agents), but not `rules`,
+  `certified_queries` or `skills`. An entry in a `spaces` list takes only the properties
+  under [Spaces](/admin/ai/multi-agent#spaces).
+- An entry in an `agents` list without a `space`, or whose `space` names a space that
+  isn't declared.
+- Two agents, or two spaces, with the same `name`.
+- Agent properties at the root of a file that also has a `spaces` or `agents` list.
+- An invalid rule, certified query or skill listed in the file, such as a rule without
+  `type`.
+
+An invalid Markdown file under `agents/`, such as a [rule](/admin/ai/rules)
+without a `type`, doesn't stop the data model from compiling. Cube skips the
+file, and the agent works without it. To see which files were skipped and why,
+open the branch in the IDE in [development mode](/docs/data-modeling/dev-mode), click
+[**Logs**](/docs/data-modeling/data-model-ide#find-compile-errors-and-logs),
+and look for `Agents config files skipped`. Before Cube v1.8.48, an invalid
+Markdown file is a data model error too.
+
+{/* TODO: screenshot — Logs pane of the IDE in development mode, with an Agents config files skipped entry that names a rule, a skill and a certified query file */}
 
 ### Properties
 

@@ -1,0 +1,347 @@
+---
+title: Join Iceberg tables, inspect them and query earlier versions
+description: Add subtotals, run queries written for Trino, join Iceberg tables with Cube Store tables, read earlier versions of a table and inspect its metadata.
+---
+
+<Warning>
+
+Iceberg and Hive tables in Cube Store are currently in preview, and the SQL may
+still change. In Cube, reach out to the
+[Cube support team](/admin/account-billing/support) to activate them for your
+account. In Cube Core, they need no activation.
+
+</Warning>
+
+Once you can [query a table](/docs/pre-aggregations/iceberg-tables#query-tables), you can also add
+subtotals, keep using queries written for Trino, and join Iceberg tables with pre-aggregations. To
+find out what changed in a table, read an earlier version of it or inspect its snapshots and files.
+
+Run the statements on this page against Cube Store, as described in
+[Connecting](/reference/cubestore/sql-commands#connecting). In a
+[Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries), every
+statement on this page except `SELECT` needs **Enable DDL operations in SQL** to be on.
+
+The examples use a source named `lake`. To create it, see
+[Connect a catalog](/docs/pre-aggregations/iceberg-tables#connect-a-catalog).
+
+## Add subtotals and a grand total
+
+To get subtotals together with the groups, use one of these in `GROUP BY`:
+
+- `ROLLUP (a, b)` returns the groups by `a` and `b`, the total of each `a`, and the
+  grand total.
+- `CUBE (a, b)` returns the same rows as `ROLLUP (a, b)`, and the total of each `b`.
+- `GROUPING SETS ((a, b), (b), ())` returns only the groupings that you list. `()` stands
+  for the grand total.
+
+For example, this query returns the revenue of each city, each country and all countries:
+
+```sql
+SELECT
+  c.country,
+  c.city,
+  grouping(c.country, c.city) AS level,
+  sum(o.amount) AS revenue
+FROM lake.sales.orders AS o
+JOIN lake.sales.customers AS c ON o.customer_id = c.id
+GROUP BY ROLLUP (c.country, c.city)
+ORDER BY level, revenue DESC;
+```
+
+A grouping column is `NULL` in rows that add up all of its values: `city` in the total
+of a country, and both columns in the grand total. To tell these rows from missing
+values in the data, use `grouping`. For one column, it returns `1` if the row adds up
+all values of the column, and `0` otherwise. For several columns, each
+column for which `grouping` alone would return `1` adds a number to the result: the last
+column adds 1, the one before it adds 2, the one before that adds 4, and so on. So here
+`level` is `0` for a city, `1` for a country and `3` for the grand total. With `CUBE`,
+it's also `2` for the total of a city name in all countries.
+
+## Run queries written for Trino
+
+When you move a query from Trino, you can keep these functions in it. They return what they do in
+Trino, except as noted. If a condition in `WHERE` calls one of them on a column, the query can read
+more files than it needs. See [Limitations](#limits-of-statements).
+
+| Function | What differs from Trino |
+| --- | --- |
+| `min_by(x, y)`, `max_by(x, y)` | No third argument. If `y` is `NaN` in some rows, `max_by` returns the `x` of one of them. Trino skips these rows. |
+| `count_if(condition)` | |
+| `approx_percentile(x, percentage)` | The percentage is one number, without weights. The result is always a floating-point number, and can lie between two values. |
+| `date_diff(unit, from, to)`, `date_add(unit, count, time)` | The unit is a constant. The times can't be of type `TIME`. |
+| `from_iso8601_timestamp(string)` | Returns the time in UTC and without a time zone, so `to_iso8601` writes it without `Z`. Reads a string without an offset, such as `2026-12-22T10:00:00`, as UTC, not in the time zone of the session. Keeps up to nine fractional digits of a second. Week dates (`2026-W10-1`) and ordinal dates (`2026-100`) aren't supported. |
+| `to_iso8601(time)` | Writes three, six or nine fractional digits of a second, as many as the value needs, such as `2026-12-22T10:00:00.000`. For a `DATE`, writes only the date. |
+| `with_timezone(timestamp, zone)` | Returns the time in UTC. The zone is a constant. |
+| `json_extract_scalar(json, path)` | The path is a constant. |
+| `try(expression)` | Takes a column, a `CAST` or `json_extract_scalar`, also nested, as in `try(CAST(json_extract_scalar(context, '$.id') AS INT))`. Anything else inside is an error, as in `try(CAST(trim(id) AS INT))`. To get `NULL` when you divide by zero, use `a / NULLIF(b, 0)`. An invalid JSON path is still an error. |
+
+If you pass the result of `from_iso8601_timestamp` or `with_timezone` to `date_trunc`, `date_add` or
+`date_diff`, days and months are those of UTC, not of the original zone.
+
+`date_diff`, `date_add`, `from_iso8601_timestamp`, `to_iso8601` and `with_timezone` fail for times
+before September 21, 1677 or after April 11, 2262, such as `9999-12-31`. `date_add` and
+`to_iso8601` accept such times if they are of type `DATE`.
+
+This query returns the first error of each customer in the last seven days, and the minutes
+between their first and last error:
+
+```sql
+SELECT
+  customer_id,
+  min_by(message, created_at) AS first_error,
+  date_diff('minute', min(created_at), max(created_at)) AS minutes
+FROM lake.sales.errors
+WHERE created_at >= date_add('day', -7, NOW())
+GROUP BY 1;
+```
+
+`min_by`, `max_by`, `count_if` and `approx_percentile` don't work as window functions, with `OVER`.
+All functions in the table also work in queries of pre-aggregations and other Cube Store tables.
+
+## Join with pre-aggregations and other Cube Store tables {#join-with-cube-store-tables}
+
+To add detail from your data lake to results that Cube already keeps in Cube Store, or to
+export a pre-aggregation to a catalog where Spark or Trino can read it, name both kinds of
+tables in one statement. Iceberg tables have names of three parts, `source.namespace.table`,
+and Cube Store tables of two, `schema.table`. The exceptions are
+[external tables](/docs/pre-aggregations/iceberg-external-tables) and the views in their schemas,
+which are in Iceberg but have names of two parts.
+
+This query adds the number of open orders in the data lake to the revenue of each country in a
+pre-aggregation:
+
+```sql
+SELECT r.orders__country, r.orders__revenue, count(o.id) AS open_orders
+FROM prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r AS r
+LEFT JOIN lake.sales.orders AS o
+  ON o.country = r.orders__country AND o.status = 'open'
+GROUP BY 1, 2;
+```
+
+This statement exports the pre-aggregation to an Iceberg table. If the namespace `lake.reports`
+doesn't exist, [create it](/docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows) first:
+
+```sql
+CREATE TABLE lake.reports.revenue_by_country AS
+SELECT orders__country AS country, orders__revenue AS revenue
+FROM prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r;
+```
+
+The columns of a pre-aggregation are named after the cube and the member, such as
+`orders__country`. The column of a time dimension also has the granularity, such as
+`orders__created_at_day`.
+
+Every build of a pre-aggregation is a new table, and older builds can still be there. Each
+partition, time zone and security context can have tables of its own too. To find the current
+ones, send a [pre-aggregation jobs](/api-reference/data/pre-aggregation-jobs) request with
+`"dryRun": true`, which builds nothing. The request needs the `jobs`
+[API scope](/reference/core-data-apis/rest-api#api-scopes), which isn't granted by default. In
+`contexts` and `timezones`, list the security contexts and time zones whose tables you want to
+read:
+
+```json
+{
+  "action": "post",
+  "selector": {
+    "contexts": [{ "securityContext": {} }],
+    "timezones": ["UTC"],
+    "preAggregations": ["orders.revenue_by_country"],
+    "dryRun": true
+  }
+}
+```
+
+The response has an entry for each partition, in each time zone and security context that you
+listed. If the pre-aggregation uses
+[`use_original_sql_pre_aggregations`](/reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations),
+there are also entries for the `original_sql` pre-aggregation that it's built from. The `selector`
+of an entry names its pre-aggregation, time zone and security context. Use only the entries of the
+pre-aggregation that you want to read. If the `status` is `done`, `table` is the name of the
+current table, such as
+`prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r`. With any other
+`status`, the current version isn't built yet. If the pre-aggregation has a
+`partition_granularity`, combine the tables of all partitions with `UNION ALL` to read all of it.
+Combine only entries with the same time zone and security context, because others can have the
+same data again.
+
+Except in the query of a [view][ref-views], you can use Cube Store tables wherever a statement
+reads rows: in joins, unions and subqueries, in `INSERT` and `CREATE TABLE ... AS`, as the source
+of a [`MERGE`](/docs/pre-aggregations/iceberg-table-writes#change-and-delete-rows), and in the subqueries of an `UPDATE` or `DELETE`.
+`INSERT INTO ... SELECT`, `MERGE`, `UPDATE` and `DELETE` can't write to a Cube Store table. To store
+the rows of a query in Cube Store, use
+[`CREATE TABLE ... AS`](/admin/connect-to-data/data-sources/cube-store#copy-a-table) with the name of
+a new Cube Store table.
+
+## Query an earlier version of a table
+
+Read a table as it was before a change, for example to repeat a report on the same data
+or to find rows that a bad load removed. Put the version after the name of the table and
+before its alias. To read the table as of a time:
+
+```sql
+SELECT count(*) FROM lake.sales.orders FOR TIMESTAMP AS OF '2026-01-01T00:00:00Z' AS o;
+```
+
+The time can be a date, a timestamp or an expression such as `now() - INTERVAL '1 day'`.
+A date means the start of that day. The time is in UTC unless it has an offset. The query
+reads the last snapshot that the table had at that time.
+
+To read a certain snapshot, give its id, which you can find in
+[`$snapshots`](#inspect-a-table):
+
+```sql
+SELECT count(*) FROM lake.sales.orders FOR VERSION AS OF 3051729675574597004;
+```
+
+To read a [branch or a tag][ref-branches], give its name, which you can find in
+[`$refs`](#inspect-a-table):
+
+```sql
+SELECT count(*) FROM lake.sales.orders FOR VERSION AS OF 'end-of-year';
+```
+
+You can use different versions of a table in one query. This one returns the orders that
+the table had a day ago and doesn't have now:
+
+```sql
+SELECT was.*
+FROM lake.sales.orders FOR TIMESTAMP AS OF now() - INTERVAL '1 day' AS was
+LEFT JOIN lake.sales.orders AS current_orders ON current_orders.id = was.id
+WHERE current_orders.id IS NULL;
+```
+
+A version has the columns that the table had when the snapshot was written, not those it has
+now. The query fails if the snapshot has expired, or if the table had no snapshot yet at the
+time you give.
+
+## Inspect a table
+
+To find out when a table changed, or why queries read many files, query its metadata
+tables. Add the name of the metadata table to the name of the table, and quote both
+together:
+
+```sql
+SELECT committed_at, snapshot_id, operation FROM lake.sales."orders$snapshots";
+```
+
+| Metadata table | Rows |
+| --- | --- |
+| `$snapshots` | Snapshots of the table, with the operation that made each one |
+| `$history` | Snapshots in the order in which they became the current one |
+| `$refs` | Branches and tags |
+| `$metadata_log_entries` | The current metadata file of the table and those before it that it still lists |
+| `$properties` | Table properties |
+| `$partitions` | Partitions, with the number of rows and files, their size, and ranges of column values |
+| `$files` | Data files, delete files and deletion vectors of the current snapshot, with their partition, size and column statistics |
+| `$manifests` | Manifest files of the current snapshot |
+| `$entries` | Files that the manifests of the current snapshot list, including files that were removed |
+| `$all_entries` | The same for the manifests of all snapshots |
+
+To see the columns of a metadata table, select `*` from it. In `$files`, `content` is `0`
+for data files, `1` for position delete files and deletion vectors, and `2` for equality
+delete files. In
+`$entries` and `$all_entries`, `status` is `1` if a snapshot added the file, `2` if it
+removed the file, and `0` if it only listed the file again.
+
+In `$partitions`, the `data` column has the range of values of each column, except nested
+columns and columns that the table is partitioned by without a function such as `month`.
+For example, `data['amount']['max']` is the highest `amount` of the partition.
+
+`record_count` and the ranges don't take delete files or deletion vectors into account. The ranges come from
+the statistics of the data files. They can be wider than the actual values, because some
+engines shorten long strings there. `min` and `max` are `null` if the data files have
+only `NULL` values in the column. They are also `null` if the statistics of one data
+file have no range for the column and don't show that all its values are `NULL`.
+
+The `partition` column has the values that the table is or was partitioned by. A value is
+`NULL` for files that aren't partitioned by it. For a function,
+that's its result: `year`, `month` and `hour` are counted from the start of 1970, so
+`672` is January 2026. Read one value by its name in brackets, as in
+`WHERE "partition"['created_at_month'] = 672`. To see the names, select the whole column.
+A table that never had partitions doesn't have this column.
+
+To find partitions with many small files, which make queries slower, compare the number of
+files with their average size:
+
+```sql
+SELECT "partition", file_count, total_size / file_count AS average_size
+FROM lake.sales."orders$partitions"
+WHERE file_count > 0
+ORDER BY file_count DESC
+LIMIT 10;
+```
+
+If partitions have many small files,
+[merge them](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files).
+
+`$files`, `$entries` and `$partitions` can also describe
+[an earlier version](#query-an-earlier-version-of-a-table) of the table.
+
+## Limitations
+
+### Statements and queries {#limits-of-statements}
+
+- Cube Store refuses a statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a
+  row. Each `JOIN`, `UNION`, `INTERSECT`, `EXCEPT` or query of a `WITH` clause counts as two of them.
+  - To compare a column with many values, use `IN` with a list instead of a chain of `OR`. Divide other
+    statements that reach the limit into several.
+  - A `UNION ALL` of 1,000 to 100,000 tables, such as the partitions of a pre-aggregation, doesn't count
+    if each of its queries is only `SELECT * FROM` and the name of a table. To add conditions,
+    `ORDER BY` or `LIMIT`, put the `UNION ALL` in parentheses and add them after it, as in
+    `SELECT * FROM (SELECT * FROM s.a UNION ALL SELECT * FROM s.b) AS t WHERE amount > 0`.
+  - Cube Store can also refuse a statement whose parts are each below the limit, because its subqueries,
+    `WITH` queries and views add up. Divide such a statement into several too.
+  - Queries that read only tables of Cube Store itself also have a
+    [limit on the levels of their plan](/admin/connect-to-data/data-sources/cube-store#limitations).
+  - The query that defines a view has
+    [a lower limit on operators](/docs/pre-aggregations/iceberg-views#limitations).
+- `FILTER (WHERE ...)` works only in statements that use an Iceberg or Hive table. In queries that read
+  only pre-aggregations and other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
+  `count(CASE WHEN amount > 1000 THEN 1 END)` instead of
+  `count(*) FILTER (WHERE amount > 1000)`.
+- `ROLLUP`, `CUBE` and `GROUPING SETS` work only in statements that use an Iceberg or Hive table. In
+  queries that read only pre-aggregations and other Cube Store tables, compute each level of grouping in a
+  separate query with a plain `GROUP BY`.
+- A condition in `WHERE` that calls a function on a column, or that compares a `DATE` column with
+  a timestamp, can keep Cube Store from skipping files. The result is right, but the query reads
+  more files. This doesn't apply to conditions that use only
+  [partition columns of a Hive table](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables). For other columns, compare the column
+  itself with a constant of its type instead. For example, take a string column `hour` with values such as `2026-12-22T11`, and a `DATE` column
+  `day`. Write
+  `hour >= '2026-12-22T11'` instead of
+  `from_iso8601_timestamp(concat(hour, ':00:00')) >= from_iso8601_timestamp('2026-12-22T11')`, and
+  `day >= CAST(from_iso8601_timestamp('2026-12-23') AS DATE)` instead of
+  `day >= from_iso8601_timestamp('2026-12-23')`. `CAST(... AS DATE)` drops the time of day, so this
+  returns the same rows only if the timestamp is at midnight. For any other time of day, write `>`
+  instead of `>=`, and `<=` instead of `<`.
+
+### Numbers and dates {#limits-of-values}
+
+- In statements on Iceberg or Hive tables, Cube Store treats some numbers as a `DOUBLE`, which
+  keeps only about 15 digits. These are numbers with a decimal point or an exponent, and whole numbers below
+  `-9223372036854775808` or above `18446744073709551615`. Such a number keeps all of its digits only
+  where you write it directly to a `DECIMAL` column, compare it with a `DECIMAL`, or cast it to
+  `DECIMAL`. Everywhere else, Cube Store can round it, for example in arithmetic, function calls,
+  `CASE`, a subquery, a `UNION`, a `VALUES` list after `FROM` or `USING`, or the query of a
+  `CREATE TABLE ... AS`.
+  - To keep all digits, cast the number itself where you write it, for example inside the subquery.
+    Use a `DECIMAL` with enough precision and scale, such as
+    `CAST(9007199254740993.25 AS DECIMAL(18, 2))`.
+  - Arithmetic with a number that Cube Store treats as a `DOUBLE`, even a short one as in
+    `amount * 1.2`, also rounds the `DECIMAL` values in the calculation and its result to about
+    15 digits. To avoid this in an addition, subtraction or multiplication, cast the number:
+    `amount * CAST(1.2 AS DECIMAL(2, 1))`. Don't cast it in a division, because a division of two
+    `DECIMAL` values keeps only a few digits after the point.
+- A query that returns a date or timestamp before September 21, 1677 or after April 11, 2262, such
+  as `0001-01-01` or `9999-12-31`, fails in a MySQL client, and can fail in a
+  [Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs). In both, cast the column to
+  `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`. In the SQL API, cubes can return `NULL`
+  instead of such a value, with no error: see the
+  [limitations of cubes on Cube Store](/admin/connect-to-data/data-sources/cube-store#limitations).
+- Cube Store creates timestamp columns with a precision of microseconds. If you
+  [copy a table](/docs/pre-aggregations/iceberg-table-changes#copy-a-table) that has columns of the Iceberg type `timestamp_ns` or
+  `timestamptz_ns`, or read such columns in a `CREATE TABLE ... AS`, the new table lacks the
+  nanoseconds.
+
+[ref-views]: /docs/pre-aggregations/iceberg-views
+[ref-branches]: /docs/pre-aggregations/iceberg-branches

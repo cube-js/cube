@@ -163,7 +163,13 @@ COPY packages/cubejs-client-ws-transport/ packages/cubejs-client-ws-transport/
 COPY packages/cubejs-playground/ packages/cubejs-playground/
 
 RUN yarn build
-RUN yarn lerna run build
+# One tsc for all packages: a tsc per package parses the shared types again each time and takes much longer.
+# The root tsconfig.json also lists packages that aren't copied.
+# The playground and ngx aren't in it. They only need the clients, which are built above, so they build at the same time.
+RUN --mount=type=bind,source=tsconfig.json,target=tsconfig.json \
+    PROJECTS="$(node -p "require('./tsconfig.json').references.map((r) => r.path).filter(require('fs').existsSync).join(' ')")"; \
+    yarn tsc $PROJECTS & TSC=$!; \
+    yarn lerna run build --scope @cubejs-client/playground --scope @cubejs-client/ngx && wait $TSC
 
 RUN find . -name 'node_modules' -type d -prune -exec rm -rf '{}' +
 

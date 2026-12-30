@@ -1,8 +1,18 @@
 #!/bin/bash
 set -eo pipefail
 
+# CI runs the shards in parallel. Without an argument, all of them run here.
+# They take about the same time. A new suite goes to the shortest one.
+SHARD="${1:-all}"
+case "$SHARD" in
+  1|2|3|4|all) ;;
+  *) echo "Unknown shard: $SHARD (expected 1 to 4, or all)" >&2; exit 1 ;;
+esac
+
 # Debug log for test containers
 export DEBUG=testcontainers
+
+if [[ "$SHARD" == 1 || "$SHARD" == all ]]; then
 
 echo "::group::Oracle"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:oracle
@@ -37,6 +47,10 @@ echo "::group::Crate"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:crate
 echo "::endgroup::"
 
+fi
+
+if [[ "$SHARD" == 2 || "$SHARD" == all ]]; then
+
 echo "::group::Lambda"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:lambda
 echo "::endgroup::"
@@ -49,6 +63,10 @@ echo "::group::Multidb"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:multidb
 echo "::endgroup::"
 
+fi
+
+if [[ "$SHARD" == 3 || "$SHARD" == all ]]; then
+
 echo "::group::Trino"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:trino
 echo "::endgroup::"
@@ -56,6 +74,10 @@ echo "::endgroup::"
 echo "::group::Trino Iceberg"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:trino-iceberg
 echo "::endgroup::"
+
+fi
+
+if [[ "$SHARD" == 4 || "$SHARD" == all ]]; then
 
 echo "::group::MS SQL"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:mssql
@@ -83,3 +105,5 @@ echo "::endgroup::"
 echo "::group::Links"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:links
 echo "::endgroup::"
+
+fi

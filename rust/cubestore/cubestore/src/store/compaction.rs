@@ -16,6 +16,7 @@ use crate::queryplanner::metadata_cache::MetadataCacheFactory;
 use crate::queryplanner::trace_data_loaded::{DataLoadedSize, TraceDataLoadedExec};
 use crate::queryplanner::{try_make_memory_data_source, QueryPlannerImpl};
 use crate::remotefs::{ensure_temp_file_is_dropped, RemoteFs};
+use crate::store::merge_memory::{inputs_within_limit, merge_task_context, MergeInputSize};
 use crate::store::{min_max_values_from_data, ChunkDataStore, ChunkStore, ROW_GROUP_SIZE};
 use crate::table::data::{cmp_min_rows, cmp_partition_key};
 use crate::table::parquet::{arrow_schema, CubestoreMetadataCacheFactory, ParquetTableStore};
@@ -659,8 +660,47 @@ impl CompactionService for CompactionServiceImpl {
         let mut chunk_inputs: Vec<Arc<dyn ExecutionPlan>> = Vec::new();
         let mut chunks_to_use = Vec::new();
         let mut chunks_total_file_size = 0u64;
+        let memory_limit = self.config.compaction_chunks_in_memory_size_threshold();
+        let mut input_sizes = Vec::new();
+
+        // Compaction of a multi-partition leaves the main table alone.
+        let old_partition_remote = match &multi_part {
+            Some(_) => None,
+            None => partition.get_row().get_full_name(partition.get_id()),
+        };
+        let old_partition_local = if let Some(f) = old_partition_remote {
+            let result = self
+                .remote_fs
+                .download_file(f, partition.get_row().file_size())
+                .await;
+            deactivate_table_on_corrupt_data(self.meta_store.clone(), &result, &partition, None)
+                .await;
+            let file = result?;
+            // The first input, so that the chunks get only the memory it leaves.
+            input_sizes.push(
+                MergeInputSize::read(
+                    &file,
+                    &arrow_schema(index.get_row()),
+                    self.metadata_cache_factory.cache_factory().as_ref(),
+                )
+                .await?,
+            );
+            Some(file)
+        } else {
+            None
+        };
 
         for chunk in chunks.iter() {
+            input_sizes.push(
+                self.chunk_store
+                    .chunk_merge_size(chunk.clone(), partition.clone(), index.clone())
+                    .await?,
+            );
+            // The chunks left out are merged by the next compaction.
+            if inputs_within_limit(&input_sizes, memory_limit) < input_sizes.len() {
+                input_sizes.pop();
+                break;
+            }
             let chunk_exec = self
                 .chunk_store
                 .chunk_exec(chunk.clone(), partition.clone(), index.clone())
@@ -670,12 +710,10 @@ impl CompactionService for CompactionServiceImpl {
                 data_loaded_size.clone(),
             )));
             chunks_to_use.push(chunk.clone());
-            // Compressed file bytes against an in-memory threshold admit more per merge, which is
-            // fine for streamed chunks. A first build is bounded by its fan-in and row cap instead.
+            // Caps what one compaction downloads and rewrites; its memory is capped above. A first
+            // build is bounded by its fan-in and row cap instead.
             chunks_total_file_size += chunk.get_row().file_size().unwrap_or(0);
-            if !first_build
-                && chunks_total_file_size > self.config.compaction_chunks_in_memory_size_threshold()
-            {
+            if !first_build && chunks_total_file_size > memory_limit {
                 break;
             }
         }
@@ -778,21 +816,6 @@ impl CompactionService for CompactionServiceImpl {
             ROW_GROUP_SIZE,
             self.metadata_cache_factory.clone(),
         );
-        let old_partition_remote = match &new_chunk {
-            Some(_) => None,
-            None => partition.get_row().get_full_name(partition.get_id()),
-        };
-        let old_partition_local = if let Some(f) = old_partition_remote {
-            let result = self
-                .remote_fs
-                .download_file(f, partition.get_row().file_size())
-                .await;
-            deactivate_table_on_corrupt_data(self.meta_store.clone(), &result, &partition, None)
-                .await;
-            Some(result?)
-        } else {
-            None
-        };
         let mut new_local_files = Vec::new();
         if let Some(c) = &new_chunk {
             let remote = ChunkStore::chunk_remote_path(c.get_id(), c.get_row().suffix());
@@ -856,7 +879,7 @@ impl CompactionService for CompactionServiceImpl {
             IndexType::Regular => None,
             IndexType::Aggregate => Some(table.get_row().aggregate_columns()),
         };
-        let task_context = QueryPlannerImpl::make_execution_context(session_config).task_ctx();
+        let task_context = merge_task_context(session_config, &input_sizes, memory_limit);
         let records = merge_chunks(
             key_size,
             main_table,
@@ -1926,6 +1949,8 @@ mod tests {
     use datafusion::arrow::record_batch::RecordBatch;
     use datafusion::datasource::physical_plan::parquet::DefaultParquetFileReaderFactory;
     use datafusion::physical_plan::collect;
+    use datafusion::prelude::SessionConfig;
+    use futures::TryStreamExt;
     use object_store::local::LocalFileSystem;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -2079,6 +2104,9 @@ mod tests {
                 RecordBatch::try_new(schema.clone(), vec![Arc::new(StringArray::from(strings))])?;
             Ok(try_make_memory_data_source(&[vec![batch]], schema, None)?)
         });
+        chunk_store
+            .expect_chunk_merge_size()
+            .returning(|_c, _p, _i| Ok(MergeInputSize::default()));
 
         config.expect_partition_split_threshold().returning(|| 20);
         config
@@ -3261,6 +3289,133 @@ mod tests {
                         Row::new(vec![TableValue::Int(2), TableValue::Int(20)]),
                         Row::new(vec![TableValue::Int(3), TableValue::Int(40)]),
                     ]
+                );
+                Ok::<(), CubeError>(())
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn compaction_of_long_texts_keeps_the_memory_limit() {
+        const CHUNKS: usize = 12;
+        const ROWS: usize = 1000;
+        const LIMIT: u64 = 5 * 1024 * 1024 / 2;
+        Config::test("compaction_of_long_texts_keeps_the_memory_limit")
+            .update_config(|mut c| {
+                c.partition_split_threshold = 1_000_000;
+                c.partition_size_split_threshold_bytes = 1_000_000_000;
+                c.compaction_chunks_total_size_threshold = 1_000_000;
+                // Compactions run only where the test starts them.
+                c.compaction_chunks_count_threshold = 1_000_000;
+                c.compaction_chunks_max_lifetime_threshold = 1_000_000;
+                c.compaction_chunks_in_memory_size_threshold = LIMIT;
+                c
+            })
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                for sql in [
+                    "CREATE SCHEMA test",
+                    "CREATE TABLE test.long (a int, s text)",
+                ] {
+                    let result = service.exec_query(sql).await?;
+                    result.collect().await?;
+                }
+                let injector = &services.injector;
+                let compaction = injector.get_service_typed::<dyn CompactionService>().await;
+                let chunk_store = injector.get_service_typed::<dyn ChunkDataStore>().await;
+                let index = services.meta_store.get_index(1).await?;
+                let partition = services.meta_store.get_partition(1).await?;
+                let schema = Arc::new(arrow_schema(index.get_row()));
+
+                let mut added = Vec::new();
+                for chunk in 0..CHUNKS {
+                    let a = (0..ROWS).map(|i| (i * CHUNKS + chunk) as i64);
+                    // Texts that repeat take little space in the file and all of it once decoded.
+                    let s = (0..ROWS).map(|i| format!("{:04}", i % 10).repeat(1000));
+                    let batch = RecordBatch::try_new(
+                        schema.clone(),
+                        vec![
+                            Arc::new(Int64Array::from_iter_values(a)),
+                            Arc::new(StringArray::from_iter_values(s)),
+                        ],
+                    )?;
+                    let (chunk, file_size) = chunk_store
+                        .add_persistent_chunk(index.clone(), partition.clone(), batch)
+                        .await?;
+                    assert!(file_size.unwrap() < 200_000);
+                    added.push((chunk.get_id(), file_size));
+                }
+                services.meta_store.swap_chunks(vec![], added, None).await?;
+
+                let chunk = services.meta_store.get_chunk(1).await?;
+                let size = chunk_store
+                    .chunk_merge_size(chunk, partition.clone(), index.clone())
+                    .await?;
+                assert_eq!(inputs_within_limit(&[size; CHUNKS], LIMIT), 2);
+
+                // Both the files and the merged rows are read in batches of the size for the limit.
+                let context = merge_task_context(SessionConfig::new(), &[size; 2], LIMIT);
+                let batch_rows = context.session_config().batch_size();
+                assert!(batch_rows < 100, "{}", batch_rows);
+                let mut inputs = Vec::new();
+                for id in 1..=2 {
+                    let chunk = services.meta_store.get_chunk(id).await?;
+                    // A plan reads its file once, so the merge gets a new one.
+                    let input = chunk_store
+                        .chunk_exec(chunk.clone(), partition.clone(), index.clone())
+                        .await?;
+                    let batches = collect(input, context.clone()).await?;
+                    assert!(batches.iter().all(|b| b.num_rows() <= batch_rows));
+                    assert_eq!(batches.iter().map(|b| b.num_rows()).sum::<usize>(), ROWS);
+                    inputs.push(
+                        chunk_store
+                            .chunk_exec(chunk, partition.clone(), index.clone())
+                            .await?,
+                    );
+                }
+                let main_table = Arc::new(EmptyExec::new(schema.clone()));
+                let merged = merge_chunks(1, main_table, inputs, None, None, context).await?;
+                let batches = TryStreamExt::try_collect::<Vec<_>>(merged).await?;
+                assert!(batches.iter().all(|b| b.num_rows() <= batch_rows));
+                let rows = batches.iter().map(|b| b.num_rows()).sum::<usize>();
+                assert_eq!(rows, 2 * ROWS);
+
+                let mut left = CHUNKS;
+                let mut merged = 2;
+                while left > 0 {
+                    let partitions = services
+                        .meta_store
+                        .get_active_partitions_by_index_id(1)
+                        .await?;
+                    assert_eq!(partitions.len(), 1);
+                    let id = partitions[0].get_id();
+                    let chunks = services
+                        .meta_store
+                        .get_chunks_by_partition(id, false)
+                        .await?;
+                    assert_eq!(chunks.len(), left);
+                    compaction.compact(id, DataLoadedSize::new()).await?;
+                    left -= merged;
+                    // From now on the main table is one of the two inputs that fit.
+                    merged = 1;
+                }
+
+                let result = service
+                    .exec_query(
+                        "SELECT count(*), count(distinct a), count(distinct s), min(length(s)) \
+                         FROM test.long",
+                    )
+                    .await?
+                    .collect()
+                    .await?;
+                assert_eq!(
+                    result.get_rows()[0],
+                    Row::new(vec![
+                        TableValue::Int((CHUNKS * ROWS) as i64),
+                        TableValue::Int((CHUNKS * ROWS) as i64),
+                        TableValue::Int(10),
+                        TableValue::Int(4000),
+                    ])
                 );
                 Ok::<(), CubeError>(())
             })

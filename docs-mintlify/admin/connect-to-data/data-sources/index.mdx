@@ -259,7 +259,10 @@ The CrateDB and Dremio drivers are community-supported.
   **Elasticsearch** or **OpenSearch** in the connection form and fill in
   **URL**, **Username** and **Password**.
 
-  {/* TODO: screenshot — Elasticsearch connection form with URL, Username and Password */}
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/43946c30-7e26-4ffa-b6f9-69cc3da554e4/-/format/auto/-/quality/smart/elasticsearch-connection-form-light.png" alt="Elasticsearch connection form with the URL, Username and Password fields and the Test &amp; create button" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5e8d9923-89f6-4b1c-ba84-7c7c98717bca/-/format/auto/-/quality/smart/elasticsearch-connection-form-dark.png" alt="Elasticsearch connection form with the URL, Username and Password fields and the Test &amp; create button" />
+  </Frame>
 
 ## Driver support
 
@@ -317,6 +320,14 @@ You can also write a new driver or improve an
   longer. The 10-minute limit doesn't apply to streamed queries, such as
   Databricks pre-aggregation builds into Cube Store when no
   [export bucket][ref-export-bucket] is set.
+- A Cube Store data source stops a query after
+  [`CUBESTORE_QUERY_TIMEOUT`][ref-env-cubestore-query-timeout], 120 seconds by
+  default. When Cube Store [builds a pre-aggregation by itself][ref-cube-store-builds],
+  it stops the build after
+  [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-env-cubestore-import-timeout], 10 minutes
+  by default. With a lower `CUBEJS_DB_QUERY_TIMEOUT`, Cube returns an error at
+  the timeout, but the query or build can keep running until it reaches Cube
+  Store's limit. A higher value doesn't raise that limit.
 
 [ref-config-multi-data-src]: /admin/connect-to-data/multiple-data-sources
 [ref-save-without-testing]: /admin/connect-to-data/multiple-data-sources#save-without-testing
@@ -326,6 +337,9 @@ You can also write a new driver or improve an
 [ref-create-from-script]: /admin/deployment#create-a-deployment-from-a-script
 [ref-env-db-type]: /reference/configuration/environment-variables#cubejs_db_type
 [ref-env-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
+[ref-env-cubestore-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout
+[ref-env-cubestore-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
+[ref-cube-store-builds]: /admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies
 [ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-dependencies]: /admin#runtimes-and-dependencies
 [ref-postgres-form]: /admin/connect-to-data/data-sources/postgres#connection-form

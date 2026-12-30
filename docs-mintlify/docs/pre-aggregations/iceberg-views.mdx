@@ -67,7 +67,7 @@ SELECT * FROM lake.sales.orders WHERE status = 'paid';
 ```
 
 A view can read Iceberg tables,
-[Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables) and other Iceberg views, also those of other sources that are
+[Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables) and other Iceberg views, also those of other sources that are
 connected to Cube Store, but not pre-aggregations or other Cube Store tables. You can use it in queries like a table, for example as the
 [`sql_table` of a cube][ref-model]. To change rows, change the tables that the view reads.
 
@@ -212,6 +212,6 @@ The types of the values matter too:
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-external]: /docs/pre-aggregations/iceberg-external-tables
 [ref-catalog]: /docs/pre-aggregations/iceberg-tables#connect-a-catalog
-[ref-storage]: /docs/pre-aggregations/iceberg-tables#storage
-[ref-model]: /docs/pre-aggregations/iceberg-tables#build-a-data-model-on-iceberg-tables
+[ref-storage]: /docs/pre-aggregations/iceberg-source-options#storage
+[ref-model]: /docs/pre-aggregations/iceberg-data-models
 [ref-list]: /docs/pre-aggregations/iceberg-tables#list-tables-and-columns

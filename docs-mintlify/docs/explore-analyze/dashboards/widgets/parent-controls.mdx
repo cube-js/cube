@@ -19,7 +19,7 @@ Unlike the other control types, a parent control targets no member and never tou
 
 For example, an **Analysis** parent with the presets `Retail`, `Wholesale` and `Promo` can set a **Channel** filter, a **Minimum order value** filter, and a **Date range** filter to a different combination for each preset. Viewers see one dropdown; you can [hide](/docs/explore-analyze/dashboards/widgets/controls#visibility) the children if the individual values aren't worth showing.
 
-In the [dashboard builder][ref-dashboards], open the **Controls** menu in the toolbar and choose **Parent**, then click **Configure parent** to set it up — or let [**Add to new Parent control**](#save-preset) create one from the values the controls hold. The settings give each preset its own tab, and each tab lists every control on the dashboard that can be a child.
+In the [dashboard builder][ref-dashboards], open the **Controls** menu in the toolbar and choose **Parent**. The parent's settings open. They give each preset its own tab, and each tab lists every control on the dashboard that can be a child. Set up the [presets](#presets), then click **Save**. You can also let [**Add to new Parent control**](#save-preset) create a parent from the values the controls hold.
 
 <Info>
 A parent added to an empty dashboard has nothing to drive yet. A control added later appears in the tabs by itself, but is not driven until you save the parent's settings again.
@@ -27,7 +27,7 @@ A parent added to an empty dashboard has nothing to drive yet. A control added l
 
 ## Presets
 
-Each preset is a tab across the top of the parent's settings. Add one with **+** at the end of the tab strip; it is named **Preset**, or **Preset 2**, **Preset 3** and so on when that name is taken. Double-click a tab's title to rename it — or press <kbd>F2</kbd> with the tab focused — and delete one from the **⋮** menu that appears on the tab when you hover, which offers **Rename** and **Delete preset**. A parent control needs at least one preset, so **Delete preset** is greyed out while only one is left. A parent control can hold up to 50 presets.
+Each preset is a tab across the top of the parent's settings. Add one with **+** at the end of the tab strip; it is named **Preset**, or **Preset 2**, **Preset 3** and so on when that name is taken. Double-click a tab's title to rename it. To delete a preset, hover its tab and choose **Delete preset** in the **⋮** menu. A parent control needs at least one preset, so **Delete preset** is greyed out while only one is left. A parent control can hold up to 50 presets.
 
 A parent control created without presets opens on a single tab named **Default**. That is a real preset — saved with the control and offered in the viewer's dropdown like any other — so rename it if that label isn't what viewers should see.
 
@@ -56,7 +56,7 @@ The value **Reset to default** puts a child on depends on where the child's defa
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/41e64770-b4a6-4454-8ac8-e7005a79dea9/-/format/auto/-/quality/smart/parent-children-v2-dark.png" alt="Configure parent sidebar for the Region parent control on its West preset tab, with State set to four states, Created at set to Quarter, and the Status row's dropdown open on Set to, Clear, Reset to default and Keep as-is" />
 </Frame>
 
-A control you haven't touched on a tab still reads as one of these: the **first** tab starts every control on **Reset to default**, and every later tab starts them on **Keep as-is**, so a new preset changes only what you actually set. A control [another parent already drives](#several-parents-on-one-control) starts on **Keep as-is** on every tab, the first included. The first tab's displayed defaults become real mappings when you save — see [what a save writes](#mapping-status-on-child-controls).
+A control you haven't touched on a tab still reads as one of these: the **first** tab starts every control on **Reset to default**, and every later tab starts them on **Keep as-is**, so a new preset changes only what you actually set. A control that another parent already drives [starts differently](#several-parents-on-one-control). The first tab's displayed defaults become real mappings when you save — see [what a save writes](#mapping-status-on-child-controls).
 
 While the parent's settings are open, the controls it drives are outlined on the canvas.
 
@@ -76,7 +76,7 @@ An edit through the API or the [Workbook Agent](/docs/explore-analyze/workbooks/
 
 A control can be driven by more than one parent control. Mapping it in a second parent adds that parent beside the first, and saving either parent changes only its own mappings: the other parent keeps the values it sets the control to on each of its presets, and keeps driving it.
 
-On every preset's tab, a control another parent drives starts on **Keep as-is**, and a save writes nothing for a row left there. A second parent drives the control only once you set its row to **Set to**, **Clear** or **Reset to default** on at least one preset. Each such row carries a note naming the other parents that drive the control, such as *Also driven by Region presets.*, on every tab and in every state.
+On every preset's tab, the first included, a control another parent drives starts on **Keep as-is**, and a save writes nothing for a row left there. A second parent drives the control only once you set its row to **Set to**, **Clear** or **Reset to default** on at least one preset. Each such row carries a note naming the other parents that drive the control, such as *Also driven by Region presets.*, on every tab and in every state.
 
 When parents share a control, picking a preset in one changes the control's value, and each other parent sharing it follows. It keeps its preset while the controls still hold what that preset sets. Otherwise it switches to the one preset of its own that they do hold, or shows its placeholder, **Pick a preset**, when none of its presets matches or more than one does. Take a **Region presets** parent whose **Default** preset sets an **Order date** granularity switcher to `Quarter`, and a **Time presets** parent whose **Yearly** preset sets it to `Year` and whose **Quarterly** preset sets it to `Quarter`. Picking **Yearly** puts **Region presets** on **Pick a preset**, since none of its presets sets `Year`. Picking **Default** in **Region presets** then puts **Time presets** back on **Quarterly**. This works the same in the builder and on the published dashboard, and when a viewer changes the control by hand.
 
@@ -97,7 +97,7 @@ Once a dashboard has at least one parent control, every time granularity switche
 
 Saving the parent's settings fills in the **first** preset's tab: every row there with no mapping yet is written as the [**Reset to default** it displays](#children), and no later tab is touched. So a parent that still has only its first preset drives *every* control that can be a child the moment you save it, each reading **Fully driven** before you have mapped anything by hand. Add a second preset and saving moves them the other way: it leaves untouched controls as-is, so those same controls read **Partly driven** until that preset drives them too.
 
-The fill leaves out a control another parent already drives. Its row there [displays **Keep as-is**](#several-parents-on-one-control), so saving a second parent without touching that row leaves the control with the parents that drove it.
+The fill leaves out a control that [another parent already drives](#several-parents-on-one-control).
 
 Click the indicator to open that control's own settings, at its **Driven by parent** section. Hovering the indicator, or moving keyboard focus onto it, outlines the parent controls that drive the control.
 
@@ -115,11 +115,11 @@ Once a dashboard has a parent control, every time granularity switcher, every [f
 
 Unmapping the last parent that drives a control also stores **Keep as-is** for it in every parent on the dashboard, so no parent's next save starts driving it again.
 
-Mapping is the one thing you cannot do from here — the values belong to the parent's presets. To map a control to a parent, open that parent's settings and set the control's row on its presets' tabs.
+To map a control to a parent, open that parent's settings and set the control's row on its presets' tabs.
 
 ## Default preset {#default-option}
 
-A parent control's default is set the same way a filter's static default is — by interacting with the control in the dashboard builder. The preset you select is saved on the widget and applied to every viewer when the dashboard loads; there's no static default field in the parent's settings.
+A parent control opens every viewer on the preset you pick in it in the dashboard builder, the way a filter opens on its [saved value](/docs/explore-analyze/dashboards/widgets/filters#default-values). To open each viewer on a preset of their own instead, see [User attribute default](#parent-user-attribute-default).
 
 Picking in the builder also applies that preset to the children and saves the result, so a published dashboard opens in a consistent state. What each state saves:
 
@@ -150,7 +150,7 @@ To configure it:
    Below the preset tabs — next to **Visibility** — set the **Default value** dropdown to **From user attribute**.
  </Step>
  <Step title="Pick the attribute">
-   Select the [user attribute][ref-user-attributes] to resolve. Only attributes defined in your account appear in the picker.
+   Select one of the [user attributes][ref-user-attributes] defined in your account, then click **Save**.
  </Step>
 </Steps>
 

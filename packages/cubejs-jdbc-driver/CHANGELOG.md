@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
+
+**Note:** Version bump only for package @cubejs-backend/jdbc-driver
+
+## [1.8.49](https://github.com/cube-js/cube/compare/v1.8.48...v1.8.49) (2026-12-29)
+
+**Note:** Version bump only for package @cubejs-backend/jdbc-driver
+
 ## [1.8.48](https://github.com/cube-js/cube/compare/v1.8.47...v1.8.48) (2026-12-27)
 
 **Note:** Version bump only for package @cubejs-backend/jdbc-driver

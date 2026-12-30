@@ -1,12 +1,12 @@
 ---
 title: Multi-agent
-description: Run several agents in one deployment, each with its own model and views and the rules, certified queries and memories of its space, and manage their spaces and agents in Admin.
+description: Run several agents in one deployment, each with its own model and views and the rules, certified queries, skills and memories of its space, and manage their spaces and agents in Admin.
 ---
 
 Every Cube deployment ships with one agent, configured as the
 [Overview](/admin/ai) describes. You can configure **several agents** in the
 same deployment instead, each with its own model and accessible views, and
-with the rules, certified queries and memories of its space.
+with the rules, certified queries, skills and memories of its space.
 
 Spaces and agents are declared in `agents/config.yml`, or in any other YAML file
 under `agents/`. Cube creates a record for each when you
@@ -22,9 +22,9 @@ questions about the same data for audiences that need a different model,
 runtime or memory. For example, an agent for store managers answers sales
 questions in plain business terms, and an agent for the analytics team, on a
 different model, names measures and shows SQL. Give each agent its own space
-when their memories, rules or certified queries must stay apart, and attach the
-rules and certified queries both need to each space. When audiences differ only
-in tone, one agent can do
+when their memories, rules, certified queries or skills must stay apart, and
+attach the rules, certified queries and skills both need to each space. When
+audiences differ only in tone, one agent can do
 it: [limit a rule to some users](/admin/ai/rules#limiting-a-rule-to-some-users).
 
 **Don't split one data model into subject-area agents,** such as a finance agent
@@ -41,7 +41,8 @@ request, and uses the default agent when it names none. Use one agent instead:
   agent gets the five that come closest to it.
 
 Subject-area agents in separate spaces make sense only when their audiences
-don't overlap and their rules, certified queries and memories must stay apart.
+don't overlap and their rules, certified queries, skills and memories must stay
+apart.
 
 <Warning>
   Don't rely on an agent for security. `accessible_views`, rules and the choice
@@ -55,10 +56,12 @@ don't overlap and their rules, certified queries and memories must stay apart.
 A multi-agent setup adds one concept to the single-agent setup: **spaces**.
 
 - A **space** is an isolated context. It owns its **rules**, **certified
-  queries** and **memories**, and doesn't share them with other spaces.
+  queries**, **skills** and **memories**. Only the
+  [skills of the `auto` space](#attaching-rules-and-certified-queries-to-a-space)
+  can reach agents in another space.
 - Each **agent** belongs to exactly one space and uses everything that space
   owns. Several agents can share a space, and with it the same rules, certified
-  queries and memories.
+  queries, skills and memories.
 
 So you draw a space's boundary around the context that should be shared: two
 agents serving the same team usually share a space.
@@ -66,7 +69,7 @@ agents serving the same team usually share a space.
 ```mermaid actions={false}
 flowchart LR
     accTitle: Spaces and agents in a deployment
-    accDescr: A deployment uses two spaces, sales-analytics and marketing-analytics. Each space has its own rules, certified queries and memories. The sales-assistant and sales-reporter agents use the sales-analytics space, and the marketing-analyst agent uses the marketing-analytics space.
+    accDescr: A deployment uses two spaces, sales-analytics and marketing-analytics. Each space has its own rules, certified queries, skills and memories. The sales-assistant and sales-reporter agents use the sales-analytics space, and the marketing-analyst agent uses the marketing-analytics space.
     D["<b>Deployment</b>"]:::start
 
     SA["<b>Space</b><br/><code>sales-analytics</code>"]:::tile
@@ -74,12 +77,14 @@ flowchart LR
 
     SAR["Rules"]:::ask
     SAC["Certified queries"]:::ask
+    SAK["Skills"]:::ask
     SAM["Memories"]:::ask
     A1["<b>Agent</b><br/><code>sales-assistant</code>"]:::out
     A2["<b>Agent</b><br/><code>sales-reporter</code>"]:::out
 
     SMR["Rules"]:::ask
     SMC["Certified queries"]:::ask
+    SMK["Skills"]:::ask
     SMM["Memories"]:::ask
     A3["<b>Agent</b><br/><code>marketing-analyst</code>"]:::out
 
@@ -88,12 +93,14 @@ flowchart LR
 
     SA --- SAR
     SA --- SAC
+    SA --- SAK
     SA --- SAM
     SA --> A1
     SA --> A2
 
     SM --- SMR
     SM --- SMC
+    SM --- SMK
     SM --- SMM
     SM --> A3
 ```
@@ -224,7 +231,7 @@ spaces:
 
 | Property | Type | Required | Description |
 | --- | --- | :---: | --- |
-| `name` | string | Yes | Unique identifier of the space. Agents and rule files refer to it by this name. |
+| `name` | string | Yes | Unique identifier of the space. Agents and the files of rules, certified queries and skills refer to it by this name. |
 | `title` | string | No | The space's **Name** on its page in Admin. Defaults to `name`. The **Agent spaces** list can show another name: see [Space scope](#space-scope) and [Create a space](#create-a-space). |
 | `description` | string | No | What the space is for. |
 | `rules` | array | No | [Rules](/admin/ai/rules) of the space, listed inline. |
@@ -383,7 +390,9 @@ You can also put the files in a folder named after the space:
 `agents/skills/<space-name>/`. A file there belongs to that space without a
 `space` property. The folder name must match a declared space, in any letter
 case. A file with no `space` property and no matching folder belongs to the
-`auto` space, which only Auto uses. Cube doesn't warn you when this happens.
+`auto` space. Cube doesn't warn you when this happens. Only Auto uses the rules and
+certified queries of that space. Its skills also reach agents in a space that
+[isn't linked to the configuration](#link-an-existing-space-to-the-configuration).
 
 To list rules, certified queries or skills in `agents/config.yml` instead, put
 them under the space's `rules`, `certified_queries` or `skills` key.
@@ -504,6 +513,10 @@ Pick the entry under **Agent space config** on the space's page. When several
 deployments use the space, pick the deployment whose configuration to list
 under **Config deployment** first. You can link a space once: after that, the
 picker is locked.
+
+A linked space reads its certified queries from the data model alone, so its agents stop
+using the ones added in the UI. To keep using those,
+[move them into the data model](/admin/ai/certified-queries#moving-a-ui-query-into-the-data-model).
 
 {/* TODO: screenshot — A space's page in Admin with the Scope picker, the YAML configuration section with Agent space config, the Context section, and the Danger zone with Delete memories and Delete agent space */}
 

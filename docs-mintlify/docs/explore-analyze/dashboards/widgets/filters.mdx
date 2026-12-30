@@ -7,12 +7,12 @@ A filter lets viewers narrow the data on a dashboard to the values they pick,
 such as one region or last month.
 
 To add one, open the **Controls** menu in the toolbar of the [dashboard
-builder][ref-workbooks] and choose **Filter**. Then click **Configure filter**
-on the new filter and pick a semantic view and a dimension. To change these and
-the other options later, open the filter's settings: choose **Edit control** in
-the filter's menu.
+builder][ref-dashboards] and choose **Filter**. The filter's settings open: pick
+a semantic view and a dimension, then click **Save**. To change these and the
+other options later, open the settings again: choose **Edit control** in the
+filter's menu.
 
-{/* TODO: screenshot — the toolbar's Controls menu open on Filter, and a new filter with Configure filter */}
+{/* TODO: screenshot — the toolbar's Controls menu open on Filter, and a new filter with its settings open */}
 
 ## Choose an operator {#operators-by-dimension-type}
 
@@ -173,7 +173,9 @@ dashboard builder.
 
 Every date, week, month, quarter or year with no rows for the filter's
 dimension is then greyed out. This applies in the dashboard builder, on the
-published dashboard and in embedded dashboards.
+published dashboard and in embedded dashboards. Viewers can still pick a day
+with no data on **Presets** or **Relative**. The checkbox doesn't work on every
+dimension: see [Limitations](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ea6c7dad-2492-4b6e-800d-4fe8c6562466/-/format/auto/-/quality/smart/filter-only-periods-with-data-greyed-months-light.png" alt="Order date filter popover on a published dashboard with the month picker open on 2016, where January and March have no rows and are greyed out" />
@@ -217,20 +219,18 @@ A common setup is a filter that opens on the latest month with data and lets
 viewers pick another month:
 
 <Steps>
-  <Step title="Pick one month">
-    Set the filter to `is`, open the **Fixed** tab, choose **Months** and pick
-    any month.
+  <Step title="Grey out empty months">
+    Set the filter to `is` and open its value. On the **Fixed** tab, check
+    **Allow to pick only periods with data**.
   </Step>
   <Step title="Allow only is">
-    In **Allowed operators**, uncheck every operator but `is`.
-  </Step>
-  <Step title="Grey out empty months">
-    Check **Allow to pick only periods with data**.
+    Choose **Edit control** in the filter's menu to open its settings. In
+    **Allowed operators**, uncheck every operator but `is`.
   </Step>
   <Step title="Default to the latest month">
-    Set **Default value** to **Last value**, and its period to **Month**. See
-    [Default to a whole week, month, quarter or
-    year](#by-week-month-quarter-or-year).
+    In the same settings, set **Default value** to **Last value**, and its
+    period to **Month**. Then click **Save**. See [Default to a whole week,
+    month, quarter or year](#by-week-month-quarter-or-year).
   </Step>
 </Steps>
 
@@ -287,7 +287,7 @@ How many values each filter takes:
 
 | Filter | Values |
 |---|---|
-| **String** on `is` or `is not` | Several, unless you turn off **Enable multiple values**. The switch shows while the filter is on `is`, and the setting applies to `is not` too |
+| **String** on `is` or `is not` | Several, unless you turn off **Enable multiple values**. The switch shows while the filter is on `is`, and the setting applies to `is not` too. |
 | **Number** on `is` or `is not` | Several |
 | **Number** comparisons | One |
 | **Time** | One for each field: one date, or the two ends of a range. A hand-written [link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) or the [Dashboard Agent][ref-dashboard-agent] can give `is` or `is not` several dates. |
@@ -333,6 +333,12 @@ scoped before they touch the filter. To open the dashboard on last month, pick
 **Last month** in the filter in the dashboard builder. The filter keeps that value,
 and it moves with the calendar.
 
+A value from a [parent control's
+preset](/docs/explore-analyze/dashboards/widgets/parent-controls#children)
+replaces the default. So does a value from the
+[link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) the
+viewer opened, unless the filter is **Disabled**.
+
 To open the dashboard on each viewer's region, or on the latest value in the
 data, choose where the default comes from in **Default value** in the filter's
 settings:
@@ -352,16 +358,6 @@ Saving the filter with another **Default value** discards the value saved on
 the widget. Switching back to **Saved widget value** doesn't restore it, so pick
 the value in the filter again.
 
-A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
-preset that sets the filter to a value replaces the default. So does a value in the
-[link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) the
-viewer opened, unless the filter is **Disabled**. When a preset clears the
-filter, the default doesn't fill it again, and the charts are unfiltered. A
-[required](#required-filters) filter is the exception: it goes back to its
-default (see [Limitations](#limitations) for one case in the dashboard
-builder). A preset set to **Reset to default** returns any filter to its
-default.
-
 ### Default to the viewer's user attribute {#user-attribute-default}
 
 To open the dashboard on each viewer's own slice of the data, default the
@@ -376,8 +372,9 @@ filter can open on the viewer's `region` attribute.
     Set **Default value** to **From user attribute**.
   </Step>
   <Step title="Pick the attribute">
-    Pick one of the user attributes defined in your account. If you save
-    without one, the filter stays on **Saved widget value**.
+    Pick one of the user attributes defined in your account, then click
+    **Save**. If you save without one, the filter stays on **Saved widget
+    value**.
   </Step>
 </Steps>
 
@@ -595,8 +592,8 @@ the source picker greys it out. It can't be faceted either. A filter that fills
 a [SQL parameter](#filling-a-sql-parameter) can't be a source.
 
 A date source narrows the list to the same period the charts show. For
-example, `is` **Last month** leaves the values that have rows in the last
-month. A source with **Up to now**, **From now** or the **Now** preset uses the time the
+example, **Last month** leaves the values that have rows in the last month.
+A source with **Up to now**, **From now** or the **Now** preset uses the time the
 list loads.
 
 Turning off **Enable facet** clears the sources you picked. When you delete a
@@ -721,6 +718,7 @@ The filter works like any other, except:
   but not map the filter to another member.
 - It doesn't offer [`top` and `bottom`](#top-n-and-bottom-n).
 - Its default can't come [from the data](#defaults-resolved-from-the-data).
+- It can't [offer only periods with data](#limitations).
 - Its value list usually [can't be served from a
   pre-aggregation](#serve-the-value-list-from-a-pre-aggregation), so it can load
   slower. Charts it filters can still use pre-aggregations.
@@ -744,8 +742,10 @@ removes that field from **Alternatives**. If the field was the [default
 option](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-default-option),
 the switcher opens on the member it replaces.
 
-Until you save each flagged control, you can't publish the dashboard or send it
-for [review][ref-reviews].
+Until you save each flagged control, you can't publish the dashboard from the
+dashboard builder or send it for [review][ref-reviews]. If you publish it another
+way, its controls can [keep the field's previous
+type](#published-filter-uses-outdated-field).
 
 ### Fix filters after a field is deleted {#calculated-dimension-deleted}
 
@@ -773,14 +773,11 @@ open the control's settings:
   />
 </Frame>
 
-Until you fix each flagged control, you can't publish the dashboard or send it
-for [review][ref-reviews]. Viewers keep the published dashboard as it was until
-you publish again.
-
-A dashboard published through the API or by the [Dashboard
-Agent][ref-dashboard-agent], or copied with its workbook, isn't blocked by a
-changed or deleted field. Its controls keep the field's previous expression and
-type, so they work as before.
+Until you fix each flagged control, you can't publish the dashboard from the
+dashboard builder or send it for [review][ref-reviews]. Viewers keep the
+published dashboard as it was until you publish again. If you publish it another
+way, its controls [keep using the deleted
+field](#published-filter-uses-outdated-field).
 
 ## Fill a SQL parameter {#filling-a-sql-parameter}
 
@@ -890,6 +887,24 @@ change the preset's **Set to** row.
 When a filter ranks by a measure that is no longer in its semantic view, the
 filter says so. Pick another measure in the filter.
 
+### A published filter uses a deleted or outdated field {#published-filter-uses-outdated-field}
+
+A filter can keep using a workbook field's previous expression and type, even
+after you publish the dashboard again. This happens when the field [changed its
+type](#calculated-dimension-type-change) or [was
+deleted](#calculated-dimension-deleted), and you [published through the CLI or the
+API](/docs/explore-analyze/dashboards#publish-from-a-pipeline) or asked the agent
+to publish. Only the dashboard builder stops you until you fix the filter. If you
+[duplicate the
+workbook](/docs/explore-analyze/workbooks#duplicating-workbooks), the filter on the
+copy keeps the previous expression and type too.
+
+A field switcher does the same, but only when the field was deleted or became a
+time field.
+
+To update the dashboard, fix each control with a warning icon in the dashboard
+builder, then publish again.
+
 ### A filter shows No value applied {#no-value-applied}
 
 A filter whose default comes [from the data](#defaults-resolved-from-the-data)
@@ -991,9 +1006,14 @@ No value fits everything that narrows the list. Check each of these:
   **Dropdown**.
 - **Allow to pick only periods with data** can grey out a period that just
   gained rows, because Cube can answer the check from its cache.
-- The check for periods with data fails after 30 seconds. To run it again,
-  click **Retry** under the period field. Viewers get **Retry** too, on the
+- The check for periods with data fails when it takes longer than 30 seconds. To
+  run it again, click **Retry** under the period field. Viewers get **Retry** too, on the
   published dashboard and in embeds.
+- **Allow to pick only periods with data** doesn't work on a [workbook calculated
+  dimension](#calculated-dimensions). The check fails, and no period is greyed
+  out. Instead, [add the field to the data
+  model](/docs/explore-analyze/workbooks/calculated-fields#promoting-to-the-data-model)
+  and pick the new dimension in the filter.
 - A string filter's value list loads up to 10,000 values as you scroll. To
   reach a value past that, search for it.
 - In the dashboard builder, a parent control's preset keeps a **Clear** you set
@@ -1012,6 +1032,7 @@ No value fits everything that narrows the list. Check each of these:
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-cross-filters-combine]: /docs/explore-analyze/dashboards/cross-filtering#how-cross-filters-combine
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
+[ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-downloads]: /docs/explore-analyze/dashboards/downloads#control-values-in-a-download
 [ref-granularities]: /docs/data-modeling/dimensions#custom-granularities
@@ -1029,4 +1050,3 @@ No value fits everything that narrows the list. Check each of these:
 [ref-top-n-field]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields
 [ref-top-n-filter]: /docs/explore-analyze/workbooks/filtering#top-n-and-bottom-n
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
-[ref-workbooks]: /docs/explore-analyze/workbooks

@@ -3210,7 +3210,7 @@ and [`CUBESTORE_MAX_QUERY_PLAN_DEPTH`](#cubestore_max_query_plan_depth) allow,
 so when you raise either limit, raise this value too. Cube Store raises a value
 below 2 MiB to 2 MiB. With less than the default, a statement with thousands of operators
 in a row can end the process, although it's below the
-[limit on them](/docs/pre-aggregations/iceberg-tables#limits-of-statements).
+[limit on them](/docs/pre-aggregations/iceberg-queries#limits-of-statements).
 
 | Possible values   | Default             |
 | ----------------- | ------------------- |
@@ -3916,10 +3916,10 @@ The hosts that `http://` and `https://` locations in
 [Iceberg and Hive tables][ref-cubestore-iceberg], the list applies to endpoints that are
 set in the source or sent by its catalog, and to Azure storage accounts, such as
 `myaccount.dfs.core.windows.net`. It also applies to the default endpoint of Amazon S3 Tables, such as
-`s3tables.us-east-1.amazonaws.com`, and to Hive Metastores and [HDFS NameNodes](/docs/pre-aggregations/iceberg-tables#storage). It doesn't apply to the
+`s3tables.us-east-1.amazonaws.com`, and to Hive Metastores and [HDFS NameNodes](/docs/pre-aggregations/iceberg-source-options#storage). It doesn't apply to the
 default endpoints of AWS Glue, Amazon S3 and Google Cloud Storage. With `*`, storage endpoints for Google
 Cloud Storage and Azure, and
-[REST catalogs with `google` sign-in](/docs/pre-aggregations/iceberg-tables#options-of-a-source),
+[REST catalogs with `google` sign-in](/docs/pre-aggregations/iceberg-source-options),
 can only be on Google's and Azure's own hosts, such as
 `storage.googleapis.com` and `myaccount.dfs.core.windows.net`, because the host gets an
 access token. To use any other host, add it to the list. An entry can be:
@@ -3982,7 +3982,7 @@ The same applies to REST catalogs and Amazon S3 Tables, when you use them for
 [Iceberg tables][ref-cubestore-iceberg].
 Cube Store can't check what the host of an Iceberg storage endpoint, an
 AWS Glue endpoint, a Hive Metastore or an
-[HDFS NameNode](/docs/pre-aggregations/iceberg-tables#storage) resolves or redirects to. List each such host in
+[HDFS NameNode](/docs/pre-aggregations/iceberg-source-options#storage) resolves or redirects to. List each such host in
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`](#cubestore_location_allow_hosts), whether the
 source sets the endpoint or its catalog sends it. `*` is not enough, except for
 Google's and Azure's own hosts.
@@ -4106,6 +4106,28 @@ scales this value.
 | Possible values        | Default   |
 | ---------------------- | --------- |
 | A number of rows       | `2097152` |
+
+### `CUBESTORE_COMPACTION_CHUNKS_IN_MEMORY_SIZE_THRESHOLD`
+
+The memory that each compaction or repartition job aims to stay within when it
+merges files. A node runs up to [`CUBESTORE_JOB_RUNNERS`](#cubestore_job_runners)
+jobs at once, so its merges together can use that many times this value.
+
+Cube Store estimates the memory from the files. To stay within the limit, it
+first reads fewer rows at a time, then merges fewer files at once. A merge
+always takes at least two files, so files with very long values can exceed the
+limit.
+
+It also caps the chunks one compaction takes in: once their total size on disk
+is over this value, Cube Store adds no more.
+
+Raise it when tables with long text values take many compactions to settle and
+workers have memory to spare. Cube Store doesn't start with a value below
+`1GiB`.
+
+| Possible values                         | Default |
+| --------------------------------------- | ------- |
+| A size of at least `1GiB`, e.g., `2GiB` | `1GiB`  |
 
 ### `CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`
 
@@ -4300,8 +4322,11 @@ by one.
 
 The maximum number of chunks that Cube Store merges in one merge group when it
 repartitions chunks with the `per_partition` or `range`
-[strategy](#cubestore_repartition_strategy). Each chunk is a file read at
-once, so it bounds the memory of a merge. Cube Store treats `0` as `1`.
+[strategy](#cubestore_repartition_strategy). Cube Store treats `0` as `1`.
+
+Cube Store can merge a group in several passes to stay within the memory limit
+from
+[`CUBESTORE_COMPACTION_CHUNKS_IN_MEMORY_SIZE_THRESHOLD`](#cubestore_compaction_chunks_in_memory_size_threshold).
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -4309,9 +4334,10 @@ once, so it bounds the memory of a merge. Cube Store treats `0` as `1`.
 
 ### `CUBESTORE_REPARTITION_MERGE_MAX_ROWS`
 
-The maximum total number of rows in the chunks that Cube Store merges in one
-merge group when it repartitions chunks with the `per_partition` or `range`
-[strategy](#cubestore_repartition_strategy). Cube Store treats `0` as `1`.
+The number of rows at which Cube Store ends a merge group when it repartitions
+chunks with the `per_partition` or `range`
+[strategy](#cubestore_repartition_strategy). A group takes whole chunks, so its
+last chunk can take it over this number. Cube Store treats `0` as `1`.
 
 | Possible values  | Default  |
 | ---------------- | -------- |
@@ -4575,7 +4601,7 @@ to activate these tables for your account. In Cube Core, they need no activation
 These variables set how Cube Store runs [queries and writes on Iceberg
 tables][ref-cubestore-iceberg], how much memory and disk they can use, and how long Cube
 Store has to keep old files of these tables. The variables for queries also apply to queries
-of [Hive tables](/docs/pre-aggregations/iceberg-tables#query-hive-tables). `CREATE TABLE ... AS` for Cube Store tables,
+of [Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables). `CREATE TABLE ... AS` for Cube Store tables,
 which includes [pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
 counts as a write on an Iceberg table for these variables, whatever tables it reads. To make slow queries faster, see
 [Speed up Iceberg queries in Cube Store][ref-cubestore-iceberg-speed]. In a cluster, set
@@ -4647,7 +4673,7 @@ the tables. Some joins and filters can stay after the joins written before them:
   [run `ANALYZE`](/docs/pre-aggregations/iceberg-query-performance#improve-the-estimates-with-analyze)
   on both the table that you filter and the table in the subquery. `ANALYZE` works only on
   [Iceberg tables](/docs/pre-aggregations/iceberg-query-performance#limits-of-analyze). Copy the rows that you need from a Hive table into an Iceberg table with
-  [`CREATE TABLE ... AS`](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows),
+  [`CREATE TABLE ... AS`](/docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows),
   run `ANALYZE` on that one and query it instead.
 - In a query that joins more than 64 tables, the joins and filters after the first 64
   tables. The subquery of a filter counts as a table.
