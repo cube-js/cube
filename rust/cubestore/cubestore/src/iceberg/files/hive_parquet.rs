@@ -38,6 +38,9 @@ use std::sync::Arc;
 /// Enough for the footer of most files.
 const TAIL_SIZE: usize = 64 << 10;
 
+/// Size of the batches with long values. The steps of a query hold many batches at once.
+const LONG_BATCH_SIZE: u64 = 4 << 20;
+
 /// Whether the query can run if it lists the files again.
 pub fn is_lost_file(error: &DataFusionError) -> bool {
     match error.find_root() {
@@ -136,10 +139,16 @@ pub async fn open(source: FileSource, request: FileRequest) -> Result<FileBatche
         to_read.retain(|_| may_match.next().unwrap_or(true));
     }
     let root = metadata.parquet_schema().clone();
+    let projection = ProjectionMask::roots(&root, read.iter().copied());
+    let row_size = to_read
+        .iter()
+        .map(|i| row_size(&row_groups[*i], &projection));
+    let rows = LONG_BATCH_SIZE / row_size.max().unwrap_or(0).max(1);
+    let batch_size = request.batch_size.min(rows.max(1) as usize);
     let batches = ParquetRecordBatchStreamBuilder::new_with_metadata(reader, metadata)
-        .with_projection(ProjectionMask::roots(&root, read.iter().copied()))
+        .with_projection(projection)
         .with_row_groups(to_read)
-        .with_batch_size(request.batch_size)
+        .with_batch_size(batch_size)
         .build()
         .map_err(parquet_error)?;
     let columns = read.iter().map(|i| columns[*i].clone()).collect();
@@ -149,6 +158,18 @@ pub async fn open(source: FileSource, request: FileRequest) -> Result<FileBatche
         columns,
         batches: batches.boxed(),
     })
+}
+
+/// Average size of the rows in memory, as far as the file tells it.
+fn row_size(row_group: &RowGroupMetaData, projection: &ProjectionMask) -> u64 {
+    let columns = row_group.columns().iter().enumerate();
+    let columns = columns.filter(|(i, _)| projection.leaf_included(*i));
+    let size = columns.map(|(_, column)| {
+        // Pages can be smaller than their texts, which dictionaries store once.
+        let texts = column.unencoded_byte_array_data_bytes().unwrap_or(0);
+        column.uncompressed_size().max(texts).max(0) as u64
+    });
+    size.sum::<u64>() / row_group.num_rows().max(1) as u64
 }
 
 fn parquet_error(error: ParquetError) -> DataFusionError {
@@ -747,6 +768,31 @@ mod tests {
     }
 
     /// As Hive and older versions of Spark write timestamps.
+    #[tokio::test]
+    async fn long_values_are_read_in_small_batches() {
+        let numbers = Arc::new(Int64Array::from_iter_values(0..2048)) as ArrayRef;
+        // The second column is stored once, in a dictionary.
+        let different = (0..2048).map(|i| format!("{:>16384}", i));
+        let different = Arc::new(StringArray::from_iter_values(different)) as ArrayRef;
+        let same = (0..2048).map(|_| "a".repeat(16384));
+        let same = Arc::new(StringArray::from_iter_values(same)) as ArrayRef;
+        let columns = vec![("id", numbers), ("different", different), ("same", same)];
+        let file = File::new(&[batch(columns)]).await;
+        for text in ["different", "same"] {
+            let columns = vec![
+                column(1, "id", PrimitiveType::Long),
+                column(2, text, PrimitiveType::String),
+            ];
+            let read = file.read(columns).await.unwrap();
+            assert_eq!(ids(&read), (0..2048).collect::<Vec<_>>());
+            let rows = read.iter().map(|b| b.num_rows()).collect::<Vec<_>>();
+            assert!(rows.iter().all(|rows| *rows <= 256), "{}: {:?}", text, rows);
+        }
+        // Columns that the query doesn't read don't count.
+        let read = file.read(vec![column(1, "id", PrimitiveType::Long)]).await;
+        assert_eq!(read.unwrap().len(), 1);
+    }
+
     #[tokio::test]
     async fn int96_timestamps() {
         let schema = "message m {
