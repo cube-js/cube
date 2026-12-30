@@ -1,4 +1,5 @@
 import { PostgresDBRunner } from '@cubejs-backend/testing-shared';
+import type { Readable } from 'stream';
 import { StartedTestContainer } from 'testcontainers';
 import { PostgresDriver } from '../src';
 
@@ -412,6 +413,132 @@ describe('PostgresDriver', () => {
           foreign_keys: [{ target_table: 'posts', target_column: 'id' }],
         },
       ]);
+    });
+  });
+
+  describe('cancel', () => {
+    let single: PostgresDriver;
+
+    const running = async (tag: string): Promise<number> => (await driver.query(
+      'SELECT 1 FROM pg_stat_activity WHERE state = \'active\' AND query LIKE $1 AND pid <> pg_backend_pid()',
+      [`%/* ${tag} */%`]
+    )).length;
+
+    const waitForRunning = async (tag: string, count: number) => {
+      const deadline = Date.now() + 5000;
+
+      while (await running(tag) !== count) {
+        if (Date.now() > deadline) {
+          throw new Error(`Expected ${count} running statements tagged ${tag}`);
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    };
+
+    const backend = async () => (await single.query<{ pid: number }>('SELECT pg_backend_pid() AS pid', []))[0].pid;
+
+    beforeAll(() => {
+      single = new PostgresDriver({
+        host: container.getHost(),
+        port: container.getMappedPort(5432),
+        user: 'test',
+        password: 'test',
+        database: 'test',
+        maxPoolSize: 1,
+      });
+    });
+
+    afterAll(async () => {
+      await single.release();
+    });
+
+    test.each([
+      ['query', () => single.query('SELECT pg_sleep(60) /* query */', [])],
+      ['downloadQueryResults', () => single.downloadQueryResults('SELECT pg_sleep(60) /* downloadQueryResults */', [], { highWaterMark: 100 })],
+      // Nothing to hand over until the first rows are there
+      ['stream', () => single.stream('SELECT pg_sleep(60) /* stream */', [], { highWaterMark: 100 })],
+    ] as const)('%s stops the statement', async (tag, run) => {
+      const result = run();
+      const rejected = expect(result).rejects.toThrow('canceling statement due to user request');
+      await waitForRunning(tag, 1);
+
+      await result.cancel!();
+
+      await rejected;
+      await waitForRunning(tag, 0);
+      expect(await backend()).toEqual(expect.any(Number));
+    });
+
+    // The first 100 rows come at once, the next fetch sleeps
+    const slowTail = (tag: string) => 'SELECT i, CASE WHEN i > 150 THEN pg_sleep(60) IS NULL END AS slow ' +
+      `FROM generate_series(1, 1000) AS i /* ${tag} */`;
+
+    test('destroying a stream stops the fetch which is running', async () => {
+      const { rowStream, release } = await single.stream(slowTail('destroyed'), [], { highWaterMark: 100 });
+      const source = rowStream as Readable;
+      source.resume();
+      await waitForRunning('destroyed', 1);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      const closed = new Promise((resolve) => source.once('close', resolve));
+      source.destroy();
+      await closed;
+      await release!();
+
+      await waitForRunning('destroyed', 0);
+      expect(await backend()).toEqual(expect.any(Number));
+    });
+
+    test('cancel() of an open stream fails it and stops the fetch', async () => {
+      const opening = single.stream(slowTail('opened'), [], { highWaterMark: 100 });
+      const { rowStream, release } = await opening;
+      const failed = new Promise((resolve) => rowStream.once('error', resolve));
+      rowStream.resume();
+      await waitForRunning('opened', 1);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      await opening.cancel!();
+
+      expect(await failed).toMatchObject({ message: 'Query was cancelled' });
+      await release!();
+      await waitForRunning('opened', 0);
+      expect(await backend()).toEqual(expect.any(Number));
+    });
+
+    test('a statement cancelled while it waits for a connection is not run', async () => {
+      const blocker = single.query('SELECT pg_sleep(0.5)', []);
+      const waiting = single.query('CREATE TABLE test.never_created (id int)', []);
+      const rejected = expect(waiting).rejects.toThrow('Query was cancelled');
+
+      await waiting.cancel!();
+
+      await rejected;
+      await blocker;
+      expect(await driver.query('SELECT to_regclass(\'test.never_created\') AS oid', [])).toEqual([{ oid: null }]);
+    });
+
+    test('cancel() of a finished query keeps the connection', async () => {
+      const pid = await backend();
+      const query = single.query('SELECT 1', []);
+      await query;
+
+      await query.cancel!();
+
+      expect(await backend()).toEqual(pid);
+    });
+
+    test('a cancel racing the end of a statement does not reach the next one', async () => {
+      for (let i = 0; i < 50; i++) {
+        const query = single.query('SELECT pg_sleep(0.005)', []);
+        const settled = query.catch((e: Error) => e);
+        await new Promise((resolve) => setTimeout(resolve, i % 25));
+        const cancelled = query.cancel!();
+
+        expect(await single.query('SELECT pg_sleep(0.02), $1::int AS i', [i])).toMatchObject([{ i }]);
+        await cancelled;
+        await settled;
+      }
     });
   });
 
