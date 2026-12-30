@@ -222,4 +222,29 @@ describe('useCubeQuery', () => {
     expect(hookResult.resultSet).toBe(latestResult);
     expect(hookResult.error).toBeNull();
   });
+
+  it('clears the error of a subscription when its next result arrives', () => {
+    const failure = new Error('Bad Gateway');
+    const result = { request: 'recovered' };
+    const cubeApi = {
+      subscribe: jest.fn(() => ({ unsubscribe: jest.fn() })),
+    };
+
+    render(
+      { measures: ['Orders.count'] },
+      { cubeApi: cubeApi as never, subscribe: true }
+    );
+    const [[, , callback]] = cubeApi.subscribe.mock.calls as unknown as [
+      [unknown, unknown, (error: Error | null, resultSet?: object) => void]
+    ];
+
+    act(() => callback(failure));
+
+    expect(hookResult.error).toBe(failure);
+
+    act(() => callback(null, result));
+
+    expect(hookResult.resultSet).toBe(result);
+    expect(hookResult.error).toBeNull();
+  });
 });
