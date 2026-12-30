@@ -1,4 +1,5 @@
 pub mod compaction;
+pub mod merge_memory;
 
 use crate::queryplanner::metadata_cache::new_parquet_source;
 use async_trait::async_trait;
@@ -27,6 +28,9 @@ use crate::metastore::{
 };
 use crate::queryplanner::{try_make_memory_data_source, QueryPlannerImpl};
 use crate::remotefs::{ensure_temp_file_is_dropped, RemoteFs};
+use crate::store::merge_memory::{
+    batch_rows, inputs_within_limit, merge_task_context, MergeInputSize,
+};
 use crate::table::{Row, TableValue};
 use crate::util::batch_memory::columns_vec_buffer_size;
 use crate::CubeError;
@@ -65,6 +69,8 @@ use tokio::sync::RwLock;
 use tokio::task::JoinHandle;
 
 pub const ROW_GROUP_SIZE: usize = 16384; // TODO config
+/// Encoded size that ends a row group early. A merge holds a whole row group of each input.
+pub const ROW_GROUP_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize, Hash, Eq, PartialEq, Debug, DeepSizeOf)]
 pub struct DataFrame {
@@ -300,6 +306,13 @@ pub trait ChunkDataStore: DIService + Send + Sync {
         partition: IdRow<Partition>,
         index: IdRow<Index>,
     ) -> Result<Arc<dyn ExecutionPlan>, CubeError>;
+    /// What a merge holds in memory for the chunk. Downloads the chunk's file.
+    async fn chunk_merge_size(
+        &self,
+        chunk: IdRow<Chunk>,
+        partition: IdRow<Partition>,
+        index: IdRow<Index>,
+    ) -> Result<MergeInputSize, CubeError>;
     async fn add_memory_chunk(
         &self,
         chunk_name: String,
@@ -828,6 +841,29 @@ impl ChunkDataStore for ChunkStore {
         }
     }
 
+    async fn chunk_merge_size(
+        &self,
+        chunk: IdRow<Chunk>,
+        partition: IdRow<Partition>,
+        index: IdRow<Index>,
+    ) -> Result<MergeInputSize, CubeError> {
+        if chunk.get_row().in_memory() {
+            let batches = self
+                .get_chunk_columns_with_preloaded_meta(chunk, partition, index)
+                .await?;
+            return Ok(batches
+                .first()
+                .map(MergeInputSize::from_batch)
+                .unwrap_or_default());
+        }
+        let (local_file, _) = self.download_chunk(chunk, partition, index).await?;
+        MergeInputSize::read(
+            &local_file,
+            self.metadata_cache_factory.cache_factory().as_ref(),
+        )
+        .await
+    }
+
     async fn has_in_memory_chunk(
         &self,
         chunk: IdRow<Chunk>,
@@ -1131,11 +1167,8 @@ impl ChunkStore {
         Ok((children, boundaries))
     }
 
-    // Merge one group of (active) persisted chunks into the parent's children: k-way
-    // merge the chunks, stream-split the sorted output across the children at the
-    // wal-split limit, then commit a single atomic swap. An empty group (all sources
-    // had no rows) deactivates the sources directly. Losing the swap to a concurrent
-    // job that already repartitioned a source is tolerated (its new chunks are GC'd).
+    // Merges the group in as many passes as its memory needs, each with a swap of its own. The
+    // chunks of a finished pass are inactive, so a retried job goes on with the rest.
     async fn merge_chunk_group_into_children(
         &self,
         partition: &IdRow<Partition>,
@@ -1146,25 +1179,6 @@ impl ChunkStore {
         group: &[IdRow<Chunk>],
         data_loaded_size: Arc<DataLoadedSize>,
     ) -> Result<(), CubeError> {
-        if group.is_empty() {
-            return Ok(());
-        }
-        let key_size = index.get_row().sort_key_size() as usize;
-        let wal_split = table
-            .get_row()
-            .partition_split_threshold_or_default(self.config.partition_split_threshold())
-            as usize;
-        let unique_key = table.get_row().unique_key_columns();
-        let aggregate_columns = match index.get_row().get_type() {
-            IndexType::Regular => None,
-            IndexType::Aggregate => Some(table.get_row().aggregate_columns()),
-        };
-        // merge_chunks collapses rows only for aggregate indexes (group-by) and unique-key
-        // tables (last-row dedup). For a plain regular index it is a pure sort-merge that
-        // conserves the row count, so we keep the checked swap there as an integrity guard.
-        let merge_collapses_rows = unique_key.is_some() || aggregate_columns.is_some();
-        let schema = Arc::new(arrow_schema(index.get_row()));
-
         // Download the group's chunk parquets into the local cache concurrently before
         // building the merge inputs, so downloads overlap instead of running one-at-a-time
         // in chunk_exec below. The group is bounded by max_input_files and the download
@@ -1186,6 +1200,68 @@ impl ChunkStore {
             }
         }
 
+        let mut sizes = Vec::with_capacity(group.len());
+        for chunk in group.iter() {
+            sizes.push(
+                self.chunk_merge_size(chunk.clone(), partition.clone(), index.clone())
+                    .await?,
+            );
+        }
+        let limit = self.config.compaction_chunks_in_memory_size_threshold();
+        let mut start = 0;
+        while start < group.len() {
+            let end = start + inputs_within_limit(&sizes[start..], limit);
+            self.merge_chunks_into_children(
+                partition,
+                index,
+                table,
+                children,
+                boundaries,
+                &group[start..end],
+                batch_rows(&sizes[start..end], limit),
+                data_loaded_size.clone(),
+            )
+            .await?;
+            start = end;
+        }
+        Ok(())
+    }
+
+    // Merge one group of (active) persisted chunks into the parent's children: k-way
+    // merge the chunks, stream-split the sorted output across the children at the
+    // wal-split limit, then commit a single atomic swap. An empty group (all sources
+    // had no rows) deactivates the sources directly. Losing the swap to a concurrent
+    // job that already repartitioned a source is tolerated (its new chunks are GC'd).
+    async fn merge_chunks_into_children(
+        &self,
+        partition: &IdRow<Partition>,
+        index: &IdRow<Index>,
+        table: &IdRow<Table>,
+        children: &[IdRow<Partition>],
+        boundaries: &[Row],
+        group: &[IdRow<Chunk>],
+        batch_rows: usize,
+        data_loaded_size: Arc<DataLoadedSize>,
+    ) -> Result<(), CubeError> {
+        if group.is_empty() {
+            return Ok(());
+        }
+        let key_size = index.get_row().sort_key_size() as usize;
+        let wal_split = table
+            .get_row()
+            .partition_split_threshold_or_default(self.config.partition_split_threshold())
+            as usize;
+        let unique_key = table.get_row().unique_key_columns();
+        let aggregate_columns = match index.get_row().get_type() {
+            IndexType::Regular => None,
+            IndexType::Aggregate => Some(table.get_row().aggregate_columns()),
+        };
+        // merge_chunks collapses rows only for aggregate indexes (group-by) and unique-key
+        // tables (last-row dedup). For a plain regular index it is a pure sort-merge that
+        // conserves the row count, so we keep the checked swap there as an integrity guard.
+        let merge_collapses_rows = unique_key.is_some() || aggregate_columns.is_some();
+        let schema = Arc::new(arrow_schema(index.get_row()));
+
         let mut chunk_inputs: Vec<Arc<dyn ExecutionPlan>> = Vec::with_capacity(group.len());
         for chunk in group.iter() {
             let exec = self
@@ -1196,12 +1272,12 @@ impl ChunkStore {
                 data_loaded_size.clone(),
             )));
         }
-        let task_context = QueryPlannerImpl::make_execution_context(
+        let task_context = merge_task_context(
             self.metadata_cache_factory
                 .cache_factory()
                 .make_session_config(),
-        )
-        .task_ctx();
+            batch_rows,
+        );
         // merge_chunks aggregates / last-row-dedups the group, the same way compaction
         // does. For unique-key tables the full sort key ends with the seq column, so the
         // surviving row is the one with the max seq (latest); group order only decides

@@ -363,7 +363,7 @@ impl QueryPlannerImpl {
             .extend(registerable_scalar_udfs_iter().map(Arc::new));
     }
 
-    const EXECUTION_BATCH_SIZE: usize = 4096;
+    pub(crate) const EXECUTION_BATCH_SIZE: usize = 4096;
 
     pub fn make_execution_context(config: SessionConfig) -> SessionContext {
         Self::make_execution_context_with_runtime(config, Arc::new(RuntimeEnv::default()), true)

@@ -1,3 +1,5 @@
+use crate::iceberg::batch_size;
+use crate::store::ROW_GROUP_BYTES;
 use crate::table::data::concat_record_batches;
 use crate::CubeError;
 use datafusion::arrow::record_batch::RecordBatch;
@@ -44,6 +46,7 @@ where
 struct BatchBuffer {
     pending: Vec<RecordBatch>,
     num_pending_rows: usize,
+    num_pending_bytes: usize,
     rows_per_group: usize,
 }
 
@@ -53,26 +56,37 @@ impl BatchBuffer {
         BatchBuffer {
             pending: Vec::new(),
             num_pending_rows: 0,
+            num_pending_bytes: 0,
             rows_per_group,
         }
     }
 
     pub fn append(&mut self, r: RecordBatch) {
         self.num_pending_rows += r.num_rows();
+        self.num_pending_bytes += batch_size(&r);
         self.pending.push(r);
     }
 
     pub fn prepend(&mut self, r: RecordBatch) {
         self.num_pending_rows += r.num_rows();
+        self.num_pending_bytes += batch_size(&r);
         self.pending.insert(0, r);
     }
 
     pub fn has_group(&self) -> bool {
-        self.rows_per_group <= self.num_pending_rows
+        self.rows_per_group <= self.num_pending_rows || self.has_large_group()
+    }
+
+    /// Long values fill a group before its number of rows does.
+    fn has_large_group(&self) -> bool {
+        self.num_pending_rows > 0 && self.num_pending_bytes >= ROW_GROUP_BYTES
     }
 
     pub fn take_group(&mut self) -> RecordBatch {
         assert!(self.has_group());
+        if self.num_pending_rows <= self.rows_per_group {
+            return self.take_rest().unwrap();
+        }
 
         // Take enough batches.
         let mut last_batch_i = 0;
@@ -99,6 +113,7 @@ impl BatchBuffer {
                 .collect_vec();
         }
         self.num_pending_rows -= self.rows_per_group;
+        self.num_pending_bytes = self.pending.iter().map(batch_size).sum();
 
         // The last batch still has some extra rows.
         *batches.last_mut().unwrap() = batches
@@ -119,6 +134,7 @@ impl BatchBuffer {
 
         self.pending.clear();
         self.num_pending_rows = 0;
+        self.num_pending_bytes = 0;
 
         r
     }
