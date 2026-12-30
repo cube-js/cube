@@ -209,7 +209,7 @@ from cube import config, UserError
 @config('query_rewrite')
 def query_rewrite(query: dict, ctx: dict) -> dict:
   time_dimensions = query.get('timeDimensions', [])
-  has_date_range = any('dateRange' in td for td in time_dimensions)
+  has_date_range = any(td.get('dateRange') for td in time_dimensions)
 
   if not ctx['securityContext'].get('is_admin') and not has_date_range:
     raise UserError('Add a date range to the query')
