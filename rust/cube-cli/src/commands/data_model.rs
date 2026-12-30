@@ -240,10 +240,8 @@ fn dev_branch_hint(dev_branch: &str) -> String {
     )
 }
 
-/// Report the dev mode the server entered on `branch`.
-///
-/// Dev mode runs on a personal `dev-…` branch forked from the requested one —
-/// expose it, since file writes only accept it.
+/// Report the dev mode the server entered on `branch`. It runs on a personal `dev-…`
+/// branch forked from the requested one, and file writes only accept that name.
 fn print_dev_mode_entered(res: &serde_json::Value, branch: &str) {
     let dev_branch = output::field(res, "branchName");
     // Trimmed on both sides: `nonempty` passes `'x '` through unchanged, so a server
@@ -346,16 +344,8 @@ fn read_content(file: Option<String>, content: Option<String>) -> Result<String>
     }
 }
 
-/// The command that opens a branch for compilation, rendered in one place.
-///
-/// Two messages hand it over — the `Branch is not active` verdict and the
-/// `none`/`stopped` backstop in [`crate::commands::deployments`] — and their prose
-/// deliberately differs: one answers a verdict, one answers absence. What a reader
-/// COPIES shouldn't differ, so only the sentences around it are written twice. It lives
-/// here because this module owns the subcommand it names.
-///
-/// The branch is user-supplied and goes into a command meant to be pasted, so it is
-/// quoted — see [`util::shell_quote`] for what a legal ref name can do unquoted.
+/// The command that opens a branch for compilation. The branch is user-supplied and
+/// the command is meant to be pasted, so it is quoted: see [`util::shell_quote`].
 pub fn dev_mode_command(deployment: i64, branch: &str) -> String {
     format!(
         "`cube data-model dev-mode {deployment} {}`",
@@ -671,9 +661,8 @@ mod tests {
 
     #[test]
     fn the_dev_mode_command_survives_a_branch_name_with_a_metacharacter() {
-        // Two messages hand this over, and a ref may legally carry `#` — which
-        // unquoted comments out the rest of the line, so the command runs against the
-        // wrong branch and looks to the reader like it worked.
+        // A ref may legally carry `#`, which unquoted comments out the rest of the line,
+        // so the command runs against the wrong branch and looks like it worked.
         assert_eq!(
             dev_mode_command(42, "feat#1234"),
             "`cube data-model dev-mode 42 'feat#1234'`"
