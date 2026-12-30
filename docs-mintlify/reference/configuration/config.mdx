@@ -2278,7 +2278,8 @@ environment variable. The option takes precedence.
 - When `check_auth` raises an exception, the response has HTTP status 500 in Cube
   Core and 403 on the Cube cloud platform ([#8136](https://github.com/cube-js/cube/issues/8136)).
 - When `query_rewrite` raises an exception, the REST (JSON) API responds with
-  HTTP status 500, not a 4xx status.
+  HTTP status 500, not a 4xx status. `/v1/cubesql` is different: see [Error
+  handling](/reference/core-data-apis/rest-api#error-handling).
 
 [gh-jsonwebtoken-algs]:
   https://github.com/auth0/node-jsonwebtoken#algorithms-supported

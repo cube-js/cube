@@ -293,7 +293,7 @@ async def check_auth(req, authorization):
       throw new Error('queryRewrite was not defined');
     }
 
-    await expect(config.queryRewrite({}, {})).rejects.toThrow(`Python error: UserError: ${message}`);
+    await expect(config.queryRewrite({}, {})).rejects.toThrow(`Python error: UserError: ${message}\r\nTraceback`);
   });
 
   test('an async hook keeps its class name and message', async () => {
@@ -301,7 +301,7 @@ async def check_auth(req, authorization):
       throw new Error('checkAuth was not defined');
     }
 
-    await expect(config.checkAuth({}, 'token')).rejects.toThrow(`Python error: UserError: ${message}`);
+    await expect(config.checkAuth({}, 'token')).rejects.toThrow(`Python error: UserError: ${message}\r\nTraceback`);
   });
 
   test('a subclass is refused, as its class name would hide it from apps', async () => {
