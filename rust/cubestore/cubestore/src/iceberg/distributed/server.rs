@@ -25,6 +25,12 @@ const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(20);
 /// Steps of a query can hold up the answers of the other end.
 const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(60);
 
+pub(super) fn builder() -> Server {
+    Server::builder()
+        .http2_keepalive_interval(Some(KEEPALIVE_INTERVAL))
+        .http2_keepalive_timeout(Some(KEEPALIVE_TIMEOUT))
+}
+
 /// Runs the parts of queries that routers and other workers ask this node for.
 pub struct WorkerServer {
     connections: mpsc::Sender<std::io::Result<ServedStream>>,
@@ -74,9 +80,7 @@ impl WorkerServer {
         .with_runtime_env(runtime_env)
         .with_version(crate::VERSION);
         let (connections, incoming) = mpsc::channel(PENDING_CONNECTIONS);
-        let server = Server::builder()
-            .http2_keepalive_interval(Some(KEEPALIVE_INTERVAL))
-            .http2_keepalive_timeout(Some(KEEPALIVE_TIMEOUT))
+        let server = builder()
             .add_service(worker.into_worker_server())
             .serve_with_incoming(ReceiverStream::new(incoming));
         // Ends when `connections` is dropped and the last of them is closed.

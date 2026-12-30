@@ -206,7 +206,7 @@ fn with_config(context: &TaskContext, config: SessionConfig) -> TaskContext {
 mod tests {
     use super::*;
     use crate::iceberg::distributed::connector::{NodeStream, ServedStream};
-    use crate::iceberg::distributed::TcpWorkerConnector;
+    use crate::iceberg::distributed::{server, TcpWorkerConnector};
 
     use crate::CubeError;
     use datafusion::execution::SessionStateBuilder;
@@ -217,7 +217,6 @@ mod tests {
     use tokio::net::TcpListener;
     use tokio::sync::Notify;
     use tokio::time::Instant;
-    use tonic::transport::Server;
 
     #[tokio::test]
     async fn silent_workers_are_given_up() {
@@ -366,7 +365,7 @@ mod tests {
             let server = Ok::<_, std::io::Error>(ServedStream(Box::new(server)));
             let connections = futures::stream::iter([server]).chain(futures::stream::pending());
             let worker = Worker::default().into_worker_server();
-            let worker = Server::builder().add_service(worker);
+            let worker = server::builder().add_service(worker);
             tokio::spawn(worker.serve_with_incoming(connections));
             let (vanish, returns_after) = (self.vanish.clone(), self.returns_after);
             tokio::spawn(async move {
