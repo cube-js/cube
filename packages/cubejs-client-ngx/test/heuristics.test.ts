@@ -1,0 +1,284 @@
+import { from, Subject } from 'rxjs';
+import { DryRunResponse, Query as TCubeQuery } from '@cubejs-client/core';
+
+import { CubeClient } from '../src/client';
+import { Query } from '../src/query-builder/query';
+import { QueryBuilderService } from '../src/query-builder/query-builder.service';
+import { createMeta } from './meta-fixture';
+
+/** Holds every dry run until the test answers it. */
+class StubCubeClient {
+  public readonly dryRuns: { query: TCubeQuery; response: Subject<DryRunResponse> }[] = [];
+
+  public meta() {
+    return from(Promise.resolve(createMeta()));
+  }
+
+  public dryRun(query: TCubeQuery) {
+    const response = new Subject<DryRunResponse>();
+    this.dryRuns.push({ query, response });
+
+    return response;
+  }
+
+  public respond(index = this.dryRuns.length - 1) {
+    const { query, response } = this.dryRuns[index];
+    response.next({ pivotQuery: query, queryOrder: [query.order || {}] } as unknown as DryRunResponse);
+  }
+
+  public fail(error: Error, index = this.dryRuns.length - 1) {
+    this.dryRuns[index].response.error(error);
+  }
+}
+
+async function start(prepare: (service: QueryBuilderService) => void = () => undefined) {
+  const client = new StubCubeClient();
+  const service = new QueryBuilderService();
+  prepare(service);
+  service.setCubeClient(client as unknown as CubeClient);
+  const query: Query = await service.query;
+
+  return { client, service, query };
+}
+
+const createdAtByDay = { dimension: 'Orders.createdAt', granularity: 'day' };
+
+describe('QueryBuilderService heuristics', () => {
+  let consoleError: jest.SpyInstance;
+
+  beforeEach(() => {
+    consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    consoleError.mockRestore();
+  });
+
+  describe('the query and the chart type', () => {
+    test('the first measure adds its default time dimension, a line chart and the order', async () => {
+      const { client, service, query } = await start();
+      service.chartType.set('table');
+
+      query.measures.add('Orders.count');
+
+      const expected = {
+        measures: ['Orders.count'],
+        timeDimensions: [createdAtByDay],
+        order: { 'Orders.createdAt': 'asc' },
+      };
+      expect(query.asCubeQuery()).toEqual(expected);
+      expect(service.chartType.get()).toBe('line');
+      expect(client.dryRuns.map((dryRun) => dryRun.query)).toEqual([expected]);
+
+      client.respond();
+      expect(service.pivotConfig.get()).toMatchObject({ x: ['Orders.createdAt.day'], y: ['measures'] });
+    });
+
+    test('the first dimension removes the granularity and sets a table', async () => {
+      const { client, service, query } = await start();
+      query.measures.add('Orders.count');
+      client.respond();
+
+      query.dimensions.add('Orders.status');
+      client.respond();
+
+      expect(query.asCubeQuery()).toEqual({
+        measures: ['Orders.count'],
+        dimensions: ['Orders.status'],
+        timeDimensions: [{ dimension: 'Orders.createdAt', granularity: undefined }],
+        order: { 'Orders.count': 'desc' },
+      });
+      expect(service.chartType.get()).toBe('table');
+      expect(service.pivotConfig.get()).toMatchObject({ x: ['Orders.status'], y: ['measures'] });
+    });
+
+    test('the order survives later changes made before the dry run answers', async () => {
+      const { client, query } = await start();
+
+      query.measures.add('Orders.count');
+      query.timeDimensions.add('Orders.createdAt');
+      query.timeDimensions.setGranularity('Orders.createdAt', 'month');
+      client.respond();
+
+      expect(query.asCubeQuery()).toEqual({
+        measures: ['Orders.count'],
+        timeDimensions: [{ dimension: 'Orders.createdAt', granularity: 'month' }],
+        order: { 'Orders.createdAt': 'asc' },
+      });
+    });
+
+    test('a change the heuristics leave alone keeps the chart type the app set', async () => {
+      const { service, query } = await start();
+      query.measures.add('Orders.count');
+      service.chartType.set('bar');
+
+      query.setLimit(10);
+      query.measures.add('Orders.totalAmount');
+
+      expect(service.chartType.get()).toBe('bar');
+    });
+
+    test('setQuery and deserialize take the query as it is', async () => {
+      const { client, service, query } = await start();
+      const saved: TCubeQuery = {
+        measures: ['Orders.count'],
+        timeDimensions: [{ dimension: 'Orders.createdAt', granularity: 'month' }],
+        order: { 'Orders.count': 'desc' },
+      };
+
+      query.setQuery({ measures: ['Orders.count'] });
+      expect(query.asCubeQuery()).toEqual({ measures: ['Orders.count'] });
+
+      await service.deserialize({ query: saved, chartType: 'bar' });
+      expect(query.asCubeQuery()).toEqual(saved);
+      expect(service.chartType.get()).toBe('bar');
+      expect(client.dryRuns.pop()?.query).toEqual(saved);
+    });
+  });
+
+  test('removing the last measure clears the time dimensions and the filters', async () => {
+    const { service, query } = await start();
+    query.measures.add('Orders.count');
+    query.filters.add({ member: 'Orders.status', operator: 'set' });
+
+    query.measures.remove('Orders.count');
+
+    expect(query.asCubeQuery()).toEqual({ measures: [], timeDimensions: [], filters: [], order: {} });
+    expect(service.chartType.get()).toBe('line');
+  });
+
+  test('work after setQuery(null)', async () => {
+    const { query } = await start();
+    query.setQuery(null as unknown as TCubeQuery);
+
+    query.measures.add('Orders.count');
+
+    expect(query.asCubeQuery().timeDimensions).toEqual([createdAtByDay]);
+  });
+
+  describe('dry runs', () => {
+    test('one change starts one dry run, and its answer starts none', async () => {
+      const { client, query } = await start();
+
+      query.measures.add('Orders.count');
+      client.respond();
+      expect(client.dryRuns).toHaveLength(1);
+
+      query.dimensions.add('Orders.status');
+      client.respond();
+      expect(client.dryRuns).toHaveLength(2);
+    });
+
+    test('a late answer does not undo a newer change', async () => {
+      const { client, service, query } = await start();
+      query.measures.add('Orders.count');
+      query.order.setMemberOrder('Orders.createdAt', 'desc');
+      query.dimensions.add('Orders.status');
+      query.order.setMemberOrder('Orders.count', 'asc');
+      const changed = query.asCubeQuery();
+      client.respond();
+      const pivotConfig = service.pivotConfig.get();
+
+      client.dryRuns.slice(0, -1).forEach((_, index) => client.respond(index));
+
+      expect(query.asCubeQuery()).toBe(changed);
+      expect(changed.order).toEqual({ 'Orders.count': 'asc' });
+      expect(service.pivotConfig.get()).toBe(pivotConfig);
+    });
+
+    test('an answer for a query that is now empty is dropped', async () => {
+      const { client, service, query } = await start();
+      query.measures.add('Orders.count');
+
+      query.setQuery({});
+      client.respond(0);
+
+      expect(service.pivotConfig.get()).toBeNull();
+    });
+
+    test('replacing the client does not double the dry runs', async () => {
+      const { service } = await start();
+      const nextClient = new StubCubeClient();
+      service.setCubeClient(nextClient as unknown as CubeClient);
+      await service.deserialize({ query: { measures: ['Orders.count'] } });
+
+      expect(nextClient.dryRuns).toHaveLength(1);
+    });
+  });
+
+  describe('disableHeuristics and enableHeuristics', () => {
+    test('disabled heuristics change nothing and start no dry run', async () => {
+      const { client, service, query } = await start((s) => s.disableHeuristics());
+
+      query.measures.add('Orders.count');
+      query.dimensions.add('Orders.status');
+
+      expect(query.asCubeQuery()).toEqual({ measures: ['Orders.count'], dimensions: ['Orders.status'] });
+      expect(service.chartType.get()).toBe('line');
+      expect(client.dryRuns).toHaveLength(0);
+    });
+
+    test('enableHeuristics brings both back after a start with heuristics off', async () => {
+      const { client, service, query } = await start((s) => s.disableHeuristics());
+
+      service.enableHeuristics();
+      query.measures.add('Orders.count');
+
+      expect(query.asCubeQuery().timeDimensions).toEqual([createdAtByDay]);
+      expect(client.dryRuns).toHaveLength(1);
+      client.respond();
+      expect(service.pivotConfig.get()).toMatchObject({ x: ['Orders.createdAt.day'] });
+    });
+
+    test('disableHeuristics drops the answer of a dry run in flight', async () => {
+      const { client, service, query } = await start();
+      query.measures.add('Orders.count');
+
+      service.disableHeuristics();
+      client.respond();
+
+      expect(service.pivotConfig.get()).toBeNull();
+    });
+  });
+
+  describe('queryError', () => {
+    const error = new Error('Orders.count not found');
+
+    test('holds the error of a failed dry run until the next change', async () => {
+      const { client, service, query } = await start();
+      expect(service.queryError.getValue()).toBeNull();
+
+      query.measures.add('Orders.count');
+      client.fail(error);
+      expect(service.queryError.getValue()).toBe(error);
+      expect(consoleError).toHaveBeenCalledWith(error);
+      expect(service.state.getValue()).not.toHaveProperty('queryError');
+
+      query.dimensions.add('Orders.status');
+      expect(service.queryError.getValue()).toBeNull();
+      client.respond();
+      expect(service.queryError.getValue()).toBeNull();
+      expect(service.pivotConfig.get()).toMatchObject({ x: ['Orders.status'] });
+    });
+
+    test('ignores the late error of an older query', async () => {
+      const { client, service, query } = await start();
+      query.measures.add('Orders.count');
+      query.dimensions.add('Orders.status');
+
+      client.fail(error, 0);
+
+      expect(service.queryError.getValue()).toBeNull();
+    });
+
+    test('disableHeuristics clears it', async () => {
+      const { client, service, query } = await start();
+      query.measures.add('Orders.count');
+      client.fail(error);
+
+      service.disableHeuristics();
+
+      expect(service.queryError.getValue()).toBeNull();
+    });
+  });
+});

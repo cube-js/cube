@@ -150,9 +150,23 @@ Keeps the state of an interactive query builder: the query, chart type and
 pivot configuration. It loads the data model's metadata. You build the controls
 yourself.
 
-After each change to the query, the service runs a dry run of the query and
-updates the pivot configuration from the response. A failed dry run is only
-logged to the console.
+As members change, the service adjusts the query and the chart type, like
+[`QueryBuilder`][ref-react-querybuilder] in React:
+
+- Adding the first measure, or replacing the only one, replaces the time
+  dimensions with the first one in the measure's cube and sets a `line` chart.
+  The date range and the granularity stay, and the granularity is `day` if there
+  was none. If the cube has no time dimension, the chart type is `number`.
+- Adding the first dimension removes the granularity from the time dimensions
+  and sets a `table`. Removing the last dimension brings a granularity back.
+- Removing the last measure from a query without dimensions also clears its time
+  dimensions and filters.
+- Each of these changes resets the order to the default one.
+
+A query you pass to `setQuery` or `deserialize` is taken as it is. After each
+change, the service runs a dry run of the query and updates the pivot
+configuration from the response. To turn all of this off, call
+`disableHeuristics`.
 
 The module doesn't provide this service: add it to a component's `providers`,
 and pass it a `CubeClient` with `setCubeClient`:
@@ -205,7 +219,8 @@ export class ExplorerComponent implements OnInit {
 | `deserialize(state)` | Restores a saved `state`. |
 | `chartType` | The chart type: `get()`, `set(chartType)`, and `subject` to subscribe to. One of `line`, `area`, `bar`, `number`, `table`, `pie`. Default: `line`. |
 | `pivotConfig` | The [pivot configuration][ref-core-pivotconfig]: `get()`, `set(pivotConfig)`, `moveItem(sourceIndex, destinationIndex, sourceAxis, destinationAxis)`, `setFillMissingDates(boolean)`, and `subject`. |
-| `disableHeuristics()`, `enableHeuristics()` | Stop and resume the dry runs and the pivot configuration updates that follow each change to the query. See [Limitations](#limitations). |
+| `queryError` | A `BehaviorSubject<Error \| null>` with the error of the last dry run, or `null`. The next change to the query clears it. It isn't part of `state`. |
+| `disableHeuristics()`, `enableHeuristics()` | Turn off and on the adjustments to the query and the chart type, the dry runs and the pivot configuration updates. On by default. `enableHeuristics` takes effect from the next change to the query. |
 
 ### `Query`
 
@@ -236,13 +251,6 @@ The members a user can add to the query, from the data model's metadata:
 - `watch` doesn't cancel the load of a previous query, so a slow earlier result
   can arrive after a later one. One failed query also ends the stream. Use
   `switchMap` with `load` and `catchError`, as shown under [`CubeClient`](#api).
-- Unlike [`QueryBuilder`][ref-react-querybuilder] in React, the service doesn't
-  adjust the query or the chart type as members change. Adding the first
-  measure doesn't add its default time dimension or set the chart type. Set
-  them yourself, with `query.timeDimensions.add` and `chartType.set`.
-- `enableHeuristics` doesn't start dry runs on a `QueryBuilderService` that was
-  started with `setCubeClient` after `disableHeuristics`. To turn them off for a
-  while, call `disableHeuristics` after `setCubeClient`.
 
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi

@@ -6,8 +6,9 @@ import {
   PivotConfig as TPivotConfig,
   isQueryPresent,
   defaultHeuristics,
+  defaultOrder,
 } from '@cubejs-client/core';
-import { BehaviorSubject, combineLatest, of, Subject } from 'rxjs';
+import { BehaviorSubject, EMPTY, of, Subject } from 'rxjs';
 import { catchError, switchMap } from 'rxjs/operators';
 
 import { CubeClient } from '../client';
@@ -37,7 +38,8 @@ export class QueryBuilderService {
 
   private _resolveBuilderMeta: (query: BuilderMeta) => void;
 
-  private _heuristicChange$ = new Subject<any>();
+  // Emits the query to dry run, or null to drop the dry run in flight
+  protected _dryRunQuery$ = new Subject<TCubeQuery | null>();
 
   public readonly builderMeta = new Promise<BuilderMeta>((resolve) => {
     this._resolveBuilderMeta = resolve;
@@ -49,9 +51,35 @@ export class QueryBuilderService {
 
   public readonly state = new BehaviorSubject<TQueryBuilderState>({});
 
+  // The error of the last dry run. The next change to the query clears it.
+  public readonly queryError = new BehaviorSubject<Error | null>(null);
+
   public pivotConfig: PivotConfig;
 
   public chartType: ChartType;
+
+  public constructor() {
+    this._dryRunQuery$
+      .pipe(
+        switchMap((query) => (query
+          ? this._cube.dryRun(query).pipe(catchError((error) => {
+            console.error(error);
+            this.queryError.next(error);
+            return of(null);
+          }))
+          : EMPTY))
+      )
+      .subscribe((dryRunResponse) => {
+        if (dryRunResponse) {
+          this.pivotConfig.set(
+            ResultSet.getNormalizedPivotConfig(
+              dryRunResponse.pivotQuery,
+              this.pivotConfig.get()
+            )
+          );
+        }
+      });
+  }
 
   private async init() {
     this.pivotConfig = new PivotConfig(null);
@@ -69,68 +97,47 @@ export class QueryBuilderService {
     });
 
     this.subscribe();
-
-    if (!this._disableHeuristics) {
-      this._heuristicChange$
-        .pipe(
-          switchMap((data) => combineLatest([
-            this._cube.dryRun(data.query).pipe(catchError((error) => {
-              console.error(error);
-              return of(null);
-            })),
-            of(data.shouldApplyHeuristicOrder),
-          ]))
-        )
-        .subscribe(
-          ([dryRunResponse, shouldApplyHeuristicOrder]) => {
-            if (!dryRunResponse) {
-              return;
-            }
-
-            const { pivotQuery, queryOrder } = dryRunResponse;
-
-            this.pivotConfig.set(
-              ResultSet.getNormalizedPivotConfig(
-                pivotQuery,
-                this.pivotConfig.get()
-              )
-            );
-            if (shouldApplyHeuristicOrder) {
-              this._query.order.set(
-                queryOrder.reduce((a, b) => ({ ...a, ...b }), {})
-              );
-            }
-          }
-        );
-    }
   }
 
-  private _handleQueryChange(newQuery, oldQuery) {
-    const {
-      chartType,
-      shouldApplyHeuristicOrder,
-      query: heuristicQuery,
-    } = defaultHeuristics(newQuery, oldQuery, {
-      meta: this._meta,
-      sessionGranularity: newQuery?.timeDimensions?.[0]?.granularity,
-    });
-
-    const query = this._disableHeuristics
-      ? newQuery
-      : heuristicQuery || newQuery;
-
-    if (isQueryPresent(query) && !this._disableHeuristics) {
-      this._heuristicChange$.next({
-        shouldApplyHeuristicOrder: Boolean(shouldApplyHeuristicOrder),
-        query,
-      });
+  private _handleQueryChange(
+    newQuery: TCubeQuery,
+    oldQuery: TCubeQuery,
+    _query: Query,
+    partialQuery?: Partial<TCubeQuery>
+  ): TCubeQuery {
+    if (this._disableHeuristics) {
+      return newQuery;
     }
 
-    if (!this._disableHeuristics && chartType) {
+    // A whole query comes from the app or from a saved state: take it as it is
+    const query = partialQuery ? this._applyHeuristics(newQuery, oldQuery) : newQuery;
+    this._startDryRun(isQueryPresent(query) ? query : null);
+
+    return query;
+  }
+
+  protected _applyHeuristics(newQuery: TCubeQuery, oldQuery: TCubeQuery): TCubeQuery {
+    const { query, chartType, shouldApplyHeuristicOrder } = defaultHeuristics(
+      { query: newQuery },
+      oldQuery || {},
+      {
+        meta: this._meta,
+        sessionGranularity: newQuery.timeDimensions?.[0]?.granularity,
+      }
+    );
+
+    if (chartType && chartType !== this.chartType.get()) {
       this.chartType.set(chartType);
     }
 
-    return query;
+    return shouldApplyHeuristicOrder ? { ...query, order: defaultOrder(query) } : query;
+  }
+
+  protected _startDryRun(query: TCubeQuery | null) {
+    if (this.queryError.getValue()) {
+      this.queryError.next(null);
+    }
+    this._dryRunQuery$.next(query);
   }
 
   public setCubeClient(cubeClient: CubeClient) {
@@ -178,6 +185,7 @@ export class QueryBuilderService {
 
   public disableHeuristics() {
     this._disableHeuristics = true;
+    this._startDryRun(null);
   }
 
   public enableHeuristics() {
