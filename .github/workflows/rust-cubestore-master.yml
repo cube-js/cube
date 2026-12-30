@@ -28,69 +28,16 @@ permissions:
 
 jobs:
   debian:
-    name: Debian Rust ${{ matrix.rust }}
-    # 22.04 has gcc 11, new binutils (ld)
-    runs-on: ubuntu-22.04
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      id-token: write # OIDC role for the cube-store-ci-test bucket
-    strategy:
-      fail-fast: false
-      matrix:
-        rust: [nightly-2026-11-07]
-    env:
-      RUST: ${{ matrix.rust }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Maximize build space
-        uses: ./.github/actions/maximize-build-space
-      - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: ${{ matrix.rust }}
-          # override: true # this is by default on
-          rustflags: ""
-          components: rustfmt
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ./rust/cubestore -> target
-          shared-key: cubestore
-          key: ubuntu-22.04
-      - name: Run cargo fmt
-        run: cargo fmt --check
-        working-directory: rust/cubestore
-      - name: Run cargo check
-        # Re-using test profile to speedup builds
-        run: cargo check --benches --profile test
-        working-directory: rust/cubestore
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6
-        with:
-          role-to-assume: ${{ secrets.CUBESTORE_AWS_ROLE_ARN }}
-          aws-region: us-west-2
-          role-duration-seconds: 7200
-          mask-aws-account-id: true
-      - name: Run cargo test
-        env:
-          CUBESTORE_TEST_AWS_S3: "true"
-          SERVICE_ACCOUNT_JSON: ${{ secrets.SERVICE_ACCOUNT_JSON }}
-          TEST_KSQL_USER: ${{ secrets.TEST_KSQL_USER }}
-          TEST_KSQL_PASS: ${{ secrets.TEST_KSQL_PASS }}
-          TEST_KSQL_URL: ${{ secrets.TEST_KSQL_URL }}
-        run: cargo test -- --test-threads=1
-        working-directory: rust/cubestore
-
-  # The tests above run outside of a container, so PRs can't reuse what they compile
-  debian-deps:
-    name: Dependencies for the tests of PRs
     uses: ./.github/workflows/rust-cubestore-tests.yml
     permissions:
       contents: read
-      actions: read # find dependencies from earlier runs
+      actions: read # find and download dependencies from earlier runs
+      id-token: write # OIDC role for the cube-store-ci-test bucket
     with:
-      deps-only: true
+      remote-tests: true
+    secrets:
+      CUBESTORE_AWS_ROLE_ARN: ${{ secrets.CUBESTORE_AWS_ROLE_ARN }}
+      SERVICE_ACCOUNT_JSON: ${{ secrets.SERVICE_ACCOUNT_JSON }}
 
   # The :dev image is built with full optimization, so PRs can't reuse what it compiles
   image-deps:
