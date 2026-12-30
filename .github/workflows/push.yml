@@ -724,7 +724,7 @@ jobs:
         python-version: [ 3.13 ]
         use_tesseract_sql_planner: [ true, false ]
         # Which suites are in each shard is in smoke.sh
-        shard: [ 1, 2 ]
+        shard: [ 1, 2, 3, 4 ]
       fail-fast: false
 
     steps:
