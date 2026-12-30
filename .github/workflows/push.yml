@@ -321,7 +321,7 @@ jobs:
           rustflags: ""
           components: rustfmt
           cache: false
-      # Compiling the dependencies is most of the build. They are reused until the Cargo configuration or this job changes.
+      # Compiling the dependencies is most of the build. They are reused until a Cargo.toml, the Cargo configuration or this job changes.
       # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
       - name: Find dependencies of an earlier build
         id: find-deps

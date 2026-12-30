@@ -107,9 +107,15 @@ case "$1" in
   pack)
     # Without the crates of this repository, which are compiled in every build
     (cd rust/cubestore && cargo clean --profile "$PROFILE" ${2:+--target "$2"} --workspace -p cubeshared)
-    # Checkouts of git dependencies that Cargo.lock doesn't name anymore
-    for CHECKOUT in "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/*/*/; do
+    # Sources that Cargo.lock doesn't name anymore. Cargo downloads what is missing.
+    CARGO_DIR="${CARGO_HOME:-$HOME/.cargo}"
+    for CHECKOUT in "$CARGO_DIR"/git/checkouts/*/*/; do
       if [[ -d "$CHECKOUT" ]] && ! grep -q "#$(basename "$CHECKOUT")" rust/cubestore/Cargo.lock; then rm -rf "$CHECKOUT"; fi
+    done
+    NAMED=" $(awk 'BEGIN { RS = ""; ORS = " " } /^\[\[package\]\]/ { gsub(/"/, ""); print $4 "-" $7 }' rust/cubestore/Cargo.lock)"
+    for CRATE in "$CARGO_DIR"/registry/src/*/* "$CARGO_DIR"/registry/cache/*/*.crate; do
+      NAME="${CRATE##*/}"
+      if [[ -e "$CRATE" && "$NAMED" != *" ${NAME%.crate} "* ]]; then rm -rf "$CRATE"; fi
     done
     versions > "$VERSIONS"
     ./.github/actions/deps-archive.sh pack "$ARCHIVE_DIR" rust/cubestore/target
