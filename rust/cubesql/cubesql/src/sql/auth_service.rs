@@ -68,6 +68,17 @@ pub trait SqlAuthService: Send + Sync + Debug {
         user: Option<String>,
         password: Option<String>,
     ) -> Result<AuthenticateResponse, CubeError>;
+
+    /// Resolves the context of an authenticated session again, for a changed user or an
+    /// expired context. `current` is the context the session has had until now.
+    async fn reauthenticate(
+        &self,
+        request: SqlAuthServiceAuthenticateRequest,
+        user: Option<String>,
+        _current: Option<AuthContextRef>,
+    ) -> Result<AuthenticateResponse, CubeError> {
+        self.authenticate(request, user, None).await
+    }
 }
 
 #[derive(Debug)]

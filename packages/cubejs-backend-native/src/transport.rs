@@ -70,11 +70,11 @@ impl NodeBridgeTransport {
 }
 
 #[derive(Debug, Serialize)]
-struct SessionContext {
-    user: Option<String>,
-    superuser: bool,
+pub(crate) struct SessionContext {
+    pub(crate) user: Option<String>,
+    pub(crate) superuser: bool,
     #[serde(rename = "securityContext", skip_serializing_if = "Option::is_none")]
-    security_context: Option<serde_json::Value>,
+    pub(crate) security_context: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Serialize)]

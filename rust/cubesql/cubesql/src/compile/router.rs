@@ -616,7 +616,7 @@ impl QueryRouter {
             .session_manager
             .server
             .auth
-            .authenticate(sql_auth_request, Some(username), None)
+            .reauthenticate(sql_auth_request, Some(username), Some(auth_context))
             .await
             .map_err(|e| {
                 CompilationError::internal(format!("Error calling authenticate: {}", e))
@@ -949,7 +949,11 @@ impl QueryRouter {
                 .session_manager
                 .server
                 .auth
-                .authenticate(sql_auth_request, self.state.user(), None)
+                .reauthenticate(
+                    sql_auth_request,
+                    self.state.user(),
+                    self.state.auth_context(),
+                )
                 .await
                 .map_err(|e| {
                     CompilationError::fatal(format!(

@@ -834,6 +834,7 @@ describe('SQLInterface', () => {
         write(chunk, _enc, callback) {
           const raw = (buf + chunk.toString('utf-8')).split('\n');
           buf = raw.pop() || '';
+
           for (const l of raw) {
             if (l.trim().length) {
               lines.push(JSON.parse(l));
@@ -867,6 +868,7 @@ describe('SQLInterface', () => {
 
       const rows = rowLines.filter((o) => o.data).flatMap((o) => o.data);
       const columnarChunks = columnarLines.filter((o) => o.data);
+
       for (const chunk of columnarChunks) {
         expect(chunk.data).toHaveLength(2);
       }
@@ -1034,6 +1036,49 @@ describe('SQLInterface', () => {
       await native.shutdownInterface(instance, 'fast');
     }
   });
+});
+
+test('passes the session to checkSqlAuth when the session changes its user', async () => {
+  const checkSqlAuth = jest.fn(async (_payload: native.CheckSQLAuthPayload) => ({
+    password: 'password_for_allowed_user',
+    superuser: false,
+    securityContext: { signedInWith: 'token' },
+  }));
+  const instance = await native.registerInterface({
+    pgPort: 15557,
+    ...interfaceMethods(),
+    checkSqlAuth,
+    canSwitchUserForSession: (_payload) => true,
+    preAggregationMatch: async ({ queries }) => ({ matches: queries.map(() => false) }),
+  });
+  const client = new Client({
+    host: '127.0.0.1',
+    database: 'test',
+    port: 15557,
+    ssl: false,
+    user: 'allowed_user',
+    password: 'password_for_allowed_user',
+  });
+
+  try {
+    await client.connect();
+    await client.query("SET user = 'another_user'");
+
+    const [[signIn], [switched]] = checkSqlAuth.mock.calls;
+    expect(signIn).not.toHaveProperty('session');
+    expect(switched).toMatchObject({
+      user: 'another_user',
+      password: null,
+      session: {
+        user: 'allowed_user',
+        superuser: false,
+        securityContext: { signedInWith: 'token' },
+      },
+    });
+  } finally {
+    await client.end();
+    await native.shutdownInterface(instance, 'fast');
+  }
 });
 
 describe('security context argument of the native entry points', () => {
