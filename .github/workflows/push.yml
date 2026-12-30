@@ -889,7 +889,7 @@ jobs:
           name: ci-image
           path: ${{ runner.temp }}/ci-image
           compression-level: 0
-          # As long as the image for tests: re-run tests publish this artifact
+          # As long as the image for tests
           retention-days: 5
           if-no-files-found: error
 
@@ -1047,14 +1047,16 @@ jobs:
           path: packages/cubejs-testing/cypress/screenshots
 
   docker-dev-attest:
-    # Only an image that passed the tests is published.
-    needs: [docker-dev, docker-dev-test]
+    # Runs next to the tests and pushes without a tag: docker-dev-tag adds it once they pass.
+    needs: [docker-dev]
     # A separate job so no project code (yarn install, tests) runs with OIDC or package write.
     if: needs.docker-dev.outputs.ci-image-digest != ''
     name: Push & attest :dev CI image
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     continue-on-error: true
+    outputs:
+      pushed: ${{ steps.ci-image.outcome }}
     permissions:
       contents: read
       packages: write
@@ -1091,24 +1093,14 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         env:
-          TESTED_DIGEST: ${{ needs.docker-dev.outputs.ci-image-digest }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.sha }}
+          IMAGE: ghcr.io/cube-js/cube-ci@${{ needs.docker-dev.outputs.ci-image-digest }}
         run: |
-          if [ -n "$PR_NUMBER" ]; then
-            TAG="pr-${PR_NUMBER}-${SHA::7}"
-          else
-            TAG="master-${SHA::7}"
-          fi
-          crane push "${RUNNER_TEMP}/ci-image" "ghcr.io/cube-js/cube-ci:${TAG}"
-          PUSHED_DIGEST="$(crane digest "ghcr.io/cube-js/cube-ci:${TAG}")"
-          echo "Tested image: ${TESTED_DIGEST}"
-          echo "Pushed image: ${PUSHED_DIGEST}"
-          if [ "$PUSHED_DIGEST" != "$TESTED_DIGEST" ]; then
-            echo "::error::ghcr.io/cube-js/cube-ci:${TAG} is not the image docker-dev tested"
+          # Prints the image with the digest it really has
+          PUSHED="$(crane push "${RUNNER_TEMP}/ci-image" "$IMAGE")"
+          if [ "$PUSHED" != "$IMAGE" ]; then
+            echo "::error::Pushed ${PUSHED}, but docker-dev built ${IMAGE}"
             exit 1
           fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
       - name: Attest CI image
         if: steps.ci-image.outcome == 'success'
         continue-on-error: true
@@ -1116,7 +1108,7 @@ jobs:
         uses: ./.github/actions/attest-image
         with:
           image: ghcr.io/cube-js/cube-ci
-          ref: ":${{ steps.ci-image.outputs.tag }}"
+          ref: "@${{ needs.docker-dev.outputs.ci-image-digest }}"
       - name: Prune old CI images
         if: steps.ci-image.outcome == 'success'
         continue-on-error: true
@@ -1127,6 +1119,43 @@ jobs:
           package-type: container
           # Versions, not images: each build adds its manifests and attestations as separate versions.
           min-versions-to-keep: 300
+
+  docker-dev-tag:
+    # Only an image that passed the tests gets a tag.
+    needs: [docker-dev, docker-dev-attest, docker-dev-test]
+    if: needs.docker-dev-attest.outputs.pushed == 'success'
+    name: Tag :dev CI image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      packages: write
+    steps:
+      - name: Login to GitHub Container Registry
+        timeout-minutes: 5
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Install crane
+        timeout-minutes: 5
+        uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
+        with:
+          version: v0.22.1
+      - name: Tag image
+        timeout-minutes: 5
+        env:
+          IMAGE: ghcr.io/cube-js/cube-ci@${{ needs.docker-dev.outputs.ci-image-digest }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            TAG="pr-${PR_NUMBER}-${SHA::7}"
+          else
+            TAG="master-${SHA::7}"
+          fi
+          crane tag "$IMAGE" "$TAG"
 
   upload-coverage:
     name: Upload merged coverage to Codecov
