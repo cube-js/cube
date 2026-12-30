@@ -7,7 +7,7 @@ on:
   workflow_call:
     inputs:
       deps-only:
-        description: 'Only compile and keep the dependencies if there are none to reuse, and build no image'
+        description: 'Only compile and keep the dependencies if they changed, and build no image'
         type: boolean
         default: false
 
@@ -48,7 +48,6 @@ jobs:
           command: restore
           arch: ${{ matrix.arch }}
           build-args: ${{ env.BUILD_ARGS }}
-          download: ${{ !inputs.deps-only }}
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
       - name: Build only
@@ -59,9 +58,9 @@ jobs:
           file: ./rust/cubestore/Dockerfile
           platforms: linux/${{ matrix.arch }}
           build-args: ${{ env.BUILD_ARGS }}
-          cache-from: ${{ steps.deps.outputs.cache-from }}
+          build-contexts: ${{ steps.deps.outputs.build-contexts }}
           push: false
-      # After the image, whose build has left these layers in the builder
+      # After the image, whose build has left the compiled dependencies in the builder
       - name: Save dependencies
         if: steps.deps.outputs.missing == 'true'
         continue-on-error: true
