@@ -141,7 +141,7 @@ class DremioQuery extends BaseQuery {
       return [`${intervalParsed.week * 7}`, 'DAY'];
     } else if (intervalParsed.month && intKeys === 1) {
       return [`${intervalParsed.month}`, 'MONTH'];
-    } else if (intervalParsed.month && intKeys === 1) {
+    } else if (intervalParsed.day && intKeys === 1) {
       return [`${intervalParsed.day}`, 'DAY'];
     } else if (intervalParsed.hour && intKeys === 1) {
       return [`${intervalParsed.hour}`, 'HOUR'];
