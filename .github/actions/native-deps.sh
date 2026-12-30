@@ -3,6 +3,7 @@
 #
 #   key <name> <workflow file>   Print the name of the artifact. <name> tells apart the builds of a job.
 #   restore                      Unpack the downloaded archive. If it's broken, leave nothing of it.
+#   clean                        Delete what a restore that was stopped halfway has left.
 #   pack [<target>]              Create the archive after a debug build, with --target if one is given.
 set -euo pipefail
 
@@ -33,6 +34,10 @@ case "$1" in
     ;;
   restore)
     ./.github/actions/deps-archive.sh restore "$ARCHIVE_DIR" "$NATIVE/target"
+    ;;
+  clean)
+    # Cargo would trust a file that was cut off
+    rm -rf "${CARGO_HOME:-$HOME/.cargo}/registry" "${CARGO_HOME:-$HOME/.cargo}/git" "$NATIVE/target" "$ARCHIVE_DIR"
     ;;
   pack)
     # Without the crates of this repository, which are compiled in every build

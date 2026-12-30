@@ -304,6 +304,11 @@ jobs:
           command: restore
           name: ${{ matrix.target }}-python-${{ steps.python.outputs.python-version || matrix.python-version }}
           workflow: .github/workflows/rust-cubesql.yml
+      # The time limit above can stop the action before it deletes a part of the archive itself
+      - name: Delete partly restored dependencies
+        if: steps.deps.outputs.restored != 'true'
+        shell: bash
+        run: ./.github/actions/native-deps.sh clean
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
         with:
@@ -408,6 +413,11 @@ jobs:
           command: restore
           name: ${{ matrix.os-version }}-python-${{ steps.python.outputs.python-version || matrix.python-version }}
           workflow: .github/workflows/rust-cubesql.yml
+      # The time limit above can stop the action before it deletes a part of the archive itself
+      - name: Delete partly restored dependencies
+        if: steps.deps.outputs.restored != 'true'
+        shell: bash
+        run: ./.github/actions/native-deps.sh clean
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
         with:
