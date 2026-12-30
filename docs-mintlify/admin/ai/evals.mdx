@@ -480,7 +480,7 @@ Without the CLI, call the evals endpoints of the
 | Endpoint | What it does |
 | --- | --- |
 | `POST /api/v1/deployments/{deploymentId}/evaluations` | Starts a run and returns it with its `id`. The body takes `branchName`, which is required, and `agentName`, `questionFile` and `securityContext`. |
-| `GET /api/v1/deployments/{deploymentId}/evaluations/{evaluationId}` | Returns the run. Its `status` is `pending`, `running`, `completed` or `failed`. |
+| `GET /api/v1/deployments/{deploymentId}/evaluations/{evaluationId}` | Returns the run. Its `status` is `pending`, `running`, `completed` or `failed`. To wait for it to finish, pass `waitSeconds`, a whole number from 0 to 45. The default, 0, returns the run right away. With a higher value, the response comes within a few seconds of the run finishing. If the run is still going when the time is up, you get it as it is then: send the request again. Set your client's timeout above `waitSeconds`. |
 | `GET /api/v1/deployments/{deploymentId}/evaluations/{evaluationId}/results` | Returns the per-question results. Without `first`, it returns all of them. `resultRows` sets how many rows of each query's result to return (see [Results in the CLI and API](#results-in-the-cli-and-api)). |
 | `GET /api/v1/deployments/{deploymentId}/evaluations` | Lists runs, newest first: 100 per page, or up to 200 with `first`. Pass `pageInfo.endCursor` as `after` to get the next page. |
 
@@ -513,7 +513,7 @@ jobs:
     steps:
       - name: Run Cube agent evals through the Platform API
         shell: bash
-        timeout-minutes: 35
+        timeout-minutes: 45
         run: |
           set -euo pipefail
 
@@ -521,7 +521,7 @@ jobs:
           auth=(-H "Authorization: Api-Key $CUBE_API_KEY")
           reads=(
             curl --fail --silent --show-error
-            --connect-timeout 10 --max-time 30
+            --connect-timeout 10 --max-time 60
             --retry 4 --retry-delay 2 --retry-all-errors
             "${auth[@]}"
           )
@@ -529,7 +529,7 @@ jobs:
           started=$(
             jq -cn --arg branch "$CUBE_BRANCH" '{branchName: $branch}' |
               curl --fail-with-body --silent --show-error \
-                --connect-timeout 10 --max-time 30 \
+                --connect-timeout 10 --max-time 90 \
                 "${auth[@]}" -H 'Content-Type: application/json' \
                 --data-binary @- "$api"
           ) || { printf '%s\n' "$started" >&2; exit 1; }
@@ -543,17 +543,16 @@ jobs:
               exit 1
             fi
 
-            "${reads[@]}" --output run.json "$api/$evaluation_id"
+            "${reads[@]}" --output run.json "$api/$evaluation_id?waitSeconds=45"
             status=$(jq -r '.status | if type == "string" then ascii_downcase else "" end' run.json)
             if [[ "$status" != "$last_status" ]]; then
               echo "Eval run $evaluation_id: $status"
               last_status=$status
             fi
 
-            case "$status" in
-              completed|failed) break ;;
-              *) sleep 5 ;;
-            esac
+            if [[ "$status" == completed || "$status" == failed ]]; then
+              break
+            fi
           done
 
           if [[ "$status" == failed ]]; then
