@@ -11,6 +11,7 @@ use crate::queryplanner::in_memory_chunks::{InMemoryChunksExec, MergeInMemoryChu
 use crate::queryplanner::merge_sort::LastRowByUniqueKeyExec;
 use crate::queryplanner::metadata_cache::new_parquet_source;
 use crate::queryplanner::metadata_cache::{MetadataCacheFactory, NoopParquetMetadataCache};
+use crate::queryplanner::numeric_ops::decimals_to_text;
 use crate::queryplanner::optimizations::{CubeQueryPlanner, PreOptimizeRule};
 use crate::queryplanner::physical_plan_flags::PhysicalPlanFlags;
 use crate::queryplanner::planning::{get_worker_plan, Snapshot, Snapshots};
@@ -30,7 +31,7 @@ use crate::{app_metrics, CubeError};
 use async_trait::async_trait;
 use core::fmt;
 use datafusion::arrow::array::{
-    make_array, Array, ArrayRef, BinaryArray, BooleanArray, Decimal128Array, Float32Array,
+    make_array, Array, ArrayRef, AsArray, BinaryArray, BooleanArray, Decimal128Array, Float32Array,
     Float64Array, Int16Array, Int32Array, Int64Array, MutableArrayData, NullArray, StringArray,
     StringViewArray, TimestampMicrosecondArray, TimestampNanosecondArray, UInt16Array, UInt32Array,
     UInt64Array,
@@ -2276,6 +2277,9 @@ macro_rules! convert_array_cast_native {
     ($V: expr, (Vec<u8>)) => {{
         $V.to_vec()
     }};
+    ($V: expr, (String)) => {{
+        $V.to_string()
+    }};
     ($V: expr, (Decimal)) => {{
         crate::util::decimal::Decimal::new($V)
     }};
@@ -2361,6 +2365,10 @@ pub fn batches_to_dataframe(batches: Vec<RecordBatch>) -> Result<DataFrame, Cube
                 }
                 DataType::Decimal128(_, _) => {
                     convert_array!(array, num_rows, rows, Decimal128Array, Decimal, (Decimal))
+                }
+                DataType::Decimal256(_, _) => {
+                    let array = decimals_to_text(array.as_primitive());
+                    convert_array!(array, num_rows, rows, StringArray, String, (String))
                 }
                 DataType::Timestamp(TimeUnit::Microsecond, None) => {
                     let a = array
@@ -2464,6 +2472,8 @@ pub fn arrow_to_column_type(arrow_type: DataType) -> Result<ColumnType, CubeErro
             scale: scale as i32,
             precision: precision as i32,
         }),
+        // `ColumnType::Decimal` has values of 128 bits
+        DataType::Decimal256(_, _) => Ok(ColumnType::String),
         DataType::Boolean => Ok(ColumnType::Boolean),
         DataType::Int8
         | DataType::Int16

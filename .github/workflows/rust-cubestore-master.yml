@@ -9,6 +9,7 @@ on:
       - '.github/workflows/rust-cubestore-tests.yml'
       - '.github/actions/find-artifact/**'
       - '.github/actions/cubestore-deps.sh'
+      - '.github/actions/cubestore-image-deps/**'
       - '.github/actions/deps-archive.sh'
       - '.github/actions/cubestore-windows-tools/**'
       - '.github/actions/.gitattributes'
@@ -150,6 +151,9 @@ jobs:
             platforms: linux/arm64
             build-args: WITH_AVX2=0
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7
@@ -165,6 +169,15 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Restore dependencies
+        id: deps
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/cubestore-image-deps
+        with:
+          command: restore
+          arch: ${{ matrix.arch }}
+          build-args: ${{ matrix.build-args }}
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
       - name: Push to Docker Hub
@@ -176,8 +189,7 @@ jobs:
           platforms: ${{ matrix.platforms }}
           build-args: ${{ matrix.build-args }}
           outputs: type=image,name=cubejs/cubestore,push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=cubestore-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=cubestore-${{ matrix.arch }}
+          cache-from: ${{ steps.deps.outputs.cache-from }}
           labels: |
             org.opencontainers.image.title=${{ fromJson(steps.repo.outputs.result).name }}
             org.opencontainers.image.description=${{ fromJson(steps.repo.outputs.result).description }}
@@ -200,6 +212,17 @@ jobs:
           path: ${{ runner.temp }}/digests/*
           if-no-files-found: error
           retention-days: 1
+      # After the image, whose build has left these layers in the builder
+      - name: Save dependencies
+        if: steps.deps.outputs.missing == 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/cubestore-image-deps
+        with:
+          command: save
+          arch: ${{ matrix.arch }}
+          build-args: ${{ matrix.build-args }}
+          artifact: ${{ steps.deps.outputs.artifact }}
 
   cubestore-docker-image-dev-manifest:
     name: Release Cube Store :dev image (multi-arch manifest)

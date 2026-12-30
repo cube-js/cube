@@ -330,8 +330,14 @@ If partitions have many small files,
   - Arithmetic with a number that Cube Store treats as a `DOUBLE`, even a short one as in
     `amount * 1.2`, also rounds the `DECIMAL` values in the calculation and its result to about
     15 digits. To avoid this in an addition, subtraction or multiplication, cast the number:
-    `amount * CAST(1.2 AS DECIMAL(2, 1))`. Don't cast it in a division, because a division of two
-    `DECIMAL` values keeps only a few digits after the point.
+    `amount * CAST(1.2 AS DECIMAL(2, 1))`. In a division, cast it only if the statement is in the
+    Postgres dialect, as the
+    [SQL of cubes on Cube Store](/admin/connect-to-data/data-sources/cube-store#write-sql-for-your-cubes) is.
+- In statements that aren't in the Postgres dialect, and in the queries of all [views][ref-views],
+  a division of two `DECIMAL` values, or of a `DECIMAL` value and a whole number, keeps only 4 more
+  digits after the point than the first value has, and cuts off the rest.
+  So a small ratio, such as the share of one part in all sales, can lose most of its digits. To keep
+  about 15 digits, cast one of the values to `DOUBLE`, as in `CAST(value AS DOUBLE) / total`.
 - A query that returns a date or timestamp before September 21, 1677 or after April 11, 2262, such
   as `0001-01-01` or `9999-12-31`, fails in a MySQL client, and can fail in a
   [Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs). In both, cast the column to

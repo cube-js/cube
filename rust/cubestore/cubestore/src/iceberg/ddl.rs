@@ -1,4 +1,5 @@
 use crate::iceberg::output::is_fixed;
+use crate::queryplanner::numeric_ops::stored_decimal;
 use crate::CubeError;
 use datafusion::arrow::datatypes::{DataType as ArrowType, Field, Schema as ArrowSchema, TimeUnit};
 use iceberg::arrow::arrow_schema_to_schema_auto_assign_ids;
@@ -267,6 +268,7 @@ fn stored_type(data_type: &ArrowType) -> ArrowType {
         }
         ArrowType::UInt32 | ArrowType::UInt64 => ArrowType::Int64,
         ArrowType::Float16 => ArrowType::Float32,
+        ArrowType::Decimal256(precision, scale) => stored_decimal(*precision, *scale),
         ArrowType::Date64 => ArrowType::Date32,
         ArrowType::Time32(_) | ArrowType::Time64(_) => ArrowType::Time64(TimeUnit::Microsecond),
         ArrowType::Timestamp(_, zone) => ArrowType::Timestamp(

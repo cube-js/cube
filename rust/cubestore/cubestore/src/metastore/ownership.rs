@@ -13,6 +13,7 @@ use crate::metastore::MetaStoreFs;
 use crate::remotefs::RemoteFile;
 use crate::CubeError;
 use chrono::{DateTime, Utc};
+use rand::Rng;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -172,7 +173,15 @@ impl Ownership {
     /// To be called before the snapshot and its logs are read. A node without a claim works, but
     /// confirms no changes. `path` is that of the local metastore.
     pub async fn claim(fs: Arc<dyn MetaStoreFs>, timing: OwnershipTiming, path: &str) -> Arc<Self> {
-        let id = Uuid::new_v4();
+        Self::claim_with_id(fs, timing, path, Uuid::new_v4()).await
+    }
+
+    pub(crate) async fn claim_with_id(
+        fs: Arc<dyn MetaStoreFs>,
+        timing: OwnershipTiming,
+        path: &str,
+        id: Uuid,
+    ) -> Arc<Self> {
         let mut attempt = 0;
         let (claim, previous) = loop {
             attempt += 1;
@@ -191,9 +200,10 @@ impl Ownership {
                 break (None, None);
             }
             log::warn!("Trying again to own the metastore: {}", error);
-            // Differs between nodes, so that they don't collide again.
-            let jitter = Duration::from_millis((id.as_u128() % 200) as u64);
-            tokio::time::sleep(jitter + Duration::from_millis(100 << attempt)).await;
+            // Random on each attempt, so that nodes that collide once don't do it every time.
+            let backoff = 100 << attempt;
+            let delay = rand::thread_rng().gen_range(backoff / 2..backoff * 3 / 2);
+            tokio::time::sleep(Duration::from_millis(delay)).await;
         };
         // Loading the metastore can do without it.
         let first_snapshot = fs.get_current_snapshot_id().await.ok();

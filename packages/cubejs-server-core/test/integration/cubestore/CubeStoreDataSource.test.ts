@@ -41,6 +41,7 @@ cubes:
     measures:
       - { name: count, type: count }
       - { name: amount, sql: amount, type: sum }
+      - { name: amount_share, sql: "{amount} / 300000000", type: number }
       - { name: rates, sql: rate, type: count_distinct_approx }
       - { name: rolling_rates, sql: rate, type: count_distinct_approx, rolling_window: { trailing: 1 quarter } }
       - { name: rolling_amount, sql: amount, type: sum, rolling_window: { trailing: 1 quarter } }
@@ -224,6 +225,20 @@ describe.each([
     expect(await zipCodes('contains', 'O')).toEqual(['none']);
     expect(await zipCodes('notEquals', 'none')).toEqual(['10115', '75001']);
     expect(await zipCodes('notEquals', 'it\'s \\ $1 ?')).toEqual(['10115', '75001', 'none']);
+  });
+
+  test('ratios of decimals have the digits that Postgres gives them', async () => {
+    const { rows } = await load({
+      measures: ['orders.amount_share'],
+      dimensions: ['orders.status'],
+      filters: [{ member: 'orders.amount_share', operator: 'gt', values: ['0.00000001'] }],
+      order: { 'orders.amount_share': 'desc' },
+    });
+
+    expect(rows).toEqual([
+      { 'orders.status': 'done', 'orders.amount_share': '0.000000417833333333333333' },
+      { 'orders.status': 'new', 'orders.amount_share': '0.000000058333333333333333' },
+    ]);
   });
 
   test('time zones follow daylight saving time', async () => {

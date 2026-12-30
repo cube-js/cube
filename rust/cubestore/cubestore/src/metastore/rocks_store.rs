@@ -3017,6 +3017,24 @@ mod tests {
         Ok(())
     }
 
+    /// Nodes whose delay between attempts depends on the id can collide on each attempt.
+    #[tokio::test]
+    async fn nodes_with_similar_ids_have_one_owner() -> Result<(), CubeError> {
+        let day = Duration::from_secs(86400);
+        let nodes = MainNodes::new("similar_ids", day, day);
+        let claims = [("a", 1000), ("b", 2000)].map(|(node, id)| {
+            let fs = nodes.metastore_fs(node);
+            Ownership::claim_with_id(fs, nodes.timing, "", uuid::Uuid::from_u128(id))
+        });
+        let claims = futures::future::join_all(claims).await;
+        let mut owners = 0;
+        for claim in &claims {
+            owners += claim.is_owner().await? as u32;
+        }
+        assert_eq!(owners, 1);
+        Ok(())
+    }
+
     /// The upload loop saves the change later without another look at the claims.
     #[tokio::test]
     async fn late_change_counts_as_confirmed() -> Result<(), CubeError> {

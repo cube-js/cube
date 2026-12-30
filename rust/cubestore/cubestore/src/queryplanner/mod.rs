@@ -33,6 +33,7 @@ mod inline_aggregate;
 mod is_not_distinct_from_join_test;
 pub mod merge_sort;
 pub mod metadata_cache;
+pub mod numeric_ops;
 pub mod providers;
 mod rolling;
 #[cfg(test)]
@@ -65,7 +66,9 @@ use crate::queryplanner::query_executor::{
 use crate::queryplanner::serialized_plan::SerializedPlan;
 use crate::queryplanner::topk::ClusterAggregateTopKLower;
 
+use crate::iceberg::exact_numbers::ExactDecimals;
 use crate::queryplanner::metadata_cache::MetadataCacheFactory;
+use crate::queryplanner::numeric_ops::{NumericOpPlanner, ResolveNumericOps};
 use crate::queryplanner::optimizations::compare_intervals::CompareIntervalsRule;
 use crate::queryplanner::optimizations::flatten_union::FlattenUnionRule;
 use crate::queryplanner::optimizations::is_not_distinct_from_join_keys::IsNotDistinctFromJoinKeysRule;
@@ -349,6 +352,10 @@ impl QueryPlannerImpl {
             .with_default_features();
         Self::register_functions(&mut state_builder);
         state_builder
+            .expr_planners()
+            .get_or_insert_default()
+            .push(Arc::new(NumericOpPlanner));
+        state_builder
     }
 
     /// Adds the functions that Cube Store has on top of DataFusion's.
@@ -390,7 +397,9 @@ impl QueryPlannerImpl {
         } else {
             Analyzer::new().rules
         };
-        // After DataFusion's rules, as it needs the types after coercion
+        // After DataFusion's rules, as they need the types after coercion
+        analyzer_rules.push(Arc::new(ResolveNumericOps));
+        analyzer_rules.push(Arc::new(ExactDecimals { only_wide: true }));
         analyzer_rules.push(Arc::new(CompareIntervalsRule {}));
         let state = Self::minimal_session_state_from_final_config_with_runtime(config, runtime_env)
             .with_analyzer_rules(analyzer_rules)
