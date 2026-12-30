@@ -4176,14 +4176,10 @@ is set, Cube Store splits each partition of a new table loaded from files once,
 in a compaction after its last import (a deferred build), so rows of large imported tables aren't rewritten at each
 level of repeated splits. While imports run, it only merges chunks (see
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)).
-After the last import, it splits each partition with no 16-partition cap, into
-as many partitions as the rows and file size it reads need. For a table created
-with `CREATE TABLE ... AS`, the first compaction of each partition before the
-table is ready also has no 16-partition cap, and the limits of
-[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
-and
-[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
-apply to it. If every partition of a new table has at most
+A deferred build has no 16-partition cap: it splits a partition into as many
+partitions as the rows and file size it reads need. For a table created with
+`CREATE TABLE ... AS`, the compaction that writes a partition's first main file
+is a deferred build too, if it runs before the table is ready. If every partition of a new table has at most
 `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD` chunks once its rows are
 loaded, the table is ready right away. Its partitions are then compacted the
 regular way, with the 16-partition cap. Set it on the router and on every worker. See [partition
@@ -4199,7 +4195,7 @@ The maximum number of chunks that a partition reads in a
 [deferred build](#cubestore_deferred_table_build), and in each merge of its chunks before it. While imports
 run, Cube Store merges a partition's smallest chunks once this many chunks of
 at most [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows
-pile up. After the last import, Cube Store merges a partition's smallest chunks
+pile up. Before a deferred build, Cube Store merges a partition's smallest chunks
 until the partition has at most this many. Each merge takes up to
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
 rows. Larger
