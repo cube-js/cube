@@ -634,6 +634,34 @@ async fn distinct_values_of_a_few_groups_spill() {
 }
 
 #[tokio::test]
+async fn distinct_values_of_many_groups_spill() {
+    const ORDERS: i64 = 250_000;
+    let limit = |c: &mut ConfigObjImpl| c.iceberg.memory_limit = 32 << 20;
+    with_service("iceberg_distinct_groups", limit, |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        let columns = vec![("id", long()), ("supplier", long()), ("days", long())];
+        lake.create_table("lines", columns, None).await;
+        for part in 0..4 {
+            let lines = part * ORDERS..(part + 1) * ORDERS;
+            let ids = longs(lines.clone().map(|n| n / 4));
+            let suppliers = longs(lines.clone().map(|n| n % 4));
+            lake.append("lines", vec![ids, suppliers, longs(lines)])
+                .await;
+        }
+        // Distinct values of two expressions stay sets of each group.
+        let sql = "SELECT count(*), sum(suppliers), sum(late) FROM (\
+                   SELECT id, count(DISTINCT supplier) suppliers, \
+                   count(DISTINCT CASE WHEN days % 4 < 2 THEN supplier END) late \
+                   FROM lake.db.lines GROUP BY id) t";
+        let expected = [ORDERS, 4 * ORDERS, 2 * ORDERS].map(TableValue::Int);
+        assert_eq!(query(&service, sql).await, [expected]);
+        Ok(())
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn joins_do_not_depend_on_the_wait_for_filters() {
     for wait in [0, 1] {
         let port = 52481 + 2 * wait as u16;
