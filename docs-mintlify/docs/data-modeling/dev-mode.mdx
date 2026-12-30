@@ -335,8 +335,10 @@ The deploy branch requires a pull request when:
 
 - a GitHub branch protection rule or ruleset on it requires a pull request,
   reviews, or status checks, and Cube's GitHub access can't bypass it;
-- **Allow merging to this branch** is off in the deployment's [production
-  branch settings][ref-production-branch-settings].
+- **Allow merging to this branch** is off in the [production branch
+  settings][ref-production-branch-settings] of the deployment, or of [another
+  deployment](#deploy-branches-of-other-deployments) that deploys from the same
+  branch of the same repository.
 
 Cube reads GitHub branch protection at most once a minute, so a rule you've
 just changed can take up to a minute to show.
@@ -439,7 +441,8 @@ development mode, commit your changes to a shared branch, then click **Create
 pull request** above the editor. It opens GitHub's page for a pull request from
 that branch to its parent. If the link isn't there, [update the
 branch](#updating-the-branch) first. Once the pull request exists, the link reads
-**View pull request**.
+**View pull request**. If the repository is connected over HTTP, **Create pull
+request** doesn't appear: create the pull request on GitHub.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1bea9c00-4169-49cb-a01b-431bec2a2336/-/format/auto/-/quality/smart/create-pull-request-link-light.png" alt="Create pull request above the editor in development mode, left of the Commit button" />
@@ -452,14 +455,32 @@ The item is also there when the deploy branch requires a pull request. It opens
 the pull request to the branch's parent, so to reach the deploy branch, use it on
 a branch created from the deploy branch.
 
+### Merge into another deployment's deploy branch {#deploy-branches-of-other-deployments}
+
+Several deployments can use the same Git repository: for example, a staging
+deployment deploys from `staging`, and a production deployment deploys from
+`main`. If you work in the staging deployment on a branch created from `main`,
+merging it into `main` follows the settings and permissions of the production
+deployment. This covers **Merge into …**, [`data-model merge`][ref-cli-merge]
+and [its API endpoint][ref-api-merge]:
+
+- If **Allow merging to this branch** is off in the production deployment, you
+  need a pull request. Commit your changes to a branch created from `main`, then
+  create a pull request from it into `main` in your Git host.
+- If it's on, your role needs **Edit data model** on the production deployment.
+
+When both deployments deploy from the same branch, **Publish to …** follows the
+settings and permissions of both.
+
 ### When the button doesn't send changes {#when-the-button-doesnt-send-changes}
 
 | Button | Why | What to do |
 | --- | --- | --- |
 | **Resolve N conflicts** | The branch conflicts with the target. | Click it to open the conflicting files, then [resolve the conflicts](#resolve-conflicts). |
-| **Pull request required** | The deploy branch requires a pull request, but the deployment has no Git repository, or Cube doesn't recognize its Git host (see [Limitations](#limitations)). | [Open the pull request in your Git host](#limitations). Without a repository, turn on **Allow merging to this branch** in the [production branch settings][ref-production-branch-settings]. |
+| **Pull request required** | Your deployment's deploy branch requires a pull request, but the deployment has no Git repository, or Cube doesn't recognize its Git host (see [Limitations](#limitations)). | [Open the pull request in your Git host](#limitations). Without a repository, turn on **Allow merging to this branch** in the [production branch settings][ref-production-branch-settings]. |
+| **Pull request required**, or **Merge into …** disabled in the menu | The target is another deployment's deploy branch, and **Allow merging to this branch** is off there. | [Create the pull request in your Git host](#deploy-branches-of-other-deployments). |
 | **Agent is editing…** | The agent in the chat is writing to the branch. | Wait: the button turns on when the agent's turn ends, so you never send half a change. |
-| Disabled, with its usual label | There's nothing to send, your role can't write to the target, or the deploy branch requires a pull request that Cube can't link to. | Hover over the button for the reason. To publish, your role needs **Edit data model**. For the pull request, see [Limitations](#limitations). |
+| Disabled, with its usual label | There's nothing to send, your role can't write to the target, or the deploy branch requires a pull request that Cube can't link to. | Hover over the button for the reason. To publish, your role needs **Edit data model**. To merge into [another deployment's deploy branch](#deploy-branches-of-other-deployments), your role needs **Edit data model** on that other deployment. For the pull request, see [Limitations](#limitations). |
 
 ## Update the branch {#updating-the-branch}
 

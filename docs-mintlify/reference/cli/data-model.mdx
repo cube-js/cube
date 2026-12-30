@@ -635,7 +635,10 @@ If the branch conflicts with its parent, the command fails.
 then merge again.
 
 If the deploy branch takes changes only through a pull request, a merge into it fails.
-[Open a pull request](/docs/data-modeling/dev-mode#open-a-pull-request) instead.
+[Open a pull request](/docs/data-modeling/dev-mode#open-a-pull-request) instead. A merge
+into the deploy branch of another deployment on the same repository [follows that
+deployment's settings and
+permissions](/docs/data-modeling/dev-mode#deploy-branches-of-other-deployments).
 
 | Option | Description |
 | --- | --- |
