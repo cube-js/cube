@@ -1,9 +1,5 @@
-// Jest setup (setupFilesAfterEnv) for packages whose tests compile many small data models.
-//
-// PlainDataSchemaCompiler starts a pool of worker threads for each compile, and every thread spends
-// about 0.4 s of CPU loading Babel. Here the compiles of a test file share the threads, which are
-// terminated when the file ends. transpiler-pool-worker.js still gives each compile a new state.
-//
+// Shares the transpiler threads between the compiles of a test file. Otherwise each compile starts its
+// own, and every thread spends about 0.4 s of CPU loading Babel.
 // Tests of the pool itself opt out with `jest.unmock('workerpool')`.
 const mockWorker = require.resolve('./transpiler-pool-worker');
 const mockPools = new Map();
