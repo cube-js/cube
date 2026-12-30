@@ -73,7 +73,7 @@ jobs:
     with:
       # PRs only check that Cube Store builds and links there. cubestore_linux keeps full optimization here,
       # and rust-cubestore-master.yml and publish.yml keep it for these targets.
-      opt-level: 1
+      opt-level: 0
 
   cubestore_linux:
     uses: ./.github/workflows/rust-cubestore-linux.yml
