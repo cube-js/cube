@@ -10,6 +10,7 @@ module.exports = {
     '!dist/src/parser/Python3*.js'
   ],
   globalSetup: '<rootDir>/dist/test/global-setup.js',
+  setupFilesAfterEnv: ['<rootDir>/test/transpiler-pool.js'],
   snapshotResolver: '<rootDir>/test/snapshotResolver.js',
   transformIgnorePatterns: [
     '/node_modules/(?!node-fetch).+\\.js$',

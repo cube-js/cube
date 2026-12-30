@@ -9,6 +9,9 @@ import { ImportExportTranspiler, MemoKeyTranspiler } from '../../src/compiler/tr
 import { ErrorReporter } from '../../src/compiler/ErrorReporter';
 import { PostgresQuery } from '../../src';
 
+// This file tests the real pool, not the shared one of transpiler-pool.js
+jest.unmock('workerpool');
+
 describe('Transpilers', () => {
   it('CubeCheckDuplicatePropTranspiler', async () => {
     try {

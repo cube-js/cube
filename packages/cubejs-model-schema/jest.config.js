@@ -4,5 +4,6 @@ const base = require('../../jest.base.config');
 module.exports = {
   ...base,
   rootDir: '.',
+  setupFilesAfterEnv: ['<rootDir>/../cubejs-schema-compiler/test/transpiler-pool.js'],
   snapshotResolver: '<rootDir>/test/snapshotResolver.js',
 };

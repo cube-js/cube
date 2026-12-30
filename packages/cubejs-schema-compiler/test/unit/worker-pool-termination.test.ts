@@ -2,6 +2,9 @@ import workerpool from 'workerpool';
 
 import { prepareJsCompiler } from './PrepareCompiler';
 
+// This file tests the real pool, not the shared one of transpiler-pool.js
+jest.unmock('workerpool');
+
 describe('Transpiler worker pool', () => {
   let terminated: boolean[];
   // Force-terminated after each test: a pool the compile leaks would keep Jest from exiting
