@@ -35,10 +35,44 @@ versions() {
   printf '%s\n\n%s\n' "$LOCK" "$MANIFESTS"
 }
 
-# Names of the crates in the current Cargo.lock that the archive doesn't have in the same version
-changed_crates() {
-  awk 'BEGIN { RS = "" } !/^\[\[package\]\]/ { next } NR == FNR { old[$0]; next } !($0 in old) { gsub(/"/, "", $4); print $4 }' \
-    "$VERSIONS" "$1" | sort -u
+manifests_of() {
+  awk 'BEGIN { RS = ""; ORS = "\n\n" } !/^\[\[package\]\]/' "$1"
+}
+
+# Names of the crates whose output in the archive is old: those with another version, and all that depend on them,
+# because their file names have a hash of their dependencies. Fails if a crate was removed: Cargo can't clean it.
+outdated_crates() {
+  awk '
+    BEGIN { RS = "" }
+    !/^\[\[package\]\]/ { next }
+    { name = $4; gsub(/"/, "", name) }
+    NR == FNR { old[$0] = name; next }
+    {
+      current[name]
+      if ($0 in old) { delete old[$0] } else { outdated[name] }
+      if (match($0, /\ndependencies = \[/)) {
+        count = split(substr($0, RSTART + RLENGTH), lines, "\n")
+        for (i = 1; i <= count; i++) {
+          # "name", "name version" or "name version (source)"
+          if (split(lines[i], parts, /[" ]+/) > 1 && parts[2] != "") { users[parts[2]] = users[parts[2]] " " name }
+        }
+      }
+    }
+    END {
+      for (block in old) {
+        if (!(old[block] in current)) { exit 1 }
+        outdated[old[block]]
+      }
+      last = 0
+      for (name in outdated) { queue[++last] = name }
+      for (i = 1; i <= last; i++) {
+        print queue[i]
+        count = split(users[queue[i]], names, " ")
+        for (j = 1; j <= count; j++) {
+          if (!(names[j] in outdated)) { outdated[names[j]]; queue[++last] = names[j] }
+        }
+      }
+    }' "$VERSIONS" "$1"
 }
 
 case "$1" in
@@ -59,14 +93,16 @@ case "$1" in
       echo "exact=true" >> "${GITHUB_OUTPUT:-/dev/stdout}"
       exit 0
     fi
-    CRATES="$(changed_crates "$CURRENT")"
-    echo "Crates that changed since the archive was packed: ${CRATES//$'\n'/ }"
-    # Cargo would leave the old versions in place, and every new archive would be larger than the last one
-    if [[ -n "$CRATES" ]]; then
-      # shellcheck disable=SC2086 # one argument per word
-      (cd rust/cubestore && cargo clean --locked --profile "$PROFILE" ${2:+--target "$2"} $(printf -- '-p %s ' $CRATES)) ||
-        echo "The old versions stay in the archive"
+    # Cargo would leave the old output in place, and every new archive would be larger than the last one
+    if cmp -s <(manifests_of "$VERSIONS") <(manifests_of "$CURRENT") && CRATES="$(outdated_crates "$CURRENT")"; then
+      echo "Crates to compile again: ${CRATES//$'\n'/ }"
+      # shellcheck disable=SC2046,SC2086 # one argument per word
+      if (cd rust/cubestore && cargo clean --locked --profile "$PROFILE" ${2:+--target "$2"} $(printf -- '-p %s ' $CRATES)); then
+        exit 0
+      fi
     fi
+    echo "Can't tell which output is old, so everything is compiled again"
+    rm -rf rust/cubestore/target
     ;;
   pack)
     # Without the crates of this repository, which are compiled in every build
