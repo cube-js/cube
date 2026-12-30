@@ -37,6 +37,50 @@ jobs:
       contents: read
       actions: read # find and download dependencies from earlier runs
 
+  # TEMPORARY, removed before merging: the job of master without its credentials
+  debian-remote:
+    name: Debian Rust ${{ matrix.rust }} (S3 and GCS)
+    # 22.04 has gcc 11, new binutils (ld)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        rust: [nightly-2026-11-07]
+    env:
+      RUST: ${{ matrix.rust }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Maximize build space
+        uses: ./.github/actions/maximize-build-space
+      - name: Install Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: ${{ matrix.rust }}
+          # override: true # this is by default on
+          rustflags: ""
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ./rust/cubestore -> target
+          shared-key: cubestore
+          key: ubuntu-22.04
+      - name: Run S3 and GCS tests
+        run: |
+          TESTS=(
+            remotefs::tests::aws_s3
+            sql::tests::create_table_with_location_cluster
+            sql::tests::high_frequency_inserts_gcs
+            sql::tests::high_frequency_inserts_s3
+          )
+          # A renamed test would match nothing and pass
+          FOUND="$(cargo test --lib -- --list --exact "${TESTS[@]}" | grep -c ': test$')"
+          test "$FOUND" = "${#TESTS[@]}"
+          cargo test --lib -- --test-threads=1 --exact "${TESTS[@]}"
+        working-directory: rust/cubestore
+
   docker-image-latest:
     uses: ./.github/workflows/rust-cubestore-image.yml
     permissions:
