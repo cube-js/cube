@@ -561,6 +561,29 @@ impl CompactionService for CompactionServiceImpl {
         let memory_limit = self.config.compaction_chunks_in_memory_size_threshold();
         let mut input_sizes = Vec::new();
 
+        // Compaction of a multi-partition leaves the main table alone.
+        let old_partition_remote = match &multi_part {
+            Some(_) => None,
+            None => partition.get_row().get_full_name(partition.get_id()),
+        };
+        let old_partition_local = if let Some(f) = old_partition_remote {
+            let result = self
+                .remote_fs
+                .download_file(f, partition.get_row().file_size())
+                .await;
+            deactivate_table_on_corrupt_data(self.meta_store.clone(), &result, &partition, None)
+                .await;
+            let file = result?;
+            // The first input, so that the chunks get only the memory it leaves.
+            input_sizes.push(
+                MergeInputSize::read(&file, self.metadata_cache_factory.cache_factory().as_ref())
+                    .await?,
+            );
+            Some(file)
+        } else {
+            None
+        };
+
         for chunk in chunks.iter() {
             input_sizes.push(
                 self.chunk_store
@@ -678,21 +701,6 @@ impl CompactionService for CompactionServiceImpl {
             ROW_GROUP_SIZE,
             self.metadata_cache_factory.clone(),
         );
-        let old_partition_remote = match &new_chunk {
-            Some(_) => None,
-            None => partition.get_row().get_full_name(partition.get_id()),
-        };
-        let old_partition_local = if let Some(f) = old_partition_remote {
-            let result = self
-                .remote_fs
-                .download_file(f, partition.get_row().file_size())
-                .await;
-            deactivate_table_on_corrupt_data(self.meta_store.clone(), &result, &partition, None)
-                .await;
-            Some(result?)
-        } else {
-            None
-        };
         let mut new_local_files = Vec::new();
         if let Some(c) = &new_chunk {
             let remote = ChunkStore::chunk_remote_path(c.get_id(), c.get_row().suffix());
@@ -723,13 +731,6 @@ impl CompactionService for CompactionServiceImpl {
         let schema = Arc::new(arrow_schema(index.get_row()));
         let main_table: Arc<dyn ExecutionPlan> = match old_partition_local {
             Some(file) => {
-                input_sizes.push(
-                    MergeInputSize::read(
-                        &file,
-                        self.metadata_cache_factory.cache_factory().as_ref(),
-                    )
-                    .await?,
-                );
                 let parquet_source = new_parquet_source(
                     schema,
                     TableParquetOptions::default(),
@@ -3180,6 +3181,7 @@ mod tests {
                 assert_eq!(inputs_within_limit(&[size; CHUNKS], LIMIT), 2);
 
                 let mut left = CHUNKS;
+                let mut merged = 2;
                 while left > 0 {
                     let partitions = services
                         .meta_store
@@ -3193,7 +3195,9 @@ mod tests {
                         .await?;
                     assert_eq!(chunks.len(), left);
                     compaction.compact(id, DataLoadedSize::new()).await?;
-                    left -= 2;
+                    left -= merged;
+                    // From now on the main table is one of the two inputs that fit.
+                    merged = 1;
                 }
 
                 let result = service

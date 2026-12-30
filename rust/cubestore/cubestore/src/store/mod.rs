@@ -663,7 +663,8 @@ impl ChunkDataStore for ChunkStore {
     // range into the parent's children, as a single RepartitionRange job. The range is
     // resolved through the start chunk's partition; the boundary chunks must share that
     // partition (Error::internal otherwise) and may be inactive (read for the partition
-    // only). Only active persisted chunks of the range are merged, in one atomic swap.
+    // only). Only active persisted chunks of the range are merged, in one or more passes
+    // with an atomic swap each, so a failed job can leave a part of the range active.
     async fn repartition_chunk_range(
         &self,
         start_chunk_id: u64,
@@ -1003,8 +1004,9 @@ impl ChunkStore {
     // Streaming merge variant of repartition. The parent's persisted chunks are
     // merged k-way (in groups of <= max_group input files) and the sorted stream is
     // split directly into the parent's already-active children at the wal-split
-    // limit, producing full-size chunks in one streaming pass. Each group commits
-    // with a single atomic swap_chunks; correctness against a concurrent job racing
+    // limit, producing full-size chunks. A group takes as many passes as its memory
+    // needs. Each pass commits with an atomic swap_chunks of its own, so a failed job
+    // can leave a part of a group active; correctness against a concurrent job racing
     // for the same chunks rests on that swap rejecting an already-inactive source
     // (the loser's new chunks stay inactive and are GC'd). The anchor sits in the
     // last group so it stays active (holding the job dedup key) until the run
@@ -2355,12 +2357,14 @@ mod tests {
     async fn repartition_chunk_range_merges_only_range() {
         // repartition_chunk_range must merge only the active persisted chunks within
         // [start, end], leaving the rest active, and conserve rows into the children.
+        // The memory limit lets it merge two chunks at once, so the range takes two passes.
         // Run with batched metastore RPC off so the per-item insert_chunks path in
         // merge_chunk_group_into_children is exercised (the batched path is the default and is
         // covered by the other repartition tests).
         let config =
             Config::test("repartition_chunk_range_merges_only_range").update_config(|mut c| {
                 c.metastore_batch_rpc = false;
+                c.compaction_chunks_in_memory_size_threshold = 1;
                 c
             });
         let path = "/tmp/test_repartition_range";
@@ -2426,8 +2430,10 @@ mod tests {
                 .clone();
 
             let mut chunk_ids = Vec::new();
-            for range in [0..10i64, 10..20i64, 20..30i64] {
-                let rows = range
+            for first in 0..5i64 {
+                // Every chunk has rows for both children.
+                let rows = (first..50)
+                    .step_by(5)
                     .map(|i| Row::new(vec![TableValue::Int(i)]))
                     .collect::<Vec<_>>();
                 let data = rows_to_columns(&col, &rows);
@@ -2453,7 +2459,7 @@ mod tests {
                 .create_partition(Partition::new_child(&partition, None))
                 .await
                 .unwrap();
-            let mid = Row::new(vec![TableValue::Int(15)]);
+            let mid = Row::new(vec![TableValue::Int(25)]);
             meta_store
                 .swap_active_partitions(
                     vec![(partition.clone(), vec![])],
@@ -2478,7 +2484,7 @@ mod tests {
                         .count()
                 }
             };
-            let child_rows = |dest_id: u64| {
+            let child_chunks = |dest_id: u64| {
                 let meta_store = meta_store.clone();
                 async move {
                     meta_store
@@ -2488,13 +2494,13 @@ mod tests {
                         .iter()
                         .filter(|c| c.get_row().active())
                         .map(|c| c.get_row().get_row_count())
-                        .sum::<u64>()
+                        .collect::<Vec<_>>()
                 }
             };
 
-            // Merge only [c1, c2]; c3 must stay active on the parent.
+            // Merge only the first four chunks; the last one must stay active on the parent.
             chunk_store
-                .repartition_chunk_range(chunk_ids[0], chunk_ids[1], DataLoadedSize::new())
+                .repartition_chunk_range(chunk_ids[0], chunk_ids[3], DataLoadedSize::new())
                 .await
                 .unwrap();
             assert_eq!(
@@ -2502,15 +2508,17 @@ mod tests {
                 1,
                 "only the chunk outside the range stays active"
             );
-            assert_eq!(
-                child_rows(dest1.get_id()).await + child_rows(dest2.get_id()).await,
-                20,
-                "the range's rows land in the children"
-            );
+            for dest in [&dest1, &dest2] {
+                assert_eq!(
+                    child_chunks(dest.get_id()).await,
+                    vec![10, 10],
+                    "each pass adds a chunk with the rows of its two source chunks"
+                );
+            }
 
             // Now merge the remaining chunk; the parent drains.
             chunk_store
-                .repartition_chunk_range(chunk_ids[2], chunk_ids[2], DataLoadedSize::new())
+                .repartition_chunk_range(chunk_ids[4], chunk_ids[4], DataLoadedSize::new())
                 .await
                 .unwrap();
             assert_eq!(
@@ -2518,8 +2526,9 @@ mod tests {
                 0,
                 "parent drains after the last range"
             );
-            assert_eq!(child_rows(dest1.get_id()).await, 15);
-            assert_eq!(child_rows(dest2.get_id()).await, 15);
+            for dest in [&dest1, &dest2] {
+                assert_eq!(child_chunks(dest.get_id()).await, vec![10, 10, 5]);
+            }
         }
         let _ = DB::destroy(&Options::default(), path);
         let _ = fs::remove_dir_all(chunk_store_path);
