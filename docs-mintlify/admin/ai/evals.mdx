@@ -351,8 +351,14 @@ your own.
 
 Run evals on every pull request to catch a change that makes the agent answer
 worse before you merge it. Both GitHub Actions workflows below start a run on
-the pull request's branch, wait for it, and save the run and its results to
-`eval.json`, which they upload as an artifact.
+the pull request's branch, wait up to 30 minutes for it, and save the run and
+its results to `eval.json`, which they upload as an artifact.
+
+If the run takes longer, the job fails without `eval.json`, but the run
+continues in Cube. When it finishes, find its results on the **Evals** tab, or
+get them from the CLI or API with the run's ID, which is in the job log. To make
+the job wait longer, see [Wait longer for a long
+run](#wait-longer-for-a-long-run).
 
 Cube reads the questions, data model and agent configuration from the pull
 request's branch, so add the workflow to the deployment's data model
@@ -389,6 +395,7 @@ question that doesn't return `pass` fails the job, `review` included. To keep
 questions that often get `review` out of the gate, put the questions you gate
 on in one file and the others in other files. In CI, run only the gated file,
 of at most 500 questions, with the CLI's `--file` or the API's `questionFile`.
+A large file can [need a longer wait](#wait-longer-for-a-long-run).
 A run that runs out of AI tokens or reaches an AI token budget fails the job. So
 does a run that can't start for either reason, and the CLI or API doesn't say
 why (see [Limitations](#limitations)).
@@ -533,7 +540,11 @@ jobs:
                 "${auth[@]}" -H 'Content-Type: application/json' \
                 --data-binary @- "$api"
           ) || { printf '%s\n' "$started" >&2; exit 1; }
-          evaluation_id=$(jq -er '.id | select(type == "number")' <<<"$started")
+          evaluation_id=$(jq -er '.id | select(type == "number")' <<<"$started") || {
+            printf 'Cube returned no eval run ID: %s\n' "$started" >&2
+            exit 1
+          }
+          echo "Eval run $evaluation_id started on $CUBE_BRANCH"
 
           deadline=$((SECONDS + 1800))
           last_status=
@@ -586,6 +597,23 @@ jobs:
 
 </Tab>
 </Tabs>
+
+#### Wait longer for a long run {#wait-longer-for-a-long-run}
+
+A run with many questions, or with questions that take the agent long to answer,
+can take longer than the 30 minutes that the workflows wait. To see how long
+yours takes, find a **Completed** run of the same questions on the **Evals** tab,
+such as the one that outlasted its job. Compare when it started, under **Eval
+run**, with when it finished, under **Last updated**.
+
+Then set a wait longer than that in the workflow. Raise the `timeout-minutes` of
+the step that runs the evals by as many minutes as you add to the wait, so that
+the script stops before GitHub stops the step. For example, to wait for 90
+minutes:
+
+- **CLI:** set `--timeout 90m` and `timeout-minutes: 95`.
+- **API:** set `deadline=$((SECONDS + 5400))`, where 5400 is 90 minutes in
+  seconds, and `timeout-minutes: 105`.
 
 #### Check which commit a run started from {#check-which-commit-a-run-started-from}
 
