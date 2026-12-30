@@ -95,7 +95,8 @@ Admin.
 
 The agent doesn't change the data model in production: it edits the model on a
 new branch and commits the change there, and everyone else keeps using the
-current model until you publish the branch. The chat shows the branch above the
+current model until you publish the branch and [the change is
+live](#check-that-the-change-is-live). The chat shows the branch above the
 message input.
 
 <Frame>
@@ -128,10 +129,33 @@ changes** on its branch row. Instead, click **Show sidebar** in the chat header,
 open the **Artifacts** tab, and click the branch to see the diff and publish it.
 
 When the change looks right, click **Publish to …** in the **Changes** tab and
-confirm, or ask the agent to publish the branch. Production switches to the new
-model when its build finishes. For the other ways to ship a branch, such as
-merging it into another branch first, see [Commit, merge or publish
-changes][ref-publish].
+confirm, or ask the agent to publish the branch. For the other ways to ship a
+branch, such as merging it into another branch first, see [Commit, merge or
+publish changes][ref-publish].
+
+### Check that the change is live
+
+Production switches to the new model once its build finishes and deploys. To see
+when people can use your change, follow its status in the chat, below the agent's
+answer. The status is **Building**, then **Deploying** while production picks up
+the build, and **Live** once production runs the new model.
+
+{/* TODO: video — publishing a data model change from a chat and seeing it go live (GTM-434) */}
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/16ec6237-9220-43dc-a88e-7d64e01f56d9/-/format/auto/-/quality/smart/chat-publish-line-light.png" alt="End of a chat with the publish under the agent's answer, showing who published it, the commit message and the Live status" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bfd92e19-7707-487f-929e-3e77c7ccd8fe/-/format/auto/-/quality/smart/chat-publish-line-dark.png" alt="End of a chat with the publish under the agent's answer, showing who published it, the commit message and the Live status" />
+</Frame>
+
+If the status is **Build failed**, production keeps running the previous model.
+Click the status to open the build and [find out why it failed][ref-build-logs].
+If the fix is in the deployment's files, such as the data model, publish it the
+same way. If it's elsewhere, make the fix, then click **Trigger build and
+deploy** on the build's page: your change is already published, so it only needs
+a new build.
+
+On a deployment that deploys with the CLI, publishing doesn't change production,
+so the chat shows no status: see [CLI deployments][ref-cli-deployments].
 
 ## Next steps
 
@@ -157,3 +181,5 @@ changes][ref-publish].
 [ref-explore-dialog]: /docs/explore-analyze/explore#the-explore-dialog
 [ref-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql
 [ref-publish]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-build-logs]: /admin/deployment#build-logs
+[ref-cli-deployments]: /docs/data-modeling/dev-mode#cli-deployments
