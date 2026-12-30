@@ -13,6 +13,7 @@ use crate::metastore::MetaStoreFs;
 use crate::remotefs::RemoteFile;
 use crate::CubeError;
 use chrono::{DateTime, Utc};
+use rand::{thread_rng, Rng};
 use std::future::Future;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -191,8 +192,8 @@ impl Ownership {
                 break (None, None);
             }
             log::warn!("Trying again to own the metastore: {}", error);
-            // Differs between nodes, so that they don't collide again.
-            let jitter = Duration::from_millis((id.as_u128() % 200) as u64);
+            // Drawn again each time, or two nodes that happen to wait equally long always collide.
+            let jitter = Duration::from_millis(thread_rng().gen_range(0..200));
             tokio::time::sleep(jitter + Duration::from_millis(100 << attempt)).await;
         };
         // Loading the metastore can do without it.
