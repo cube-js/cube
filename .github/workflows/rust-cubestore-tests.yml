@@ -2,26 +2,17 @@ name: Cube Store tests
 
 # One definition for PRs (rust-cubestore.yml) and master (rust-cubestore-master.yml). A PR can only reuse
 # dependencies compiled on master or in the same PR.
-# Permissions come from the caller, because only remote-tests needs id-token. All callers need:
-#   contents: read
-#   actions: read # find and download dependencies from earlier runs
 on:
   workflow_call:
-    inputs:
-      remote-tests:
-        description: 'Also run the tests that use S3 and GCS. Needs the secrets and id-token: write'
-        type: boolean
-        default: false
-    secrets:
-      CUBESTORE_AWS_ROLE_ARN:
-        required: false
-      SERVICE_ACCOUNT_JSON:
-        required: false
 
 env:
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
   RUSTUP_MAX_RETRIES: 10
+
+permissions:
+  contents: read
+  actions: read # find and download dependencies from earlier runs
 
 jobs:
   # Not a step of the test job: it builds only metadata, which the tests can't reuse
@@ -74,9 +65,9 @@ jobs:
           # override: true # this is by default on
           rustflags: ""
           cache: false
-      # Compiling the dependencies is half of the job. They are reused until their versions, a Cargo.toml, the Cargo configuration or this file changes.
+      # Compiling the dependencies is half of the job. They are reused until a Cargo.toml, the Cargo configuration or this file changes.
       # Artifacts and no cargo cache: a PR can't read the cache of another PR, and at 2 GB it's usually evicted before the next run.
-      # Cargo checks what is restored and compiles what doesn't match. If a step fails, it compiles everything.
+      # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
       - name: Hash dependencies
         id: deps
         run: |
@@ -85,7 +76,7 @@ jobs:
           JOB="$(git rev-parse HEAD:.github/workflows/rust-cubestore-tests.yml)"
           DEPS="$(./.github/actions/cubestore-deps.sh key x86_64-unknown-linux-gnu "$JOB")"
           echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
-      - name: Find dependencies built from the same versions
+      - name: Find dependencies of an earlier build
         id: find-deps
         continue-on-error: true
         timeout-minutes: 2
@@ -117,28 +108,15 @@ jobs:
         if: startsWith(matrix.shard, 'unit')
         run: cargo test --lib --bins --no-run
         working-directory: rust/cubestore
-      - name: Configure AWS credentials
-        if: startsWith(matrix.shard, 'unit') && inputs.remote-tests
-        uses: aws-actions/configure-aws-credentials@v6
-        with:
-          role-to-assume: ${{ secrets.CUBESTORE_AWS_ROLE_ARN }}
-          aws-region: us-west-2
-          role-duration-seconds: 7200
-          mask-aws-account-id: true
       - name: Run unit and doc tests
         if: startsWith(matrix.shard, 'unit')
         env:
-          REMOTE_TESTS: ${{ inputs.remote-tests }}
-          CUBESTORE_TEST_AWS_S3: "true"
-          SERVICE_ACCOUNT_JSON: ${{ secrets.SERVICE_ACCOUNT_JSON }}
           # LocalDirRemoteFs expect that std::env::temp_dir and its local dir is on same FS, to use `rename`
           # On Unix it's controlled by TMPDIR
           # When using `container` in GHA checkout will be located in `/__w`, and that's a separate mount from `/tmp`
           TMPDIR: /__w/tmp
           SHARD: ${{ matrix.shard }}
         run: |
-          # The tests run whenever these are set, even to an empty string
-          if [ "$REMOTE_TESTS" != "true" ]; then unset CUBESTORE_TEST_AWS_S3 SERVICE_ACCOUNT_JSON; fi
           # Split by the name of the test and not with -p, which can change the features of the dependencies and compile them again.
           # Both shards use the same pattern, so that a new test always runs in one of them.
           if [ "$SHARD" = "unit-iceberg" ]; then
@@ -163,7 +141,7 @@ jobs:
         id: pack-deps
         if: >-
           !cancelled() && matrix.shard == 'unit' && steps.compile-unit.outcome == 'success'
-          && steps.restore-deps.outcome != 'success'
+          && steps.restore-deps.outputs.exact != 'true'
         continue-on-error: true
         run: ./.github/actions/cubestore-deps.sh pack
       - name: Upload dependencies
