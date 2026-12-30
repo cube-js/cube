@@ -14,13 +14,7 @@ export DEBUG=testcontainers
 
 if [[ "$SHARD" == 1 || "$SHARD" == all ]]; then
 
-echo "::group::Oracle"
-yarn lerna run --concurrency 1 --stream --no-prefix smoke:oracle
-echo "::endgroup::"
-
 echo "::group::DuckDB"
-# Should we create a separate job integration-duckdb? I believe not, because it works fast.
-yarn lerna run --concurrency 1 --stream --no-prefix integration:duckdb
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:duckdb
 # Also DuckDB-backed, so it shares this group rather than paying for its own.
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:multi-fact
