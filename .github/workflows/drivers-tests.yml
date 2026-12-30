@@ -245,7 +245,8 @@ jobs:
           context: .
           file: ./packages/cubejs-docker/testing-drivers.Dockerfile
           tags: cubejs/cube:testing-drivers
-          push: ${{ (env.DOCKERHUB_USERNAME != '') }}
+          # The tests load the image from the artifact. Docker Hub has the one of master, for local runs.
+          push: ${{ github.event_name == 'push' && env.DOCKERHUB_USERNAME != '' }}
       - name: Verify JDBC runtime
         timeout-minutes: 1
         run: |
