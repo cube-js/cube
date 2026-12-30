@@ -153,13 +153,17 @@ describe('QueryBuilderService heuristics', () => {
       expect(query.timeDimensions.granularity).toBe('day');
     });
 
-    test('setQuery forgets the granularity of the previous query', async () => {
-      const { query } = await start();
+    test.each([true, false])('setQuery forgets the previous granularity, heuristics on: %s', async (enabled) => {
+      const { service, query } = await start();
       query.measures.add('Orders.count');
       query.timeDimensions.setGranularity('Orders.createdAt', 'month');
       query.dimensions.add('Orders.status');
 
+      if (!enabled) {
+        service.disableHeuristics();
+      }
       query.setQuery({ dimensions: ['Orders.status'], timeDimensions: [{ dimension: 'Orders.createdAt' }] });
+      service.enableHeuristics();
       query.dimensions.remove('Orders.status');
 
       expect(query.timeDimensions.granularity).toBe('day');

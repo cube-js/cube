@@ -111,17 +111,16 @@ export class QueryBuilderService {
     _query: Query,
     partialQuery?: Partial<TCubeQuery>
   ): TCubeQuery {
+    if (!partialQuery) {
+      this._sessionGranularity = null;
+    }
+
     if (this._disableHeuristics) {
       return newQuery;
     }
 
     // A whole query comes from the app or from a saved state: take it as it is
-    let query = newQuery;
-    if (partialQuery) {
-      query = this._applyHeuristics(newQuery, oldQuery || {});
-    } else {
-      this._sessionGranularity = null;
-    }
+    const query = partialQuery ? this._applyHeuristics(newQuery, oldQuery || {}) : newQuery;
     this._startDryRun(isQueryPresent(query) ? query : null);
 
     return query;

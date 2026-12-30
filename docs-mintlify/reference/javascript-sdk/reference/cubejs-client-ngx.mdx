@@ -170,9 +170,11 @@ As members change, the service adjusts the query and the chart type, like
   [default order][ref-default-order], and the pivot configuration to the default
   one for the new query.
 
-A query you pass to `setQuery` or `deserialize` is taken as it is. After each
-change, the service runs a dry run of the query and updates the pivot
-configuration from the response. To turn all of this off, call
+The service doesn't make these adjustments to a query you pass to `setQuery` or
+`deserialize`, but it can drop part of its `order` (see
+[Limitations](#limitations)). After each change to the query, the service runs a
+dry run and updates the pivot configuration from the response. To turn off the
+adjustments, the dry runs and the pivot configuration updates, call
 `disableHeuristics`.
 
 The module doesn't provide this service: add it to a component's `providers`,
@@ -246,7 +248,7 @@ The query the builder holds. Each field changes one part of it:
 | `measures`, `dimensions`, `segments` | `add(name)`, `remove(nameOrIndex)`, `replace(name, newName)`, `set(names)`, and `asArray()` for the members with their metadata. |
 | `timeDimensions` | `add(name)` replaces the time dimensions with this one. `setGranularity(nameOrIndex, granularity)`, `setDateRange(nameOrIndex, dateRange)`, `remove(name)`, `set(timeDimensions)`, `asArray()`. |
 | `filters` | `add({ member, operator, values })`, `update(memberOrIndex, fields)`, `remove(memberOrIndex)`, `replace(member, newMember)`, `set(filters)`, `asArray()`. |
-| `order` | `setMemberOrder(name, "asc" \| "desc" \| "none")`, `reorder(fromIndex, toIndex)`, `set(order)`, `of(name)`, `asObject()`, `asArray()`, and `orderMembers`, a `BehaviorSubject` of the members you can sort by. |
+| `order` | `setMemberOrder(name, "asc" \| "desc" \| "none")`, `reorder(fromIndex, toIndex)`, `set(order)` (see [Limitations](#limitations)), `of(name)`, `asObject()`, `asArray()`, and `orderMembers`, a `BehaviorSubject` of the members you can sort by. |
 
 The query itself has `setQuery(query)`, `setPartialQuery(fields)`,
 `setLimit(limit)`, `asCubeQuery()` for the query object to pass to
@@ -266,6 +268,11 @@ The members a user can add to the query, from the data model's metadata:
 - `watch` doesn't cancel the load of a previous query, so a slow earlier result
   can arrive after a later one. One failed query also ends the stream. Use
   `switchMap` with `load` and `catchError`, as shown under [`CubeClient`](#api).
+- `QueryBuilderService` removes an `order` written as an array of pairs. From an
+  `order` object, it removes each key that isn't the name of a measure, dimension
+  or time dimension in the query, such as a name with a granularity. Pass an
+  object with plain member names, such as
+  `{ "orders.created_at": "asc", "orders.count": "desc" }`.
 
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
