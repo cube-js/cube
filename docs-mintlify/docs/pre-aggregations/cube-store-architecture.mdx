@@ -186,10 +186,9 @@ are loaded. Each partition then splits once, with no 16-partition cap, so rows a
 rewritten at each level of repeated splits. This first split makes as many partitions
 as the larger of two numbers: the rows it merges divided by the table's row
 threshold, and the size of their chunk files divided by
-`CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`. Chunks that this first split leaves out because of
-[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](/reference/configuration/environment-variables#cubestore_deferred_table_build_max_rows)
-(see [Compaction](#compaction-in-detail)) are moved into the new partitions afterwards
-and compacted the regular way, which can split those partitions again.
+`CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`. The first split can leave chunks out to stay within its row and memory limits (see
+[Compaction](#compaction-in-detail)). Cube Store moves them into the new partitions
+afterwards and compacts them the regular way, which can split those partitions again.
 
 ### Compaction {#compaction-in-detail}
 
@@ -269,7 +268,8 @@ holds. A partition with more than `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chu
 first has its smallest ones merged until it has at most that many. These merges and that compaction take up to
 `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks and
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](/reference/configuration/environment-variables#cubestore_deferred_table_build_max_rows)
-rows, with no byte limit, instead of the budget in step 1.
+rows, in place of the row and disk limits in step 1. The memory limit in step 1
+still applies.
 
 ### Streaming data and unique keys
 
