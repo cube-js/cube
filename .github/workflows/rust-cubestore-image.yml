@@ -64,6 +64,8 @@ jobs:
       - name: Save dependencies
         if: steps.deps.outputs.missing == 'true'
         continue-on-error: true
+        # Less than the job, which a stalled upload would fail otherwise. With deps-only, this step also compiles.
+        timeout-minutes: 45
         uses: ./.github/actions/cubestore-image-deps
         with:
           command: save
