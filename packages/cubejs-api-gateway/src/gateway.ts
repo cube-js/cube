@@ -102,6 +102,7 @@ import {
   normalizeQueryCancelPreAggregations,
   normalizeQueryPreAggregationPreview,
   normalizeQueryPreAggregations,
+  normalizeQueryPreAggregationsQueue,
   parseInputMemberExpression,
   preAggsJobsRequestSchema,
   remapToQueryAdapterFormat,
@@ -846,6 +847,7 @@ class ApiGateway {
 
       app.post('/cubejs-system/v1/pre-aggregations/queue', jsonParser, systemMiddlewares, systemAsyncHandler(async (req, res) => {
         await this.getPreAggregationsInQueue({
+          query: req.body?.query,
           context: req.context,
           res: this.resToResultFn(res)
         });
@@ -1690,15 +1692,17 @@ class ApiGateway {
     return 'pre_agg_not_found';
   }
 
+  /** Lists the build queue of the query's `dataSource`, or of the default one */
   public async getPreAggregationsInQueue(
-    { context, res }: { context: RequestContext, res: ResponseResultFn }
+    { query, context, res }: { query?: any, context: RequestContext, res: ResponseResultFn }
   ) {
     const requestStarted = new Date();
 
     try {
+      const { dataSource } = query ? normalizeQueryPreAggregationsQueue(this.parseQueryParam(query)) : {};
       const orchestratorApi = await this.getAdapterApi(context);
       await res({
-        result: await orchestratorApi.getPreAggregationQueueStates()
+        result: await orchestratorApi.getPreAggregationQueueStates(dataSource)
       });
     } catch (e: any) {
       this.handleError({

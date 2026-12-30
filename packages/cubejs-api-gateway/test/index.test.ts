@@ -1832,6 +1832,54 @@ describe('API Gateway', () => {
       });
     });
 
+    describe('/cubejs-system/v1/pre-aggregations/queue', () => {
+      const queueFactory = async () => {
+        const adapterApi: any = new AdapterApiMock();
+        adapterApi.getPreAggregationQueueStates = jest.fn(async (dataSource = 'default') => [{ queryKey: `${dataSource}_build` }]);
+        const { app } = await createApiGateway(
+          adapterApi,
+          new DataSourceStorageMock(),
+          { playgroundAuthSecret: 'test12345' }
+        );
+        const token = generateAuthToken({ uid: 5, scope: ['dev-token'] }, {}, 'test12345');
+        const post = (body?: object) => request(app).post('/cubejs-system/v1/pre-aggregations/queue')
+          .set('Content-type', 'application/json')
+          .set('Authorization', `Bearer ${token}`)
+          .send(body);
+
+        return { post, getStates: adapterApi.getPreAggregationQueueStates };
+      };
+
+      test('lists the queue of the requested data source', async () => {
+        const { post } = await queueFactory();
+
+        const res = await post({ query: { dataSource: 'warehouse' } }).expect(200);
+
+        expect(res.body).toEqual({ result: [{ queryKey: 'warehouse_build' }] });
+      });
+
+      test.each([
+        ['no body', undefined],
+        ['an empty body', {}],
+        ['an empty query', { query: {} }],
+      ])('lists the default data source\'s queue with %s', async (_name, body) => {
+        const { post } = await queueFactory();
+
+        const res = await post(body).expect(200);
+
+        expect(res.body).toEqual({ result: [{ queryKey: 'default_build' }] });
+      });
+
+      test('rejects a data source that is not a string', async () => {
+        const { post, getStates } = await queueFactory();
+
+        const res = await post({ query: { dataSource: 1 } }).expect(400);
+
+        expect(res.body.error).toContain('"dataSource" must be a string');
+        expect(getStates).not.toHaveBeenCalled();
+      });
+    });
+
     test('pre-aggregations reads refresh SQL without expanding partitions', async () => {
       const listSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationsWithRefreshSql');
       const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions');
