@@ -3,6 +3,7 @@ use crate::physical_plan::filter::ToSql;
 use crate::physical_plan::SqlEvaluatorVisitor;
 use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_templates::PlanSqlTemplates;
+use crate::planner::symbols::DimensionType;
 use crate::planner::FiltersContext;
 use crate::planner::{MeasureRenderModifier, MemberId, MemberSymbol};
 use cubenativeutils::CubeError;
@@ -11,7 +12,8 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 /// Intercepts rendering for members masked by query-tools and
-/// substitutes the configured `mask_sql` expression. When a mask
+/// substitutes the configured `mask_sql` expression, or the default mask
+/// for the member's type when it has none. When a mask
 /// filter is set, wraps the result in a `CASE WHEN filter THEN
 /// original ELSE mask END`. Pass-through for non-masked members.
 pub struct MaskedSqlNode {
@@ -95,7 +97,7 @@ impl MaskedSqlNode {
                 templates,
             )?
         } else {
-            "(NULL)".to_string()
+            default_mask_sql(node.member_type(), &query_tools, templates)?
         };
 
         let Some(filter_item) = mask_filter else {
@@ -158,6 +160,40 @@ impl MaskedSqlNode {
             )?))
         }
     }
+}
+
+/// What a masked member with no `mask` of its own renders as: the default mask
+/// for its type — a `number` inline, a `boolean` true only for `true`, a
+/// `string` as a param, a `time` as a timestamp param — or `NULL` when its type
+/// has none.
+fn default_mask_sql(
+    member_type: Option<&str>,
+    query_tools: &QueryTools,
+    templates: &PlanSqlTemplates,
+) -> Result<String, CubeError> {
+    let masks = query_tools.default_masks();
+    let sql = match member_type.and_then(|t| DimensionType::from_str(t).ok()) {
+        Some(DimensionType::Number) => masks
+            .number
+            .as_ref()
+            .filter(|v| !v.trim().is_empty())
+            .map(|v| format!("({v})")),
+        Some(DimensionType::Boolean) => match &masks.boolean {
+            Some(v) => Some(format!(
+                "({})",
+                templates.bool_literal(v.eq_ignore_ascii_case("true"))?
+            )),
+            None => None,
+        },
+        Some(DimensionType::String) => masks.string.as_ref().map(|v| query_tools.allocate_param(v)),
+        // Typed, so the time zone and granularity functions can take it.
+        Some(DimensionType::Time) => match &masks.time {
+            Some(v) => Some(templates.time_stamp_cast(query_tools.allocate_param(v))?),
+            None => None,
+        },
+        None => None,
+    };
+    Ok(sql.unwrap_or_else(|| "(NULL)".to_string()))
 }
 
 impl SqlNode for MaskedSqlNode {

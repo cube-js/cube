@@ -1,5 +1,6 @@
 use crate::cube_bridge::base_query_options::{
-    FilterItem, FilterValue, MaskedMemberItem, OrderByItem, SubQueryFilterItem, TimeDimension,
+    DefaultMasks, FilterItem, FilterValue, MaskedMemberItem, OrderByItem, SubQueryFilterItem,
+    TimeDimension,
 };
 use serde::de;
 use serde::{Deserialize, Deserializer};
@@ -62,6 +63,8 @@ pub struct YamlBaseQueryOptions {
     pub timezone: Option<String>,
     #[serde(default, rename = "maskedMembers")]
     pub masked_members: Option<Vec<MaskedMemberItem>>,
+    #[serde(default, rename = "defaultMasks")]
+    pub default_masks: Option<DefaultMasks>,
     #[serde(default, rename = "subQueryFilters")]
     pub sub_query_filters: Option<Vec<SubQueryFilterItem>>,
 }

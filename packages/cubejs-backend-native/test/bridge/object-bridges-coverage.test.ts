@@ -42,6 +42,7 @@ const BRIDGES: BridgeSpec[] = [
       'cubestore_support_multistage',
       'cubestore_union_full_key_aggregate',
       'data_source',
+      'default_masks',
       'dimensions',
       'disable_external_pre_aggregations',
       'disable_rollup_pre_aggregations',

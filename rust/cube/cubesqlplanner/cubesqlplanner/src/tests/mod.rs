@@ -6,6 +6,7 @@ mod contract;
 mod cube_evaluator;
 mod cube_names_collector;
 mod date_filters;
+mod default_masks;
 mod dimension_symbol;
 mod filter;
 mod filter_params_callback_column;

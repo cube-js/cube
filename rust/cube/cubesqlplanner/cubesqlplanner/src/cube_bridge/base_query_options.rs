@@ -154,6 +154,16 @@ pub struct MaskedMemberItem {
     pub filter: Option<FilterItem>,
 }
 
+/// What a masked member with no `mask` of its own renders as, by its type: the
+/// `CUBEJS_ACCESS_POLICY_MASK_*` values. A type with no value masks as `NULL`.
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct DefaultMasks {
+    pub string: Option<String>,
+    pub number: Option<String>,
+    pub boolean: Option<String>,
+    pub time: Option<String>,
+}
+
 /// A filter the sub-query of a `sub_query` dimension always applies, whatever
 /// the query filters by.
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -249,6 +259,8 @@ pub struct BaseQueryOptionsStatic {
     pub convert_tz_for_raw_time_dimension: Option<bool>,
     #[serde(rename = "maskedMembers")]
     pub masked_members: Option<Vec<MaskedMemberItem>>,
+    #[serde(rename = "defaultMasks", default)]
+    pub default_masks: Option<DefaultMasks>,
     #[serde(rename = "subQueryFilters", default)]
     pub sub_query_filters: Option<Vec<SubQueryFilterItem>>,
     #[serde(rename = "memberToAlias", default)]

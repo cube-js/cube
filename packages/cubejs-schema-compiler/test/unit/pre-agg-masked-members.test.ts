@@ -71,9 +71,11 @@ views:
       preAggregationsSchema: '',
     });
     const preAggregations: any[] = pgQuery.preAggregations?.preAggregationsDescription() || [];
-    const [sql] = pgQuery.buildSqlAndParams();
-    return { sql, tableNames: preAggregations.map(p => p.tableName) };
+    const [sql, params] = pgQuery.buildSqlAndParams();
+    return { sql, params, tableNames: preAggregations.map(p => p.tableName) };
   };
+
+  const tesseractIt = getEnv('nativeSqlPlanner') ? it : it.skip;
 
   beforeAll(async () => {
     await compilers.compile();
@@ -88,6 +90,29 @@ views:
     expect(tableNames).toEqual(['workers_by_gender']);
     expect(sql).toMatch(/\(?NULL\)? "workers__gender"/);
     expect(sql).not.toContain('"workers__gender" "workers__gender"');
+  });
+
+  // The legacy planner reads a rollup with the mask as NULL.
+  tesseractIt('masks a cube dimension read from the rollup with the default mask', () => {
+    const saved = process.env.CUBEJS_ACCESS_POLICY_MASK_STRING;
+    process.env.CUBEJS_ACCESS_POLICY_MASK_STRING = 'hidden';
+
+    try {
+      const { sql, params, tableNames } = buildQuery(
+        { dimensions: ['workers.gender'], measures: ['workers.count'] },
+        ['workers.gender']
+      );
+
+      expect(tableNames).toEqual(['workers_by_gender']);
+      expect(sql).toMatch(/\$1 "workers__gender"/);
+      expect(params).toEqual(['hidden']);
+    } finally {
+      if (saved === undefined) {
+        delete process.env.CUBEJS_ACCESS_POLICY_MASK_STRING;
+      } else {
+        process.env.CUBEJS_ACCESS_POLICY_MASK_STRING = saved;
+      }
+    }
   });
 
   it('masks a dimension-only query read from the rollup', () => {
@@ -155,7 +180,6 @@ views:
 
   // Stored columns computed from a masked member hold raw-derived values, so
   // such a query is answered from the source, where the mask applies.
-  const tesseractIt = getEnv('nativeSqlPlanner') ? it : it.skip;
 
   tesseractIt('does not serve a stored dimension computed from a masked member', () => {
     const { sql, tableNames } = buildQuery({ dimensions: ['people.full_name_upper'] }, ['workers.full_name']);

@@ -4,7 +4,7 @@ use super::JoinTreeCache;
 use super::QueryModelContext;
 use super::RequestOptions;
 use crate::cube_bridge::base_query_options::{
-    FilterItem as NativeFilterItem, MaskedMemberItem, SubQueryFilterItem,
+    DefaultMasks, FilterItem as NativeFilterItem, MaskedMemberItem, SubQueryFilterItem,
 };
 use crate::cube_bridge::base_tools::BaseTools;
 use crate::cube_bridge::evaluator::CubeEvaluator;
@@ -51,6 +51,7 @@ impl State {
         export_annotated_sql: bool,
         convert_tz_for_raw_time_dimension: bool,
         masked_members: Option<Vec<MaskedMemberItem>>,
+        default_masks: Option<DefaultMasks>,
         sub_query_filters: Option<Vec<SubQueryFilterItem>>,
         member_to_alias: Option<HashMap<String, String>>,
         max_member_resolution_depth: Option<usize>,
@@ -65,6 +66,7 @@ impl State {
             export_annotated_sql,
             convert_tz_for_raw_time_dimension,
             masked_members.clone(),
+            default_masks,
             model_context,
         )?;
 

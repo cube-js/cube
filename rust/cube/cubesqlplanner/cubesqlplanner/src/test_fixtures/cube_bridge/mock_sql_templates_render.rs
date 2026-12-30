@@ -561,6 +561,17 @@ impl MockSqlTemplatesRender {
             .expect("Positional params templates should always parse successfully")
     }
 
+    /// Postgres defaults with boolean literals spelled as MSSQL spells them.
+    pub fn default_templates_with_bit_booleans() -> Self {
+        let mut templates = Self::default_templates_map();
+        templates.insert("expressions/true".to_string(), "CAST(1 AS BIT)".to_string());
+        templates.insert(
+            "expressions/false".to_string(),
+            "CAST(0 AS BIT)".to_string(),
+        );
+        Self::try_new(templates).expect("Bit boolean templates should always parse successfully")
+    }
+
     /// Postgres defaults for a data source dialect that combines multi-stage
     /// results with `UNION ALL`, as `TrinoQuery` does.
     pub fn default_templates_with_union_full_key_aggregate() -> Self {
