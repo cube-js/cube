@@ -61,7 +61,40 @@ jobs:
       contents: read
       actions: read # find and download dependencies from earlier runs
 
+  # TEMPORARY, only to test this PR
+  image-old-deps-o1:
+    uses: ./.github/workflows/rust-cubestore-image.yml
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
+    with:
+      deps-only: true
+      lock-of: d21a8f424e025fa8c8851abc5a1fd8b850da1f2f
+      opt-level: '1'
+
+  # TEMPORARY, only to test this PR
+  image-old-deps-o3:
+    uses: ./.github/workflows/rust-cubestore-image.yml
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
+    with:
+      deps-only: true
+      lock-of: d21a8f424e025fa8c8851abc5a1fd8b850da1f2f
+      opt-level: '3'
+
+  # TEMPORARY, only to test this PR
+  docker-image-o3:
+    needs: [image-old-deps-o3]
+    uses: ./.github/workflows/rust-cubestore-image.yml
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
+    with:
+      opt-level: '3'
+
   docker-image-latest:
+    needs: [image-old-deps-o1]
     uses: ./.github/workflows/rust-cubestore-image.yml
     permissions:
       contents: read

@@ -10,6 +10,13 @@ on:
         description: 'Only compile and keep the dependencies if they changed, and build no image'
         type: boolean
         default: false
+      # TEMPORARY, only to test this PR
+      lock-of:
+        type: string
+        default: ''
+      opt-level:
+        type: string
+        default: '1'
 
 permissions:
   contents: read
@@ -35,10 +42,18 @@ jobs:
       # rust-cubestore-master.yml and publish.yml keep it for the image.
       BUILD_ARGS: |
         WITH_AVX2=${{ matrix.with-avx2 }}
-        CARGO_PROFILE_RELEASE_OPT_LEVEL=1
+        CARGO_PROFILE_RELEASE_OPT_LEVEL=${{ inputs.opt-level }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: TEMPORARY, use an older Cargo.lock
+        if: inputs.lock-of != ''
+        env:
+          COMMIT: ${{ inputs.lock-of }}
+        run: |
+          git fetch --depth=1 origin "$COMMIT"
+          git checkout FETCH_HEAD -- rust/cubestore/Cargo.lock
+          git -c user.name=ci -c user.email=ci@localhost commit -m "Older Cargo.lock"
       - name: Restore dependencies
         id: deps
         continue-on-error: true
