@@ -97,8 +97,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ./rust/cubesql -> target
-          # Not the key of lint: an exact match is never saved again, so the job that saves
-          # first would keep the other one compiling its dependencies in every run
+          # Change this key when the flags of the dependencies change, e.g. with a new cargo-llvm-cov:
+          # an exact match is never saved again, so every run would compile them again
           key: cubesql-unit-${{ runner.OS }}-x86_64-unknown-linux-gnu
           shared-key: cubesql-unit-${{ runner.OS }}-x86_64-unknown-linux-gnu
       - name: Install lld
