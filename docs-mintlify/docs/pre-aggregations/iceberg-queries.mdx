@@ -332,7 +332,7 @@ If partitions have many small files,
     15 digits. To avoid this in an addition, subtraction or multiplication, cast the number:
     `amount * CAST(1.2 AS DECIMAL(2, 1))`. In a division, cast it only if the statement is in the
     Postgres dialect, as the
-    [SQL of cubes on Cube Store](/admin/connect-to-data/data-sources/cube-store#write-sql-for-your-cubes) is.
+    [SQL of cubes on Cube Store](/reference/cubestore/postgres-dialect#ratios-of-decimals) is.
 - In statements that aren't in the Postgres dialect, and in the queries of all [views][ref-views],
   a division of two `DECIMAL` values, or of a `DECIMAL` value and a whole number, keeps only 4 more
   digits after the point than the first value has, and cuts off the rest.
@@ -343,7 +343,7 @@ If partitions have many small files,
   [Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs). In both, cast the column to
   `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`. In the SQL API, cubes can return `NULL`
   instead of such a value, with no error: see the
-  [limitations of cubes on Cube Store](/admin/connect-to-data/data-sources/cube-store#limitations).
+  [limits of dates in cubes on Cube Store](/reference/cubestore/postgres-dialect#dates-before-1677-or-after-2262).
 - Cube Store creates timestamp columns with a precision of microseconds. If you
   [copy a table](/docs/pre-aggregations/iceberg-table-changes#copy-a-table) that has columns of the Iceberg type `timestamp_ns` or
   `timestamptz_ns`, or read such columns in a `CREATE TABLE ... AS`, the new table lacks the

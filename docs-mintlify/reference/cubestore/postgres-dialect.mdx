@@ -1,0 +1,248 @@
+---
+title: Postgres dialect for cubes
+description: Write the SQL of cubes on Cube Store tables. See where the Postgres dialect of Cube Store differs from Postgres, and how to get correct ratios, times and dates.
+---
+
+When [Cube Store is a data source][ref-data-source], the `sql` of your cubes, dimensions and
+measures is in a Postgres dialect. Use this page to find what to write where this dialect differs
+from Postgres. Some of the differences change a result with no error.
+
+This dialect applies only to cubes. Statements that you run in a MySQL client or a
+[Source SQL tab][ref-source-sql] are in another dialect, similar to MySQL. For these, see
+[Cube Store SQL commands](/reference/cubestore/sql-commands) and
+[Iceberg queries](/docs/pre-aggregations/iceberg-queries). Only
+[Decimals in stored tables](#decimals-in-stored-tables) also covers a statement that you run there,
+`CREATE TABLE ... AS`.
+
+## Names
+
+Put a name in double quotes if it has uppercase letters, as in `{CUBE}."customerId"`. Cube Store reads
+an unquoted `customerId` as `customerid`. Backticks don't work.
+
+## Numbers
+
+### Ratios of decimals
+
+A small ratio, such as `0.01 / 90000000`, can come back from a pre-aggregation as `0`, with no error. To
+keep about 15 digits in total everywhere, cast the first value to `DOUBLE PRECISION`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+measures:
+  - name: average_order_value
+    sql: "{revenue}::double precision / {count}"
+    type: number
+```
+
+```javascript title="JavaScript"
+measures: {
+  average_order_value: {
+    sql: `${revenue}::double precision / ${count}`,
+    type: `number`
+  }
+}
+```
+
+</CodeGroup>
+
+Without the cast, the number of digits depends on where Cube Store calculates the ratio. This applies to
+a ratio of two decimals, or of a decimal and a whole number:
+
+| Where the ratio is calculated | Digits after the point |
+| --- | --- |
+| In a query of your tables, or from the values in a pre-aggregation with [`external: false`][ref-external] | As many as in Postgres, but usually no more than 28 |
+| From the values in any other pre-aggregation | 4 more than the first value has in the pre-aggregation, and only 4 if it's a whole number. The rest is cut off |
+| In the build of a pre-aggregation that stores the ratio | 10 by default. See [Decimals in stored tables](#decimals-in-stored-tables) |
+
+The cast also prevents the error `Arithmetic overflow`. A ratio from the values in a pre-aggregation can
+fail with it if the first value is large, such as `2000000000000000` in a `DECIMAL(38, 10)`.
+
+The SQL API returns dimensions and measures of type `number` with about 15 digits in total, even if the
+ratio has more.
+
+### Decimals in stored tables
+
+A pre-aggregation, or a table that you create with [`CREATE TABLE ... AS`][ref-copy], can keep fewer
+digits of a decimal than the query returns. By default, a decimal column keeps up to 27 digits. If its
+type has more than 5 digits after the point, the column keeps 10 there and up to 17 before the point.
+
+Stored ratios keep this many digits after the point:
+
+| Stored in | By default | With [`CUBESTORE_ALLOW_DECIMAL128`][ref-decimal128] set to `true` |
+| --- | --- | --- |
+| A pre-aggregation | 10 | Usually from 6 to 28, depending on the types of the two values: 20 for two `DECIMAL(18, 2)` values, 10 for two sums of such values, and 6 for two `DECIMAL(38, 10)` values |
+| A table from `CREATE TABLE ... AS` | 4 more than the first value has, but no more than 10. A ratio of two `DECIMAL(18, 2)` values keeps 6 | 4 more than the first value has |
+
+So, the variable gives some ratios more digits, and ratios of wide decimals fewer. To keep about 15
+digits in total with any types, cast the first value to `DOUBLE PRECISION`.
+
+For other decimals, the variable keeps up to 38 digits. If you run Cube Store yourself, you can set it
+to `true` on every node.
+
+If the digits of a value don't fit in its column:
+
+- **After the point,** Cube Store rounds them.
+- **Before the point,** the build or the statement fails with `Can't store a value of the column`. If
+  you can't set the variable, cast the value to a decimal type with at most 5 digits after the point,
+  such as `DECIMAL(27, 2)`. If it has too many digits before the point for that, cast it to
+  `DOUBLE PRECISION`. For a pre-aggregation, add the cast to the `sql` of the dimension or measure.
+  For a `CREATE TABLE ... AS`, add it to the query.
+
+[Builds that load rows into Cube][ref-loading-builds] do neither. See [Limitations](#limitations).
+
+### Numbers as text
+
+`TO_CHAR` can't format numbers. Use `amount::decimal(18, 2) || ''` instead, which returns text such as
+`10.50`.
+
+## Dates and times
+
+### Time zones
+
+Cube converts a `time` dimension to the [time zone of the query][ref-time-zone], so don't convert it
+to local time in its `sql`. In other dimensions and measures, convert the column, not a reference to
+a `time` dimension, such as `{created_at}`, because Cube already converts the dimension.
+
+| To get | Use |
+| --- | --- |
+| Text in the time zone of the query, for example in a `string` dimension | `TO_CHAR` on the result of [`SQL_UTILS.convertTz`][ref-sql-utils] |
+| Text in one fixed time zone | `TO_CHAR(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York', '%Y-%m-%d %H:%M')` |
+| A timestamp in the time zone of the query, for example in a measure | `SQL_UTILS.convertTz` |
+| A timestamp in one fixed time zone | `TO_LOCAL_TIME(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York')` |
+
+In the last row, keep `TO_LOCAL_TIME`. Without it, a query that reads only tables of Cube Store
+itself fails with `Unsupported data type`. A query of Iceberg or Hive tables, which are in preview,
+and a pre-aggregation that [Cube Store builds by itself][ref-builds], get the time in UTC, with no
+error. If you cast the value to `timestamp` instead, you always get the time in UTC.
+
+### Patterns
+
+Give `TO_CHAR` and `TO_TIMESTAMP` strftime patterns, such as `'%Y-%m-%d'`. With a Postgres pattern, such
+as `'YYYY-MM-DD'`, `TO_TIMESTAMP` fails, and `TO_CHAR` returns the pattern itself, with no error.
+
+`TO_TIMESTAMP` needs a full date, or `'%s'` for seconds since 1970: a pattern such as `'%Y-%m'`
+fails. If the pattern has hours, it also needs minutes, and `%p` with the 12-hour `%I`. Otherwise,
+`TO_TIMESTAMP` returns midnight, with no error.
+
+### Dates without a time
+
+Use `DATE_TRUNC('day', created_at)` instead of `created_at::date` or `CAST(created_at AS DATE)`, and
+`TO_TIMESTAMP` instead of `TO_DATE`. Cube Store can't return a `DATE`. If the `sql` of a dimension or
+measure returns one, queries that read it can fail with `unsupported type Date32`, and so can
+[builds that load rows into Cube][ref-loading-builds]. Queries of Iceberg and Hive tables don't have
+this problem, because Cube Store returns their dates as timestamps.
+
+In the SQL API, a cast to text of an expression with a date in it, such as
+`MAX(created_at::date)::text`, includes the time. A cast of the date itself, such as
+`created_at::date::text`, doesn't.
+
+### Dates before 1677 or after 2262
+
+A query can't always return a date or timestamp outside of 1677-09-21 to 2262-04-11, for example
+`9999-12-31`. To get such a value in every API, add a `string` dimension that casts the column to text,
+as in `CAST(valid_to AS VARCHAR)`. Without the cast:
+
+- A query that reads only tables of Cube Store itself, which include pre-aggregations, fails with
+  an error such as `has a time outside of 1677-09-21 to 2262-04-11`.
+- A query of Iceberg or Hive tables returns the value in the REST (JSON) API. In the SQL API,
+  a `time` dimension, or `MIN` or `MAX` of one, returns `NULL` instead, with no error.
+
+Queries of all these tables also fail in these cases:
+
+- They filter by a date outside of this range, as in `valid_to = '9999-12-31'` or a date range
+  that ends in 9999. Filter by a date inside it instead, as in `valid_to > '2262-01-01'`.
+- They group such values by a granularity of a week or longer, or by a
+  [custom granularity][ref-custom-granularities] with an `interval` other than `1 second`,
+  `1 minute`, `1 hour` or `1 day`, such as `15 minutes` or `24 hours`. Set a date range that leaves
+  these values out, such as `2000-01-01` to `2100-12-31`.
+- They compare an interval with the difference of two timestamps that are more than about 292 years
+  apart, as in `valid_to - valid_from > INTERVAL '1 day'`. Compare seconds instead, as in
+  `EXTRACT(EPOCH FROM valid_to) - EXTRACT(EPOCH FROM valid_from) > 86400`.
+
+## Time between two timestamps
+
+To get the time between two timestamps, calculate it in seconds:
+
+```sql
+EXTRACT(EPOCH FROM shipped_at) - EXTRACT(EPOCH FROM created_at)
+```
+
+For hours, divide the result by 3600. If the timestamps have fractions of a second, round the result
+before you group or compare it, as in
+`ROUND((EXTRACT(EPOCH FROM shipped_at) - EXTRACT(EPOCH FROM created_at)) * 1000) / 1000`.
+
+Other ways that work in Postgres don't work here, or return something else:
+
+- **`EXTRACT(EPOCH FROM (shipped_at - created_at))`** can drop the fraction of a second. It returns
+  `NULL`, with no error, if the timestamps are more than 68 years apart.
+- **`EXTRACT(HOUR FROM (shipped_at - created_at))`** returns the whole time in hours: 1445 for 60 days
+  and 5 hours, where Postgres returns 5. To get 5, add `% 24`. `MINUTE` also returns the whole
+  time, and needs `% 60`. For `SECOND`, use
+  `(EXTRACT(EPOCH FROM shipped_at) - EXTRACT(EPOCH FROM created_at)) % 60`, which keeps the fraction of
+  a second.
+- **`shipped_at - created_at`** can't be the result of a dimension or measure. A query that reads only
+  tables of Cube Store itself fails. Queries of Iceberg and Hive tables, and pre-aggregations that Cube
+  Store builds by itself, return text such as `PT192600S`. In the SQL API, that text is `NULL` if the
+  dimension or measure is a number.
+- **`INTERVAL '1 day' * days`** fails, because you can't multiply an interval. To add a number of days
+  to a timestamp, cast text to an interval: `created_at + (days || ' days')::interval`.
+
+### Compare with an interval
+
+You can compare the difference of two timestamps with an interval, as in
+`shipped_at - created_at > INTERVAL '1 day'`. This works with `=`, `>`, `BETWEEN` and `IN` with a list,
+including in `CASE` and in the `WHERE` of a subquery. It fails if the timestamps are
+[centuries apart](#dates-before-1677-or-after-2262).
+
+Don't mix a difference with an interval of days or months in any other way, because the result can be
+wrong, with no error. This applies to:
+
+- `GREATEST`, `LEAST`, `NULLIF`, `MIN` and `MAX`, as in
+  `GREATEST(shipped_at - created_at, INTERVAL '1 day')`;
+- `ORDER BY`, `GROUP BY`, `DISTINCT` and `IN` with a subquery, if some of the values are differences and
+  others are intervals.
+
+Use seconds instead, as in
+`GREATEST(EXTRACT(EPOCH FROM shipped_at) - EXTRACT(EPOCH FROM created_at), 86400)`.
+
+## Text
+
+- Cast the result of `STRING_AGG` to text, as in `STRING_AGG(status, ',')::text`. Without the cast,
+  a query that reads only tables of Cube Store itself fails. Queries of Iceberg and Hive tables, and
+  pre-aggregations that Cube Store builds by itself, don't need the cast.
+- Use `status LIKE 'a%'`, or `~` with a regular expression, as in `status ~ '^(active|new)$'`, instead
+  of `SIMILAR TO`. Cube Store reads the pattern of `SIMILAR TO` as a regular expression, and matches
+  any part of the value, with no error. So, `'a%'` doesn't match `active`, and `'active'` matches
+  `inactive`.
+
+## Limitations
+
+- Cube Store doesn't have some functions of Postgres, such as `MOD` (use `%`), `AGE` and
+  `PERCENTILE_DISC`. A query that calls one fails with an error such as `Invalid function 'mod'`.
+- [Builds that load rows into Cube][ref-loading-builds] can store a wrong number, with no error, if a
+  decimal has too many digits before the point for its column. They also cut off the digits after the
+  point that don't fit. Cast a value with more than 17 digits before the point as described in
+  [Decimals in stored tables](#decimals-in-stored-tables).
+- A query fails if two of its dimensions, or two of its measures, differ only in a cast or a time
+  zone, such as the dimensions `amount` and `amount::int`. The build of a pre-aggregation that has both
+  fails too. To one of them, add an operation that doesn't change its value. If the `sql` of a measure
+  has an aggregate function, put the operation inside it, as in `SUM(amount::int + 0)`. If more than two differ this way, repeat the operation,
+  as in `+ 0 + 0`, so that each one is different. The operation depends on the type:
+  - For text, `|| ''`, as in `amount::text || ''`. This also works after `TO_CHAR(…)`.
+  - For a number, `+ 0`, as in `amount::int + 0`.
+  - For a timestamp, `+ INTERVAL '0 days'`, as in `TO_LOCAL_TIME(…) + INTERVAL '0 days'`.
+
+For the limits of queries, joins and pre-aggregations of these cubes, see
+[Limitations of the Cube Store data source](/admin/connect-to-data/data-sources/cube-store#limitations).
+
+[ref-data-source]: /admin/connect-to-data/data-sources/cube-store
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
+[ref-copy]: /admin/connect-to-data/data-sources/cube-store#copy-a-table
+[ref-decimal128]: /reference/configuration/environment-variables#cubestore_allow_decimal128
+[ref-external]: /reference/data-modeling/pre-aggregations#external
+[ref-builds]: /admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies
+[ref-loading-builds]: /admin/connect-to-data/data-sources/cube-store#builds-that-load-rows-into-cube
+[ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
+[ref-time-zone]: /reference/core-data-apis/queries#time-zone
+[ref-sql-utils]: /reference/data-modeling/context-variables#sql_utils
