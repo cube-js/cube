@@ -4,6 +4,11 @@ on:
   push:
     paths:
       - '.github/workflows/rust-cubesql.yml'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
+      - '.github/actions/deps-archive.sh'
+      - '.github/actions/find-artifact/**'
+      - '.github/actions/.gitattributes'
       - 'packages/cubejs-backend-native/**'
       - 'rust/cube/**'
       - 'rust/cubesql/**'
@@ -12,6 +17,11 @@ on:
   pull_request:
     paths:
       - '.github/workflows/rust-cubesql.yml'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
+      - '.github/actions/deps-archive.sh'
+      - '.github/actions/find-artifact/**'
+      - '.github/actions/.gitattributes'
       - 'packages/cubejs-backend-native/**'
       - 'rust/cube/**'
       - 'rust/cubesql/**'
@@ -134,8 +144,9 @@ jobs:
           flags: cubesql
           fail_ci_if_error: false
 
+  # The builds don't wait for lint: they use nothing of it, and it takes over 4 minutes
   native_linux:
-    needs: [lint, latest-tag-sha]
+    needs: [latest-tag-sha]
     # Please use minimal possible version of ubuntu, because it produces constraint on glibc
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -199,6 +210,8 @@ jobs:
         uses: nick-fields/retry@v4
         env:
           CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress, and unpacking it takes up to 2 minutes
+          CYPRESS_INSTALL_BINARY: 0
         with:
           max_attempts: 3
           retry_on: error
@@ -247,9 +260,11 @@ jobs:
         run: yarn smoke:cubesql
 
   native_macos:
-    needs: [lint]
     runs-on: ${{ matrix.os-version }}
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
     name: Build ${{ matrix.os-version }} ${{ matrix.target }} ${{ matrix.node-version }} with Python ${{ matrix.python-version }}
 
     strategy:
@@ -273,12 +288,29 @@ jobs:
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt
+          cache: false
           target: ${{ matrix.target }}
       - name: Install Python
+        id: python
         uses: actions/setup-python@v7
         if: (matrix.python-version != 'fallback')
         with:
           python-version: ${{ matrix.python-version }}
+      # After Python: its exact version is in the name, because pyo3 keeps the path of its library
+      - name: Restore dependencies
+        id: deps
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
+        with:
+          command: restore
+          name: ${{ matrix.target }}-python-${{ steps.python.outputs.python-version || matrix.python-version }}
+          workflow: .github/workflows/rust-cubesql.yml
+      # The time limit above can stop the action before it deletes a part of the archive itself
+      - name: Delete partly restored dependencies
+        if: steps.deps.outputs.restored != 'true'
+        shell: bash
+        run: ./.github/actions/native-deps.sh clean
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
         with:
@@ -298,6 +330,8 @@ jobs:
         uses: nick-fields/retry@v4
         env:
           CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress, and unpacking it takes up to 2 minutes
+          CYPRESS_INSTALL_BINARY: 0
         with:
           max_attempts: 3
           retry_on: error
@@ -324,11 +358,23 @@ jobs:
           CUBESQL_STREAM_MODE: true
           CUBEJS_NATIVE_INTERNAL_DEBUG: true
         run: cd packages/cubejs-backend-native && yarn run test:unit
+      - name: Save dependencies
+        if: steps.deps.outputs.restored != 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
+        with:
+          command: save
+          name: ${{ matrix.target }}-python-${{ steps.python.outputs.python-version || matrix.python-version }}
+          workflow: .github/workflows/rust-cubesql.yml
+          target: ${{ matrix.target }}
 
   native_windows:
-    needs: [lint]
     runs-on: ${{ matrix.os-version }}
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
     name: Build ${{ matrix.os-version }} ${{ matrix.node-version }} with Python ${{ matrix.python-version }}
 
     strategy:
@@ -352,11 +398,28 @@ jobs:
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt
+          cache: false
       - name: Install Python
+        id: python
         uses: actions/setup-python@v7
         if: (matrix.python-version != 'fallback')
         with:
           python-version: ${{ matrix.python-version }}
+      # After Python: its exact version is in the name, because pyo3 keeps the path of its library
+      - name: Restore dependencies
+        id: deps
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
+        with:
+          command: restore
+          name: ${{ matrix.os-version }}-python-${{ steps.python.outputs.python-version || matrix.python-version }}
+          workflow: .github/workflows/rust-cubesql.yml
+      # The time limit above can stop the action before it deletes a part of the archive itself
+      - name: Delete partly restored dependencies
+        if: steps.deps.outputs.restored != 'true'
+        shell: bash
+        run: ./.github/actions/native-deps.sh clean
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
         with:
@@ -376,6 +439,8 @@ jobs:
         uses: nick-fields/retry@v4
         env:
           CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress, and unpacking it takes up to 2 minutes
+          CYPRESS_INSTALL_BINARY: 0
         with:
           max_attempts: 3
           retry_on: error
@@ -400,3 +465,12 @@ jobs:
           CUBESQL_STREAM_MODE: true
           CUBEJS_NATIVE_INTERNAL_DEBUG: true
         run: cd packages/cubejs-backend-native && yarn run test:unit
+      - name: Save dependencies
+        if: steps.deps.outputs.restored != 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
+        with:
+          command: save
+          name: ${{ matrix.os-version }}-python-${{ steps.python.outputs.python-version || matrix.python-version }}
+          workflow: .github/workflows/rust-cubesql.yml
