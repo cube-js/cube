@@ -4,6 +4,8 @@ on:
     paths:
       - '.github/workflows/push.yml'
       - '.github/workflows/master.yml'
+      - '.github/actions/find-artifact/**'
+      - '.github/actions/native-artifact.sh'
       - 'packages/**'
       - '.oxlintrc.json'
       - '.prettierrc'
@@ -47,13 +49,45 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     name: Build Linux Native backend for Dev image
+    permissions:
+      contents: read
+      actions: read # find and download the native module from earlier runs
+    outputs:
+      artifact: ${{ steps.sources.outputs.artifact }}
     container:
       image: cubejs/rust-cross:x86_64-unknown-linux-gnu-08092026-python-3.13
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      # A debug build, so it can't share the module of push.yml
+      - name: Hash native sources
+        id: sources
+        shell: bash
+        run: |
+          ARTIFACT="$(./.github/actions/native-artifact.sh native-dev-linux-x64-glibc-3.13 .github/workflows/master.yml)"
+          echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
+      # If the lookup or the download fails, the job builds the module.
+      - name: Find native module built from the same sources
+        id: find
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.github/actions/find-artifact
+        with:
+          name: ${{ steps.sources.outputs.artifact }}
+      - name: Download native module
+        id: reuse
+        if: steps.find.outputs.run-id != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.sources.outputs.artifact }}
+          path: ./packages/cubejs-backend-native/
+          run-id: ${{ steps.find.outputs.run-id }}
+          github-token: ${{ github.token }}
       - name: Install Rust
+        if: steps.reuse.outcome != 'success'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: 1.100.0
@@ -63,18 +97,22 @@ jobs:
           target: x86_64-unknown-linux-gnu
           cache: false
       - uses: Swatinem/rust-cache@v2
+        if: steps.reuse.outcome != 'success'
         with:
-          workspaces: ./rust/cubesql -> target
-          key: cubesql-x86_64-unknown-linux-gnu
-          shared-key: cubesql-x86_64-unknown-linux-gnu
+          workspaces: ./packages/cubejs-backend-native
+          key: native-dev-${{ runner.OS }}-x86_64-unknown-linux-gnu
+          shared-key: native-dev-${{ runner.OS }}-x86_64-unknown-linux-gnu
       - name: Install Node.js 24
+        if: steps.reuse.outcome != 'success'
         uses: actions/setup-node@v7
         with:
           node-version: 24
         # We don't need to install all yarn deps to build native
       - name: Install cargo-cp-artifact
+        if: steps.reuse.outcome != 'success'
         run: npm install -g cargo-cp-artifact@0.1
       - name: Build native (with Python)
+        if: steps.reuse.outcome != 'success'
         env:
           PYO3_PYTHON: python3.13
           CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
@@ -83,8 +121,9 @@ jobs:
       - name: Store build artifact for dev image
         uses: actions/upload-artifact@v7
         with:
-          name: "native-linux-x64-glibc-3.13.node"    # this name is referenced below in docker-image-dev
+          name: ${{ steps.sources.outputs.artifact }}
           path: ./packages/cubejs-backend-native/index.node
+          retention-days: 5
           overwrite: true
 
   docker-image-dev:
@@ -102,7 +141,7 @@ jobs:
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
-          name: "native-linux-x64-glibc-3.13.node"    # this name is referenced in above in native_linux
+          name: ${{ needs.build_native_linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
       - name: Login to DockerHub
         uses: docker/login-action@v4
