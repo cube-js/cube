@@ -453,12 +453,15 @@ integrations. Use one with the CLI through `--token` or `CUBE_API_KEY` (see
 
 ### `api-keys list`
 
-List the 100 newest API keys in the account, with their IDs and names. To see
-older keys, call the API, as [Limitations](#limitations) shows.
+List the API keys in the account, newest first, with their IDs and names.
 
 ```bash
 cube api-keys list
 ```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the keys: 100 per page by default, at most 200. |
 
 ### `api-keys create`
 
@@ -660,15 +663,6 @@ cube scim service-provider-config
 ```
 
 ## Limitations
-
-- `api-keys list` shows only the 100 newest keys and has no `--first` or
-  `--after`. To see the older ones, pass the `endCursor` of each page to [List API
-  keys](/api-reference/api-keys/list-api-keys), until `hasNextPage` is `false`:
-
-  ```bash
-  cube api-keys list --json > page1.json
-  cube api GET /api/v1/api-keys -q after="$(jq -r .pageInfo.endCursor page1.json)"
-  ```
 
 - `scim users list` and `scim groups list` ignore a `--filter` they don't
   support, such as `active eq false`, and list every user or group. In a script,
