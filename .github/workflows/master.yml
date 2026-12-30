@@ -103,6 +103,12 @@ jobs:
           components: rustfmt
           target: x86_64-unknown-linux-gnu
           cache: false
+      # Only used to keep dependencies, the module can be built without it
+      - name: Install zstd
+        if: steps.reuse.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: apt-get update && apt-get install -y --no-install-recommends zstd
       - name: Restore dependencies
         id: deps
         if: steps.reuse.outcome != 'success'
