@@ -183,6 +183,9 @@ jobs:
           components: rustfmt
           target: ${{ matrix.target }}
           cache: false
+      # The checkout belongs to another user. The git of the aarch64 images accepts this only from a config file, not from `-c`.
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$PWD"
       # Only used to keep dependencies, the module can be built without it
       - name: Install zstd
         continue-on-error: true
