@@ -67,8 +67,9 @@ createRoot(document.getElementById("root")).render(
 ```
 
 Then, in `App` or any other component under `Auth0Provider`, pass a function that
-returns the token to the [JavaScript SDK][ref-js-sdk], which calls it before each
-request:
+returns the token to the [JavaScript SDK][ref-js-sdk]. The SDK calls it at the start of
+each method call, such as `load`, and a slow query reuses that token (see
+[`cube`][ref-sdk-token]):
 
 ```jsx
 import { useMemo } from "react"
@@ -230,6 +231,7 @@ and click the check mark button to apply it:
 [link-openid-playground]: https://openidconnect.net/
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-js-sdk]: /reference/javascript-sdk
+[ref-sdk-token]: /reference/javascript-sdk/reference/cubejs-client-core#cube
 [ref-config-extend-context]: /reference/configuration/config#extend_context
 [ref-dev-mode]: /embedding/authentication/jwt#development-mode
 [ref-invalid-token]: /embedding/authentication/jwt#403-with-invalid-token

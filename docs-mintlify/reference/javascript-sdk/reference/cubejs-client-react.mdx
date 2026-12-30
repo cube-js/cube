@@ -112,7 +112,8 @@ queries: Cube runs it as a [data blending][ref-data-blending] query and returns
 one `ResultSet`. Use
 [`tablePivot`][ref-core-tablepivot], [`chartPivot`][ref-core-chartpivot] and
 other [`ResultSet`][ref-core-resultset] methods to shape the result for a table
-or a chart.
+or a chart. With an array of queries or a `compareDateRange`, they can put values
+in the wrong row (see [Limitations][ref-core-limitations]).
 
 ### `UseCubeQueryOptions`
 
@@ -123,7 +124,7 @@ or a chart.
 | `subscribe` | `boolean` | If `true`, the hook subscribes to the query and keeps `resultSet` up to date. Over HTTP, the client polls the API every `pollInterval` seconds of the `CubeApi` instance (default: 5). With the [WebSocket transport][ref-ws-transport], the server pushes the updates instead. The hook unsubscribes when the component unmounts. |
 | `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` while a changed query loads. If `false`, the previous result stays until the new one arrives. Default: `true`. |
 | `castNumerics` | `boolean` | If `true`, numeric values come back as JavaScript numbers instead of strings. A number outside `Number.MIN_SAFE_INTEGER` to [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] loses precision. Default: the `CubeProvider` option, or `false`. See [Limitations](#limitations). |
-| `cache` | [`CacheMode`][ref-core-cachemode] | How the server uses its cache for this query. See [Cache control][ref-cache-control]. It doesn't control any client-side caching. |
+| `cache` | [`CacheMode`][ref-core-cachemode] | How the server uses its cache for this query. See [Cache control][ref-cache-control]. It has no effect if `subscribe` is `true`. It doesn't control any client-side caching. |
 
 ### `UseCubeQueryResult`
 
@@ -132,9 +133,9 @@ or a chart.
 | `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result, or `null` while there is none. |
 | `isLoading` | `boolean` | `true` while the query runs. |
 | `error` | `Error` \| `null` | The error of the last run. |
-| `progress` | `ProgressResponse` \| `null` | The progress of a long-running query, from the API's [`Continue wait`][ref-continue-wait] responses. `null` until the first such response. |
+| `progress` | `ProgressResponse` \| `null` | An object once the API responds with [`Continue wait`][ref-continue-wait], and `null` before that and after the query finishes. Use it to tell users that a query is slow. Its `stage` and `timeElapsed` are `undefined`: see [Limitations][ref-core-limitations]. |
 | `previousQuery` | `Query` \| `null` | The query the hook last started to load. |
-| `refetch` | `() => Promise<void>` | Runs the query again, for example from a **Refresh** button. |
+| `refetch` | `() => Promise<void>` | Runs the query again, for example from a **Refresh** button. Don't call it if `subscribe` is `true`: see [Limitations](#limitations). |
 
 ## `useCubeMeta`
 
@@ -319,7 +320,7 @@ export function Explorer() {
     <QueryBuilder
       defaultQuery={{ measures: ["orders.count"] }}
       onVizStateChanged={(vizState) => console.log(vizState)}
-      render={({ measures, availableMeasures, updateMeasures, resultSet }) => (
+      render={({ measures, availableMeasures, updateMeasures, isQueryPresent, error, resultSet }) => (
         <>
           {availableMeasures.map((measure) => (
             <label key={measure.name}>
@@ -337,7 +338,8 @@ export function Explorer() {
               {measure.title}
             </label>
           ))}
-          {resultSet && <Chart resultSet={resultSet} />}
+          {error && <div>{error.toString()}</div>}
+          {isQueryPresent && !error && resultSet && <Chart resultSet={resultSet} />}
         </>
       )}
     />
@@ -375,7 +377,7 @@ export function Explorer() {
 | `meta`, `isFetchingMeta`, `metaError`, `refresh` | The data model's [metadata][ref-core-meta], whether it loads, its loading error, and a function that loads it again. |
 | `dryRunResponse` | The response of the last dry run. |
 | `error` | The error of the last query run. With `wrapWithQueryRenderer={false}`, the error of the last dry run. |
-| `resultSet`, `loadingState` | The result of the query and whether it loads, as in [`QueryRenderer`](#queryrenderer). Not set with `wrapWithQueryRenderer={false}`. |
+| `resultSet`, `loadingState` | The result of the query, and whether it loads, as in [`QueryRenderer`](#queryrenderer). `resultSet` stays the previous one while a changed query loads, after a query fails, and when the query is empty. Check `isQueryPresent` and `error` before you show a chart. Not set with `wrapWithQueryRenderer={false}`. |
 
 ### `MemberUpdater`
 
@@ -423,6 +425,13 @@ of `timeDimensions` lists the granularities you can offer in
   instance with `castNumerics: true`.
 - Without `subscribe`, `useCubeQuery` ignores `castNumerics` set on the
   `CubeApi` instance. Set it on the hook or on `CubeProvider` instead.
+- With `subscribe: true`, calling `refetch` of `useCubeQuery` stops the
+  subscription: `resultSet` gets one more result, and then no updates until the
+  query changes. Leave out the **Refresh** button in a component that subscribes.
+- With an empty query, `loadingState.isLoading` of `QueryRenderer` and
+  `QueryBuilder` stays `true`. In `QueryBuilder`, check `isQueryPresent` before
+  you show a loading state. Render `QueryRenderer` only when `isQueryPresent(query)`
+  from `@cubejs-client/core` returns `true`.
 - In TypeScript, the `response` of `useCubeSql` is declared as a dry-run
   response, while it is an `SqlQuery`. Cast the hook's result to
   `UseCubeSqlResult` to call `response.sql()`.
@@ -435,6 +444,7 @@ of `timeDimensions` lists the granularities you can offer in
 [ref-core-pivotconfig]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
 [ref-core-cachemode]: /reference/javascript-sdk/reference/cubejs-client-core#cachemode
 [ref-core-meta]: /reference/javascript-sdk/reference/cubejs-client-core#meta-2
+[ref-core-limitations]: /reference/javascript-sdk/reference/cubejs-client-core#limitations
 [ref-react-guide]: /reference/javascript-sdk/react
 [ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
