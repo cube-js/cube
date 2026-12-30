@@ -4077,6 +4077,25 @@ scales this value.
 | ---------------------- | --------- |
 | A number of rows       | `2097152` |
 
+### `CUBESTORE_COMPACTION_CHUNKS_IN_MEMORY_SIZE_THRESHOLD`
+
+The memory that Cube Store aims to stay within when a compaction or a
+repartition merges files. It estimates the memory from the files. To stay
+within the limit, it first reads fewer rows at a time, then merges fewer files
+at once. A merge always takes at least two files, so files with very long
+values can exceed the limit.
+
+It also caps the files one compaction takes in: once the size of their chunks on
+disk is over this value, Cube Store adds no more.
+
+Raise it when tables with long text values take many compactions to settle and
+workers have memory to spare. Cube Store doesn't start with a value below
+`1GiB`.
+
+| Possible values                         | Default |
+| --------------------------------------- | ------- |
+| A size of at least `1GiB`, e.g., `2GiB` | `1GiB`  |
+
 ### `CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`
 
 A factor that Cube Store multiplies
@@ -4204,8 +4223,11 @@ by one.
 
 The maximum number of chunks that Cube Store merges in one merge group when it
 repartitions chunks with the `per_partition` or `range`
-[strategy](#cubestore_repartition_strategy). Each chunk is a file read at
-once, so it bounds the memory of a merge. Cube Store treats `0` as `1`.
+[strategy](#cubestore_repartition_strategy). Cube Store treats `0` as `1`.
+
+A group that needs more memory than
+[`CUBESTORE_COMPACTION_CHUNKS_IN_MEMORY_SIZE_THRESHOLD`](#cubestore_compaction_chunks_in_memory_size_threshold)
+is merged in several passes.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
