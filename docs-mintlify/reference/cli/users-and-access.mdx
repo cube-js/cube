@@ -108,10 +108,6 @@ leaves the role with that one policy: its tier, its global actions, such as
 `SignIn` and `UIChatUse`, and its other scopes are dropped, and its holders lose
 that access. Read the role first, as above, and pass every policy you want to keep.
 
-`roles update ROLE_ID --tier TIER` grants `SignIn` even if the role didn't have
-it. To keep a role's holders from signing in, pass `--no-sign-in` each time you
-set its tier.
-
 </Warning>
 
 Without those flags and that key, `roles update` leaves the policies alone,
@@ -414,7 +410,7 @@ cube roles update ROLE_ID --name "Analytics readers" --description "Read-only ac
 | --- | --- |
 | `--name NAME` | The new name. |
 | `--description TEXT` | The new description. |
-| `--tier TIER` | The [Base role](/admin/users-and-permissions/custom-roles#base-role): `view`, `explore` or `develop`. Also grants `SignIn`, even if the role didn't have it, unless you pass `--no-sign-in`. |
+| `--tier TIER` | The [Base role](/admin/users-and-permissions/custom-roles#base-role): `view`, `explore` or `develop`. Like `--deployment` and `policies` in `--data`, it replaces every policy of the role. Also grants `SignIn`, even if the role didn't have it, unless you pass `--no-sign-in`. |
 | `--no-sign-in` | Leave `SignIn` out, so that the role doesn't let its holders sign in to Cube. Needs `--tier`. Can't be combined with a `--data` that grants `SignIn` or `All` in a `Global` policy. |
 | `--deployment ID` | A deployment to scope the role to, or `All`. Repeat for several. Needs `--action`. Like `--tier` and `policies` in `--data`, it replaces every policy of the role. |
 | `--action ACTION` | An action to grant on those deployments, such as `DeploymentRead`. Repeat for several. Needs `--deployment`. |
