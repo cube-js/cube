@@ -6,6 +6,9 @@ on:
       - '.github/workflows/master.yml'
       - '.github/actions/find-artifact/**'
       - '.github/actions/native-artifact.sh'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
+      - '.github/actions/deps-archive.sh'
       - 'packages/**'
       - '.oxlintrc.json'
       - '.prettierrc'
@@ -55,7 +58,7 @@ jobs:
     name: Build Linux Native backend for Dev image
     permissions:
       contents: read
-      actions: read # find and download the native module from earlier runs
+      actions: read # find and download the native module and its dependencies from earlier runs
     outputs:
       artifact: ${{ steps.sources.outputs.artifact }}
     container:
@@ -100,12 +103,21 @@ jobs:
           components: rustfmt
           target: x86_64-unknown-linux-gnu
           cache: false
-      - uses: Swatinem/rust-cache@v2
+      - name: Restore dependencies
+        id: deps
         if: steps.reuse.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
         with:
-          workspaces: ./packages/cubejs-backend-native
-          key: native-dev-${{ runner.OS }}-x86_64-unknown-linux-gnu
-          shared-key: native-dev-${{ runner.OS }}-x86_64-unknown-linux-gnu
+          command: restore
+          name: dev-image-python-3.13
+          workflow: .github/workflows/master.yml
+      # The time limit above can stop the action before it deletes a part of the archive itself
+      - name: Delete partly restored dependencies
+        if: steps.reuse.outcome != 'success' && steps.deps.outputs.restored != 'true'
+        shell: bash
+        run: ./.github/actions/native-deps.sh clean
       - name: Install Node.js 24
         if: steps.reuse.outcome != 'success'
         uses: actions/setup-node@v7
@@ -129,6 +141,16 @@ jobs:
           path: ./packages/cubejs-backend-native/index.node
           retention-days: 5
           overwrite: true
+      - name: Keep dependencies
+        if: steps.reuse.outcome != 'success' && steps.deps.outputs.restored != 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
+        with:
+          command: save
+          name: dev-image-python-3.13
+          workflow: .github/workflows/master.yml
+          target: x86_64-unknown-linux-gnu
 
   docker-image-dev:
     name: Release :dev image

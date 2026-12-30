@@ -13,6 +13,11 @@ NATIVE=packages/cubejs-backend-native
 # tar on Windows takes the C: of a native path for a host name
 ARCHIVE_DIR="$(cd "$RUNNER_TEMP" && pwd)/native-deps"
 
+git() {
+  # In a container job, the checkout belongs to another user
+  command git -c safe.directory='*' "$@"
+}
+
 case "$1" in
   key)
     NAME="$2"
