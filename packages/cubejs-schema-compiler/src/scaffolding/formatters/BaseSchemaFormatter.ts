@@ -1,4 +1,5 @@
 import inflection from 'inflection';
+import { UserError } from '../../compiler/UserError';
 import { CubeMembers, SchemaContext } from '../ScaffoldingTemplate';
 import {
   CubeDescriptor,
@@ -67,6 +68,15 @@ export abstract class BaseSchemaFormatter {
   }
 
   protected generateFilesByTableSchemas(tableSchemas: TableSchema[], schemaContext: SchemaContext = {}): SchemaFile[] {
+    const tablesByCube = new Map<string, TableName>();
+    for (const { cube, tableName } of tableSchemas) {
+      const previousTable = tablesByCube.get(cube);
+      if (previousTable !== undefined && previousTable !== tableName) {
+        throw new UserError(`Tables "${previousTable}" and "${tableName}" both generate the cube "${cube}".`);
+      }
+      tablesByCube.set(cube, tableName);
+    }
+
     const cubeToDimensionNamesMap = new Map(
       tableSchemas.map(tableSchema => [tableSchema.cube, tableSchema.dimensions.map(d => d.name)])
     );
