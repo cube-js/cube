@@ -1,7 +1,6 @@
 use anyhow::Result;
 use clap::Subcommand;
 
-use crate::client::Query;
 use crate::{output, util, Ctx};
 
 #[derive(clap::Args)]
@@ -46,18 +45,11 @@ enum Cmd {
 
 const BASE: &str = "/api/v1/api-keys";
 
-fn list_query(first: Option<u64>, after: &Option<String>) -> Query {
-    let mut query = Vec::new();
-    util::push(&mut query, "first", &first);
-    util::push(&mut query, "after", after);
-    query
-}
-
 pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
     let api = ctx.api()?;
     match args.cmd {
         Cmd::List { first, after } => {
-            let res = api.get(BASE, &list_query(first, &after)).await?;
+            let res = api.get(BASE, &util::page_query(first, &after)).await?;
             output::print_list(ctx.json, &res, &[("ID", "id"), ("NAME", "name")]);
         }
         Cmd::Create { name, data } => {
@@ -85,6 +77,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::client::Query;
     use clap::Parser;
 
     #[derive(Parser)]
@@ -96,7 +89,7 @@ mod tests {
     fn query(argv: &[&str]) -> Query {
         let cli = Cli::try_parse_from([&["cube", "list"], argv].concat()).unwrap();
         match cli.args.cmd {
-            Cmd::List { first, after } => list_query(first, &after),
+            Cmd::List { first, after } => util::page_query(first, &after),
             _ => unreachable!(),
         }
     }
