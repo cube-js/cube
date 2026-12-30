@@ -22,7 +22,7 @@ use datafusion::logical_expr::{
 };
 use datafusion::optimizer::AnalyzerRule;
 use datafusion::physical_plan::ColumnarValue;
-use num::BigInt;
+use num::{BigInt, Signed};
 use sqlparser::ast::{BinaryOperator, Expr as SqlExpr, VisitMut, VisitorMut};
 use std::convert::Infallible;
 use std::ops::ControlFlow;
@@ -433,15 +433,8 @@ fn divide_large(left: i256, right: i256, shift: i32) -> Option<i256> {
     } else {
         right *= power;
     }
-    let is_negative = (left < BigInt::from(0)) != (right < BigInt::from(0));
-    let absolute = |value: BigInt| {
-        if value < BigInt::from(0) {
-            -value
-        } else {
-            value
-        }
-    };
-    let (left, right) = (absolute(left), absolute(right));
+    let is_negative = left.is_negative() != right.is_negative();
+    let (left, right) = (left.abs(), right.abs());
     let quotient: BigInt = (left * 2 + &right) / (right * 2);
     let quotient = if is_negative { -quotient } else { quotient };
     i256::from_string(&quotient.to_string())
