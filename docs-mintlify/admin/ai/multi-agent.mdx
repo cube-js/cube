@@ -183,8 +183,14 @@ To be sure what an agent runs with, set the property in its entry, or
 
 ### Default agent and Auto
 
-Each deployment can have a **default agent**, which an admin sets in the
-deployment's **Settings → Configuration → Agents**.
+Each deployment can have a **default agent**. To set it, open the deployment,
+not Admin, and go to **Settings → Configuration → Agents** in its sidebar. You
+can't set it in `agents/config.yml`.
+
+You see the **Agents** card if you have the **Edit deployment**
+[permission](/admin/users-and-permissions/custom-roles#actions) and the
+deployment has an agent to choose. If your agents are only in the configuration
+so far, [reconcile](#reconciliation) them first.
 
 A new chat in Analytics Chat starts on the agent you picked last in your
 browser. Until you pick one, it starts on the default agent. With no default,
