@@ -374,3 +374,68 @@ pub async fn iceberg_external_tables(service: Box<dyn SqlClient>) -> TestResult 
     assert!(message.contains("does not exist"), "{}", message);
     Ok(())
 }
+
+/// Quotients have more digits than columns of tables can keep.
+pub async fn iceberg_postgres_decimal_division(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let postgres = SqlQueryContext::default().with_dialect(SqlDialect::Postgres);
+    let exec = async |sql: &str| {
+        let context = postgres.clone();
+        let result = service.exec_query_with_context(context, sql).await;
+        to_rows(&result.unwrap_or_else(|e| panic!("{}: {}", sql, e)))
+    };
+    query(service, "CREATE SCHEMA ratios").await;
+    query(
+        service,
+        "CREATE EXTERNAL TABLE ratios.sales (id int, amount decimal(15, 2), cost decimal(15, 2))",
+    )
+    .await;
+    let sql =
+        "INSERT INTO ratios.sales VALUES (1, 1, 3), (2, 0.01, 90000000), (3, -200, 300), (4, 5, 0)";
+    query(service, sql).await;
+
+    let ratios = "SELECT id, amount / nullif(cost, 0) AS ratio FROM ratios.sales";
+    assert_eq!(
+        exec(&format!("{} ORDER BY ratio", ratios)).await,
+        rows(&[
+            (3, Some("-0.66666666666666666667")),
+            (2, Some("0.0000000001111111111111111111")),
+            (1, Some("0.33333333333333333333")),
+            (4, None),
+        ])
+    );
+    // The condition of TPC-H 11: ratios that differ from the sixth digit after the point on.
+    let sql = "SELECT id, sum(amount) / (SELECT sum(cost) FROM ratios.sales) FROM ratios.sales GROUP BY id HAVING sum(amount) / (SELECT sum(cost) FROM ratios.sales) > 0.0000000111 ORDER BY id";
+    assert_eq!(
+        exec(sql).await,
+        rows(&[
+            (1, "0.000000011111073703829642"),
+            (4, "0.000000055555368519148208"),
+        ])
+    );
+    let sql = "SELECT a.id FROM ratios.sales a JOIN ratios.sales b ON a.amount / 3 = b.amount / b.cost WHERE b.cost > 0 ORDER BY 1";
+    assert_eq!(exec(sql).await, rows(&[1]));
+
+    for table in ["EXTERNAL TABLE ratios.lake", "TABLE ratios.own"] {
+        exec(&format!("CREATE {} AS {}", table, ratios)).await;
+    }
+    let read = |table: &str| {
+        format!(
+            "SELECT CAST(ratio AS text), arrow_typeof(ratio) FROM ratios.{} WHERE id = 3",
+            table
+        )
+    };
+    assert_eq!(
+        exec(&read("lake")).await,
+        rows(&[("-0.66666666666666666667000", "Decimal128(38, 23)")])
+    );
+    assert_eq!(
+        exec(&read("own")).await,
+        rows(&[("-0.6666666667", "Decimal128(27, 10)")])
+    );
+    let sql = "INSERT INTO ratios.sales SELECT id, amount / 3, cost FROM ratios.sales";
+    assert_eq!(exec(sql).await, rows(&[4]));
+    let sql = "SELECT CAST(max(amount) AS text), CAST(min(amount) AS text) FROM ratios.sales WHERE id = 1";
+    assert_eq!(exec(sql).await, rows(&[("1.00", "0.33")]));
+    Ok(())
+}

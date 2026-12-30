@@ -159,6 +159,13 @@ Cube Store differs from Postgres in these ways:
 - `TO_TIMESTAMP` needs a full date: a pattern such as `'%Y-%m'` fails. If the pattern has hours, it
   also needs minutes, and `%p` with the 12-hour `%I`. Otherwise, `TO_TIMESTAMP` returns midnight,
   with no error.
+- A ratio of decimals, or of a decimal and a whole number, such as `{revenue} / {count}` in a
+  measure, can have fewer digits when a pre-aggregation answers the query. If Cube calculates it
+  from values in the pre-aggregation, it has only 4 more digits after the point than the first
+  value. This doesn't apply to pre-aggregations with `external: false`. If the pre-aggregation
+  stores the ratio, see [Limitations](#limitations). To keep more digits, cast the first value to
+  `DOUBLE PRECISION`. Without a pre-aggregation, a ratio has the digits that it has in Postgres, but
+  usually no more than 28 after the point.
 - `TO_CHAR` can't format numbers. Use `amount::decimal(18, 2) || ''` instead, which returns text
   such as `10.50`.
 - To get the time as text in the time zone of the query, for example in a `string` dimension, use
@@ -507,10 +514,14 @@ differently. They stay in the Cube Store that has the tables, which builds them 
   `Can't store a value of the column` if the digits before the point don't fit. To keep up to 38
   digits, set
   [`CUBESTORE_ALLOW_DECIMAL128`](/reference/configuration/environment-variables#cubestore_allow_decimal128)
-  to `true` on every node if you run Cube Store yourself. Otherwise, if a build fails, cast the value
-  to a decimal type with at most 5 digits after the point, such as `DECIMAL(27, 2)`. If the value has
-  too many digits before the point for that, cast it to `DOUBLE`. For a pre-aggregation, add the cast
-  to the `sql` of the dimension or measure. For a `CREATE TABLE ... AS`, add it to the query.
+  to `true` on every node if you run Cube Store yourself. Even then, a column with a ratio of
+  decimals can keep as few as 6 digits after the point. This depends on the types of the two values,
+  not on how large the values are: a ratio of two `DECIMAL(38, 10)` values keeps 6 digits, even if
+  both values are small. To keep more digits of a small ratio, cast its first value to
+  `DOUBLE PRECISION`. If you can't set the variable and a build fails, cast the value to a decimal
+  type with at most 5 digits after the point, such as `DECIMAL(27, 2)`. If the value has too many
+  digits before the point for that, cast it to `DOUBLE PRECISION`. For a pre-aggregation, add the
+  cast to the `sql` of the dimension or measure. For a `CREATE TABLE ... AS`, add it to the query.
 - `GREATEST`, `LEAST`, `NULLIF`, `MIN` and `MAX` can give a wrong result, with no error, if they mix
   the difference of two timestamps with an interval of days or months, as in
   `GREATEST(shipped_at - created_at, INTERVAL '1 day')`. So can `ORDER BY`, `GROUP BY`, `DISTINCT`

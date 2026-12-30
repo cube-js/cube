@@ -8,13 +8,14 @@ use crate::iceberg::batch_size;
 use crate::iceberg::output::OutputTypes;
 use crate::import::limits::ConcurrencyLimits;
 use crate::metastore::{Column, ColumnType};
+use crate::queryplanner::numeric_ops::stored_decimal;
 use crate::sql::table_creator::decimal_type;
 use crate::store::ChunkDataStore;
 use crate::{CubeError, CubeErrorCauseType};
 use async_trait::async_trait;
 use datafusion::arrow::array::{ArrayRef, AsArray, RecordBatch, UInt64Array};
 use datafusion::arrow::compute::{cast_with_options, concat_batches, CastOptions};
-use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef, UInt64Type};
+use datafusion::arrow::datatypes::{DataType, Field, Fields, Schema, SchemaRef, UInt64Type};
 use datafusion::catalog::{Session, TableProvider};
 use datafusion::common::internal_err;
 use datafusion::common::tree_node::TreeNodeRecursion;
@@ -86,7 +87,15 @@ pub struct NewTable {
 
 /// The columns of a table for these rows, with the types that clients get for them.
 pub fn table_columns(rows: &Schema, allow_decimal128: bool) -> Result<Vec<Column>, CubeError> {
-    let output = OutputTypes::new(rows);
+    // Clients get these as text, but in a table they stay numbers.
+    let fields = rows.fields().iter().map(|field| match field.data_type() {
+        DataType::Decimal256(precision, scale) => {
+            let stored = stored_decimal(*precision, *scale);
+            Arc::new(field.as_ref().clone().with_data_type(stored))
+        }
+        _ => field.clone(),
+    });
+    let output = OutputTypes::new(&Schema::new(fields.collect::<Fields>()));
     let fields = output.schema().fields();
     if let Some(name) = fields.iter().map(|field| field.name()).duplicates().next() {
         return Err(CubeError::user(format!(

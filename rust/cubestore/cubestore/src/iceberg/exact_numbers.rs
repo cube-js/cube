@@ -266,7 +266,11 @@ fn is_comparison(op: Operator) -> bool {
 /// Casts numbers of the query to `DECIMAL` with all of their digits. A cast of the double
 /// multiplies it by the scale, which changes the last digits. Runs after the rule that adds casts.
 #[derive(Debug)]
-pub struct ExactDecimals;
+pub struct ExactDecimals {
+    /// Leaves out casts to decimals of up to 38 digits. Only quotients in the Postgres dialect need
+    /// the others, so results of all other queries stay as they are.
+    pub only_wide: bool,
+}
 
 impl AnalyzerRule for ExactDecimals {
     fn name(&self) -> &str {
@@ -283,7 +287,16 @@ impl AnalyzerRule for ExactDecimals {
             let names = NamePreserver::new(&plan);
             plan.map_expressions(|expr| {
                 let name = names.save(&expr);
-                let expr = expr.transform_up(|expr| Ok(cast_number(expr, input.as_deref())))?;
+                let expr = expr.transform_up(|expr| match &expr {
+                    LogicalExpr::Cast(Cast { field, .. })
+                    | LogicalExpr::TryCast(TryCast { field, .. })
+                        if self.only_wide
+                            && !matches!(field.data_type(), DataType::Decimal256(_, _)) =>
+                    {
+                        Ok(Transformed::no(expr))
+                    }
+                    _ => Ok(cast_number(expr, input.as_deref())),
+                })?;
                 Ok(expr.update_data(|expr| name.restore(expr)))
             })
         })

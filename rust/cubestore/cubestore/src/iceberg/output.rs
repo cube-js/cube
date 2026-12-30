@@ -1,5 +1,6 @@
+use crate::queryplanner::numeric_ops::decimals_to_text;
 use crate::CubeError;
-use datafusion::arrow::array::{Array, ArrayRef, FixedSizeBinaryArray, StringBuilder};
+use datafusion::arrow::array::{Array, ArrayRef, AsArray, FixedSizeBinaryArray, StringBuilder};
 use datafusion::arrow::compute::cast;
 use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit};
 use datafusion::arrow::json::writer::make_encoder;
@@ -120,6 +121,7 @@ fn convert_column(from: &Field, column: &ArrayRef, to: &DataType) -> Result<Arra
             let utc = cast(column, &DataType::Timestamp(*unit, Some("+00:00".into())))?;
             Ok(cast(&utc, to)?)
         }
+        DataType::Decimal256(_, _) => Ok(Arc::new(decimals_to_text(column.as_primitive()))),
         _ => Ok(cast(column, to)?),
     }
 }

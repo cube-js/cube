@@ -4,6 +4,7 @@ use crate::cachestore::{
 use crate::config::env_parse_positive_lenient;
 use crate::iceberg::views::limits::{check_operators, check_size, check_tables};
 use crate::iceberg::{names_iceberg, writes_iceberg, OWN_SOURCE};
+use crate::queryplanner::numeric_ops::mark_numeric_ops;
 use crate::sql::alter_table::{parse_alter_table, TableAlteration};
 use crate::sql::branches::{parse_reference_statement, take_branch, ReferenceStatement};
 use crate::sql::depth::check_depth;
@@ -1157,6 +1158,21 @@ impl<'a> CubeStoreParser<'a> {
                 self.check_statement(query, rest)?
             }
             _ => {}
+        }
+        if self.dialect == SqlDialect::Postgres {
+            match &mut statement {
+                // Whoever reads a view plans its text again, without the dialect.
+                Statement::Statement(SQLStatement::CreateView(_)) => {}
+                Statement::Statement(statement)
+                | Statement::CreateTable {
+                    create_table: statement,
+                    ..
+                } => mark_numeric_ops(statement),
+                Statement::Dump(query) | Statement::ExplainAnalyzeDetailed(query) => {
+                    mark_numeric_ops(query)
+                }
+                _ => {}
+            }
         }
         match (self.branch.take(), statement) {
             (None, statement) => Ok(statement),
