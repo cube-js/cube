@@ -107,15 +107,62 @@ describe('QueryBuilderService heuristics', () => {
       });
     });
 
-    test('a change the heuristics leave alone keeps the chart type the app set', async () => {
-      const { service, query } = await start();
+    test('a change the heuristics leave alone keeps the chart type and the pivot the app set', async () => {
+      const { client, service, query } = await start();
       query.measures.add('Orders.count');
+      client.respond();
       service.chartType.set('bar');
+      service.pivotConfig.moveItem(0, 0, 'x', 'y');
 
       query.setLimit(10);
       query.measures.add('Orders.totalAmount');
+      client.respond();
 
       expect(service.chartType.get()).toBe('bar');
+      expect(service.pivotConfig.get()).toMatchObject({ x: [], y: ['Orders.createdAt.day', 'measures'] });
+    });
+
+    test('replacing the only measure puts time back on the x axis', async () => {
+      const { client, service, query } = await start();
+      query.measures.add('Orders.count');
+      query.dimensions.add('Orders.status');
+      client.respond();
+
+      query.measures.replace('Orders.count', 'Orders.totalAmount');
+      client.respond();
+
+      expect(service.chartType.get()).toBe('line');
+      expect(service.pivotConfig.get()).toMatchObject({
+        x: ['Orders.createdAt.day'],
+        y: ['Orders.status', 'measures'],
+      });
+    });
+
+    test('removing the last dimension brings back the granularity in use before', async () => {
+      const { query } = await start();
+      query.measures.add('Orders.count');
+      query.timeDimensions.setGranularity('Orders.createdAt', 'month');
+      query.dimensions.add('Orders.status');
+      query.dimensions.remove('Orders.status');
+
+      expect(query.timeDimensions.granularity).toBe('month');
+
+      query.measures.remove('Orders.count');
+      query.measures.add('Orders.count');
+
+      expect(query.timeDimensions.granularity).toBe('day');
+    });
+
+    test('setQuery forgets the granularity of the previous query', async () => {
+      const { query } = await start();
+      query.measures.add('Orders.count');
+      query.timeDimensions.setGranularity('Orders.createdAt', 'month');
+      query.dimensions.add('Orders.status');
+
+      query.setQuery({ dimensions: ['Orders.status'], timeDimensions: [{ dimension: 'Orders.createdAt' }] });
+      query.dimensions.remove('Orders.status');
+
+      expect(query.timeDimensions.granularity).toBe('day');
     });
 
     test('setQuery and deserialize take the query as it is', async () => {
@@ -191,9 +238,10 @@ describe('QueryBuilderService heuristics', () => {
       query.measures.add('Orders.count');
 
       query.setQuery({});
+      const pivotConfig = service.pivotConfig.get();
       client.respond(0);
 
-      expect(service.pivotConfig.get()).toBeNull();
+      expect(service.pivotConfig.get()).toBe(pivotConfig);
     });
 
     test('replacing the client does not double the dry runs', async () => {
@@ -235,9 +283,10 @@ describe('QueryBuilderService heuristics', () => {
       query.measures.add('Orders.count');
 
       service.disableHeuristics();
+      const pivotConfig = service.pivotConfig.get();
       client.respond();
 
-      expect(service.pivotConfig.get()).toBeNull();
+      expect(service.pivotConfig.get()).toBe(pivotConfig);
     });
   });
 

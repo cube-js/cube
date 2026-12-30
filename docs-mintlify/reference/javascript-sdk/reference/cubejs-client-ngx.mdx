@@ -156,12 +156,18 @@ As members change, the service adjusts the query and the chart type, like
 - Adding the first measure, or replacing the only one, replaces the time
   dimensions with the first one in the measure's cube and sets a `line` chart.
   The date range and the granularity stay, and the granularity is `day` if there
-  was none. If the cube has no time dimension, the chart type is `number`.
+  was none. If the cube has no time dimension, the service removes the query's
+  time dimensions and sets a `number` chart.
 - Adding the first dimension removes the granularity from the time dimensions
-  and sets a `table`. Removing the last dimension brings a granularity back.
+  and sets a `table` chart.
+- Removing the last dimension brings back the granularity from before, or `day`,
+  and sets a `line` chart. If the query has no time dimensions, it sets a
+  `number` chart.
 - Removing the last measure from a query without dimensions also clears its time
   dimensions and filters.
-- Each of these changes resets the order to the default one.
+- Each of these changes resets the order to the
+  [default order][ref-default-order], and the pivot configuration to the default
+  one for the new query.
 
 A query you pass to `setQuery` or `deserialize` is taken as it is. After each
 change, the service runs a dry run of the query and updates the pivot
@@ -257,6 +263,7 @@ The members a user can add to the query, from the data model's metadata:
 [ref-core-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset
 [ref-core-pivotconfig]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
 [ref-react-querybuilder]: /reference/javascript-sdk/reference/cubejs-client-react#querybuilder
+[ref-default-order]: /reference/core-data-apis/queries#order
 [ref-angular-guide]: /reference/javascript-sdk/angular
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-auth]: /reference/core-data-apis/rest-api#authentication

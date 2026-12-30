@@ -3,7 +3,9 @@ import {
   Meta,
   ResultSet,
   Query as TCubeQuery,
+  PivotQuery,
   PivotConfig as TPivotConfig,
+  TimeDimensionGranularity,
   isQueryPresent,
   defaultHeuristics,
   defaultOrder,
@@ -37,6 +39,9 @@ export class QueryBuilderService {
   private _resolveQuery: (query: Query) => void;
 
   private _resolveBuilderMeta: (query: BuilderMeta) => void;
+
+  // The last granularity in use, which removing the last dimension restores
+  protected _sessionGranularity: TimeDimensionGranularity | null = null;
 
   // Emits the query to dry run, or null to drop the dry run in flight
   protected _dryRunQuery$ = new Subject<TCubeQuery | null>();
@@ -110,27 +115,45 @@ export class QueryBuilderService {
     }
 
     // A whole query comes from the app or from a saved state: take it as it is
-    const query = partialQuery ? this._applyHeuristics(newQuery, oldQuery) : newQuery;
+    let query = newQuery;
+    if (partialQuery) {
+      query = this._applyHeuristics(newQuery, oldQuery || {});
+    } else {
+      this._sessionGranularity = null;
+    }
     this._startDryRun(isQueryPresent(query) ? query : null);
 
     return query;
   }
 
   protected _applyHeuristics(newQuery: TCubeQuery, oldQuery: TCubeQuery): TCubeQuery {
-    const { query, chartType, shouldApplyHeuristicOrder } = defaultHeuristics(
+    this._sessionGranularity = oldQuery.timeDimensions?.[0]?.granularity || this._sessionGranularity;
+
+    const { query, chartType, shouldApplyHeuristicOrder, sessionGranularity } = defaultHeuristics(
       { query: newQuery },
-      oldQuery || {},
+      oldQuery,
       {
         meta: this._meta,
-        sessionGranularity: newQuery.timeDimensions?.[0]?.granularity,
+        sessionGranularity: this._sessionGranularity || undefined,
       }
     );
+
+    if (sessionGranularity === null) {
+      this._sessionGranularity = null;
+    }
 
     if (chartType && chartType !== this.chartType.get()) {
       this.chartType.set(chartType);
     }
 
-    return shouldApplyHeuristicOrder ? { ...query, order: defaultOrder(query) } : query;
+    if (!shouldApplyHeuristicOrder) {
+      return query;
+    }
+
+    // The old layout doesn't fit the new query, such as a dimension on a time axis
+    this.pivotConfig.set(ResultSet.getNormalizedPivotConfig(query as PivotQuery));
+
+    return { ...query, order: defaultOrder(query) };
   }
 
   protected _startDryRun(query: TCubeQuery | null) {
