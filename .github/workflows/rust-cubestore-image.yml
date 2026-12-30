@@ -35,7 +35,6 @@ jobs:
       # rust-cubestore-master.yml and publish.yml keep it for the image.
       BUILD_ARGS: |
         WITH_AVX2=${{ matrix.with-avx2 }}
-        CARGO_PROFILE_RELEASE_OPT_LEVEL=1
     steps:
       - name: Checkout
         uses: actions/checkout@v7
