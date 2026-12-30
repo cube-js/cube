@@ -36,6 +36,12 @@ jobs:
     permissions:
       contents: read
       actions: read # find and download dependencies from earlier runs
+      id-token: write # TEMPORARY, removed before merging
+    with:
+      remote-tests: true
+    secrets:
+      CUBESTORE_AWS_ROLE_ARN: ${{ secrets.CUBESTORE_AWS_ROLE_ARN }}
+      SERVICE_ACCOUNT_JSON: ${{ secrets.SERVICE_ACCOUNT_JSON }}
 
   docker-image-latest:
     uses: ./.github/workflows/rust-cubestore-image.yml
