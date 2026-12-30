@@ -35,6 +35,7 @@ jobs:
       # rust-cubestore-master.yml and publish.yml keep it for the image.
       BUILD_ARGS: |
         WITH_AVX2=${{ matrix.with-avx2 }}
+        CARGO_PROFILE_RELEASE_OPT_LEVEL=1
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -64,8 +65,8 @@ jobs:
       - name: Save dependencies
         if: steps.deps.outputs.missing == 'true'
         continue-on-error: true
-        # Less than the job, which a stalled upload would fail otherwise. With deps-only, this step also compiles.
-        timeout-minutes: 45
+        # A stalled upload would otherwise fail the job. With deps-only, this step also compiles.
+        timeout-minutes: ${{ inputs.deps-only && 45 || 15 }}
         uses: ./.github/actions/cubestore-image-deps
         with:
           command: save
