@@ -105,8 +105,14 @@ run as jobs, like imports and compaction. They take no select worker, with
 [an exception](#limits-of-cube-store-tables).
 
 By default, a worker runs up to two Iceberg queries and two writes at the same time, and the others
-wait on the router. When one starts to wait, the router's log says so. To run more at the same
-time:
+wait on the router. When one starts to wait, the router's log says so.
+
+Those that read little go first, so a short query doesn't wait behind many long ones. It still waits
+until one that runs ends. A long query lets others go first only if they arrived less than 10 seconds
+after it for each GiB that it reads more than they do. The limit is half of
+[`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout], one minute by default.
+
+To run more at the same time:
 
 - For queries, raise [`CUBESTORE_SELECT_WORKERS`][ref-select-workers]. Unless you set
   [`CUBESTORE_ICEBERG_SELECT_WORKERS`][ref-iceberg-select-workers], half of them can run

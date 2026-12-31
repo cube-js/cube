@@ -6,16 +6,19 @@ mod codec;
 mod connector;
 #[cfg(not(target_os = "windows"))]
 mod hosts;
+mod places;
 mod server;
 
 pub use codec::{iceberg_scan, IcebergCodec};
 pub use connector::{IcebergConnections, NodeStream, TcpWorkerConnector, WorkerConnector};
 #[cfg(not(target_os = "windows"))]
 pub use hosts::HostServer;
+pub use places::{turn, Place};
 pub use server::WorkerServer;
 
 use crate::iceberg::cube_store::{worker_url, CubeStoreScanExec};
 use crate::iceberg::distributed::channels::Channels;
+use crate::iceberg::distributed::places::Places;
 use async_trait::async_trait;
 use datafusion::common::exec_datafusion_err;
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
@@ -37,7 +40,6 @@ use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 use url::Url;
 
@@ -63,7 +65,7 @@ pub struct Workers {
     /// Queries that each worker takes part in now.
     running: Arc<Mutex<HashMap<Url, usize>>>,
     /// Of the workers that run each query in a process of its own.
-    places: Arc<Mutex<HashMap<Url, Arc<Places>>>>,
+    places: Arc<Mutex<HashMap<Url, Arc<WorkerPlaces>>>>,
 }
 
 /// How many queries, and statements that write, a worker runs at once. It tells that to routers after
@@ -95,18 +97,18 @@ impl Capacity {
 }
 
 /// Queries that one worker still has a process for.
-struct Places {
+struct WorkerPlaces {
     capacity: Capacity,
-    queries: Arc<Semaphore>,
-    writes: Arc<Semaphore>,
+    queries: Arc<Places>,
+    writes: Arc<Places>,
 }
 
-impl Places {
+impl WorkerPlaces {
     fn new(capacity: Capacity) -> Self {
         Self {
             capacity,
-            queries: Arc::new(Semaphore::new(capacity.queries)),
-            writes: Arc::new(Semaphore::new(capacity.writes)),
+            queries: Places::new(capacity.queries),
+            writes: Places::new(capacity.writes),
         }
     }
 }
@@ -292,7 +294,7 @@ impl Workers {
             return;
         };
         if places.get(url).is_none_or(|p| p.capacity != capacity) {
-            places.insert(url.clone(), Arc::new(Places::new(capacity)));
+            places.insert(url.clone(), Arc::new(WorkerPlaces::new(capacity)));
         }
     }
 
@@ -368,7 +370,7 @@ pub struct QueryWorkers {
     lost: HashSet<Url>,
     used: Mutex<HashSet<Url>>,
     running: Arc<Mutex<HashMap<Url, usize>>>,
-    places: HashMap<Url, Arc<Places>>,
+    places: HashMap<Url, Arc<WorkerPlaces>>,
     /// Workers where the query has a place, once it has all that it needs.
     held: Mutex<Option<HashSet<Url>>>,
 }
@@ -391,12 +393,14 @@ impl QueryWorkers {
     }
 
     /// Waits until each of `workers` has a place for the query. The router does this, because queries
-    /// that have a place on some workers and wait on others could wait for each other.
+    /// that have a place on some workers and wait on others could wait for each other. Those with
+    /// the smallest `turn` go first.
     pub async fn take_places(
         &self,
         workers: &[Url],
         is_write: bool,
-    ) -> Result<Vec<OwnedSemaphorePermit>> {
+        turn: Instant,
+    ) -> Result<Vec<Place>> {
         let mut taken = Vec::with_capacity(workers.len());
         for url in workers {
             let Some(places) = self.places.get(url) else {
@@ -406,11 +410,10 @@ impl QueryWorkers {
                 true => &places.writes,
                 false => &places.queries,
             };
-            if places.available_permits() == 0 {
+            if !places.has_free() {
                 log::info!("An Iceberg query waits until others on {} end", url);
             }
-            let place = places.clone().acquire_owned().await;
-            taken.push(place.map_err(|e| DataFusionError::External(Box::new(e)))?);
+            taken.push(places.take(turn).await?);
         }
         Ok(taken)
     }
@@ -805,6 +808,7 @@ mod tests {
             workers.record_capacity(url, Some(capacity(1)));
             record_check(&mut *workers.checks.lock().await, url, Ok(()));
         }
+        let now = Instant::now();
         let query = workers.for_query("q", None).await.unwrap();
         let input: Arc<dyn ExecutionPlan> =
             Arc::new(EmptyExec::new(Arc::new(Schema::empty())).with_partitions(2));
@@ -816,7 +820,13 @@ mod tests {
             let needed = query.needed_places(&plan(tasks)).unwrap();
             assert!(!needed.shares_memory);
             let query = query.clone();
-            async move { query.take_places(&needed.workers, is_write).await.unwrap() }.boxed()
+            async move {
+                query
+                    .take_places(&needed.workers, is_write, now)
+                    .await
+                    .unwrap()
+            }
+            .boxed()
         };
         let two = take(2, false).await;
         assert_eq!(two.len(), 2);
@@ -836,7 +846,7 @@ mod tests {
         let query = workers.for_query("q", Some(&query)).await.unwrap();
         let needed = query.needed_places(&plan(1)).unwrap();
         assert_eq!(needed.workers, [first.clone()]);
-        let places = query.take_places(&needed.workers, false).await;
+        let places = query.take_places(&needed.workers, false, now).await;
         assert_eq!(places.unwrap().len(), 1);
 
         workers.record_capacity(first, None);

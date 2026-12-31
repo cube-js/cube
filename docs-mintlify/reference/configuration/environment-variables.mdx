@@ -4741,8 +4741,9 @@ variable works only on Linux. Set it on every worker.
 The number of Iceberg queries, `ANALYZE` statements included, that a worker node runs at the same
 time. Each runs in a
 [select worker](#cubestore_select_workers) of its own, so queries can't use each other's memory,
-and one that runs out of it doesn't stop others. More queries wait on the router. The time
-spent waiting counts towards [`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout), or for
+and one that runs out of it doesn't stop others. More queries wait on the router, and
+[short ones go first](/docs/pre-aggregations/iceberg-query-performance#run-queries-next-to-pre-aggregations).
+The time spent waiting counts towards [`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout), or for
 `ANALYZE` towards [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).
 
 Queries over pre-aggregations go first: a select worker takes an Iceberg query only when none of
