@@ -2,6 +2,7 @@ use crate::iceberg::cube_store::{open_tables, CubeStoreTables};
 use crate::iceberg::distributed::channels::Channels;
 use crate::iceberg::distributed::codec::IcebergCodec;
 use crate::iceberg::distributed::connector::{NodeStream, ServedStream, WorkerConnector};
+use crate::iceberg::distributed::WRITE_HEADER;
 use crate::iceberg::register_functions;
 use crate::iceberg::stages::StageStore;
 use crate::iceberg::storage::IcebergStorageFactory;
@@ -13,6 +14,7 @@ use datafusion_distributed::{
     DistributedExt, Worker, WorkerPlanRewriteEvent, WorkerPlanRewriteEventResponse,
     WorkerQueryContext,
 };
+use http_iceberg::{HeaderMap, HeaderName};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -57,8 +59,12 @@ impl WorkerServer {
             );
             let channels = channels.clone();
             async move {
+                // The requests of this task to other workers can be the first ones that they get for a write.
+                let kept = context.headers.get(WRITE_HEADER).cloned();
+                let kept = kept.map(|value| (HeaderName::from_static(WRITE_HEADER), value));
                 let mut builder = context
                     .builder
+                    .with_distributed_passthrough_headers(HeaderMap::from_iter(kept))?
                     .with_distributed_user_codec(codec)
                     .with_distributed_channel_resolver(channels)
                     .with_distributed_worker_plan_rewrite_handler(

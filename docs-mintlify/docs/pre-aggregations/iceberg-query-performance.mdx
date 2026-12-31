@@ -105,11 +105,8 @@ run as jobs, like imports and compaction. They take no select worker, with
 [an exception](#limits-of-cube-store-tables).
 
 By default, a worker runs up to two Iceberg queries and two writes at the same time, and the others
-wait on the router. When one starts to wait, the router's log says so. A client that reads a result
-slowly doesn't hold up others: the router moves the rest of the result to its disk, within half of its
-[`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](/reference/configuration/environment-variables#cubestore_iceberg_max_spill_size).
-If a result needs more, its query keeps its place on the workers until the client has read enough. To
-run more:
+wait on the router. When one starts to wait, the router's log says so. To run more at the same
+time:
 
 - For queries, raise [`CUBESTORE_SELECT_WORKERS`][ref-select-workers]. Unless you set
   [`CUBESTORE_ICEBERG_SELECT_WORKERS`][ref-iceberg-select-workers], half of them can run
@@ -549,9 +546,9 @@ query read less.
   before the query read them`. This happens if Cube Store compacts the table while the query
   runs. Cube Store repeats the query up to two times, unless it has already started to return
   rows. If you get the error, run the query again.
-- If a node needs rows of a Cube Store table that another node owns, the owner reads all of them
-  into memory before it sends them. This takes one of the owner's select workers, even if the rows
-  are for a write. This happens, for example, when the router runs the query alone. A query that
+- If a node needs rows of a Cube Store table that another node owns, for example because the router
+  runs the query alone, the owner reads all of them into memory before it sends them. This takes one
+  of the owner's select workers, even if the rows are for a write. A query that
   runs in a select worker gets rows that are only in the memory of its own node, such as the latest
   rows of a streaming pre-aggregation, in the same way. On the node that owns them, these rows
   don't count towards [`CUBESTORE_ICEBERG_MEMORY_LIMIT`][ref-memory-limit]. To take less memory

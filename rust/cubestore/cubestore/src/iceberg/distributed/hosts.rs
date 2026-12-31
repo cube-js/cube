@@ -150,6 +150,7 @@ struct HostedQuery {
     id: usize,
     /// The process is free again when these are dropped.
     connections: Opened,
+    is_write: bool,
     /// Open ones. The router keeps one for each task until the query ends.
     requests: usize,
     last_connection: usize,
@@ -219,9 +220,11 @@ impl Hosts {
             connections: open_connections(self.cluster.clone(), is_write)
                 .boxed()
                 .shared(),
+            is_write,
             requests: 0,
             last_connection: 0,
         });
+        debug_assert_eq!(hosted.is_write, is_write, "requests of a query differ");
         hosted.requests += 1;
         hosted.last_connection += 1;
         let request = OpenRequest {
