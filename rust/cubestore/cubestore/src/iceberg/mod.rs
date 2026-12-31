@@ -461,11 +461,33 @@ enum Lost {
     File,
 }
 
-impl Lost {
-    /// Workers that all answer but lose each other would lose each other again. `lost_process` tells
-    /// whether this or an earlier attempt lost its process.
-    fn moves_to_router(self, lost_process: bool, next_attempt: usize) -> bool {
-        self == Lost::Connection && next_attempt == MAX_ATTEMPTS && !lost_process
+/// The attempts to run a query so far.
+struct Attempts {
+    /// The number of the current one.
+    current: usize,
+    /// Whether one of them lost its process, even if it lost a worker too.
+    lost_process: bool,
+}
+
+impl Attempts {
+    fn new() -> Self {
+        Self {
+            current: 1,
+            lost_process: false,
+        }
+    }
+
+    fn is_last(&self) -> bool {
+        self.current >= MAX_ATTEMPTS
+    }
+
+    fn record(&mut self, error: &DataFusionError) {
+        self.lost_process |= is_lost_process(error);
+    }
+
+    /// Workers that all answer but lose each other would lose each other again.
+    fn moves_to_router(&self, lost: Lost) -> bool {
+        lost == Lost::Connection && self.is_last() && !self.lost_process
     }
 }
 
@@ -1077,9 +1099,8 @@ impl IcebergServiceImpl {
         F: Future<Output = datafusion::error::Result<T>> + Send + 'static,
     {
         let engine = self.engine().await?;
-        let mut attempt = 1;
+        let mut attempts = Attempts::new();
         let mut reuse = true;
-        let mut lost_process = false;
         let mut place = None;
         loop {
             let mut planned = query.clone();
@@ -1144,14 +1165,15 @@ impl IcebergServiceImpl {
                 Ok(started) => return Ok((started, admitted)),
                 Err(error) => error,
             };
+            attempts.record(&error);
             let lost = match workers {
-                _ if attempt < MAX_ATTEMPTS && is_moved(&error) => Some(Lost::Rows),
+                _ if !attempts.is_last() && is_moved(&error) => Some(Lost::Rows),
                 _ if is_lost_file(&error) => {
-                    let runs_again = attempt < MAX_ATTEMPTS && forget_files(&query.logical).await?;
+                    let runs_again = !attempts.is_last() && forget_files(&query.logical).await?;
                     runs_again.then_some(Lost::File)
                 }
                 Some(_) if reuse && is_missing_file(&error) => Some(Lost::KeptResult),
-                Some(workers) if attempt < MAX_ATTEMPTS => self.lost(&error, workers).await?,
+                Some(workers) if !attempts.is_last() => self.lost(&error, workers).await?,
                 _ => None,
             };
             let Some(lost) = lost else {
@@ -1171,17 +1193,16 @@ impl IcebergServiceImpl {
                 // Others may be gone or lack space too.
                 reuse = false;
             } else {
-                tokio::time::sleep(jittered(RETRY_INTERVAL * attempt as u32)).await;
-                attempt += 1;
+                tokio::time::sleep(jittered(RETRY_INTERVAL * attempts.current as u32)).await;
+                attempts.current += 1;
             }
-            lost_process |= lost == Lost::Process;
             let had_workers = query.workers().is_some();
-            let workers = if !had_workers || lost.moves_to_router(lost_process, attempt) {
+            let workers = if !had_workers || attempts.moves_to_router(lost) {
                 None
             } else {
                 self.query_workers(&query.text, query.workers()).await?
             };
-            if lost_process && workers.is_none() {
+            if attempts.lost_process && workers.is_none() {
                 // Too few workers are left.
                 return Err(query_error(error));
             }
@@ -2834,12 +2855,25 @@ mod tests {
 
     #[test]
     fn queries_that_lost_their_process_stay_on_workers() {
-        let last = MAX_ATTEMPTS;
-        assert!(Lost::Connection.moves_to_router(false, last));
-        assert!(!Lost::Connection.moves_to_router(false, last - 1));
-        // An attempt before lost the process.
-        assert!(!Lost::Connection.moves_to_router(true, last));
-        assert!(!Lost::Process.moves_to_router(true, last));
+        let status = |text: &str| {
+            DataFusionError::External(Box::new(tonic::Status::unavailable(text.to_string())))
+        };
+        let broken = status("broken pipe");
+        let killed = status("The process of an Iceberg query ended before it: killed");
+        let after = |errors: &[&DataFusionError]| {
+            let mut attempts = Attempts::new();
+            for error in errors {
+                attempts.record(error);
+                attempts.current += 1;
+            }
+            attempts
+        };
+        assert!(!after(&[&broken]).moves_to_router(Lost::Connection));
+        assert!(after(&[&broken, &broken]).moves_to_router(Lost::Connection));
+        // The first attempt can have lost a worker as well.
+        let attempts = after(&[&killed, &broken]);
+        assert!(attempts.lost_process);
+        assert!(!attempts.moves_to_router(Lost::Connection));
     }
 
     #[test]
