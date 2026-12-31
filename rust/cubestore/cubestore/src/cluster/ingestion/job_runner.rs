@@ -334,42 +334,21 @@ impl JobRunner {
             }
             JobType::MultiPartitionSplit => {
                 if let RowKey::Table(TableId::MultiPartitions, _) = job.row_reference() {
-                    let job_to_move = job.clone();
-                    let job_processor = self.job_processor.clone();
-                    Ok(cube_ext::spawn(async move {
-                        job_processor
-                            .process_job(job_to_move)
-                            .await
-                            .map(|job_res| record_job_result(&job_span, &job_res))
-                    }))
+                    Ok(self.spawn_isolated(job, job_span))
                 } else {
                     Self::fail_job_row_key(job)
                 }
             }
             JobType::FinishMultiSplit => {
                 if let RowKey::Table(TableId::MultiPartitions, _) = job.row_reference() {
-                    let job_to_move = job.clone();
-                    let job_processor = self.job_processor.clone();
-                    Ok(cube_ext::spawn(async move {
-                        job_processor
-                            .process_job(job_to_move)
-                            .await
-                            .map(|job_res| record_job_result(&job_span, &job_res))
-                    }))
+                    Ok(self.spawn_isolated(job, job_span))
                 } else {
                     Self::fail_job_row_key(job)
                 }
             }
             JobType::TableImport => {
                 if let RowKey::Table(TableId::Tables, _) = job.row_reference() {
-                    let job_to_move = job.clone();
-                    let job_processor = self.job_processor.clone();
-                    Ok(cube_ext::spawn(async move {
-                        job_processor
-                            .process_job(job_to_move)
-                            .await
-                            .map(|job_res| record_job_result(&job_span, &job_res))
-                    }))
+                    Ok(self.spawn_isolated(job, job_span))
                 } else {
                     Self::fail_job_row_key(job)
                 }
@@ -477,16 +456,7 @@ impl JobRunner {
                     Self::fail_job_row_key(job)
                 }
             }
-            JobType::IcebergWrite(_) => {
-                let job_to_move = job.clone();
-                let job_processor = self.job_processor.clone();
-                Ok(cube_ext::spawn(async move {
-                    job_processor
-                        .process_job(job_to_move)
-                        .await
-                        .map(|job_res| record_job_result(&job_span, &job_res))
-                }))
-            }
+            JobType::IcebergWrite(_) => Ok(self.spawn_isolated(job, job_span)),
             JobType::RepartitionRange(_) => {
                 if let RowKey::Table(TableId::Chunks, start_chunk_id) = job.row_reference() {
                     let start_chunk_id = *start_chunk_id;
@@ -537,6 +507,17 @@ impl JobRunner {
                 job
             ))),
         }
+    }
+
+    /// Runs a job where the job processor does, which can be another process.
+    fn spawn_isolated(&self, job: &Job, job_span: Span) -> JoinHandle<Result<(), CubeError>> {
+        let job = job.clone();
+        let job_processor = self.job_processor.clone();
+        cube_ext::spawn(async move {
+            let result = job_processor.process_job(job).await?;
+            record_job_result(&job_span, &result);
+            Ok(())
+        })
     }
 
     fn fail_job_row_key(job: &Job) -> Result<JoinHandle<Result<(), CubeError>>, CubeError> {

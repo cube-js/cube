@@ -297,8 +297,9 @@ impl FileCache {
         let by_limit = self
             .max_size
             .map_or(u64::MAX, |max| max.saturating_sub(partitions));
-        // Others can fill theirs at the same time.
-        let by_limit = by_limit / self.directories.len() as u64;
+        // Others can fill theirs at the same time. Those that no process has used yet take nothing.
+        let used = self.directories.iter().filter(|d| d.exists()).count();
+        let by_limit = by_limit / used.max(1) as u64;
         let by_disk = match (self.disk_space)(directory) {
             Ok(disk) => {
                 self.disk_failed.store(false, Ordering::Relaxed);
@@ -1498,13 +1499,15 @@ mod tests {
             Arc::new(FileCache::new(files, dir.path().to_path_buf(), max_size, 0))
         };
         let (first, second) = (cache(), cache());
-        for cache in [&first, &second] {
+        // The first has all of the space until another process needs some.
+        for (cache, parts) in [(&first, 3), (&second, 2)] {
             for path in ["a", "b", "c"] {
                 remote.check(&remote.open(cache, SCOPE, path), 0..MB).await;
             }
-            // They divide the space.
-            assert_eq!(cache.size(), 2 * (MB + CHECKSUM_SIZE as u64));
+            assert_eq!(cache.size(), parts * (MB + CHECKSUM_SIZE as u64));
         }
+        first.make_room(first.opened.get().unwrap(), 0);
+        assert_eq!(first.size(), 2 * (MB + CHECKSUM_SIZE as u64));
         assert_eq!(remote.take_reads().len(), 6);
         while Arc::strong_count(&first) > 1 {
             tokio::time::sleep(Duration::from_millis(1)).await;

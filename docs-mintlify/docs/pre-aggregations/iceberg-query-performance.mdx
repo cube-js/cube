@@ -144,8 +144,9 @@ together:
   [fail when partitions go over it](/docs/pre-aggregations/cube-store-architecture#storage-limits).
 - When Iceberg files reach what is left of the limit, Cube Store deletes those that no
   query used for the longest time. On workers, what is left is divided into
-  [equal parts](#limits-of-local-files), as many as the queries and writes that can run at the same
-  time, four by default. So one query can keep only a quarter of it, and so can all writes together.
+  [equal parts](#limits-of-local-files): one for all writes, and one for each query that can run at the
+  same time. By default, there are up to three, so one query can keep a third of it, and so can all
+  writes together. Until a worker has run that many at once, there are fewer and larger parts.
 
 By default, there is no limit, and Iceberg files can fill the disk until 20% of it is free.
 Below that, with or without a limit, Cube Store deletes Iceberg files. So they don't
@@ -173,8 +174,9 @@ files, or that the disk was too slow to keep all that earlier queries read.
 To stop Cube Store from keeping rows of Iceberg and Hive tables on the nodes, set
 [`CUBESTORE_ICEBERG_FILE_CACHE`][ref-file-cache] to `false` and
 [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on the router and every
-worker. Queries and writes that reach the memory limit still
-[move rows to the disk](#set-memory-disk-and-time-limits) while they run. With
+worker. Two kinds of rows still go to the disk while a query runs: those that
+[don't fit in the memory limit](#set-memory-disk-and-time-limits), and on the router,
+[results that clients read slowly][ref-spill-size]. With
 `CUBESTORE_ICEBERG_FILE_CACHE` set to `false`, `EXPLAIN ANALYZE` shows neither
 `disk_cache_bytes` nor `storage_bytes`, although queries read all files from object storage or HDFS.
 

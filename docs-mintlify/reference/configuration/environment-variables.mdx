@@ -3863,7 +3863,7 @@ in parallel. To make each batch of a CSV import or a `CREATE TABLE ... AS` small
 
 How long, in seconds, a job, such as an import, a compaction or a
 repartitioning, runs before Cube Store stops it and fails it. The same limit
-applies to statements that change [Iceberg tables][ref-cubestore-iceberg], including
+applies to `ANALYZE`, to statements that change [Iceberg tables][ref-cubestore-iceberg], including
 `optimize`, `optimize_manifests`, `expire_snapshots` and `remove_orphan_files`, and to
 `CREATE TABLE ... AS` for Cube Store tables, which includes
 [pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies).
@@ -4617,10 +4617,10 @@ The disk space that running Iceberg queries on a node can take together. On work
 [divided between queries and writes like the memory limit](#cubestore_iceberg_memory_limit). The space is for data that
 doesn't fit in memory and, in a cluster, for intermediate results that workers store so
 that later queries, or other parts of the same query, can
-[reuse them][ref-cubestore-iceberg-stages]. On the router, up to half of the value is also for
-results of queries on workers whose clients read slowly, so that other queries can use the workers
-meanwhile. If a result needs more, its query keeps its place on the workers until the client has read
-enough.
+[reuse them][ref-cubestore-iceberg-stages]. On the router, up to half of the value can also hold
+results of queries that run on workers, if the client reads them slowly. Other queries can then use
+those workers. If a result needs more space, its query keeps its place on the workers until the client
+has read enough.
 A query fails if a
 sort, an aggregation or a join needs more than is left. The intermediate results take at
 most half of the value, or on a worker, half of each part. If they need more, the query continues more slowly, and Cube Store
