@@ -103,12 +103,14 @@ mod tests {
         tokio::time::sleep(REPORT_INTERVAL * 2).await;
         assert!(reported(SIZE as i64) > 0);
 
+        let zeros = reported(0);
         drop(writer);
         drop(file);
         tokio::time::sleep(REPORT_INTERVAL).await;
         let before = reported(SIZE as i64);
         tokio::time::sleep(REPORT_INTERVAL * 3).await;
         assert_eq!(reported(SIZE as i64), before);
+        assert!(reported(0) > zeros);
         task.abort();
     }
 
