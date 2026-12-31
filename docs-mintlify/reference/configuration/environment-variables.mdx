@@ -4869,7 +4869,9 @@ The number of writes that a worker node runs at the same time: `CREATE TABLE ...
 [`CUBESTORE_JOB_RUNNERS`](#cubestore_job_runners). If other jobs, such as imports and compaction,
 hold all job runners, the write waits until one is free. A write takes no select worker, with
 [an exception](/docs/pre-aggregations/iceberg-query-performance#limits-of-cube-store-tables).
-More writes wait on the router. The time spent waiting counts towards
+More writes wait on the router, and
+[short ones go first](/docs/pre-aggregations/iceberg-query-performance#run-queries-next-to-pre-aggregations).
+The time spent waiting counts towards
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).
 
 Raise it to build more pre-aggregations from Iceberg or Cube Store tables at the same time. Each query

@@ -108,9 +108,14 @@ By default, a worker runs up to two Iceberg queries and two writes at the same t
 wait on the router. When one starts to wait, the router's log says so.
 
 Those that read little go first, so a short query doesn't wait behind many long ones. It still waits
-until one that runs ends. A long query lets others go first only if they arrived less than 10 seconds
-after it for each GiB that it reads more than they do. The limit is half of
-[`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout], one minute by default.
+until one that runs ends. Queries and writes wait in separate queues. In each, the next one is the one
+with the earliest arrival time plus delay. The delay is 10 seconds for each GiB that it reads, but at
+most half of [`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout], one minute by default. Cube Store
+estimates the size of the data in memory, which can be up to four times its size in the files.
+
+For example, a query that reads 3 GiB lets a query that reads almost nothing go first if that one
+arrives less than 30 seconds later. By default, queries that read 6 GiB or more all have the same
+delay, so they run in the order in which they arrive.
 
 To run more at the same time:
 
