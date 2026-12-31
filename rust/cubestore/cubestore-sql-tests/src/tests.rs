@@ -10,6 +10,7 @@ use crate::iceberg::function_tests::*;
 use crate::iceberg::grouping_tests::*;
 use crate::iceberg::hive_table_tests::iceberg_hive_tables;
 use crate::iceberg::new_table_tests::*;
+use crate::iceberg::process_tests::{iceberg_killed_processes, iceberg_slow_readers};
 use crate::iceberg::security_tests::*;
 use crate::iceberg::tests::*;
 use crate::iceberg::view_tests::*;
@@ -429,6 +430,8 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("postgres_dialect", postgres_dialect),
         t("postgres_decimal_division", postgres_decimal_division),
         t("iceberg_select", iceberg_select),
+        t("iceberg_killed_processes", iceberg_killed_processes),
+        t("iceberg_slow_readers", iceberg_slow_readers),
         t("iceberg_changed_schema", iceberg_changed_schema),
         t("iceberg_analyze", iceberg_analyze),
         t("iceberg_joins", iceberg_joins),
@@ -667,6 +670,8 @@ lazy_static::lazy_static! {
         "iceberg_purge",
         "iceberg_remove_orphan_files",
         "iceberg_select",
+        "iceberg_killed_processes",
+        "iceberg_slow_readers",
         "iceberg_remove_leftovers",
         "iceberg_location_with_files",
         "iceberg_metadata_in_another_place",

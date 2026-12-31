@@ -2009,6 +2009,18 @@ impl Config {
         slim_select_plans();
         select_plans_without_import_locations();
         let query_timeout = env_parse("CUBESTORE_QUERY_TIMEOUT", 120);
+        let select_worker_pool_size = env_parse("CUBESTORE_SELECT_WORKERS", 4);
+        let job_runners_count = env_parse("CUBESTORE_JOB_RUNNERS", 4);
+        // One is left for selects.
+        let max_iceberg_select_workers = match cfg!(target_os = "windows") {
+            true => 0,
+            false => usize::saturating_sub(select_worker_pool_size, 1),
+        };
+        let iceberg_select_workers = env_parse(
+            "CUBESTORE_ICEBERG_SELECT_WORKERS",
+            // Selects can still run next to each other.
+            select_worker_pool_size / 2,
+        );
         let query_cache_stale_while_revalidate_secs: u64 =
             env_parse("CUBESTORE_QUERY_CACHE_STALE_WHILE_REVALIDATE", 0);
         let query_cache_time_to_idle_secs = env_parse(
@@ -2152,7 +2164,7 @@ impl Config {
                     DEFAULT_MAX_QUERY_PLAN_DEPTH,
                 ),
                 max_queued_query_plans: env_parse_lenient("CUBESTORE_MAX_QUEUED_QUERY_PLANS", 5000),
-                select_worker_pool_size: env_parse("CUBESTORE_SELECT_WORKERS", 4),
+                select_worker_pool_size,
                 select_worker_idle_timeout: env_parse_duration(
                     "CUBESTORE_SELECT_WORKERS_IDLE_TIMEOUT",
                     10 * 60,
@@ -2303,7 +2315,7 @@ impl Config {
                     None,
                 )
                 .map(|v| v as u64),
-                job_runners_count: env_parse("CUBESTORE_JOB_RUNNERS", 4),
+                job_runners_count,
                 long_term_job_runners_count: env_parse("CUBESTORE_LONG_TERM_JOB_RUNNERS", 32),
                 csv_import_job_runners_count: env_parse("CUBESTORE_CSV_IMPORT_JOB_RUNNERS", 1),
                 connection_timeout: 60,
@@ -2337,6 +2349,10 @@ impl Config {
                         None,
                         None,
                     ),
+                    select_workers: iceberg_select_workers.min(max_iceberg_select_workers),
+                    write_jobs: env_parse("CUBESTORE_ICEBERG_WRITE_JOBS", 2)
+                        .clamp(1, usize::saturating_sub(job_runners_count, 1).max(1)),
+                    nice: env_parse("CUBESTORE_ICEBERG_NICE", 10),
                     target_partitions: env_parse_positive_lenient(
                         "CUBESTORE_ICEBERG_TARGET_PARTITIONS",
                         IcebergConfig::default_target_partitions(),
@@ -2701,6 +2717,9 @@ impl Config {
                     memory_limit: 256 << 20,
                     spill_dir: None,
                     max_spill_size: 10 << 30,
+                    select_workers: 0,
+                    write_jobs: 1,
+                    nice: 10,
                     target_partitions: 4,
                     task_size: 1,
                     broadcast_size: 1 << 20,
@@ -3541,6 +3560,7 @@ impl Config {
                     i.get_service_typed().await,
                     i.get_service_typed().await,
                     i.get_service_typed().await,
+                    Arc::downgrade(&i),
                 )
             })
             .await;

@@ -40,6 +40,26 @@ pub(super) fn string() -> Type {
     Type::Primitive(PrimitiveType::String)
 }
 
+/// Creates `lake.db.wide` of `files` files with 40,000 texts of 200 bytes that don't compress. Those
+/// of a file sort after those of the files before it.
+pub(super) async fn create_wide(lake: &Lake, files: u64) {
+    lake.create_table("wide", vec![("text", string())], None)
+        .await;
+    let mut state = 1u64;
+    let mut word = || {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+        format!("{:0>20}", state)
+    };
+    for file in 0..files {
+        let text = (0..40_000).map(|_| {
+            let words = (0..10).map(|_| word()).collect::<String>();
+            format!("{:0>3}{}", file, &words[3..])
+        });
+        let text = Arc::new(StringArray::from_iter_values(text));
+        lake.append("wide", vec![text]).await;
+    }
+}
+
 pub(super) fn longs(values: impl IntoIterator<Item = i64>) -> ArrayRef {
     Arc::new(Int64Array::from_iter_values(values))
 }

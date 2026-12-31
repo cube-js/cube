@@ -1,6 +1,10 @@
 use crate::config::injection::DIService;
+#[cfg(target_os = "windows")]
+use crate::iceberg::IcebergService;
 use crate::CubeError;
 use async_trait::async_trait;
+use serde_derive::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
@@ -23,6 +27,22 @@ pub trait WorkerConnector: DIService + Send + Sync {
 
     /// How long a worker may take to answer a new connection before queries go on without it.
     fn answer_timeout(&self) -> Duration;
+}
+
+/// What a process needs to serve the parts of an Iceberg query.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct IcebergConnections {
+    /// The node's main process takes the connections there.
+    pub socket: PathBuf,
+}
+
+#[cfg(target_os = "windows")]
+impl IcebergConnections {
+    pub async fn serve(&self, _: Arc<dyn IcebergService>) -> Result<(), CubeError> {
+        Err(CubeError::internal(
+            "Iceberg queries have no process of their own on Windows".to_string(),
+        ))
+    }
 }
 
 /// Connects to the port on which workers take all other messages too.

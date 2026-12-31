@@ -60,9 +60,9 @@ mod versions;
 pub(crate) mod views;
 mod write;
 
-use crate::cluster::Cluster;
+use crate::cluster::{is_subprocess, Cluster};
 use crate::config::injection::DIService;
-use crate::config::{jittered, ConfigObj};
+use crate::config::{is_router, jittered, ConfigObj};
 use crate::iceberg::admission::{Admission, Admitted};
 use crate::iceberg::alter::{change_metadata, rename_table};
 use crate::iceberg::analyze::Analysis;
@@ -73,6 +73,7 @@ use crate::iceberg::changes::{
 };
 use crate::iceberg::commit::metadata::commit_metadata;
 use crate::iceberg::commit::{CommitError, TableChange};
+use crate::iceberg::config::IcebergConfig;
 use crate::iceberg::cooperative_joins::CooperativeJoins;
 use crate::iceberg::count_with_distinct::CountWithDistinct;
 use crate::iceberg::cube_store::{
@@ -80,9 +81,14 @@ use crate::iceberg::cube_store::{
 };
 use crate::iceberg::distinct_sketch::distinct_sketch;
 use crate::iceberg::distributed::{
-    is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
+    is_disconnected, is_lost_process, IcebergCodec, NeededPlaces, QueryWorkers, WorkerServer,
+    Workers,
 };
-pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
+#[cfg(not(target_os = "windows"))]
+use crate::iceberg::distributed::{Capacity, HostServer};
+pub use crate::iceberg::distributed::{
+    IcebergConnections, NodeStream, TcpWorkerConnector, WorkerConnector,
+};
 use crate::iceberg::estimates::statistics_registry;
 use crate::iceberg::exact_numbers::{keep_digits, DecimalComparisons, ExactDecimals};
 use crate::iceberg::file_cache::FileCache;
@@ -112,7 +118,9 @@ use crate::iceberg::schema::{
 use crate::iceberg::spill_dir::{report_usage, SpillDir};
 use crate::iceberg::spilling_aggregate::SpillingAggregates;
 use crate::iceberg::spilling_sort::SpillingSorts;
-use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpace, StageStore};
+use crate::iceberg::stages::{
+    hash, is_missing_file, materialize_stages, Spool, SpoolReader, SpoolSpace, StageStore,
+};
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::table::IcebergTable;
@@ -134,6 +142,7 @@ use crate::sql::branches::ReferenceStatement;
 use crate::sql::parser::TwoPartNames;
 use crate::sql::{InlineTables, QueryResult};
 use crate::store::{ChunkDataStore, DataFrame};
+use crate::sys::process::renice_thread;
 use crate::table::{Row, TableValue};
 use crate::util::stack::poll_on_large_stack;
 use crate::{metastore, CubeError};
@@ -167,6 +176,7 @@ use datafusion::physical_plan::{
 use datafusion::prelude::SessionConfig;
 use datafusion::sql::parser::Statement as DFStatement;
 use datafusion_distributed::{explain_analyze, DistributedExec, DistributedMetricsFormat};
+use futures::stream::BoxStream;
 use futures::StreamExt;
 use iceberg::spec::{DataFile, Operation, TableMetadata, MAIN_BRANCH};
 use iceberg::table::Table;
@@ -196,6 +206,9 @@ const DEFAULT_SCHEMA: &str = "(inline)";
 
 /// Batches that wait for the consumer before a query stops producing more.
 const RESULT_BUFFER: usize = 2;
+/// How long a query with places on workers waits for its reader in total, before the rest of its
+/// result goes to the disk of the router.
+const MAX_READER_WAIT: Duration = Duration::from_secs(2);
 const BATCH_SIZE: usize = 8192;
 /// Rows to gather before anyone sees them, because until then a query can run again. Only for those
 /// that can lose a worker, rows of a Cube Store table or files of a Hive table.
@@ -315,6 +328,9 @@ pub trait IcebergService: DIService + Send + Sync {
     /// Answers a node that runs a query and needs this worker for a part of it.
     async fn serve_worker(&self, connection: Box<dyn NodeStream>) -> Result<(), CubeError>;
 
+    /// Does the same, but always runs the parts of queries in this process.
+    async fn serve_here(&self, connection: Box<dyn NodeStream>) -> Result<(), CubeError>;
+
     /// Deletes kept results of stages that are old, and kept files that take too much space. Runs
     /// until `stop_token` is cancelled.
     async fn clean_up(&self, is_router: bool, stop_token: CancellationToken);
@@ -368,6 +384,25 @@ pub fn writes_iceberg(statement: &Statement) -> bool {
     }
 }
 
+/// Whether this is the main process of a worker that runs each query in a process of its own.
+fn hosts_queries(config: &dyn ConfigObj) -> bool {
+    config.iceberg_config().places().is_some() && !is_router(config) && !is_subprocess()
+}
+
+/// The settings of the queries that run in this process.
+fn process_settings(config: &dyn ConfigObj) -> IcebergConfig {
+    let settings = config.iceberg_config().clone();
+    if is_subprocess() {
+        return settings.with_places(1);
+    }
+    if is_router(config) {
+        return settings;
+    }
+    // Jobs run here, unless there are processes for them too.
+    let writes = settings.write_jobs;
+    settings.with_places(writes)
+}
+
 pub struct IcebergServiceImpl {
     meta_store: Arc<dyn MetaStore>,
     config: Arc<dyn ConfigObj>,
@@ -380,6 +415,8 @@ pub struct IcebergServiceImpl {
     files: Option<Arc<FileCache>>,
     /// Started by the first query: most deployments have no Iceberg source.
     engine: OnceCell<Engine>,
+    #[cfg(not(target_os = "windows"))]
+    hosts: OnceCell<HostServer>,
 }
 
 crate::di_service!(IcebergServiceImpl, [IcebergService]);
@@ -412,6 +449,9 @@ enum Lost {
     Worker,
     /// All workers answer the router, but a connection between two nodes broke.
     Connection,
+    /// The process of the query on a worker ended. The router doesn't run such a query itself: it could
+    /// end the same way.
+    Process,
     /// The file with the kept result of a stage isn't there, or the disk has no space for a result
     /// that several stages read.
     KeptResult,
@@ -421,19 +461,57 @@ enum Lost {
     File,
 }
 
+/// The attempts to run a query so far.
+struct Attempts {
+    /// The number of the current one.
+    current: usize,
+    /// Whether one of them lost its process, even if it lost a worker too.
+    lost_process: bool,
+}
+
+impl Attempts {
+    fn new() -> Self {
+        Self {
+            current: 1,
+            lost_process: false,
+        }
+    }
+
+    fn is_last(&self) -> bool {
+        self.current >= MAX_ATTEMPTS
+    }
+
+    fn record(&mut self, error: &DataFusionError) {
+        self.lost_process |= is_lost_process(error);
+    }
+
+    /// The router doesn't run a query that lost its process: it could end the same way.
+    fn can_run(&self, plan: &Arc<dyn ExecutionPlan>) -> bool {
+        !self.lost_process || plan.is::<DistributedExec>()
+    }
+
+    /// Workers that all answer but lose each other would lose each other again.
+    fn moves_to_router(&self, lost: Lost) -> bool {
+        lost == Lost::Connection && self.is_last() && !self.lost_process
+    }
+}
+
 /// Threads of Iceberg queries. They are apart from those of the metastore and the cluster, which
 /// have to answer in time whatever queries run.
-struct QueryRuntime(Option<tokio::runtime::Runtime>);
+pub(crate) struct QueryRuntime(Option<tokio::runtime::Runtime>);
 
 impl QueryRuntime {
-    fn new(threads: usize) -> Result<Self, CubeError> {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
+    fn new(threads: usize, name: &str, nice: Option<i32>) -> Result<Self, CubeError> {
+        let mut builder = tokio::runtime::Builder::new_multi_thread();
+        builder
             .worker_threads(threads)
-            .thread_name("iceberg-query")
+            .thread_name(name)
             .thread_stack_size(THREAD_STACK_SIZE)
-            .enable_all()
-            .build()?;
-        Ok(Self(Some(runtime)))
+            .enable_all();
+        if let Some(nice) = nice {
+            builder.on_thread_start(move || renice_thread(nice));
+        }
+        Ok(Self(Some(builder.build()?)))
     }
 
     fn get(&self) -> Result<&tokio::runtime::Runtime, CubeError> {
@@ -473,7 +551,7 @@ impl Engine {
         tables: CubeStoreTables,
         workers: Workers,
     ) -> Result<Self, CubeError> {
-        let settings = config.iceberg_config();
+        let settings = process_settings(config);
         let spill_dir = match &settings.spill_dir {
             Some(dir) => SpillDir::create(dir)?,
             None => SpillDir::create(&config.data_dir().join("iceberg-spill"))?,
@@ -485,7 +563,9 @@ impl Engine {
             .with_temp_file_path(&spill_dir.path)
             .with_max_temp_directory_size(settings.max_spill_size as u64)
             .build_arc()?;
-        let runtime = QueryRuntime::new(settings.target_partitions.max(1))?;
+        // The router runs no selects that these could slow down.
+        let nice = (!is_router(config)).then_some(settings.nice);
+        let runtime = QueryRuntime::new(settings.target_partitions.max(1), "iceberg-query", nice)?;
         // Not in the span of the query that starts the engine, which would never end.
         let spill_usage = report_usage(runtime_env.disk_manager.clone());
         let spill_usage = AbortOnDropHandle::new(runtime.get()?.spawn(spill_usage));
@@ -629,8 +709,47 @@ impl Engine {
     }
 }
 
-fn files_directory(config: &dyn ConfigObj) -> PathBuf {
-    config.data_dir().join(file_cache::DIRECTORY)
+/// One for each query that a worker can run at once in a process of its own.
+fn files_directories(config: &dyn ConfigObj) -> Vec<PathBuf> {
+    let count = match is_router(config) {
+        true => 1,
+        false => config.iceberg_config().places().unwrap_or(1),
+    };
+    let name = |i| match i {
+        1 => file_cache::DIRECTORY.to_string(),
+        i => format!("{}-{}", file_cache::DIRECTORY, i),
+    };
+    (1..=count)
+        .map(|i| config.data_dir().join(name(i)))
+        .collect()
+}
+
+/// Those with files that no query can use anymore: the node ran more queries at once before, or its
+/// cache was on.
+fn unused_files_directories(config: &dyn ConfigObj) -> std::io::Result<Vec<PathBuf>> {
+    let used = match config.iceberg_config().file_cache {
+        true => files_directories(config),
+        false => Vec::new(),
+    };
+    let mut unused = Vec::new();
+    let entries = match std::fs::read_dir(config.data_dir()) {
+        // The node starts for the first time.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(unused),
+        entries => entries?,
+    };
+    for entry in entries {
+        let path = entry?.path();
+        let name = path.file_name().and_then(|name| name.to_str());
+        let number = name.and_then(|name| name.strip_prefix(file_cache::DIRECTORY));
+        let is_cache = number.is_some_and(|number| match number.strip_prefix('-') {
+            Some(number) => number.parse::<usize>().is_ok(),
+            None => number.is_empty(),
+        });
+        if is_cache && !used.contains(&path) {
+            unused.push(path);
+        }
+    }
+    Ok(unused)
 }
 
 /// Adds the functions that only this module uses. Workers need them too.
@@ -687,7 +806,7 @@ impl IcebergServiceImpl {
         limits: Arc<ConcurrencyLimits>,
         state: StateTables,
     ) -> Arc<Self> {
-        let settings = config.iceberg_config();
+        let settings = process_settings(config.as_ref());
         // Without uploads, the metastore would name files that are nowhere.
         let cache_size = if config.upload_to_remote() {
             settings.stage_cache_size as u64
@@ -696,7 +815,7 @@ impl IcebergServiceImpl {
         };
         let files = settings.file_cache.then(|| {
             Arc::new(FileCache::new(
-                files_directory(config.as_ref()),
+                files_directories(config.as_ref()),
                 config.data_dir().clone(),
                 Some(config.max_disk_space_per_worker()).filter(|size| *size > 0),
                 settings.file_cache_free_percent,
@@ -728,6 +847,8 @@ impl IcebergServiceImpl {
             connector,
             own: OwnStorage::new(original_remote_fs),
             engine: OnceCell::new(),
+            #[cfg(not(target_os = "windows"))]
+            hosts: OnceCell::new(),
         })
     }
 
@@ -735,7 +856,7 @@ impl IcebergServiceImpl {
         self.engine
             .get_or_try_init(async || {
                 let stages = Some(self.stages.clone()).filter(|stages| stages.is_on());
-                Engine::new(
+                let engine = Engine::new(
                     self.meta_store.clone(),
                     self.config.as_ref(),
                     self.connector.clone(),
@@ -744,9 +865,26 @@ impl IcebergServiceImpl {
                     self.files.clone(),
                     self.tables.clone(),
                     self.workers.clone(),
-                )
+                )?;
+                // Others do it at their start.
+                let is_late = is_subprocess() || hosts_queries(self.config.as_ref());
+                if let Some(files) = self.files.clone().filter(|_| is_late) {
+                    tokio::spawn(async move { files.maintain(CancellationToken::new()).await });
+                }
+                Ok(engine)
             })
             .await
+    }
+
+    async fn remove_unused_files(&self) {
+        match unused_files_directories(self.config.as_ref()) {
+            Ok(unused) => {
+                for directory in unused {
+                    FileCache::remove(directory).await
+                }
+            }
+            Err(e) => log::warn!("Can't look for unused files of Iceberg tables: {}", e),
+        }
     }
 
     async fn open_catalog(&self, name: &str) -> Result<OpenedCatalog, CubeError> {
@@ -966,16 +1104,26 @@ impl IcebergServiceImpl {
         F: Future<Output = datafusion::error::Result<T>> + Send + 'static,
     {
         let engine = self.engine().await?;
-        let mut attempt = 1;
+        let mut attempts = Attempts::new();
+        let mut last_error = None;
         let mut reuse = true;
         let mut place = None;
         loop {
-            let planned = query.clone();
+            let mut planned = query.clone();
+            if let Some(workers) = planned.workers().filter(|_| planned.is_write) {
+                workers.run_as_jobs(&mut planned.state)?;
+            }
             let statistics = engine.statistics.clone();
             let planning = engine.runtime.spawn(async move {
                 create_physical_plan(planned.state, &planned.logical, statistics).await
             })?;
             let (mut plan, context) = planning.await?.map_err(query_error)?;
+            if !attempts.can_run(&plan) {
+                if let Some(error) = last_error.take() {
+                    // Too few workers are left.
+                    return Err(query_error(error));
+                }
+            }
             if let Some(stages) = engine
                 .stages
                 .clone()
@@ -985,11 +1133,31 @@ impl IcebergServiceImpl {
                 plan = engine.runtime.spawn(lookup)?.await??;
             }
             let workers = query.workers().filter(|_| plan.is::<DistributedExec>());
-            let admitted = match place.take() {
+            let needed = match &workers {
+                Some(workers) => workers.needed_places(&plan)?,
+                None => NeededPlaces {
+                    workers: Vec::new(),
+                    shares_memory: true,
+                },
+            };
+            // Another plan can need other workers.
+            let kept = place.take().filter(|p: &Admitted| p.covers(&needed));
+            let admitted = match kept {
                 Some(admitted) => admitted,
                 None => {
                     let arrived = Instant::now();
-                    let admitted = engine.admission.admit(&plan, query.is_write).await?;
+                    let places = match &workers {
+                        Some(workers) => {
+                            let places = workers.take_places(&needed.workers, query.is_write);
+                            places.await?
+                        }
+                        None => Vec::new(),
+                    };
+                    let mut admitted = Admitted::on_workers(needed.workers, places);
+                    if needed.shares_memory {
+                        let memory = engine.admission.admit(&plan, query.is_write).await?;
+                        admitted = admitted.with(memory);
+                    }
                     if arrived.elapsed() > MAX_PLAN_AGE && reads_tables(plan.as_ref()) {
                         // Compaction may have moved the rows that the plan reads.
                         place = Some(admitted);
@@ -998,6 +1166,9 @@ impl IcebergServiceImpl {
                     admitted
                 }
             };
+            if let Some(workers) = &workers {
+                workers.stay_on(admitted.workers());
+            }
             let started = async move {
                 open_tables(plan.as_ref());
                 start(plan, context).await
@@ -1006,14 +1177,15 @@ impl IcebergServiceImpl {
                 Ok(started) => return Ok((started, admitted)),
                 Err(error) => error,
             };
+            attempts.record(&error);
             let lost = match workers {
-                _ if attempt < MAX_ATTEMPTS && is_moved(&error) => Some(Lost::Rows),
+                _ if !attempts.is_last() && is_moved(&error) => Some(Lost::Rows),
                 _ if is_lost_file(&error) => {
-                    let runs_again = attempt < MAX_ATTEMPTS && forget_files(&query.logical).await?;
+                    let runs_again = !attempts.is_last() && forget_files(&query.logical).await?;
                     runs_again.then_some(Lost::File)
                 }
                 Some(_) if reuse && is_missing_file(&error) => Some(Lost::KeptResult),
-                Some(workers) if attempt < MAX_ATTEMPTS => self.lost(&error, workers).await?,
+                Some(workers) if !attempts.is_last() => self.lost(&error, workers).await?,
                 _ => None,
             };
             let Some(lost) = lost else {
@@ -1033,16 +1205,16 @@ impl IcebergServiceImpl {
                 // Others may be gone or lack space too.
                 reuse = false;
             } else {
-                tokio::time::sleep(jittered(RETRY_INTERVAL * attempt as u32)).await;
-                attempt += 1;
+                tokio::time::sleep(jittered(RETRY_INTERVAL * attempts.current as u32)).await;
+                attempts.current += 1;
             }
-            // Workers that all answer but lose each other would lose each other again.
             let had_workers = query.workers().is_some();
-            let workers = if !had_workers || lost == Lost::Connection && attempt == MAX_ATTEMPTS {
+            let workers = if !had_workers || attempts.moves_to_router(lost) {
                 None
             } else {
                 self.query_workers(&query.text, query.workers()).await?
             };
+            last_error = Some(error);
             let started_at = query.state.execution_props().query_execution_start_time;
             query.state = engine.session(query.state.catalog_list().clone(), workers)?;
             // NOW() is a part of what identifies the results of the tasks that were done.
@@ -1075,6 +1247,9 @@ impl IcebergServiceImpl {
         if task.await? {
             return Ok(Some(Lost::Worker));
         }
+        if is_lost_process(error) {
+            return Ok(Some(Lost::Process));
+        }
         // A worker that is back already doesn't have the query anymore.
         Ok(is_disconnected(error).then_some(Lost::Connection))
     }
@@ -1082,7 +1257,8 @@ impl IcebergServiceImpl {
     /// Runs a planned insert to its end.
     async fn insert(&self, planned: PlannedQuery) -> Result<DataFrame, CubeError> {
         let target = insert_target(&planned.logical)?;
-        let (written, _admitted) = self.run(planned, WrittenFiles::write).await?;
+        // Others can run during the commit, which needs no worker.
+        let (written, _) = self.run(planned, WrittenFiles::write).await?;
         // Never runs twice: a commit that fails may have been stored.
         let commit = async move { written.append_to(&target).await };
         let rows = self.engine().await?.runtime.spawn(commit)?.await?;
@@ -1137,14 +1313,13 @@ impl IcebergServiceImpl {
             let (change, planned) = self
                 .plan_change(statement.clone(), branch, inline_tables)
                 .await?;
-            let (changes, admitted) = self.run(planned, WrittenChanges::gather).await?;
+            // Others can run during the commit, which needs no worker.
+            let (changes, _) = self.run(planned, WrittenChanges::gather).await?;
             let commit = async move { change.commit(changes).await };
             match self.engine().await?.runtime.spawn(commit)?.await? {
                 Ok(rows) => return Ok(count_of(rows)),
                 Err(CommitError::Conflict(reason)) if attempt < MAX_CHANGE_ATTEMPTS => {
                     log::info!("Running a change of an Iceberg table again: {}", reason);
-                    // Others can run while this one waits.
-                    drop(admitted);
                     tokio::time::sleep(jittered(RETRY_INTERVAL * attempt as u32)).await;
                     attempt += 1;
                 }
@@ -2042,6 +2217,10 @@ fn query_error(error: DataFusionError) -> CubeError {
         // Values that the query or the table doesn't allow. Failures of storage are `External`.
         | DataFusionError::Execution(_)
         | DataFusionError::NotImplemented(_) => CubeError::user(error.strip_backtrace()),
+        _ if is_lost_process(&error) => CubeError::internal(format!(
+            "Iceberg query lost its process on a worker, which may have run out of memory. Make the query read less, or lower CUBESTORE_ICEBERG_MEMORY_LIMIT. {}",
+            error.strip_backtrace()
+        )),
         _ if is_disconnected(&error) => CubeError::internal(format!(
             "Iceberg query lost the connection to a worker, which may have restarted. Run the query again. {}",
             error.strip_backtrace()
@@ -2088,6 +2267,114 @@ impl StartedQuery {
             batches,
         })
     }
+}
+
+/// Hands the results of a query to its reader.
+struct ResultSender {
+    output: OutputTypes,
+    memory: ResultMemory,
+    sender: mpsc::Sender<Result<RecordBatch, CubeError>>,
+    /// Disk space for results that wait for their reader.
+    space: Arc<SpoolSpace>,
+    deadline: Instant,
+}
+
+impl ResultSender {
+    async fn send_all(self, started: StartedQuery, admitted: Admitted) {
+        let sent = tokio::select! {
+            _ = self.sender.closed() => Ok(()),
+            sent = self.try_send_all(started, admitted) => sent,
+        };
+        if let Err(e) = sent {
+            // Fails only when nobody reads the results anymore.
+            let _ = self.sender.send(Err(e)).await;
+        }
+    }
+
+    async fn try_send_all(
+        &self,
+        started: StartedQuery,
+        admitted: Admitted,
+    ) -> Result<(), CubeError> {
+        let StartedQuery {
+            context,
+            first,
+            held,
+            batches,
+        } = started;
+        let first = futures::stream::iter(first.into_iter().map(Ok));
+        let batches = first.chain(batches).map(move |batch| {
+            let batch = batch.map_err(query_error)?;
+            // Counted again when it is sent. Later batches find nothing left here.
+            held.shrink(held.size().min(batch_size(&batch)));
+            Ok(batch)
+        });
+        let mut batches = batches.boxed();
+        let mut deadline = self.deadline;
+        let mut waited = Duration::ZERO;
+        while let Some(batch) = tokio::time::timeout_at(deadline, batches.next()).await? {
+            let batch = self.convert(&batch?)?;
+            let sent_at = Instant::now();
+            let sending = self.sender.send(Ok(batch));
+            tokio::pin!(sending);
+            if admitted.workers().is_empty() {
+                let _ = sending.await;
+            } else {
+                let patience = MAX_READER_WAIT.saturating_sub(waited);
+                if tokio::time::timeout(patience, &mut sending).await.is_err() {
+                    deadline += sent_at.elapsed();
+                    let spool = Arc::new(Spool::new(1, &context, &self.space, false)?);
+                    let reader = spool.reader(0)?;
+                    let store = store_results(batches, spool, admitted, deadline);
+                    let send = async {
+                        let _ = sending.await;
+                        self.send_stored(reader).await
+                    };
+                    return tokio::try_join!(store, send).map(|_| ());
+                }
+            }
+            // The query isn't slower because its reader is.
+            waited += sent_at.elapsed();
+            deadline += sent_at.elapsed();
+        }
+        Ok(())
+    }
+
+    async fn send_stored(&self, mut reader: SpoolReader) -> Result<(), CubeError> {
+        while let Some(batch) = reader.next().await.map_err(query_error)? {
+            let batch = self.convert(&batch)?;
+            let _ = self.sender.send(Ok(batch)).await;
+        }
+        Ok(())
+    }
+
+    /// The batch counts as memory until the reader has it.
+    fn convert(&self, batch: &RecordBatch) -> Result<RecordBatch, CubeError> {
+        let batch = self.output.convert(batch)?;
+        self.memory.try_grow(batch_size(&batch))?;
+        Ok(batch)
+    }
+}
+
+/// Moves the rest of a result to the disk, so that others get the query's places on workers while
+/// its reader is slow. If the space runs out, the query waits for the reader with its places.
+async fn store_results(
+    mut batches: BoxStream<'static, Result<RecordBatch, CubeError>>,
+    spool: Arc<Spool>,
+    admitted: Admitted,
+    mut deadline: Instant,
+) -> Result<(), CubeError> {
+    while let Some(batch) = tokio::time::timeout_at(deadline, batches.next()).await? {
+        let batch = batch?;
+        let written_at = Instant::now();
+        spool.write(0, batch).await.map_err(query_error)?;
+        deadline += written_at.elapsed();
+    }
+    spool.finish(0);
+    // Ends the query on the workers before others get its places.
+    drop(batches);
+    drop(admitted);
+    Ok(())
 }
 
 /// Data files of an insert that no snapshot has yet, as the writers describe them.
@@ -2187,42 +2474,18 @@ impl IcebergService for IcebergServiceImpl {
         let (sender, receiver) = mpsc::channel(RESULT_BUFFER);
         // Batches count until the consumer has converted them.
         let memory = ResultMemory::new(started.context.memory_pool());
-        let held = memory.clone();
-        let task = self.engine().await?.runtime.spawn(async move {
-            let _admitted = admitted;
-            let run = async {
-                let first = futures::stream::iter(started.first.into_iter().map(Ok));
-                let mut batches = first.chain(started.batches);
-                let mut deadline = deadline;
-                loop {
-                    let batch = tokio::select! {
-                        _ = sender.closed() => break,
-                        batch = tokio::time::timeout_at(deadline, batches.next()) => batch?,
-                    };
-                    let Some(batch) = batch else {
-                        break;
-                    };
-                    let batch = batch.map_err(query_error)?;
-                    // Counted again below. Later batches find nothing left here.
-                    let gathered = started.held.size().min(batch_size(&batch));
-                    started.held.shrink(gathered);
-                    let batch = output.convert(&batch)?;
-                    held.try_grow(batch_size(&batch))?;
-                    // The query isn't slower because its reader is.
-                    let sent_at = Instant::now();
-                    if sender.send(Ok(batch)).await.is_err() {
-                        break;
-                    }
-                    deadline += sent_at.elapsed();
-                }
-                Ok::<_, CubeError>(())
-            };
-            let result = run.await;
-            if let Err(e) = result {
-                // Fails only when nobody reads the results anymore.
-                let _ = sender.send(Err(e)).await;
-            }
-        })?;
+        let results = ResultSender {
+            output,
+            memory: memory.clone(),
+            sender,
+            space: self.stages.spool_space().clone(),
+            deadline,
+        };
+        let task = self
+            .engine()
+            .await?
+            .runtime
+            .spawn(results.send_all(started, admitted))?;
 
         let empty = RecordBatch::new_empty(schema.clone());
         let batches = futures::stream::unfold(
@@ -2559,14 +2822,33 @@ impl IcebergService for IcebergServiceImpl {
     }
 
     async fn serve_worker(&self, connection: Box<dyn NodeStream>) -> Result<(), CubeError> {
+        #[cfg(not(target_os = "windows"))]
+        if hosts_queries(self.config.as_ref()) {
+            let settings = self.config.iceberg_config();
+            let capacity = Capacity {
+                queries: settings.select_workers,
+                writes: settings.write_jobs,
+            };
+            let start = async || HostServer::start(self.tables.cluster().clone(), capacity);
+            let server = self.hosts.get_or_try_init(start).await?;
+            return server.serve(connection).await;
+        }
+        self.serve_here(connection).await
+    }
+
+    async fn serve_here(&self, connection: Box<dyn NodeStream>) -> Result<(), CubeError> {
         self.engine().await?.server()?.serve(connection).await
     }
 
     async fn clean_up(&self, is_router: bool, stop_token: CancellationToken) {
         let files = async {
+            self.remove_unused_files().await;
             match &self.files {
+                Some(files) if hosts_queries(self.config.as_ref()) => {
+                    files.maintain_unused(stop_token.clone()).await
+                }
                 Some(files) => files.maintain(stop_token.clone()).await,
-                None => FileCache::remove(files_directory(self.config.as_ref())).await,
+                None => {}
             }
         };
         tokio::join!(files, self.stages.clean_up(is_router, stop_token.clone()));
@@ -2579,6 +2861,53 @@ mod tests {
     use crate::config::Config;
     use crate::iceberg::maintenance::tests::{append, new_table, with_metadata};
     use crate::sql::branches::ReferenceKind;
+    use datafusion::physical_plan::empty::EmptyExec;
+
+    #[test]
+    fn queries_that_lost_their_process_stay_on_workers() {
+        let status = |text: &str| {
+            DataFusionError::External(Box::new(tonic::Status::unavailable(text.to_string())))
+        };
+        let broken = status("broken pipe");
+        let killed = status("The process of an Iceberg query ended before it: killed");
+        let after = |errors: &[&DataFusionError]| {
+            let mut attempts = Attempts::new();
+            for error in errors {
+                attempts.record(error);
+                attempts.current += 1;
+            }
+            attempts
+        };
+        assert!(!after(&[&broken]).moves_to_router(Lost::Connection));
+        assert!(after(&[&broken, &broken]).moves_to_router(Lost::Connection));
+        // The first attempt can have lost a worker as well.
+        let attempts = after(&[&killed, &broken]);
+        // The router would run the plan of a query that has a single worker left.
+        let on_router: Arc<dyn ExecutionPlan> = Arc::new(EmptyExec::new(Arc::new(
+            datafusion::arrow::datatypes::Schema::empty(),
+        )));
+        assert!(!attempts.can_run(&on_router));
+        assert!(after(&[&broken]).can_run(&on_router));
+        assert!(!attempts.moves_to_router(Lost::Connection));
+    }
+
+    #[test]
+    fn directories_of_fewer_queries_are_unused() {
+        let directory = tempfile::tempdir().unwrap();
+        let config = Config::test("iceberg_unused_files").update_config(|mut c| {
+            c.data_dir = directory.path().to_path_buf();
+            c.worker_bind_address = Some("localhost:0".to_string());
+            c.iceberg.select_workers = 1;
+            c.iceberg.write_jobs = 1;
+            c
+        });
+        let names = ["", "-2", "-3", "-other", "2"].map(|end| format!("iceberg-files{}", end));
+        for name in &names {
+            std::fs::create_dir(directory.path().join(name)).unwrap();
+        }
+        let unused = unused_files_directories(config.config_obj().as_ref()).unwrap();
+        assert_eq!(unused, [directory.path().join(&names[2])]);
+    }
 
     #[tokio::test]
     async fn refused_tables_are_dropped_with_their_rows() {
