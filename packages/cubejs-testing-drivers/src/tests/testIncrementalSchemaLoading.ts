@@ -15,31 +15,26 @@ type SchemaListing = {
   getTables: () => Promise<QueryTablesResult[]>,
 };
 
+// Not asyncMemoize: it starts a load that takes over a minute again for the next caller.
+function loadOnce<T>(load: () => Promise<T>): () => Promise<T> {
+  let loading: Promise<T> | undefined;
+
+  return () => {
+    loading ??= load().catch((e) => {
+      loading = undefined;
+      throw e;
+    });
+    return loading;
+  };
+}
+
 // Listing the whole account takes 40 seconds or more in Athena and BigQuery, so each list is
 // loaded once, and testQueries starts loading before the first test. A failed load isn't kept.
 export function createSchemaListing(driver: () => BaseDriver): SchemaListing {
-  let schemas: Promise<QuerySchemasResult[]> | undefined;
-  let tables: Promise<QueryTablesResult[]> | undefined;
-
-  const getSchemas = () => {
-    schemas ??= driver().getSchemas().catch((e) => {
-      schemas = undefined;
-      throw e;
-    });
-    return schemas;
-  };
-
-  const loadTables = async () => driver().getTablesForSpecificSchemas(
+  const getSchemas = loadOnce(() => driver().getSchemas());
+  const getTables = loadOnce(async () => driver().getTablesForSpecificSchemas(
     (await getSchemas()).filter((s) => !!s.schema_name)
-  );
-
-  const getTables = () => {
-    tables ??= loadTables().catch((e) => {
-      tables = undefined;
-      throw e;
-    });
-    return tables;
-  };
+  ));
 
   return { getSchemas, getTables };
 }
