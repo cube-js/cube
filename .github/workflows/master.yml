@@ -1,8 +1,5 @@
 name: Master
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/master.yml'
   push:
     paths:
       - '.github/workflows/push.yml'
@@ -147,7 +144,6 @@ jobs:
       digest: ${{ steps.build.outputs.digest }}
     permissions:
       contents: read
-      packages: write
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7
@@ -159,9 +155,8 @@ jobs:
       - name: Login to DockerHub
         uses: docker/login-action@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       # current .dockerignore prevents use of native build
       - name: Unignore native from .dockerignore
         run: |
@@ -184,9 +179,8 @@ jobs:
           push: true
           # Keeps a plain image manifest, which docker-image-dev-attest attests by its digest
           provenance: false
-          tags: ghcr.io/cube-js/cube-ci:tmp-master-${{ github.sha }}
+          tags: cubejs/cube:dev
       - name: Update repo description
-        if: github.event_name == 'push'
         uses: peter-evans/dockerhub-description@v5
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -203,7 +197,6 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
-      packages: write
       id-token: write
       attestations: write
     steps:
@@ -214,15 +207,14 @@ jobs:
       - name: Login to DockerHub
         uses: docker/login-action@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       # By digest: a later commit can move the tag before this job starts
       - name: Attest image
         timeout-minutes: 10
         uses: ./.github/actions/attest-image
         with:
-          image: ghcr.io/cube-js/cube-ci
+          image: docker.io/cubejs/cube
           ref: "@${{ needs.docker-image-dev.outputs.digest }}"
 
   trigger-test-suites:
@@ -231,12 +223,9 @@ jobs:
     needs: [docker-image-dev]
     timeout-minutes: 60
     steps:
-      - name: Would start the test suites
-        run: date
       - name: Checkout
         uses: actions/checkout@v7
       - name: Dispatch event
-        if: github.event_name == 'push'
         uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.GH_TRIGGER_TOKEN }}
