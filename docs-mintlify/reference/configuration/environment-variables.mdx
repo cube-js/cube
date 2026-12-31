@@ -4617,7 +4617,8 @@ The disk space that running Iceberg queries on a node can take together. On work
 [divided between queries and writes like the memory limit](#cubestore_iceberg_memory_limit). The space is for data that
 doesn't fit in memory and, in a cluster, for intermediate results that workers store so
 that later queries, or other parts of the same query, can
-[reuse them][ref-cubestore-iceberg-stages].
+[reuse them][ref-cubestore-iceberg-stages]. On the router, it is also for results whose clients read
+them slowly, up to half of the value.
 A query fails if a
 sort, an aggregation or a join needs more than is left. The intermediate results take at
 most half of the value, or on a worker, half of each part. If they need more, the query continues more slowly, and Cube Store
@@ -4860,7 +4861,8 @@ share them. There each node uses its own value.
 
 The number of writes that a worker node runs at the same time: `CREATE TABLE ... AS`, `INSERT`,
 `UPDATE`, `DELETE`, `MERGE` and `optimize`. Each is a job, so it takes one of the
-[`CUBESTORE_JOB_RUNNERS`](#cubestore_job_runners) and never a select worker. If other jobs, such as
+[`CUBESTORE_JOB_RUNNERS`](#cubestore_job_runners). It takes no select worker, with
+[an exception](/docs/pre-aggregations/iceberg-query-performance#limits-of-cube-store-tables). If other jobs, such as
 imports and compaction, hold all of them, the write waits until one is free. More writes wait on
 the router. The time spent waiting counts towards
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).

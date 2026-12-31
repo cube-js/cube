@@ -1,7 +1,10 @@
 use super::lake::Lake;
-use super::tests::{is_cluster, long, longs, query, query_error, TestResult};
+use super::tests::{create_wide, is_cluster, long, longs, query, query_error, TestResult};
 use crate::rows::rows;
 use crate::SqlClient;
+use cubestore::iceberg::batch_size;
+use cubestore::sql::QueryResult;
+use futures::StreamExt;
 use std::fs::{read_dir, read_to_string};
 use std::process::Command;
 use std::time::Duration;
@@ -100,5 +103,50 @@ pub async fn iceberg_killed_processes(service: Box<dyn SqlClient>) -> TestResult
 
     // Their places are free again.
     assert_eq!(query(service, &never).await, expected);
+    Ok(())
+}
+
+/// Results larger than what fits between a worker and the reader.
+pub async fn iceberg_slow_readers(service: Box<dyn SqlClient>) -> TestResult {
+    const FILES: u64 = 4;
+    const READERS: usize = 3;
+
+    let client = service.as_ref();
+    let Some(service) = client.service() else {
+        return Ok(());
+    };
+    let lake = Lake::connect(client).await;
+    create_wide(&lake, FILES).await;
+    // Each worker of the cluster has a place for one query.
+    let mut readers = Vec::new();
+    for _ in 0..READERS {
+        let result = service.exec_query("SELECT text FROM lake.db.wide");
+        let result = tokio::time::timeout(Duration::from_secs(60), result).await;
+        let result = result.expect("slow readers hold up others")?;
+        let QueryResult::Stream {
+            mut batches,
+            memory: Some(memory),
+            ..
+        } = result
+        else {
+            panic!("Expected a stream that counts its memory");
+        };
+        let rows = batches.next().await.unwrap()?.num_rows();
+        readers.push((rows, batches, memory));
+    }
+    let count = "SELECT count(DISTINCT text) FROM lake.db.wide";
+    let others = tokio::time::timeout(Duration::from_secs(60), query(client, count)).await;
+    assert_eq!(
+        others.expect("slow readers hold up others"),
+        rows(&[FILES as i64 * 40_000])
+    );
+    for (mut rows, mut batches, memory) in readers {
+        while let Some(batch) = batches.next().await {
+            let batch = batch?;
+            rows += batch.num_rows();
+            memory.shrink(batch_size(&batch));
+        }
+        assert_eq!(rows as u64, FILES * 40_000);
+    }
     Ok(())
 }

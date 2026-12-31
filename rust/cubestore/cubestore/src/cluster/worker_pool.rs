@@ -645,6 +645,8 @@ mod tests {
     #[derive(Serialize, Deserialize, Eq, PartialEq, Debug)]
     pub enum Message {
         Delay(u64),
+        /// The pool's timeout doesn't apply to it.
+        UnlimitedDelay(u64),
         Panic,
         Exit,
     }
@@ -688,9 +690,14 @@ mod tests {
         fn is_single_job_process() -> bool {
             false
         }
+
+        fn has_time_limit(request: &Message) -> bool {
+            !matches!(request, Message::UnlimitedDelay(_))
+        }
+
         async fn process(_config: &Config, args: Message) -> Result<Response, CubeError> {
             match args {
-                Message::Delay(x) => {
+                Message::Delay(x) | Message::UnlimitedDelay(x) => {
                     Delay::new(Duration::from_millis(x)).await;
                     Ok(Response::Foo(x))
                 }
@@ -804,6 +811,26 @@ mod tests {
             pool.stop_workers().await.unwrap();
         });
         assert!(exits_with_reason("timeout") >= 1);
+    }
+
+    #[test]
+    fn requests_without_a_limit_outlast_the_timeout() {
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async move {
+            let pool = Arc::new(TestPool::new(
+                DefaultServicesServerProcessor::new(),
+                1,
+                Duration::from_millis(500),
+                Duration::from_secs(60),
+                "test",
+                Vec::new(),
+            ));
+            let pool_to_move = pool.clone();
+            cube_ext::spawn(async move { pool_to_move.wait_processing_loops().await });
+            let response = pool.process(Message::UnlimitedDelay(1_500)).await;
+            assert_eq!(response.unwrap(), Response::Foo(1_500));
+            pool.stop_workers().await.unwrap();
+        });
     }
 
     #[test]

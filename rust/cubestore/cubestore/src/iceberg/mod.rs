@@ -118,7 +118,9 @@ use crate::iceberg::schema::{
 use crate::iceberg::spill_dir::{report_usage, SpillDir};
 use crate::iceberg::spilling_aggregate::SpillingAggregates;
 use crate::iceberg::spilling_sort::SpillingSorts;
-use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpace, StageStore};
+use crate::iceberg::stages::{
+    hash, is_missing_file, materialize_stages, Spool, SpoolReader, SpoolSpace, StageStore,
+};
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::table::IcebergTable;
@@ -174,6 +176,7 @@ use datafusion::physical_plan::{
 use datafusion::prelude::SessionConfig;
 use datafusion::sql::parser::Statement as DFStatement;
 use datafusion_distributed::{explain_analyze, DistributedExec, DistributedMetricsFormat};
+use futures::stream::BoxStream;
 use futures::StreamExt;
 use iceberg::spec::{DataFile, Operation, TableMetadata, MAIN_BRANCH};
 use iceberg::table::Table;
@@ -203,6 +206,9 @@ const DEFAULT_SCHEMA: &str = "(inline)";
 
 /// Batches that wait for the consumer before a query stops producing more.
 const RESULT_BUFFER: usize = 2;
+/// How long a query with places on workers waits for its reader in total, before the rest of its
+/// result goes to the disk of the router.
+const MAX_READER_WAIT: Duration = Duration::from_secs(2);
 const BATCH_SIZE: usize = 8192;
 /// Rows to gather before anyone sees them, because until then a query can run again. Only for those
 /// that can lose a worker, rows of a Cube Store table or files of a Hive table.
@@ -2233,6 +2239,114 @@ impl StartedQuery {
     }
 }
 
+/// Hands the results of a query to its reader.
+struct ResultSender {
+    output: OutputTypes,
+    memory: ResultMemory,
+    sender: mpsc::Sender<Result<RecordBatch, CubeError>>,
+    /// Disk space for results that wait for their reader.
+    space: Arc<SpoolSpace>,
+    deadline: Instant,
+}
+
+impl ResultSender {
+    async fn send_all(self, started: StartedQuery, admitted: Admitted) {
+        let sent = tokio::select! {
+            _ = self.sender.closed() => Ok(()),
+            sent = self.try_send_all(started, admitted) => sent,
+        };
+        if let Err(e) = sent {
+            // Fails only when nobody reads the results anymore.
+            let _ = self.sender.send(Err(e)).await;
+        }
+    }
+
+    async fn try_send_all(
+        &self,
+        started: StartedQuery,
+        admitted: Admitted,
+    ) -> Result<(), CubeError> {
+        let StartedQuery {
+            context,
+            first,
+            held,
+            batches,
+        } = started;
+        let first = futures::stream::iter(first.into_iter().map(Ok));
+        let batches = first.chain(batches).map(move |batch| {
+            let batch = batch.map_err(query_error)?;
+            // Counted again when it is sent. Later batches find nothing left here.
+            held.shrink(held.size().min(batch_size(&batch)));
+            Ok(batch)
+        });
+        let mut batches = batches.boxed();
+        let mut deadline = self.deadline;
+        let mut waited = Duration::ZERO;
+        while let Some(batch) = tokio::time::timeout_at(deadline, batches.next()).await? {
+            let batch = self.convert(&batch?)?;
+            let sent_at = Instant::now();
+            let sending = self.sender.send(Ok(batch));
+            tokio::pin!(sending);
+            if admitted.workers().is_empty() {
+                let _ = sending.await;
+            } else {
+                let patience = MAX_READER_WAIT.saturating_sub(waited);
+                if tokio::time::timeout(patience, &mut sending).await.is_err() {
+                    deadline += sent_at.elapsed();
+                    let spool = Arc::new(Spool::new(1, &context, &self.space, false)?);
+                    let reader = spool.reader(0)?;
+                    let store = store_results(batches, spool, admitted, deadline);
+                    let send = async {
+                        let _ = sending.await;
+                        self.send_stored(reader).await
+                    };
+                    return tokio::try_join!(store, send).map(|_| ());
+                }
+            }
+            // The query isn't slower because its reader is.
+            waited += sent_at.elapsed();
+            deadline += sent_at.elapsed();
+        }
+        Ok(())
+    }
+
+    async fn send_stored(&self, mut reader: SpoolReader) -> Result<(), CubeError> {
+        while let Some(batch) = reader.next().await.map_err(query_error)? {
+            let batch = self.convert(&batch)?;
+            let _ = self.sender.send(Ok(batch)).await;
+        }
+        Ok(())
+    }
+
+    /// The batch counts as memory until the reader has it.
+    fn convert(&self, batch: &RecordBatch) -> Result<RecordBatch, CubeError> {
+        let batch = self.output.convert(batch)?;
+        self.memory.try_grow(batch_size(&batch))?;
+        Ok(batch)
+    }
+}
+
+/// Moves the rest of a result to the disk, so that others get the query's places on workers while
+/// its reader is slow. If the space runs out, the query waits for the reader with its places.
+async fn store_results(
+    mut batches: BoxStream<'static, Result<RecordBatch, CubeError>>,
+    spool: Arc<Spool>,
+    admitted: Admitted,
+    mut deadline: Instant,
+) -> Result<(), CubeError> {
+    while let Some(batch) = tokio::time::timeout_at(deadline, batches.next()).await? {
+        let batch = batch?;
+        let written_at = Instant::now();
+        spool.write(0, batch).await.map_err(query_error)?;
+        deadline += written_at.elapsed();
+    }
+    spool.finish(0);
+    // Ends the query on the workers before others get its places.
+    drop(batches);
+    drop(admitted);
+    Ok(())
+}
+
 /// Data files of an insert that no snapshot has yet, as the writers describe them.
 struct WrittenFiles(Vec<RecordBatch>);
 
@@ -2330,42 +2444,18 @@ impl IcebergService for IcebergServiceImpl {
         let (sender, receiver) = mpsc::channel(RESULT_BUFFER);
         // Batches count until the consumer has converted them.
         let memory = ResultMemory::new(started.context.memory_pool());
-        let held = memory.clone();
-        let task = self.engine().await?.runtime.spawn(async move {
-            let _admitted = admitted;
-            let run = async {
-                let first = futures::stream::iter(started.first.into_iter().map(Ok));
-                let mut batches = first.chain(started.batches);
-                let mut deadline = deadline;
-                loop {
-                    let batch = tokio::select! {
-                        _ = sender.closed() => break,
-                        batch = tokio::time::timeout_at(deadline, batches.next()) => batch?,
-                    };
-                    let Some(batch) = batch else {
-                        break;
-                    };
-                    let batch = batch.map_err(query_error)?;
-                    // Counted again below. Later batches find nothing left here.
-                    let gathered = started.held.size().min(batch_size(&batch));
-                    started.held.shrink(gathered);
-                    let batch = output.convert(&batch)?;
-                    held.try_grow(batch_size(&batch))?;
-                    // The query isn't slower because its reader is.
-                    let sent_at = Instant::now();
-                    if sender.send(Ok(batch)).await.is_err() {
-                        break;
-                    }
-                    deadline += sent_at.elapsed();
-                }
-                Ok::<_, CubeError>(())
-            };
-            let result = run.await;
-            if let Err(e) = result {
-                // Fails only when nobody reads the results anymore.
-                let _ = sender.send(Err(e)).await;
-            }
-        })?;
+        let results = ResultSender {
+            output,
+            memory: memory.clone(),
+            sender,
+            space: self.stages.spool_space().clone(),
+            deadline,
+        };
+        let task = self
+            .engine()
+            .await?
+            .runtime
+            .spawn(results.send_all(started, admitted))?;
 
         let empty = RecordBatch::new_empty(schema.clone());
         let batches = futures::stream::unfold(

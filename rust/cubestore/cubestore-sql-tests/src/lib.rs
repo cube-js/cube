@@ -34,6 +34,10 @@ pub trait SqlClient: Send + Sync {
     ) -> Result<Arc<DataFrame>, CubeError>;
     async fn plan_query(&self, query: &str) -> Result<QueryPlans, CubeError>;
     fn prefix(&self) -> &str;
+    /// For tests that read a result in parts.
+    fn service(&self) -> Option<&Arc<dyn SqlService>> {
+        None
+    }
     /// Used by FilterWritesSqlClient in migration tests, ignored for others.
     fn migration_run_next_query(&self) {}
     /// Used by FilterWritesSqlClient in migration tests, ignored for others.
@@ -150,6 +154,10 @@ impl SqlClient for BasicSqlClient {
 
     fn prefix(&self) -> &str {
         self.prefix
+    }
+
+    fn service(&self) -> Option<&Arc<dyn SqlService>> {
+        Some(&self.service)
     }
 }
 
