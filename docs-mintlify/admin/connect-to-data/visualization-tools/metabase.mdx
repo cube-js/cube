@@ -113,6 +113,18 @@ Then pick a dimension to group by, and click **Visualize**.
   <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/metabase/aac8591f.png" alt="Metabase bar chart of Sum of Count by CreatedAt by month from the Orders view, with the Summarize sidebar." />
 </Frame>
 
+## Community driver for Cube Core
+
+A community [Metabase driver for Cube][metabase-cube-driver] is another way to
+connect Metabase to a Cube Core deployment. The driver is a Metabase plugin. It
+reads the data model through the [REST API][ref-rest-api] and runs queries through
+the [SQL API][ref-sql-api]. After a sync, Metabase shows Cube measures and segments
+as Metabase measures and segments, and joins between cubes as foreign keys. The
+driver can also send the Metabase user to Cube, so that your access policies apply
+to each person.
+
+This driver is not maintained by Cube. Read its documentation for the supported
+versions, the installation steps, and the known limits.
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
@@ -122,4 +134,6 @@ Then pick a dimension to group by, and click **Visualize**.
 [ref-sql-api-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [metabase]: https://www.metabase.com
+[metabase-cube-driver]: https://github.com/andrewkomkov/metabase-cube-driver
+[ref-rest-api]: /reference/core-data-apis/rest-api
 [metabase-cloud-ips]: https://www.metabase.com/docs/latest/cloud/ip-addresses-to-whitelist
