@@ -184,8 +184,8 @@ If a field has no control of the type your request needs, the agent adds one to
 the [Dynamic controls][ref-dynamic-controls] widget. It can add a filter, a time
 granularity switcher or a field switcher, but only where the widget allows that
 type on that field. It adds a time granularity switcher only for [certain
-granularities](#values-the-agent-picks-from). Otherwise it tells you it left the
-field as it is, and applies the rest of your request.
+granularities](#values-the-agent-picks-from). When the agent can't add a control,
+it tells you it left the field as it is, and applies the rest of your request.
 
 The agent can't set a control whose [visibility][ref-control-visibility] is
 **Disabled** or **Hidden**. It can still pick a preset of a [parent
