@@ -3297,10 +3297,11 @@ the plan depth that
 ### `CUBESTORE_SELECT_WORKERS`
 
 The number of select worker processes that run queries on this node. With `0`,
-queries run in the main process, as they always do on Windows. By default, half of the select
-workers can also run queries over Iceberg and Hive tables, but only while no query over pre-aggregations waits.
-To change how many, set
-[`CUBESTORE_ICEBERG_SELECT_WORKERS`](#cubestore_iceberg_select_workers).
+queries run in the main process, as they always do on Windows. In a cluster with at least two
+workers, half of the select workers on each worker can by default also run queries over Iceberg and
+Hive tables, but only while no query over pre-aggregations waits. To change how many, set
+[`CUBESTORE_ICEBERG_SELECT_WORKERS`](#cubestore_iceberg_select_workers). A single node runs queries
+over Iceberg and Hive tables in its main process.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -3631,10 +3632,10 @@ Past it, a build that writes to that worker fails. See [storage
 limits][ref-cubestore-storage-limits]. `0` turns the limit off.
 
 The [files of Iceberg and Hive tables that a node keeps on its disk][ref-cubestore-iceberg-files]
-can use what the partitions on that disk leave of this limit. On workers, that space is
-[divided between queries](/docs/pre-aggregations/iceberg-query-performance#keep-files-on-local-disks). They never make a build
-fail: Cube Store deletes them when partitions need the space. To limit them on the router
-too, set the variable there as well.
+can use what the partitions on that disk leave of this limit. They never make a build fail: Cube
+Store deletes them when partitions need the space. On workers, the space for these files is
+[divided between queries and writes](/docs/pre-aggregations/iceberg-query-performance#keep-files-on-local-disks).
+To limit the files on the router too, set the variable there as well.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -4721,7 +4722,9 @@ the variable on the router.
 The [nice level](https://man7.org/linux/man-pages/man7/sched.7.html) of the threads that run
 Iceberg queries and writes on workers, from `-20` to `19`. When a node has more work than CPU time,
 threads with a higher level get less of it. With the default, queries over pre-aggregations slow
-down less while Iceberg queries and writes run on the same node. Only root can use a level below that of Cube
+down less while Iceberg queries and writes run on the same node. Raise the level if queries over
+pre-aggregations are still too slow at such times. Lower it if Iceberg queries and writes take too
+long. Only root can use a level below that of Cube
 Store itself. The variable works only on Linux. Set it on every worker.
 
 | Possible values           | Default |

@@ -455,6 +455,14 @@ enum Lost {
     File,
 }
 
+impl Lost {
+    /// Workers that all answer but lose each other would lose each other again. `lost_process` tells
+    /// whether this or an earlier attempt lost its process.
+    fn moves_to_router(self, lost_process: bool, next_attempt: usize) -> bool {
+        self == Lost::Connection && next_attempt == MAX_ATTEMPTS && !lost_process
+    }
+}
+
 /// Threads of Iceberg queries. They are apart from those of the metastore and the cluster, which
 /// have to answer in time whatever queries run.
 pub(crate) struct QueryRuntime(Option<tokio::runtime::Runtime>);
@@ -1065,6 +1073,7 @@ impl IcebergServiceImpl {
         let engine = self.engine().await?;
         let mut attempt = 1;
         let mut reuse = true;
+        let mut lost_process = false;
         let mut place = None;
         loop {
             let mut planned = query.clone();
@@ -1159,13 +1168,17 @@ impl IcebergServiceImpl {
                 tokio::time::sleep(jittered(RETRY_INTERVAL * attempt as u32)).await;
                 attempt += 1;
             }
-            // Workers that all answer but lose each other would lose each other again.
+            lost_process |= lost == Lost::Process;
             let had_workers = query.workers().is_some();
-            let workers = if !had_workers || lost == Lost::Connection && attempt == MAX_ATTEMPTS {
+            let workers = if !had_workers || lost.moves_to_router(lost_process, attempt) {
                 None
             } else {
                 self.query_workers(&query.text, query.workers()).await?
             };
+            if lost_process && workers.is_none() {
+                // Too few workers are left.
+                return Err(query_error(error));
+            }
             let started_at = query.state.execution_props().query_execution_start_time;
             query.state = engine.session(query.state.catalog_list().clone(), workers)?;
             // NOW() is a part of what identifies the results of the tasks that were done.
@@ -2728,6 +2741,16 @@ mod tests {
     use crate::config::Config;
     use crate::iceberg::maintenance::tests::{append, new_table, with_metadata};
     use crate::sql::branches::ReferenceKind;
+
+    #[test]
+    fn queries_that_lost_their_process_stay_on_workers() {
+        let last = MAX_ATTEMPTS;
+        assert!(Lost::Connection.moves_to_router(false, last));
+        assert!(!Lost::Connection.moves_to_router(false, last - 1));
+        // An attempt before lost the process.
+        assert!(!Lost::Connection.moves_to_router(true, last));
+        assert!(!Lost::Process.moves_to_router(true, last));
+    }
 
     #[test]
     fn directories_of_fewer_queries_are_unused() {

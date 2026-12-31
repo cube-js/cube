@@ -94,13 +94,16 @@ pre-aggregations waits. By default, half of the select workers never run Iceberg
 Iceberg queries hold the others, fewer queries over pre-aggregations run at the same time on that
 node. To keep more select workers for them, raise
 [`CUBESTORE_SELECT_WORKERS`][ref-select-workers] or set
-[`CUBESTORE_ICEBERG_SELECT_WORKERS`][ref-iceberg-select-workers] to a lower number.
+[`CUBESTORE_ICEBERG_SELECT_WORKERS`][ref-iceberg-select-workers] to a lower number. On Linux, to
+leave them more CPU time, raise
+[`CUBESTORE_ICEBERG_NICE`](/reference/configuration/environment-variables#cubestore_iceberg_nice)
+on every worker.
 
 `CREATE TABLE ... AS`, inserts, changes of rows and
 [`optimize`](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files)
 never take a select worker. They run as jobs, like imports and compaction.
 
-By default, a node runs up to two Iceberg queries and two writes at the same time, and the others
+By default, a worker runs up to two Iceberg queries and two writes at the same time, and the others
 wait on the router. When one starts to wait, the router's log says so. To run more:
 
 - For queries, raise [`CUBESTORE_SELECT_WORKERS`][ref-select-workers]. Unless you set
