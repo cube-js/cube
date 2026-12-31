@@ -553,7 +553,7 @@ jobs:
           yarn lerna run --concurrency 1 --stream --no-prefix integration:cubestore
 
   integration:
-    needs: [lint, latest-tag-sha, build-native-linux]
+    needs: [latest-tag-sha, build-native-linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
@@ -615,13 +615,6 @@ jobs:
         with:
           name: ${{ needs.build-native-linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
-      - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: 1.100.0
-          # override: true # this is by default on
-          rustflags: ""
-          components: rustfmt
       - name: Install Python
         uses: actions/setup-python@v7
         with:
@@ -634,13 +627,35 @@ jobs:
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
         shell: bash
+      # Never saved here: the install below is partial, and every job shares this key
       - name: Restore yarn cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
           key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
             ${{ runner.os }}-yarn4-
+      # server-core and postgres-driver bring types that packages compiled below use without declaring them.
+      # postgres-driver is also compiled for all databases: a driver without a tsconfig.json needs what it references.
+      - name: Find the packages to test
+        id: packages
+        env:
+          SCRIPT: integration:${{ matrix.db }}
+        run: |
+          FILES="$(grep -l "\"$SCRIPT\":" packages/*/package.json)"
+          NAMES='@cubejs-backend/server-core @cubejs-backend/postgres-driver'
+          PROJECTS=packages/cubejs-postgres-driver
+          for FILE in $FILES; do
+            NAMES+=" $(jq -r .name "$FILE")"
+            if [ -f "${FILE%/*}/tsconfig.json" ]; then PROJECTS+=" ${FILE%/*}"; fi
+            if [ "$FILE" = packages/cubejs-schema-compiler/package.json ]; then
+              # Its Postgres tests load this driver, which it can't declare: the driver depends on it
+              NAMES+=' @cubejs-backend/ksql-driver'
+              PROJECTS+=' packages/cubejs-ksql-driver'
+            fi
+          done
+          echo "names=$NAMES" >> "$GITHUB_OUTPUT"
+          echo "projects=$PROJECTS" >> "$GITHUB_OUTPUT"
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
@@ -650,11 +665,13 @@ jobs:
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --immutable
-      - name: Build Core Client libraries
-        run: yarn build
-      - name: Lerna tsc
-        run: yarn tsc
+          command: yarn workspaces focus cubejs ${{ steps.packages.outputs.names }}
+      - name: Compile the tests
+        env:
+          PROJECTS: ${{ steps.packages.outputs.projects }}
+        run: |
+          # shellcheck disable=SC2086 # one argument per project
+          yarn tsc $PROJECTS
       - name: Run Integration tests for ${{ matrix.db }} matrix
         uses: nick-fields/retry@v4
         with:

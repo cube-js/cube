@@ -3564,6 +3564,7 @@ __metadata:
     jest: "npm:^29"
     pg: "npm:^8.18.0"
     pg-query-stream: "npm:^4.1.0"
+    stream-to-array: "npm:^2.3.0"
     testcontainers: "npm:^12.1.0"
     typescript: "npm:~6.0.3"
   languageName: unknown
