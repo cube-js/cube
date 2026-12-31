@@ -13,7 +13,7 @@ pub use codec::{iceberg_scan, IcebergCodec};
 pub use connector::{IcebergConnections, NodeStream, TcpWorkerConnector, WorkerConnector};
 #[cfg(not(target_os = "windows"))]
 pub use hosts::HostServer;
-pub use places::{turn, Places};
+pub use places::{Places, Turn};
 pub use server::WorkerServer;
 
 use crate::iceberg::cube_store::{worker_url, CubeStoreScanExec};
@@ -383,13 +383,15 @@ impl QueryWorkers {
 
     /// Waits until each of `workers` has a place for the query. The router does this, because queries
     /// that have a place on some workers and wait on others could wait for each other. Those with
-    /// the smallest `turn` go first.
+    /// the earliest `turn` go first, and long queries leave a place to short ones.
     pub async fn take_places(
         &self,
         workers: &[Url],
         is_write: bool,
-        turn: Instant,
+        mut turn: Turn,
     ) -> Result<Places> {
+        // Most writes are long, and nobody waits for a short one as for a query.
+        turn.is_long &= !is_write;
         let queue = match is_write {
             true => &self.queues.writes,
             false => &self.queues.queries,
@@ -788,7 +790,11 @@ mod tests {
             workers.record_capacity(url, Some(capacity(1)));
             record_check(&mut *workers.checks.lock().await, url, Ok(()));
         }
-        let now = Instant::now();
+        let turn_in = |delay| Turn {
+            due: Instant::now() + delay,
+            is_long: false,
+        };
+        let now = turn_in(Duration::ZERO);
         let query = workers.for_query("q", None).await.unwrap();
         let input: Arc<dyn ExecutionPlan> =
             Arc::new(EmptyExec::new(Arc::new(Schema::empty())).with_partitions(2));
@@ -811,7 +817,7 @@ mod tests {
         let two = take(2, false, now).await;
         // Writes have places of their own.
         drop(take(3, true, now).await);
-        let mut three = take(3, false, now + CHECK_INTERVAL);
+        let mut three = take(3, false, turn_in(CHECK_INTERVAL));
         assert!((&mut three).now_or_never().is_none());
         // Came later, but its turn is before.
         let mut one = take(1, false, now);

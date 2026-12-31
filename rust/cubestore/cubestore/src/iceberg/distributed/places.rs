@@ -14,11 +14,27 @@ use url::Url;
 /// that the first of them reads more.
 const DELAY_PER_GIB: Duration = Duration::from_secs(10);
 
-/// When a query is due: in the order of arrival, with a delay for what it reads. So short queries
-/// overtake long ones, but none that has waited for `max_delay` longer.
-pub fn turn(arrived: Instant, scanned: usize, max_delay: Duration) -> Instant {
-    let gib = scanned as f64 / (1u64 << 30) as f64;
-    arrived + DELAY_PER_GIB.mul_f64(gib.min(1e6)).min(max_delay)
+/// A query that reads this much runs for seconds or longer.
+const LONG: usize = 4 << 30;
+
+/// When a query gets its places.
+#[derive(Clone, Copy, Debug)]
+pub struct Turn {
+    pub due: Instant,
+    /// Whether it leaves one place on each worker to others, if there are several.
+    pub is_long: bool,
+}
+
+impl Turn {
+    /// In the order of arrival, with a delay for what a query reads. So short queries overtake long
+    /// ones, but none that has waited for `max_delay` longer.
+    pub fn new(arrived: Instant, scanned: usize, max_delay: Duration) -> Self {
+        let gib = scanned as f64 / (1u64 << 30) as f64;
+        Self {
+            due: arrived + DELAY_PER_GIB.mul_f64(gib.min(1e6)).min(max_delay),
+            is_long: scanned >= LONG,
+        }
+    }
 }
 
 /// Queries of one kind that wait until each of their workers has a place for them. A query gets all
@@ -32,20 +48,28 @@ pub struct PlaceQueue {
 struct State {
     /// How many queries a worker runs at once. Others have no limit.
     capacity: HashMap<Url, usize>,
-    used: HashMap<Url, usize>,
+    used: HashMap<Url, Used>,
     /// By their turn, and in the order in which they came for the same one.
     waiting: BTreeMap<(Instant, u64), Waiting>,
     next_id: u64,
 }
 
+#[derive(Clone, Copy, Default)]
+struct Used {
+    all: usize,
+    long: usize,
+}
+
 struct Waiting {
     workers: Vec<Url>,
+    is_long: bool,
     sender: oneshot::Sender<Places>,
 }
 
 /// The places of a query, which are free again when it is dropped.
 pub struct Places {
     workers: Vec<Url>,
+    is_long: bool,
     queue: Arc<PlaceQueue>,
 }
 
@@ -86,14 +110,18 @@ impl PlaceQueue {
     }
 
     /// Waits for a place on each of `workers`.
-    pub async fn take(self: &Arc<Self>, workers: &[Url], turn: Instant) -> Result<Places> {
+    pub async fn take(self: &Arc<Self>, workers: &[Url], turn: Turn) -> Result<Places> {
         let (sender, mut places) = oneshot::channel();
         let key = {
             let mut state = lock(&self.state);
-            let key = (turn, state.next_id);
+            let key = (turn.due, state.next_id);
             state.next_id += 1;
-            let workers = workers.to_vec();
-            state.waiting.insert(key, Waiting { workers, sender });
+            let waiting = Waiting {
+                workers: workers.to_vec(),
+                is_long: turn.is_long,
+                sender,
+            };
+            state.waiting.insert(key, waiting);
             key
         };
         let _leave = LeaveOnDrop { key, queue: self };
@@ -114,10 +142,14 @@ impl PlaceQueue {
     /// Gives free places to those that wait.
     fn start_waiting(self: &Arc<Self>) {
         let next = lock(&self.state).take_next();
-        for Waiting { workers, sender } in next {
-            let queue = self.clone();
+        for query in next {
+            let places = Places {
+                workers: query.workers,
+                is_long: query.is_long,
+                queue: self.clone(),
+            };
             // If the query has just stopped to wait, this drops its places, and others get them.
-            let _ = sender.send(Places { workers, queue });
+            let _ = query.sender.send(places);
         }
     }
 }
@@ -126,19 +158,32 @@ impl State {
     fn take_next(&mut self) -> Vec<Waiting> {
         let mut free = HashMap::new();
         for (worker, capacity) in &self.capacity {
-            let used = self.used.get(worker).copied().unwrap_or(0);
-            free.insert(worker, capacity.saturating_sub(used));
+            let used = self.used.get(worker).copied().unwrap_or_default();
+            // Long queries keep all places for most of the time if they can, and then short ones
+            // wait for them, whatever their turn is.
+            let for_long = capacity.saturating_sub(1).max(1);
+            let left = Used {
+                all: capacity.saturating_sub(used.all),
+                long: for_long.saturating_sub(used.long),
+            };
+            free.insert(worker, left);
         }
         let mut next = Vec::new();
         for (key, query) in &self.waiting {
             let mut fits = true;
             for worker in &query.workers {
-                match free.get_mut(worker) {
-                    Some(0) => fits = false,
-                    // If the query has to wait for others, those with a later turn leave this
-                    // place to it. Otherwise, it could wait forever.
-                    Some(free) => *free -= 1,
-                    None => {}
+                let Some(free) = free.get_mut(worker) else {
+                    continue;
+                };
+                if free.all == 0 || (query.is_long && free.long == 0) {
+                    fits = false;
+                    continue;
+                }
+                // If the query has to wait for others, those with a later turn leave this place to
+                // it. Otherwise, it could wait forever.
+                free.all -= 1;
+                if query.is_long {
+                    free.long -= 1;
                 }
             }
             if fits {
@@ -147,8 +192,12 @@ impl State {
         }
         let next = next.iter().filter_map(|key| self.waiting.remove(key));
         let next = next.collect::<Vec<_>>();
-        for worker in next.iter().flat_map(|query| &query.workers) {
-            *self.used.entry(worker.clone()).or_default() += 1;
+        for query in &next {
+            for worker in &query.workers {
+                let used = self.used.entry(worker.clone()).or_default();
+                used.all += 1;
+                used.long += usize::from(query.is_long);
+            }
         }
         next
     }
@@ -160,7 +209,8 @@ impl Drop for Places {
             let mut state = lock(&self.queue.state);
             for worker in &self.workers {
                 if let Some(used) = state.used.get_mut(worker) {
-                    *used = used.saturating_sub(1);
+                    used.all = used.all.saturating_sub(1);
+                    used.long = used.long.saturating_sub(usize::from(self.is_long));
                 }
             }
         }
@@ -180,7 +230,7 @@ mod tests {
     #[test]
     fn short_queries_overtake_long_ones_for_a_while() {
         let now = Instant::now();
-        let turn = |arrived, gib| turn(now + Duration::from_secs(arrived), gib * GIB, MAX);
+        let turn = |arrived, gib| Turn::new(now + Duration::from_secs(arrived), gib * GIB, MAX).due;
         assert!(turn(0, 0) < turn(1, 0));
         assert!(turn(30, 0) < turn(0, 100));
         assert!(turn(30, 1) < turn(0, 100));
@@ -206,7 +256,16 @@ mod tests {
     fn take(
         queue: &Arc<PlaceQueue>,
         workers: &[&str],
-        turn: Instant,
+        due: Instant,
+    ) -> BoxFuture<'static, Result<Places>> {
+        let is_long = false;
+        take_turn(queue, workers, Turn { due, is_long })
+    }
+
+    fn take_turn(
+        queue: &Arc<PlaceQueue>,
+        workers: &[&str],
+        turn: Turn,
     ) -> BoxFuture<'static, Result<Places>> {
         let (queue, workers) = (queue.clone(), workers.iter().map(|w| url(w)));
         let workers = workers.collect::<Vec<_>>();
@@ -282,6 +341,33 @@ mod tests {
         assert!(has(next).is_some());
         drop(running);
         assert!(lock(&queue.state).waiting.is_empty());
+    }
+
+    #[tokio::test]
+    async fn long_queries_leave_a_place_to_short_ones() {
+        let now = Instant::now();
+        let long =
+            |queue: &Arc<PlaceQueue>| take_turn(queue, &["a", "b"], Turn::new(now, LONG, MAX));
+        let queue = queue(2);
+        let running = has(long(&queue)).unwrap();
+        let mut waits = long(&queue);
+        assert!((&mut waits).now_or_never().is_none());
+        // It waits for the long one, not for this place.
+        let short = has(take(&queue, &["a"], now + 2 * MAX)).unwrap();
+        assert!(take(&queue, &["a"], now + 2 * MAX).now_or_never().is_none());
+        drop(running);
+        let running = has(waits).unwrap();
+        drop(short);
+        // Short ones can use all places.
+        drop(running);
+        let short = [(); 2].map(|_| has(take(&queue, &["a"], now)).unwrap());
+        let mut waits = long(&queue);
+        assert!((&mut waits).now_or_never().is_none());
+        drop(short);
+        assert!(has(waits).is_some());
+
+        queue.set_capacity(&url("a"), Some(1));
+        assert!(has(long(&queue)).is_some());
     }
 
     #[tokio::test]

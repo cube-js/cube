@@ -1,7 +1,7 @@
 //! Queues queries until the memory they are likely to need is free. Queries that run together share
 //! one memory limit, so too many of them would all go to disk or fail.
 
-use crate::iceberg::distributed::{iceberg_scan, turn, NeededPlaces, Places};
+use crate::iceberg::distributed::{iceberg_scan, NeededPlaces, Places, Turn};
 use crate::iceberg::stages::MaterializeExec;
 use crate::CubeError;
 use datafusion::arrow::datatypes::Schema;
@@ -132,9 +132,8 @@ fn needed_memory(plan: &Arc<dyn ExecutionPlan>) -> usize {
     measure_plan(plan).held
 }
 
-/// When a query with this plan is due. See `distributed::turn`.
-pub fn turn_of(plan: &Arc<dyn ExecutionPlan>, arrived: Instant, max_delay: Duration) -> Instant {
-    turn(arrived, scanned_bytes(plan), max_delay)
+pub fn turn_of(plan: &Arc<dyn ExecutionPlan>, arrived: Instant, max_delay: Duration) -> Turn {
+    Turn::new(arrived, scanned_bytes(plan), max_delay)
 }
 
 /// Estimates the bytes that a plan reads from tables on all nodes.
@@ -479,7 +478,7 @@ mod tests {
         // A short query that comes a bit later goes before one that reads 4 GiB.
         let long = stage(empty.clone(), Some(1 << 30), None);
         let (now, max) = (Instant::now(), Duration::from_secs(60));
-        let due = |plan, seconds| turn_of(plan, now + Duration::from_secs(seconds), max);
+        let due = |plan, seconds| turn_of(plan, now + Duration::from_secs(seconds), max).due;
         assert!(due(&union, 39) < due(&long, 0));
         assert!(due(&union, 41) > due(&long, 0));
         // Its stage isn't in the plan.

@@ -4748,6 +4748,7 @@ time. Each runs in a
 [select worker](#cubestore_select_workers) of its own, so queries can't use each other's memory,
 and one that runs out of it doesn't stop others. More queries wait on the router, and
 [short ones go first](/docs/pre-aggregations/iceberg-query-performance#run-queries-next-to-pre-aggregations).
+With `2` or more, one of these select workers never takes a query that reads 4 GiB or more.
 The time spent waiting counts towards [`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout), or for
 `ANALYZE` towards [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).
 

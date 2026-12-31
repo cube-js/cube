@@ -107,16 +107,21 @@ run as jobs, like imports and compaction. They take no select worker, with
 By default, a worker runs up to two Iceberg queries and two writes at the same time, and the others
 wait on the router. When one starts to wait, the router's log says so.
 
-A short query goes before long ones that arrived shortly before it. It still waits until a running
-query ends, and behind long ones that arrived much earlier.
+A worker that can run several queries at the same time leaves one of its places to short queries, so
+those don't wait until a long one ends. By default, that means one long query at a time. A query is long
+if it reads 4 GiB or more. Writes don't leave a place free.
+
+When short queries have to wait too, they go before long ones that arrived shortly before them.
 
 Queries and writes wait in separate queues, and each queue is ordered by arrival time plus a delay. The
-delay is 10 seconds for each GiB that the query or write reads, counted by the estimated size of the
-data in memory. That size can be up to four times the size of the data in the files. The longest delay is
-half of [`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout]: with the default timeout, one minute.
+delay is 10 seconds for each GiB that the query or write reads. The longest delay is half of
+[`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout]: with the default timeout, one minute.
 
-For example, a query that reads 3 GiB, counted this way, lets a query that reads almost nothing go first
-if that one arrives less than 30 seconds later. By default, queries that read 6 GiB or more all have the
+Both rules count the estimated size of the data in memory. That can be up to four times the size of the
+data in the files.
+
+For example, a query that reads 3 GiB lets a query that reads 512 MiB go first if that one arrives less
+than 25 seconds later. By default, queries that read 6 GiB or more all have the
 same delay, so they start in the order in which they arrive.
 
 To run more at the same time:
