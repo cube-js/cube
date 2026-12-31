@@ -384,8 +384,9 @@ no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 If the tab says that the user name or password is marked as a secret, its
 variable is [marked **Secret**][ref-secret-variables], and nobody can see the
 value in Cube. Use the value you saved elsewhere. If you don't have it, you can
-connect to the SQL API or the MDX API with your Cube email and your [personal
-Core Data API token][ref-personal-token] instead.
+sign in to the [SQL API][ref-sql-api-sign-in] or the [MDX API][ref-mdx-auth] with
+your Cube email and either your Cube password or your [personal Core Data API
+token][ref-personal-token].
 
 To replace a lost value, set a new one for the variable in [**Settings →
 Environment variables**][ref-env-vars], then update it in every tool that
@@ -410,6 +411,8 @@ tab shows no user name or password][ref-mdx-no-credentials].
 [ref-env-vars]: /admin/deployment/settings#environment-variables
 [ref-secret-variables]: /admin/deployment/settings#keep-a-value-secret
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-sql-api-sign-in]: /reference/core-data-apis/sql-api#cube-cloud
+[ref-mdx-auth]: /reference/core-data-apis/mdx-api#authentication-and-authorization
 [ref-pin-version]: /admin/deployment/cube-version#auto-upgrade
 [ref-managed-versions]: /admin/deployment/cube-version#versions-that-cube-manages
 [ref-status]: /admin/deployment#deployment-status
