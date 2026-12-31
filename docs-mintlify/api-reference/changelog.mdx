@@ -9,6 +9,24 @@ rss: true
 
 Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.
 
+<Update label="2026-12-31" description="v0.46.0" tags={["Added","Changed","Fixed"]}>
+  ### Added
+
+  - `historyRuns` on [`GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements`](/api-reference/automations/compare-what-an-automation-run-measured-with-earlier-runs): how many of the automation's earlier runs to list for each measure, from 0 to 30. Without it, or with 0, the response has no history.
+    - `history` on `AutomationRunMeasureResponse`: the last value of each earlier run that measured it, oldest first. New schema: `AutomationRunMeasureHistoryItemResponse`. Don't plot an item next to this run's value when its `isComparable` is `false`: the two were measured in different ways.
+    - `hasMoreHistory` on `AutomationRunMeasurementsResponse`: whether runs older than the last `historyRuns` measured it too.
+
+  ### Changed
+
+  - [`GET /api/v1/deployments/{deploymentId}/env-vars`](/api-reference/env-variables/list-environment-variables-including-the-database-connection-settings) returns `[ENCRYPTED]` for variables whose name contains `PRESTO_HEADERS`, such as `CUBEJS_DB_PRESTO_HEADERS`. Before, it returned their values, which can include gateway credentials.
+  - **BREAKING (TypeScript):** `first` and `after` on `GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements` no longer accept `null`. Leave them out instead.
+
+  ### Fixed
+
+  - [`GET /api/v1/deployments/{deploymentId}/environments`](/api-reference/environments/get-deployment-environments) returns the REST URL of a branch environment with any `/` in the branch name left as is. Before, it was encoded as `%2F`.
+  - The description of [`GET /api/v1/deployments/{deploymentId}/queryable-branches`](/api-reference/environments/list-the-branches-the-caller-can-query-now) now says to leave `/` in a branch name as is in the URL.
+</Update>
+
 <Update label="2026-12-28" description="v0.45.0" tags={["Added","Fixed"]}>
   ### Added
 

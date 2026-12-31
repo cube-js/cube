@@ -11,6 +11,14 @@ pub struct IcebergConfig {
     pub spill_dir: Option<PathBuf>,
     /// Disk space that spill files of all running Iceberg queries may take together.
     pub max_spill_size: usize,
+    /// Queries that a worker runs at once, each in a select worker of its own. Others wait on the
+    /// router. With 0, workers run all queries and writes in their main process.
+    pub select_workers: usize,
+    /// Statements that write, such as `CREATE TABLE AS`, which a worker runs at once. Each is a job.
+    pub write_jobs: usize,
+    /// The nice level of the threads that run queries and writes on workers, so that selects get the
+    /// CPU first.
+    pub nice: i32,
     /// Partitions a query runs in on one node.
     pub target_partitions: usize,
     /// Bytes of table files that are worth a task on one more worker.
@@ -39,6 +47,21 @@ pub struct IcebergConfig {
 const FALLBACK_MEMORY_LIMIT: usize = 2 << 30;
 
 impl IcebergConfig {
+    /// Queries and writes that a worker can run at once. They divide its memory and disk equally.
+    /// `None` if they share them, in one process.
+    pub fn places(&self) -> Option<usize> {
+        (self.select_workers > 0).then(|| self.select_workers + self.write_jobs)
+    }
+
+    /// The settings of a process that has some of the `places` of its node.
+    pub fn with_places(mut self, count: usize) -> Self {
+        if let Some(places) = self.places() {
+            self.memory_limit = self.memory_limit / places * count;
+            self.max_spill_size = self.max_spill_size / places * count;
+        }
+        self
+    }
+
     pub fn default_memory_limit() -> usize {
         available_memory().map_or(FALLBACK_MEMORY_LIMIT, |bytes| bytes / 2)
     }
@@ -80,6 +103,21 @@ fn parse_cgroup_limit(content: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Config;
+
+    #[test]
+    fn places_divide_the_memory() {
+        let mut config = Config::test("iceberg_places")
+            .config_obj()
+            .iceberg_config()
+            .clone();
+        config.memory_limit = 1000;
+        assert_eq!(config.clone().with_places(1).memory_limit, 1000);
+        config.select_workers = 3;
+        config.write_jobs = 2;
+        assert_eq!(config.clone().with_places(1).memory_limit, 200);
+        assert_eq!(config.with_places(2).memory_limit, 400);
+    }
 
     #[test]
     fn parses_memory_limits() {

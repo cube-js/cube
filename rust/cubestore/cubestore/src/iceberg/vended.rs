@@ -905,7 +905,7 @@ mod tests {
     async fn kept_files_outlive_their_credentials() {
         let dir = tempfile::tempdir().unwrap();
         let (files, partitions) = (dir.path().join("files"), dir.path().to_path_buf());
-        let cache = Arc::new(FileCache::new(files, partitions, None, 0));
+        let cache = Arc::new(FileCache::new(vec![files], partitions, None, 0));
         let factory = factory().as_ref().clone().with_cache(Some(cache.clone()));
         let (server, url) = Server::start(true, Duration::from_secs(2));
         let catalog = open_with(&url, HashMap::new(), Arc::new(factory)).await;

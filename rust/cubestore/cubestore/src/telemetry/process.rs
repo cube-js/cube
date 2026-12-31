@@ -3,7 +3,7 @@
 use crate::app_metrics;
 use crate::util::metrics;
 use std::panic::PanicHookInfo;
-use std::sync::Once;
+use std::sync::{Once, OnceLock};
 use std::time::Duration;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -14,6 +14,8 @@ pub const BUILD_ID: &str = match option_env!("CUBESTORE_BUILD_ID") {
     None => "unknown",
 };
 
+static SLOT: OnceLock<String> = OnceLock::new();
+
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(15);
 
 /// The same tag names for every process: a statsd bridge can drop samples of a metric whose label
@@ -23,8 +25,17 @@ pub fn identity_tags(role: &str, slot: Option<&str>) -> Vec<String> {
         metrics::format_tag("version", VERSION),
         metrics::format_tag("build", &metrics::sanitize_tag_value(BUILD_ID)),
         metrics::format_tag("role", &metrics::sanitize_tag_value(role)),
-        metrics::format_tag("slot", &metrics::sanitize_tag_value(slot.unwrap_or("main"))),
+        format_slot_tag(slot),
     ]
+}
+
+fn format_slot_tag(slot: Option<&str>) -> String {
+    metrics::format_tag("slot", &metrics::sanitize_tag_value(slot.unwrap_or("main")))
+}
+
+/// Tells apart the gauges of the processes of one node.
+pub fn slot_tag() -> String {
+    format_slot_tag(SLOT.get().map(String::as_str))
 }
 
 /// Reports the start of this process, counts its panics and keeps reporting that it is alive.
@@ -33,6 +44,9 @@ pub fn start_process_metrics(role: &str, slot: Option<&str>) {
     static STARTED: Once = Once::new();
     STARTED.call_once(|| {
         let tags = identity_tags(role, slot);
+        if let Some(slot) = slot {
+            let _ = SLOT.set(slot.to_string());
+        }
 
         log::info!(
             "Cube Store process started: role={} version={} build={} pid={}",

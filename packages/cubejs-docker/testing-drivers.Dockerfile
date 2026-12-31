@@ -1,7 +1,7 @@
 ######################################################################
-# Base image                                                         #
+# Environment of the build and of the final image                    #
 ######################################################################
-FROM node:24.22.3-trixie-slim AS base
+FROM node:24.22.3-trixie-slim AS environment
 
 ARG IMAGE_VERSION=dev
 
@@ -9,6 +9,15 @@ ENV CUBEJS_DOCKER_IMAGE_VERSION=$IMAGE_VERSION
 ENV CUBEJS_DOCKER_IMAGE_TAG=dev
 ENV CUBEJS_DB_DATABRICKS_ACCEPT_POLICY=true
 ENV CI=0
+ENV CUBESTORE_SKIP_POST_INSTALL=true
+ENV NODE_ENV=development
+
+WORKDIR /cubejs
+
+######################################################################
+# Base image                                                         #
+######################################################################
+FROM environment AS base
 
 RUN DEBIAN_FRONTEND=noninteractive \
     && apt-get update \
@@ -18,8 +27,6 @@ RUN DEBIAN_FRONTEND=noninteractive \
     && update-alternatives --install /usr/bin/python python /usr/bin/python3.13 1 \
     && rm -rf /var/lib/apt/lists/*
 
-ENV CUBESTORE_SKIP_POST_INSTALL=true
-ENV NODE_ENV=development
 # Use the image's Node headers to avoid concurrent node-gyp downloads and copies.
 ENV npm_config_nodedir=/usr/local
 # Pinned so the BuildKit cache mounts below share one path.
@@ -27,8 +34,6 @@ ENV YARN_GLOBAL_FOLDER=/usr/local/share/.cache/yarn4
 # Only some workspaces are copied in, so the install has to prune yarn.lock; Yarn 4 would refuse
 # whenever CI is set (even CI=0).
 ENV YARN_ENABLE_IMMUTABLE_INSTALLS=false
-
-WORKDIR /cubejs
 
 COPY package.json .
 COPY .yarnrc.yml .
@@ -183,14 +188,17 @@ RUN find . -name 'node_modules' -type d -prune -exec rm -rf '{}' +
 ######################################################################
 # Final image                                                        #
 ######################################################################
-FROM base AS final
+# Not from base: every test job unpacks this image, and the tests need no compilers and no JDK.
+FROM environment AS final
 
-ENV DEBIAN_FRONTEND=noninteractive
+# The native addon of the JDBC drivers loads the JVM from the path of the JDK it was compiled with,
+# so the JRE has to be of the same version.
 RUN apt-get update \
-    && apt-get install -y ca-certificates python3.13 libpython3.13-dev \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+       ca-certificates libssl3t64 curl python3.13 libpython3.13 openjdk-21-jre-headless \
     && update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.13 1 \
     && update-alternatives --install /usr/bin/python python /usr/bin/python3.13 1 \
-    && apt-get clean
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /cubejs .
 COPY --from=prod_dependencies /cubejs .

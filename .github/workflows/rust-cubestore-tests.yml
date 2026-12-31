@@ -46,7 +46,7 @@ jobs:
         if: matrix.shard == 'check'
         run: cargo fmt --check
         working-directory: rust/cubestore
-      # Compiling the dependencies is half of the job. They are reused until a Cargo.toml, the Cargo configuration or this file changes.
+      # Compiling the dependencies is half of the job. They are reused until a Cargo profile, the Cargo configuration or this file changes.
       # Artifacts and no cargo cache: a PR can't read the cache of another PR, and at 2 GB it's usually evicted before the next run.
       # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
       - name: Hash dependencies

@@ -92,7 +92,7 @@ impl JobRunner {
             .await?;
         if let Some(to_process) = job {
             // A stream import never ends, and a span that never closes is never exported.
-            let span = if self.job_timeout(&to_process).is_some() {
+            let span = if !is_stream_import(&to_process) {
                 crate::work_span!(
                     "Run job",
                     "cubestore.job.id" = to_process.get_id(),
@@ -110,10 +110,10 @@ impl JobRunner {
     }
 
     fn job_timeout(&self, job: &IdRow<Job>) -> Option<Duration> {
-        if let JobType::TableImportCSV(location) = job.get_row().job_type() {
-            if Table::is_stream_location(location) {
-                return None;
-            }
+        // The router limits the time of writes, and closes their connections when it's over.
+        let is_write = matches!(job.get_row().job_type(), JobType::IcebergWrite(_));
+        if is_write || is_stream_import(job) {
+            return None;
         }
         Some(Duration::from_secs(self.config_obj.import_job_timeout()))
     }
@@ -334,42 +334,21 @@ impl JobRunner {
             }
             JobType::MultiPartitionSplit => {
                 if let RowKey::Table(TableId::MultiPartitions, _) = job.row_reference() {
-                    let job_to_move = job.clone();
-                    let job_processor = self.job_processor.clone();
-                    Ok(cube_ext::spawn(async move {
-                        job_processor
-                            .process_job(job_to_move)
-                            .await
-                            .map(|job_res| record_job_result(&job_span, &job_res))
-                    }))
+                    Ok(self.spawn_isolated(job, job_span))
                 } else {
                     Self::fail_job_row_key(job)
                 }
             }
             JobType::FinishMultiSplit => {
                 if let RowKey::Table(TableId::MultiPartitions, _) = job.row_reference() {
-                    let job_to_move = job.clone();
-                    let job_processor = self.job_processor.clone();
-                    Ok(cube_ext::spawn(async move {
-                        job_processor
-                            .process_job(job_to_move)
-                            .await
-                            .map(|job_res| record_job_result(&job_span, &job_res))
-                    }))
+                    Ok(self.spawn_isolated(job, job_span))
                 } else {
                     Self::fail_job_row_key(job)
                 }
             }
             JobType::TableImport => {
                 if let RowKey::Table(TableId::Tables, _) = job.row_reference() {
-                    let job_to_move = job.clone();
-                    let job_processor = self.job_processor.clone();
-                    Ok(cube_ext::spawn(async move {
-                        job_processor
-                            .process_job(job_to_move)
-                            .await
-                            .map(|job_res| record_job_result(&job_span, &job_res))
-                    }))
+                    Ok(self.spawn_isolated(job, job_span))
                 } else {
                     Self::fail_job_row_key(job)
                 }
@@ -477,6 +456,7 @@ impl JobRunner {
                     Self::fail_job_row_key(job)
                 }
             }
+            JobType::IcebergWrite(_) => Ok(self.spawn_isolated(job, job_span)),
             JobType::RepartitionRange(_) => {
                 if let RowKey::Table(TableId::Chunks, start_chunk_id) = job.row_reference() {
                     let start_chunk_id = *start_chunk_id;
@@ -529,11 +509,29 @@ impl JobRunner {
         }
     }
 
+    /// Runs a job where the job processor does, which can be another process.
+    fn spawn_isolated(&self, job: &Job, job_span: Span) -> JoinHandle<Result<(), CubeError>> {
+        let job = job.clone();
+        let job_processor = self.job_processor.clone();
+        cube_ext::spawn(async move {
+            let result = job_processor.process_job(job).await?;
+            record_job_result(&job_span, &result);
+            Ok(())
+        })
+    }
+
     fn fail_job_row_key(job: &Job) -> Result<JoinHandle<Result<(), CubeError>>, CubeError> {
         Err(CubeError::internal(format!(
             "Incorrect row key for {:?}: {:?}",
             job,
             job.row_reference()
         )))
+    }
+}
+
+fn is_stream_import(job: &IdRow<Job>) -> bool {
+    match job.get_row().job_type() {
+        JobType::TableImportCSV(location) => Table::is_stream_location(location),
+        _ => false,
     }
 }

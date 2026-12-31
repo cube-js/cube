@@ -39,12 +39,12 @@ reopen an earlier one, click [**Chat history**][ref-chat-history].
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/dashboard-agent-panel-light.png"
-    alt="Published dashboard with the Dashboard agent panel docked on the right, answering a question about orders by state"
+    alt="Published dashboard with the Dashboard Agent panel docked on the right, answering a question about orders by state"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/dashboard-agent-panel-dark.png"
-    alt="Published dashboard with the Dashboard agent panel docked on the right, answering a question about orders by state"
+    alt="Published dashboard with the Dashboard Agent panel docked on the right, answering a question about orders by state"
   />
 </Frame>
 
@@ -121,21 +121,20 @@ about that chart's data. The chart shows as a chip in the chat input; remove
 the chip to ask about the whole dashboard again.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/follow-up-chip-light.png" alt="Published dashboard with the Dashboard agent panel open and the Orders by state chart attached as a chip above a question in the chat input" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/follow-up-chip-dark.png" alt="Published dashboard with the Dashboard agent panel open and the Orders by state chart attached as a chip above a question in the chat input" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/follow-up-chip-light.png" alt="Published dashboard with the Dashboard Agent panel open and the Orders by state chart attached as a chip above a question in the chat input" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/follow-up-chip-dark.png" alt="Published dashboard with the Dashboard Agent panel open and the Orders by state chart attached as a chip above a question in the chat input" />
 </Frame>
 
 The agent knows the query and settings of every chart on the dashboard, and the
-current control values. The attached chart tells it which one you mean.
+current control values.
 
 ## Changing filters and controls {#changing-filters-and-time-granularity}
 
 Ask the agent to filter the dashboard, change a time granularity, switch a
-field or pick a preset, and it changes the controls in front of you, as if you
-had changed them by hand. The changes apply to your view only: other viewers'
-views stay as they are, and nothing is saved to the dashboard. To give all
-viewers the controls you added, [publish
-them](#promoting-the-controls-you-added).
+field or pick a preset, and it changes the dashboard's controls for you. The
+changes apply to your view only: other viewers' views stay as they are, and
+nothing is saved to the dashboard. To give all viewers the controls you added,
+[publish them](#promoting-the-controls-you-added).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4c1918c5-c8cd-4be7-98c7-c097052799d5/-/format/auto/-/quality/smart/agent-sets-filter-light.png" alt="Published dashboard with the Status filter on the Orders tab set to completed, beside the Dashboard Agent saying it set the filter and that only the charts on the Orders tab changed" />
@@ -164,19 +163,23 @@ You can ask, for example:
 />
 
 On a published dashboard, the values go into the page's URL, as with controls
-you change by hand. You can bookmark or share the filtered view. A reload keeps
-it, including the filters you cleared, with [a few
-exceptions][ref-link-limitations].
+you change by hand. You can reload, bookmark or share the filtered view. The URL
+keeps it, including the filters you cleared, with a few exceptions: controls on
+tabs that aren't open, **Disabled** filters, a filter that [allows none of the
+values you asked the agent for](#limitations), and [these
+cases][ref-link-limitations].
 
 On an [embedded][ref-embedding] dashboard, the agent changes controls the same
-way, but the URL of the page around the dashboard doesn't change. Two more
-differences are in [Your own presets](#your-own-presets) and [Publishing your
-controls and presets for all viewers](#promoting-the-controls-you-added).
+way, but the URL of the page around the dashboard doesn't change. For the other
+differences, see [Clearing filters](#clearing-filters), [Your own
+presets](#your-own-presets) and [Publishing your controls and presets for all
+viewers](#promoting-the-controls-you-added).
 
 ### Which controls the agent can change
 
 The agent changes the filters, time granularity switchers, field switchers and
-parent controls that the dashboard has.
+parent controls that the dashboard has. It can't set or clear a filter that
+[fills a SQL parameter][ref-filters-sql-parameter]: change that one by hand.
 
 If a field has no control of the type your request needs, the agent adds one to
 the [Dynamic controls][ref-dynamic-controls] widget. It can add a filter, a time
@@ -184,19 +187,26 @@ granularity switcher or a field switcher, but only where the widget allows that
 type on that field. Otherwise it tells you it left the field as it is, and
 applies the rest of your request.
 
-The agent can't change a control whose [visibility][ref-control-visibility] is
-**Disabled** or **Hidden**. If at least one of a field's filters is
-**Visible**, the agent can change that field. When a field has several filters,
-[Several filters on one field][ref-several-filters] describes which of them take
-the value.
+The agent can't set a control whose [visibility][ref-control-visibility] is
+**Disabled** or **Hidden**. It can still pick a preset of a [parent
+control][ref-parent-control] that sets it. The agent can filter by a field if at
+least one of its **Visible** filters is outside tabs or on an open tab. When a
+field has several filters, [Several filters on one field][ref-several-filters]
+describes which of them take the value. Asked to clear filters, the agent keeps
+the values of some **Visible** ones: see [Clearing filters](#clearing-filters).
 
 ### Controls in tabs
 
-The agent changes the controls on the tabs you have open. A control [placed in a
-tab][ref-controls-in-a-tab] changes only that tab's charts, and the agent tells
-you which tab's charts changed. When a field's only control of the type your
-request needs is on a tab you haven't opened, the agent leaves the field as it
-is, and tells you to open that tab and ask again.
+The agent sets the filters and switchers that are outside tabs or on the tabs you
+have open. A filter or switcher [placed in a tab][ref-controls-in-a-tab] changes
+only that tab's charts, and the agent tells you which tab's charts changed.
+
+When a field's only **Visible** filter or switcher of the type you need is on a
+tab that isn't open, the agent doesn't set it or add another one. Open that tab,
+then ask again.
+
+The agent can pick a preset of a parent control on any tab, open or not. The
+preset can set controls on other tabs too, so the charts there can change.
 
 ### Values the agent picks from
 
@@ -204,17 +214,19 @@ Each control limits what the agent can pick:
 
 - A time granularity switcher takes only its [allowed
   granularities][ref-allowed-granularities], custom ones included. Asked to
-  _"show it by fiscal year"_, the agent picks **Fiscal Year**. It never picks a
-  granularity the data model [no longer
+  _"show it by fiscal year"_, the agent picks **Fiscal Year** if the switcher
+  allows it. A switcher that the agent added doesn't, until you [change its
+  allowed granularities][ref-added-switcher-granularities]. The agent never picks
+  a granularity the data model [no longer
   defines][ref-granularities-no-longer-defined].
 - A time filter takes only its [allowed operators][ref-allowed-operators].
   When your request needs another one, such as `between` for a range, the agent
   leaves the filter as it is and tells you which operators it allows.
 - A string filter on `is` or `is not` takes only its [**Allowed
   values**][ref-allowed-values], if any are checked. Any other value is left
-  out. If that leaves none, the filter keeps the value it has. The exception is a
-  field with several filters, where [one filter can end up empty when another
-  takes the value][ref-several-filters].
+  out. If that leaves none, the filter keeps the value it has, though [not always
+  after a reload](#limitations). On a field with several filters, [one filter can
+  end up empty when another takes the value][ref-several-filters].
 - A field switcher takes only a field it offers: one of its
   [**Alternatives**][ref-field-switcher] or the field it replaces.
 - A parent control takes only one of its presets. The agent can add presets only
@@ -225,10 +237,26 @@ case][ref-matching-case], which you can't do in the filter's value editor.
 
 ### Clearing filters
 
-Asked to clear the filters, the agent clears all but the [required
-filters][ref-required-filters]. Each required filter, and any other filter on
-the same field, keeps its value. The agent tells you which filters it kept;
-you can still ask it to set a required filter to another value.
+Ask the agent to clear one filter, or all of them. To clear one filter in a tab,
+open that tab first. Asked to clear them all, the agent clears the filters on
+every tab, open or not.
+
+The agent leaves these filters as they are, and tells you which ones it kept:
+
+- **[Required filters][ref-required-filters].** You can still ask the agent to
+  set a required filter to another value.
+- **Filters whose [visibility][ref-control-visibility] is Disabled or Hidden**,
+  with one exception for **Hidden** filters in [Limitations](#limitations).
+- **Filters on the same field** as a required filter or a **Hidden** one, as
+  [Limitations](#limitations) describes.
+
+The agent also can't clear [filters that fill a SQL
+parameter](#which-controls-the-agent-can-change).
+
+Asked to reset the filters, the agent clears them instead of restoring their
+defaults. To go back to the defaults, choose **Reset to published defaults** in
+the [**Control values changed**][ref-control-values-changed] menu, which also
+resets your other controls. On an embedded dashboard, reload the page.
 
 ### Cross-filters
 
@@ -254,8 +282,8 @@ rename them. Embedded dashboards don't have your own parent controls.
   presets.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cc95d19d-755b-4fbb-97c9-032bf35df19c/-/format/auto/-/quality/smart/dashboard-agent-own-preset-light.png" alt="Published dashboard with a new Presets parent control picked on Processing, beside the dashboard agent saying it saved the current filters as the preset Processing" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/623224f1-a915-41a3-a74b-0ca53cc19f4d/-/format/auto/-/quality/smart/dashboard-agent-own-preset-dark.png" alt="Published dashboard with a new Presets parent control picked on Processing, beside the dashboard agent saying it saved the current filters as the preset Processing" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cc95d19d-755b-4fbb-97c9-032bf35df19c/-/format/auto/-/quality/smart/dashboard-agent-own-preset-light.png" alt="Published dashboard with a new Presets parent control picked on Processing, beside the Dashboard Agent saying it saved the current filters as the preset Processing" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/623224f1-a915-41a3-a74b-0ca53cc19f4d/-/format/auto/-/quality/smart/dashboard-agent-own-preset-dark.png" alt="Published dashboard with a new Presets parent control picked on Processing, beside the Dashboard Agent saying it saved the current filters as the preset Processing" />
 </Frame>
 
 The agent doesn't delete presets or parent controls, since deleting can't be
@@ -295,8 +323,15 @@ Mode][ref-creator-mode].
 ## Changing the dashboard
 
 You can also ask the agent for a lasting change, such as adding a chart,
-changing a widget, or renaming the dashboard. What it does depends on your
-access to the dashboard's [workbook][ref-workbooks]:
+changing a widget, or renaming the dashboard.
+
+On an [embedded][ref-embedding] dashboard, the agent can't change or copy the
+dashboard, create reports, or change the data model. The one exception is in
+[Creator Mode][ref-creator-mode], where it can [put the controls you added into
+the draft](#promoting-the-controls-you-added).
+
+On a published dashboard, what the agent does depends on your access to the
+dashboard's [workbook][ref-workbooks]:
 
 - **You can edit the workbook** (see [sharing][ref-sharing]). The agent changes
   the dashboard's draft, and the published dashboard stays as it is. Click
@@ -317,8 +352,8 @@ access to the dashboard's [workbook][ref-workbooks]:
   [Dynamic controls][ref-dynamic-controls] widget, and the copy holds them as
   its own controls, placed as [Duplicate][ref-duplicate-added-controls] places
   them.
-- **You can do neither.** The agent answers questions and changes your view of
-  the controls.
+- **You can do neither.** The agent doesn't make the change or a copy. It still
+  answers questions and changes your view of the controls.
 
 In the first two cases, the agent can also create reports, in the workbook if you
 can edit it and in your copy if you can't. If your role lets you [edit the data
@@ -333,11 +368,6 @@ model][ref-roles], the agent can change the data model too.
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
-
-On an [embedded][ref-embedding] dashboard, the agent can't change or copy the
-dashboard, create reports, or change the data model. The one exception is in
-[Creator Mode][ref-creator-mode], where it can [put the controls you added into
-the draft](#promoting-the-controls-you-added).
 
 ## Attachments
 
@@ -354,6 +384,31 @@ for the keyboard shortcut and the limits on size and number.
 
 ## Limitations
 
+- The agent sometimes clears all filters when you ask it to clear one. To restore
+  the defaults, follow the steps in [Clearing filters](#clearing-filters). Values
+  you picked yourself don't come back, so pick them again. If you need the
+  defaults only of filters on tabs that aren't open, you can reload the page
+  instead.
+- When you ask the agent to clear the filters, it keeps every filter on the same
+  field as a [required][ref-required-filters] one, even if the two filters use
+  different operators or are in different tabs.
+- When you ask the agent to clear the filters, it also keeps the filters on the
+  same field as a **Hidden** filter, if the **Hidden** filter has a value. The
+  exception is a **Hidden** filter that has no [default
+  value][ref-default-values] and only repeats the other filter's value: the
+  agent clears both. A default from a user attribute or from the data counts as
+  a default value.
+- The agent can say that it set a control to a value that the control doesn't
+  offer, such as one that a filter's [**Allowed values**][ref-allowed-values]
+  leave out. Check the control to see its value.
+- When a filter [keeps its value](#values-the-agent-picks-from) because its
+  **Allowed values** include none of the values you asked for, a reload can open
+  the filter on its default. If you had picked another value before, pick it again
+  after the reload.
+- The agent can't refresh the dashboard. On a published dashboard, click [**Refresh
+  all charts**][ref-data-freshness] on the freshness indicator instead. An embedded
+  dashboard has no such button: the application that embeds it [decides when the
+  charts refresh][ref-embed-auto-refresh].
 - The agent can't run [Python analysis][ref-python-analysis], which is in preview.
   Once it's activated for your account, ask for it in [Analytics
   Chat][ref-analytics-chat], or ask the [Workbook Agent][ref-workbook-agent] if
@@ -374,16 +429,20 @@ for the keyboard shortcut and the limits on size and number.
 [ref-allowed-operators]: /docs/explore-analyze/dashboards/widgets/filters#allowed-operators
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
+[ref-default-values]: /docs/explore-analyze/dashboards/widgets/filters#default-values
 [ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
+[ref-filters-sql-parameter]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
 [ref-parent-control]: /docs/explore-analyze/dashboards/widgets/parent-controls
 [ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls
 [ref-control-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
 [ref-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
 [ref-link-limitations]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations
 [ref-matching-case]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#matching-case
+[ref-control-values-changed]: /docs/explore-analyze/dashboards/widgets/parent-controls#saving-viewer-presets
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls
 [ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
+[ref-embed-auto-refresh]: /embedding/iframe/dashboards#auto-refresh
 [ref-embedding]: /embedding/iframe/dashboards
 [ref-creator-mode]: /embedding/iframe/creator-mode
 [ref-multi-agent]: /admin/ai/multi-agent
@@ -398,4 +457,6 @@ for the keyboard shortcut and the limits on size and number.
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
 [ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/switchers#allowed-granularities
+[ref-added-switcher-granularities]: /docs/explore-analyze/workbooks#limitations
+[ref-data-freshness]: /docs/explore-analyze/dashboards#data-freshness
 [ref-granularities-no-longer-defined]: /docs/explore-analyze/dashboards/widgets/switchers#granularities-no-longer-defined

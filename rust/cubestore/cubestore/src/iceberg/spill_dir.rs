@@ -1,4 +1,5 @@
 use crate::app_metrics;
+use crate::telemetry::process::slot_tag;
 use crate::CubeError;
 use datafusion::execution::disk_manager::DiskManager;
 use std::fs::{File, TryLockError};
@@ -71,10 +72,12 @@ impl SpillDir {
 
 /// Reports how much the queries of this process keep on disk, until it is dropped.
 pub async fn report_usage(disk: Arc<DiskManager>) {
+    let tags = vec![slot_tag()];
     let mut interval = tokio::time::interval(REPORT_INTERVAL);
     loop {
         interval.tick().await;
-        app_metrics::ICEBERG_SPILL_SIZE.report(disk.used_disk_space() as i64);
+        app_metrics::ICEBERG_SPILL_SIZE
+            .report_with_tags(disk.used_disk_space() as i64, Some(&tags));
     }
 }
 

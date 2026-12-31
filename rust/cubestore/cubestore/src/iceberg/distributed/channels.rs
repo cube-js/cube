@@ -28,12 +28,12 @@ const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(60);
 const DEFAULT_BUFFER: usize = 64 << 20;
 /// What a worker sends ahead for one stream before anyone reads it. No memory pool counts it.
-const STREAM_WINDOW: u32 = 256 << 10;
+pub(super) const STREAM_WINDOW: u32 = 256 << 10;
 /// Smaller windows would make streams wait for the network.
 const MIN_STREAM_WINDOW: u32 = 64 << 10;
 /// The most that HTTP/2 allows. All queries share the connection, and streams that nobody reads now
 /// would use up a smaller window and stop the others.
-const CONNECTION_WINDOW: u32 = (1 << 31) - 1;
+pub(super) const CONNECTION_WINDOW: u32 = (1 << 31) - 1;
 
 /// Connections to workers. One that breaks is opened again by the next request.
 #[derive(Clone)]

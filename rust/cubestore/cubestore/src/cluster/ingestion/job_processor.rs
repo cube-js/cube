@@ -1,5 +1,6 @@
-use crate::config::injection::DIService;
+use crate::config::injection::{DIService, Injector};
 use crate::config::{Config, ConfigObj, RepartitionStrategy};
+use crate::iceberg::IcebergService;
 use crate::import::ImportService;
 use crate::metastore::job::{Job, JobType};
 use crate::metastore::table::Table;
@@ -11,7 +12,7 @@ use crate::telemetry::tracing::ProcessMemoryUsage;
 use crate::{app_metrics, CubeError};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 #[derive(Clone, Serialize, Deserialize, Debug, Default)]
@@ -61,6 +62,7 @@ impl JobProcessorImpl {
         compaction_service: Arc<dyn CompactionService>,
         import_service: Arc<dyn ImportService>,
         config_obj: Arc<dyn ConfigObj>,
+        injector: Weak<Injector>,
     ) -> Arc<Self> {
         Arc::new(Self {
             processor: JobIsolatedProcessor::new(
@@ -69,6 +71,7 @@ impl JobProcessorImpl {
                 compaction_service,
                 import_service,
                 config_obj,
+                injector,
             ),
         })
     }
@@ -95,6 +98,8 @@ pub struct JobIsolatedProcessor {
     compaction_service: Arc<dyn CompactionService>,
     import_service: Arc<dyn ImportService>,
     config_obj: Arc<dyn ConfigObj>,
+    /// The Iceberg engine needs the cluster, which needs the processor of jobs.
+    injector: Weak<Injector>,
 }
 
 impl JobIsolatedProcessor {
@@ -104,6 +109,7 @@ impl JobIsolatedProcessor {
         compaction_service: Arc<dyn CompactionService>,
         import_service: Arc<dyn ImportService>,
         config_obj: Arc<dyn ConfigObj>,
+        injector: Weak<Injector>,
     ) -> Arc<Self> {
         Arc::new(Self {
             meta_store,
@@ -111,6 +117,7 @@ impl JobIsolatedProcessor {
             compaction_service,
             import_service,
             config_obj,
+            injector,
         })
     }
 
@@ -121,6 +128,7 @@ impl JobIsolatedProcessor {
             config.injector().get_service_typed().await,
             config.injector().get_service_typed().await,
             config.injector().get_service_typed().await,
+            Arc::downgrade(&config.injector()),
         )
     }
 
@@ -287,6 +295,14 @@ impl JobIsolatedProcessor {
                 } else {
                     Self::fail_job_row_key(job)
                 }
+            }
+            JobType::IcebergWrite(connections) => {
+                let injector = self.injector.upgrade();
+                let injector = injector
+                    .ok_or_else(|| CubeError::internal("The process is stopping".to_string()))?;
+                let iceberg = injector.get_service_typed::<dyn IcebergService>().await;
+                connections.serve(iceberg).await?;
+                Ok(JobProcessResult::default())
             }
             _ => Err(CubeError::internal(format!(
                 "Job {:?} cannot be processed in separate process",

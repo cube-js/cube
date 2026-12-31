@@ -3,6 +3,7 @@
 //! node and are never removed for these.
 
 use crate::app_metrics;
+use crate::util::metrics;
 use bytes::{Bytes, BytesMut};
 use datafusion::physical_plan::metrics::{Count, ExecutionPlanMetricsSet, MetricBuilder};
 use futures::{StreamExt, TryStreamExt};
@@ -46,13 +47,18 @@ const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
 const DISK_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 /// Queries wait this long for the list of kept files after a restart, and only once.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(1);
+/// How long to wait for another process that uses the directory.
+const LOCK_TIMEOUT: Duration = Duration::from_secs(2);
+const LOCK_INTERVAL: Duration = Duration::from_millis(20);
 /// Files say when they were used with this precision, to not write with every read.
 const TOUCH_INTERVAL: Duration = Duration::from_secs(600);
 
 pub type Key = [u8; 32];
 
 pub struct FileCache {
-    directory: PathBuf,
+    /// One for each process of the node that can read files at the same time. A process takes the
+    /// first one that is free.
+    directories: Vec<PathBuf>,
     /// Has the partitions of Cube Store.
     partitions_directory: PathBuf,
     /// Disk space for partitions and kept files together.
@@ -92,6 +98,9 @@ fn disk_space(path: &Path) -> std::io::Result<DiskSpace> {
 }
 
 struct Opened {
+    directory: PathBuf,
+    /// Tell apart the sizes of the directories of one node.
+    tags: Vec<String>,
     entries: Mutex<Entries>,
     /// Locked for as long as the process runs.
     _lock: File,
@@ -130,6 +139,15 @@ impl Drop for Writing {
     }
 }
 
+impl Opened {
+    fn path(&self, key: &Key, id: u64) -> PathBuf {
+        let name = hex::encode(key);
+        self.directory
+            .join(&name[..2])
+            .join(format!("{}-{:016x}", name, id))
+    }
+}
+
 impl std::fmt::Debug for FileCache {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FileCache").finish_non_exhaustive()
@@ -139,13 +157,13 @@ impl std::fmt::Debug for FileCache {
 impl FileCache {
     /// Nothing is read or written until the first use.
     pub fn new(
-        directory: PathBuf,
+        directories: Vec<PathBuf>,
         partitions_directory: PathBuf,
         max_size: Option<u64>,
         free_percent: u64,
     ) -> Self {
         Self {
-            directory,
+            directories,
             partitions_directory,
             max_size,
             free_percent,
@@ -194,14 +212,13 @@ impl FileCache {
             return Err(std::io::Error::other("another query could not open it"));
         }
         let this = self.clone();
-        let opened = spawn_blocking(move || this.open_directory()).await;
+        let opened = spawn_blocking(move || this.open_free_directory()).await;
         let opened = opened.unwrap_or_else(|e| Err(std::io::Error::other(e)));
         match &opened {
             Ok(_) => self.failed.store(false, Ordering::Relaxed),
             Err(e) => {
                 let level = first_as_warning(&self.failed);
-                let directory = self.directory.display();
-                log::log!(level, "Iceberg files are not kept in {}: {}", directory, e);
+                log::log!(level, "Iceberg files are not kept on the disk: {}", e);
             }
         }
         opened
@@ -215,30 +232,46 @@ impl FileCache {
             && self.pending.available_permits() >= PART_SIZE as usize
     }
 
-    fn open_directory(&self) -> std::io::Result<Opened> {
-        std::fs::create_dir_all(&self.directory)?;
-        let lock = File::create(self.directory.join(LOCK))?;
+    /// Opens the first directory that no other process uses.
+    fn open_free_directory(&self) -> std::io::Result<Opened> {
+        let started_at = Instant::now();
+        loop {
+            for directory in &self.directories {
+                if let Some(opened) = self.open_directory(directory)? {
+                    return Ok(opened);
+                }
+            }
+            // `maintain_unused` has one only for a moment.
+            if self.directories.len() == 1 || started_at.elapsed() > LOCK_TIMEOUT {
+                return Err(std::io::Error::other("another process uses the directory"));
+            }
+            std::thread::sleep(LOCK_INTERVAL);
+        }
+    }
+
+    /// `None` if another process uses it.
+    fn open_directory(&self, directory: &Path) -> std::io::Result<Option<Opened>> {
+        std::fs::create_dir_all(directory)?;
+        let lock = File::create(directory.join(LOCK))?;
         match lock.try_lock() {
             Ok(()) => {}
-            Err(TryLockError::WouldBlock) => {
-                return Err(std::io::Error::other("another process uses the directory"))
-            }
+            Err(TryLockError::WouldBlock) => return Ok(None),
             Err(TryLockError::Error(e)) => return Err(e),
         }
         self.measure_partitions()?;
+        let name = directory.file_name().unwrap_or_default().to_string_lossy();
         let opened = Opened {
-            entries: Mutex::new(find_entries(&self.directory)?),
+            tags: vec![metrics::format_tag("directory", &name)],
+            directory: directory.to_path_buf(),
+            entries: Mutex::new(find_entries(directory)?),
             _lock: lock,
         };
         self.make_room(&opened, 0);
-        Ok(opened)
+        Ok(Some(opened))
     }
 
-    fn path(&self, key: &Key, id: u64) -> PathBuf {
-        let name = hex::encode(key);
-        self.directory
-            .join(&name[..2])
-            .join(format!("{}-{:016x}", name, id))
+    fn is_used(&self) -> bool {
+        self.directories.iter().any(|directory| directory.exists())
     }
 
     /// Partitions and chunks, by what is on the disk of this node now.
@@ -258,13 +291,16 @@ impl FileCache {
         Ok(())
     }
 
-    /// Bytes that kept files may take, if they take `size` now.
-    fn budget(&self, size: u64) -> u64 {
+    /// Bytes that kept files may take in one directory, if they take `size` now.
+    fn budget(&self, directory: &Path, size: u64) -> u64 {
         let partitions = self.partitions_size.load(Ordering::Relaxed);
         let by_limit = self
             .max_size
             .map_or(u64::MAX, |max| max.saturating_sub(partitions));
-        let by_disk = match (self.disk_space)(&self.directory) {
+        // Others can fill theirs at the same time. Those that no process has used yet take nothing.
+        let used = self.directories.iter().filter(|d| d.exists()).count();
+        let by_limit = by_limit / used.max(1) as u64;
+        let by_disk = match (self.disk_space)(directory) {
             Ok(disk) => {
                 self.disk_failed.store(false, Ordering::Relaxed);
                 (size + disk.available).saturating_sub(disk.total / 100 * self.free_percent)
@@ -278,13 +314,24 @@ impl FileCache {
         by_limit.min(by_disk)
     }
 
+    /// Whether the disk has less free space than kept files have to leave.
+    fn is_disk_full(&self) -> bool {
+        self.directories
+            .iter()
+            .filter(|d| d.exists())
+            .any(|directory| {
+                (self.disk_space)(directory)
+                    .is_ok_and(|disk| disk.available < disk.total / 100 * self.free_percent)
+            })
+    }
+
     /// Counts `new` bytes in, and removes what was not used for the longest time until they fit.
     /// Returns false if they can't.
     fn make_room(&self, opened: &Opened, new: u64) -> bool {
         let mut removed = Vec::new();
         let fits = {
             let mut entries = opened.entries.lock();
-            let budget = self.budget(entries.size);
+            let budget = self.budget(&opened.directory, entries.size);
             let has_room = budget >= PART_SIZE + CHECKSUM_SIZE as u64;
             self.has_room.store(has_room, Ordering::Relaxed);
             // Nothing makes room for what can't fit.
@@ -294,14 +341,15 @@ impl FileCache {
                     break;
                 };
                 entries.size -= entry.size;
-                removed.push(self.path(&key, entry.id));
+                removed.push(opened.path(&key, entry.id));
             }
             // Parts that are being written count, but can't be removed yet.
             let fits = entries.size + new <= budget;
             if fits {
                 entries.size += new;
             }
-            app_metrics::ICEBERG_FILE_CACHE_SIZE.report(entries.size as i64);
+            app_metrics::ICEBERG_FILE_CACHE_SIZE
+                .report_with_tags(entries.size as i64, Some(&opened.tags));
             fits
         };
         for path in removed {
@@ -324,7 +372,7 @@ impl FileCache {
             }
             (entry.id, touch)
         };
-        let path = self.path(key, id);
+        let path = opened.path(key, id);
         match read_part(&path, touch) {
             Ok(content) if content.len() as u64 >= size => return Some(content),
             Ok(_) => log::warn!("Kept Iceberg file {} is cut short", path.display()),
@@ -353,7 +401,7 @@ impl FileCache {
             return Ok(());
         }
         let id = rand::random();
-        let path = self.path(&key, id);
+        let path = opened.path(&key, id);
         let written = write_part(&path, content);
         let mut entries = opened.entries.lock();
         if written.is_err() || is_kept(&entries) {
@@ -370,7 +418,7 @@ impl FileCache {
         if let Some(old) = entries.by_use.put(key, entry) {
             entries.size -= old.size;
             drop(entries);
-            remove_file(&self.path(&key, old.id));
+            remove_file(&opened.path(&key, old.id));
         }
         Ok(())
     }
@@ -493,7 +541,7 @@ impl FileCache {
                 measured_at = Some(Instant::now());
                 self.write_failed.store(false, Ordering::Relaxed);
                 // Nodes that never read an Iceberg table have no such directory.
-                if self.failed.load(Ordering::Relaxed) || self.directory.exists() {
+                if self.failed.load(Ordering::Relaxed) || self.is_used() {
                     self.open(true).await;
                 }
             }
@@ -512,6 +560,43 @@ impl FileCache {
                 match maintained.await {
                     Ok(Ok(())) => {}
                     Ok(Err(e)) => log::error!("Can't measure the partitions on disk: {}", e),
+                    Err(e) => log::error!("Can't make room for partitions: {}", e),
+                }
+            }
+            tokio::select! {
+                _ = stop_token.cancelled() => return,
+                _ = tokio::time::sleep(DISK_CHECK_INTERVAL) => {}
+            }
+        }
+    }
+
+    /// Does the same in the directories that no process uses now. Those that do can stop at any
+    /// time, and start again when a query needs them.
+    pub async fn maintain_unused(self: &Arc<Self>, stop_token: CancellationToken) {
+        let mut maintained_at: Option<Instant> = None;
+        // Others fill the disk if it isn't enough to remove kept files.
+        let mut frees_enough = true;
+        loop {
+            let is_time = maintained_at.is_none_or(|at| at.elapsed() >= MAINTENANCE_INTERVAL);
+            if is_time {
+                maintained_at = Some(Instant::now());
+            }
+            if is_time || frees_enough {
+                let this = self.clone();
+                let maintained = spawn_blocking(move || {
+                    if !is_time && !this.is_disk_full() {
+                        return true;
+                    }
+                    for directory in this.directories.iter().filter(|d| d.exists()) {
+                        // Makes room, and closes it again.
+                        if let Err(e) = this.open_directory(directory) {
+                            log::error!("Can't make room in {}: {}", directory.display(), e);
+                        }
+                    }
+                    !this.is_disk_full()
+                });
+                match maintained.await {
+                    Ok(is_enough) => frees_enough = is_enough,
                     Err(e) => log::error!("Can't make room for partitions: {}", e),
                 }
             }
@@ -934,11 +1019,11 @@ mod tests {
 
     fn cache(dir: &Path, max_size: Option<u64>) -> Arc<FileCache> {
         let files = dir.join(DIRECTORY);
-        Arc::new(FileCache::new(files, dir.to_path_buf(), max_size, 0))
+        Arc::new(FileCache::new(vec![files], dir.to_path_buf(), max_size, 0))
     }
 
     fn size_on_disk(cache: &FileCache) -> u64 {
-        let groups = std::fs::read_dir(&cache.directory).unwrap();
+        let groups = std::fs::read_dir(&cache.directories[0]).unwrap();
         let groups = groups.map(|g| g.unwrap().path()).filter(|g| g.is_dir());
         let files = groups.flat_map(|g| std::fs::read_dir(g).unwrap());
         files.map(|f| f.unwrap().metadata().unwrap().len()).sum()
@@ -1046,7 +1131,7 @@ mod tests {
         static OPENING: Mutex<()> = Mutex::new(());
         let dir = tempfile::tempdir().unwrap();
         let files = dir.path().join(DIRECTORY);
-        let mut cache = FileCache::new(files, dir.path().to_path_buf(), None, 0);
+        let mut cache = FileCache::new(vec![files], dir.path().to_path_buf(), None, 0);
         cache.disk_space = |path| {
             let _opening = OPENING.lock();
             disk_space(path)
@@ -1090,9 +1175,9 @@ mod tests {
         remote.check(&kept, 0..100).await;
         remote.take_reads();
         // Another file in place of the directory for this one.
-        let blocked = cache.path(&part_key(&SCOPE, "f", 0), 0);
-        let blocked = blocked.parent().unwrap();
-        File::create(blocked).unwrap();
+        let blocked = hex::encode(part_key(&SCOPE, "f", 0));
+        let blocked = dir.path().join(DIRECTORY).join(&blocked[..2]);
+        File::create(&blocked).unwrap();
         let file = remote.open(&cache, SCOPE, "f");
         for expected in [0..10, 5..10, 5..10] {
             remote.check(&file, 5..10).await;
@@ -1265,7 +1350,7 @@ mod tests {
         let open = |free_percent| {
             let files = dir.path().join(DIRECTORY);
             let partitions = dir.path().to_path_buf();
-            Arc::new(FileCache::new(files, partitions, None, free_percent))
+            Arc::new(FileCache::new(vec![files], partitions, None, free_percent))
         };
         let first = open(0);
         remote.check(&remote.open(&first, SCOPE, "a"), 0..MB).await;
@@ -1294,7 +1379,7 @@ mod tests {
         static AVAILABLE: AtomicU64 = AtomicU64::new(100 * MB);
         let dir = tempfile::tempdir().unwrap();
         let files = dir.path().join(DIRECTORY);
-        let mut cache = FileCache::new(files, dir.path().to_path_buf(), None, 10);
+        let mut cache = FileCache::new(vec![files], dir.path().to_path_buf(), None, 10);
         cache.disk_space = |_| {
             Ok(DiskSpace {
                 total: 100 * MB,
@@ -1372,7 +1457,7 @@ mod tests {
         let path = |path: &str| {
             let key = part_key(&SCOPE, path, 0);
             let id = opened.entries.lock().by_use.peek(&key).unwrap().id;
-            first.path(&key, id)
+            opened.path(&key, id)
         };
         let (a, b, c) = (path("a"), path("b"), path("c"));
         let old = SystemTime::now() - Duration::from_secs(1000);
@@ -1402,6 +1487,48 @@ mod tests {
             assert_eq!(!remote.take_reads().is_empty(), is_read, "{}", path);
         }
         assert_eq!(next.size(), size_on_disk(&next));
+    }
+
+    #[tokio::test]
+    async fn processes_have_directories_of_their_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let remote = Remote::new(MB);
+        let cache = || {
+            let files = ["1", "2"].map(|name| dir.path().join(name)).to_vec();
+            let max_size = Some(4 * MB + 1000);
+            Arc::new(FileCache::new(files, dir.path().to_path_buf(), max_size, 0))
+        };
+        let (first, second) = (cache(), cache());
+        // The first has all of the space until another process needs some.
+        for (cache, parts) in [(&first, 3), (&second, 2)] {
+            for path in ["a", "b", "c"] {
+                remote.check(&remote.open(cache, SCOPE, path), 0..MB).await;
+            }
+            assert_eq!(cache.size(), parts * (MB + CHECKSUM_SIZE as u64));
+        }
+        first.make_room(first.opened.get().unwrap(), 0);
+        assert_eq!(first.size(), 2 * (MB + CHECKSUM_SIZE as u64));
+        assert_eq!(remote.take_reads().len(), 6);
+        while Arc::strong_count(&first) > 1 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        drop(first);
+
+        // Room is made in the one that is free too.
+        std::fs::write(dir.path().join("1.parquet"), vec![0; 3 * MB as usize]).unwrap();
+        let stop = CancellationToken::new();
+        stop.cancel();
+        cache().maintain_unused(stop).await;
+        let size = |name| {
+            let opened = find_entries(&dir.path().join(name)).unwrap();
+            opened.size
+        };
+        assert_eq!(size("1"), 0);
+        assert_eq!(size("2"), 2 * (MB + CHECKSUM_SIZE as u64));
+
+        let next = cache();
+        remote.check(&remote.open(&next, SCOPE, "a"), 0..MB).await;
+        assert_eq!(next.opened.get().unwrap().directory, dir.path().join("1"));
     }
 
     #[tokio::test]

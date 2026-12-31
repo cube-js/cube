@@ -94,6 +94,10 @@ impl CubeStoreTables {
         }
     }
 
+    pub fn cluster(&self) -> &Arc<dyn Cluster> {
+        &self.cluster
+    }
+
     pub fn writer(&self) -> &ChunkWriter {
         &self.writer
     }
