@@ -485,6 +485,11 @@ impl Attempts {
         self.lost_process |= is_lost_process(error);
     }
 
+    /// The router doesn't run a query that lost its process: it could end the same way.
+    fn can_run(&self, plan: &Arc<dyn ExecutionPlan>) -> bool {
+        !self.lost_process || plan.is::<DistributedExec>()
+    }
+
     /// Workers that all answer but lose each other would lose each other again.
     fn moves_to_router(&self, lost: Lost) -> bool {
         lost == Lost::Connection && self.is_last() && !self.lost_process
@@ -1100,6 +1105,7 @@ impl IcebergServiceImpl {
     {
         let engine = self.engine().await?;
         let mut attempts = Attempts::new();
+        let mut last_error = None;
         let mut reuse = true;
         let mut place = None;
         loop {
@@ -1112,6 +1118,12 @@ impl IcebergServiceImpl {
                 create_physical_plan(planned.state, &planned.logical, statistics).await
             })?;
             let (mut plan, context) = planning.await?.map_err(query_error)?;
+            if !attempts.can_run(&plan) {
+                if let Some(error) = last_error.take() {
+                    // Too few workers are left.
+                    return Err(query_error(error));
+                }
+            }
             if let Some(stages) = engine
                 .stages
                 .clone()
@@ -1202,10 +1214,7 @@ impl IcebergServiceImpl {
             } else {
                 self.query_workers(&query.text, query.workers()).await?
             };
-            if attempts.lost_process && workers.is_none() {
-                // Too few workers are left.
-                return Err(query_error(error));
-            }
+            last_error = Some(error);
             let started_at = query.state.execution_props().query_execution_start_time;
             query.state = engine.session(query.state.catalog_list().clone(), workers)?;
             // NOW() is a part of what identifies the results of the tasks that were done.
@@ -2852,6 +2861,7 @@ mod tests {
     use crate::config::Config;
     use crate::iceberg::maintenance::tests::{append, new_table, with_metadata};
     use crate::sql::branches::ReferenceKind;
+    use datafusion::physical_plan::empty::EmptyExec;
 
     #[test]
     fn queries_that_lost_their_process_stay_on_workers() {
@@ -2872,7 +2882,12 @@ mod tests {
         assert!(after(&[&broken, &broken]).moves_to_router(Lost::Connection));
         // The first attempt can have lost a worker as well.
         let attempts = after(&[&killed, &broken]);
-        assert!(attempts.lost_process);
+        // The router would run the plan of a query that has a single worker left.
+        let on_router: Arc<dyn ExecutionPlan> = Arc::new(EmptyExec::new(Arc::new(
+            datafusion::arrow::datatypes::Schema::empty(),
+        )));
+        assert!(!attempts.can_run(&on_router));
+        assert!(after(&[&broken]).can_run(&on_router));
         assert!(!attempts.moves_to_router(Lost::Connection));
     }
 

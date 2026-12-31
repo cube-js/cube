@@ -4852,10 +4852,10 @@ Set the variable on the router.
 
 ### `CUBESTORE_ICEBERG_TARGET_PARTITIONS`
 
-The number of parts a node processes in parallel for one Iceberg query. The
-router's value applies to the whole query. It's also the number of threads for Iceberg
-queries in each select worker that runs one, and in the main process, where all writes on a worker
-share them. There each node uses its own value.
+The number of parts a node processes in parallel for one Iceberg query. The router's value applies to
+the whole query. Each node also uses its own value as the number of threads for Iceberg queries,
+separately in each select worker that runs one and in its main process. All writes on a worker share
+the threads of its main process.
 
 | Possible values    | Default             |
 | ------------------ | ------------------- |
