@@ -92,7 +92,7 @@ impl JobRunner {
             .await?;
         if let Some(to_process) = job {
             // A stream import never ends, and a span that never closes is never exported.
-            let span = if self.job_timeout(&to_process).is_some() {
+            let span = if !is_stream_import(&to_process) {
                 crate::work_span!(
                     "Run job",
                     "cubestore.job.id" = to_process.get_id(),
@@ -110,10 +110,10 @@ impl JobRunner {
     }
 
     fn job_timeout(&self, job: &IdRow<Job>) -> Option<Duration> {
-        if let JobType::TableImportCSV(location) = job.get_row().job_type() {
-            if Table::is_stream_location(location) {
-                return None;
-            }
+        // The router limits the time of writes, and closes their connections when it's over.
+        let is_write = matches!(job.get_row().job_type(), JobType::IcebergWrite(_));
+        if is_write || is_stream_import(job) {
+            return None;
         }
         Some(Duration::from_secs(self.config_obj.import_job_timeout()))
     }
@@ -545,5 +545,12 @@ impl JobRunner {
             job,
             job.row_reference()
         )))
+    }
+}
+
+fn is_stream_import(job: &IdRow<Job>) -> bool {
+    match job.get_row().job_type() {
+        JobType::TableImportCSV(location) => Table::is_stream_location(location),
+        _ => false,
     }
 }

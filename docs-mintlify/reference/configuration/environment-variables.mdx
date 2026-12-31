@@ -4516,13 +4516,18 @@ Store has to keep old files of these tables. The variables for queries also appl
 of [Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables). `CREATE TABLE ... AS` for Cube Store tables,
 which includes [pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
 counts as a write on an Iceberg table for these variables, whatever tables it reads. To make slow queries faster, see
-[Speed up Iceberg queries in Cube Store][ref-cubestore-iceberg-speed]. In a cluster, set
-the variables on the router and every worker, except
-[`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size),
-[`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`](#cubestore_iceberg_join_filter_wait_ms),
-[`CUBESTORE_ICEBERG_JOIN_REORDERING`](#cubestore_iceberg_join_reordering),
-[`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`](#cubestore_iceberg_min_retention_secs) and
-[`CUBESTORE_ICEBERG_TASK_SIZE`](#cubestore_iceberg_task_size), which only the router uses.
+[Speed up Iceberg queries in Cube Store][ref-cubestore-iceberg-speed].
+
+In a cluster, set the variables on the router and every worker, with these exceptions:
+
+- Only the router uses [`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size),
+  [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`](#cubestore_iceberg_join_filter_wait_ms),
+  [`CUBESTORE_ICEBERG_JOIN_REORDERING`](#cubestore_iceberg_join_reordering),
+  [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`](#cubestore_iceberg_min_retention_secs) and
+  [`CUBESTORE_ICEBERG_TASK_SIZE`](#cubestore_iceberg_task_size).
+- Only workers use [`CUBESTORE_ICEBERG_NICE`](#cubestore_iceberg_nice),
+  [`CUBESTORE_ICEBERG_SELECT_WORKERS`](#cubestore_iceberg_select_workers) and
+  [`CUBESTORE_ICEBERG_WRITE_JOBS`](#cubestore_iceberg_write_jobs).
 
 ### `CUBESTORE_ICEBERG_BROADCAST_SIZE`
 
@@ -4717,7 +4722,7 @@ The [nice level](https://man7.org/linux/man-pages/man7/sched.7.html) of the thre
 Iceberg queries in select workers, from `-20` to `19`. When a node has more work than CPU time,
 threads with a higher level get less of it. With the default, queries over pre-aggregations slow
 down less while Iceberg queries run on the same node. Only root can use a level below that of Cube
-Store itself. The variable works only on Linux.
+Store itself. The variable works only on Linux. Set it on every worker.
 
 | Possible values           | Default |
 | ------------------------- | ------- |

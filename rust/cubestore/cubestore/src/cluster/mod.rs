@@ -1486,6 +1486,8 @@ impl ClusterImpl {
             let job = self.meta_store.get_job(job.get_id()).await?;
             match job.get_row().status() {
                 JobStatus::Scheduled(_) | JobStatus::ProcessingBy(_) => {}
+                // Its runner deletes it.
+                JobStatus::Completed => return Ok(()),
                 status => {
                     // The query runs again with another job.
                     self.meta_store.delete_job(job.get_id()).await?;

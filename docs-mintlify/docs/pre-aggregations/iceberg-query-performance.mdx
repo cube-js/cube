@@ -132,9 +132,9 @@ together:
   than your pre-aggregations need, because builds
   [fail when partitions go over it](/docs/pre-aggregations/cube-store-architecture#storage-limits).
 - When Iceberg files reach what is left of the limit, Cube Store deletes those that no
-  query used for the longest time. On workers, what is left is divided equally between the
-  [directories of queries and writes that can run at the same time](#limits-of-local-files), five by
-  default. So one query can keep only a fifth of it.
+  query used for the longest time. On workers, what is left is divided into
+  [equal parts](#limits-of-local-files), as many as the queries and writes that can run at the same
+  time, five by default. So one query can keep only a fifth of it, and so can all writes together.
 
 By default, there is no limit, and Iceberg files can fill the disk until 20% of it is free.
 Below that, with or without a limit, Cube Store deletes Iceberg files. So they don't
@@ -569,9 +569,12 @@ query read less.
   after you change `aws_access_key_id`, `aws_secret_access_key` or `aws_session_token` of a
   Glue or S3 Tables source that has no `s3` keys. If the catalog sends
   the storage credentials, a change of any option of the source has this effect.
-- Each query that runs at the same time as others on a node keeps its files in a directory of its
-  own. So a query can read files from object storage or HDFS that another query on the same node
-  already keeps, and the disk can have several copies of a file.
+- On a worker, each query that runs at the same time as others keeps its files in a directory of
+  its own, and all writes share one directory. So a query can read files from object storage or HDFS
+  that another query on the same worker already keeps, and the disk can have several copies of a
+  file. The router, and workers that
+  [run everything in their main process][ref-iceberg-select-workers], have one directory for all
+  queries and writes.
 - If a table is itself on the local filesystem, Cube Store reads its files where they are and
   doesn't copy them. `EXPLAIN ANALYZE` then shows neither `disk_cache_bytes` nor
   `storage_bytes` for its scans.

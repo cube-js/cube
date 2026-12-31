@@ -2727,6 +2727,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let config = Config::test("iceberg_unused_files").update_config(|mut c| {
             c.data_dir = directory.path().to_path_buf();
+            c.worker_bind_address = Some("localhost:0".to_string());
             c.iceberg.select_workers = 1;
             c.iceberg.write_jobs = 1;
             c
