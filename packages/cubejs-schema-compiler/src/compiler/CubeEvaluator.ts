@@ -34,6 +34,7 @@ import {
   ValidatingQueryContext,
 } from './QueryContext';
 import { BaseQuery, PreAggregationDefinitionExtended } from '../adapter';
+import { BooleanLiteral } from '../adapter/MemberSqlTemplateCompiler';
 import type { CubeValidator } from './CubeValidator';
 import type { ErrorReporter } from './ErrorReporter';
 import { FinishedJoinTree } from './JoinGraph';
@@ -1561,12 +1562,16 @@ export class CubeEvaluator extends CubeSymbols {
             get: () => memberMask.sql,
             enumerable: false,
           });
+        } else if (typeof memberMask === 'boolean') {
+          const maskFn = () => new BooleanLiteral(memberMask);
+          Object.defineProperty(members[memberName], 'maskSql', {
+            get: () => maskFn,
+            enumerable: false,
+          });
         } else {
           let maskLiteral: string;
           if (typeof memberMask === 'number') {
             maskLiteral = `(${memberMask})`;
-          } else if (typeof memberMask === 'boolean') {
-            maskLiteral = memberMask ? '(TRUE)' : '(FALSE)';
           } else {
             maskLiteral = `'${String(memberMask).replace(/'/g, "''")}'`;
           }

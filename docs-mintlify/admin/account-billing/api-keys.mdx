@@ -39,6 +39,7 @@ it](#delete-api-keys).
    **Account** in the sidebar once an admin [lets every user create
    keys](#personal-api-keys). Click **Create API key**.
 2. Enter a **Name** that says what uses the key, such as `ci-deploy`.
+   Use only the letters A to Z, numbers, spaces and hyphens.
 3. To limit the key, pick **Specific deployments** under **Deployments** or
    **Specific endpoints** under **Endpoints** (see the next sections). Leave
    **All deployments** and **All endpoints** selected for a key that works
@@ -75,15 +76,16 @@ key to expire, with `ttlHours`; a key created in the app never expires.
 cube api-keys create --name ci-deploy -d '{"ttlHours": 720}'
 ```
 
-The output is the new key as JSON. Copy the secret from `token`:
+The output is the new key as JSON, with these fields among others. Copy the secret
+from `token`:
 
 ```json
 {
+  "allowedEndpoints": null,
+  "deploymentIds": null,
+  "expiresAt": "2027-01-11T14:21:26.224Z",
   "id": 42,
   "name": "ci-deploy",
-  "deploymentIds": null,
-  "allowedEndpoints": null,
-  "expiresAt": "2027-01-11T14:21:26.224Z",
   "token": "sk-..."
 }
 ```
@@ -114,7 +116,8 @@ The response carries the secret in `token`.
 A key works with every deployment its owner can access by default (**All
 deployments**). To limit it, pick **Specific deployments** under
 **Deployments** and choose the deployments. Someone who isn't an admin can only
-pick deployments they have access to.
+pick deployments they have access to. If you choose none, the key works with every
+deployment its owner can access, as if you had picked **All deployments**.
 
 <Frame>
   <img
@@ -128,6 +131,10 @@ pick deployments they have access to.
     alt="Create API key dialog with Specific deployments selected under Deployments and two deployments picked"
   />
 </Frame>
+
+From the CLI or the API, set the scope with `deploymentIds`: a list of
+deployment IDs, which `cube deployments list` shows. An empty list makes the key
+work with every deployment its owner can access.
 
 A key limited to specific deployments works only on requests for those
 deployments. A request for another deployment is rejected with `403 Forbidden`. The
@@ -186,9 +193,6 @@ A key limited to specific deployments can still [create API
 keys](/api-reference/api-keys/create-api-key), but each new key must be limited
 to deployments that the creating key covers.
 
-From the CLI or the API, set the scope with `deploymentIds`: a list of
-deployment IDs, which `cube deployments list` shows.
-
 ## Limit a key to some endpoints {#endpoint-scope}
 
 A key works with every endpoint by default (**All endpoints**). To limit it,
@@ -230,14 +234,18 @@ Forbidden`. The endpoint scope and the [deployment scope](#deployment-scope)
 apply together, so a request must pass both.
 
 A key limited to specific endpoints is refused for these requests, even when the
-endpoint is in its scope, because they return another credential or act as a
-Cube user with all of their permissions:
+endpoint is in its scope, because they give access that the scope can't limit:
 
 - [connecting to the MCP server](/docs/integrations/mcp-server/api-keys) with the key itself,
   or getting a token with it
 - passing `internalId` to [Generate
   Session](/reference/embed-apis/generate-session#authentication) or the [Chat
   API](/reference/embed-apis/chat-api#api-key-authentication)
+
+To create API keys, a key limited to specific endpoints needs [Create API
+key](/api-reference/api-keys/create-api-key) in its scope, plus every endpoint
+that the new keys may call. Each new key must be limited to some or all of those
+endpoints.
 
 The **Endpoints** column on the **API keys** page shows whether a key covers a
 whole group or single endpoints in it, with the group name shortened:
@@ -311,8 +319,8 @@ later](/docs/integrations/mcp-server/api-keys#cut-off-a-key).
 
 Admins can also delete a key by its ID. [`cube api-keys
 list`](/reference/cli/users-and-access#api-keys-list) shows the IDs of the 100
-newest keys. To find an older one, see
-[Limitations](/reference/cli/users-and-access#limitations).
+newest keys. To find an older one, [get the next
+page](/reference/cli#pagination).
 
 <Tabs>
 <Tab title="CLI">
@@ -356,9 +364,9 @@ switch is disabled.
   />
 </Frame>
 
-Users who aren't admins see and manage only their own keys, while an admin sees
-every key in the account, with its owner in the **User** column. Creating, listing and deleting
-keys from the CLI or the API stays admin-only.
+Users who aren't admins see and manage only their own keys. An admin sees every key
+in the account, with its owner in the **User** column. Creating, listing and
+deleting keys from the CLI or the API stays admin-only.
 
 While the switch is off, every request made with a personal key is rejected.
 Turning the switch off doesn't delete personal keys, so they work again once you

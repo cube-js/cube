@@ -8,9 +8,12 @@ on:
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
       - '.github/actions/native-artifact.sh'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
       - '.github/actions/cubestore-deps.sh'
       - '.github/actions/deps-archive.sh'
       - '.github/workflows/push.yml'
+      - '.github/workflows/latest-tag-sha.yml'
       - '.github/workflows/master.yml'
       - 'packages/**'
       - 'rust/cubestore/**'
@@ -32,9 +35,12 @@ on:
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
       - '.github/actions/native-artifact.sh'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
       - '.github/actions/cubestore-deps.sh'
       - '.github/actions/deps-archive.sh'
       - '.github/workflows/push.yml'
+      - '.github/workflows/latest-tag-sha.yml'
       - '.github/workflows/master.yml'
       - 'packages/**'
       - 'rust/cubestore/**'
@@ -57,27 +63,7 @@ permissions:
 
 jobs:
   latest-tag-sha:
-    runs-on: ubuntu-24.04
-    outputs:
-      sha: ${{ steps.get-tag.outputs.sha }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - id: git-log
-        run: git log HEAD~30..HEAD
-      - id: get-tag-test
-        run: echo "$SHA $(git rev-list -n 1 "$(git tag --contains "$SHA")")"
-        env:
-          SHA: ${{ github.sha }}
-      - id: get-tag
-        run: echo "sha=$(git rev-list -n 1 "$(git tag --contains "$SHA")")" >> "$GITHUB_OUTPUT"
-        env:
-          SHA: ${{ github.sha }}
-      - id: get-tag-out
-        run: echo "$OUT"
-        env:
-          OUT: ${{ steps.get-tag.outputs.sha }}
+    uses: ./.github/workflows/latest-tag-sha.yml
 
   unit:
     runs-on: ubuntu-24.04
@@ -357,9 +343,17 @@ jobs:
           # Only tests of this workflow run this binary, so it doesn't need full optimization.
           # The images and releases that ship are built with it by other workflows.
           CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
-        run: |
-          cd rust/cubestore
+        working-directory: rust/cubestore
+        # The crates of this repository are compiled in every build, and level 0 takes a third of the time
+        run: >-
           cargo build --release -j 4 -p cubestore
+          --config "profile.release.package.cubestore.opt-level=0"
+          --config "profile.release.package.cuberockstore.opt-level=0"
+          --config "profile.release.package.cubehll.opt-level=0"
+          --config "profile.release.package.cubezetasketch.opt-level=0"
+          --config "profile.release.package.cubedatasketches.opt-level=0"
+          --config "profile.release.package.cuberpc.opt-level=0"
+          --config "profile.release.package.cubeshared.opt-level=0"
       - name: 'Upload cubestored-x86_64-unknown-linux-gnu-release artifact'
         uses: actions/upload-artifact@v7
         with:
@@ -440,12 +434,27 @@ jobs:
           components: rustfmt
           target: x86_64-unknown-linux-gnu
           cache: false
-      - uses: Swatinem/rust-cache@v2
+      # Only used to keep dependencies, the module can be built without it
+      - name: Install zstd
         if: steps.reuse.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: apt-get update && apt-get install -y --no-install-recommends zstd
+      - name: Restore dependencies
+        id: deps
+        if: steps.reuse.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
         with:
-          workspaces: ./packages/cubejs-backend-native
-          key: native-${{ runner.OS }}-x86_64-unknown-linux-gnu
-          shared-key: native-${{ runner.OS }}-x86_64-unknown-linux-gnu
+          command: restore
+          name: release-python-${{ matrix.python-version }}
+          workflow: .github/workflows/push.yml
+      # The time limit above can stop the action before it deletes a part of the archive itself
+      - name: Delete partly restored dependencies
+        if: steps.reuse.outcome != 'success' && steps.deps.outputs.restored != 'true'
+        shell: bash
+        run: ./.github/actions/native-deps.sh clean
       - name: Install Node.js 24
         if: steps.reuse.outcome != 'success'
         uses: actions/setup-node@v7
@@ -469,6 +478,17 @@ jobs:
           path: ./packages/cubejs-backend-native/index.node
           retention-days: 5
           overwrite: true
+      - name: Keep dependencies
+        if: steps.reuse.outcome != 'success' && steps.deps.outputs.restored != 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
+        with:
+          command: save
+          name: release-python-${{ matrix.python-version }}
+          workflow: .github/workflows/push.yml
+          target: x86_64-unknown-linux-gnu
+          profile: release
 
   integration-cubestore:
     needs: [latest-tag-sha, build-cubestore, build-native-linux]
@@ -563,7 +583,7 @@ jobs:
           yarn lerna run --concurrency 1 --stream --no-prefix integration:cubestore
 
   integration:
-    needs: [lint, latest-tag-sha, build-native-linux]
+    needs: [latest-tag-sha, build-native-linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
@@ -625,13 +645,6 @@ jobs:
         with:
           name: ${{ needs.build-native-linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
-      - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: 1.100.0
-          # override: true # this is by default on
-          rustflags: ""
-          components: rustfmt
       - name: Install Python
         uses: actions/setup-python@v7
         with:
@@ -644,13 +657,35 @@ jobs:
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
         shell: bash
+      # Never saved here: the install below is partial, and every job shares this key
       - name: Restore yarn cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
           key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
             ${{ runner.os }}-yarn4-
+      # server-core and postgres-driver bring types that packages compiled below use without declaring them.
+      # postgres-driver is also compiled for all databases: a driver without a tsconfig.json needs what it references.
+      - name: Find the packages to test
+        id: packages
+        env:
+          SCRIPT: integration:${{ matrix.db }}
+        run: |
+          FILES="$(grep -l "\"$SCRIPT\":" packages/*/package.json)"
+          NAMES='@cubejs-backend/server-core @cubejs-backend/postgres-driver'
+          PROJECTS=packages/cubejs-postgres-driver
+          for FILE in $FILES; do
+            NAMES+=" $(jq -r .name "$FILE")"
+            if [ -f "${FILE%/*}/tsconfig.json" ]; then PROJECTS+=" ${FILE%/*}"; fi
+            if [ "$FILE" = packages/cubejs-schema-compiler/package.json ]; then
+              # Its Postgres tests load this driver, which it can't declare: the driver depends on it
+              NAMES+=' @cubejs-backend/ksql-driver'
+              PROJECTS+=' packages/cubejs-ksql-driver'
+            fi
+          done
+          echo "names=$NAMES" >> "$GITHUB_OUTPUT"
+          echo "projects=$PROJECTS" >> "$GITHUB_OUTPUT"
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
@@ -660,11 +695,13 @@ jobs:
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --immutable
-      - name: Build Core Client libraries
-        run: yarn build
-      - name: Lerna tsc
-        run: yarn tsc
+          command: yarn workspaces focus cubejs ${{ steps.packages.outputs.names }}
+      - name: Compile the tests
+        env:
+          PROJECTS: ${{ steps.packages.outputs.projects }}
+        run: |
+          # shellcheck disable=SC2086 # one argument per project
+          yarn tsc $PROJECTS
       - name: Run Integration tests for ${{ matrix.db }} matrix
         uses: nick-fields/retry@v4
         with:
@@ -772,8 +809,6 @@ jobs:
           retry_wait_seconds: 15
           timeout_minutes: 20
           command: yarn install --immutable
-      - name: Install instant client for Oracle
-        uses: GoodManWEN/oracle-client-action@main
       - name: Build client
         run: yarn build
       - name: Lerna tsc
@@ -846,6 +881,15 @@ jobs:
         run: |
           grep -v -E "packages/cubejs-backend-native/((native)|(index.node))" .dockerignore > .dockerignore.tmp
           mv .dockerignore.tmp .dockerignore
+      # Compresses the layers straight into the registry. The default builder first unpacks them into
+      # the Docker daemon, which nothing here reads.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+        with:
+          # Reaches the registry service on localhost
+          driver-opts: network=host
+          # Removing the builder takes about a minute, and the runner is discarded after the job
+          cleanup: false
       - name: Build image
         uses: docker/build-push-action@v7
         timeout-minutes: 30
@@ -853,7 +897,10 @@ jobs:
           context: .
           file: ./packages/cubejs-docker/${{ matrix.dockerfile }}
           platforms: linux/amd64
-          push: true
+          # zstd packs and unpacks the layers faster than gzip. It needs the OCI media types.
+          outputs: type=registry,compression=zstd,oci-mediatypes=true
+          # Keeps a plain image manifest, which docker-dev-attest pushes and attests by its digest
+          provenance: false
           tags: localhost:5000/cubejs/cube:${{ matrix.tag }}
       # The storage of the registry, so the test jobs pull the image from a registry of their own.
       - name: Export image for tests
@@ -899,8 +946,70 @@ jobs:
           retention-days: 5
           if-no-files-found: error
 
+  # The jobs of docker-dev-test unpack this instead of installing and compiling after the image is built.
+  docker-dev-compile-tests:
+    needs: [latest-tag-sha]
+    if: (needs['latest-tag-sha'].outputs.sha != github.sha)
+    # The same as in docker-dev-test, like the version of Node.js: the install can compile native modules
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install Yarn
+        run: npm install -g yarn
+      - name: Get yarn cache directory path
+        id: yarn-cache-dir-path
+        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+        shell: bash
+      # Never saved here: the install below is partial, and other jobs share this key
+      - name: Restore yarn cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
+          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-yarn4-
+      # Only what the suites need. server-core and client-react bring types that packages
+      # compiled below use without declaring them, and react for the build of the clients.
+      - name: Yarn install
+        uses: nick-fields/retry@v4
+        env:
+          CUBESTORE_SKIP_POST_INSTALL: true
+          # Skips the download of the Cypress binary. The job that needs it runs cypress:install.
+          CYPRESS_INSTALL_BINARY: 0
+        with:
+          max_attempts: 3
+          retry_on: error
+          retry_wait_seconds: 15
+          timeout_minutes: 20
+          command: yarn workspaces focus cubejs @cubejs-backend/testing @cubejs-backend/server-core @cubejs-client/react
+      - name: Build client
+        run: yarn build
+      - name: Compile the tests
+        run: yarn tsc packages/cubejs-testing
+      - name: Pack everything that isn't in the repository
+        run: |
+          set -o pipefail
+          git ls-files -z --others --directory > "$RUNNER_TEMP/files"
+          tar --null -T "$RUNNER_TEMP/files" -cf - | zstd -T0 -3 -o "$RUNNER_TEMP/compiled-tests.tar.zst"
+      - name: Upload compiled tests
+        uses: actions/upload-artifact@v7
+        with:
+          name: compiled-dev-tests
+          path: ${{ runner.temp }}/compiled-tests.tar.zst
+          # Already zstd-compressed
+          compression-level: 0
+          # As long as the image for tests
+          retention-days: 5
+          overwrite: true
+
   docker-dev-test:
-    needs: [docker-dev, build-native-linux, build-cubestore]
+    needs: [docker-dev, docker-dev-compile-tests, build-native-linux, build-cubestore]
     name: Test :dev for Debian (${{ matrix.suite }})
     runs-on: ubuntu-22.04
     timeout-minutes: 30
@@ -916,42 +1025,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Download backend-native artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.build-native-linux.outputs.artifact }}
-          path: ./packages/cubejs-backend-native/
-      - name: Install Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v7
-        with:
-          node-version: ${{ matrix.node-version }}
-      - name: Install Yarn
-        run: npm install -g yarn
-      - name: Get yarn cache directory path
-        id: yarn-cache-dir-path
-        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-        shell: bash
-      - name: Restore yarn cache
-        uses: actions/cache@v6
-        with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn4-
-      - name: Yarn install
-        uses: nick-fields/retry@v4
-        env:
-          CUBESTORE_SKIP_POST_INSTALL: true
-        with:
-          max_attempts: 3
-          retry_on: error
-          retry_wait_seconds: 15
-          timeout_minutes: 20
-          command: yarn install --immutable
-      - name: Build client
-        run: yarn build
-      - name: Lerna tsc
-        run: yarn tsc
       # It takes less than a minute, but a stalled download hangs until the job times out
       - name: Download image
         id: download-image
@@ -968,25 +1041,86 @@ jobs:
         with:
           name: dev-image-registry
           path: ${{ runner.temp }}/registry
-      - name: Start registry with the image
+      # Unpacking the image takes most of a minute. The steps up to "Wait for the image" don't need it.
+      - name: Start pulling the image
         run: |
-          for _ in 1 2 3 4 5; do
-            docker pull registry:2 && break
-            sleep 5
-          done
-          docker run -d -p 5000:5000 -v "${RUNNER_TEMP}/registry:/var/lib/registry" registry:2
-          for _ in 1 2 3 4 5; do
-            if docker pull "${BIRDBOX_CUBEJS_REGISTRY_PATH}cubejs/cube:${BIRDBOX_CUBEJS_VERSION}"; then
-              exit 0
-            fi
-            sleep 2
-          done
-          exit 1
+          pull_image() {
+            for _ in 1 2 3 4 5; do
+              docker pull registry:2 && break
+              sleep 5
+            done
+            docker run -d -p 5000:5000 -v "${RUNNER_TEMP}/registry:/var/lib/registry" registry:2
+            for _ in 1 2 3 4 5; do
+              if docker pull "${BIRDBOX_CUBEJS_REGISTRY_PATH}cubejs/cube:${BIRDBOX_CUBEJS_VERSION}"; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
+          {
+            if pull_image; then RESULT=0; else RESULT=1; fi
+            echo "$RESULT" > "${RUNNER_TEMP}/pull-image.result"
+          } > "${RUNNER_TEMP}/pull-image.log" 2>&1 < /dev/null &
+      - name: Download backend-native artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build-native-linux.outputs.artifact }}
+          path: ./packages/cubejs-backend-native/
+      - name: Install Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Install Yarn
+        run: npm install -g yarn
+      # It takes seconds, but a stalled download hangs until the job times out
+      - name: Download compiled tests
+        id: download-tests
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/download-artifact@v8
+        with:
+          name: compiled-dev-tests
+          path: ${{ runner.temp }}/compiled-tests
+      - name: Download compiled tests (retry)
+        if: steps.download-tests.outcome != 'success'
+        timeout-minutes: 10
+        uses: actions/download-artifact@v8
+        with:
+          name: compiled-dev-tests
+          path: ${{ runner.temp }}/compiled-tests
+      - name: Unpack compiled tests
+        run: |
+          set -o pipefail
+          zstd -dc "$RUNNER_TEMP/compiled-tests/compiled-tests.tar.zst" | tar -xf -
       - name: Download cubestored artifact
         uses: actions/download-artifact@v8
         with:
           name: ${{ needs.build-cubestore.outputs.artifact }}
           path: ${{ runner.temp }}/cubestored
+      - name: Download dataset
+        if: matrix.suite != 'postgres-driver'
+        working-directory: packages/cubejs-testing
+        run: yarn run dataset:minimal
+      - name: Install Cypress
+        if: matrix.suite == 'cypress'
+        uses: nick-fields/retry@v4
+        with:
+          max_attempts: 3
+          retry_on: any
+          retry_wait_seconds: 15
+          timeout_minutes: 5
+          command: yarn workspace @cubejs-backend/testing run cypress:install
+      - name: Wait for the image
+        timeout-minutes: 10
+        run: |
+          # Printed while waiting, so that a stalled pull shows where it stopped
+          tail -n +1 -F "${RUNNER_TEMP}/pull-image.log" &
+          TAIL_PID=$!
+          until [ -s "${RUNNER_TEMP}/pull-image.result" ]; do sleep 1; done
+          sleep 1
+          kill "$TAIL_PID"
+          test "$(cat "${RUNNER_TEMP}/pull-image.result")" = 0
       # Without this binary, the container downloads the one of the latest release, which
       # doesn't exist yet while that release is being built.
       - name: Add cubestored to the image
@@ -997,10 +1131,6 @@ jobs:
           FROM $IMAGE
           COPY cubestored /cubejs/rust/cubestore/downloaded/latest/bin/cubestored
           EOF
-      - name: Download dataset
-        if: matrix.suite != 'postgres-driver'
-        working-directory: packages/cubejs-testing
-        run: yarn run dataset:minimal
       - name: Testing CubeJS (container mode) via BirdBox
         if: matrix.suite == 'birdbox'
         working-directory: packages/cubejs-testing
@@ -1041,9 +1171,7 @@ jobs:
           BIRDBOX_CYPRESS_UPDATE_SCREENSHOTS: ${{ contains(github.event.head_commit.message, '[update screenshots]') }}
           BIRDBOX_CYPRESS_BROWSER: chrome
           BIRDBOX_CYPRESS_TARGET: postgresql
-        run: |
-          yarn run cypress:install
-          yarn run cypress:birdbox
+        run: yarn run cypress:birdbox
       - name: Upload screenshots on failure
         uses: actions/upload-artifact@v7
         if: failure() && matrix.suite == 'cypress'

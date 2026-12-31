@@ -109,7 +109,7 @@ use crate::iceberg::schema::{
     check_not_reserved, is_metadata_table, is_missing, parse_namespace, without_metadata_table,
     QueryCatalog,
 };
-use crate::iceberg::spill_dir::SpillDir;
+use crate::iceberg::spill_dir::{report_usage, SpillDir};
 use crate::iceberg::spilling_aggregate::SpillingAggregates;
 use crate::iceberg::spilling_sort::SpillingSorts;
 use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpace, StageStore};
@@ -202,8 +202,8 @@ const BATCH_SIZE: usize = 8192;
 const GATHERED_SIZE: usize = 16 << 20;
 /// Planning and expression evaluation recurse over deep queries.
 pub const THREAD_STACK_SIZE: usize = 8 << 20;
-/// Time to undo a write that failed.
-const CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
+/// Time to undo a write that failed. Lets storage that didn't answer be asked once more.
+const CLEANUP_TIMEOUT: Duration = Duration::from_secs(2 * storage::IO_TIMEOUT.as_secs() + 30);
 /// Bytes in a row of a join input whose columns are not known.
 const ASSUMED_ROW_SIZE: usize = 64;
 /// How often a query runs when it loses workers. The last time counts too.
@@ -388,6 +388,7 @@ struct Engine {
     catalogs: IcebergCatalogs,
     runtime_env: Arc<RuntimeEnv>,
     _spill_dir: SpillDir,
+    _spill_usage: AbortOnDropHandle<()>,
     runtime: QueryRuntime,
     storage: Arc<IcebergStorageFactory>,
     workers: Workers,
@@ -485,6 +486,9 @@ impl Engine {
             .with_max_temp_directory_size(settings.max_spill_size as u64)
             .build_arc()?;
         let runtime = QueryRuntime::new(settings.target_partitions.max(1))?;
+        // Not in the span of the query that starts the engine, which would never end.
+        let spill_usage = report_usage(runtime_env.disk_manager.clone());
+        let spill_usage = AbortOnDropHandle::new(runtime.get()?.spawn(spill_usage));
         let storage = IcebergStorageFactory::new(
             config.location_allow_local_fs(),
             config.location_allow_hosts().clone(),
@@ -501,6 +505,7 @@ impl Engine {
             catalogs,
             runtime_env,
             _spill_dir: spill_dir,
+            _spill_usage: spill_usage,
             runtime,
             storage,
             workers,

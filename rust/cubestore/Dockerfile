@@ -1,5 +1,8 @@
-# Compiles only the dependencies. CI keeps the layers of this stage between runs, see
-# .github/actions/cubestore-image-deps
+# CI replaces this empty stage with the dependencies that an earlier run compiled, see
+# .github/actions/cubestore-image-deps. Any other build compiles all of them.
+FROM scratch AS ci-deps
+
+# Compiles only the dependencies
 FROM cubejs/rust-builder:trixie-llvm-22 AS deps
 
 WORKDIR /build/cubestore
@@ -31,9 +34,18 @@ ARG CARGO_PROFILE_RELEASE_OPT_LEVEL=3
 # pages, but arm64 hosts can use up to 64 KiB (Raspberry Pi, Ubuntu
 # arm64-largemem, Asahi), so build for the largest one there.
 # TODO: drop once we are on jemalloc 5.3.1+, where this is the default.
-RUN [ "$WITH_AVX2" -eq "1" ] && export RUSTFLAGS="-C target-feature=+avx2"; \
+RUN --mount=type=bind,from=ci-deps,target=/ci-deps \
+    [ ! -f /ci-deps/image.sh ] || bash /ci-deps/image.sh restore; \
+    [ "$WITH_AVX2" -eq "1" ] && export RUSTFLAGS="-C target-feature=+avx2"; \
     [ "$TARGETARCH" = "arm64" ] && export JEMALLOC_SYS_WITH_LG_PAGE="16"; \
     cargo build --release -p cubestore
+
+# Only CI builds these two stages, to keep the dependencies for later runs
+FROM deps AS pack-deps
+RUN --mount=type=bind,from=ci-deps,target=/ci-deps bash /ci-deps/image.sh pack /packed
+
+FROM scratch AS packed-deps
+COPY --from=pack-deps /packed /
 
 FROM deps AS builder
 

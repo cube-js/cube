@@ -154,6 +154,39 @@ Ask for a chart type to override its choice. Line, area and bar charts mark the
 [period that holds today][ref-current-period], because its numbers aren't final,
 and KPI cards show the last complete period.
 
+### Use your own font
+
+To show an app in your brand's font, [attach the font file][ref-attach] to a
+message in the app editor's agent chat and ask for it, for example "use the
+attached Brand-Regular.woff2 for all the text in the app". The agent copies the
+file into the app unchanged.
+
+{/* TODO: video — using your own fonts and images in an app (GTM-448) */}
+
+The font can be a `woff2`, `woff`, `ttf` or `otf` file of
+[up to 190 KB](#preview-limitations), or a text file that holds one as base64.
+If yours is larger, convert it to `woff2`. If the `woff2` file is still too
+large, use a font subsetting tool to keep only the characters you need.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/ca1dc577-3d7c-4823-919c-73c8a7ce1f12/-/format/auto/-/quality/smart/app-own-font-light.png"
+    alt="App editor in Preview mode with the app's text in a serif brand font, and the agent chat with Brand-Regular.woff2 attached to a message that asks to use it for all the text"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/4478f939-f693-42d1-93ea-7b0c5027648b/-/format/auto/-/quality/smart/app-own-font-dark.png"
+    alt="App editor in Preview mode with the app's text in a serif brand font, and the agent chat with Brand-Regular.woff2 attached to a message that asks to use it for all the text"
+  />
+</Frame>
+
+To use a font in every app, an admin can put the font file at a public HTTPS URL
+and make it the [body font of the app theme][ref-app-theme-fonts] instead. The
+theme also applies to everything else you embed. In the Cube console, apps use it
+only when **Apply across Cube** is on, which shows the theme in the rest of the
+console too.
+
 ### Change one element with the agent {#point-the-agent-at-an-element}
 
 To change one chart, card or table, click it in the app editor's **Preview**
@@ -337,7 +370,8 @@ report.
 Chart colors come from your account's
 [default chart palette][ref-default-palette]. Other colors and the font come
 from the [app theme][ref-app-theme]: always in embeds, and in the Cube console
-when the theme's **Apply across Cube** is on. To show the theme's logo, ask the
+when the theme's **Apply across Cube** is on. An app with
+[its own font](#use-your-own-font) keeps it. To show the theme's logo, ask the
 agent to add it.
 
 ### Certified workbooks
@@ -497,8 +531,9 @@ An app runs in a sandbox, isolated from the Cube interface:
 - It gets no credentials for your data source or Cube APIs, and can't query your
   warehouse directly.
 - It can't call external APIs or send data out of Cube.
-- It can't load external scripts, stylesheets, images or fonts. Put everything
-  it needs in its files, with images and fonts as `data:` URLs.
+- It can't load scripts, stylesheets, images or fonts from the internet.
+  Everything it needs must be in its files, with images as `data:` URLs and
+  fonts as [font files](#use-your-own-font).
 - It can't read Cube cookies, storage or the page around it.
 
 ### Blocked navigations
@@ -597,6 +632,9 @@ app, ask its author to do this.
 - An app takes today's date from the viewer's device. If its time zone differs
   from the query's, the [current period][ref-current-period] and the date range
   presets can be a day off close to midnight.
+- A file in an app can be up to 256 KB, and all its files together up to 1 MB. A
+  font takes up about a third more space in an app than on disk, so its file can
+  be up to 190 KB.
 - An app can't write data back to a source.
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
@@ -634,7 +672,9 @@ app, ask its author to do this.
 [ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
 [ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
+[ref-attach]: /docs/explore-analyze/analytics-chat#attaching-files
 [ref-app-theme]: /admin/customization/app-theme#apps
+[ref-app-theme-fonts]: /admin/customization/app-theme#fonts
 [ref-default-palette]: /admin/customization/chart-palettes#set-a-default-palette
 [ref-download]: /docs/explore-analyze/dashboards/downloads#download-as-png-or-pdf
 [ref-presentation]: /docs/explore-analyze/dashboards/presentation-mode#presentation

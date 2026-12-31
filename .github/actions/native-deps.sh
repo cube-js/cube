@@ -4,7 +4,7 @@
 #   key <name> <workflow file>   Print the name of the artifact. <name> tells apart the builds of a job.
 #   restore                      Unpack the downloaded archive. If it's broken, leave nothing of it.
 #   clean                        Delete what a restore that was stopped halfway has left.
-#   pack [<target>]              Create the archive after a debug build, with --target if one is given.
+#   pack <profile> [<target>]    Create the archive after a build with this Cargo profile, with --target if one is given.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -12,6 +12,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 NATIVE=packages/cubejs-backend-native
 # tar on Windows takes the C: of a native path for a host name
 ARCHIVE_DIR="$(cd "$RUNNER_TEMP" && pwd)/native-deps"
+
+git() {
+  # In a container job, the checkout belongs to another user
+  command git -c safe.directory='*' "$@"
+}
 
 case "$1" in
   key)
@@ -44,7 +49,7 @@ case "$1" in
     CRATES="$(awk 'BEGIN { RS = "" } /^\[\[package\]\]/ && !/\nsource = / { gsub(/"/, "", $4); print "-p", $4 }' "$NATIVE/Cargo.lock")"
     test -n "$CRATES"
     # shellcheck disable=SC2086 # one argument per word
-    (cd "$NATIVE" && cargo clean --locked --profile dev ${2:+--target "$2"} $CRATES)
+    (cd "$NATIVE" && cargo clean --locked --profile "$2" ${3:+--target "$3"} $CRATES)
     ./.github/actions/deps-archive.sh pack "$ARCHIVE_DIR" "$NATIVE/target"
     ;;
   *)

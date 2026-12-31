@@ -10,28 +10,41 @@ import {
   runEnvironment,
 } from '../helpers';
 
+type SchemaListing = {
+  getSchemas: () => Promise<QuerySchemasResult[]>,
+  getTables: () => Promise<QueryTablesResult[]>,
+};
+
+// Not asyncMemoize: it starts a load that takes over a minute again for the next caller.
+function loadOnce<T>(load: () => Promise<T>): () => Promise<T> {
+  let loading: Promise<T> | undefined;
+
+  return () => {
+    loading ??= load().catch((e) => {
+      loading = undefined;
+      throw e;
+    });
+    return loading;
+  };
+}
+
+// Listing the whole account takes 40 seconds or more in Athena and BigQuery, so each list is
+// loaded once, and testQueries starts loading before the first test. A failed load isn't kept.
+export function createSchemaListing(driver: () => BaseDriver): SchemaListing {
+  const getSchemas = loadOnce(() => driver().getSchemas());
+  const getTables = loadOnce(async () => driver().getTablesForSpecificSchemas(
+    (await getSchemas()).filter((s) => !!s.schema_name)
+  ));
+
+  return { getSchemas, getTables };
+}
+
 export function incrementalSchemaLoadingSuite(
   execute: (name: string, test: () => Promise<void>) => void,
   driver: () => BaseDriver & { stream?: (query: string, values: string[], options: { highWaterMark: number }) => Promise<any> },
-  tables: string[]
+  tables: string[],
+  { getSchemas, getTables }: SchemaListing
 ) {
-  // Listing the whole account takes 40 seconds or more in Athena and BigQuery, so each list is
-  // loaded once. A failed load isn't kept, and a test that runs alone loads what it needs.
-  let loadedSchemas: QuerySchemasResult[] | undefined;
-  let loadedTables: QueryTablesResult[] | undefined;
-
-  const getSchemas = async () => {
-    loadedSchemas ??= await driver().getSchemas();
-    return loadedSchemas;
-  };
-
-  const getTables = async () => {
-    loadedTables ??= await driver().getTablesForSpecificSchemas(
-      (await getSchemas()).filter((s) => !!s.schema_name)
-    );
-    return loadedTables;
-  };
-
   execute('should establish a connection', async () => {
     await driver().testConnection();
   });

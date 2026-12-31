@@ -3564,6 +3564,7 @@ __metadata:
     jest: "npm:^29"
     pg: "npm:^8.18.0"
     pg-query-stream: "npm:^4.1.0"
+    stream-to-array: "npm:^2.3.0"
     testcontainers: "npm:^12.1.0"
     typescript: "npm:~6.0.3"
   languageName: unknown
@@ -3919,6 +3920,7 @@ __metadata:
     "@cubejs-backend/postgres-driver": "npm:1.8.50"
     "@cubejs-backend/query-orchestrator": "npm:1.8.50"
     "@cubejs-backend/questdb-driver": "npm:1.8.50"
+    "@cubejs-backend/redshift-driver": "npm:1.8.50"
     "@cubejs-backend/server-core": "npm:1.8.50"
     "@cubejs-backend/shared": "npm:1.8.50"
     "@cubejs-backend/snowflake-driver": "npm:1.8.50"

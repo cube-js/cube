@@ -5,6 +5,7 @@
 #   restore [<target>]   Unpack the downloaded archive. If it's broken, leave nothing of it.
 #                        Sets the output `exact` to true if it was packed with the same versions of all crates.
 #   pack [<target>]      Create the archive after a build.
+#   versions             Print the versions of all crates, by which restore finds what changed.
 #
 # <target> of restore and pack is the one of a build with --target.
 #
@@ -12,14 +13,17 @@
 # only what changed. The caller packs a new archive then.
 #
 # DEPS_PROFILE is the Cargo profile of the build: release (default), or dev, which cargo test uses.
+# The build of the image has another layout and no git. It sets CUBESTORE_DIR, DEPS_ARCHIVE_DIR, and DEPS_VERSIONS,
+# a file with the output of `versions`.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 PROFILE="${DEPS_PROFILE:-release}"
-ARCHIVE_DIR=rust/cubestore/downloaded/deps
+CUBESTORE_DIR="${CUBESTORE_DIR:-rust/cubestore}"
+ARCHIVE_DIR="${DEPS_ARCHIVE_DIR:-$CUBESTORE_DIR/downloaded/deps}"
 # Packed with the target directory
-VERSIONS=rust/cubestore/target/deps-versions
+VERSIONS="$CUBESTORE_DIR/target/deps-versions"
 
 git() {
   # In a container job, the checkout belongs to another user
@@ -27,6 +31,10 @@ git() {
 }
 
 versions() {
+  if [[ -n "${DEPS_VERSIONS:-}" ]]; then
+    cat "$DEPS_VERSIONS"
+    return
+  fi
   # The versions of the crates in this repository are left out: every release changes them, and no dependency
   LOCK="$(git show HEAD:rust/cubestore/Cargo.lock | awk 'BEGIN { RS = ""; ORS = "\n\n" } /\nsource = /')"
   MANIFESTS="$(git grep -hv '^version = ' HEAD -- 'rust/cubestore/*Cargo.toml' rust/cube/cubeshared/Cargo.toml)"
@@ -86,7 +94,7 @@ case "$1" in
     echo "cubestore-deps-$TARGET-$PROFILE-${HASH:0:16}"
     ;;
   restore)
-    ./.github/actions/deps-archive.sh restore "$ARCHIVE_DIR" rust/cubestore/target
+    ./.github/actions/deps-archive.sh restore "$ARCHIVE_DIR" "$CUBESTORE_DIR/target"
     CURRENT="$(mktemp)"
     versions > "$CURRENT"
     if cmp -s "$VERSIONS" "$CURRENT"; then
@@ -97,28 +105,31 @@ case "$1" in
     if cmp -s <(manifests_of "$VERSIONS") <(manifests_of "$CURRENT") && CRATES="$(outdated_crates "$CURRENT")"; then
       echo "Crates to compile again: ${CRATES//$'\n'/ }"
       # shellcheck disable=SC2046,SC2086 # one argument per word
-      if (cd rust/cubestore && cargo clean --locked --profile "$PROFILE" ${2:+--target "$2"} $(printf -- '-p %s ' $CRATES)); then
+      if (cd "$CUBESTORE_DIR" && cargo clean --locked --profile "$PROFILE" ${2:+--target "$2"} $(printf -- '-p %s ' $CRATES)); then
         exit 0
       fi
     fi
     echo "Can't tell which output is old, so everything is compiled again"
-    rm -rf rust/cubestore/target
+    rm -rf "$CUBESTORE_DIR/target"
     ;;
   pack)
     # Without the crates of this repository, which are compiled in every build
-    (cd rust/cubestore && cargo clean --profile "$PROFILE" ${2:+--target "$2"} --workspace -p cubeshared)
+    (cd "$CUBESTORE_DIR" && cargo clean --profile "$PROFILE" ${2:+--target "$2"} --workspace -p cubeshared)
     # Sources that Cargo.lock doesn't name anymore. Cargo downloads what is missing.
     CARGO_DIR="${CARGO_HOME:-$HOME/.cargo}"
     for CHECKOUT in "$CARGO_DIR"/git/checkouts/*/*/; do
-      if [[ -d "$CHECKOUT" ]] && ! grep -q "#$(basename "$CHECKOUT")" rust/cubestore/Cargo.lock; then rm -rf "$CHECKOUT"; fi
+      if [[ -d "$CHECKOUT" ]] && ! grep -q "#$(basename "$CHECKOUT")" "$CUBESTORE_DIR/Cargo.lock"; then rm -rf "$CHECKOUT"; fi
     done
-    NAMED=" $(awk 'BEGIN { RS = ""; ORS = " " } /^\[\[package\]\]/ { gsub(/"/, ""); print $4 "-" $7 }' rust/cubestore/Cargo.lock)"
+    NAMED=" $(awk 'BEGIN { RS = ""; ORS = " " } /^\[\[package\]\]/ { gsub(/"/, ""); print $4 "-" $7 }' "$CUBESTORE_DIR/Cargo.lock")"
     for CRATE in "$CARGO_DIR"/registry/src/*/* "$CARGO_DIR"/registry/cache/*/*.crate; do
       NAME="${CRATE##*/}"
       if [[ -e "$CRATE" && "$NAMED" != *" ${NAME%.crate} "* ]]; then rm -rf "$CRATE"; fi
     done
     versions > "$VERSIONS"
-    ./.github/actions/deps-archive.sh pack "$ARCHIVE_DIR" rust/cubestore/target
+    ./.github/actions/deps-archive.sh pack "$ARCHIVE_DIR" "$CUBESTORE_DIR/target"
+    ;;
+  versions)
+    versions
     ;;
   *)
     echo "Unknown command: $1" >&2

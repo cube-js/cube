@@ -14,7 +14,7 @@ import {
   runEnvironment,
   buildPreaggs,
 } from '../helpers';
-import { incrementalSchemaLoadingSuite } from './testIncrementalSchemaLoading';
+import { createSchemaListing, incrementalSchemaLoadingSuite } from './testIncrementalSchemaLoading';
 import { redshiftExternalSchemasSuite } from './testExternalSchemas';
 
 type TestQueriesOptions = {
@@ -45,6 +45,8 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
     let driver: BaseDriver;
     let queries: string[];
     let env: Environment;
+
+    const schemaListing = createSchemaListing(() => driver);
 
     let connectionId = 0;
 
@@ -158,6 +160,13 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
           console.log('Error creating fixtures', e.stack);
           throw e;
         }
+      }
+
+      // Not awaited: it loads while the queries run. The list has to include the fixture tables.
+      if (includeIncrementalSchemaSuite) {
+        schemaListing.getTables().catch((e) => {
+          console.log('Error listing tables ahead of the tests, they will list them again', e);
+        });
       }
     });
 
@@ -3084,7 +3093,7 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
 
     if (includeIncrementalSchemaSuite) {
       describe(`Incremental schema loading with @cubejs-backend/${type}-driver`, () => {
-        incrementalSchemaLoadingSuite(execute, () => driver, tables);
+        incrementalSchemaLoadingSuite(execute, () => driver, tables, schemaListing);
       });
     }
 

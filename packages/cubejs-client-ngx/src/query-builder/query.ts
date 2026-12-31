@@ -17,7 +17,9 @@ export enum MemberType {
 export type OnChangeCallback = (
   newQuery: TCubeQuery,
   oldQuery: TCubeQuery,
-  query: Query
+  query: Query,
+  // The fields that change, or undefined when `setQuery` replaces the query
+  partialQuery?: Partial<TCubeQuery>
 ) => TCubeQuery;
 
 export class Query extends StateSubject<TCubeQuery> {
@@ -66,7 +68,8 @@ export class Query extends StateSubject<TCubeQuery> {
           ...partialQuery,
         },
         this.subject.getValue(),
-        this
+        this,
+        partialQuery
       )
     );
   }

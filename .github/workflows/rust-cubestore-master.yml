@@ -185,7 +185,7 @@ jobs:
           platforms: ${{ matrix.platforms }}
           build-args: ${{ matrix.build-args }}
           outputs: type=image,name=cubejs/cubestore,push-by-digest=true,name-canonical=true,push=true
-          cache-from: ${{ steps.deps.outputs.cache-from }}
+          build-contexts: ${{ steps.deps.outputs.build-contexts }}
           labels: |
             org.opencontainers.image.title=${{ fromJson(steps.repo.outputs.result).name }}
             org.opencontainers.image.description=${{ fromJson(steps.repo.outputs.result).description }}
@@ -208,7 +208,7 @@ jobs:
           path: ${{ runner.temp }}/digests/*
           if-no-files-found: error
           retention-days: 1
-      # After the image, whose build has left these layers in the builder
+      # After the image, whose build has left the compiled dependencies in the builder
       - name: Save dependencies
         if: steps.deps.outputs.missing == 'true'
         continue-on-error: true
