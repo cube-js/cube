@@ -4523,7 +4523,7 @@ The largest size, in memory, that the smaller side of a join can have for every 
 read all of it. Cube Store compares this value with its estimate of the smaller side. If
 the estimate is larger, it divides both sides between the nodes. To find out whether a
 higher value can help, see
-[Speed up joins](/docs/pre-aggregations/iceberg-query-performance#speed-up-joins). The copy on each
+[Read a small table whole on every node](/docs/pre-aggregations/iceberg-joins#read-a-small-table-whole-on-every-node). The copy on each
 node can't move to disk, so with a value that is too high, joins can
 [fail at the memory limit](#cubestore_iceberg_memory_limit). Set the variable on the
 router.
@@ -4549,7 +4549,7 @@ a query needs them. When it starts, it deletes the files that it kept before.
 ### `CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`
 
 How many milliseconds the scan of a table waits for the values of the join side that Cube Store
-[reads first](/docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops), so
+[reads first](/docs/pre-aggregations/iceberg-joins#skip-rows-that-a-join-drops), so
 that it can skip rows without a match. After that, the scan starts, and skips rows once the
 values arrive. `0` turns the skipping off. Set the variable on the router.
 
@@ -4575,9 +4575,9 @@ the tables. Some joins and filters can stay after the joins written before them:
 - A filter on columns whose number of distinct values Cube Store doesn't know, such as text
   columns. Without these numbers, Cube Store often can't tell that the filter drops rows. To
   let it move,
-  [run `ANALYZE`](/docs/pre-aggregations/iceberg-query-performance#improve-the-estimates-with-analyze)
+  [run `ANALYZE`](/docs/pre-aggregations/iceberg-joins#improve-the-estimates-with-analyze)
   on both the table that you filter and the table in the subquery. `ANALYZE` works only on
-  [Iceberg tables](/docs/pre-aggregations/iceberg-query-performance#limits-of-analyze). Copy the rows that you need from a Hive table into an Iceberg table with
+  [Iceberg tables](/docs/pre-aggregations/iceberg-joins#limits-of-analyze). Copy the rows that you need from a Hive table into an Iceberg table with
   [`CREATE TABLE ... AS`](/docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows),
   run `ANALYZE` on that one and query it instead.
 - In a query that joins more than 64 tables, the joins and filters after the first 64
@@ -4591,7 +4591,7 @@ joins.
 
 If `false`, joins run in the order of the query, and these filters run after the joins of
 their `SELECT`. See
-[Speed up joins](/docs/pre-aggregations/iceberg-query-performance#speed-up-joins).
+[Check the join order](/docs/pre-aggregations/iceberg-joins#check-the-join-order).
 Set the variable on the router.
 
 | Possible values | Default |
@@ -4642,7 +4642,7 @@ can't use the disk. Such steps include:
   filter them out if you don't want them. It also ignores `NULL` values in the subquery,
   while `NOT IN` returns no rows if the subquery has one.
 - A join in which the side that Cube Store
-  [reads first](/docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops)
+  [reads first](/docs/pre-aggregations/iceberg-joins#skip-rows-that-a-join-drops)
   has more rows for a single key than fit in memory.
 - A scan whose delete files or deletion vectors list more rows than fit in memory. They
   count towards the limit if they or the data files are ORC or Avro. Equality deletes in Parquet files

@@ -230,7 +230,7 @@ It doesn't get rows that are written to the Hive table later. For the tables tha
   such as `uniontype`. `SELECT *` and `information_schema` don't have them, and a query that names
   one fails.
 - [Earlier versions](/docs/pre-aggregations/iceberg-queries#query-an-earlier-version-of-a-table), [metadata tables](/docs/pre-aggregations/iceberg-queries#inspect-a-table),
-  [`ANALYZE`](/docs/pre-aggregations/iceberg-query-performance#improve-the-estimates-with-analyze),
+  [`ANALYZE`](/docs/pre-aggregations/iceberg-joins#improve-the-estimates-with-analyze),
   [branches and tags][ref-branches] and
   [merging small files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) aren't available for Hive tables.
 
@@ -240,4 +240,4 @@ It doesn't get rows that are written to the Hive table later. For the tables tha
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-branches]: /docs/pre-aggregations/iceberg-branches
-[ref-join-skips]: /docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops
+[ref-join-skips]: /docs/pre-aggregations/iceberg-joins#skip-rows-that-a-join-drops

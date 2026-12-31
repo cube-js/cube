@@ -103,7 +103,7 @@ files of a [branch](/docs/pre-aggregations/iceberg-branches) that you dropped or
 publishing it, with an [exception](#limitations).
 
 If you ran `ANALYZE` on the table, expiring snapshots can remove
-[the numbers that it added](/docs/pre-aggregations/iceberg-query-performance#limits-of-analyze). Run
+[the numbers that it added](/docs/pre-aggregations/iceberg-joins#limits-of-analyze). Run
 `ANALYZE` again after that.
 
 You can't undo the statement, and queries that read an older version than it keeps can fail
