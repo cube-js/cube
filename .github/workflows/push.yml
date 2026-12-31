@@ -119,6 +119,8 @@ jobs:
         uses: nick-fields/retry@v4
         env:
           CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress
+          CYPRESS_INSTALL_BINARY: 0
         with:
           max_attempts: 3
           retry_on: error
@@ -520,27 +522,33 @@ jobs:
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
         shell: bash
+      # Never saved here: the install below is partial, and other jobs share this key
       - name: Restore yarn cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
           key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
             ${{ runner.os }}-yarn4-
+      # Only what the suites need. client-react brings react for the build of the clients.
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
           CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress
+          CYPRESS_INSTALL_BINARY: 0
         with:
           max_attempts: 3
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --immutable
+          command: >-
+            yarn workspaces focus cubejs @cubejs-backend/testing @cubejs-backend/server @cubejs-client/react
+            @cubejs-backend/cubestore @cubejs-backend/snowflake-driver
       - name: Build client
         run: yarn build
-      - name: Lerna tsc
-        run: yarn tsc
+      - name: Compile the tests
+        run: yarn tsc packages/cubejs-testing packages/cubejs-server rust/cubestore packages/cubejs-snowflake-driver
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
@@ -792,27 +800,41 @@ jobs:
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
         shell: bash
+      # Never saved here: the install below is partial, and other jobs share this key
       - name: Restore yarn cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
           key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
             ${{ runner.os }}-yarn4-
+      # Only what the suites need: the server, the drivers of their data sources (also of the ones in
+      # birdbox-fixtures/*/cube.js) and what data models in birdbox-fixtures import.
+      # client-react brings react for the build of the clients.
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
           CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress
+          CYPRESS_INSTALL_BINARY: 0
         with:
           max_attempts: 3
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --immutable
+          command: >-
+            yarn workspaces focus cubejs @cubejs-backend/testing @cubejs-backend/server @cubejs-client/react
+            @cubejs-backend/crate-driver @cubejs-backend/duckdb-driver @cubejs-backend/materialize-driver @cubejs-backend/mssql-driver
+            @cubejs-backend/mysql-driver @cubejs-backend/questdb-driver @cubejs-backend/trino-driver
+            @cubejs-backend/dbt-schema-extension
       - name: Build client
         run: yarn build
-      - name: Lerna tsc
-        run: yarn tsc
+      - name: Compile the tests
+        run: >-
+          yarn tsc packages/cubejs-testing packages/cubejs-server
+          packages/cubejs-crate-driver packages/cubejs-duckdb-driver packages/cubejs-materialize-driver packages/cubejs-mssql-driver
+          packages/cubejs-mysql-driver packages/cubejs-questdb-driver packages/cubejs-trino-driver
+          packages/cubejs-dbt-schema-extension
       - name: Download cubestored-x86_64-unknown-linux-gnu-release artifact
         uses: actions/download-artifact@v8
         with:
