@@ -41,7 +41,7 @@ ROLE_ID=$(cube roles create \
   --action DeploymentRead \
   --action DeploymentAgentRead \
   --action SchemaRead \
-  --data '{"policies": [{"resourceType": "Global", "actions": ["SignIn", "UIChatUse"], "resources": ["All"]}]}' \
+  --data '{"policies": [{"resourceType": "Global", "actions": ["UIChatUse"], "resources": ["All"]}]}' \
   | jq -r '.id')
 
 cube roles assign "$ROLE_ID" USER_ID
@@ -54,16 +54,22 @@ holders' roles supplies one. A user with no tier can't use the product, and
 nothing says so until they sign in. Pick a tier that covers the actions you
 grant: `view`, `explore` or `develop`.
 
-`--tier` sets only the tier, so the example adds two more actions in `--data`:
+`--tier` also grants `SignIn`, which lets the role's holders [sign in to
+Cube](/admin/users-and-permissions/custom-roles#console-access). For a role
+whose holders should reach Cube only through the API, such as a service
+account's, add `--no-sign-in`:
 
-- `SignIn` lets the role's holders [sign in to
-  Cube](/admin/users-and-permissions/custom-roles#console-access). Leave it out
-  for a role whose holders should reach Cube only through the API, such as a
-  service account's.
-- `UIChatUse`, together with `DeploymentAgentRead` on the deployment, lets them
-  chat with the agent in Cube. To give the role [AI without the chat in
-  Cube](/admin/users-and-permissions/custom-roles#ai-without-the-chat-in-cube),
-  leave out `UIChatUse` and keep `DeploymentAgentRead`.
+```bash
+cube roles create --name "Reporting service" --tier view --no-sign-in \
+  --deployment DEPLOYMENT_ID --action DeploymentRead
+```
+
+`--tier` doesn't grant the chat with the agent in Cube, so the first example
+adds `UIChatUse` in `--data`. Chatting also needs `DeploymentAgentRead` on the
+deployment, which the example grants with `--action`. To give the role [AI
+without the chat in
+Cube](/admin/users-and-permissions/custom-roles#ai-without-the-chat-in-cube),
+leave out `UIChatUse` and keep `DeploymentAgentRead`.
 
 `--deployment` and `--action` build one `Deployment` policy together, so each
 needs the other: neither has a default, because a guessed one would grant
@@ -371,15 +377,15 @@ cube roles create \
   --description "View dashboards on the analytics deployment" \
   --tier view \
   --deployment DEPLOYMENT_ID \
-  --action DeploymentRead \
-  --data '{"policies": [{"resourceType": "Global", "actions": ["SignIn"], "resources": ["All"]}]}'
+  --action DeploymentRead
 ```
 
 | Option | Description |
 | --- | --- |
 | `--name NAME` | Required. The role's name, unique in the account. A built-in role's name, such as `Admin`, is rejected. |
 | `--description TEXT` | What the role is for. |
-| `--tier TIER` | The [Base role](/admin/users-and-permissions/custom-roles#base-role): `view`, `explore` or `develop`. Without it, the role confers no tier. |
+| `--tier TIER` | The [Base role](/admin/users-and-permissions/custom-roles#base-role): `view`, `explore` or `develop`. Without it, the role confers no tier. Also grants `SignIn`, unless you pass `--no-sign-in`. |
+| `--no-sign-in` | Leave `SignIn` out, so that the role doesn't let its holders sign in to Cube. Needs `--tier`. Can't be combined with a `--data` that grants `SignIn` or `All` in a `Global` policy. |
 | `--deployment ID` | A deployment to scope the role to, or `All`. Repeat for several. Needs `--action`. |
 | `--action ACTION` | An action to grant on those deployments, such as `DeploymentRead`. Repeat for several. Needs `--deployment`. |
 | [`-d`, `--data`](/reference/cli#request-bodies) | Other fields of the request body of [Create a custom role](/api-reference/roles/create-a-custom-role). `--name` and `--description` win over the same keys. The policies that `--tier`, `--deployment` and `--action` build are appended to its `policies`. |
@@ -405,7 +411,8 @@ cube roles update ROLE_ID --name "Analytics readers" --description "Read-only ac
 | --- | --- |
 | `--name NAME` | The new name. |
 | `--description TEXT` | The new description. |
-| `--tier TIER` | The [Base role](/admin/users-and-permissions/custom-roles#base-role): `view`, `explore` or `develop`. |
+| `--tier TIER` | The [Base role](/admin/users-and-permissions/custom-roles#base-role): `view`, `explore` or `develop`. Like `--deployment` and `policies` in `--data`, it replaces every policy of the role. Also grants `SignIn`, even if the role didn't have it, unless you pass `--no-sign-in`. |
+| `--no-sign-in` | Leave `SignIn` out, so that the role doesn't let its holders sign in to Cube. Needs `--tier`. Can't be combined with a `--data` that grants `SignIn` or `All` in a `Global` policy. |
 | `--deployment ID` | A deployment to scope the role to, or `All`. Repeat for several. Needs `--action`. Like `--tier` and `policies` in `--data`, it replaces every policy of the role. |
 | `--action ACTION` | An action to grant on those deployments, such as `DeploymentRead`. Repeat for several. Needs `--deployment`. |
 | [`-d`, `--data`](/reference/cli#request-bodies) | Other fields of the request body of [Update a custom role](/api-reference/roles/update-a-custom-role). `--name` and `--description` win over the same keys. The policies the flags build are appended to its `policies`. |
