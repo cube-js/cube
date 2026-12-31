@@ -191,7 +191,8 @@ The agent can't set a control whose [visibility][ref-control-visibility] is
 control][ref-parent-control] that sets it. The agent can filter by a field if at
 least one of its **Visible** filters is outside tabs or on an open tab. When a
 field has several filters, [Several filters on one field][ref-several-filters]
-describes which of them take the value.
+describes which of them take the value. Asked to clear filters, the agent keeps
+the values of some **Visible** ones: see [Clearing filters](#clearing-filters).
 
 ### Controls in tabs
 
@@ -235,13 +236,18 @@ case][ref-matching-case], which you can't do in the filter's value editor.
 
 Ask the agent to clear one filter, or all of them. To clear one filter in a tab,
 open that tab first. Asked to clear them all, the agent clears the filters on
-every tab, open or not. It also clears **Hidden** and **Disabled** filters: see
-[Limitations](#limitations).
+every tab, open or not.
 
-The agent keeps the values of [required filters][ref-required-filters], and of
-any other filter on the same field, and tells you which ones it kept. You can
-still ask it to set a required filter to another value. The agent also can't
-clear [filters that fill a SQL
+The agent leaves these filters as they are, and tells you which ones it kept:
+
+- **[Required filters][ref-required-filters].** You can still ask the agent to
+  set a required filter to another value.
+- **Filters whose [visibility][ref-control-visibility] is Disabled or Hidden**,
+  with one exception for **Hidden** filters in [Limitations](#limitations).
+- **Filters on the same field** as a required filter or a **Hidden** one, as
+  [Limitations](#limitations) describes.
+
+The agent also can't clear [filters that fill a SQL
 parameter](#which-controls-the-agent-can-change).
 
 Asked to reset the filters, the agent clears them instead of restoring their
@@ -373,12 +379,20 @@ for the keyboard shortcut and the limits on size and number.
 
 ## Limitations
 
-- Clearing all filters also clears **Hidden** and **Disabled** ones, and the
-  agent sometimes clears all filters when you ask it to clear one. To restore the
-  defaults, follow the steps in [Clearing filters](#clearing-filters). Values you
-  picked yourself don't come back, so pick them again. If you need the defaults
-  only of **Disabled** filters, or of filters on tabs that aren't open, you can
-  reload the page instead.
+- The agent sometimes clears all filters when you ask it to clear one. To restore
+  the defaults, follow the steps in [Clearing filters](#clearing-filters). Values
+  you picked yourself don't come back, so pick them again. If you need the
+  defaults only of filters on tabs that aren't open, you can reload the page
+  instead.
+- When you ask the agent to clear the filters, it keeps every filter on the same
+  field as a [required][ref-required-filters] one, even if the two filters use
+  different operators or are in different tabs.
+- When you ask the agent to clear the filters, it also keeps the filters on the
+  same field as a **Hidden** filter, if the **Hidden** filter has a value. The
+  exception is a **Hidden** filter that has no [default
+  value][ref-default-values] and only repeats the other filter's value: the
+  agent clears both. A default from a user attribute or from the data counts as
+  a default value.
 - The agent can't run [Python analysis][ref-python-analysis], which is in preview.
   Once it's activated for your account, ask for it in [Analytics
   Chat][ref-analytics-chat], or ask the [Workbook Agent][ref-workbook-agent] if
@@ -399,6 +413,7 @@ for the keyboard shortcut and the limits on size and number.
 [ref-allowed-operators]: /docs/explore-analyze/dashboards/widgets/filters#allowed-operators
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
+[ref-default-values]: /docs/explore-analyze/dashboards/widgets/filters#default-values
 [ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
 [ref-filters-sql-parameter]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
 [ref-parent-control]: /docs/explore-analyze/dashboards/widgets/parent-controls
