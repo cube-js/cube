@@ -38,6 +38,8 @@ pub static ICEBERG_FILE_CACHE_FETCHED_BYTES: Counter =
     metrics::counter("cs.iceberg.file_cache.fetched_bytes");
 /// Bytes of Iceberg files on the local disk.
 pub static ICEBERG_FILE_CACHE_SIZE: Gauge = metrics::gauge("cs.iceberg.file_cache.size");
+/// Bytes of temporary files of Iceberg queries. Compare with `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`.
+pub static ICEBERG_SPILL_SIZE: Gauge = metrics::gauge("cs.iceberg.spill.size");
 
 /// Errors in IPC.
 pub static WORKER_POOL_ERROR: Counter = metrics::counter("cs.worker_pool.errors");

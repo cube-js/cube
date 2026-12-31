@@ -1,7 +1,13 @@
+use crate::app_metrics;
 use crate::CubeError;
+use datafusion::execution::disk_manager::DiskManager;
 use std::fs::{File, TryLockError};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+const REPORT_INTERVAL: Duration = Duration::from_secs(5);
 
 /// A directory for the spill files of this process. Others can use the same parent directory.
 pub struct SpillDir {
@@ -63,9 +69,48 @@ impl SpillDir {
     }
 }
 
+/// Reports how much the queries of this process keep on disk, until it is dropped.
+pub async fn report_usage(disk: Arc<DiskManager>) {
+    let mut interval = tokio::time::interval(REPORT_INTERVAL);
+    loop {
+        interval.tick().await;
+        app_metrics::ICEBERG_SPILL_SIZE.report(disk.used_disk_space() as i64);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::util::metrics::test_capture;
+
+    #[tokio::test(start_paused = true)]
+    async fn usage_is_reported_until_files_are_gone() {
+        const NAME: &str = "cs.iceberg.spill.size";
+        // Not a size that another test would report.
+        const SIZE: usize = 12_347;
+        let disk = Arc::new(DiskManager::builder().build().unwrap());
+        test_capture::watch(NAME);
+        let reported = |size: i64| {
+            let samples = test_capture::samples(NAME);
+            samples.iter().filter(|(value, _)| *value == size).count()
+        };
+        let task = tokio::spawn(report_usage(disk.clone()));
+
+        let file = disk.create_tmp_file("a test").unwrap();
+        let mut writer = file.open_writer().unwrap();
+        writer.write_all(&[0; SIZE]).unwrap();
+        writer.finish().unwrap();
+        tokio::time::sleep(REPORT_INTERVAL * 2).await;
+        assert!(reported(SIZE as i64) > 0);
+
+        drop(writer);
+        drop(file);
+        tokio::time::sleep(REPORT_INTERVAL).await;
+        let before = reported(SIZE as i64);
+        tokio::time::sleep(REPORT_INTERVAL * 3).await;
+        assert_eq!(reported(SIZE as i64), before);
+        task.abort();
+    }
 
     #[test]
     fn processes_can_start_together() {
