@@ -1,6 +1,6 @@
 ---
 title: Usage Analytics
-description: Track how your deployments are used — query activity and performance, user adoption, dashboard views, and AI usage and cost — with built-in dashboards, your own dashboards, or the API.
+description: Track how your deployments are used — query activity and performance, user adoption, dashboard views, and AI usage and cost — with built-in dashboards, your own dashboards, the API, or an AI client.
 ---
 
 Usage Analytics is a set of pre-built dashboards on how your deployments are
@@ -293,6 +293,15 @@ disappear for everyone, admins included.
 To use the same usage and billing data in a script, get a short-lived Cube API
 token, then query the [REST (JSON) API](/reference/core-data-apis/rest-api) with
 it.
+
+Admins can also ask about this data in an AI client, such as Claude, that's connected to
+the [MCP server](/docs/integrations/mcp-server). The client queries it with the
+[Usage Analytics tools](/docs/integrations/mcp-server/tools#usage-analytics). They don't
+return your current [credit balance](/admin/account-billing/billing#credits-and-limits)
+or your [budgets](/admin/account-billing/budgets). The `balance` measure of **Billing
+Spend** is credits minus debits in the period you query, not what you have left.
+
+{/* TODO: video — asking an AI client about your account's usage and AI spend (GTM-437) */}
 
 ### Get a token
 

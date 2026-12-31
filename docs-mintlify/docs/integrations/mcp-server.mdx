@@ -280,11 +280,19 @@ that agent. See
 `get_pre_aggregation_status` and `build_pre_aggregation` check and build pre-aggregations. See
 [Pre-aggregations](/docs/integrations/mcp-server/tools#pre-aggregations).
 
+### Usage Analytics
+
+`describe_usage_analytics` and `query_usage_analytics` let admins ask how their account uses
+Cube and what it costs. See
+[Usage Analytics](/docs/integrations/mcp-server/tools#usage-analytics).
+
 ### How model edits stay safe
 
 Data model edits go to a personal development branch, and publishing them takes a
-separate step. One tool can skip it: if the deployment allows direct commits to the deploy
-branch, `commit_data_model_changes` can publish to it without a prompt. See
+separate step. In a client that supports MCP elicitation, Cube asks you to
+[confirm it in a form](/docs/integrations/mcp-server/tools#confirm-a-publish-in-a-form). In
+other clients, one tool can skip that step: if the deployment allows direct commits to the
+deploy branch, `commit_data_model_changes` can publish to it without a prompt. See
 [How model edits stay safe](/docs/integrations/mcp-server/tools#how-model-edits-stay-safe).
 
 ## Troubleshooting
