@@ -119,6 +119,8 @@ jobs:
         uses: nick-fields/retry@v4
         env:
           CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress
+          CYPRESS_INSTALL_BINARY: 0
         with:
           max_attempts: 3
           retry_on: error
@@ -541,14 +543,12 @@ jobs:
           retry_wait_seconds: 15
           timeout_minutes: 20
           command: >-
-            yarn workspaces focus cubejs @cubejs-backend/testing @cubejs-backend/server @cubejs-backend/cubestore @cubejs-client/react
-            @cubejs-backend/snowflake-driver
+            yarn workspaces focus cubejs @cubejs-backend/testing @cubejs-backend/server @cubejs-client/react
+            @cubejs-backend/cubestore @cubejs-backend/snowflake-driver
       - name: Build client
         run: yarn build
       - name: Compile the tests
-        run: >-
-          yarn tsc packages/cubejs-testing packages/cubejs-server rust/cubestore
-          packages/cubejs-snowflake-driver
+        run: yarn tsc packages/cubejs-testing packages/cubejs-server rust/cubestore packages/cubejs-snowflake-driver
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
