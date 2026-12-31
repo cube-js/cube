@@ -741,6 +741,8 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read the run;"],
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements', 'get', /how\s+many\s+rows\s+they\s+returned,\s+how\s+its\s+evaluations\s+scored,\s+and\s+how\s+many/,
       'how many rows they returned, and how many'],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements', 'get', /Set\s+`historyRuns`\s+to\s+also\s+list\s+the\s+values\s+of\s+the\s+runs\s+before\s+it\./,
+      "Set `historyRuns` to also list the values of the automation's earlier runs."],
     ...[['/files', 'can list them'], ['/files/{fileUuid}', 'can download it'], ['/measurements', 'can read them']].map(([suffix, verb]) => [
       `/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}${suffix}`, 'get',
       /granting\s+`AutomationsManage`\s+on\s+the\s+deployment;\s+others\s+get\s+`404`\./,
@@ -800,7 +802,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       'Admins can email any active workspace member, and the other built-in roles can email only themselves. Custom roles set who you can send to with the [email permissions](/admin/users-and-permissions/custom-roles#global-permissions). The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
     // Without `embedTenantName`, a session uses the default embed tenant, which takes tenant groups too.
     ['/api/v1/embed/generate-session', 'post', /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`;/, 'Requires `creatorMode: true`;'],
-    ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put', /has\s+the\s+branch\s+selected\s+in\s+Cube\s+Cloud\./, 'has the branch selected in Cube.'],
+    ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put', /has\s+the\s+branch\s+selected\s+in\s+Cube\s+Cloud\./, 'has the branch selected in Cube. If the branch name has `#` or `%`, [encode them in the URL](/api-reference/environments/list-the-branches-the-caller-can-query-now).'],
     ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put', /Enabled\s+branches\s+are\s+the\s+ones\s+listed\s+by\s+`GET\s+\/api\/v1\/deployments\/\{deploymentId\}\/environments\?type=staging`\./,
       'Enabled branches are the ones that [Get deployment environments](/api-reference/environments/get-deployment-environments) lists with `type=staging`, along with their endpoints.'],
     ['/api/v1/deployments/{deploymentId}/folders', 'get', /A\s+folder\s+is\s+visible\s+when\s+the\s+user\s+owns\s+it,\s+has\s+been\s+granted\s+access\s+to\s+it\s+directly,\s+or\s+has\s+access\s+to\s+something\s+inside\s+it\s+\(a\s+sub-folder,\s+workbook,\s+or\s+dashboard\),\s+in\s+which\s+case\s+the\s+ancestor\s+folders\s+are\s+surfaced\s+as\s+navigation\./,

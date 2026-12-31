@@ -810,9 +810,9 @@ paths:
           rows they returned, and how many partitions its pre-aggregations have. Each item is one
           thing the run measured, in the order it was first measured, next to the automation's
           latest earlier run that measured the same thing. Set `historyRuns` to also list the values
-          of the runs before it. A run still in progress lists what it has measured so far. Only the
-          automation's owner, admins and roles granting `AutomationsManage` on the deployment can
-          read them; others get `404`.
+          of the automation's earlier runs. A run still in progress lists what it has measured so
+          far. Only the automation's owner, admins and roles granting `AutomationsManage` on the
+          deployment can read them; others get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result:
     get:
       operationId: getAutomationRunResult
@@ -10303,9 +10303,11 @@ paths:
         content: >-
           Enabling a branch keeps its staging environment available at
           `<deploymentUrl>/dev-mode/{branchName}/cubejs-api/v1` even when nobody has the branch
-          selected in Cube. It still suspends after 10 minutes without requests and resumes on the
-          next one. Disabled (the default), it is available only while someone has the branch
-          selected. Enabled branches are the ones that [Get deployment
+          selected in Cube. If the branch name has `#` or `%`, [encode them in the
+          URL](/api-reference/environments/list-the-branches-the-caller-can-query-now). It still
+          suspends after 10 minutes without requests and resumes on the next one. Disabled (the
+          default), it is available only while someone has the branch selected. Enabled branches are
+          the ones that [Get deployment
           environments](/api-reference/environments/get-deployment-environments) lists with
           `type=staging`, along with their endpoints. Only shared branches qualify — personal dev
           branches and the deploy branch are rejected.
