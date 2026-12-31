@@ -14,19 +14,20 @@ pre-aggregations from them.
 - A [service account][google-cloud-docs-service-accounts] with the **BigQuery
   Data Editor** and **BigQuery Job User** roles. Cube needs **BigQuery Data
   Editor** to build pre-aggregations, because it writes them to BigQuery tables
-  first. If you build none, or build them all in [read-only
-  mode](#read-only-mode), give the service account **BigQuery Data Viewer**
-  instead.
+  first. If you build none, or if all of them are stored in Cube Store and
+  built in [read-only mode](#read-only-mode), replace **BigQuery Data Editor**
+  with **BigQuery Data Viewer**.
 - A way for Cube to authenticate: a [JSON key][google-cloud-docs-keys] for the
   service account; on Cube Core, [Application Default
   Credentials][google-cloud-docs-adc]; or, on the Enterprise plan, [OIDC
   workload identity federation](#set-up-oidc-workload-identity-federation),
   which leaves no key to store or rotate. With direct OIDC federation, you
-  grant the roles above to your deployment's federated principal instead of a
-  service account.
+  grant the BigQuery roles above to your deployment's federated principal
+  instead of a service account.
 - The [location][bq-docs-locations] of your datasets, if they aren't in the
-  `US` multi-region and Cube creates a pre-aggregation dataset (see
-  [Dataset was not found in location US](#dataset-was-not-found-in-location-us)).
+  `US` multi-region and you build pre-aggregations.
+- If you use an [export bucket](#export-bucket), the **Storage Object Admin**
+  role on the bucket for the service account.
 
 ## Setup
 
@@ -48,9 +49,9 @@ methods share these fields:
 
 - **Project ID**: the ID of the project that runs your BigQuery jobs.
 - **Location** (optional): the location of your datasets, such as `EU` or
-  `europe-west1`. Set it when your data isn't in the `US` multi-region and
-  Cube creates a pre-aggregation dataset (see [Dataset was not found in
-  location US](#dataset-was-not-found-in-location-us)).
+  `europe-west1`. Set it if they aren't in the `US` multi-region and you build
+  pre-aggregations: see [Dataset was not found in location
+  US](#dataset-was-not-found-in-location-us).
 
 If your network limits which addresses can reach your data, allow Cube's IP
 addresses. The wizard lists them on the **Set up a database connection** step,
@@ -116,17 +117,25 @@ Credentials][google-cloud-docs-adc], such as the key file that
 `GOOGLE_APPLICATION_CREDENTIALS` points to or the service account attached to
 the VM or GKE workload that runs Cube.
 
-You can set the same variables on a Cube deployment's **Environment
-variables** page.
-
 ## Environment variables
+
+On a Cube deployment, set `CUBEJS_DB_QUERY_TIMEOUT` with **Query timeout** in
+[Model configuration][ref-model-config-query-timeout]. Set the other variables
+the connection form doesn't cover, such as `CUBEJS_DB_BQ_READ_ONLY` or the
+export bucket variables, in **Settings → [Environment
+variables][ref-env-vars-page]**. On Cube Core, set them all in the `.env` file.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
 
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
 | [`CUBEJS_DB_BQ_PROJECT_ID`](/reference/configuration/environment-variables#cubejs_db_bq_project_id) | The ID of the project that runs your BigQuery jobs. Default: the project of the credentials | A valid Google Cloud project ID | ❌ |
 | [`CUBEJS_DB_BQ_KEY_FILE`](/reference/configuration/environment-variables#cubejs_db_bq_key_file) | The path to the service account's JSON key file | A path to a JSON key file | ❌ |
 | [`CUBEJS_DB_BQ_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_bq_credentials) | The service account's JSON key, encoded in Base64. Takes precedence over `CUBEJS_DB_BQ_KEY_FILE` | A Base64-encoded JSON key | ❌ |
-| [`CUBEJS_DB_BQ_LOCATION`](/reference/configuration/environment-variables#cubejs_db_bq_location) | The location where Cube runs jobs and creates the pre-aggregation dataset. Set it when your data isn't in the `US` multi-region and Cube creates a pre-aggregation dataset (see [Dataset was not found in location US](#dataset-was-not-found-in-location-us)) | A [BigQuery location][bq-docs-locations], such as `EU` or `europe-west1` | ❌ |
+| [`CUBEJS_DB_BQ_LOCATION`](/reference/configuration/environment-variables#cubejs_db_bq_location) | The location where Cube runs jobs and creates the pre-aggregation dataset. Set it if your datasets aren't in the `US` multi-region and you build pre-aggregations: see [Dataset was not found in location US](#dataset-was-not-found-in-location-us) | A [BigQuery location][bq-docs-locations], such as `EU` or `europe-west1` | ❌ |
 | [`CUBEJS_DB_BQ_READ_ONLY`](/reference/configuration/environment-variables#cubejs_db_bq_read_only) | Whether Cube builds pre-aggregations stored in Cube Store without creating datasets or tables in BigQuery. See [Read-only mode](#read-only-mode). Default: `false` | `true`, `false` | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The Google Cloud Storage bucket to use as an [export bucket](#export-bucket) | A bucket name, with or without `gs://` | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The cloud storage of the export bucket. Must be `gcp` | `gcp` | ❌ |
@@ -162,7 +171,7 @@ variables** page.
    is the number after `/d/` in your deployment's URL, such as `9` in
    `https://acme.cubecloud.dev/d/9`. Give the service account the roles from
    [Prerequisites](#prerequisites). For direct federation, skip the service
-   account and grant those roles to the federated principal.
+   account and grant the BigQuery roles to the federated principal.
 5. In the connection form, select **OIDC workload identity federation** and
    fill in its [fields](#oidc-workload-identity-federation).
 
@@ -218,17 +227,7 @@ You can use measures of type
 pre-aggregations with BigQuery. They use BigQuery's [approximate aggregate
 functions][bq-docs-approx-agg-fns].
 
-## Pre-aggregation build strategies
-
-To learn how the strategies differ, see [Pre-aggregation build
-strategies][ref-caching-using-preaggs-build-strats].
-
-| Feature       | Works with read-only mode? | Is default? |
-| ------------- | :------------------------: | :---------: |
-| Batching      |             ✅             |     ✅      |
-| Export bucket |             ✅             |     ❌      |
-
-### Read-only mode
+## Read-only mode
 
 Use read-only mode to build pre-aggregations stored in Cube Store when the
 service account can't have write access to BigQuery. By default, Cube writes each
@@ -250,31 +249,50 @@ A pre-aggregation with [`external: false`][ref-external], the default for
 `original_sql`, is stored in BigQuery. Building it needs **BigQuery Data
 Editor** in either mode.
 
+## Pre-aggregation build strategies
+
+To learn how the strategies differ, see [Pre-aggregation build
+strategies][ref-caching-using-preaggs-build-strats].
+
+| Feature       | Works with read-only mode? | Is default? |
+| ------------- | :------------------------: | :---------: |
+| Batching      |             ✅             |     ✅      |
+| Export bucket |             ✅             |     ❌      |
+
 ### Batching
 
-Batching needs no extra configuration.
+Batching needs no extra configuration. The result of each build can be at most
+10 GB compressed: see [Response too large to return](#response-too-large-to-return).
 
 ### Export bucket
 
-An export bucket speeds up building [large
+An export bucket lets Cube build pre-aggregations over BigQuery's 10 GB result
+cap, and speeds up building other [large
 pre-aggregations][ref-caching-large-preaggs]: BigQuery exports each one to a
 Google Cloud Storage bucket, and Cube Store loads it from there. In [read-only
 mode](#read-only-mode), check [Some jobs are orphaned](#some-jobs-are-orphaned)
 before you configure one.
 
-Give the service account the **Storage Object Admin** role on the bucket. Then
-set:
+Create the bucket in the location of your datasets, because BigQuery exports
+only to a bucket in the same location. Give the service account the **Storage
+Object Admin** role on the bucket. Then set these [environment
+variables](#environment-variables):
 
 ```dotenv
 CUBEJS_DB_EXPORT_BUCKET=export_data_58148478376
 CUBEJS_DB_EXPORT_BUCKET_TYPE=gcp
 ```
 
-With OIDC workload identity federation, the export bucket needs a **Service
-account email**: Cube signs the URLs it downloads the exported files from as
-that service account, so direct federation can't use an export bucket. Also
-give the service account **Service Account Token Creator** on itself, which
-lets it sign.
+With OIDC workload identity federation, an export bucket needs a **Service
+account email**, because Cube signs the URLs it downloads the exported files
+from as that service account. If you use direct federation, first let Cube
+impersonate a service account, as in steps 4 and 5 of [Set up OIDC workload
+identity federation](#set-up-oidc-workload-identity-federation).
+
+If Cube authenticates without a JSON key, that is, with OIDC or as the service
+account attached to a VM or GKE workload, give the service account **Service
+Account Token Creator** on itself, which lets it sign the URLs. Also enable the
+Service Account Credentials API in the service account's project.
 
 ## SSL
 
@@ -309,26 +327,31 @@ doesn't carry over.
 
 ### Response too large to return
 
-Without an export bucket, Cube reads each pre-aggregation stored in Cube Store
-with a query that has no destination table. This applies with [read-only
-mode](#read-only-mode) on or off. BigQuery [caps such a
-result][bq-docs-quotas-query] at 10 GB compressed, so a larger pre-aggregation
-fails with `Response too large to return`. Configure an [export
-bucket](#export-bucket): BigQuery then writes the result to the bucket, which
-has no such cap.
+Without an export bucket, a build of a pre-aggregation stored in Cube Store
+fails with `Response too large to return` when its result is larger than 10 GB
+compressed. Configure an [export bucket](#export-bucket): BigQuery then writes
+the result to the bucket, which has no such cap. With direct OIDC federation, an
+export bucket also needs a service account that Cube impersonates.
+
+The cap applies with [read-only mode](#read-only-mode) on or off: in both, Cube
+reads the result with a query that has no destination table, and BigQuery [caps
+such a result][bq-docs-quotas-query].
 
 ### Some jobs are orphaned
 
 In [read-only mode](#read-only-mode) with an export bucket, pre-aggregation
-builds can be slow or fail with `some jobs are orphaned`. Cube exports the query
-result with BigQuery's `EXPORT DATA` statement, and BigQuery can split even a
-small result into hundreds of files. Cube Store runs a separate import job for
-each file, so frequent builds with many files can overload it.
+builds can be slow or fail with `some jobs are orphaned`. If the builds export
+hundreds of files, turn read-only mode off. Cube then exports a BigQuery table,
+which produces far fewer files.
 
 To check, count the `data-*.csv.gz` files of one build. Each build has its own
-folder in the bucket, `<pre-aggregation-table>/<build-id>/`. If there are
-hundreds, turn read-only mode off. Cube then exports a BigQuery table instead,
-which produces far fewer files:
+folder in the bucket, `<pre-aggregation-table>/<build-id>/`. In read-only mode,
+BigQuery can split even a small result into hundreds of files. Cube Store runs a
+separate import job for each file, so frequent builds with many files can
+overload it. If each build has only a few files, their number probably isn't the
+cause: contact the [Cube support team][ref-support].
+
+To turn read-only mode off:
 
 1. Give the service account **BigQuery Data Editor**.
 2. If your data isn't in the `US` multi-region, set its location (see [Dataset
@@ -378,11 +401,13 @@ return](#response-too-large-to-return).
 [ref-dev-mode]: /admin#development-mode
 [ref-conf-pre-aggs-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-env-pre-aggs-schema]: /reference/configuration/environment-variables#cubejs_pre_aggregations_schema
+[ref-env-vars-page]: /admin/deployment/settings#environment-variables
 [ref-external]: /reference/data-modeling/pre-aggregations#external
 [ref-env-bq-read-only]: /reference/configuration/environment-variables#cubejs_db_bq_read_only
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-dedicated-infra]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-model-config-query-timeout]: /docs/data-modeling/configuration#query-timeout
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-oidc-gcp-config]: /admin/deployment/oidc/gcp#step-2-create-the-gcp-token-config
@@ -390,4 +415,5 @@ return](#response-too-large-to-return).
 [ref-oidc-token-configs]: /admin/deployment/oidc#token-configs
 [ref-read-only]: /reference/data-modeling/pre-aggregations#read_only
 [ref-pre-aggregations-credentials]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
+[ref-support]: /admin/account-billing/support
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
