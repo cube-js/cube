@@ -37,9 +37,10 @@ In a [cluster][ref-cluster] with at least two workers, workers share the work of
 that reads more than [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] from one of its tables,
 64 MiB by default. The router runs smaller queries itself. Statements that write the result of a query,
 such as `CREATE TABLE ... AS`, changes of rows and
-[`optimize`](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) run
-on workers however little they read,
-[unless workers run everything in their main process][ref-iceberg-select-workers].
+[`optimize`](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files), run
+on workers however little they read, except [writes that can't be divided](#limits-of-workers). If
+[workers run everything in their main process][ref-iceberg-select-workers], the router runs small
+writes itself too.
 The router also runs all queries that start
 while fewer than two workers are available, with [an exception](#limits-of-cube-store-tables), and
 [some other queries](#limits-of-workers), such as those that read metadata tables.
@@ -99,10 +100,11 @@ leave queries over pre-aggregations more CPU time, raise
 [`CUBESTORE_ICEBERG_NICE`](/reference/configuration/environment-variables#cubestore_iceberg_nice)
 on every worker.
 
-`CREATE TABLE ... AS`, inserts, changes of rows and
+On workers, `CREATE TABLE ... AS`, inserts, changes of rows and
 [`optimize`](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files)
-run as jobs, like imports and compaction. They take no select worker, with
-[an exception](#limits-of-cube-store-tables).
+run as jobs, like imports and compaction, unless
+[workers run everything in their main process][ref-iceberg-select-workers]. Jobs take no select
+worker, with [an exception](#limits-of-cube-store-tables).
 
 By default, a worker runs up to two Iceberg queries and two writes at the same time, and the others
 wait on the router. When one starts to wait, the router's log says so. To run more at the same
@@ -570,6 +572,15 @@ query read less.
     and `$files`
   - The `information_schema` of a source
   - The `information_schema` and `system` tables of Cube Store
+- The router runs a write by itself if the work can't be divided, such as:
+  - `INSERT ... VALUES`, and other writes that don't read a table
+  - Some writes that read a single data file of up to 24 MiB, such as a copy of a few rows
+  - An `optimize` that writes one file at a time, usually because the files to merge take less than
+    the table property `write.target-file-size-bytes` in total, 512 MiB by default
+- If the router has one CPU core, it runs many queries and writes by itself, such as most
+  aggregations of a single table, however much they read. To let workers share them, set
+  [`CUBESTORE_ICEBERG_TARGET_PARTITIONS`](/reference/configuration/environment-variables#cubestore_iceberg_target_partitions)
+  to `2` or more on the router.
 
 ### Files on local disks {#limits-of-local-files}
 
