@@ -1,4 +1,5 @@
 import {
+  BooleanLiteral,
   CompiledColumnCallback,
   CompiledMemberSql,
   compileMemberSql,
@@ -530,6 +531,11 @@ describe('MemberSqlTemplateCompiler — result coercion', () => {
   it('coerces a number return to its string form', () => {
     expect(compileMemberSql(() => 42, []).template).toBe('42');
     expect(compileMemberSql(() => 1.5, []).template).toBe('1.5');
+  });
+
+  it('keeps a boolean literal for the planner to render', () => {
+    expect(compileMemberSql(() => new BooleanLiteral(true), []).template).toBe(true);
+    expect(compileMemberSql(() => new BooleanLiteral(false), []).template).toBe(false);
   });
 
   it('coerces a boolean return to its string form', () => {

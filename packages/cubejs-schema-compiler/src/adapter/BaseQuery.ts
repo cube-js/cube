@@ -4063,7 +4063,7 @@ export class BaseQuery {
         return `${mask}`;
       }
       if (typeof mask === 'boolean') {
-        return mask ? 'TRUE' : 'FALSE';
+        return this.booleanLiteral(mask);
       }
       if (typeof mask === 'string') {
         return this.paramAllocator.allocateParam(mask);
@@ -4151,6 +4151,11 @@ export class BaseQuery {
     return groupFilter.filterToWhere();
   }
 
+  public booleanLiteral(value: boolean): string {
+    const { expressions } = this.sqlTemplates();
+    return value ? expressions.true : expressions.false;
+  }
+
   public defaultMaskSql(memberType: string) {
     const envMasks: Record<string, string | undefined> = {
       string: getEnv('accessPolicyMaskString'),
@@ -4164,7 +4169,7 @@ export class BaseQuery {
         return `${envMask}`;
       }
       if (memberType === 'boolean') {
-        return envMask.toLowerCase() === 'true' ? 'TRUE' : 'FALSE';
+        return this.booleanLiteral(envMask.toLowerCase() === 'true');
       }
       return this.paramAllocator.allocateParam(envMask);
     }
