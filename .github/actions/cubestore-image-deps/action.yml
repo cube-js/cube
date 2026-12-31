@@ -1,8 +1,7 @@
 name: 'Dependencies of the Cube Store image'
 description: 'Pass the dependencies that an earlier run compiled to the build of the Cube Store image, or keep them'
 # An artifact and no cache of GitHub Actions: at this size, it's usually evicted before the next run can use it.
-# The versions of the crates are not in its name. A build starts from the newest archive, and Cargo compiles only what
-# changed, see cubestore-deps.sh.
+# The versions of the crates are left out of its name on purpose, see cubestore-deps.sh.
 # The caller needs `actions: read`.
 inputs:
   command:
@@ -81,7 +80,13 @@ runs:
         cp .github/actions/cubestore-image-deps/image.sh "$CONTEXT/"
         ./.github/actions/cubestore-deps.sh versions > "$RUNNER_TEMP/versions"
         if [ -f "$CONTEXT/versions" ] && cmp -s "$CONTEXT/versions" "$RUNNER_TEMP/versions"; then
-          echo "exact=true" >> "$GITHUB_OUTPUT"
+          # The build can't report a broken archive, and `exact` would keep it from being replaced
+          if zstd -tq "$CONTEXT/deps.tar.zst"; then
+            echo "exact=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The archive of dependencies is broken, so everything is compiled again"
+            rm -f "$CONTEXT/deps.tar.zst"
+          fi
         fi
         mv "$RUNNER_TEMP/versions" "$CONTEXT/versions"
     - name: Export dependencies
