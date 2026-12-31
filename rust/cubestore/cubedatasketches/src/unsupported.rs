@@ -70,3 +70,28 @@ impl HLLUnionDataSketch {
         unimplemented!();
     }
 }
+
+#[derive(Debug)]
+pub struct ThetaDataSketch {}
+
+impl ThetaDataSketch {
+    pub fn new() -> Result<Self> {
+        Err(DataSketchesError::new("Not supported on Windows"))
+    }
+
+    pub fn add(&mut self, _value: &[u8]) {
+        unimplemented!();
+    }
+
+    pub fn merge(&mut self, _sketch: &[u8]) -> Result<()> {
+        unimplemented!();
+    }
+
+    pub fn cardinality(&mut self) -> u64 {
+        unimplemented!();
+    }
+
+    pub fn write(&mut self) -> Vec<u8> {
+        unimplemented!();
+    }
+}

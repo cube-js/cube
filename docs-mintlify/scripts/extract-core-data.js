@@ -43,18 +43,24 @@ const EXTRA = yaml.load(
   fs.readFileSync(path.join(__dirname, 'core-data-extra.yaml'), 'utf8')
 );
 
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
 // Deep-merge `overlay` into `target`. Objects merge key by key; `parameters` arrays are
-// appended to; any other value replaces the target's.
-function merge(target, overlay) {
+// appended to; `null` removes the target's key; any other value replaces the target's.
+// `example` and `examples` replace the target's as they are: `null` is data there.
+function merge(target, overlay, targetPath) {
   for (const [k, v] of Object.entries(overlay)) {
     if (k === '__proto__' || k === 'constructor' || k === 'prototype') {
       throw new Error(`Refusing to merge the key ${k}`);
     }
-    if (k === 'parameters' && Array.isArray(v) && Array.isArray(target[k])) {
+    if (v === null) {
+      if (!(k in target)) throw new Error(`Nothing to remove: the source spec has no ${targetPath}.${k}`);
+      delete target[k];
+    } else if (k === 'parameters' && Array.isArray(v) && Array.isArray(target[k])) {
       target[k] = [...target[k], ...v];
-    } else if (v && typeof v === 'object' && !Array.isArray(v) &&
-      target[k] && typeof target[k] === 'object' && !Array.isArray(target[k])) {
-      merge(target[k], v);
+    } else if (isObject(v) && k !== 'example' && k !== 'examples') {
+      // Merge into an empty object when the target has none, so that a stale `null` fails.
+      target[k] = merge(isObject(target[k]) ? target[k] : {}, v, `${targetPath}.${k}`);
     } else {
       target[k] = v;
     }
@@ -83,7 +89,7 @@ for (const [schema, props] of Object.entries(SQL_API_ONLY_PROPERTIES)) {
   }
 }
 
-merge(src.components, EXTRA.components);
+merge(src.components, EXTRA.components, 'components');
 
 // 1. Collect extracted + hand-authored paths, apply the overlays, retag, set auth,
 // servers and descriptions.
@@ -110,7 +116,7 @@ for (const [op, overlay] of Object.entries(EXTRA.overlays)) {
     console.error(`Aborting: overlay for ${op} matches no operation`);
     process.exit(1);
   }
-  merge(target, overlay);
+  merge(target, overlay, op);
 }
 
 for (const val of Object.values(collected)) {

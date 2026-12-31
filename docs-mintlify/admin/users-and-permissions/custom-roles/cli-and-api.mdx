@@ -73,19 +73,20 @@ The API takes a flat list of policies instead of the role builder's cards:
     You get the new deployment with its numeric `id`, such as `1734`.
   </Step>
   <Step title="Create a role scoped to it">
-    Give the role a Base role and `SignIn`. Neither is added for you. Without
-    `SignIn`, a user whose only role this is can't [sign in to
-    Cube][ref-console-access]. Without a Base role, they can sign in but can't
-    use the product.
+    Give the role a Base role and `SignIn`. Without `SignIn`, a user whose only
+    role this is can't [sign in to Cube][ref-console-access]. Without a Base role,
+    they can sign in but can't use the product.
 
     To let the role's users chat with the agent in Cube, also grant `UIChatUse`
-    next to `SignIn` and, on the deployment, `DeploymentAgentRead`. Leave
+    globally and `DeploymentAgentRead` on the deployment. Leave
     out `UIChatUse` to give the role [AI without the chat in
     Cube][ref-ai-without-chat].
 
-    In the CLI, `--tier` sends the Base role in a `Global` policy of its own, and
-    `--data` sends the other global actions in another. In the API, put them all
-    in one `Global` policy.
+    In the CLI, `--tier` grants the Base role and `SignIn`, and `--data` adds the
+    other global actions. For a role whose users should reach Cube only through
+    the API, such as a service account's, add `--no-sign-in`. The API adds
+    nothing for you: put the Base role, `SignIn` and the other global actions in
+    one `Global` policy.
 
     <Tabs>
       <Tab title="CLI">
@@ -93,7 +94,7 @@ The API takes a flat list of policies instead of the role builder's cards:
         ROLE_ID=$(cube roles create \
           --name team-analytics \
           --tier develop \
-          --data '{"policies": [{"resourceType": "Global", "actions": ["SignIn", "UIChatUse"], "resources": ["All"]}]}' \
+          --data '{"policies": [{"resourceType": "Global", "actions": ["UIChatUse"], "resources": ["All"]}]}' \
           --deployment "$DEPLOYMENT_ID" \
           --action DeploymentRead \
           --action DeploymentAgentRead \
@@ -196,7 +197,8 @@ The API checks the request, not the role builder's rules:
   of the role's policies, including the Base role, `SignIn` and `UIChatUse`. So
   read the role first and send the full set, as in [Adding a deployment to a
   role][ref-cli-add-deployment]. With the CLI, `--tier`, `--deployment` and policies in
-  `--data` each send policies.
+  `--data` each send policies, and `--tier` also grants `SignIn` unless you pass
+  `--no-sign-in`.
 - **Assigning** and taking a role away are idempotent, so a script can re-run
   them after a failure.
 - **Taking a role away** removes only a direct assignment. A user who holds the
@@ -235,9 +237,10 @@ The API checks the request, not the role builder's rules:
 
 ## Action catalog
 
-Use these API names for the permissions the role builder shows. The
-[audit log][ref-audit-log] shows the same names. The API accepts more: actions
-the builder doesn't show, and policies on resource types it has no card for,
+Use these API names for the permissions the role builder shows, and for the
+[alert actions](#alert-actions-global), which it doesn't. The
+[audit log][ref-audit-log] shows the same names. The API accepts more: other
+actions the builder doesn't show, and policies on resource types it has no card for,
 such as `Report`, `Workbook`, `Agent` and `ChatThread`. See the `actions` and
 `resourceType` values of [`POST /api/v1/roles`][ref-api-create-role] for both
 lists. The API accepts every action in the tables below, even one that the
@@ -275,6 +278,26 @@ See [Base role][ref-base-role] for what each tier licenses.
 | `UIChatUse`                    | Use AI chat in the UI             |
 | `SendEmailToSelf`              | Send email to yourself            |
 | `SendEmailToWorkspaceMembers`  | Send email to workspace members   |
+
+### Alert actions (Global)
+
+Add these to a `Global` policy to let a user manage alerts, as in [Give a
+teammate access to alerts][ref-alerts-access]. To let them manage
+[budgets][ref-manage-budgets] too, also add `BillingRead`.
+
+| API name       | Lets the user                                         |
+| -------------- | ----------------------------------------------------- |
+| `AlertsRead`   | Open [Alerts][ref-alerts], and see alerts and budgets |
+| `AlertsCreate` | Create alerts and budgets                             |
+| `AlertsUpdate` | Edit alerts and budgets                               |
+| `AlertsDelete` | Delete alerts and budgets                             |
+
+`AlertsCreate`, `AlertsUpdate` and `AlertsDelete` each also need `AlertsRead`.
+The built-in Developer role has all four, but not `BillingRead`.
+
+[ref-alerts]: /admin/monitoring/alerts
+[ref-alerts-access]: /admin/monitoring/alerts#give-a-teammate-access-to-alerts
+[ref-manage-budgets]: /admin/account-billing/budgets#create-a-budget
 
 ### Deployment-scoped actions
 

@@ -777,6 +777,10 @@ impl RollingOptimizerRule {
                             Expr::Literal(ScalarValue::List(list), _) => {
                                 // TODO why does first element holds the array? Is it always the case?
                                 let array = list.iter().next().as_ref().cloned()??;
+                                // The interval is the difference of the first two elements
+                                if array.len() < 2 {
+                                    return None;
+                                }
                                 let from = ScalarValue::try_from_array(&array, 0).ok()?;
                                 let to =
                                     ScalarValue::try_from_array(&array, array.len() - 1).ok()?;

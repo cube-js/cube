@@ -95,7 +95,8 @@ Admin.
 
 The agent doesn't change the data model in production: it edits the model on a
 new branch and commits the change there, and everyone else keeps using the
-current model until you publish the branch. The chat shows the branch above the
+current model until you publish the branch and [the change is
+live](#check-that-the-change-is-live). The chat shows the branch above the
 message input.
 
 <Frame>
@@ -114,24 +115,69 @@ at the top of the page.
 
 ### Review and publish the change
 
-To review the change, click **View changes** on the branch row above the
-message input. The **Changes** tab opens beside the chat with the diff of each
-file against the deploy branch.
+To review the change, open its diff against the deploy branch. How you open it
+depends on whether the branch row above the message input has a **View changes**
+button.
+
+**With View changes,** click the button. The **Changes** tab opens beside the
+chat with the diff of each file. When the change looks right, click
+**Publish to …** above the diff and confirm.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7a396347-f6fa-4e20-abeb-ac14401130d7/-/format/auto/-/quality/smart/chat-view-changes-light.png" alt="Changes tab beside the chat, comparing the branch to master, with the diff that adds the average_order_value measure and the Publish to master button" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bf389cd1-9e70-4146-aebd-8bf693d83914/-/format/auto/-/quality/smart/chat-view-changes-dark.png" alt="Changes tab beside the chat, comparing the branch to master, with the diff that adds the average_order_value measure and the Publish to master button" />
 </Frame>
 
-An agent on the `plain` or `reasoning` [runtime][ref-runtime] has no **View
-changes** on its branch row. Instead, click **Show sidebar** in the chat header,
-open the **Artifacts** tab, and click the branch to see the diff and publish it.
+**Without View changes,** click **Show sidebar**, the icon at the right of the
+chat header, open the **Artifacts** tab, and click the branch. The branch row has
+no **View changes** when the agent runs on the `plain` or `reasoning`
+[runtime][ref-runtime].
 
-When the change looks right, click **Publish to …** in the **Changes** tab and
-confirm, or ask the agent to publish the branch. Production switches to the new
-model when its build finishes. For the other ways to ship a branch, such as
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1bc262e1-c77b-4afc-adc7-3c081c06e87b/-/format/auto/-/quality/smart/chat-artifacts-light.png" alt="Chat with the Artifacts tab open in the sidebar, listing the add-average-order-value branch, and the branch row above the message input without a View changes button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/46616991-dc7e-45cc-ac79-1378ca16330d/-/format/auto/-/quality/smart/chat-artifacts-dark.png" alt="Chat with the Artifacts tab open in the sidebar, listing the add-average-order-value branch, and the branch row above the message input without a View changes button" />
+</Frame>
+
+The diff opens in a dialog. **Commit** is grayed out when the agent has already
+committed the change. When the change looks right, click the arrow next to
+**Commit** and pick **Publish to …**. The button then reads **Publish to …**:
+click it and confirm.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/013f8d88-eb5f-4248-bfb2-198f9d417ac7/-/format/auto/-/quality/smart/chat-artifacts-publish-light.png" alt="Diff of the add-average-order-value branch in a dialog, with the menu next to the Commit button open on Publish to production" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/17a27b25-169c-46a1-955f-e63908cd9648/-/format/auto/-/quality/smart/chat-artifacts-publish-dark.png" alt="Diff of the add-average-order-value branch in a dialog, with the menu next to the Commit button open on Publish to production" />
+</Frame>
+
+In either case, you can ask the agent to publish the branch instead.
+
+If the deploy branch takes changes only through a pull request, [open a pull
+request][ref-open-pr] instead. For the other ways to ship a branch, such as
 merging it into another branch first, see [Commit, merge or publish
 changes][ref-publish].
+
+### Check that the change is live
+
+Production switches to the new model once its build finishes and deploys. To see
+when people can use your change, follow its status in the chat, below the agent's
+answer. The status is **Building**, then **Deploying** while production picks up
+the build, and **Live** once production runs the new model.
+
+{/* TODO: video — publishing a data model change from a chat and seeing it go live (GTM-434) */}
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/16ec6237-9220-43dc-a88e-7d64e01f56d9/-/format/auto/-/quality/smart/chat-publish-line-light.png" alt="End of a chat with the publish under the agent's answer, showing who published it, the commit message and the Live status" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bfd92e19-7707-487f-929e-3e77c7ccd8fe/-/format/auto/-/quality/smart/chat-publish-line-dark.png" alt="End of a chat with the publish under the agent's answer, showing who published it, the commit message and the Live status" />
+</Frame>
+
+If the status is **Build failed**, production keeps running the previous model.
+Click the status to open the build and [find out why it failed][ref-build-logs].
+If the fix is in the deployment's files, such as the data model, publish it the
+same way. If it's elsewhere, make the fix, then click **Trigger build and
+deploy** on the build's page: your change is already published, so it only needs
+a new build.
+
+On a deployment that deploys with the CLI, publishing doesn't change production,
+so the chat shows no status: see [CLI deployments][ref-cli-deployments].
 
 ## Next steps
 
@@ -157,3 +203,6 @@ changes][ref-publish].
 [ref-explore-dialog]: /docs/explore-analyze/explore#the-explore-dialog
 [ref-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql
 [ref-publish]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-build-logs]: /admin/deployment#build-logs
+[ref-cli-deployments]: /docs/data-modeling/dev-mode#cli-deployments
+[ref-open-pr]: /docs/data-modeling/dev-mode#open-a-pull-request

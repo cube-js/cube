@@ -65,7 +65,9 @@ app.get("/auth/cube-token", (req, res) => {
 For other languages, pick a library on [jwt.io][link-jwt-libs].
 
 In your front-end app, pass a function that fetches the token to the
-[JavaScript SDK][ref-js-sdk]. The SDK calls the function before each request:
+[JavaScript SDK][ref-js-sdk]. The SDK calls the function at the start of each method
+call, such as `load`, so the token must stay valid for the whole query (see
+[`cube`][ref-sdk-token]):
 
 ```javascript
 import cube from "@cubejs-client/core"
@@ -254,6 +256,7 @@ The request has no token. Check that your app sends it in the `Authorization` he
 [ref-rest-load]: /api-reference/data/json-query
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-js-sdk]: /reference/javascript-sdk
+[ref-sdk-token]: /reference/javascript-sdk/reference/cubejs-client-core#cube
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-config-check-auth]: /reference/configuration/config#check_auth
 [ref-config-query-rewrite]: /reference/configuration/config#query_rewrite

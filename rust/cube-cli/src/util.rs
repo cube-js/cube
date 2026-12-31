@@ -64,6 +64,14 @@ pub fn push<T: ToString>(query: &mut Query, key: &str, value: &Option<T>) {
     }
 }
 
+/// Query for a cursor-paginated list, from its `--first` and `--after` flags.
+pub fn page_query(first: Option<u64>, after: &Option<String>) -> Query {
+    let mut query = Query::new();
+    push(&mut query, "first", &first);
+    push(&mut query, "after", after);
+    query
+}
+
 /// A `--branch` value, trimmed, or `None` for a blank one (an unset CI variable).
 pub fn requested_branch(branch: &Option<String>) -> Option<&str> {
     branch

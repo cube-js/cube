@@ -176,8 +176,8 @@ cube(`users`, {
 
 Building such a pre-aggregation requires a data source that can build
 HyperLogLog sketches: Amazon Athena, Google BigQuery, Databricks, Presto,
-Snowflake, Trino, or Postgres with the [`postgresql-hll`][link-postgres-hll]
-extension.
+Snowflake, Trino, a [Cube Store data source][ref-cube-store-source], or Postgres
+with the [`postgresql-hll`][link-postgres-hll] extension.
 
 ### Calculate an average from a sum and a count
 
@@ -316,6 +316,7 @@ You can check which pre-aggregation served a query in [Query
 History][ref-query-history].
 
 
+[ref-cube-store-source]: /admin/connect-to-data/data-sources/cube-store
 [ref-rollup]: /reference/data-modeling/pre-aggregations#rollup
 [ref-measure-types]: /reference/data-modeling/measures#type
 [ref-matching]: /docs/pre-aggregations/matching-pre-aggregations#matching-algorithm

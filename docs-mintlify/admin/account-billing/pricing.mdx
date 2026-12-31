@@ -185,6 +185,11 @@ You can choose a size under **Deployment Size** in **Settings → Configuration*
 of your deployment. The Large size is only available on the
 [Enterprise plan](#enterprise).
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f775ad23-aff4-4209-9000-5b82607037eb/-/format/auto/-/quality/smart/configuration-flags-cluster-light.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, such as Accept personal Core Data API tokens, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6bfef0c4-58c7-48fe-9164-c26d6f59a21d/-/format/auto/-/quality/smart/configuration-flags-cluster-dark.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, such as Accept personal Core Data API tokens, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+</Frame>
+
 ### Single-instance deployment hours {#shared-deployment-hours}
 
 A [Single-instance deployment][ref-development-instance] consumes CCUs only while it runs.
@@ -277,6 +282,11 @@ Cluster and Multi-cluster deployments. To use them, turn on **Enable Vector** an
 choose a tier under **Settings → Monitoring integrations**. The tier consumes CCUs
 only while the deployment has a Vector agent, which **Enable Vector** adds.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/monitoring-integrations-light.png" alt="Configuration card with the Enable Vector toggle, the Monitoring Integrations Tier picker, and the Redact filter values in Query History Export toggle" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/monitoring-integrations-dark.png" alt="Configuration card with the Enable Vector toggle, the Monitoring Integrations Tier picker, and the Redact filter values in Query History Export toggle" />
+</Frame>
+
 ### Audit Log tiers
 
 [Audit Log][ref-audit-log] collects, stores, and displays security-related events
@@ -321,8 +331,9 @@ You can go down to 2 workers, but 4 is the recommended minimum. Set the number a
 the size in **Settings → Configuration**. See [Cube Store Worker
 sizes](#cube-store-worker-tiers).
 * **AI token budgets** pause AI usage at an amount you set: the AI token spend
-budget for the whole account, and the per-user AI token budget for each user.
-See [Cap AI spend][ref-ai-spend-budget].
+budget for the whole account, the per-user AI token budget for each user with a seat,
+and, for your [embedded analytics][ref-embedding], the AI token budgets per embedded
+user and per embed tenant. See [Cap AI spend][ref-ai-spend-budget].
 
 ## Payment terms
 
@@ -391,7 +402,7 @@ instead.
 [ref-production-cluster]: /admin/deployment/deployment-types#dedicated
 [ref-scalability-api]: /admin/deployment/scalability#auto-scaling-of-api-instances
 [ref-development-instance]: /admin/deployment/deployment-types#shared
-[ref-apis]: /reference
+[ref-apis]: /reference/core-data-apis
 [ref-dax-api]: /reference/core-data-apis/dax-api
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
 [ref-cube-store-architecture]: /docs/pre-aggregations/cube-store-architecture#router-and-workers
@@ -413,4 +424,5 @@ instead.
 [ref-auto-suspension]: /admin/deployment/auto-suspension
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-ai-spend-budget]: /admin/account-billing/ai-tokens#cap-ai-spend
+[ref-embedding]: /embedding
 [ref-query-history-api]: /admin/monitoring/query-history#reading-query-history-programmatically

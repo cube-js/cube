@@ -6,6 +6,11 @@ on:
       - 'master'
     paths:
       - '.github/workflows/drivers-tests.yml'
+      - '.github/workflows/latest-tag-sha.yml'
+      - '.github/actions/find-artifact/**'
+      - '.github/actions/native-artifact.sh'
+      - 'packages/cubejs-docker/testing-drivers.Dockerfile'
+      - 'tsconfig.json'
 
       - 'packages/cubejs-testing-drivers/**'
       - 'packages/cubejs-testing-shared/**'
@@ -38,6 +43,11 @@ on:
   pull_request:
     paths:
       - '.github/workflows/drivers-tests.yml'
+      - '.github/workflows/latest-tag-sha.yml'
+      - '.github/actions/find-artifact/**'
+      - '.github/actions/native-artifact.sh'
+      - 'packages/cubejs-docker/testing-drivers.Dockerfile'
+      - 'tsconfig.json'
 
       - 'packages/cubejs-testing-drivers/**'
       - 'packages/cubejs-testing-shared/**'
@@ -88,27 +98,7 @@ concurrency:
 
 jobs:
   latest-tag-sha:
-    runs-on: ubuntu-24.04
-    outputs:
-      sha: ${{ steps.get-tag.outputs.sha }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - id: git-log
-        run: git log HEAD~30..HEAD
-      - id: get-tag-test
-        run: echo "$SHA $(git rev-list -n 1 "$(git tag --contains "$SHA")")"
-        env:
-          SHA: ${{ github.sha }}
-      - id: get-tag
-        run: echo "sha=$(git rev-list -n 1 "$(git tag --contains "$SHA")")" >> "$GITHUB_OUTPUT"
-        env:
-          SHA: ${{ github.sha }}
-      - id: get-tag-out
-        run: echo "$OUT"
-        env:
-          OUT: ${{ steps.get-tag.outputs.sha }}
+    uses: ./.github/workflows/latest-tag-sha.yml
 
   native_linux:
     runs-on: ubuntu-24.04
@@ -120,13 +110,47 @@ jobs:
         python-version: [ "fallback" ]
         target: [ "x86_64-unknown-linux-gnu" ]
       fail-fast: false
+    permissions:
+      contents: read
+      actions: read # find and download the native module from earlier runs
+    outputs:
+      artifact: ${{ steps.sources.outputs.artifact }}
     container:
       image: cubejs/rust-cross:${{ matrix.target }}-08092026
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: Hash native sources
+        id: sources
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          PYTHON_VERSION: ${{ matrix.python-version }}
+        run: |
+          ARTIFACT="$(./.github/actions/native-artifact.sh "native-${TARGET}-${PYTHON_VERSION}" .github/workflows/drivers-tests.yml)"
+          echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
+      # If the lookup or the download fails, the job builds the module.
+      - name: Find native module built from the same sources
+        id: find
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.github/actions/find-artifact
+        with:
+          name: ${{ steps.sources.outputs.artifact }}
+      - name: Download native module
+        id: reuse
+        if: steps.find.outputs.run-id != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.sources.outputs.artifact }}
+          path: ./packages/cubejs-backend-native/
+          run-id: ${{ steps.find.outputs.run-id }}
+          github-token: ${{ github.token }}
       - name: Install Rust
+        if: steps.reuse.outcome != 'success'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: 1.100.0
@@ -134,27 +158,31 @@ jobs:
           rustflags: ""
           components: rustfmt
           target: ${{ matrix.target }}
+          cache: false
       - name: Install Node.js ${{ matrix.node-version }}
+        if: steps.reuse.outcome != 'success'
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
       - name: Install cargo-cp-artifact
+        if: steps.reuse.outcome != 'success'
         run: npm install -g cargo-cp-artifact@0.1
       - uses: Swatinem/rust-cache@v2
+        if: steps.reuse.outcome != 'success'
         with:
           workspaces: ./packages/cubejs-backend-native
           key: native-${{ runner.OS }}-${{ matrix.target }}
           shared-key: native-${{ runner.OS }}-${{ matrix.target }}
       - name: Build native (fallback)
-        if: (matrix.python-version == 'fallback')
+        if: steps.reuse.outcome != 'success' && matrix.python-version == 'fallback'
         env:
           CARGO_BUILD_TARGET: ${{ matrix.target }}
         run: cd packages/cubejs-backend-native && npm run native:build-release
       - name: Setup cross compilation
-        if: (matrix.target == 'aarch64-unknown-linux-gnu')
+        if: steps.reuse.outcome != 'success' && matrix.target == 'aarch64-unknown-linux-gnu'
         run: echo "PYO3_CROSS_PYTHON_VERSION=${{ matrix.python-version }}" >> "$GITHUB_ENV"
       - name: Build native (with Python)
-        if: (matrix.python-version != 'fallback')
+        if: steps.reuse.outcome != 'success' && matrix.python-version != 'fallback'
         env:
           PYO3_PYTHON: python${{ matrix.python-version }}
           CARGO_BUILD_TARGET: ${{ matrix.target }}
@@ -162,8 +190,10 @@ jobs:
       - name: Upload native build
         uses: actions/upload-artifact@v7
         with:
-          name: backend-native
+          name: ${{ steps.sources.outputs.artifact }}
           path: packages/cubejs-backend-native/index.node
+          retention-days: 5
+          overwrite: true
 
   build:
     needs: [latest-tag-sha, native_linux]
@@ -183,12 +213,10 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
         if: (env.DOCKERHUB_USERNAME != '')
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
       - name: Download native build
         uses: actions/download-artifact@v8
         with:
-          name: backend-native
+          name: ${{ needs.native_linux.outputs.artifact }}
           path: packages/cubejs-backend-native
       # current .dockerignore prevents use of native build
       - name: Unignore native from .dockerignore
@@ -201,7 +229,8 @@ jobs:
           context: .
           file: ./packages/cubejs-docker/testing-drivers.Dockerfile
           tags: cubejs/cube:testing-drivers
-          push: ${{ (env.DOCKERHUB_USERNAME != '') }}
+          # The tests load the image from the artifact. Docker Hub has the one of master, for local runs.
+          push: ${{ github.event_name == 'push' && env.DOCKERHUB_USERNAME != '' }}
       - name: Verify JDBC runtime
         timeout-minutes: 1
         run: |
@@ -247,7 +276,6 @@ jobs:
         databricks-jdbc-export-bucket-gcs
         databricks-jdbc-export-bucket-gcs-prefix
         redshift
-        redshift-export-bucket-s3
         snowflake
         snowflake-export-bucket-s3
         snowflake-export-bucket-s3-via-storage-integration-iam-roles
@@ -262,12 +290,19 @@ jobs:
       # secrets as job-level environment variables, then referencing the environment variables
       # to conditionally run steps in the job.
       DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY: ${{ secrets.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY }}
+      # Cube drops pre-aggregation tables it doesn't use, so the legacy planner job gets its own
+      # schema. BigQuery gets one per run: concurrent runs dropped each other's tables there.
+      # Empty means the fixture's default.
+      DRIVERS_TESTS_CUBEJS_PRE_AGGREGATIONS_SCHEMA: >-
+        ${{ matrix.database == 'bigquery-export-bucket-gcs'
+        && format('drivers_tests_preaggs_{0}_{1}', github.run_id, matrix.use_tesseract_sql_planner)
+        || (!matrix.use_tesseract_sql_planner && 'drivers_tests_preaggs_legacy' || '') }}
 
     # redshift Test Serverless Instance is so tiny that it can't serve a few test suites at once,
     # so we constrain it to 1 test suite at time. `queue: max` makes extra suites wait instead of
     # replacing each other: by default a group keeps one pending job and cancels the rest.
     concurrency:
-      group: ${{ contains(matrix.database, 'redshift') && 'redshift-global' || format('drivers-tests-{0}-{1}', matrix.database, github.run_id) }}
+      group: ${{ contains(matrix.database, 'redshift') && 'redshift-global' || format('drivers-tests-{0}-{1}-{2}', matrix.database, matrix.use_tesseract_sql_planner, github.run_id) }}
       cancel-in-progress: false
       queue: max
 
@@ -294,8 +329,8 @@ jobs:
           - postgres
           - postgres-pre-agg-credentials
           - questdb
+          # Runs redshift-export-bucket-s3 too, see `Run tests`
           - redshift
-          - redshift-export-bucket-s3
           - snowflake
           - snowflake-export-bucket-s3
           - snowflake-export-bucket-s3-via-storage-integration-iam-roles
@@ -376,7 +411,18 @@ jobs:
           cd packages/cubejs-testing-drivers
           yarn tsc
 
+      # It takes less than a minute, but a stalled download hangs until the job times out
       - name: Download Docker image artifact
+        id: download-image
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/download-artifact@v8
+        with:
+          name: docker-image
+
+      - name: Download Docker image artifact (retry)
+        if: steps.download-image.outcome != 'success'
+        timeout-minutes: 10
         uses: actions/download-artifact@v8
         with:
           name: docker-image
@@ -402,6 +448,9 @@ jobs:
           (contains(env.CLOUD_DATABASES, matrix.database) && env.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY != '') ||
           (!contains(env.CLOUD_DATABASES, matrix.database))
         env:
+          # `redshift-global` is held for the whole job, setup included, so both Redshift suites
+          # share one job.
+          SUITES: ${{ matrix.database == 'redshift' && 'redshift redshift-export-bucket-s3' || matrix.database }}
           DRIVERS_TESTS_CUBEJS_TRANSPILATION_NATIVE: false
           DRIVERS_TESTS_CUBEJS_TESSERACT_SQL_PLANNER: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.use_tesseract_sql_planner) || matrix.use_tesseract_sql_planner }}
 
@@ -440,9 +489,44 @@ jobs:
           max_attempts: 3
           retry_on: error
           retry_wait_seconds: 15
-          timeout_minutes: 20
+          # Redshift runs two suites. A timeout isn't retried, so one hung test (15 minutes) has to fit.
+          timeout_minutes: ${{ matrix.database == 'redshift' && 25 || 20 }}
           command: |
             cd ./packages/cubejs-testing-drivers
             export DEBUG=testcontainers
-            yarn ${{ matrix.database }}-full
+            failed=0
+            for suite in $SUITES; do
+              # A retry runs only the suites that haven't passed yet
+              if [ -e "$RUNNER_TEMP/$suite.passed" ]; then continue; fi
+              if yarn "$suite-full"; then touch "$RUNNER_TEMP/$suite.passed"; else failed=1; fi
+            done
+            exit $failed
 
+      - name: Drop the BigQuery dataset of this run
+        if: |
+          always() && matrix.database == 'bigquery-export-bucket-gcs' && env.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        working-directory: packages/cubejs-bigquery-driver
+        env:
+          BQ_CREDENTIALS: ${{ secrets.DRIVERS_TESTS_CUBEJS_DB_BQ_CREDENTIALS }}
+        run: |
+          node <<'EOF'
+          const { BigQuery } = require('@google-cloud/bigquery');
+
+          const credentials = JSON.parse(Buffer.from(process.env.BQ_CREDENTIALS, 'base64').toString('utf8'));
+          const dataset = process.env.DRIVERS_TESTS_CUBEJS_PRE_AGGREGATIONS_SCHEMA;
+
+          (async () => {
+            try {
+              await new BigQuery({ projectId: 'cube-open-source', credentials }).dataset(dataset).delete({ force: true });
+              console.log(`Dropped ${dataset}`);
+            } catch (e) {
+              // The tests failed before they created it
+              if (e.code !== 404) {
+                throw e;
+              }
+              console.log(`${dataset} doesn't exist`);
+            }
+          })();
+          EOF

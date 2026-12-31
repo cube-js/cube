@@ -5,6 +5,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use url::{Host, Url};
 
+const MAX_REDIRECTS: usize = 10;
+
 /// Allowlist for `http(s)://` import hosts (see `CUBESTORE_LOCATION_ALLOW_HOSTS` docs).
 /// A lone `*` (the default) allows every host; with no entries no host is allowed.
 /// `deny_private_ips` also refuses non-public addresses, for host names after DNS resolution.
@@ -294,23 +296,31 @@ impl LocationHostFilter {
         if self.allows_any_host() {
             return true;
         }
+        ip.map_or(false, |ip| self.ip_is_listed(ip, port)) || self.names_host(url)
+    }
+
+    /// Whether an entry other than `*` allows the host of `url` by its name.
+    pub(crate) fn names_host(&self, url: &Url) -> bool {
         let Some(host) = url.host_str() else {
             return false;
         };
         let host = host.to_lowercase();
-        let host_port = port.map(|port| format!("{}:{}", host, port));
+        let host_port = url
+            .port_or_known_default()
+            .map(|port| format!("{}:{}", host, port));
         self.patterns.iter().any(|p| match p {
-            HostPattern::Any => true,
-            HostPattern::Subnet(subnet) => ip.map_or(false, |ip| subnet.contains(ip)),
-            HostPattern::Ip {
-                ip: entry,
-                port: entry_port,
-            } => ip == Some(*entry) && entry_port.map_or(true, |p| Some(p) == port),
             HostPattern::Exact(entry) => *entry == host || Some(entry) == host_port.as_ref(),
             HostPattern::Wildcard(regex) => {
                 regex.is_match(&host) || host_port.as_ref().map_or(false, |c| regex.is_match(c))
             }
+            HostPattern::Any | HostPattern::Subnet(_) | HostPattern::Ip { .. } => false,
         })
+    }
+
+    /// Whether an entry other than `*` allows the host of `url`.
+    pub(crate) fn lists_host(&self, url: &Url) -> bool {
+        let port = url.port_or_known_default();
+        Self::ip_of(url).map_or(false, |ip| self.ip_is_listed(ip, port)) || self.names_host(url)
     }
 
     /// IPv4-mapped IPv6 literals (`[::ffff:10.0.0.1]`) count as their IPv4 address.
@@ -351,23 +361,66 @@ impl LocationHostFilter {
         }
     }
 
+    pub(crate) fn denies_private_ips(&self) -> bool {
+        self.deny_private_ips
+    }
+
+    /// Decides whether a client may follow its next redirect after `followed` earlier ones.
+    pub(crate) fn check_redirect(
+        &self,
+        followed: usize,
+        url: &Url,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        if followed >= MAX_REDIRECTS {
+            return Err("too many redirects".into());
+        }
+        self.check(url.as_str()).map_err(|e| {
+            LocationDenied(format!(
+                "it redirects to a location that is refused. {}",
+                e.message
+            ))
+            .into()
+        })
+    }
+
+    /// Resolves `host` and keeps only the addresses this filter permits.
+    pub(crate) async fn resolve(
+        &self,
+        host: &str,
+    ) -> Result<Vec<SocketAddr>, Box<dyn std::error::Error + Send + Sync>> {
+        let resolved: Vec<SocketAddr> = tokio::net::lookup_host((host, 0)).await?.collect();
+        let permitted: Vec<SocketAddr> = resolved
+            .iter()
+            .copied()
+            .filter(|addr| self.is_ip_permitted(addr.ip()))
+            .collect();
+        if permitted.is_empty() {
+            let denied = resolved
+                .iter()
+                .map(|a| a.ip().to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            return Err(LocationDenied(format!(
+                "{} resolves only to non-public IP addresses ({}), which CUBESTORE_LOCATION_DENY_PRIVATE_IPS forbids. Add their subnet to CUBESTORE_LOCATION_ALLOW_HOSTS to allow it.",
+                host, denied
+            ))
+            .into());
+        }
+        Ok(permitted)
+    }
+
     /// An HTTP client whose redirects are held to the same allowlist as the location itself.
     fn http_client(&self) -> Result<reqwest::Client, CubeError> {
         let mut builder = reqwest::Client::builder();
         if !self.is_unrestricted() {
             let filter = self.clone();
-            builder = builder.redirect(reqwest::redirect::Policy::custom(move |attempt| {
-                if attempt.previous().len() >= 10 {
-                    return attempt.error("too many redirects");
-                }
-                match filter.check(attempt.url().as_str()) {
+            builder = builder.redirect(reqwest::redirect::Policy::custom(
+                move |attempt| match filter.check_redirect(attempt.previous().len(), attempt.url())
+                {
                     Ok(()) => attempt.follow(),
-                    Err(e) => attempt.error(LocationDenied(format!(
-                        "it redirects to a location that is refused. {}",
-                        e.message
-                    ))),
-                }
-            }));
+                    Err(e) => attempt.error(e),
+                },
+            ));
         }
         if self.deny_private_ips {
             builder = builder
@@ -478,25 +531,7 @@ impl reqwest::dns::Resolve for PermittedIpResolver {
         let filter = self.filter.clone();
         let host = name.as_str().to_string();
         Box::pin(async move {
-            let resolved: Vec<SocketAddr> =
-                tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
-            let permitted: Vec<SocketAddr> = resolved
-                .iter()
-                .copied()
-                .filter(|addr| filter.is_ip_permitted(addr.ip()))
-                .collect();
-            if permitted.is_empty() {
-                let denied = resolved
-                    .iter()
-                    .map(|a| a.ip().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                return Err(LocationDenied(format!(
-                    "{} resolves only to non-public IP addresses ({}), which CUBESTORE_LOCATION_DENY_PRIVATE_IPS forbids. Add their subnet to CUBESTORE_LOCATION_ALLOW_HOSTS to allow it.",
-                    host, denied
-                ))
-                .into());
-            }
+            let permitted = filter.resolve(&host).await?;
             let addrs: reqwest::dns::Addrs = Box::new(permitted.into_iter());
             Ok(addrs)
         })

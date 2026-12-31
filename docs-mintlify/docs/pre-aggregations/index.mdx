@@ -8,7 +8,9 @@ Cube answers queries from two caches before it goes to your data source:
 **in-memory cache** of recent query results. Use this page to understand how
 the two work together, decide how fresh results must be, and find out which cache
 served a query. To add your first pre-aggregation, start with [Getting started
-with pre-aggregations][ref-getting-started].
+with pre-aggregations][ref-getting-started]. If your tables load in batches and a
+dashboard mixes data of two loads, use [refresh groups][ref-refresh-groups]
+(preview).
 
 When a query arrives, Cube returns its cached result if the result is still up
 to date. Otherwise, Cube runs the query against a pre-aggregation that can serve
@@ -111,6 +113,8 @@ The other pages in this section cover pre-aggregations in depth:
   does or doesn't use a pre-aggregation.
 - [Refreshing pre-aggregations][ref-refreshing]: run the refresh worker that
   builds them.
+- [Refresh groups][ref-refresh-groups] (preview): when source tables load in
+  batches, keep a dashboard from mixing data of two loads.
 - [Lambda pre-aggregations][ref-lambda]: combine a pre-aggregation with the
   latest data from the data source or a stream.
 - [Cube Store architecture][ref-cube-store]: how Cube Store stores
@@ -141,7 +145,8 @@ How long Cube reuses a cached result depends on what the query ran against:
   so its results can be up to about an hour behind your data source. An
   `original_sql` pre-aggregation follows the cube's refresh key instead. A
   Single-instance deployment in Cube doesn't rebuild a pre-aggregation when its refresh key
-  changes, so its results stay as of its last build.
+  changes, so its results stay as of its last build, unless a query uses the
+  `must-revalidate` [cache strategy][ref-rest-cache-control].
 
 ### Refresh keys
 
@@ -273,7 +278,10 @@ Cube Core, the toolbar says whether the query was accelerated with a
 pre-aggregation. If it wasn't, click **Query was not accelerated with
 pre-aggregation** to get a suggested rollup for the query.
 
-{/* TODO: screenshot — Playground toolbar with the cache type bolt icon, the query duration and the button that opens the query in Query History */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f537e50b-5dbb-4703-b7ae-bcd442963a8e/-/format/auto/-/quality/smart/playground-request-bar-light.png" alt="Playground after a query, with the bolt icon, the query duration and the Inspect the request button next to Run query" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dc03e7bc-05a9-42ca-a853-50a0c2d6526d/-/format/auto/-/quality/smart/playground-request-bar-dark.png" alt="Playground after a query, with the bolt icon, the query duration and the Inspect the request button next to Run query" />
+</Frame>
 
 In an API response, `usedPreAggregations` names the pre-aggregations that served
 the query and is absent when none did. `external` is `true` when the data came
@@ -332,3 +340,4 @@ Insights][ref-perf-insights] charts.
 [ref-storage]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregations-storage
 [ref-streaming-preaggs]: /docs/pre-aggregations/lambda-pre-aggregations#batch-and-streaming-data
 [ref-using]: /docs/pre-aggregations/using-pre-aggregations
+[ref-refresh-groups]: /docs/pre-aggregations/refresh-groups

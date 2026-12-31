@@ -347,7 +347,16 @@ sheet and create, rename, or delete sheets. It can also organize
 your saved explorations into [folders][ref-folders]. Deleting a folder from chat
 moves it to the [Trash][ref-trash] with everything inside it, so you can restore it
 ([details][ref-deleting-folders]). You can run your team's
-[skills][ref-skills] here the same way as in Analytics Chat.
+[skills][ref-skills] here the same way as in Analytics Chat, except from the `@` menu.
+In the add-in, the agent can't build Cube workbooks or dashboards, and it can't edit data
+model files directly. It does the steps it can and tells you which steps need Cube.
+
+The agent can also find a saved exploration, Cube workbook, dashboard or folder by
+name, so you can write "Place my Orders by status exploration here". If
+you have the **Create automations** [permission][ref-permissions], ask it to set
+up an [automation][ref-automations-chat]. If you have the **Edit data model**
+permission, ask it to start a [dbt sync][ref-dbt-sync-chat], which writes the
+generated cubes to a new branch for you to review in Cube.
 
 <iframe
   width="100%"
@@ -409,6 +418,9 @@ the main sidebar or in a chat panel's **Chat history**, but the
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
 [ref-workbook-totals]: /docs/explore-analyze/workbooks/querying-data#totals
 [ref-folders]: /docs/organize-content/folders
+[ref-automations-chat]: /docs/explore-analyze/automations#manage-automations-from-chat
+[ref-dbt-sync-chat]: /docs/integrations/dbt/sync#trigger-from-analytics-chat
+[ref-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-trash]: /docs/organize-content/trash
 [ref-skills]: /docs/explore-analyze/skills
 [ref-deleting-folders]: /docs/organize-content/folders#deleting-folders

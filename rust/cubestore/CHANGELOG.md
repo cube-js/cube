@@ -3,6 +3,45 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
+
+### Bug Fixes
+
+- **cubestore:** Fix joins on decimal columns of Iceberg tables ([#14881](https://github.com/cube-js/cube/issues/14881)) ([b2680bd](https://github.com/cube-js/cube/commit/b2680bd09029636e986ec4b6b2294a6caed22027)), closes [cube-js/iceberg-rust#1](https://github.com/cube-js/iceberg-rust/issues/1)
+
+### Performance Improvements
+
+- **cubestore:** Fix slow planning of queries over many wide tables ([#14891](https://github.com/cube-js/cube/issues/14891)) ([2bb903a](https://github.com/cube-js/cube/commit/2bb903a2d88aa5073cbc7a1edc0d17d0f493d148))
+
+## [1.8.49](https://github.com/cube-js/cube/compare/v1.8.48...v1.8.49) (2026-12-29)
+
+### Bug Fixes
+
+- **cubestore:** Compare intervals by their length ([#14772](https://github.com/cube-js/cube/issues/14772)) ([f742b12](https://github.com/cube-js/cube/commit/f742b125995f53ed3f0c1d98fd49e54d4cd43ce6))
+- **cubestore:** Import UTC timestamps with a short fraction ([#14768](https://github.com/cube-js/cube/issues/14768)) ([b8aa529](https://github.com/cube-js/cube/commit/b8aa529fd30bae6f47a3ff99c4d0b1e1aefae70c))
+
+### Features
+
+- **cubestore-driver:** Use the Postgres dialect for Cube Store as a data source ([#14760](https://github.com/cube-js/cube/issues/14760)) ([b2de303](https://github.com/cube-js/cube/commit/b2de30336cc1ebba6e13e2411387254bbc73f051))
+- **cubestore:** Query and write Iceberg tables ([#14845](https://github.com/cube-js/cube/issues/14845)) ([e93ce58](https://github.com/cube-js/cube/commit/e93ce5870fc9784175cf55fe5115ec822d9568cf))
+- **cubestore:** Support count_distinct_approx in rollups of a Cube Store data source ([#14594](https://github.com/cube-js/cube/issues/14594)) ([c2d3f29](https://github.com/cube-js/cube/commit/c2d3f29d64b5d7263add18208c37b0597e995681))
+
+## [1.8.48](https://github.com/cube-js/cube/compare/v1.8.47...v1.8.48) (2026-12-27)
+
+### Bug Fixes
+
+- **cubestore:** Exclude the period start from rolling windows that end before it ([#14497](https://github.com/cube-js/cube/issues/14497)) ([aea27b4](https://github.com/cube-js/cube/commit/aea27b4416136983af6eb950ad21056003e22be6))
+- **cubestore:** Keep metastore changes when a snapshot upload fails ([#14505](https://github.com/cube-js/cube/issues/14505)) ([f480a15](https://github.com/cube-js/cube/commit/f480a15edb539990ef920af49c889cd81ccc45ac))
+- **cubestore:** Keep metastore changes when the router restarts soon after start ([#14503](https://github.com/cube-js/cube/issues/14503)) ([e3bfb42](https://github.com/cube-js/cube/commit/e3bfb42833d9dd8a10cdcedc3665365000bdd6af))
+- **cubestore:** Run unions planned by routers on DataFusion 46 ([#14527](https://github.com/cube-js/cube/issues/14527)) ([c462095](https://github.com/cube-js/cube/commit/c46209556fcce1043cb7137154d06232b4a499c9))
+- **cubestore:** Take decimals as floats in ROUND, FLOOR and other math functions ([#14506](https://github.com/cube-js/cube/issues/14506)) ([fa12b84](https://github.com/cube-js/cube/commit/fa12b8420a7c0036c9ed338761dcfb8753ae2b10))
+
+### Features
+
+- **cubestore:** Send a version with query plans ([#14529](https://github.com/cube-js/cube/issues/14529)) ([f2c6500](https://github.com/cube-js/cube/commit/f2c6500cac6cbe71bf18bc6ee4b29f75c9107fce))
+- **cubestore:** Support the Postgres dialect over WebSocket ([#14522](https://github.com/cube-js/cube/issues/14522)) ([ef8c24f](https://github.com/cube-js/cube/commit/ef8c24f4f420bf7ee97848ee6266b46c14f7be3c))
+- **cubestore:** Upgrade to DataFusion 55.2.0 and Arrow 59.3.2 ([#14492](https://github.com/cube-js/cube/issues/14492)) ([e1c90c1](https://github.com/cube-js/cube/commit/e1c90c1018da9cee0efb016f0051d17edc3140e0))
+
 ## [1.8.47](https://github.com/cube-js/cube/compare/v1.8.46...v1.8.47) (2026-12-23)
 
 **Note:** Version bump only for package @cubejs-backend/cubestore

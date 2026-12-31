@@ -2,24 +2,79 @@ use crate::cachestore::{
     CacheRemoveKey, QueueItemStatus, QueueKey, QUEUE_ITEM_EXTERNAL_ID_MAX_LEN,
 };
 use crate::config::env_parse_positive_lenient;
+use crate::iceberg::views::limits::{check_operators, check_size, check_tables};
+use crate::iceberg::{names_iceberg, writes_iceberg, OWN_SOURCE};
+use crate::queryplanner::numeric_ops::mark_numeric_ops;
+use crate::sql::alter_table::{parse_alter_table, TableAlteration};
+use crate::sql::branches::{parse_reference_statement, take_branch, ReferenceStatement};
+use crate::sql::depth::check_depth;
 use crate::sql::{QueryParameter, QueryParameters, SqlDialect};
 use sqlparser::ast::helpers::stmt_create_table::CreateTableBuilder;
 use sqlparser::ast::{
-    ColumnDef, CreateIndex, CreateTable, Expr, Function, FunctionArg, FunctionArgExpr,
-    FunctionArguments, Ident, ObjectName, ObjectNamePart, Query, SelectItem, SetExpr, SetOperator,
-    SetQuantifier, SqlOption, Statement as SQLStatement, Value, ValueWithSpan, Values, VisitMut,
-    VisitorMut,
+    visit_expressions, visit_relations, ColumnDef, ColumnOption, ColumnOptions, CreateIndex,
+    CreateTable, CreateView, Expr, Function, FunctionArg, FunctionArgExpr, FunctionArguments,
+    Ident, ObjectName, ObjectNamePart, ObjectType, Query, Select, SelectItem,
+    SelectItemQualifiedWildcardKind, SetExpr, SetOperator, SetQuantifier, SqlOption,
+    Statement as SQLStatement, TableFactor, TableWithJoins, Value, ValueWithSpan, Values,
+    ViewColumnDef, VisitMut, VisitorMut,
 };
 use sqlparser::ast::{CreateTableLike, CreateTableLikeKind, CreateTableOptions, IndexColumn};
+use sqlparser::derive_dialect;
 use sqlparser::dialect::keywords::Keyword;
 use sqlparser::dialect::{Dialect, PostgreSqlDialect};
 use sqlparser::parser::{Parser, ParserError};
-use sqlparser::tokenizer::{Span, Token, Tokenizer};
+use sqlparser::tokenizer::{Span, Token, TokenWithSpan, Tokenizer, Whitespace};
+use std::collections::HashSet;
 use std::ops::ControlFlow;
-use std::sync::OnceLock;
+use std::sync::{LazyLock, OnceLock};
 
+/// Statements that don't use the options are parsed without them, because each one takes some
+/// aliases without `AS` for something else.
 #[derive(Debug)]
-pub struct MySqlDialectWithBackTicks {}
+pub struct MySqlDialectWithBackTicks {
+    /// Whether aggregates take `FILTER (WHERE ...)`. Not for the alias `filter`.
+    aggregate_filters: bool,
+    /// Whether `GROUP BY` takes `ROLLUP`, `CUBE` and `GROUPING SETS`. Not for columns with the names
+    /// `cube` and `rollup`.
+    grouping_sets: bool,
+    /// Whether tables take versions. Not for aliases such as `at` and `before`.
+    table_versions: bool,
+    /// Whether a backslash in a string escapes what follows. Not in the text that `Display` writes.
+    backslash_escapes: bool,
+}
+
+impl MySqlDialectWithBackTicks {
+    const fn new(options: usize) -> Self {
+        Self {
+            aggregate_filters: options & 1 != 0,
+            grouping_sets: options & 2 != 0,
+            table_versions: options & 4 != 0,
+            backslash_escapes: options & 8 == 0,
+        }
+    }
+
+    fn with(
+        aggregate_filters: bool,
+        grouping_sets: bool,
+        table_versions: bool,
+        backslash_escapes: bool,
+    ) -> &'static Self {
+        static DIALECTS: [MySqlDialectWithBackTicks; 16] = {
+            let mut dialects = [const { MySqlDialectWithBackTicks::new(0) }; 16];
+            let mut options = 0;
+            while options < dialects.len() {
+                dialects[options] = MySqlDialectWithBackTicks::new(options);
+                options += 1;
+            }
+            dialects
+        };
+        let options = usize::from(aggregate_filters)
+            | usize::from(grouping_sets) << 1
+            | usize::from(table_versions) << 2
+            | usize::from(!backslash_escapes) << 3;
+        &DIALECTS[options]
+    }
+}
 
 impl Dialect for MySqlDialectWithBackTicks {
     fn is_delimited_identifier_start(&self, ch: char) -> bool {
@@ -40,8 +95,178 @@ impl Dialect for MySqlDialectWithBackTicks {
 
     // Behavior we previously had hard-coded into sqlparser
     fn supports_string_literal_backslash_escape(&self) -> bool {
-        true
+        self.backslash_escapes
     }
+
+    fn supports_filter_during_aggregation(&self) -> bool {
+        self.aggregate_filters
+    }
+
+    fn supports_group_by_expr(&self) -> bool {
+        self.grouping_sets
+    }
+
+    fn supports_table_versioning(&self) -> bool {
+        self.table_versions
+    }
+}
+
+// The default `PostgreSqlDialect` skips versions of tables. The type ID stays, as the parser
+// compares it to choose Postgres syntax.
+derive_dialect!(
+    VersionedPostgreSqlDialect,
+    PostgreSqlDialect,
+    preserve_type_id = true,
+    overrides = { supports_table_versioning = true }
+);
+static VERSIONED_POSTGRES: LazyLock<VersionedPostgreSqlDialect> =
+    LazyLock::new(VersionedPostgreSqlDialect::new);
+
+/// Whether the statement may use `FILTER (WHERE ...)`.
+fn may_have_aggregate_filters(tokens: &[Token]) -> bool {
+    let mut is_after_filter = false;
+    for token in tokens {
+        match token {
+            Token::Whitespace(_) => {}
+            Token::LParen if is_after_filter => return true,
+            Token::Word(word) => is_after_filter = word.keyword == Keyword::FILTER,
+            _ => is_after_filter = false,
+        }
+    }
+    false
+}
+
+/// Not all optimizations of queries of Cube Store tables keep the filters of aggregates.
+fn check_aggregate_filters(statement: &impl sqlparser::ast::Visit) -> Result<(), ParserError> {
+    check_iceberg_only(
+        statement,
+        "FILTER (WHERE ...) after an aggregate",
+        |expr| matches!(expr, Expr::Function(function) if function.filter.is_some()),
+    )
+}
+
+/// The planner of Cube Store tables doesn't know grouping sets, only that of Iceberg tables does.
+fn check_grouping_sets(statement: &impl sqlparser::ast::Visit) -> Result<(), ParserError> {
+    check_iceberg_only(
+        statement,
+        "GROUP BY with ROLLUP, CUBE or GROUPING SETS",
+        |expr| {
+            matches!(
+                expr,
+                Expr::Rollup(_) | Expr::Cube(_) | Expr::GroupingSets(_)
+            )
+        },
+    )
+}
+
+/// Refuses expressions of the feature in statements without Iceberg tables.
+fn check_iceberg_only(
+    statement: &impl sqlparser::ast::Visit,
+    feature: &str,
+    is_feature: impl Fn(&Expr) -> bool,
+) -> Result<(), ParserError> {
+    let is_used = visit_expressions(statement, |expr| match is_feature(expr) {
+        true => ControlFlow::Break(()),
+        false => ControlFlow::Continue(()),
+    })
+    .is_break();
+    if is_used && !names_iceberg(statement) {
+        return Err(ParserError::ParserError(format!(
+            "{} is supported for Iceberg tables only",
+            feature
+        )));
+    }
+    Ok(())
+}
+
+/// Whether the statement may use `ROLLUP (`, `CUBE (` or `GROUPING SETS`. Where no `(` follows, the
+/// first two become plain names, because the parser takes them for keywords in any `GROUP BY` if
+/// the statement has grouping sets.
+fn find_grouping_sets(tokens: &mut [Token]) -> bool {
+    let mut found = false;
+    let mut before_paren = false;
+    let mut before_sets = false;
+    // From the end, to know what follows.
+    for token in tokens.iter_mut().rev() {
+        let mut keyword = Keyword::NoKeyword;
+        match token {
+            Token::Whitespace(_) => continue,
+            Token::Word(word) => {
+                keyword = word.keyword;
+                match keyword {
+                    Keyword::ROLLUP | Keyword::CUBE if before_paren => found = true,
+                    Keyword::ROLLUP | Keyword::CUBE => word.keyword = Keyword::NoKeyword,
+                    Keyword::GROUPING if before_sets => found = true,
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+        before_paren = matches!(token, Token::LParen);
+        before_sets = keyword == Keyword::SETS;
+    }
+    found
+}
+
+/// Without `FOR`, the parser would take the first word for an alias and skip the rest, so the query
+/// would read the latest version. `FOR SYSTEM_TIME AS OF` stands for versions, because no other
+/// form takes any expression. Returns whether there were any.
+fn rewrite_table_versions(tokens: &mut Vec<Token>, own_tables: &TwoPartNames) -> bool {
+    fn is_keyword(token: Option<&Token>, keyword: Keyword) -> bool {
+        matches!(token, Some(Token::Word(word)) if word.keyword == keyword)
+    }
+    fn is_space(token: &Token) -> bool {
+        matches!(token, Token::Whitespace(_))
+    }
+
+    let mut has_versions = false;
+    // From the end, because tokens are added.
+    for at in (0..tokens.len()).rev() {
+        let is_version = is_keyword(tokens.get(at), Keyword::VERSION);
+        let is_time = is_keyword(tokens.get(at), Keyword::TIMESTAMP)
+            || is_keyword(tokens.get(at), Keyword::SYSTEM_TIME);
+        if !is_version && !is_time {
+            continue;
+        }
+        let mut after = tokens[at + 1..].iter().filter(|token| !is_space(token));
+        if !is_keyword(after.next(), Keyword::AS) || !is_keyword(after.next(), Keyword::OF) {
+            continue;
+        }
+        let before = tokens[..at].iter().enumerate().rev();
+        let mut before = before.filter(|(_, token)| !is_space(token)).peekable();
+        let written_for = before
+            .next_if(|(_, token)| is_keyword(Some(token), Keyword::FOR))
+            .map(|(place, _)| place);
+        // From the last part to the first.
+        let mut name = Vec::new();
+        while let Some((_, Token::Word(part))) = before.next() {
+            name.push(&part.value);
+            if before
+                .next_if(|(_, token)| **token == Token::Period)
+                .is_none()
+            {
+                break;
+            }
+        }
+        let is_iceberg_table = match name.as_slice() {
+            [table, schema] => own_tables.contains(&(schema.to_string(), table.to_string())),
+            name => name.len() >= 3,
+        };
+        if !is_iceberg_table {
+            continue;
+        }
+        if let Some(place) = written_for {
+            tokens[place] = Token::Whitespace(Whitespace::Space);
+        }
+        if is_version {
+            let words = ["FOR", "SYSTEM_TIME"].map(Token::make_keyword);
+            tokens.splice(at..=at, words);
+        } else {
+            tokens[at] = Token::make_keyword("TIMESTAMP");
+        }
+        has_versions = true;
+    }
+    has_versions
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -70,6 +295,27 @@ pub enum Statement {
         source_type: String,
         credentials: Vec<SqlOption>,
         or_update: bool,
+    },
+    /// `ALTER TABLE table EXECUTE procedure(argument => value, ...)`
+    ExecuteProcedure {
+        table: ObjectName,
+        procedure: Ident,
+        arguments: Vec<(Ident, Value)>,
+    },
+    AlterTable {
+        table: ObjectName,
+        if_exists: bool,
+        alteration: TableAlteration,
+    },
+    ChangeReference {
+        table: ObjectName,
+        change: ReferenceStatement,
+    },
+    /// `INSERT INTO table @ branch`, or `UPDATE`, `DELETE` or `MERGE` with it. The statement comes
+    /// without the branch.
+    WriteToBranch {
+        statement: SQLStatement,
+        branch: Ident,
     },
     Cache(CacheCommand),
     Queue(QueueCommand),
@@ -246,10 +492,165 @@ pub enum CacheStoreCommand {
 
 type QueryParameterHolder = Option<QueryParameter>;
 
+/// The schema and the table of each name.
+pub type TwoPartNames = HashSet<(String, String)>;
+
+/// A statement before it's known which of its tables are Iceberg tables.
+pub struct StatementTokens {
+    tokens: Vec<Token>,
+    parameters: Option<Vec<QueryParameterHolder>>,
+    dialect: SqlDialect,
+    backslash_escapes: bool,
+}
+
+impl StatementTokens {
+    pub fn new(
+        sql: &str,
+        parameters: Option<QueryParameters>,
+        dialect: SqlDialect,
+    ) -> Result<Self, ParserError> {
+        let tokens_dialect: &'static dyn Dialect = match dialect {
+            SqlDialect::Legacy => MySqlDialectWithBackTicks::with(false, false, false, true),
+            SqlDialect::Postgres => &PostgreSqlDialect {},
+        };
+        let mut tokens = Tokenizer::new(tokens_dialect, sql).tokenize()?;
+        let parameters: Option<Vec<QueryParameterHolder>> =
+            parameters.map(|parameters| parameters.into_iter().map(Some).collect());
+        if dialect == SqlDialect::Postgres {
+            normalize_postgres_tokens(&mut tokens);
+            if !is_cachestore_command(&tokens) {
+                tokens = bind_parameters(tokens, parameters.as_deref().unwrap_or_default())?;
+            }
+        }
+        // Before the statement is parsed, because every walk of it could overflow the stack.
+        check_depth(&tokens)?;
+        Ok(Self {
+            tokens,
+            parameters,
+            dialect,
+            backslash_escapes: true,
+        })
+    }
+
+    /// Of a query as `Display` writes it, whatever dialect it came in.
+    fn of_displayed(sql: &str) -> Result<Self, ParserError> {
+        let dialect = MySqlDialectWithBackTicks::with(false, false, false, false);
+        Ok(Self {
+            tokens: Tokenizer::new(dialect, sql).tokenize()?,
+            parameters: None,
+            dialect: SqlDialect::Legacy,
+            backslash_escapes: false,
+        })
+    }
+
+    /// Everything that can be the name of a table in a schema. Columns such as `orders.id` look the
+    /// same.
+    pub fn two_part_names(&self) -> TwoPartNames {
+        let mut names = HashSet::new();
+        let mut parts: Vec<&str> = Vec::new();
+        let mut is_after_period = false;
+        let tokens = self.tokens.iter();
+        for token in tokens.filter(|token| !matches!(token, Token::Whitespace(_))) {
+            match token {
+                Token::Period => is_after_period = true,
+                Token::Word(word) => {
+                    if !is_after_period {
+                        add_two_part_name(&parts, &mut names);
+                        parts.clear();
+                    }
+                    parts.push(&word.value);
+                    is_after_period = false;
+                }
+                _ => {
+                    add_two_part_name(&parts, &mut names);
+                    parts.clear();
+                    is_after_period = false;
+                }
+            }
+        }
+        add_two_part_name(&parts, &mut names);
+        names
+    }
+}
+
+fn add_two_part_name(parts: &[&str], names: &mut TwoPartNames) {
+    if let [schema, table] = parts {
+        names.insert((schema.to_string(), table.to_string()));
+    }
+}
+
+/// Makes `sales.orders` the name of a table in `source`.
+fn add_source(name: &mut ObjectName, source: &str) {
+    let source = ObjectNamePart::Identifier(Ident::new(source));
+    name.0.insert(0, source);
+}
+
+/// Adds the source to columns such as `sales.orders.id`, and to fields of structs in them, if the
+/// query reads that table of `source`. Without it, they could be those of a table with the same name
+/// in another source.
+pub fn add_source_to_columns(query: &mut Query, source: &str) {
+    struct AddSource<'a>(&'a str, TwoPartNames);
+
+    impl VisitorMut for AddSource<'_> {
+        type Break = ();
+
+        fn post_visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<()> {
+            if let Expr::CompoundIdentifier(names) = expr {
+                if let [schema, table, _, ..] = names.as_slice() {
+                    let key = (schema.value.clone(), table.value.clone());
+                    if self.1.contains(&key) {
+                        names.insert(0, Ident::new(self.0));
+                    }
+                }
+            }
+            ControlFlow::Continue(())
+        }
+    }
+
+    let mut tables = TwoPartNames::new();
+    let _ = visit_relations(query, |name| {
+        let parts = name.0.iter().filter_map(ObjectNamePart::as_ident);
+        if let [of, schema, table] = parts.collect::<Vec<_>>().as_slice() {
+            if of.value == source {
+                tables.insert((schema.value.clone(), table.value.clone()));
+            }
+        }
+        ControlFlow::<()>::Continue(())
+    });
+    let _ = query.visit(&mut AddSource(source, tables));
+}
+
+/// Parses the query of a view, as `Display` writes it. Names of two parts are in `source`.
+pub fn parse_view_query(sql: &str, source: &str) -> Result<Box<Query>, ParserError> {
+    check_size(sql)?;
+    let tokens = StatementTokens::of_displayed(sql)?;
+    check_operators(&tokens.tokens)?;
+    let names = tokens.two_part_names();
+    let mut parser = CubeStoreParser::with_own_tables(tokens, names);
+    parser.own_source = source.to_string();
+    match parser.parse_statement()? {
+        Statement::Statement(SQLStatement::Query(mut query)) => {
+            check_tables(&query)?;
+            add_source_to_columns(&mut query, source);
+            Ok(query)
+        }
+        _ => Err(ParserError::ParserError("Expected a query".to_string())),
+    }
+}
+
 pub struct CubeStoreParser<'a> {
     parser: Parser<'a>,
     parameters: Option<Vec<QueryParameterHolder>>,
     placeholder_index: usize,
+    /// Whether to check that filters of aggregates are used for Iceberg tables only.
+    aggregate_filters: bool,
+    /// Whether to check that grouping sets are used for Iceberg tables only.
+    grouping_sets: bool,
+    /// Tables of `own_source` that the statement can name without it.
+    own_tables: TwoPartNames,
+    own_source: String,
+    /// The branch of the table that the statement changes.
+    branch: Option<Ident>,
     dialect: SqlDialect,
 }
 
@@ -296,18 +697,22 @@ pub(crate) fn sql_parser_recursion_limit() -> usize {
 }
 
 // Shorter time series keep the shape the parser gave them.
-const BALANCED_TIME_SERIES_MIN_POINTS: usize = 64;
+pub(crate) const BALANCED_TIME_SERIES_MIN_POINTS: usize = 64;
+// Regrouping tables can only change the types of a union that has more than two different ones in
+// a column, which partitions of a pre-aggregation don't. So only unions this long are regrouped.
+pub(crate) const BALANCED_TABLES_MIN_COUNT: usize = 1000;
 
-// Rebuilds the left-deep `UNION ALL` chain of a generated time series into a tree of logarithmic
-// depth: every walk of the chain after parsing recurses once per branch and overflows the stack.
-struct BalanceTimeSeries;
+// Rebuilds the left-deep `UNION ALL` chain of a generated time series, or of the partitions of a
+// pre-aggregation, into a tree of logarithmic depth: every walk of the chain after parsing
+// recurses once per branch and overflows the stack.
+struct BalanceUnions;
 
-impl VisitorMut for BalanceTimeSeries {
+impl VisitorMut for BalanceUnions {
     type Break = ();
 
     // The walk visits a query's body only after this returns, so it never descends the chain.
     fn pre_visit_query(&mut self, query: &mut Query) -> ControlFlow<()> {
-        if is_time_series(&query.body) {
+        if is_union_to_balance(&query.body) {
             balance_union_all(&mut query.body);
         }
         ControlFlow::Continue(())
@@ -318,10 +723,11 @@ fn is_union_all(op: &SetOperator, quantifier: &SetQuantifier) -> bool {
     *op == SetOperator::Union && *quantifier == SetQuantifier::All
 }
 
-// Whether `body` is a long `UNION ALL` of `SELECT to_timestamp('...'), ...` points. Every column
-// of such a union is a timestamp, so regrouping it cannot change how the branches are coerced.
-fn is_time_series(mut body: &SetExpr) -> bool {
-    let mut points = Vec::new();
+// Whether `body` is a long `UNION ALL` of `SELECT to_timestamp('...'), ...` points, or a very long
+// one of `SELECT * FROM table`. Every column of a time series is a timestamp, so regrouping it
+// cannot change how the branches are coerced.
+fn is_union_to_balance(mut body: &SetExpr) -> bool {
+    let mut branches = Vec::new();
     while let SetExpr::SetOperation {
         op,
         set_quantifier,
@@ -332,18 +738,34 @@ fn is_time_series(mut body: &SetExpr) -> bool {
         if !is_union_all(op, set_quantifier) {
             return false;
         }
-        points.push(right.as_ref());
+        branches.push(right.as_ref());
         body = left;
     }
-    points.push(body);
-    if points.len() < BALANCED_TIME_SERIES_MIN_POINTS {
+    branches.push(body);
+    if branches.len() >= BALANCED_TABLES_MIN_COUNT && is_whole_table(body) {
+        return branches.into_iter().all(is_whole_table);
+    }
+    if branches.len() < BALANCED_TIME_SERIES_MIN_POINTS {
         return false;
     }
     let width = time_series_point_width(body);
     width.is_some()
-        && points
+        && branches
             .iter()
-            .all(|point| time_series_point_width(point) == width)
+            .all(|branch| time_series_point_width(branch) == width)
+}
+
+fn is_whole_table(branch: &SetExpr) -> bool {
+    let SetExpr::Select(select) = branch else {
+        return false;
+    };
+    match select.from.as_slice() {
+        [TableWithJoins {
+            relation: TableFactor::Table { name, .. },
+            ..
+        }] => select.to_string() == format!("SELECT * FROM {}", name),
+        _ => false,
+    }
 }
 
 fn time_series_point_width(point: &SetExpr) -> Option<usize> {
@@ -473,7 +895,7 @@ fn is_cachestore_command(tokens: &[Token]) -> bool {
 
 // Replaces every `$n` with its value as a literal. A value stays one token, so it cannot change
 // the structure of the statement. Done before parsing rather than on the AST: walking a wide
-// `UNION ALL` before `BalanceTimeSeries` has regrouped it overflows the stack.
+// `UNION ALL` before `BalanceUnions` has regrouped it overflows the stack.
 fn bind_parameters(
     tokens: Vec<Token>,
     parameters: &[QueryParameterHolder],
@@ -573,28 +995,87 @@ impl<'a> CubeStoreParser<'a> {
         parameters: Option<QueryParameters>,
         dialect: SqlDialect,
     ) -> Result<Self, ParserError> {
+        let tokens = StatementTokens::new(sql, parameters, dialect)?;
+        Ok(Self::with_own_tables(tokens, HashSet::new()))
+    }
+
+    /// `own_tables` are those of the `two_part_names` that are Iceberg tables.
+    pub fn with_own_tables(tokens: StatementTokens, own_tables: TwoPartNames) -> Self {
+        let StatementTokens {
+            mut tokens,
+            parameters,
+            dialect,
+            backslash_escapes,
+        } = tokens;
+        let aggregate_filters = may_have_aggregate_filters(&tokens);
+        let grouping_sets = find_grouping_sets(&mut tokens);
+        let table_versions = rewrite_table_versions(&mut tokens, &own_tables);
+        let branch = take_branch(&mut tokens);
         let parser_dialect: &'static dyn Dialect = match dialect {
-            SqlDialect::Legacy => &MySqlDialectWithBackTicks {},
+            SqlDialect::Legacy => MySqlDialectWithBackTicks::with(
+                aggregate_filters,
+                grouping_sets,
+                table_versions,
+                backslash_escapes,
+            ),
+            SqlDialect::Postgres if table_versions => &*VERSIONED_POSTGRES,
             SqlDialect::Postgres => &PostgreSqlDialect {},
         };
-        let mut tokens = Tokenizer::new(parser_dialect, sql).tokenize()?;
-        let parameters: Option<Vec<QueryParameterHolder>> =
-            parameters.map(|parameters| parameters.into_iter().map(Some).collect());
-        if dialect == SqlDialect::Postgres {
-            normalize_postgres_tokens(&mut tokens);
-            if !is_cachestore_command(&tokens) {
-                tokens = bind_parameters(tokens, parameters.as_deref().unwrap_or_default())?;
-            }
-        }
 
-        Ok(CubeStoreParser {
+        CubeStoreParser {
             parser: Parser::new(parser_dialect)
                 .with_recursion_limit(sql_parser_recursion_limit())
                 .with_tokens(tokens),
             parameters,
             placeholder_index: 0,
+            aggregate_filters,
             dialect,
-        })
+            grouping_sets,
+            own_tables,
+            own_source: OWN_SOURCE.to_string(),
+            branch,
+        }
+    }
+
+    fn resolve_own_table(&self, name: &mut ObjectName) {
+        let [ObjectNamePart::Identifier(schema), ObjectNamePart::Identifier(table)] =
+            name.0.as_slice()
+        else {
+            return;
+        };
+        let key = (schema.value.clone(), table.value.clone());
+        if self.own_tables.contains(&key) {
+            add_source(name, &self.own_source);
+        }
+    }
+
+    fn resolve_own_tables(&self, statement: &mut impl VisitMut) {
+        /// `sales.orders.*` has to name the table as `FROM` does.
+        struct ResolveNames<'a, 'b>(&'a CubeStoreParser<'b>);
+
+        impl VisitorMut for ResolveNames<'_, '_> {
+            type Break = ();
+
+            fn post_visit_relation(&mut self, name: &mut ObjectName) -> ControlFlow<()> {
+                self.0.resolve_own_table(name);
+                ControlFlow::Continue(())
+            }
+
+            fn post_visit_select(&mut self, select: &mut Select) -> ControlFlow<()> {
+                for item in &mut select.projection {
+                    if let SelectItem::QualifiedWildcard(
+                        SelectItemQualifiedWildcardKind::ObjectName(name),
+                        _,
+                    ) = item
+                    {
+                        self.0.resolve_own_table(name);
+                    }
+                }
+                ControlFlow::Continue(())
+            }
+        }
+
+        let _ = statement.visit(&mut ResolveNames(self));
     }
 
     /// The parameters no `?` has consumed.
@@ -604,24 +1085,119 @@ impl<'a> CubeStoreParser<'a> {
     }
 
     pub fn parse_statement(&mut self) -> Result<Statement, ParserError> {
-        let statement = self.parse_any_statement()?;
-        // `Legacy` ignores whatever follows the statement, which clients may rely on
-        if self.dialect == SqlDialect::Postgres {
-            self.expect_end_of_query()?;
+        let statement = self.parse_any_statement();
+        let mut rest = self.parser.peek_token();
+        // A reader could count on a version that is skipped. In a query, the parser stops at it
+        // with an error about locks.
+        let version = [Keyword::VERSION, Keyword::TIMESTAMP, Keyword::SYSTEM_TIME];
+        self.parser.parse_keyword(Keyword::FOR);
+        self.parser.parse_one_of_keywords(&version);
+        if self.parser.parse_keywords(&[Keyword::AS, Keyword::OF]) {
+            return Err(ParserError::ParserError(
+                "A version has to follow the name of an Iceberg table and come before the alias, as in 'source.namespace.table FOR VERSION AS OF 1 AS alias'".to_string(),
+            ));
         }
-        Ok(statement)
+        let mut statement = statement?;
+        // `Legacy` ignores what follows most statements, which clients may rely on
+        if self.dialect == SqlDialect::Postgres {
+            self.expect_end_of_query(&rest)?;
+            rest = self.parser.peek_token();
+        } else if rest.token == Token::AtSign {
+            // Without the branch, the statement would change the main one.
+            return Err(ParserError::ParserError(
+                "A branch has to follow the name of the table that INSERT, UPDATE, DELETE or MERGE changes, as in 'DELETE FROM source.namespace.table @ branch'".to_string(),
+            ));
+        }
+        // Cube Store has no views apart from those of the source that is always there.
+        match &mut statement {
+            Statement::Statement(SQLStatement::CreateView(view)) if view.name.0.len() == 2 => {
+                add_source(&mut view.name, OWN_SOURCE)
+            }
+            Statement::Statement(SQLStatement::Drop {
+                object_type: ObjectType::View,
+                names,
+                ..
+            }) => {
+                for name in names.iter_mut().filter(|name| name.0.len() == 2) {
+                    add_source(name, OWN_SOURCE);
+                }
+            }
+            _ => {}
+        }
+        if !self.own_tables.is_empty() {
+            match &mut statement {
+                // Its names are not visited.
+                Statement::Statement(SQLStatement::Drop {
+                    object_type: ObjectType::Table,
+                    names,
+                    ..
+                }) => names
+                    .iter_mut()
+                    .for_each(|name| self.resolve_own_table(name)),
+                Statement::Statement(statement)
+                | Statement::CreateTable {
+                    create_table: statement,
+                    ..
+                } => self.resolve_own_tables(statement),
+                Statement::Dump(query) | Statement::ExplainAnalyzeDetailed(query) => {
+                    self.resolve_own_tables(query)
+                }
+                Statement::ExecuteProcedure { table, .. }
+                | Statement::AlterTable { table, .. }
+                | Statement::ChangeReference { table, .. } => self.resolve_own_table(table),
+                _ => {}
+            }
+        }
+        match &statement {
+            Statement::Statement(statement)
+            | Statement::CreateTable {
+                create_table: statement,
+                ..
+            } => self.check_statement(statement, rest)?,
+            Statement::Dump(query) | Statement::ExplainAnalyzeDetailed(query) => {
+                self.check_statement(query, rest)?
+            }
+            _ => {}
+        }
+        if self.dialect == SqlDialect::Postgres {
+            match &mut statement {
+                // Whoever reads a view plans its text again, without the dialect.
+                Statement::Statement(SQLStatement::CreateView(_)) => {}
+                Statement::Statement(statement)
+                | Statement::CreateTable {
+                    create_table: statement,
+                    ..
+                } => mark_numeric_ops(statement),
+                Statement::Dump(query) | Statement::ExplainAnalyzeDetailed(query) => {
+                    mark_numeric_ops(query)
+                }
+                _ => {}
+            }
+        }
+        match (self.branch.take(), statement) {
+            (None, statement) => Ok(statement),
+            (Some(branch), Statement::Statement(statement)) if writes_iceberg(&statement) => {
+                Ok(Statement::WriteToBranch { statement, branch })
+            }
+            (Some(branch), _) => Err(ParserError::ParserError(format!(
+                "Only Iceberg tables have branches, but '@ {}' follows the name of another table",
+                branch
+            ))),
+        }
     }
 
-    fn expect_end_of_query(&mut self) -> Result<(), ParserError> {
-        let mut is_terminated = false;
-        while self.parser.consume_token(&Token::SemiColon) {
-            is_terminated = true;
-        }
-        match self.parser.peek_token().token {
+    fn expect_end_of_query(&mut self, rest: &TokenWithSpan) -> Result<(), ParserError> {
+        match &rest.token {
             Token::EOF => Ok(()),
-            _ if is_terminated => Err(ParserError::ParserError(
-                "Multiple statements in one query are not supported".to_string(),
-            )),
+            Token::SemiColon => {
+                while self.parser.consume_token(&Token::SemiColon) {}
+                match self.parser.peek_token().token {
+                    Token::EOF => Ok(()),
+                    _ => Err(ParserError::ParserError(
+                        "Multiple statements in one query are not supported".to_string(),
+                    )),
+                }
+            }
             token => Err(ParserError::ParserError(format!(
                 "Expected: end of statement, found: {}",
                 token
@@ -629,7 +1205,52 @@ impl<'a> CubeStoreParser<'a> {
         }
     }
 
+    /// `rest` is the first token after the statement.
+    fn check_statement(
+        &mut self,
+        statement: &impl sqlparser::ast::Visit,
+        mut rest: TokenWithSpan,
+    ) -> Result<(), ParserError> {
+        if self.aggregate_filters {
+            check_aggregate_filters(statement)?;
+        }
+        if self.grouping_sets {
+            check_grouping_sets(statement)?;
+        }
+        let is_ended = rest.token == Token::SemiColon;
+        if is_ended {
+            while self.parser.consume_token(&Token::SemiColon) {}
+            rest = self.parser.peek_token();
+        }
+        if rest.token == Token::EOF {
+            return Ok(());
+        }
+        // Text after other statements was always skipped, and clients may depend on it.
+        if names_iceberg(statement) || !is_ended && self.skips_tables(statement) {
+            return self.parser.expected("end of statement", rest);
+        }
+        Ok(())
+    }
+
+    /// Whether the statement names no tables because the parser stopped before `FROM`. The query
+    /// would return a row that has nothing to do with the tables.
+    fn skips_tables(&mut self, statement: &impl sqlparser::ast::Visit) -> bool {
+        if visit_relations(statement, |_| ControlFlow::Break(())).is_break() {
+            return false;
+        }
+        loop {
+            match self.parser.next_token().token {
+                Token::EOF => return false,
+                Token::Word(word) if word.keyword == Keyword::FROM => return true,
+                _ => {}
+            }
+        }
+    }
+
     fn parse_any_statement(&mut self) -> Result<Statement, ParserError> {
+        if let Some(statement) = parse_reference_statement(&mut self.parser)? {
+            return Ok(statement);
+        }
         match self.parser.peek_token().token {
             Token::Word(w) => match w.keyword {
                 _ if w.value.eq_ignore_ascii_case("sys") => {
@@ -667,6 +1288,7 @@ impl<'a> CubeStoreParser<'a> {
                     self.parser.next_token(); // DETAILED
                     Ok(Statement::ExplainAnalyzeDetailed(self.parse_sql_query()?))
                 }
+                Keyword::ALTER if self.is_alter_table() => parse_alter_table(&mut self.parser),
                 _ => Ok(Statement::Statement(self.parse_sql_statement()?)),
             },
             _ => Ok(Statement::Statement(self.parse_sql_statement()?)),
@@ -679,15 +1301,19 @@ impl<'a> CubeStoreParser<'a> {
         let inserts_values = matches!(&statement, SQLStatement::Insert(insert)
             if insert.source.as_ref().is_some_and(|query| matches!(*query.body, SetExpr::Values(_))));
         if !inserts_values {
-            let _ = statement.visit(&mut BalanceTimeSeries);
+            let _ = statement.visit(&mut BalanceUnions);
         }
         Ok(statement)
     }
 
     fn parse_sql_query(&mut self) -> Result<Box<Query>, ParserError> {
         let mut query = self.parser.parse_query()?;
-        let _ = query.visit(&mut BalanceTimeSeries);
+        let _ = query.visit(&mut BalanceUnions);
         Ok(query)
+    }
+
+    fn is_alter_table(&self) -> bool {
+        matches!(self.parser.peek_nth_token(1).token, Token::Word(w) if w.keyword == Keyword::TABLE)
     }
 
     fn is_explain_analyze_detailed(&self) -> bool {
@@ -736,13 +1362,86 @@ impl<'a> CubeStoreParser<'a> {
         if self.parser.parse_keyword(Keyword::SCHEMA) {
             self.parse_create_schema()
         } else if self.parser.parse_keyword(Keyword::TABLE) {
-            self.parse_create_table()
+            self.parse_create_table(false)
+        } else if self
+            .parser
+            .parse_keywords(&[Keyword::EXTERNAL, Keyword::TABLE])
+        {
+            self.parse_create_table(true)
         } else if self.parser.consume_token(&Token::make_keyword("SOURCE"))
             || self.parser.consume_token(&Token::make_keyword("source"))
         {
             self.parse_create_source()
         } else {
-            Ok(Statement::Statement(self.parser.parse_create()?))
+            let or_replace = self.parser.parse_keywords(&[Keyword::OR, Keyword::REPLACE]);
+            if self.parser.parse_keyword(Keyword::VIEW) {
+                return self.parse_create_view(or_replace);
+            }
+            if or_replace {
+                self.parser.prev_token();
+                self.parser.prev_token();
+            }
+            let mut statement = self.parser.parse_create()?;
+            let _ = statement.visit(&mut BalanceUnions);
+            Ok(Statement::Statement(statement))
+        }
+    }
+
+    /// The library takes comments for some dialects only, and only after `COMMENT =`.
+    fn parse_create_view(&mut self, or_replace: bool) -> Result<Statement, ParserError> {
+        let if_not_exists =
+            self.parser
+                .parse_keywords(&[Keyword::IF, Keyword::NOT, Keyword::EXISTS]);
+        let name = self.parser.parse_object_name(false)?;
+        let mut columns = Vec::new();
+        if self.parser.consume_token(&Token::LParen) {
+            loop {
+                let name = self.parser.parse_identifier()?;
+                let comment = self.parse_view_comment()?;
+                let options = comment.map(|comment| vec![ColumnOption::Comment(comment)]);
+                columns.push(ViewColumnDef {
+                    name,
+                    data_type: None,
+                    options: options.map(ColumnOptions::SpaceSeparated),
+                });
+                if !self.parser.consume_token(&Token::Comma) {
+                    break;
+                }
+            }
+            self.parser.expect_token(&Token::RParen)?;
+        }
+        let comment = self.parse_view_comment()?;
+        let options = match self.parser.parse_options(Keyword::WITH)? {
+            options if options.is_empty() => CreateTableOptions::None,
+            options => CreateTableOptions::With(options),
+        };
+        self.parser.expect_keyword(Keyword::AS)?;
+        let query = self.parse_sql_query()?;
+        Ok(Statement::Statement(SQLStatement::CreateView(CreateView {
+            or_alter: false,
+            or_replace,
+            materialized: false,
+            secure: false,
+            name,
+            name_before_not_exists: false,
+            columns,
+            query,
+            options,
+            cluster_by: Vec::new(),
+            comment,
+            with_no_schema_binding: false,
+            if_not_exists,
+            temporary: false,
+            copy_grants: false,
+            to: None,
+            params: None,
+        })))
+    }
+
+    fn parse_view_comment(&mut self) -> Result<Option<String>, ParserError> {
+        match self.parser.parse_keyword(Keyword::COMMENT) {
+            true => self.parser.parse_literal_string().map(Some),
+            false => Ok(None),
         }
     }
 
@@ -1247,12 +1946,23 @@ impl<'a> CubeStoreParser<'a> {
         }
     }
 
-    pub fn parse_create_table(&mut self) -> Result<Statement, ParserError> {
+    /// `is_external` tables are Iceberg tables. Without a source they go to the storage of Cube
+    /// Store.
+    pub fn parse_create_table(&mut self, is_external: bool) -> Result<Statement, ParserError> {
         let allow_unquoted_hyphen = false;
         let if_not_exists =
             self.parser
                 .parse_keywords(&[Keyword::IF, Keyword::NOT, Keyword::EXISTS]);
-        let name = self.parser.parse_object_name(allow_unquoted_hyphen)?;
+        let mut name = self.parser.parse_object_name(allow_unquoted_hyphen)?;
+        match name.0.len() {
+            1 if is_external => {
+                return Err(ParserError::ParserError(format!(
+                    "Name the schema of the external table '{name}' too, as in 'CREATE EXTERNAL TABLE schema.{name}'"
+                )))
+            }
+            2 if is_external => add_source(&mut name, OWN_SOURCE),
+            _ => self.resolve_own_table(&mut name),
+        }
 
         let like = if self.parser.parse_keyword(Keyword::LIKE)
             || self.parser.parse_keyword(Keyword::ILIKE)
@@ -1273,6 +1983,22 @@ impl<'a> CubeStoreParser<'a> {
         // PostgreSQL supports `WITH ( options )`, before `AS`
         let with_options = self.parser.parse_options(Keyword::WITH)?;
         let table_properties = self.parser.parse_options(Keyword::TBLPROPERTIES)?;
+        // Cube Store tables have no table properties and ignore them.
+        if name.0.len() >= 3 && !with_options.is_empty() && !table_properties.is_empty() {
+            return Err(ParserError::ParserError(
+                "Set the properties of an iceberg table in WITH or in TBLPROPERTIES, not in both"
+                    .to_string(),
+            ));
+        }
+
+        let partition_by = if self
+            .parser
+            .parse_keywords(&[Keyword::PARTITION, Keyword::BY])
+        {
+            Some(Box::new(self.parser.parse_expr()?))
+        } else {
+            None
+        };
 
         // Parse optional `AS ( query )`
         let query = if self.parser.parse_keyword(Keyword::AS) {
@@ -1347,30 +2073,44 @@ impl<'a> CubeStoreParser<'a> {
             None
         };
 
-        Ok(Statement::CreateTable {
-            create_table: SQLStatement::CreateTable(
-                CreateTableBuilder::new(name)
-                    .columns(columns)
-                    .constraints(constraints)
-                    .table_options(if !with_options.is_empty() {
-                        CreateTableOptions::With(with_options)
-                    } else if !table_properties.is_empty() {
-                        CreateTableOptions::TableProperties(table_properties)
-                    } else {
-                        CreateTableOptions::None
+        // Cube Store tables have always ignored what comes after.
+        if name.0.len() >= 3 {
+            let next = self.parser.peek_token();
+            if next.token != Token::EOF && next.token != Token::SemiColon {
+                return self
+                    .parser
+                    .expected("the end of CREATE TABLE of an iceberg table", next);
+            }
+        }
+
+        let mut create_table = SQLStatement::CreateTable(
+            CreateTableBuilder::new(name)
+                .columns(columns)
+                .constraints(constraints)
+                .table_options(if !with_options.is_empty() {
+                    CreateTableOptions::With(with_options)
+                } else if !table_properties.is_empty() {
+                    CreateTableOptions::TableProperties(table_properties)
+                } else {
+                    CreateTableOptions::None
+                })
+                .partition_by(partition_by)
+                .if_not_exists(if_not_exists)
+                .external(locations.is_some())
+                .query(query)
+                .without_rowid(without_rowid)
+                .like(like.map(|name| {
+                    CreateTableLikeKind::Plain(CreateTableLike {
+                        name,
+                        defaults: None,
                     })
-                    .if_not_exists(if_not_exists)
-                    .external(locations.is_some())
-                    .query(query)
-                    .without_rowid(without_rowid)
-                    .like(like.map(|name| {
-                        CreateTableLikeKind::Plain(CreateTableLike {
-                            name,
-                            defaults: None,
-                        })
-                    }))
-                    .build(),
-            ),
+                }))
+                .build(),
+        );
+        // The query is balanced already, but expressions such as `PARTITION BY` can have others.
+        let _ = create_table.visit(&mut BalanceUnions);
+        Ok(Statement::CreateTable {
+            create_table,
             indexes,
             aggregates,
             partitioned_index,
@@ -1391,7 +2131,7 @@ impl<'a> CubeStoreParser<'a> {
             .parse_comma_separated(Parser::parse_order_by_expr)?;
         self.parser.expect_token(&Token::RParen)?;
         //TODO I use unique flag for aggregate index for reusing CreateIndex struct. When adding another type of index, we will need to parse it into a custom structure
-        Ok(SQLStatement::CreateIndex(CreateIndex {
+        let mut index = SQLStatement::CreateIndex(CreateIndex {
             name: Some(index_name),
             table_name,
             using: None,
@@ -1411,7 +2151,9 @@ impl<'a> CubeStoreParser<'a> {
             predicate: None,
             index_options: vec![],
             alter_options: vec![],
-        }))
+        });
+        let _ = index.visit(&mut BalanceUnions);
+        Ok(index)
     }
 
     fn parse_create_schema(&mut self) -> Result<Statement, ParserError> {
@@ -1593,6 +2335,162 @@ mod tests {
     }
 
     #[test]
+    fn grouping_sets_are_for_iceberg_tables() {
+        for grouping in ["ROLLUP(a, b)", "cube (a)", "GROUPING SETS ((a), ())"] {
+            let sql = |table: &str| format!("SELECT a FROM {table} GROUP BY {grouping}");
+            for statement in [
+                "",
+                "INSERT INTO lake.db.u ",
+                "CREATE TABLE lake.db.u AS ",
+                "EXPLAIN ",
+                "EXPLAIN ANALYZE DETAILED ",
+            ] {
+                parse_stmt(&(statement.to_string() + &sql("lake.db.t"))).unwrap();
+            }
+            for statement in [
+                "",
+                "CREATE TABLE s.u AS ",
+                "DUMP ",
+                "EXPLAIN ANALYZE DETAILED ",
+            ] {
+                let statement = statement.to_string() + &sql("s.t");
+                let error = parse_stmt(&statement).unwrap_err();
+                assert!(error.message.contains("Iceberg tables only"), "{}", error);
+            }
+        }
+        // Names of columns, tables and functions.
+        for sql in [
+            "SELECT cube, rollup FROM s.t GROUP BY cube, rollup",
+            "SELECT `cube` FROM s.cube AS cube (cube) GROUP BY `cube`",
+            "SELECT rollup(a) FROM s.t GROUP BY 1",
+            "SELECT cube FROM s.t AS cube (cube) GROUP BY cube",
+            "WITH rollup (rollup) AS (SELECT a FROM s.t) SELECT rollup FROM rollup GROUP BY rollup",
+            "SELECT cube, rollup, a FROM lake.db.t GROUP BY cube, ROLLUP (rollup, a)",
+        ] {
+            parse_stmt(sql).unwrap();
+        }
+    }
+
+    #[test]
+    fn filters_of_aggregates() {
+        let filtered = "SELECT count(*) FILTER (WHERE a > 1) FROM";
+        for (table, parsed) in [
+            ("lake.db.t", "lake.db.t"),
+            (
+                "lake.db.t FOR VERSION AS OF 1",
+                "lake.db.t FOR SYSTEM_TIME AS OF 1",
+            ),
+        ] {
+            let sql = format!("{} {}", filtered, table);
+            let Statement::Statement(statement) = parse_stmt(&sql).unwrap() else {
+                panic!("Expected a query")
+            };
+            assert_eq!(statement.to_string(), format!("{} {}", filtered, parsed));
+        }
+        for sql in [
+            format!("{} s.t", filtered),
+            format!("EXPLAIN {} s.t", filtered),
+            format!("EXPLAIN ANALYZE DETAILED {} s.t", filtered),
+            format!("SELECT 1 FROM s.t WHERE a IN ({} s.t)", filtered),
+        ] {
+            let error = parse_stmt(&sql).unwrap_err().to_string();
+            assert!(error.contains("for Iceberg tables only"), "{}", error);
+        }
+        for sql in [
+            "SELECT count(*) filter FROM s.t",
+            "SELECT count(*) AS filter FROM (SELECT 1) t",
+            "SELECT filter, count(*) FROM s.t WHERE filter IN (1) GROUP BY filter",
+        ] {
+            let Statement::Statement(statement) = parse_stmt(sql).unwrap() else {
+                panic!("Expected a query")
+            };
+            let statement = statement.to_string();
+            assert_eq!(
+                statement.matches("filter").count(),
+                sql.matches("filter").count()
+            );
+        }
+    }
+
+    #[test]
+    fn postgres_reads_versions_and_filters_of_iceberg_tables() -> Result<(), CubeError> {
+        let sql = "SELECT count(*) FILTER (WHERE a > $2) FROM Lake.db.t FOR VERSION AS OF $1 AS x";
+        let parameters = vec![QueryParameter::Int64Value(7), QueryParameter::Int64Value(1)];
+        match parse_postgres(sql, Some(parameters))? {
+            Statement::Statement(statement) => assert_eq!(
+                statement.to_string(),
+                "SELECT count(*) FILTER (WHERE a > 1) FROM lake.db.t AS x FOR SYSTEM_TIME AS OF 7"
+            ),
+            other => panic!("Expected an SQL statement, got {:?}", other),
+        }
+
+        for (sql, message) in [
+            (
+                "SELECT count(*) FILTER (WHERE a > 1) FROM s.t",
+                "for Iceberg tables only",
+            ),
+            (
+                "SELECT a FROM lake.db.t AS x FOR VERSION AS OF 1",
+                "A version has to follow the name",
+            ),
+            (
+                "SELECT a FROM s.t GROUP BY ROLLUP (a)",
+                "for Iceberg tables only",
+            ),
+            ("SELECT a FROM lake.db.t FOR", "UPDATE or SHARE"),
+            ("SELECT a FROM lake.db.t; SELECT 2", "Multiple statements"),
+        ] {
+            let error = parse_postgres(sql, None).unwrap_err().to_string();
+            assert!(error.contains(message), "{}: {}", sql, error);
+        }
+        for sql in [
+            "SELECT a FROM lake.db.t GROUP BY ROLLUP (a)",
+            "SELECT rollup, cube FROM s.t GROUP BY rollup, cube",
+        ] {
+            parse_postgres(sql, None)?;
+        }
+
+        // Names are folded before they are compared.
+        let sql = "SELECT a FROM Sales.Orders VERSION AS OF $1";
+        let parameters = Some(vec![QueryParameter::Int64Value(7)]);
+        let tokens = StatementTokens::new(sql, parameters, SqlDialect::Postgres)?;
+        let names = tokens.two_part_names();
+        assert_eq!(
+            names,
+            HashSet::from([("sales".to_string(), "orders".to_string())])
+        );
+        match CubeStoreParser::with_own_tables(tokens, names).parse_statement()? {
+            Statement::Statement(statement) => assert_eq!(
+                statement.to_string(),
+                "SELECT a FROM cubestore.sales.orders FOR SYSTEM_TIME AS OF 7"
+            ),
+            other => panic!("Expected an SQL statement, got {:?}", other),
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn text_after_iceberg_statements_is_refused() {
+        for sql in [
+            "SELECT count(*) QUALIFIED (a) FROM lake.db.t",
+            "SELECT count(*) QUALIFIED (a) FROM s.t",
+            "SELECT a FROM lake.db.t LIMIT 1 SELECT 2",
+            "EXPLAIN SELECT a FROM lake.db.t; SELECT 2",
+            "INSERT INTO lake.db.t SELECT a FROM s.t more text",
+        ] {
+            let error = parse_stmt(sql).map(|_| sql).unwrap_err().to_string();
+            assert!(error.contains("end of statement"), "{}: {}", sql, error);
+        }
+        for sql in [
+            "SELECT a FROM lake.db.t;",
+            "SELECT a FROM s.t more text",
+            "SELECT 1; SELECT a FROM s.t",
+        ] {
+            parse_stmt(sql).unwrap();
+        }
+    }
+
+    #[test]
     fn parse_truncate_and_clear_commands() -> Result<(), CubeError> {
         // New low-level whole-store wipes.
         match parse_stmt("SYS CACHESTORE TRUNCATE")? {
@@ -1719,6 +2617,100 @@ mod tests {
     }
 
     #[test]
+    fn external_tables() {
+        let tokens = |sql: &str| StatementTokens::new(sql, None, SqlDialect::Legacy).unwrap();
+        let name = |schema: &str, table: &str| (schema.to_string(), table.to_string());
+        let names = tokens(
+            "SELECT o.id, a.b.c, 1.5, x FROM lake.db.t, \"a.b\" . `T` o WHERE f(s.t) = 'q.r'",
+        )
+        .two_part_names();
+        let expected = [name("o", "id"), name("a.b", "T"), name("s", "t")];
+        assert_eq!(names, HashSet::from(expected));
+
+        let parse = |sql: &str| {
+            let known = HashSet::from([name("db", "t"), name("db", "t$files")]);
+            CubeStoreParser::with_own_tables(tokens(sql), known).parse_statement()
+        };
+        let to_sql = |sql: &str| match parse(sql).unwrap() {
+            Statement::Statement(statement)
+            | Statement::CreateTable {
+                create_table: statement,
+                ..
+            } => statement.to_string(),
+            Statement::Dump(query) | Statement::ExplainAnalyzeDetailed(query) => query.to_string(),
+            x => panic!("Unexpected statement {:?}", x),
+        };
+        for sql in [
+            "SELECT db.t.a FROM db.t WHERE a IN (SELECT a FROM db.t$files)",
+            "WITH t AS (SELECT * FROM db.t) SELECT * FROM t",
+            "INSERT INTO db.t VALUES (1)",
+            "DELETE FROM db.t WHERE a = 1",
+            "UPDATE db.t SET a = 1",
+            "MERGE INTO db.t USING db.t AS s ON true WHEN MATCHED THEN DELETE",
+            "DROP TABLE db.t",
+            "ANALYZE db.t",
+            "EXPLAIN SELECT * FROM db.t",
+            "CREATE TABLE db.t (a INT)",
+        ] {
+            let in_source = |keyword: &str, sql: String| {
+                sql.replace(
+                    &format!("{} db.t", keyword),
+                    &format!("{} cubestore.db.t", keyword),
+                )
+            };
+            let expected = ["FROM", "INTO", "USING", "UPDATE", "TABLE", "ANALYZE"]
+                .iter()
+                .fold(sql.to_string(), |sql, keyword| in_source(keyword, sql));
+            assert_eq!(to_sql(sql), expected);
+        }
+        for sql in [
+            "DUMP SELECT * FROM db.t",
+            "EXPLAIN ANALYZE DETAILED SELECT * FROM db.t",
+        ] {
+            assert_eq!(to_sql(sql), "SELECT * FROM cubestore.db.t");
+        }
+        assert_eq!(
+            to_sql("SELECT db.t.*, db.u.* FROM db.t"),
+            "SELECT cubestore.db.t.*, db.u.* FROM cubestore.db.t"
+        );
+        // Other tables keep their names.
+        let sql = "SELECT * FROM db.u JOIN lake.db.t ON true";
+        assert_eq!(to_sql(sql), sql);
+        // Versions and text at the end are checked for the known table only.
+        let sql = "SELECT * FROM db.t VERSION AS OF 1";
+        assert!(to_sql(sql).contains("FROM cubestore.db.t FOR SYSTEM_TIME AS OF 1"));
+        assert!(parse("SELECT * FROM db.u VERSION AS OF 1").is_err());
+        // So are grouping sets.
+        assert!(parse("SELECT a FROM db.t GROUP BY ROLLUP(a)").is_ok());
+        assert!(parse("SELECT a FROM db.u GROUP BY ROLLUP(a)").is_err());
+        assert!(parse("SELECT * FROM db.t; x").is_err());
+        assert!(parse("SELECT * FROM db.u; x").is_ok());
+
+        let create = |table: &str| to_sql(&format!("CREATE EXTERNAL TABLE {} (a INT)", table));
+        assert_eq!(create("db.new"), "CREATE TABLE cubestore.db.new (a INT)");
+        for (table, expected) in [("db.t", "cubestore.db.t"), ("db.u", "db.u")] {
+            match parse(&format!("ALTER TABLE {} EXECUTE expire_snapshots", table)).unwrap() {
+                Statement::ExecuteProcedure { table, .. } => {
+                    assert_eq!(table.to_string(), expected)
+                }
+                x => panic!("Unexpected statement {:?}", x),
+            }
+            match parse(&format!("ALTER TABLE IF EXISTS {} DROP COLUMN a", table)).unwrap() {
+                Statement::AlterTable {
+                    table, if_exists, ..
+                } => {
+                    assert_eq!(table.to_string(), expected);
+                    assert!(if_exists);
+                }
+                x => panic!("Unexpected statement {:?}", x),
+            }
+        }
+        assert_eq!(create("lake.db.t"), "CREATE TABLE lake.db.t (a INT)");
+        assert!(parse("CREATE EXTERNAL TABLE t (a INT)").is_err());
+        assert!(parse("CREATE EXTERNAL TABLE db.new (a INT) STORED AS PARQUET").is_err());
+    }
+
+    #[test]
     fn parse_queue_add_options_any_order() -> Result<(), CubeError> {
         // Original order: EXCLUSIVE PRIORITY ORPHANED
         let res = parse_stmt("QUEUE ADD EXCLUSIVE PRIORITY 1 ORPHANED 60 'key' 'value'")?;
@@ -1833,6 +2825,69 @@ mod tests {
         let res = parse_stmt("QUEUE ADD_AND_RETRIEVE 'key' 'value'");
         assert!(res.is_err(), "expected parse error, got: {:?}", res);
 
+        Ok(())
+    }
+
+    #[test]
+    fn versions_belong_to_iceberg_tables() -> Result<(), CubeError> {
+        let parse = |sql: &str| CubeStoreParser::new(sql, None)?.parse_statement();
+        // The library writes the alias before the version.
+        for (sql, parsed) in [
+            (
+                "SELECT * FROM a.\"b.c\".d for version /* 1 */ as of 5 AS x JOIN a.b.d ON true",
+                "SELECT * FROM a.\"b.c\".d AS x FOR SYSTEM_TIME AS OF 5 JOIN a.b.d ON true",
+            ),
+            (
+                "SELECT * FROM a.b.c FOR TIMESTAMP AS OF now() - 1 x",
+                "SELECT * FROM a.b.c x TIMESTAMP AS OF now() - 1",
+            ),
+            (
+                "SELECT * FROM a.b.c VERSION AS OF 'x' JOIN a.b.c TIMESTAMP AS OF now()",
+                "SELECT * FROM a.b.c FOR SYSTEM_TIME AS OF 'x' JOIN a.b.c TIMESTAMP AS OF now()",
+            ),
+            (
+                "SELECT * FROM a.b.c FOR SYSTEM_TIME AS OF now()",
+                "SELECT * FROM a.b.c TIMESTAMP AS OF now()",
+            ),
+            // These are aliases, whatever else they mean to the parser library.
+            (
+                "SELECT at.x, 'a.b.c FOR VERSION AS OF 1' AS version FROM a.b at JOIN a.b.c version ON true",
+                "SELECT at.x, 'a.b.c FOR VERSION AS OF 1' AS version FROM a.b at JOIN a.b.c version ON true",
+            ),
+        ] {
+            let statement = match parse(sql)? {
+                Statement::Statement(statement) => statement.to_string(),
+                x => panic!("Unexpected {:?}", x),
+            };
+            assert_eq!(statement, parsed);
+        }
+        for sql in [
+            "SELECT * FROM a.b FOR VERSION AS OF 5",
+            "SELECT * FROM b FOR TIMESTAMP AS OF now()",
+            "SELECT * FROM a.b FOR SYSTEM_TIME AS OF now()",
+            "SELECT * FROM a.b.c x FOR VERSION AS OF 5",
+            "SELECT * FROM a.b.c x VERSION AS OF 5",
+            "SELECT * FROM a.b.c AS x TIMESTAMP AS OF now() WHERE true",
+            "SELECT * FROM a.b VERSION AS OF 5",
+            "CREATE TABLE a.b.d AS SELECT * FROM a.b.c x VERSION AS OF 5",
+            "EXPLAIN SELECT * FROM a.b.c x SYSTEM_TIME AS OF now()",
+            "SELECT * FROM a.b.c FOR",
+            "DROP TABLE a.b.c FOR VERSION AS OF 5",
+            "DROP TABLE a.b.c VERSION AS OF 5",
+            "DROP TABLE a.b.c FOR TIMESTAMP AS OF now()",
+            "DROP TABLE a.b FOR VERSION AS OF 5",
+            "DROP TABLE a.b FOR TIMESTAMP AS OF now()",
+        ] {
+            assert!(parse(sql).is_err(), "{}", sql);
+        }
+        for sql in [
+            "SELECT * FROM a.b.c x FOR VERSION AS OF 5",
+            "SELECT * FROM a.b.c AS x FOR TIMESTAMP AS OF now()",
+            "SELECT * FROM a.b FOR VERSION AS OF 5",
+        ] {
+            let error = parse(sql).unwrap_err().to_string();
+            assert!(error.contains("A version has to follow"), "{}", error);
+        }
         Ok(())
     }
 
@@ -2132,6 +3187,61 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+
+    #[test]
+    fn parse_union_of_many_partitions_into_a_shallow_tree() {
+        let partitions = |n: usize| {
+            (0..n)
+                .map(|i| format!("SELECT * FROM pre.`orders{}` UNION ALL ", i))
+                .collect::<String>()
+        };
+        let query = |last: &str| format!("{}{}", partitions(999), last);
+        assert_eq!(depth_of(&query("SELECT * FROM pre.lambda")), 10);
+        // Far more than a tree that isn't balanced could have.
+        let long = format!("{}SELECT * FROM pre.lambda", partitions(20_000));
+        assert!(depth_of(&long) <= 15);
+        for last in [
+            "SELECT a FROM pre.lambda",
+            "SELECT * FROM pre.lambda WHERE 1 = 0",
+            "SELECT * FROM pre.lambda l",
+            "SELECT DISTINCT * FROM pre.lambda",
+            "SELECT * FROM pre.lambda, pre.other",
+        ] {
+            assert_eq!(depth_of(&query(last)), 999, "{}", last);
+        }
+        let short = format!("{}SELECT * FROM pre.lambda", partitions(998));
+        assert_eq!(depth_of(&short), 998);
+    }
+
+    #[test]
+    fn unions_in_the_expressions_of_a_table_are_balanced() {
+        let union = vec!["SELECT * FROM s.t"; 1000].join(" UNION ALL ");
+        for sql in [
+            format!("CREATE TABLE s.u (a int) PARTITION BY ({})", union),
+            format!("CREATE TABLE s.u (a int) WITH (b = ({}))", union),
+            format!("CREATE TABLE s.u (a int) INDEX i (({}))", union),
+        ] {
+            let mut depth = 0;
+            let mut visit = |expr: &Expr| {
+                if let Expr::Subquery(query) = expr {
+                    depth = depth.max(set_operation_depth(&query.body));
+                }
+                ControlFlow::<()>::Continue(())
+            };
+            match parse_stmt(&sql).unwrap() {
+                Statement::CreateTable {
+                    create_table,
+                    indexes,
+                    ..
+                } => {
+                    let _ = visit_expressions(&create_table, &mut visit);
+                    let _ = visit_expressions(&indexes, &mut visit);
+                }
+                other => panic!("expected a table, got {:?}", other),
+            }
+            assert_eq!(depth, 10, "{}", &sql[..60]);
+        }
     }
 
     #[test]

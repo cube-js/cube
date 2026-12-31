@@ -1670,7 +1670,7 @@ describe('API Gateway', () => {
 
     const scheduledRefreshTimeZonesFactory = () => (['UTC', 'America/Los_Angeles']);
 
-    const appPrepareFactory = async (scope?: string[]) => {
+    const appPrepareFactory = async (scope?: string[], options: Partial<ApiGatewayOptions> = {}) => {
       const playgroundAuthSecret = 'test12345';
       const { app } = await createApiGateway(
         new AdapterApiMock(),
@@ -1680,7 +1680,8 @@ describe('API Gateway', () => {
           playgroundAuthSecret,
           refreshScheduler: () => new RefreshSchedulerMock(),
           scheduledRefreshContexts: () => Promise.resolve(scheduledRefreshContextsFactory()),
-          scheduledRefreshTimeZones: scheduledRefreshTimeZonesFactory
+          scheduledRefreshTimeZones: scheduledRefreshTimeZonesFactory,
+          ...options
         }
       );
       const token = generateAuthToken({ uid: 5, scope }, {}, playgroundAuthSecret);
@@ -1830,6 +1831,32 @@ describe('API Gateway', () => {
 
         await request(app)[method](`/cubejs-system/v1/${route}`).expect(403);
       });
+    });
+
+    test('pre-aggregations/timezones awaits an async scheduledRefreshTimeZones', async () => {
+      const { app, token } = await appPrepareFactory(['dev-token'], {
+        scheduledRefreshTimeZones: async () => scheduledRefreshTimeZonesFactory()
+      });
+
+      const res = await request(app).get('/cubejs-system/v1/pre-aggregations/timezones')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      expect(res.body).toEqual({ timezones: scheduledRefreshTimeZonesFactory() });
+    });
+
+    test('pre-aggregations/timezones returns an error when scheduledRefreshTimeZones rejects', async () => {
+      const { app, token } = await appPrepareFactory(['dev-token'], {
+        scheduledRefreshTimeZones: async () => {
+          throw new Error('Time zones are unavailable');
+        }
+      });
+
+      const res = await request(app).get('/cubejs-system/v1/pre-aggregations/timezones')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(500);
+
+      expect(res.body.error).toContain('Time zones are unavailable');
     });
 
     test('pre-aggregations reads refresh SQL without expanding partitions', async () => {

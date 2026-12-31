@@ -1,0 +1,86 @@
+name: Release patch version
+
+# The app's key must stay in the `release` environment, with its deployment branches limited to
+# master: otherwise a copy of this file edited on another branch can skip the admin check.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-patch
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release patch version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    env:
+      CUBESTORE_SKIP_POST_INSTALL: true
+      # Versioning needs no built dependencies, so don't run their install scripts next to the token
+      YARN_ENABLE_SCRIPTS: false
+    steps:
+      # Not a job of its own, since "Re-run failed jobs" would skip it. triggering_actor is who
+      # started this attempt, while actor is always who started the first one.
+      - name: Check that the release is started by an admin from master
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASER: ${{ github.triggering_actor }}
+        run: |
+          PERMISSION=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$RELEASER/permission" --jq .permission)
+          if [ "$PERMISSION" != "admin" ]; then
+            echo "::error::Only repository admins can release, $RELEASER has '$PERMISSION' access"
+            exit 1
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+            echo "::error::Run this workflow from master, not from $GITHUB_REF"
+            exit 1
+          fi
+      # Tags pushed with GITHUB_TOKEN don't start other workflows, so publish.yml wouldn't run
+      - name: Create a token of the release app
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The branch and not the commit of the run: lerna refuses a detached HEAD, and master
+          # could have moved while the run was queued
+          ref: master
+          # lerna builds the changelog from the commits since the last tag
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+      - name: Install Node.js 24.x
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - name: Yarn install
+        run: yarn install --immutable
+      # The version hook of rust/cubestore updates Cargo.lock with the toolchain pinned there
+      - name: Install Rust
+        working-directory: rust/cubestore
+        run: rustup toolchain install
+      - name: Release
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          # Yarn defaults to immutable installs on CI, but the bump has to update yarn.lock.
+          # lerna-publish.sh has its own check for unexpected changes.
+          YARN_ENABLE_IMMUTABLE_INSTALLS: false
+        run: |
+          BOT_ID=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "$BOT_ID+${APP_SLUG}[bot]@users.noreply.github.com"
+          ./lerna-publish.sh patch --yes
+      - name: Write summary
+        env:
+          RELEASER: ${{ github.triggering_actor }}
+        run: |
+          TAG="v$(jq -r .version lerna.json)"
+          echo "Released [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG), started by $RELEASER" >> "$GITHUB_STEP_SUMMARY"

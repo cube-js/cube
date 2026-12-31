@@ -1,6 +1,7 @@
 use crate::config::processing_loop::ProcessingLoop;
 use crate::sql::{InlineTables, SqlDialect, SqlQueryContext, SqlService};
 use crate::table::TableValue;
+use crate::util::strings::sql_for_log;
 use crate::util::time_span::warn_long;
 use crate::{app_metrics, metastore, CubeError};
 use async_trait::async_trait;
@@ -66,6 +67,7 @@ impl<W: io::Write + Send> AsyncMysqlShim<W> for Backend {
                     process_id: None,
                     parameters: None,
                     dialect: SqlDialect::Legacy,
+                    stream_result: false,
                 },
                 query,
             )
@@ -78,7 +80,7 @@ impl<W: io::Write + Send> AsyncMysqlShim<W> for Backend {
             error!(
                 "Error during query processing: {}\nQuery: {}",
                 e.display_with_backtrace(),
-                query
+                sql_for_log(query)
             );
             results.error(ErrorKind::ER_INTERNAL_ERROR, e.message.as_bytes())?;
             return Ok(());

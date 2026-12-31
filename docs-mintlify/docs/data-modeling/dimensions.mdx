@@ -272,10 +272,11 @@ cube(`orders`, {
 
 ### Time dimension granularity references
 
-The SQL API, the GraphQL API and BI tools group a time dimension only by the
-default granularities. To give them a custom granularity, or a column that is
-always at one granularity, reference the time dimension with that granularity.
-The result is a time dimension that they query like any other:
+The GraphQL API and BI tools group a time dimension only by the default
+granularities. The SQL API accepts a custom granularity by name only in [some
+queries][ref-sql-api-date-functions]. To use a custom granularity everywhere, or to
+get a column that is always at one granularity, reference the time dimension with
+that granularity. The result is a time dimension that you query like any other:
 
 <CodeGroup>
 
@@ -682,6 +683,7 @@ view(`users_view`, {
 [ref-measures-page]: /docs/data-modeling/measures
 [ref-joins]: /docs/data-modeling/joins
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-sql-api-date-functions]: /reference/core-data-apis/sql-api/reference#date/time-functions
 [ref-partition-preaggs]: /docs/pre-aggregations/using-pre-aggregations#partitioning
 [ref-incremental-preaggs]: /reference/data-modeling/pre-aggregations#incremental
 [ref-custom-granularity-recipe]: /recipes/data-modeling/custom-granularity

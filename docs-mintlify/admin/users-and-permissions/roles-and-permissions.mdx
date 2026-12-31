@@ -28,9 +28,11 @@ Admins count as Developer seats (see [How are seats counted?][ref-seats]).
 | Permission | Admin | Developer | Explorer | Viewer |
 | --- | :---: | :---: | :---: | :---: |
 | Manage users and account settings | ✅ | ❌ | ❌ | ❌ |
+| View billing and manage [budgets][ref-budgets] | ✅ | ❌ | ❌ | ❌ |
 | See other users' chats and every automation | ✅ | ❌ | ❌ | ❌ |
 | Have the agent email other workspace members | ✅ | ❌ | ❌ | ❌ |
 | Manage deployments and their settings | ✅ | ✅ | ❌ | ❌ |
+| Manage [monitoring alerts][ref-alerts] | ✅ | ✅ | ❌ | ❌ |
 | Edit the data model | ✅ | ✅ | ❌ | ❌ |
 | Run SQL queries against data sources | ✅ | ✅ | ❌ | ❌ |
 | Explore the data model in Cube | ✅ | ✅ | ✅ | ❌ |
@@ -44,19 +46,33 @@ Admins count as Developer seats (see [How are seats counted?][ref-seats]).
 | Download data as CSV, PNG or PDF | ✅ | ✅ | ✅ | ✅ |
 | Have the agent email you | ✅ | ✅ | ✅ | ✅ |
 
+The Developer role can manage monitoring alerts only on the Enterprise plan. On
+the Premium plan, only admins can. A [custom role][ref-custom-roles] can grant
+access to [monitoring alerts][ref-alerts-access] with the [alert
+actions][ref-alert-actions], and to [budgets][ref-budgets-access] with the alert
+actions plus **View billing**.
+
 What a user can do with dashboard comments depends on their [access
 level][ref-sharing-comments] to the dashboard's workbook.
 
 ## Restricting data downloads
 
-By default, every role can download query results as CSV files from workbooks,
-Analytics Chat, published dashboards and drill-downs, and PNG or PDF files of
-dashboards, their charts, workbook reports and drill-down results. You can
-restrict this for everyone or for some users.
+By default, every role can download:
+
+- Query results as CSV files, from workbooks, Analytics Chat, published
+  dashboards and drill-downs.
+- PNG or PDF files of dashboards, their charts, workbook reports and drill-down
+  results.
+- The files that [runs][ref-automation-runs] of their own automations produce.
+
+Admins, and users with both the **View billing** and **Download data**
+permissions, can also export [AI requests][ref-ai-requests] as CSV. You can
+restrict downloads for everyone or for some users.
 
 **For everyone:** go to **Admin → Settings** and turn off **Allow data
 downloads**. Download controls then disappear everywhere, for admins and in
-embedded dashboards too.
+embedded dashboards too. The CSV exports of the audit log, users and billing
+statements stay available.
 
 <Frame>
   <img
@@ -77,8 +93,10 @@ without the **Download data** permission, and take away their built-in role,
 which grants it. For many users at once, see [Replacing a
 built-in role](#replacing-a-built-in-role). The **Download data** permission
 doesn't apply to admins: they can download unless **Allow data downloads** is
-off. In an embedded dashboard, the [`allowExport`][ref-embed-export] parameter
-decides instead of the user's role.
+off. It doesn't apply in [Usage Analytics][ref-usage-analytics-download] either:
+everyone who can open it can download unless the switch is off. In an embedded
+dashboard, the [`allowExport`][ref-embed-export] parameter decides instead of the
+user's role.
 
 **Allow data downloads** and the **Download data** permission only hide download
 actions: users still see query results on screen.
@@ -200,6 +218,8 @@ but not the custom role yet:
 Only admins can make these calls. With an API key, use an admin's key with **All
 deployments**: a key limited to specific deployments gets `403`.
 
+[ref-automation-runs]: /docs/explore-analyze/automations/monitor-runs#inspect-a-run
+[ref-ai-requests]: /admin/account-billing/ai-tokens#export-ai-requests
 [ref-manage-users]: /admin/users-and-permissions/manage-users
 [ref-groups-roles]: /admin/users-and-permissions/user-groups#assign-roles-to-a-group
 [ref-sso-roles]: /admin/sso#advanced-settings
@@ -211,6 +231,7 @@ deployments**: a key limited to specific deployments gets `403`.
 [ref-custom-roles-email]: /admin/users-and-permissions/custom-roles#email-permissions
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-sharing-comments]: /docs/organize-content/sharing#dashboard-comments
+[ref-usage-analytics-download]: /admin/monitoring/usage-analytics#download-data
 [ref-embed-export]: /embedding/iframe/dashboards#allow-csv-export
 [ref-access-policies]: /docs/data-modeling/data-access-policies
 [ref-agent-views]: /admin/ai#properties
@@ -222,3 +243,8 @@ deployments**: a key limited to specific deployments gets `403`.
 [ref-cli]: /reference/cli/users-and-access#roles
 [ref-cli-users]: /reference/cli/users-and-access#users
 [ref-break-out]: /docs/explore-analyze/charts/drilling-down#breaking-out-a-value
+[ref-alerts]: /admin/monitoring/alerts
+[ref-budgets]: /admin/account-billing/budgets
+[ref-alerts-access]: /admin/monitoring/alerts#give-a-teammate-access-to-alerts
+[ref-budgets-access]: /admin/account-billing/budgets#create-a-budget
+[ref-alert-actions]: /admin/users-and-permissions/custom-roles/cli-and-api#alert-actions-global

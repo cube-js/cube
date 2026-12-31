@@ -1,11 +1,11 @@
 ---
-title: Querying data APIs
-description: Find out what order, row limit and time zone a query gets by default, and which query types each data API runs.
+title: Querying Core Data APIs
+description: Find out what order, row limit and time zone a query gets by default, and which query types each Core Data API runs.
 ---
 
 Use this page to find out what order, row limit and time zone a query to your
 [data model][ref-data-model] gets when it doesn't set them, and which [query
-types](#query-types) each of Cube's [data APIs][ref-apis] runs.
+types](#query-types) each of Cube's [Core Data APIs][ref-apis] runs.
 
 ## Query defaults
 
@@ -64,7 +64,8 @@ the same time zone for time dimension values in result sets. To change it, set
 environment variable in Cube Core.
 
 You can also use the `timezone` option with [REST (JSON) API][ref-rest-api-query-format-options]
-or [GraphQL API][ref-ref-graphql-api-args] to specify the time zone for a query.
+or [GraphQL API][ref-ref-graphql-api-args] to specify the time zone for a query. In the
+[SQL API][ref-sql-api], set it for the session with [`SET TIME ZONE`][ref-sql-api-set].
 Cube converts `time` dimensions to the query's time zone. It also converts them
 when a query lists them in `dimensions` instead of `timeDimensions`, unless
 [`CUBESQL_SQL_PUSH_DOWN`](/reference/configuration/environment-variables#cubesql_sql_push_down)
@@ -284,8 +285,10 @@ LIMIT 10;
 Only the [SQL API][ref-sql-api] runs queries with pushdown. Unlike [queries with post-processing](#query-with-post-processing), they can
 have arbitrary structure and contain most SQL functions and operators.
 
-Queries with pushdown are not reducible to [regular
-queries](#regular-query) and post-processing on top of them. To execute a query
+Cube uses pushdown for a query that it can't run as a [regular query](#regular-query),
+even with post-processing. It also uses pushdown for window functions, and for some
+queries that post-processing could get wrong, such as sorting a result that is cut off at the [row
+limit](#row-limit). To execute a query
 with pushdown, Cube transforms it and generates the SQL for an
 upstream [data source][ref-data-sources].
 Learn more in the [SQL API documentation][ref-sql-api-qpd].
@@ -377,8 +380,8 @@ truncated by granularity as usual, but not grouped by.
 
 You can make a regular query ungrouped by using the `ungrouped` option with
 [REST (JSON) API][ref-rest-api-query-format-options] or [GraphQL API][ref-ref-graphql-api-args].
-For the [SQL API][ref-sql-api], you can omit the `GROUP BY` statement from the
-SQL API query.
+For the [SQL API][ref-sql-api], write a query with no `GROUP BY`, `DISTINCT` or aggregate functions.
+This needs [query pushdown](#query-with-pushdown), which is on by default.
 
 By default, ungrouped queries don't have to include [primary
 keys][ref-primary-key]. To require the primary keys of all cubes in a query as
@@ -412,16 +415,18 @@ called `count` to be defined in the cube or view. Add one to resolve this issue.
   [row limit](#row-limit), returns only up to that limit. A sum or a sort on top
   of it then reads only some of the rows. To read every row, turn on
   [streaming mode][ref-sql-api-streaming]. To get an error instead of a partial
-  result, set
+  result in some of these cases, such as a sort, set
   [`CUBESQL_FAIL_ON_LIMITLESS_POST_PROCESSING`](/reference/configuration/environment-variables#cubesql_fail_on_limitless_post_processing)
-  to `true`.
+  to `true`. See [Results that are cut off][ref-row-limit-edge-case].
 
 
 [wiki-utc-time-zone]: https://en.wikipedia.org/wiki/Coordinated_Universal_Time
 [ref-data-model]: /docs/data-modeling/overview
 [ref-playground]: /docs/explore-analyze/playground
-[ref-apis]: /reference
+[ref-apis]: /reference/core-data-apis
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-row-limit-edge-case]: /reference/core-data-apis/sql-api/query-format#row-limit-edge-case
+[ref-sql-api-set]: /reference/core-data-apis/sql-api/reference#set
 [ref-sql-api-qpp]: /reference/core-data-apis/sql-api/query-format#query-post-processing
 [ref-sql-api-qpd]: /reference/core-data-apis/sql-api/query-format#query-pushdown
 [ref-rest-api]: /reference/core-data-apis/rest-api

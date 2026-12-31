@@ -143,8 +143,8 @@ built-in roles of the same names grant, for comparison:
   **Download data** and **Create automations** on every deployment.
 - **Developer:** every deployment action except **Access chat history** and the
   **View all** and **Manage all** actions for scheduled tasks and automations.
-  Its global permissions include **Manage deployments (account-wide)** and
-  **Issue OAuth tokens**.
+  Its global permissions include **Manage deployments (account-wide)**, **Issue
+  OAuth tokens** and the [alert actions][ref-alert-actions].
 - **All three roles:** the global permissions **Sign in to Cube Platform**,
   **Use AI chat in the UI** and **Send email to yourself**.
 
@@ -200,8 +200,8 @@ role grants:
 | ------------------------------------ | ----------------------------------- | --------------------------------------------------------- |
 | Cube Platform access                 | Sign in to Cube Platform            | Sign in to Cube in a browser. See [Cube Platform access](#console-access). |
 | Cube Platform access                 | Provision users with SCIM           | Without being an admin, own the API key that your identity provider uses for SCIM. See [SCIM without an admin's API key](#scim-provisioning). |
-| Audit & billing                      | Manage audit log                    | Access and configure the audit log.                       |
-| Audit & billing                      | View billing                        | View invoices and usage.                                  |
+| Audit & billing                      | Manage audit log                    | Open the audit log and export its events.                 |
+| Audit & billing                      | View billing                        | View invoices and usage. With the [alert actions][ref-alert-actions], also manage [budgets][ref-manage-budgets]. |
 | Audit & billing                      | View Usage Analytics                | Open [Usage Analytics](/admin/monitoring/usage-analytics), build and publish dashboards there, and export its data. Billing data also needs **View billing**. |
 | Customization                        | Manage chart palettes               | Create and edit account-wide chart palettes.              |
 | Customization                        | Manage dashboard themes             | Create and edit account-wide dashboard themes.            |
@@ -212,6 +212,11 @@ role grants:
 | AI                                   | Use AI chat in the UI               | See the AI chat in Cube. Checked on a new role. Using the chat also needs **Access AI agents** on the deployment. See [AI without the chat in Cube](#ai-without-the-chat-in-cube). |
 | AI                                   | Send email to yourself              | Have the agent send email only to the address on your Cube account. See [Email permissions](#email-permissions). |
 | AI                                   | Send email to workspace members     | Have the agent send email to you, to other active workspace members, and to user groups. See [Email permissions](#email-permissions). |
+
+The role builder doesn't offer the [alert actions][ref-alert-actions], which
+grant access to alerts and, together with **View billing**, to budgets. Add them
+[from the CLI or API][ref-cli-and-api]. Saving the role in the builder keeps
+them.
 
 #### AI without the chat in Cube
 
@@ -403,7 +408,7 @@ adds later, or check the actions you need:
 | Evaluations | View evaluations                    | See [eval runs][ref-evals], their status, scores and results. In Cube, opening **Evals** also needs **View data model**, **Edit data model** or **Edit data model on dev branches**. |
 | Evaluations | Run evaluations                     | **View evaluations**, plus start eval runs. |
 | Evaluations | Manage evaluations                  | **Run evaluations**, plus delete eval runs. |
-| Data export | Download data                       | Download query results as CSV from workbooks, Analytics Chat, published dashboards and drill-downs; PNG or PDF files of dashboards, their charts, workbook reports and drill-down results; and the files that [automation runs][ref-automation-runs] produce. For another owner's runs, see [Automation runs](#automation-runs). See also [Data download controls][ref-data-download-controls]. |
+| Data export | Download data                       | Download query results as CSV from workbooks, Analytics Chat, published dashboards and drill-downs; PNG or PDF files of dashboards, their charts, workbook reports and drill-down results; [AI requests][ref-ai-requests] as CSV; and the files that [automation runs][ref-automation-runs] produce. Exporting AI requests also needs **View billing**. The export covers all deployments, even if the role grants **Download data** on only one. For another owner's runs, see [Automation runs](#automation-runs). See also [Data download controls][ref-data-download-controls]. |
 | Monitoring  | Access query history                | View the deployment's query history, performance and traces.                                                                                                             |
 | Monitoring  | Access chat history                 | View other users' conversations in the deployment, from Analytics Chat and the Excel and Google Sheets add-ins, on **Monitoring → Chat history**. Also lets you read the agent's answer and transcript in an automation run that used someone else's access: see [Automation runs](#automation-runs). |
 | Pre-aggregations | View pre-aggregations          | Open the [Pre-Aggregations][ref-pre-aggregations-page] page to view partitions, build history and build errors, without starting or cancelling builds.                    |
@@ -476,6 +481,7 @@ uses:
   the [Platform API][ref-api-run-transcript], always needs **Access chat
   history**.
 
+[ref-ai-requests]: /admin/account-billing/ai-tokens#export-ai-requests
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-access-policies-viewer]: /docs/data-modeling/access-policies-viewer
@@ -662,3 +668,5 @@ The API name of each permission, which the CLI and the API take and the audit
 log shows, is in the [action catalog][ref-action-catalog].
 
 [ref-action-catalog]: /admin/users-and-permissions/custom-roles/cli-and-api#action-catalog
+[ref-alert-actions]: /admin/users-and-permissions/custom-roles/cli-and-api#alert-actions-global
+[ref-manage-budgets]: /admin/account-billing/budgets#create-a-budget

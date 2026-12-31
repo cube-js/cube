@@ -766,8 +766,8 @@ A warning: the view publishes without a member a Metric View can't hold, and the
 queryable in Cube. The member is one of these:
 
 - A measure that would over-count.
-- A measure with no Metric View form, such as a multi-stage measure with `time_shift`, `grain`,
-  `group_by`, `reduce_by` or `add_group_by`, a `rolling_window` measure, or a `rank` measure.
+- A measure with no Metric View form, such as a multi-stage measure with `time_shift` or
+  `grain`, a `rolling_window` measure, or a `rank` measure.
 - A member of an entry whose `join_path` crosses a `one_to_many` join, or a join whose condition,
   or an `OR` branch of it, reads no column of the joined cube, or a member that reads a cube
   behind such a join.

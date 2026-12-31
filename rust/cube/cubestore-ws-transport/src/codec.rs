@@ -26,6 +26,7 @@ pub fn encode_query(message_id: u32, connection_id: &str, sql: &str) -> Bytes {
             parameters: None,
             response_format: QueryResultFormat::Arrow,
             dialect: SqlDialect::Legacy,
+            stream_window: 0,
         },
     );
 

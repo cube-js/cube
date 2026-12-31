@@ -2,14 +2,18 @@ use crate::queryplanner::compat_udafs::compat_aggregate_udfs;
 use crate::queryplanner::compat_udfs::compat_scalar_udfs;
 use crate::queryplanner::hll::{Hll, HllUnion};
 use crate::queryplanner::info_schema::timestamp_nanos_or_panic;
+use crate::queryplanner::numeric_ops::numeric_op_udfs;
+use crate::queryplanner::trino_udfs::{date_add_units, trino_aggregate_udfs, trino_scalar_udfs};
 use crate::queryplanner::udf_xirr::{XirrUDF, XIRR_UDAF_NAME};
 use crate::CubeError;
 use chrono::{DateTime, Datelike, Duration, Months, NaiveDateTime};
+use cubehll::HllSketch;
 use datafusion::arrow::array::{
     Array, ArrayRef, BinaryArray, StringArray, TimestampNanosecondArray, UInt64Builder,
 };
 use datafusion::arrow::buffer::ScalarBuffer;
 use datafusion::arrow::datatypes::{DataType, IntervalUnit, TimeUnit};
+use datafusion::common::cast::{as_binary_array, as_string_array};
 use datafusion::error::DataFusionError;
 use datafusion::logical_expr::function::AccumulatorArgs;
 use datafusion::logical_expr::simplify::{ExprSimplifyResult, SimplifyContext};
@@ -35,6 +39,8 @@ pub fn registerable_scalar_udfs_iter() -> impl Iterator<Item = ScalarUDF> {
     ]
     .into_iter()
     .chain(compat_scalar_udfs())
+    .chain(trino_scalar_udfs())
+    .chain(numeric_op_udfs())
 }
 
 #[derive(Copy, Clone, Debug, Serialize, Deserialize)]
@@ -46,10 +52,12 @@ pub enum CubeAggregateUDFKind {
 pub fn registerable_aggregate_udfs_iter() -> impl Iterator<Item = AggregateUDF> {
     [
         AggregateUDF::new_from_impl(HllMergeUDF::new()),
+        AggregateUDF::new_from_impl(ApproxSetUDF::new()),
         AggregateUDF::new_from_impl(XirrUDF::new()),
     ]
     .into_iter()
     .chain(compat_aggregate_udfs())
+    .chain(trino_aggregate_udfs())
 }
 
 pub fn aggregate_udf_by_kind(k: CubeAggregateUDFKind) -> AggregateUDF {
@@ -563,7 +571,19 @@ impl DateAddSub {
         }
     }
     pub fn new_add() -> DateAddSub {
-        Self::new(true)
+        let mut function = Self::new(true);
+        if let TypeSignature::OneOf(variants) = &mut function.signature.type_signature {
+            // `date_add(unit, count, time)`, as in Trino.
+            let times = [
+                DataType::Date32,
+                DataType::Timestamp(TimeUnit::Nanosecond, None),
+                DataType::Timestamp(TimeUnit::Nanosecond, Some(TIMEZONE_WILDCARD.into())),
+            ];
+            variants.extend(
+                times.map(|time| TypeSignature::Exact(vec![DataType::Utf8, DataType::Int64, time])),
+            );
+        }
+        function
     }
     pub fn new_sub() -> DateAddSub {
         Self::new(false)
@@ -587,6 +607,9 @@ impl ScalarUDFImpl for DateAddSub {
         &self.signature
     }
     fn return_type(&self, arg_types: &[DataType]) -> Result<DataType, DataFusionError> {
+        if let [_, _, time] = arg_types {
+            return Ok(time.clone());
+        }
         if arg_types.len() != 2 {
             return Err(DataFusionError::Internal(format!(
                 "DateAddSub return_type expects 2 arguments, got {:?}",
@@ -605,6 +628,9 @@ impl ScalarUDFImpl for DateAddSub {
         &self,
         args: datafusion::logical_expr::ScalarFunctionArgs,
     ) -> Result<ColumnarValue, DataFusionError> {
+        if args.args.len() == 3 {
+            return date_add_units(&args);
+        }
         let inputs = &args.args[..];
         use datafusion::arrow::compute::kernels::numeric::add;
         use datafusion::arrow::compute::kernels::numeric::sub;
@@ -834,6 +860,127 @@ impl HllMergeAccumulator {
 
 pub fn read_sketch(data: &[u8]) -> Result<Hll, DataFusionError> {
     return Hll::read(&data).map_err(|e| DataFusionError::Execution(e.message));
+}
+
+/// approx_set(), creates a HyperLogLog sketch of the values. As in Presto, the sketch is in the
+/// format of Airlift and has 4096 buckets.
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct ApproxSetUDF {
+    signature: Signature,
+}
+
+impl ApproxSetUDF {
+    fn new() -> ApproxSetUDF {
+        ApproxSetUDF {
+            signature: Signature::user_defined(Volatility::Immutable),
+        }
+    }
+}
+
+impl AggregateUDFImpl for ApproxSetUDF {
+    fn name(&self) -> &str {
+        "approx_set"
+    }
+
+    fn signature(&self) -> &Signature {
+        &self.signature
+    }
+
+    /// Values are hashed as strings, so equal values of different types, e.g. of integers with
+    /// different widths, count as one.
+    fn coerce_types(&self, arg_types: &[DataType]) -> Result<Vec<DataType>, DataFusionError> {
+        if arg_types.len() != 1 {
+            return Err(DataFusionError::Plan(format!(
+                "approx_set expects 1 argument, got {}",
+                arg_types.len()
+            )));
+        }
+        Ok(vec![DataType::Utf8])
+    }
+
+    fn return_type(&self, _arg_types: &[DataType]) -> Result<DataType, DataFusionError> {
+        Ok(DataType::Binary)
+    }
+
+    fn accumulator(
+        &self,
+        _acc_args: AccumulatorArgs,
+    ) -> Result<Box<dyn Accumulator>, DataFusionError> {
+        Ok(Box::new(ApproxSetAccumulator { sketch: None }))
+    }
+}
+
+const APPROX_SET_BUCKETS: u32 = 4096;
+
+#[derive(Debug)]
+struct ApproxSetAccumulator {
+    sketch: Option<HllSketch>,
+}
+
+impl ApproxSetAccumulator {
+    fn sketch(&mut self) -> Result<&mut HllSketch, DataFusionError> {
+        if self.sketch.is_none() {
+            let sketch = HllSketch::new(APPROX_SET_BUCKETS).map_err(CubeError::from)?;
+            self.sketch = Some(sketch);
+        }
+        Ok(self.sketch.as_mut().unwrap())
+    }
+}
+
+impl Accumulator for ApproxSetAccumulator {
+    fn update_batch(&mut self, values: &[ArrayRef]) -> Result<(), DataFusionError> {
+        let values = as_string_array(&values[0])?;
+        if values.null_count() == values.len() {
+            return Ok(());
+        }
+        let sketch = self.sketch()?;
+        for value in values.iter().flatten() {
+            sketch.insert(value.as_bytes());
+        }
+        Ok(())
+    }
+
+    fn evaluate(&mut self) -> Result<ScalarValue, DataFusionError> {
+        self.peek_evaluate()
+    }
+
+    // Cube ext:
+    /// The sketch of no values is empty bytes, as in `merge`.
+    fn peek_evaluate(&self) -> Result<ScalarValue, DataFusionError> {
+        let sketch = self.sketch.as_ref().map_or_else(Vec::new, |s| s.write());
+        Ok(ScalarValue::Binary(Some(sketch)))
+    }
+
+    fn size(&self) -> usize {
+        size_of::<Self>() + self.sketch.as_ref().map_or(0, |s| s.allocated_size())
+    }
+
+    fn state(&mut self) -> Result<Vec<ScalarValue>, DataFusionError> {
+        self.peek_state()
+    }
+
+    fn merge_batch(&mut self, states: &[ArrayRef]) -> Result<(), DataFusionError> {
+        for state in as_binary_array(&states[0])?.iter().flatten() {
+            if !state.is_empty() {
+                let state = HllSketch::read(state).map_err(CubeError::from)?;
+                self.sketch()?.merge_with(&state);
+            }
+        }
+        Ok(())
+    }
+
+    fn reset(&mut self) -> Result<(), DataFusionError> {
+        self.sketch = None;
+        Ok(())
+    }
+
+    fn peek_state(&self) -> Result<Vec<ScalarValue>, DataFusionError> {
+        Ok(vec![self.peek_evaluate()?])
+    }
+
+    fn supports_cube_ext(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Hash)]

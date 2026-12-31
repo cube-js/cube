@@ -773,7 +773,7 @@ Common time formats:
 | `%I:%M %p` | 02:30 PM |
 | `%A, %B %d` | Thursday, December 04 |
 | `Q%q %Y` | Q4 2025 |
-| `Week %V, %Y` | Week 49, 2025 |
+| `Week %V, %G` | Week 49, 2025 |
 
 ### `currency`
 
@@ -824,6 +824,11 @@ Every link is available from a table's [cell menu][ref-cell-menu]. See
 [Links][ref-links-concept] for how links work. Links require Cube v1.6.53 or
 newer.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f1a1b0ac-79bd-41ad-a1db-f68553d32101/-/format/auto/-/quality/smart/dimension-links-cell-menu-light.png" alt="Table chart with Status values rendered as links and the cell menu open on a Status value, listing the Search the web and Open order details links above Copy value" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d38b0b46-e0a1-437e-9fe4-f52d31ba8cbe/-/format/auto/-/quality/smart/dimension-links-cell-menu-dark.png" alt="Table chart with Status values rendered as links and the cell menu open on a Status value, listing the Search the web and Open order details links above Copy value" />
+</Frame>
+
 Each link has a `name` and a `label`. The `name` is unique within the dimension,
 follows the [naming conventions][ref-naming], and is used in the [link
 dimension](#synthetic-dimensions) name. The `label` is the text viewers see.
@@ -844,9 +849,10 @@ value of the dimension with the link. Otherwise, a table splits each value of
 the dimension into several rows, one per address, and divides its measures among
 them.
 
-`icon` is the name of a [Tabler icon][link-tabler] to show next to the label, in
-kebab-case without a prefix, such as `brand-google`, `external-link`,
-`layout-dashboard` or `send`. Without it, a default link icon is shown.
+`icon` is the name of the [Tabler icon][link-tabler] to show next to the label:
+`brand-google`, `external-link`, `file-text`, `layout-dashboard`, `link`, `mail`,
+`report`, `search`, `send`, `user` or `world`. Without it, or with any other
+name, a default link icon is shown.
 
 `primary: true` marks the link that renders inline on the cell value. Only one
 link of a dimension can set it. In a row where that link has no address, the cell
@@ -1390,7 +1396,8 @@ It needs the dimension's [`sql`](#sql): a dimension with `case` can't have it.
 | `keep_only` | Members whose filters the inner stage keeps. It drops all other filters, and any `or` group that has one of those as a branch. |
 | `include` | Filters that the inner stage adds, whatever the query filters by. |
 
-`exclude` and `keep_only` take dimensions and segments of the cube, and treat
+`exclude` and `keep_only` take dimensions and segments of the cube or of cubes it
+joins, and treat
 `or` groups as the [`filter`][ref-measure-filter] of measures does. They can't be
 combined, but each can be combined with `include`. Each `include` entry is a
 filter in the [query format][ref-filters-query], with the member named with its
@@ -1425,18 +1432,32 @@ Any other interval, such as `5 days` or `1 year 6 months`, needs `origin`.
 `offset` and `origin` can't be combined.
 
 You can query a custom granularity by name through the [REST (JSON)
-API][ref-rest-api], but not through the [SQL API][ref-sql-api] or the [GraphQL
-API][ref-graphql-api]: the SQL API
-supports only the default granularities in `DATE_TRUNC`, and the GraphQL schema
-has fields only for the default granularities. To query a custom granularity
-through them or a BI tool, use a [proxy dimension][ref-proxy-granularity] that
-references it.
+API][ref-rest-api], and in some queries through the SQL API, with
+[`DATE_TRUNC`][ref-sql-api-date-functions]. The [GraphQL API][ref-graphql-api] has fields
+only for the default granularities. In other SQL API queries, the GraphQL API and BI tools,
+use a [proxy dimension][ref-proxy-granularity] that references the custom granularity.
 
 Custom granularities work with these [data sources][ref-data-sources]: Amazon
-Athena, Amazon Redshift, ClickHouse, Databricks, DuckDB, Google BigQuery,
-Microsoft SQL Server, MySQL, Postgres and Snowflake.
-[File an issue](https://github.com/cube-js/cube/issues) if you need another data
-source.
+Athena, Amazon Redshift, Apache Pinot, ClickHouse, Cube Store, Databricks, DuckDB,
+Google BigQuery, Microsoft SQL Server, MySQL, Oracle, Postgres, Presto, QuestDB,
+Snowflake and Trino. [File an issue](https://github.com/cube-js/cube/issues) if you
+need another data source.
+
+An `interval` with a quantity of 1 and a single unit, such as `1 week`, works with all
+of them. The exception is `1 quarter` on QuestDB: use `3 months` instead. These data
+sources limit other intervals:
+
+| Data source | Limits of `interval` |
+|---|---|
+| Amazon Athena, Presto, QuestDB, Trino | Only a single unit, with any quantity, such as `15 minutes` or `6 months`: `1 year 6 months` fails. |
+| Amazon Redshift, Oracle | Can't mix years, quarters or months with weeks, days or smaller units. |
+| Cube Store | See its [Limitations](/admin/connect-to-data/data-sources/cube-store#limitations). |
+| Databricks | A number of years, months or days, years with months, or units next to each other from days to seconds, such as `1 day 12 hours`. Others, such as `15 minutes`, fail. Instead of `2 weeks`, use `14 days`, and instead of `2 quarters`, `6 months`. |
+| Google BigQuery | A single unit with any quantity, or units next to each other from years to seconds, without quarters and weeks: `1 week 2 days` and `1 month 6 hours` fail. |
+| MySQL | A single unit with any quantity, years with months, or units next to each other from days to seconds: `1 month 2 days` and `1 day 30 minutes` fail. |
+
+This example works with all of them except Databricks, which doesn't accept the
+interval of `quarter_hour`:
 
 <CodeGroup>
 
@@ -1742,12 +1763,12 @@ cube(`fiscal_calendar`, {
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
-[ref-apis]: /reference
+[ref-apis]: /reference/core-data-apis
 [link-date-time-string]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date#date_time_string_format
 [ref-custom-granularity-recipe]: /recipes/data-modeling/custom-granularity
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
-[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-date-functions]: /reference/core-data-apis/sql-api/reference#date/time-functions
 [ref-proxy-granularity]: /docs/data-modeling/dimensions#time-dimension-granularity-references
 [ref-ref-hierarchies]: /reference/data-modeling/hierarchies
 [ref-data-sources]: /admin/connect-to-data/data-sources

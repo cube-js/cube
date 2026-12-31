@@ -3,20 +3,15 @@ title: Joins in the SQL API
 description: "Join views in the SQL API to combine measures of several facts without inflated numbers, and join cubes with `CROSS JOIN` or `__cubeJoinField`."
 ---
 
-## Views
+Get members of several cubes in one SQL API query. In most cases, query a
+[view](#views), where the joins are already done. When the facts you need are in
+different views, [join the views](#joining-views-on-a-shared-dimension). To combine cubes
+that no view covers, [join the cubes](#cross-join-and-__cubejoinfield).
 
-The best practice is to use [views][ref-views] to specify explicit [join
-paths][ref-join-paths] for SQL API queries.
+## Query a view {#views}
 
-While BI tools would see a view as a table, in fact, no materialization is performed
-until Cube is queried through the SQL API. At the query time, Cube will try to maximize
-member pushdown, so only required parts of the view are materialized at query time.
-
-Cube also solves fan and chasm traps based on the dimensions selected in the query, so
-if measure aggregation types are properly set up, you will see correct results in BI tools
-even though cubes and views are seen just as tables.
-
-Consider the following data model:
+A [view][ref-views] brings members of several cubes together along the [join
+paths][ref-join-paths] you choose, so BI tools see one table and need no joins:
 
 <CodeGroup>
 
@@ -31,8 +26,7 @@ views:
 
       - join_path: orders.users
         prefix: true
-        includes: 
-          - id
+        includes:
           - city
           - state
 ```
@@ -42,12 +36,12 @@ view(`orders_users`, {
   cubes: [
     {
       join_path: orders,
-      includes: ['status', 'count']
+      includes: [`status`, `count`]
     },
     {
       join_path: orders.users,
       prefix: true,
-      includes: ['id', 'city', 'state']
+      includes: [`city`, `state`]
     }
   ]
 })
@@ -55,157 +49,57 @@ view(`orders_users`, {
 
 </CodeGroup>
 
-With this data model, here's how you can get orders count by users' cities:
+This query counts orders by the city of the user:
 
 ```sql
-cube=> SELECT MEASURE(count) AS count, users_city FROM orders_users GROUP BY 2;
-
- count |   users_city
--------+---------------
-  1416 | Los Angeles
-  1412 | Seattle
-  1365 | Mountain View
-  1263 | New York
-  1220 | Austin
-  1164 | Chicago
-  1101 | San Francisco
-  1059 | Palo Alto
-(8 rows)
+SELECT users_city, MEASURE(count) AS count
+FROM orders_users
+GROUP BY 1;
 ```
 
-## `CROSS JOIN` and `__cubeJoinField`
+Cube joins only the cubes on the [join paths][ref-join-paths] to the members that the query
+uses, and prevents [fan and chasm traps][ref-traps], so the measures aren't inflated.
 
-The SQL API also supports joins through the `__cubeJoinField` virtual column, which
-allows to control how specific cubes are joined. This is considered an advanced
-functionality, and views should be used where possible. Join can also be done through
-`CROSS JOIN`.
+## Join cubes in the query {#cross-join-and-__cubejoinfield}
 
-Usage of `CROSS JOIN` or `__cubeJoinField` instructs Cube to perform join as it's defined
-in a data model while using provided cubes as [join hints][ref-join-hints].
-
-For example, the following query joins the `orders` and `products` tables under
-the hood on `orders.product_id = products.id`, exactly the same way as the
-REST (JSON) API query does:
+If no view has the members you need, join the cubes with `CROSS JOIN`. Despite its name,
+it doesn't multiply rows: Cube joins the cubes as [the data model
+defines][ref-joins-model], even when they're joined only through other cubes:
 
 ```sql
-cube=> SELECT p.name, SUM(o.count) FROM orders o LEFT JOIN products p ON o.__cubeJoinField = p.__cubeJoinField GROUP BY 1 LIMIT 5;
-           name           | SUM(o.count)
---------------------------+--------------
- Tasty Plastic Mouse      |          121
- Intelligent Cotton Ball  |          119
- Ergonomic Steel Tuna     |          116
- Intelligent Rubber Pants |          116
- Generic Wooden Gloves    |          116
-(5 rows)
-```
-
-Or through `CROSS JOIN`:
-
-```sql
-cube=> SELECT p.name, sum(o.count) FROM orders o CROSS JOIN products p GROUP BY 1 LIMIT 5;
-           name           | SUM(o.count)
---------------------------+--------------
- Tasty Plastic Mouse      |          121
- Intelligent Cotton Ball  |          119
- Ergonomic Steel Tuna     |          116
- Intelligent Rubber Pants |          116
- Generic Wooden Gloves    |          116
-(5 rows)
-```
-
-In the resulting query plan, you won't see any joins as you can't see those for
-REST (JSON) API queries either:
-
-```sql
-cube=> EXPLAIN SELECT p.name, sum(o.count) FROM orders o LEFT JOIN products p ON o.__cubeJoinField = p.__cubeJoinField GROUP BY 1 LIMIT 5;
-   plan_type   |         plan
----------------+-----------------------
- logical_plan  | CubeScan: request={  +
-               |   "measures": [      +
-               |     "orders.count"   +
-               |   ],                 +
-               |   "dimensions": [    +
-               |     "products.name"  +
-               |   ],                 +
-               |   "segments": [],    +
-               |   "limit": 5         +
-               | }
- physical_plan | CubeScanExecutionPlan+
-               |
-(2 rows)
-```
-
-This feature allows you to join cubes even joined transitively only.
-
-In most of the BI tools you'd use `__cubeJoinField` to define joins between cube
-tables. In tools that allow defining custom SQL datasets, you can use joined
-tables as a dataset SQL. For example:
-
-```sql
-SELECT o.count as count, p.name as product_name, p.description as product_description
+SELECT u.city, MEASURE(o.count)
 FROM orders o
-CROSS JOIN products p;
+CROSS JOIN users u
+GROUP BY 1;
 ```
 
-Please note we use aliasing to avoid name clashing between cube members in a
-resulting data set. In this case, wrapped SQL will be properly processed by
-Cube, pushing down all operations to Cube query:
+Some BI tools ask for a pair of columns to join tables on. Use the `__cubeJoinField`
+column, which every cube has, on both sides:
 
 ```sql
-cube=> SELECT product_name, SUM(count) FROM (
-  SELECT o.count as count, p.name as product_name, p.description as product_description
-  FROM orders o CROSS
-  JOIN products p
-) joined
-GROUP BY 1
-ORDER BY 2 DESC
-LIMIT 5;
-       product_name       | SUM(joined.count)
---------------------------+-------------------
- Tasty Plastic Mouse      |               121
- Intelligent Cotton Ball  |               119
- Ergonomic Steel Tuna     |               116
- Intelligent Rubber Pants |               116
- Generic Wooden Gloves    |               116
-(5 rows)
+SELECT u.city, MEASURE(o.count)
+FROM orders o
+LEFT JOIN users u ON o.__cubeJoinField = u.__cubeJoinField
+GROUP BY 1;
 ```
 
-We can see this by introspecting the `EXPLAIN` plan for this query:
+If several join paths connect the cubes, the cubes you list act as [join
+hints][ref-join-hints] that choose one.
+
+A join between two cubes on other columns, such as `ON o.user_id = u.id`, usually fails with `Can't
+detect Cube query` or `Use __cubeJoinField to join Cubes`.
+
+If your tool accepts a SQL query as a dataset, use a join there too. Give each column an
+alias, so that names from different cubes don't clash:
 
 ```sql
-cube=> EXPLAIN SELECT product_name, SUM(count) FROM (
-  SELECT o.count as count, p.name as product_name, p.description as product_description
-  FROM orders o
-  CROSS JOIN products p
-) joined
-GROUP BY 1
-ORDER BY 2 DESC
-LIMIT 5;
-   plan_type   |         plan
----------------+-----------------------
- logical_plan  | CubeScan: request={  +
-               |   "measures": [      +
-               |     "orders.count"   +
-               |   ],                 +
-               |   "dimensions": [    +
-               |     "products.name"  +
-               |   ],                 +
-               |   "segments": [],    +
-               |   "order": [         +
-               |     [                +
-               |       "orders.count",+
-               |       "desc"         +
-               |     ]                +
-               |   ],                 +
-               |   "limit": 5         +
-               | }
- physical_plan | CubeScanExecutionPlan+
-               |
-(2 rows)
+SELECT o.count AS count, u.city AS city, u.state AS state
+FROM orders o
+CROSS JOIN users u;
 ```
 
-Please note that, even if `product_description` is in the inner selection, it isn't
-evaluated in the final query as it isn't used in any way.
+When the tool groups this dataset by `city`, Cube queries only `orders.count` and
+`users.city`.
 
 ## Joining views on a common dimension {#joining-views-on-a-shared-dimension}
 
@@ -381,7 +275,10 @@ support the join type, such as `FULL JOIN` in MySQL.
 ### `Can't detect Cube query`
 
 A query that joins views fails with this error when Cube can't merge the views
-into one multi-fact query. The causes, each with its fix:
+into one multi-fact query. A query that joins cubes fails with it when the join is on the
+cubes' own columns: [use `CROSS JOIN` or
+`__cubeJoinField`](#cross-join-and-__cubejoinfield) instead. The causes for views, each with
+its fix:
 
 - **A join on columns that aren't dimensions, or that resolve to different
   members.** Join only on dimensions that resolve to the same cube member.
@@ -438,6 +335,8 @@ member the query uses. The causes, each with its fix:
 [ref-views]: /docs/data-modeling/views
 [ref-join-paths]: /docs/data-modeling/joins#join-paths
 [ref-join-hints]: /docs/data-modeling/joins#join-hints
+[ref-joins-model]: /docs/data-modeling/joins
+[ref-traps]: /docs/data-modeling/joins#fan-and-chasm-traps
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
 [ref-multi-fact-cubes]: /docs/data-modeling/multi-fact-views#how-to-model-it
 [ref-multi-fact-filters]: /docs/data-modeling/multi-fact-views#filters-and-segments

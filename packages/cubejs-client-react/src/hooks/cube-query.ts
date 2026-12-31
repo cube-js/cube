@@ -197,6 +197,7 @@ export function useCubeQuery(
                   if (e) {
                     setError(e);
                   } else {
+                    setError(null);
                     setResultSet(result);
                   }
                   setLoading(false);

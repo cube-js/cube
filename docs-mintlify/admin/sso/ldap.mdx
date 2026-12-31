@@ -116,13 +116,13 @@ attributes][ref-user-attributes] for the values Cube ignores.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/e69ffb3b-b1b2-43a4-8e9d-eb86a801dd9f/-/format/auto/-/quality/smart/ldap-directory-light.png"
-    alt="Directory settings of the LDAP section from Search base to Roles attribute, the Default role, an Attribute mapping from department to department, and the Test connection button"
+    src="https://lgo0ecceic.ucarecd.net/d2376843-427c-42a6-bf33-f0e5ed80758a/-/format/auto/-/quality/smart/ldap-directory-light.png"
+    alt="Directory settings of the LDAP section from Search base to Name attribute, the Default role, an Attribute mapping from department to department, and the Test connection button"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/7d3e2958-eb7f-4dad-bf32-ceaa137e7f8e/-/format/auto/-/quality/smart/ldap-directory-dark.png"
-    alt="Directory settings of the LDAP section from Search base to Roles attribute, the Default role, an Attribute mapping from department to department, and the Test connection button"
+    src="https://lgo0ecceic.ucarecd.net/36048f12-8887-46f6-8a06-6a645ebd8b4b/-/format/auto/-/quality/smart/ldap-directory-dark.png"
+    alt="Directory settings of the LDAP section from Search base to Name attribute, the Default role, an Attribute mapping from department to department, and the Test connection button"
   />
 </Frame>
 
@@ -134,7 +134,6 @@ attributes][ref-user-attributes] for the values Cube ignores.
 | **Id attribute** | The attribute that tells people apart when an entry has no `objectGUID` or `entryUUID`. Each value must be unique | `cn` |
 | **Email attribute** | The attribute that holds the person's email | `mail` |
 | **Name attribute** | The attribute that holds the name Cube shows for the person | `displayName` |
-| **Roles attribute** | The attribute that lists the person's groups. See [Limitations](#limitations) | `memberOf` |
 | **Default role** | The role of users that Cube creates on their first connection. See [Limitations](#limitations) | No role |
 
 ## Take user attributes from your directory
@@ -147,8 +146,7 @@ to show each person only their department's rows.
 
 ## Limitations
 
-- **Roles attribute** doesn't give anyone a Cube role, because the **LDAP**
-  section has no way to map groups to roles. Assign roles to these users on the
+- You can't map directory groups to Cube roles. Assign roles on the
   [Users][ref-manage-users] page, or use **Default role** for new users.
 - With **Don't verify CA** off, an empty **Certificate authority** makes a
   secure connection fail, even for a server whose certificate comes from a

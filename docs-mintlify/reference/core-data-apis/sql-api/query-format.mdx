@@ -1,163 +1,278 @@
 ---
 title: Query format in the SQL API
-description: SQL API runs queries in the Postgres dialect that can reference those tables and columns.
+description: Write SQL that selects measures, dimensions and segments, and keep queries in a shape that pre-aggregations can serve.
 ---
 
-The SQL API is able to execute [regular queries][ref-regular-queries], [queries with
-post-processing][ref-queries-wpp] and [queries with pushdown][ref-queries-wpd]. This page
-explains their format and details if they are handled differently by the SQL API.
+Use this page to write queries for the [SQL API][ref-sql-api]: how to select measures,
+dimensions and segments, when a query needs `GROUP BY`, and which filters and functions
+keep a query fast.
 
 ## SQL dialect
 
-Queries to the SQL API are written in the Postgres dialect, regardless of the
-[data source][ref-data-sources] behind your data model. Use Postgres syntax:
-double quotes for identifiers, single quotes for string literals, `::` or
-`CAST` for type casts, and the functions and operators listed in the
-[SQL API reference][ref-ref-sql-api].
+Write queries in the Postgres dialect, whatever [data source][ref-data-sources] is behind
+your data model: double quotes for identifiers, single quotes for strings, `::` or `CAST`
+for type casts, and the functions and operators in the [SQL API reference][ref-ref-sql-api].
 
-Don't use syntax or functions that are specific to your data source and aren't
-listed in the SQL API reference, e.g., backtick identifiers or `SAFE_CAST` from
-BigQuery. Cube turns each query into queries to the data source, written in its
-SQL dialect, and runs the parts it can't push down in Cube itself, as described
-under [Post-processing and pushdown](#post-processing-and-pushdown).
+Syntax that only your data source has doesn't work, such as backtick identifiers or
+`SAFE_CAST` from BigQuery: Cube generates the data source's SQL for you.
 
-## Data model mapping
+## Select members {#data-model-mapping}
 
-In the SQL API, each cube or view from the [data model][ref-data-model-concepts]
-is represented as a table. Measures, dimensions, and segments are represented as
-columns in these tables. 
-
-### Cubes and views
-
-Given that you have a cube or a view called `orders`, you can query it as if it's
-a table:
+Each cube and view in your [data model][ref-data-model-concepts] is a table. Its
+dimensions, measures and segments are columns:
 
 ```sql
-SELECT * FROM orders;
+SELECT
+  status,         -- dimension
+  MEASURE(count)  -- measure
+FROM orders
+WHERE is_completed IS TRUE  -- segment
+GROUP BY 1;
 ```
+
 ### Dimensions
 
-Given that your cube or view has a dimension called `status`, you can reference it
-as a column in the `SELECT` clause. Note that you'll also have to add it to the
-`GROUP BY` clause:
+Select a dimension as a column, and add it to `GROUP BY`. To group a time dimension by a
+granularity, use `DATE_TRUNC`:
 
 ```sql
-SELECT status
+SELECT DATE_TRUNC('month', created_at), MEASURE(count)
 FROM orders
 GROUP BY 1;
 ```
 
 ### Measures
 
-Given that your cube or view has a measure called `count`, you can reference it
-by wrapping with the `MEASURE` aggregate function:
+Wrap a measure in the `MEASURE` function. It works with measures of every type, and
+aggregates each one as your data model defines it.
+
+#### Aggregate functions
+
+Some BI tools can't send `MEASURE`. They can use the aggregate function that matches the
+[measure type][ref-measure-types]:
+
+| Measure type | Aggregate function |
+| --- | --- |
+| `avg` | `AVG` |
+| `boolean`, `string`, `time` | `MIN` or `MAX` |
+| `count` | `COUNT` or `SUM` |
+| `count_distinct` | `COUNT(DISTINCT …)` |
+| `count_distinct_approx` | `COUNT(DISTINCT …)` or `APPROX_DISTINCT` |
+| `max` | `MAX` |
+| `min` | `MIN` |
+| `number` | `SUM`, `AVG`, `MIN`, `MAX`, `COUNT` or `COUNT(DISTINCT …)` |
+| `number_agg`, `rank` | None, use `MEASURE` |
+| `sum` | `SUM` |
+
+When you group by dimensions as they are, a matching function gives the same result as
+`MEASURE`. For example, both `SUM` and `AVG` on a `number` measure return the measure's own
+value.
+
+When you group by an expression, such as `CASE`, use `MEASURE`. With another function, Cube
+can group by the dimension first and then aggregate those results. On a `number` measure,
+that returns a wrong value with no error.
+
+On a `sum`, `avg`, `min` or `max` measure, another of these four functions replaces the
+measure's aggregation: `AVG(total_amount)` on a `sum` measure returns the average of the
+column that the measure sums. This needs [query pushdown](#query-pushdown), which is on by
+default.
+
+With pushdown, `COUNT` on a measure of another type, except `number`, can return the cube's
+`count` measure. Most other mismatches, such as `MAX` on a `count` measure, fail with `Measure aggregation type
+doesn't match`. To turn that check off, set
+[`CUBESQL_DISABLE_STRICT_AGG_TYPE_MATCH`][ref-env-strict-agg].
+
+### Segments
+
+A segment is a [`boolean`][link-postgres-boolean] column. Use it in `WHERE`, as in
+`WHERE is_completed IS TRUE`.
+
+### Joins
+
+Query a view to get members of several cubes. To join cubes or views in the query itself,
+see [Joins][ref-joins].
+
+## Group rows or read them one by one {#aggregated-and-non-aggregated-queries}
+
+With `GROUP BY`, a query returns one row per group. Aggregate every measure, and group by
+every dimension:
+
+```sql
+SELECT status, MEASURE(count)
+FROM orders
+GROUP BY 1;
+```
+
+To get one total for all rows, aggregate without `GROUP BY`:
 
 ```sql
 SELECT MEASURE(count)
 FROM orders;
 ```
 
-#### Aggregate functions
-
-Measure columns can also be aggregated with the following aggregate functions that
-correspond to [measure types][ref-measure-types]:
-
-| Measure type in Cube | Aggregate function in an aggregated query |
-| --- | --- |
-| [`avg`](/reference/data-modeling/measures#type) | `MEASURE` or `AVG` | 
-| [`boolean`](/reference/data-modeling/measures#type) | `MEASURE`, `MAX` or `MIN` |
-| [`count`](/reference/data-modeling/measures#type) | `MEASURE`, `COUNT` or `SUM` |
-| [`count_distinct`](/reference/data-modeling/measures#type) | `MEASURE` or `COUNT(DISTINCT …)` |
-| [`count_distinct_approx`](/reference/data-modeling/measures#type) | `MEASURE` or `COUNT(DISTINCT …)` |
-| [`max`](/reference/data-modeling/measures#type) | `MEASURE` or `MAX` |
-| [`min`](/reference/data-modeling/measures#type) | `MEASURE` or `MIN` |
-| [`number`](/reference/data-modeling/measures#type) | `MEASURE` or any other function from this table |
-| [`string`](/reference/data-modeling/measures#type) | `MEASURE`, `MAX`, `MIN` or `STRING_AGG` |
-| [`sum`](/reference/data-modeling/measures#type) | `MEASURE` or `SUM` |
-| [`time`](/reference/data-modeling/measures#type) | `MEASURE`, `MAX` or `MIN` |
-
-A function that doesn't match the measure type is handled in one of two ways:
-
-* On a `sum`, `avg`, `min` or `max` measure, with [query
-  pushdown][ref-queries-wpd] on (the default), Cube applies the query's `SUM`,
-  `AVG`, `MIN` or `MAX` to the measure's `sql` instead of the measure's own
-  aggregation. For example, `AVG(total_amount)` on a `sum`
-  measure returns the average of the column that the measure sums, not the
-  measure's value.
-* Otherwise, the query fails with a `Measure aggregation type doesn't match`
-  error.
-
-### Segments
-
-Segments are exposed as columns of the [`boolean` type][link-postgres-boolean].
-Given that your cube or view has a segment called `is_completed`, you can reference it
-as a column in the `WHERE` clause:
+A query with no `GROUP BY`, `DISTINCT` or aggregate function is [ungrouped][ref-ungrouped]: it
+returns one row for each row of the underlying table. Use it to look at individual records. Select measures as plain
+columns; each has the value for that one row:
 
 ```sql
-SELECT *
+SELECT id, status, total_amount
 FROM orders
-WHERE is_completed IS TRUE;
+LIMIT 100;
 ```
 
-### Joins
+If query pushdown is [off][ref-env-var-push-down], Cube groups this query by its
+dimensions.
 
-See [Joins](/reference/core-data-apis/sql-api/joins).
+### Aggregate a subquery without `GROUP BY` {#top-down-and-bottom-up-evaluation}
 
+BI tools often wrap a table or a custom SQL query in another query, and group in the outer
+one. Measures in `MEASURE` still come out right: Cube calculates them once, at the first `GROUP BY`
+above the ungrouped subquery, and not for each row of the subquery. This needs a
+subquery that only selects members and filters by dimensions, with no `LIMIT`.
+
+Take a measure that can't be averaged from rows, the percentage of completed orders:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: count
+        type: count
+
+      - name: completed_count
+        type: count
+        filters:
+          - sql: "{CUBE}.status = 'completed'"
+
+      - name: completed_percentage
+        type: number
+        sql: "(1.0 * {CUBE.completed_count} / NULLIF({CUBE.count}, 0))"
+        format: percent
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  measures: {
+    count: {
+      type: `count`
+    },
+
+    completed_count: {
+      type: `count`,
+      filters: [{ sql: `${CUBE}.status = 'completed'` }]
+    },
+
+    completed_percentage: {
+      type: `number`,
+      sql: `(1.0 * ${CUBE.completed_count} / NULLIF(${CUBE.count}, 0))`,
+      format: `percent`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+This query returns the percentage for each day, although the subquery lists every order:
+
+```sql
+SELECT DATE_TRUNC('day', created_at) AS day, MEASURE(completed_percentage)
+FROM (
+  SELECT id, status, created_at, completed_percentage
+  FROM orders
+) AS inner_query
+GROUP BY 1;
+```
+
+| day | completed_percentage |
+| --- | --- |
+| 2024-01-01 | 0.5 |
+| 2024-01-02 | 1 |
+
+Above that first `GROUP BY`, the result is an ordinary table, and further queries on it
+work as in Postgres.
 
 ## Post-processing and pushdown
 
-Since 1.0 by default, the SQL API executes [regular queries][ref-regular-queries],
-[queries with post-processing][ref-queries-wpp], and [queries with
-pushdown][ref-queries-wpd].
+Cube runs a query in one of three ways:
+
+- **As a [regular query][ref-regular-queries],** when it only selects, filters, groups and
+  sorts members.
+- **With post-processing,** when the rest of the query only calculates or aggregates the
+  rows of a regular query. Cube does that part itself.
+- **With pushdown,** for the rest, such as window functions and `MEASURE` grouped by an
+  expression. If the data source can't run the query, Cube tries post-processing.
+
+To see how Cube runs a query, use [`EXPLAIN`][ref-ref-explain].
 
 ### Query post-processing
 
-The following query is performing a `SELECT` from the `orders` cube:
+A query that selects members, filters and groups becomes a regular query:
 
 ```sql
-SELECT
-  city,
-  SUM(amount)
+SELECT city, SUM(total_amount)
 FROM orders
 WHERE status = 'shipped'
-GROUP BY 1
+GROUP BY 1;
 ```
 
-For this query, the SQL API would transform `SELECT` query fragments into a [regular
-query][ref-regular-queries]. It can be represented as follows in the REST (JSON) API query
-format:
+It's the same as this query in the REST (JSON) API:
 
 ```json
 {
-  "dimensions": [
-    "orders.city"
-  ],
-  "measures": [
-    "orders.amount"
-  ],
+  "dimensions": ["orders.city"],
+  "measures": ["orders.total_amount"],
   "filters": [
     {
       "member": "orders.status",
       "operator": "equals",
-      "values": [
-        "shipped"
-      ]
+      "values": ["shipped"]
     }
   ]
 }
 ```
 
-Because of this transformation, not all functions and expressions are supported
-in query fragments performing `SELECT` from cube tables. See [where functions
-work][ref-sql-api-functions] to check whether a function works in the `SELECT`
-list, in the `WHERE` clause, or only in an outer query, with and without
-pushdown.
+To use more SQL and still read a pre-aggregation, keep that query as a subquery or a CTE,
+and move every expression to the outer query. Here, the inner query counts orders by
+month, and the outer query sums the months into fiscal years that start in April:
 
-Expressions over dimensions, such as a `CASE` expression used as a grouping key,
-can't be translated into a [regular query][ref-regular-queries] or
-[post-processing][ref-queries-wpp]; they are handled by
-[query pushdown](#query-pushdown) instead. For example, the following query
-derives a fiscal year that starts in April and groups a measure by it:
+```sql
+WITH orders_by_month AS (
+  SELECT
+    DATE_TRUNC('month', created_at) AS month,
+    MEASURE(count) AS orders_count
+  FROM orders
+  GROUP BY 1
+)
+SELECT
+  CASE
+    WHEN EXTRACT(MONTH FROM month) >= 4
+    THEN EXTRACT(YEAR FROM month)
+    ELSE EXTRACT(YEAR FROM month) - 1
+  END AS fiscal_year,
+  SUM(orders_count) AS total
+FROM orders_by_month
+GROUP BY 1;
+```
+
+To sort the result or filter it by an expression, add a `LIMIT` that covers all rows to the
+inner query, such as `LIMIT 1000`. Without it, Cube pushes the whole query down, and the query can miss
+the pre-aggregation.
+
+Summing months works because `count` is additive. For other measures, such as
+`count_distinct` or `avg`, group the inner query exactly as you need the result. If no
+granularity fits, define a dimension for it in your data model.
+
+### Query pushdown
+
+With pushdown, Cube translates the query to the SQL dialect of the data source, which runs
+it. It lets you use expressions directly on members, such as the fiscal year in one step:
 
 ```sql
 SELECT
@@ -168,314 +283,176 @@ SELECT
   END AS fiscal_year,
   MEASURE(count)
 FROM orders
-GROUP BY 1
-ORDER BY 1;
+GROUP BY 1;
 ```
 
-Query pushdown is enabled by default. Queries like the one above can't be
-rewritten and fail with the following error if pushdown is disabled via the
-[`CUBESQL_SQL_PUSH_DOWN`][ref-env-var-push-down] environment variable, or if the
-data source doesn't support pushing down one of the expressions used:
-
-```text
-Can't detect Cube query and it may be not supported yet
-```
-
-If you hit this error, check that query pushdown is enabled and that every
-expression in the query is supported for your data source. Alternatively, you
-can leverage nested queries: wrap your `SELECT` statement from a cube table
-(**inner query**) into another `SELECT` statement (**outer query**) to perform
-calculations with expressions like `CASE`. The outer `SELECT` is applied as
-post-processing on top of the cube query rather than being rewritten into it,
-which allows you to use more SQL functions, operators, and expressions.
-
-Keep the inner query to shapes that a [regular query][ref-regular-queries]
-supports, and move every expression to the outer query:
-
-```sql
-SELECT
-  CASE
-    WHEN EXTRACT(MONTH FROM month) >= 4
-    THEN EXTRACT(YEAR FROM month)
-    ELSE EXTRACT(YEAR FROM month) - 1
-  END AS fiscal_year,
-  SUM(orders_count) AS total
-FROM (
-  SELECT
-    DATE_TRUNC('month', created_at) AS month,
-    MEASURE(count) AS orders_count
-  FROM orders
-  GROUP BY 1
-) AS inner_query
-GROUP BY 1
-ORDER BY 1;
---- You can also use CTEs to achieve the same result
-```
-
-This works because `count` is additive, so monthly values can be re-aggregated
-with `SUM`. For non-additive measures, such as `count_distinct` or `avg`, group
-the inner query by the same granularity you need in the output — re-aggregating
-their partial results would produce incorrect values. If no supported
-granularity matches that grouping, as is the case for a fiscal year, enable
-query pushdown or define the grouping as a dimension in your data model.
-
-### Query pushdown
-
-Query pushdown provides a safety net for queries that can't be rewritten
-into a combination of a [regular query][ref-regular-queries] and post-processing.
-Such queries' SQL would be transpiled to target database query leveraging
-all target database capabilities for data processing.
-
-During the rewrite process, Cube validates that the target database would support transpiled SQL queries.
-If direct conversion is not possible, different SQL transformation rewrite rules can be applied to achieve successful translation.
-Please refer to the [SQL API reference][ref-ref-sql-api] for the list of supported SQL functions and clauses.
-Support varies based on the target database: see [pushdown by data
-source][ref-sql-api-pushdown-by-data-source].
-
-Query pushdown also covers set operations. If all queries in a `UNION` or
-`UNION ALL` read cubes of the same data source, the whole union runs in that
-data source, except with Druid, ksqlDB and SQLite. See [`UNION`][ref-sql-api-union]
-for details.
-
-## Top-down and bottom-up evaluation
-
-Fundamentally, every SQL operation results in a tabular data set.
-This is usually referred to as SQL operational closure or bottom-up SQL evaluation.
-However, for OLAP queries, most of the time, top-down evaluation is required.
-Top-down evaluation is whenever the outermost sub-query operation decides on how measures would be actually evaluated as opposed to
-innermost sub-query in case of standard SQL behavior.
-
-To balance between SQL guarantees and OLAP requirements, Cube
-- uses top-down evaluation from the innermost aggregation operation down to all ungrouped sub-queries,
-- uses bottom-up evaluation from the innermost aggregation tabular result set up to the outermost sub-query.
-
-<Warning>
-
-  This behavior is enabled whenever query pushdown is enabled.
-  It's enabled by default since 1.0.
-
-</Warning>
-
-To drill-down on how this works, consider the following example data model
-
-```yaml
-cubes:
-  - name: orders
-    sql_table: ECOM.ORDERS
-
-    dimensions:
-      - name: id
-        sql: ID
-        type: number
-        primary_key: true
-
-      - name: status
-        sql: STATUS
-        type: string
-        description: The status of the order (completed etc)
-
-      - name: created_at
-        sql: "{CUBE}.CREATED_AT"
-        type: time
-
-    measures:
-      - name: count
-        type: count
-
-      - name: completed_count
-        type: count
-        filters:
-          - sql: "{CUBE}.STATUS = 'completed'"
-
-      - name: completed_percentage
-        type: number
-        sql: "(1.0 * {CUBE.completed_count} / NULLIF({CUBE.count}, 0))"
-        format: percent
-```
-
-And the query to the SQL API:
-
-```sql
-SELECT id, status, created_at, completed_percentage FROM orders
-```
-
-Such a query is considered an ungrouped query and would result in the following result set:
-
-| id       | status    | created_at |  completed_percentage |
-| -------- | --------- | ---------- | --------------------- |
-| 1        | shipped   | 2024-01-01 | 0.0                   |
-| 2        | completed | 2024-01-01 | 100.0                 |
-| 3        | completed | 2024-01-02 | 100.0                 |
-
-On the other hand, a typical query that various BI tools generate:
-
-```sql
-SELECT date_trunc('day', created_at), MEASURE(completed_percentage)
-FROM (
-  SELECT id, status, created_at, completed_percentage FROM orders
-) inner_query
-GROUP BY 1
-```
-
-...would still yield correct results
-
-| date_trunc('day', created_at) |  completed_percentage |
-| ----------------------------- | --------------------- |
-| 2024-01-01                    | 50.0                  |
-| 2024-01-02                    | 100.0                 |
-
-For this particular query, `inner_query` won't be evaluated as a table.
-Instead, Cube would postpone its execution until wrapping `GROUP BY` and would use only `date_trunc('day', created_at)` as a dimension to evaluate `completed_percentage` measure instead of full set of `inner_query` columns `id`,`status` and `created_at`.
-To make it possible, Cube keeps track of ungrouped queries and evaluates them only on the first occurrence of a `GROUP BY` query in case there's one.
-
-## Aggregated and non-aggregated queries
-
-SQL API supports two types of queries against *cube tables*: aggregated
-(those with `GROUP BY` statement) and non-aggregated (those without).
-
-<Info>
-
-Without query pushdown, queries that Cube runs against your database will always be aggregated,
-regardless of whether you use aggregated (with `GROUP BY`) or non-aggregated
-queries with the SQL API.
-Whenever you enable query pushdown, queries which do not contain `GROUP BY` clause will be executed as ungrouped queries.
-
-</Info>
-
-A non-aggregated query would only include bare column names in SQL:
-
-```sql
-SELECT
-  status,  -- dimension
-  count    -- measure
-FROM orders
-```
-
-With query pushdown disabled, Cube will still use `GROUP BY` to execute such a query.
-
-Whenever query pushdown is enabled, which is the default, such query would run as ungrouped query.
-As with REST (JSON) API such queries do not use `GROUP BY` and render measures as if those would be grouped by primary key of a cube.
-
-With query pushdown on, a `number`, `string` or `time` measure queried through
-the SQL API can't call an aggregate function, such as `SUM`, in its `sql`
-parameter. It can still reference other measures, such as `{CUBE.count}`.
-
-Aggregated query must aggregate all measure columns and group by
-all dimension columns. You can use the special `MEASURE` aggregate function
-for measures of [any type][ref-measure-types]:
-
-```sql
-SELECT
-  status,         -- dimension
-  MEASURE(count)  -- measure
-FROM orders
-GROUP BY 1
-```
-
-<Warning>
-
-If any measure columns are not aggregated or any dimension columns aren't included
-in `GROUP BY`, the following error will be thrown: `Projection references
-non-aggregate values`. This is a standard SQL consistency check for the `GROUP BY`
-operation, and it's enforced by the SQL API as well. 
-
-</Warning>
+Pushdown is on by default. Which functions it covers [depends on the data
+source][ref-sql-api-pushdown-by-data-source], and the reference shows [where each function
+works][ref-sql-api-functions]. A query with pushdown can also read a matching
+pre-aggregation, if Cube Store supports the functions it uses. [`EXPLAIN`][ref-ref-explain]
+lists the pre-aggregations it reads, in `preAggregations`. A [`UNION`][ref-sql-api-union] of queries to one data
+source is pushed down too, except with Druid, ksqlDB and SQLite.
 
 ## Filtering
 
-Without query pushdown, Cube supports most simple equality operators like
-`=`, `<>`, `<`, `<=`, `>`, `>=` as well as `IN` and `LIKE` operators.
-Cube tries to push down all filters into a [regular query][ref-regular-queries].
-In some cases, filtering can only be done during [post-processing][ref-queries-wpp].
-Time dimension filters will be converted to time dimension date ranges whenever
-it's possible.
+These conditions on members in `WHERE` become filters of a [regular
+query][ref-regular-queries], so pre-aggregations can serve the query:
 
-## Ordering
+- Comparisons with a value: `=`, `<`, `<=`, `>`, `>=`, `IN`, `NOT IN`, and `<>` except on a
+  time dimension. `BETWEEN` and `NOT BETWEEN` work on numbers and times.
+- `IS NULL` and `IS NOT NULL`.
+- `LIKE` and `ILIKE`, and their `NOT` forms, when the only wildcards are `%` at the start,
+  the end or both: `'ship%'`, `'%ship'`, `'%ship%'`.
+- A segment that `IS TRUE`.
+- Combinations of these with `AND` and `OR`, except an `OR` between a dimension and a
+  measure. A segment can't be in an `OR`: write its condition on the dimension instead.
 
-Without query pushdown, Cube tries to push down all `ORDER BY` statements into
-a [regular query][ref-regular-queries].
+Some of them match upper and lower case, `NULL` or end dates differently than in Postgres:
+see [Limitations](#limitations).
 
-### Row limit edge case
+On a time dimension, you can also use:
 
-When part of a query can't be pushed down, that part is performed during
-[post-processing][ref-queries-wpp]. The [regular query][ref-regular-queries] it reads from
-is cut off at [50,000 rows][ref-query-default-limit] unless a smaller limit of its own
-applies, and the post-processing then runs over only those rows, so the result can be
-incorrect without any error being raised.
+- Relative dates: `created_at >= CURRENT_DATE - INTERVAL '30 days'`.
+- A match of a period: `DATE_TRUNC('month', created_at) = '2024-01-01'` or
+  `EXTRACT(YEAR FROM created_at) = 2024`.
 
-Aggregated queries usually return far fewer rows than the limit, so this rarely comes up
-in practice; please keep it in mind when designing your queries.
-
-Consider the following query. Because of the `SUM(total_value) + 2` expression
-in the projection of the outer query, the SQL API can't push down `ORDER BY`:
+Most other conditions, such as `LOWER(status) = 'shipped'`, need [query
+pushdown](#query-pushdown) for the whole query. The same goes for a pattern with a wildcard
+elsewhere, such as `'%old%republic%'` or `'a_c'`. To search for several words and keep the
+regular query, write one condition for each. The words then match in any order:
 
 ```sql
-SELECT
-  status,
-  SUM(total_value) + 2 AS transformed_amount
+SELECT name, MEASURE(count)
+FROM products
+WHERE name ILIKE '%old%' AND name ILIKE '%republic%'
+GROUP BY 1;
+```
+
+## Ordering and row limits {#ordering}
+
+Add `ORDER BY` and `LIMIT` as in Postgres. By default, Cube [doesn't
+sort][ref-queries-order] a SQL API query without `ORDER BY`.
+
+### Results that are cut off {#row-limit-edge-case}
+
+When part of a query runs in [post-processing](#query-post-processing), it reads at most
+[50,000 rows][ref-query-default-limit] of the regular query under it. If the regular query
+has more rows, the result is wrong, with no error. This is rare, because grouped queries
+seldom return that many rows.
+
+To check a query, run it with [`EXPLAIN`][ref-ref-explain]. This one uses `INITCAP`, which
+can't be pushed down:
+
+```sql
+EXPLAIN SELECT INITCAP(status) AS label, SUM(total) AS total
 FROM (
-  SELECT * FROM orders
-) AS orders
-GROUP BY status
-ORDER BY transformed_amount DESC
+  SELECT status, SUM(total_amount) AS total
+  FROM orders
+  GROUP BY 1
+) AS t
+GROUP BY 1
+ORDER BY 2 DESC
 LIMIT 100;
 ```
 
-You can use `EXPLAIN` against the above query to look at the query plan.
-As you can see, the sorting operation is done after the regular query and the projection:
-
 ```text
-+ GlobalLimitExec: skip=None, fetch=100
-+- SortExec: [transformed_amount@1 DESC]
-+-- ProjectionExec: expr=[status@0 as status, SUM(orders.total_value)@1 + CAST(2 AS Float64) as transformed_amount]
-+--- CubeScanExecutionPlan
+Projection: #initcap(t.status) AS label, #SUM(t.total) AS total
+  Limit: skip=None, fetch=100
+    Sort: #SUM(t.total) DESC NULLS FIRST
+      Aggregate: groupBy=[[initcap(#t.status)]], aggr=[[SUM(#t.total)]]
+        CubeScan: request={
+  "measures": ["orders.total_amount"],
+  "dimensions": ["orders.status"],
+  "segments": [],
+  "order": []
+}
 ```
 
-`ORDER BY` is not the only operation this happens to. Anything left to post-processing
-over a regular query that isn't bounded by a small enough limit behaves the same way, so
-`EXPLAIN` is the reliable way to tell. `CubeScanExecutionPlan` prints the query it will
-run: `CubeScanExecutionPlan, Request:` followed by JSON, or `CubeScanExecutionPlan, SQL:`
-followed by SQL where the query is pushed down. The `SQL:` line also names where the SQL
-runs, as JSON such as `{"dataSource":"default","external":false,"preAggregations":[]}`.
-Pushdown can be partial, so operations may still sit above a scan that prints `SQL:`. If
-the request JSON has no `limit` key, or the limit in the request JSON or the printed SQL
-is larger than the number of rows you expect, the row limit is applied when the query
-runs and every operation above the scan sees at most that many rows.
+The nodes above `CubeScan` are post-processing. The request in `CubeScan` has no `limit`,
+so it's cut off at the row limit: the `LIMIT 100` of the query applies only at the end.
 
-If a query of yours has that shape, you can:
+A query can also be pushed down only in part, such as a `UNION` with `ORDER BY`. Its
+post-processing is above `CubeScanWrappedSql`, and the pushed-down part is cut off at the
+row limit too.
 
-- Add an explicit `LIMIT` and confirm with `EXPLAIN` that it reaches the scan. It only
-  does so when the limit ends up directly above the regular query — in the plan above a
-  `SortExec` sits in between, so the limit bounds the final output rather than what the
-  sorting reads.
-- Raise [`CUBEJS_DB_QUERY_LIMIT`][ref-env-db-query-limit] so the intermediate result is
-  truncated later. Non-streaming SQL API queries are capped by
-  [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`][ref-env-non-streaming-limit], which
-  defaults to `CUBEJS_DB_QUERY_LIMIT` and can't exceed it — if you've set it explicitly,
-  raise it too.
-- Enable [`CUBESQL_STREAM_MODE`][ref-env-cubesql-stream-mode]: streamed queries aren't
-  capped, so there is nothing to truncate. Whether a query streams is decided by the
-  limit in the scan's request — the one `EXPLAIN` prints — and not by the `LIMIT` clause
-  in your SQL: it streams when that request has no limit, or one above the cap. So this
-  combines with the first workaround only up to a point: a `LIMIT` that reaches the scan
-  and is below the cap turns streaming back off, while one that doesn't reach it, as in
-  the plan above, leaves it on.
-- Restructure the query so it is pushed down in full, e.g. by removing the expression
-  that prevents it.
+If a query like these can read more rows than the limit, do one of these:
 
-[ref-regular-queries]: /reference/core-data-apis/queries#regular-query
-[ref-queries-wpp]: /reference/core-data-apis/queries#query-with-post-processing
-[ref-queries-wpd]: /reference/core-data-apis/queries#query-with-pushdown
+- Aggregate the cube or the view directly with `MEASURE`, without a subquery and without
+  functions that can't be pushed down.
+- Add a `LIMIT` to the subquery, if the outer query needs only those rows. In a `UNION`,
+  put each `SELECT` in a subquery with its own `LIMIT`, and keep the sum of these limits
+  within the row limit.
+- Turn on [streaming mode][ref-streaming], so the regular query isn't cut off. Streamed
+  queries don't read pre-aggregations in Cube Store.
+- Raise [`CUBEJS_DB_QUERY_LIMIT`][ref-env-db-query-limit]. If you set
+  [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`][ref-env-non-streaming-limit], raise it too.
+
+To make Cube reject most of these queries, set
+[`CUBESQL_FAIL_ON_LIMITLESS_POST_PROCESSING`][ref-env-fail-limitless] to `true`. Some
+queries still run and can return wrong totals, such as the `INITCAP` query above without
+its `ORDER BY`. The variable's reference says which queries it rejects.
+
+## Troubleshooting
+
+### `Can't detect Cube query`
+
+Cube can't turn the query into a regular query, and can't push it down either. Check, in
+this order:
+
+1. **Functions and operators.** Look up each one in the [reference][ref-sql-api-functions].
+   Move those that work only in an outer query to an outer query, as in
+   [Query post-processing](#query-post-processing).
+2. **Pushdown.** Check that [`CUBESQL_SQL_PUSH_DOWN`][ref-env-var-push-down] isn't set to
+   `false`.
+3. **Joins.** See the causes in [Joins][ref-joins-troubleshooting].
+
+### Totals are too low, with no error
+
+Part of the query probably runs in post-processing, over a regular query that is cut off at
+the row limit. See [Results that are cut off](#row-limit-edge-case).
+
+### `Expression … could not be resolved from available columns`
+
+The query has `GROUP BY` or an aggregated measure, and selects a column that is neither
+grouped nor aggregated. Add the dimension to `GROUP BY`, or wrap the measure in `MEASURE`.
+
+## Limitations
+
+- An [ungrouped](#aggregated-and-non-aggregated-queries) query can't select a `number`, `string`, `time` or `boolean` measure that calls
+  an aggregate function, such as `SUM`, in its own `sql`. Reference other measures in it
+  instead, such as `{CUBE.count}`. If a cube has such a measure, an ungrouped query with a
+  window function or `DISTINCT ON` fails too, even without the measure.
+- `ORDER BY SUM(total_amount) + 2` can fail with `Can't find column`. Use
+  `MEASURE(total_amount) + 2`.
+- `LIKE` with a wildcard ignores case when it becomes a filter of a regular query, unlike in
+  Postgres: `LIKE 'SHIP%'` also finds `shipped`.
+- `ILIKE` without a wildcard doesn't ignore case when it becomes such a filter: `ILIKE
+  'SHIPPED'` doesn't find `shipped`.
+  Add a wildcard, such as `ILIKE 'SHIPPED%'`.
+- `<>`, `NOT IN`, `NOT LIKE` and `NOT ILIKE` also return rows with `NULL` when they become
+  such a filter. To leave those rows out, add `AND status IS NOT NULL`.
+- In such a filter, an end date in `BETWEEN` or `NOT BETWEEN` covers that whole day if
+  it's a string without a time, such as `'2024-01-02'`. To end at midnight, write the time: `'2024-01-02 00:00:00'`.
+
+[link-postgres-boolean]: https://www.postgresql.org/docs/current/datatype-boolean.html
 [ref-data-model-concepts]: /docs/data-modeling/overview
 [ref-data-sources]: /admin/connect-to-data/data-sources
-[ref-measure-types]: /reference/data-modeling/measures#type
-[ref-query-default-limit]: /reference/core-data-apis/queries#row-limit
 [ref-env-db-query-limit]: /reference/configuration/environment-variables#cubejs_db_query_limit
-[ref-env-cubesql-stream-mode]: /reference/configuration/environment-variables#cubesql_stream_mode
+[ref-env-fail-limitless]: /reference/configuration/environment-variables#cubesql_fail_on_limitless_post_processing
 [ref-env-non-streaming-limit]: /reference/configuration/environment-variables#cubesql_non_streaming_query_max_row_limit
+[ref-env-strict-agg]: /reference/configuration/environment-variables#cubesql_disable_strict_agg_type_match
+[ref-env-var-push-down]: /reference/configuration/environment-variables#cubesql_sql_push_down
+[ref-joins]: /reference/core-data-apis/sql-api/joins
+[ref-joins-troubleshooting]: /reference/core-data-apis/sql-api/joins#troubleshooting
+[ref-measure-types]: /reference/data-modeling/measures#type
+[ref-queries-order]: /reference/core-data-apis/queries#order
+[ref-query-default-limit]: /reference/core-data-apis/queries#row-limit
+[ref-ref-explain]: /reference/core-data-apis/sql-api/reference#explain
 [ref-ref-sql-api]: /reference/core-data-apis/sql-api/reference
-[ref-sql-api-union]: /reference/core-data-apis/sql-api/reference#union
+[ref-regular-queries]: /reference/core-data-apis/queries#regular-query
+[ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-sql-api-functions]: /reference/core-data-apis/sql-api/reference#where-functions-work
 [ref-sql-api-pushdown-by-data-source]: /reference/core-data-apis/sql-api/reference#pushdown-by-data-source
-[ref-env-var-push-down]: /reference/configuration/environment-variables#cubesql_sql_push_down
-[link-postgres-boolean]: https://www.postgresql.org/docs/current/datatype-boolean.html
+[ref-sql-api-union]: /reference/core-data-apis/sql-api/reference#union
+[ref-streaming]: /reference/core-data-apis/sql-api#streaming
+[ref-ungrouped]: /reference/core-data-apis/queries#ungrouped-query

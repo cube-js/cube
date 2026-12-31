@@ -1,33 +1,65 @@
 ---
 title: Embed APIs
 sidebarTitle: Overview
-description: "Integrate Cube analytics into your applications using the Chat API and session-based secure embedding."
+description: Choose the Embed API for signing your users in to embedded Cube content, building your own chat or comment UI, and managing embed users and their access to dashboards.
 ---
 
- Embed APIs
+<Note>
 
-Embed APIs enable you to integrate Cube's analytics capabilities directly into your applications with secure, session-based authentication.
+Available on [Premium and above plans](https://cube.dev/pricing). Creator Mode is
+available on the Enterprise plan.
 
-## Available APIs
+</Note>
 
-### [Chat API][ref-chat-api]
+With the Embed APIs, your application gives its users Cube dashboards and AI answers
+without Cube accounts of their own. Use them to sign users in to content you
+[embed with iframes][ref-iframe-embedding], or to build your own UI on top of Cube,
+known as [headless embedding][ref-headless-embedding].
 
-API-first approach to build custom Analytics Chat experiences. Use this API to programmatically integrate AI-powered conversations with your data into your applications.
+## Choose an API
 
-### [Generate Session][ref-generate-session]
+<CardGroup cols={3}>
+  <Card title="Generate Session" icon="key" href="/reference/embed-apis/generate-session">
+    Sign a user in to an embedded dashboard, Analytics Chat or Creator Mode, and set what they can see and do.
+  </Card>
+  <Card title="Chat API" icon="sparkles" href="/reference/embed-apis/chat-api">
+    Build your own chat: send questions to the agent and stream back its answers and charts.
+  </Card>
+  <Card title="Dashboard Comments" icon="message-chatbot" href="/reference/embed-apis/dashboard-comments">
+    Build your own comment UI for an embedded dashboard.
+  </Card>
+</CardGroup>
 
-Create secure, temporary sessions for embedding Cube content. Use sessions to authenticate users for [signed embedding][ref-embedding] without exposing API keys.
+To query the semantic layer for your own charts and reports, use the
+[Core Data APIs][ref-core-data-apis] instead.
 
-### [Dashboard Comments][ref-dashboard-comments]
+## Manage sessions, users and access
 
-Read and write comment threads on an embedded published dashboard on behalf of a signed-in embed user.
+These endpoints are in the API reference:
 
-### [Revoke an Embed Session][ref-revoke-session]
+| To do this | Use |
+| --- | --- |
+| End a user's session when they log out of your application | [Revoke an embed session][ref-revoke-session] |
+| Get a token to call Dashboard Comments, or to get a Cube API token, as an embed user | [Exchange a session for an embed token][ref-session-token] |
+| Allow signed embedding on a published dashboard, which sessions outside Creator Mode need to open it | [Enable or disable signed embedding for a dashboard][ref-allow-embedding] |
+| Create embed users and groups before their first session, and manage your customers' embed tenants | [Embed Tenants][ref-embed-tenants] |
+| Choose which customers can open a dashboard in Creator Mode | [Dashboard Embed Access][ref-embed-access] |
 
-End a signed embed session from the server side — call it from your application's logout handler.
+## Keep the API key on your server
 
-[ref-chat-api]: /reference/embed-apis/chat-api
-[ref-generate-session]: /reference/embed-apis/generate-session
-[ref-dashboard-comments]: /reference/embed-apis/dashboard-comments
+Generate Session, session revocation, Embed Tenants and the endpoint that allows signed
+embedding take an [API key][ref-api-keys] that belongs to an admin, and so does the Chat
+API unless you use a Cube token. To [update a dashboard's embed access][ref-embed-access]
+in your main workspace, use the API key of a user with Full access to its workbook. Call
+these endpoints from your server, and never send the key to the browser. To show an
+iframe, the browser needs only the session ID that Generate Session returns.
+
+[ref-iframe-embedding]: /embedding#iframe-embedding
+[ref-headless-embedding]: /embedding#headless-embedding
+[ref-core-data-apis]: /reference/core-data-apis
 [ref-revoke-session]: /api-reference/embed/revoke-an-embed-session
-[ref-embedding]: /embedding/iframe/auth/signed
+[ref-session-token]: /api-reference/embed/exchange-a-session-for-an-embed-token
+[ref-allow-embedding]: /api-reference/embed/enable-or-disable-signed-embedding-for-a-dashboard
+[ref-embed-tenants]: /api-reference/embed-tenants/list-embed-tenants
+[ref-embed-access]: /api-reference/dashboard-embed-access/update-a-dashboards-embed-access
+[ref-api-keys]: /admin/account-billing/api-keys

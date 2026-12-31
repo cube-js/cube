@@ -56,6 +56,7 @@
                     "root": "docs/explore-analyze/workbooks/querying-data",
                     "pages": [
                       "docs/explore-analyze/workbooks/filtering",
+                      "docs/explore-analyze/workbooks/comparing-periods",
                       "docs/explore-analyze/workbooks/semantic-sql",
                       "docs/explore-analyze/workbooks/downloading-results",
                       "docs/explore-analyze/workbooks/security-context"
@@ -121,6 +122,8 @@
                 "pages": [
                   "docs/explore-analyze/automations/create",
                   "docs/explore-analyze/automations/monitor-runs",
+                  "docs/explore-analyze/automations/compare-runs",
+                  "docs/explore-analyze/automations/fix-failed-runs",
                   "docs/explore-analyze/automations/review-changes"
                 ]
               },
@@ -282,7 +285,13 @@
                   "docs/pre-aggregations/joining-pre-aggregations"
                 ]
               },
-              "docs/pre-aggregations/matching-pre-aggregations",
+              {
+                "group": "Matching queries with pre-aggregations",
+                "root": "docs/pre-aggregations/matching-pre-aggregations",
+                "pages": [
+                  "docs/pre-aggregations/matching-multi-stage-queries"
+                ]
+              },
               "docs/pre-aggregations/refreshing-pre-aggregations",
               "docs/pre-aggregations/refresh-groups",
               "docs/pre-aggregations/lambda-pre-aggregations",
@@ -290,7 +299,19 @@
                 "group": "Cube Store architecture",
                 "root": "docs/pre-aggregations/cube-store-architecture",
                 "pages": [
-                  "docs/pre-aggregations/cube-store-cache-and-queue"
+                  "docs/pre-aggregations/cube-store-cache-and-queue",
+                  "docs/pre-aggregations/iceberg-tables",
+                  "docs/pre-aggregations/iceberg-queries",
+                  "docs/pre-aggregations/iceberg-table-writes",
+                  "docs/pre-aggregations/iceberg-table-changes",
+                  "docs/pre-aggregations/iceberg-data-models",
+                  "docs/pre-aggregations/iceberg-hive-and-hdfs",
+                  "docs/pre-aggregations/iceberg-source-options",
+                  "docs/pre-aggregations/iceberg-branches",
+                  "docs/pre-aggregations/iceberg-external-tables",
+                  "docs/pre-aggregations/iceberg-views",
+                  "docs/pre-aggregations/iceberg-query-performance",
+                  "docs/pre-aggregations/iceberg-table-maintenance"
                 ]
               }
             ]
@@ -354,6 +375,7 @@
                   "admin/connect-to-data/data-sources/aws-athena",
                   "admin/connect-to-data/data-sources/aws-redshift",
                   "admin/connect-to-data/data-sources/clickhouse",
+                  "admin/connect-to-data/data-sources/cube-store",
                   "admin/connect-to-data/data-sources/databricks-jdbc",
                   "admin/connect-to-data/data-sources/druid",
                   "admin/connect-to-data/data-sources/duckdb",
@@ -944,7 +966,8 @@
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
                   "GET /api/v1/deployments/{deploymentId}/env-vars",
-                  "PUT /api/v1/deployments/{deploymentId}/env-vars"
+                  "PUT /api/v1/deployments/{deploymentId}/env-vars",
+                  "DELETE /api/v1/deployments/{deploymentId}/env-vars/{name}"
                 ]
               },
               {
@@ -968,6 +991,7 @@
                   "DELETE /build/api/v1/deployments/{deploymentId}/data-model/files",
                   "POST /build/api/v1/deployments/{deploymentId}/data-model/files/rename",
                   "GET /build/api/v1/deployments/{deploymentId}/data-model/semantic-diff",
+                  "POST /build/api/v1/deployments/{deploymentId}/data-model/test-measures",
                   "GET /build/api/v1/deployments/{deploymentId}/data-model/validate",
                   "POST /build/api/v1/deployments/{deploymentId}/dev-mode",
                   "DELETE /build/api/v1/deployments/{deploymentId}/dev-mode",
@@ -1175,6 +1199,7 @@
                   "GET /api/v1/deployments/{deploymentId}/automation-runs",
                   "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}",
                   "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/follow-up",
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements",
                   "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result",
                   "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop",
                   "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript",
@@ -1392,6 +1417,8 @@
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
                   "GET /api/v1/embed-tenants",
+                  "GET /api/v1/embed-tenants/{embedTenantName}",
+                  "PATCH /api/v1/embed-tenants/{embedTenantName}",
                   "DELETE /api/v1/embed-tenants/{embedTenantName}",
                   "GET /api/v1/embed-tenants/{embedTenantName}/groups",
                   "POST /api/v1/embed-tenants/{embedTenantName}/groups",
@@ -1531,6 +1558,15 @@
                   "PUT /scim/v2/Groups/{id}",
                   "PATCH /scim/v2/Groups/{id}",
                   "DELETE /scim/v2/Groups/{id}"
+                ]
+              },
+              {
+                "group": "Discovery (SCIM)",
+                "openapi": "/api-reference/scim.yaml",
+                "pages": [
+                  "GET /scim/v2/ServiceProviderConfig",
+                  "GET /scim/v2/ResourceTypes",
+                  "GET /scim/v2/Schemas"
                 ]
               }
             ]
@@ -1962,6 +1998,10 @@
       "destination": "/api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database"
     },
     {
+      "source": "/api-reference/data-model/commit-and-push-the-active-branchs-pending-changes",
+      "destination": "/api-reference/data-model/commit-and-push-a-dev-branchs-pending-changes-to-its-parent-branch"
+    },
+    {
       "source": "/admin/connect-to-data/hive-sparksql",
       "destination": "/admin/connect-to-data/data-sources/hive"
     },
@@ -2056,6 +2096,30 @@
     {
       "source": "/embedding/authentication/security-context",
       "destination": "/docs/data-modeling/access-control/context"
+    },
+    {
+      "source": "/admin/deployment/core",
+      "destination": "/cube-core/deployment"
+    },
+    {
+      "source": "/docs/pre-aggregations/overview",
+      "destination": "/docs/pre-aggregations"
+    },
+    {
+      "source": "/admin/deployment/providers",
+      "destination": "/admin/deployment/infrastructure"
+    },
+    {
+      "source": "/admin/deployment/providers/aws",
+      "destination": "/admin/connect-to-data/data-sources"
+    },
+    {
+      "source": "/admin/deployment/providers/gcp",
+      "destination": "/admin/connect-to-data/data-sources"
+    },
+    {
+      "source": "/admin/deployment/providers/azure",
+      "destination": "/admin/connect-to-data/data-sources"
     }
   ]
 }

@@ -22,8 +22,10 @@ save, commit and publish your changes.
 
 ## Edit files
 
-The file list on the left shows the files of the data model on the current branch.
-Click a file to open it in a tab of the editor.
+On **Files**, the list on the left shows the files of the data model on the current
+branch, and marks the ones the branch added (**A**), changed (**M**) or deleted (**D**).
+Click a file to open it in a tab of the editor, or a deleted file to see its diff. If the
+IDE opens on [**Changes**](#reviewing-changes), click **Files** above the list first.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a1cba44c-6f54-4460-ba98-01906614cf23/-/format/auto/-/quality/smart/ide-files-light.png" alt="IDE in development mode with the search field and the + button above the file list, the menu of a YAML file open with Jinja preview, Rename, Move and Delete, and two editor tabs" />
@@ -141,8 +143,6 @@ The IDE header has the tools that use the data model you're working on:
   only in development mode. Snowflake semantic views appear only when the deployment has
   a Snowflake data source. Apache Ossie is in preview and appears once it's activated
   for your account.
-- **Logs** and **Errors** open the panes with your development environment's logs and
-  the compile errors (see [Find compile errors and logs](#find-compile-errors-and-logs)).
 - **Reconcile agent configs (N)** appears when the data model has agent configs that
   haven't been imported yet. Click it to import them on the **Agents** page. See
   [Reconciliation][ref-reconcile].
@@ -161,8 +161,8 @@ bar with the branch picker.
 ## Review the agent's edits
 
 When the Semantic Model Agent changes files, the file it edited shows **View changes**,
-**Reject** and **Accept**. **View changes** shows the file's diff in the [**Changes**
-view](#reviewing-changes). **Accept** keeps the edit, and **Reject** restores the file as it was
+**Reject** and **Accept**. **View changes** shows the file's diff on the [**Changes**
+tab](#reviewing-changes). **Accept** keeps the edit, and **Reject** restores the file as it was
 before the edit. While the agent is editing, the files are read-only.
 
 <Frame>
@@ -174,16 +174,28 @@ To review several files at once, open **Edited files (N)** above the editor. It 
 every file the agent changed, with **Accept all changes** and **Reject all changes**.
 Click **Next file** to go to the next file you haven't reviewed.
 
-{/* TODO: screenshot — IDE toolbar with the Edited files (N) menu open, showing Accept all changes, Reject all changes and the list of edited files */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/674086a9-b2ed-464a-9e4d-fa539eed06c9/-/format/auto/-/quality/smart/ide-edited-files-menu-light.png" alt="Edited files (2) menu open above the editor, with the buttons to accept or reject all files and each edited file" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/574f36cd-4d21-4669-9123-1c1b54cdd036/-/format/auto/-/quality/smart/ide-edited-files-menu-dark.png" alt="Edited files (2) menu open above the editor, with the buttons to accept or reject all files and each edited file" />
+</Frame>
 
 ## Review changes {#reviewing-changes}
 
-Review a branch's changes before you commit or merge them. Switch the editor from
-**Files** to **Changes**: the list shows every changed file, and a card for each file
-shows its diff. If the branch can be compared with more than one branch, pick the base
-in **Compare with**.
+Review a branch's changes before you commit or merge them. Click **Changes** above the
+file list: the list shows every changed file, and a card for each file shows its diff. The
+IDE opens on this tab when the branch has changes, unless you follow a link to a file. If
+the branch can be compared with more than one branch, pick the base in **Compare with**.
 
-{/* TODO: screenshot — Changes view with the file list (Not viewed filter, Show as list and Show as tree), the compare menu, Collapse all, Side by side and Unified, and a file card with Copy path, Viewed and Reset changes */}
+{/* TODO: video — reviewing a branch's changes in the IDE (GTM-426) */}
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b12ac236-22ff-4239-be2d-eeebdeaf8634/-/format/auto/-/quality/smart/review-changes-light.png" alt="Changes tab in the IDE with the Changes · 3 to review button in the top bar, the compare menu, the Viewed 1 of 4 count, the Not viewed list of files, and file cards with Open in editor, Reset changes and Viewed" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d284bc1f-0efa-4ba8-a575-6474ca56374e/-/format/auto/-/quality/smart/review-changes-dark.png" alt="Changes tab in the IDE with the Changes · 3 to review button in the top bar, the compare menu, the Viewed 1 of 4 count, the Not viewed list of files, and file cards with Open in editor, Reset changes and Viewed" />
+</Frame>
+
+To edit a file you're reviewing, enter [development mode](#development-mode) and click
+**Open in editor** on its card. The file opens on **Files**, at its first change. Deleted
+files don't have this button.
 
 To narrow the diff, use the menu next to **Changes**:
 
@@ -195,15 +207,19 @@ To change how the view looks, use **Show as list** or **Show as tree** above the
 list, and **Side by side** or **Unified** above the diffs. **Collapse all** folds every
 card, and **Copy path** on a card copies the file's path.
 
-To keep track of what you have reviewed, select **Viewed** on a file card. The card
-folds, and the file moves from the **Not viewed** list to the collapsed **Viewed** group
-below it. To see every file in one list, pick **All files** above the list. Viewed marks
-are personal: each user has their own on each branch.
+To keep track of what you have reviewed, select **Viewed** on a file card. The card folds,
+and the count above the diffs goes up, e.g., to **Viewed 1 of 4**. The count always covers
+the whole branch, even when you narrow the diff. **Files** shows the count too. Viewed
+marks are personal: each user has their own on each branch.
 
-If a viewed file changes again, it shows **Changed since viewed** and returns to **Not
-viewed**. Its card shows only the changes since you viewed it. Click **Show all changes**
-to see the full diff, and **Show only changes since viewed** to switch back. If the
-version you viewed can't be read, e.g., after a squash, the card shows all changes.
+The list starts on **All files**. To list only the files you have left, open the menu
+above the list and pick **Not viewed**. Viewed files then move to the collapsed **Viewed**
+group below the list.
+
+If a viewed file changes again, it shows **Changed since viewed** and counts as not viewed
+again. Its card shows only the changes since you viewed it. Click **Show all changes** to
+see the full diff, and **Show only changes since viewed** to switch back. If the version
+you viewed can't be read, e.g., after a squash, the card shows all changes.
 
 To undo your changes to one file, click **Reset changes** on its card in development
 mode. Unsaved edits have a card of their own, so a file can have two:
@@ -212,12 +228,20 @@ mode. Unsaved edits have a card of their own, so a file can have two:
   ask you to confirm. The file goes back to its last saved version.
 - **The other card.** You lose every change to the file that you haven't committed, saved
   or not. The file goes back to how it is on the branch you're working on, and a file you
-  added is deleted. If the file has unsaved edits, confirm with **Revert**. The button is
-  there only while the menu next to **Changes** is set to **Branch** and you compare with
-  the branch you're working on.
+  added is deleted. If the file has unsaved edits, confirm with **Revert**. This card has
+  **Reset changes** only while the menu next to **Changes** is set to **Branch** and you
+  compare with the branch you're working on.
 
-To review changes from another page, click **Changes** in the top bar. It opens the same
-view in a dialog.
+To open the changes from any page, click **Changes** in the top bar. In the IDE, the button
+takes you to the **Changes** tab and shows how many files you have left, e.g., **Changes ·
+3 to review**. On other pages, it opens a dialog, where you can review files, mark them as
+viewed, and [commit, merge or publish][ref-dev-mode-pr] the changes. To edit or reset a
+file, open the IDE.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f128d7f5-b3b5-46a6-a71c-4ae0ed882356/-/format/auto/-/quality/smart/changes-dialog-light.png" alt="Changes dialog opened over Explore, with the list of changed files, file cards with diffs and the Viewed checkbox, and the Commit button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d85c6f76-e9df-425b-b276-7c0e64b11119/-/format/auto/-/quality/smart/changes-dialog-dark.png" alt="Changes dialog opened over Explore, with the list of changed files, file cards with diffs and the Viewed checkbox, and the Commit button" />
+</Frame>
 
 ## Work with Git branches {#git-integration}
 
@@ -226,7 +250,8 @@ switch between branches, click the branch name in the top bar and pick one. Pick
 branch that's only in your Git repository adds it to Cube, if the IDE accepts its name
 (see [Limitations](#limitations)). Badges in the list mark the deploy branch, branches
 only in your Git repository, branches with a pull request, and branches not pushed to the
-repository yet.
+repository yet. If you have unsaved edits, Cube asks [what to do with
+them][ref-dev-mode-save] before it switches.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/branch-picker-light.png" alt="Branch picker with the list of branches and the Create branch from, Delete current branch and View all branches items" />
@@ -250,20 +275,73 @@ some names that Git allows: see [Limitations](#limitations).
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/create-branch-dialog-dark.png" alt="Create branch dialog with the Branch name and Create from fields" />
 </Frame>
 
+A branch created from the current one takes along each file with unsaved edits, including
+the changes you already saved in that file. The edits are still unsaved on the new branch,
+so save them there. In other files, changes you saved but didn't commit don't move: you
+find them when you switch back in development mode. If you start from another branch, Cube
+asks [what to do with your unsaved edits][ref-dev-mode-save] first.
+
 You can also:
 
-- **Delete a branch.** Your role needs **Edit data model**. Switch to the branch, open the
-  branch picker and click **Delete current branch**. The dialog lists the users who have
-  the branch open in development mode. To delete it from GitHub too, turn on **Also delete
-  this branch from GitHub**, then click **Delete branch**.
+- **Delete a branch.** Your role needs **Edit data model**. If the branch has
+  changes you want to keep, commit them in development mode, then [merge or
+  publish][ref-dev-mode-pr] the branch. If you send it to the branch it was created from,
+  that also deletes it, unless you clear the **Delete …** checkbox.
 
-  {/* TODO: screenshot — Delete branch dialog with the list of users who have the branch open in development mode, the Also delete this branch from GitHub switch and the Delete branch button */}
+  To delete a branch that's still there, switch to it first: after a merge, you're on the
+  branch you merged into. Open the branch picker and click **Delete current branch**.
+  Unsaved edits are deleted with the branch. The dialog lists the users who have the
+  branch open in development mode. To delete the branch from GitHub too, turn on **Also
+  delete this branch from GitHub**. Click **Delete branch** to confirm.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/76e39a09-59cf-47ae-953c-a5ff00d00046/-/format/auto/-/quality/smart/delete-branch-dialog-light.png" alt="Delete branch dialog with the users who have the branch open in development mode, the Also delete this branch from GitHub switch and the Delete branch button" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fcef2630-e831-49df-8237-276d919d653d/-/format/auto/-/quality/smart/delete-branch-dialog-dark.png" alt="Delete branch dialog with the users who have the branch open in development mode, the Also delete this branch from GitHub switch and the Delete branch button" />
+  </Frame>
 - **Share a branch.** Click **Copy link to this branch** next to the branch picker. The
   link opens the IDE on that branch.
 - **Keep a branch queryable.** Click **View all branches** to open **Staging
   environments**, where you can [keep a branch's staging
   environment][ref-staging-environments] available for API queries.
 - **Open the repository.** Click **View on GitHub**.
+
+You can also create or delete a branch from a script. Creating one switches you to it in
+the IDE too and turns development mode off, so save your edits in the IDE first. Before you
+delete one, [commit, then merge][ref-dev-mode-pr] the changes you want to keep. If you
+publish the branch from a script instead, that deletes it. Use the ID in the deployment's
+URL as `DEPLOYMENT_ID`:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube data-model create-branch DEPLOYMENT_ID my-branch
+cube data-model delete-branch DEPLOYMENT_ID my-branch
+```
+
+The new branch starts from the deploy branch. To delete a branch from your Git provider
+too, add `--remove-on-upstream`. See [`data-model create-branch`][ref-cli-create-branch]
+and [`data-model delete-branch`][ref-cli-delete-branch] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+To create a branch, send `POST /build/api/v1/deployments/DEPLOYMENT_ID/branches` ([Create
+a branch][ref-api-create-branch]) with its name and the branch to start from:
+
+```json
+{ "name": "my-branch", "from": "parent-branch" }
+```
+
+Without `from`, it starts from the deploy branch.
+
+To delete a branch, send
+`DELETE /build/api/v1/deployments/DEPLOYMENT_ID/branches?branchName=my-branch` ([Delete a
+branch][ref-api-delete-branch]). To delete it from your Git provider too, add
+`&removeOnUpstream=true`.
+
+</Tab>
+</Tabs>
 
 To open a pull request on GitHub from a shared branch to its parent branch,
 [commit][ref-dev-mode-pr] your changes to it in development mode, then click **Create
@@ -322,7 +400,8 @@ the deploy branch, enter development mode first.
 In the **Generate data model** dialog, go through the steps:
 
 1. **Cubes:** select the tables to generate cubes from, up to 100. If the deployment
-   has several data sources, pick one first.
+   has several data sources, pick one first. Tables in Cube Store can't be
+   listed yet, so [write their cubes][ref-iceberg-write] in the data model files instead.
 2. **Dimensions:** for each table, choose the columns to include as members, and set
    their titles and types.
 3. **Primary keys:** pick the primary key of each cube.
@@ -331,21 +410,24 @@ In the **Generate data model** dialog, go through the steps:
 5. **Review:** check the members and joins of each cube, pick YAML or JavaScript under
    **Data model format**, and click **Confirm & generate**.
 
-{/* TODO: screenshot — Generate data model dialog on the Joins step, with the step list, a join row and the Add join button */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/00e59c8d-2edd-49fa-9fa4-3c8eee828bdf/-/format/auto/-/quality/smart/generate-data-model-joins-light.png" alt="Generate data model dialog on the Joins step, with a many-to-one join from orders.user_id to users.id and the Add join button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/204885a5-b76a-4a43-afc8-c59af564669a/-/format/auto/-/quality/smart/generate-data-model-joins-dark.png" alt="Generate data model dialog on the Joins step, with a many-to-one join from orders.user_id to users.id and the Add join button" />
+</Frame>
 
 You can generate files for tables that already have cubes. Cube then keeps the
 current content of each file in a copy with `.backup` added to its name. Review the
-result in the [**Changes** view](#reviewing-changes):
+result on the [**Changes** tab](#reviewing-changes):
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b6396339-6c06-4f96-91b8-ba73f4181a1e/-/format/auto/-/quality/smart/changes-after-generation-light.png" alt="Changes tab with a regenerated orders.yml file, its orders.yml.backup copy and the start of the diff" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bdf3f412-f131-4b38-9783-3749b141fa8d/-/format/auto/-/quality/smart/changes-after-generation-dark.png" alt="Changes tab with a regenerated orders.yml file, its orders.yml.backup copy and the start of the diff" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9b9f59ec-291f-434d-b6a7-77ff3c62d65d/-/format/auto/-/quality/smart/changes-after-generation-light.png" alt="Changes tab with a regenerated orders.yml file, its orders.yml.backup copy, the Viewed 0 of 2 count and the start of the diff" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8f9c42a3-5a2a-47c3-a3b6-e228d115b7f6/-/format/auto/-/quality/smart/changes-after-generation-dark.png" alt="Changes tab with a regenerated orders.yml file, its orders.yml.backup copy, the Viewed 0 of 2 count and the start of the diff" />
 </Frame>
 
 ## Limitations
 
 - The IDE accepts only branch names made of unaccented Latin letters, digits, `.`, `-`,
-  `_` and `/`. A name can't end with `.` or `/`, or consist only of dashes. Git allows
+  `_` and `/`. A name can't start with `-`, or end with `.` or `/`. Git allows
   more characters, such as `#`, `%`, `+` and `@`. For example, you can't create a branch
   named `fix-orders#42` in the IDE, or switch to it from your Git repository. Rename the
   branch in your Git repository. The commands work whether or not you have a local copy
@@ -359,14 +441,16 @@ result in the [**Changes** view](#reviewing-changes):
   ```
 - You can't use [file templates](#file-templates) if the model folder is the root of the
   project, because Cube compiles the `templates` folder too. Move the model files to a
-  subfolder and point [`schema_path`][ref-schema-path] or `CUBEJS_SCHEMA_PATH`,
-  whichever you use, to it.
+  subfolder and set [`CUBEJS_SCHEMA_PATH`][ref-env-schema-path] to it. If your
+  configuration file sets [`schema_path`][ref-schema-path], point it to the same
+  subfolder.
 
 [ref-data-modeling]: /docs/data-modeling/overview
 [ref-visual-model]: /docs/data-modeling/visual-modeler
 [ref-visual-model-git]: /docs/data-modeling/visual-modeler#git-actions
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-dev-mode-enter]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode
+[ref-dev-mode-save]: /docs/data-modeling/dev-mode#save-changes
 [ref-dev-mode-pr]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
 [ref-dev-mode-open-pr]: /docs/data-modeling/dev-mode#open-a-pull-request
 [ref-dev-mode-update]: /docs/data-modeling/dev-mode#updating-the-branch
@@ -384,6 +468,12 @@ result in the [**Changes** view](#reviewing-changes):
 [ref-model-agent]: /docs/getting-started/develop-in-ide#ai-assisted-development
 [ref-security-context]: /docs/explore-analyze/workbooks/security-context
 [ref-staging-environments]: /admin/deployment/environments#keep-a-staging-environment-available
+[ref-cli-create-branch]: /reference/cli/data-model#data-model-create-branch
+[ref-cli-delete-branch]: /reference/cli/data-model#data-model-delete-branch
+[ref-api-create-branch]: /api-reference/data-model/create-a-branch-optionally-entering-dev-mode-on-it
+[ref-api-delete-branch]: /api-reference/data-model/delete-a-branch
 [ref-cli-deploy]: /admin/deployment/continuous-deployment#deploy-with-cli
 [ref-creating-deployment]: /admin/deployment#creating-a-new-deployment
+[ref-iceberg-write]: /docs/pre-aggregations/iceberg-data-models#write-a-cube
 [ref-schema-path]: /reference/configuration/config#schema_path
+[ref-env-schema-path]: /reference/configuration/environment-variables#cubejs_schema_path

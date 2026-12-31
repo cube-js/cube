@@ -1,5 +1,5 @@
 import { GenericContainer, ImageName, getContainerRuntimeClient } from 'testcontainers';
-import { pausePromise } from '@cubejs-backend/shared';
+import { retryWithBackoff } from './retry-with-backoff';
 
 export interface StartContainerRetryOptions {
   attempts?: number;
@@ -53,24 +53,10 @@ async function pullImageWithRetry(
 
   const client = await getContainerRuntimeClient();
 
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await client.image.pull(imageName, { force: false, platform });
-      return;
-    } catch (error) {
-      if (attempt >= attempts || isPermanent(error)) {
-        throw error;
-      }
-
-      const backoff = delay * (2 ** (attempt - 1));
-      console.warn(
-        `[testcontainers] pull ${imageName.string} attempt ${attempt}/${attempts} failed, retrying in ${backoff}ms:`,
-        error instanceof Error ? error.message : error,
-      );
-
-      await pausePromise(backoff);
-    }
-  }
+  await retryWithBackoff(
+    () => client.image.pull(imageName, { force: false, platform }),
+    { label: `pull ${imageName.string}`, attempts, delay, isPermanent },
+  );
 }
 
 export async function startContainerWithRetry<C extends GenericContainer>(

@@ -43,8 +43,9 @@ whose `LOGIN_NAME` matches it.
 Use the integration's account URL as the per-user config's **Custom
 audience**. Each person's Snowflake `LOGIN_NAME` must equal the `sub` your
 config issues. Pick the subject claim format that renders their existing
-`LOGIN_NAME`, such as `{username}`. `LOGIN_NAME` is also the name they sign in
-to Snowflake with, so change it only where no format matches:
+`LOGIN_NAME`: `{user_email}` when it's their email, or `{username}` when it
+matches a Cube username that isn't their email. `LOGIN_NAME` is also the name
+they sign in to Snowflake with, so change it only where no format matches:
 
 ```sql
 ALTER USER <user> SET LOGIN_NAME = 'jane@example.com';
@@ -107,6 +108,7 @@ which per-user tokens don't have. Create one that maps only the `sub`:
 
 ```bash
 gcloud iam workload-identity-pools providers create-oidc cube-users \
+  --project=<pool-project-id> \
   --location=global \
   --workload-identity-pool=cube-pool \
   --issuer-uri="https://<tenant-name>.cubecloud.dev" \
@@ -117,6 +119,7 @@ Print its resource name:
 
 ```bash
 gcloud iam workload-identity-pools providers describe cube-users \
+  --project=<pool-project-id> \
   --location=global \
   --workload-identity-pool=cube-pool \
   --format='value(name)'
@@ -202,6 +205,41 @@ to **Signed-in user**, and fill in:
 
 You can't change **Token subject** after you create the config.
 
+To create the config from a script, set `subjectType` to `user`. The default,
+`deployment`, is for deployment token configs. The request below creates the
+`snowflake-user` config that the Snowflake example in
+[Query as the user](#query-as-the-user) reads:
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    cube oidc create --data '{
+      "subjectType": "user",
+      "audienceType": "custom",
+      "name": "snowflake-user",
+      "customAudience": "https://<account-identifier>.snowflakecomputing.com",
+      "subFormat": "{user_email}",
+      "customClaims": {"scp": "session:role-any"}
+    }'
+    ```
+
+    See [`oidc create`][ref-cli-oidc-create].
+  </Tab>
+  <Tab title="API">
+    Use [Create OIDC token config][ref-api-create-config] with the same JSON as
+    in the **CLI** tab.
+  </Tab>
+</Tabs>
+
+Change the values to fit your data source:
+
+- **Snowflake:** set `subFormat` to the format that renders your users'
+  `LOGIN_NAME` (see [Snowflake](#snowflake)).
+- **BigQuery:** set `name` to `bigquery-user` and `customAudience` to the
+  `cube-users` provider's full audience, and leave out `customClaims`. Keep
+  `subFormat`: the example members in [BigQuery](#bigquery) end with the user's
+  email.
+
 The subject claim format must contain at least one of the user placeholders
 below. It may also contain `{deployment_id}` and `{region}`. Outside
 placeholders, it may contain only letters, digits, `:`, `_`, `-`, `.`, `@` and `+`.
@@ -209,7 +247,7 @@ placeholders, it may contain only letters, digits, `:`, `_`, `-`, `.`, `@` and `
 | Placeholder    | Value                           |
 | -------------- | ------------------------------- |
 | `{user_email}` | The user's email.               |
-| `{username}`   | The user's Cube username.       |
+| `{username}`   | The user's Cube username. It's the email for users you invite in Cube or that SAML sign-in creates. |
 | `{user_id}`    | The user's numeric Cube user ID. |
 
 **Custom claims** values can use the same placeholders, plus
@@ -355,10 +393,11 @@ example uses. For Snowflake, set the config's **Target env var** to
 config and set up the deployment as the [GCP guide][ref-gcp-bigquery] shows.
 [Single-instance deployments][ref-deployment-types] and
 [staging and development environments][ref-environments] have no scheduled
-refresh, so there a user's query builds a missing or stale pre-aggregation with
-that user's token. All environments of a deployment share pre-aggregation
-tables, so the production environment can serve a table that a user's query
-built in another environment.
+refresh, so there a user's query builds a missing pre-aggregation with that
+user's token. With the `must-revalidate` [cache strategy][ref-cache-control], a
+query also rebuilds a stale one with that token. All environments of a
+deployment share pre-aggregation tables, so the production environment can
+serve a table that a user's query built in another environment.
 
 A pre-aggregation is a copy of your data, so the data source's per-user policies
 don't apply to what a query reads from it. The query returns the data the
@@ -385,6 +424,7 @@ read the pre-aggregations schema or dataset can also query its tables directly.
   `exportBucket: undefined` from the per-user branch of `driverFactory`. The
   refresh worker keeps the export bucket.
 
+[ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
 [ref-support]: /admin/account-billing/support
 [ref-oidc]: /admin/deployment/oidc
 [ref-bq-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
@@ -392,6 +432,8 @@ read the pre-aggregations schema or dataset can also query its tables directly.
 [ref-use-original-sql]: /reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations
 [ref-pre-agg-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
+[ref-cli-oidc-create]: /reference/cli/administration#oidc-create
+[ref-api-create-config]: /api-reference/oidc-token-configs/create-oidc-token-config
 [ref-oidc-snowflake]: /admin/connect-to-data/data-sources/snowflake#oidc-workload-identity
 [ref-snowflake-export-bucket]: /admin/connect-to-data/data-sources/snowflake#export-bucket
 [ref-gcp-pool]: /admin/deployment/oidc/gcp#step-1-create-a-workload-identity-pool-and-provider

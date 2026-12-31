@@ -63,12 +63,13 @@ To give people access to your account:
   />
 </Frame>
 
-When you invite one person, Cube emails them an invitation link and also shows
-it to you, so you can send it another way. The person follows the link to sign
-up, and their status changes from **Invited** to **Active**. Cube skips an
-address that already belongs to a user in your account. When you invite several
-people at once, send each of them their link: see
-[Limitations](#limitations).
+Cube emails an invitation link to each new address and skips any address that
+already belongs to a user in your account. When you invite one person, Cube also
+shows you the link, so you can send it another way. When you invite several
+people, Cube doesn't show you their links. To send one of them a link another
+way, use **Copy invite link** in their row, which also emails them a new link:
+see [Resend an invitation](#resending-invitations). Each person follows their
+link to sign up, and their status changes from **Invited** to **Active**.
 
 {/* TODO: screenshot — invitation link dialog after inviting one user, with the link and its copy button */}
 
@@ -123,10 +124,19 @@ Which roles you can give depends on your plan:
 
 | Plan | Roles |
 | --- | --- |
-| Free | Admin or Developer, picked when you invite the user. After that, you can switch between them only from a script (see below). |
+| Free | Admin or Developer. Once a user has one of them, you can switch between them only from a script (see below). |
 | Starter | Admin or Developer |
 | Premium | Admin, Developer, Explorer or Viewer |
 | Enterprise | Admin, Developer, Explorer or Viewer, plus any [custom roles][ref-custom-roles] |
+
+After a downgrade or a trial, some users may have only roles your plan doesn't
+offer, such as Explorer, Viewer or a custom role. On Free and Starter, users with
+only these roles have a Developer's permissions. On Premium, a custom role still
+grants its permissions until you pick a built-in role, which replaces it.
+
+Pick a role from the table for these users in the **Role** column or on their
+page. A user with no role can get one the same way. On the Free plan, you can do
+this once per user.
 
 Admins are billed as [Developer seats][ref-seats].
 
@@ -297,7 +307,7 @@ colleague, so that someone can still manage it. A transfer moves, in one step,
 the user's workbooks with their dashboards, their saved explorations, all of
 their schedules and their folders. Workbooks and saved explorations in the
 Trash move too.
-Nothing changes folder.
+Everything stays in its folder.
 
 On the user's page, **Content** shows how many workbooks, saved explorations,
 schedules, folders and [report deliveries][ref-deliveries] the user owns.
@@ -311,7 +321,8 @@ schedules, folders and [report deliveries][ref-deliveries] the user owns.
 
 1. Click **Transfer content**.
 2. Under **New owner**, pick the user who takes the content.
-3. To let the previous owner keep access, leave **Keep Full access** selected.
+3. To let the previous owner keep access, leave the checkbox under
+   **New owner** selected. If there's no checkbox, skip this step.
 4. Click **Transfer**.
 
 <Frame>
@@ -323,9 +334,11 @@ You can pick a user who can open every deployment the content is in and whose
 role can edit workbooks. For anyone else, the picker shows why they can't take
 the content.
 
-With **Keep Full access** selected, the previous owner keeps **Full access** to
-the content, or **Can view** if their role can't edit workbooks. A deactivated
-user keeps nothing, so the option isn't there.
+With **Keep Full access for** and their name selected, the previous owner keeps
+**Full access** to the content. If their role can't edit workbooks, the checkbox
+reads **Keep view access for** and their name, and they keep **Can view**.
+There's no checkbox for a deactivated user, because a transfer can't give them
+access.
 
 Schedules on the user's own workbooks run with the new owner's data access
 from then on: a running one keeps running, and a paused one stays paused.
@@ -334,7 +347,7 @@ new owner may not be able to open those dashboards.
 
 Report deliveries can't change owner, so they stay with the user. A delivery
 stops running once the user is deactivated or deleted, or can no longer read
-its report, which can happen when you clear **Keep Full access**. If it has a
+its report, which can happen when you clear the checkbox. If it has a
 schedule, it becomes [orphaned][ref-delivery-statuses]. **Open in Scheduled
 tasks** opens the list of deliveries in the deployment where the user owns the
 most. The list doesn't show owners, so use the
@@ -381,9 +394,7 @@ page. To give access back, select **Reactivate** in the same menu, or click
 
 You can't deactivate yourself or the last admin who isn't deactivated. Only
 users who are admins directly count, not admins through a group. To deactivate
-the last one, first make another user an admin by setting
-[`isAdmin`](#changing-a-users-role). On Starter and above, you can also pick
-Admin in their **Role** column.
+the last one, first [make another user an admin](#changing-a-users-role).
 
 From a script, set `isDeactivated` to `true` to deactivate a user, or to
 `false` to reactivate them:
@@ -461,8 +472,7 @@ You can't undo deleting a user.
 To delete a user, open the actions menu in their row and select **Delete**, or
 click **Delete user** in the **Danger zone** on their page. You can't delete
 yourself or the last admin who isn't deactivated. To delete the last one,
-first make another user an admin, as described under [Deactivate and reactivate
-users](#deactivating-and-reactivating-users).
+first [make another user an admin](#changing-a-users-role).
 
 <Frame>
   <img
@@ -520,11 +530,6 @@ change it. So do users that SAML creates on their first sign-in, when **Auto-pro
 new users** is on. You change the default role, and give some groups another
 role with **Map roles by group**, in the [Advanced settings][ref-sso-advanced]
 of the SAML section.
-
-## Limitations
-
-- Inviting several people at once adds them without sending invitation emails.
-  Send each of them their link with **Resend invitation**.
 
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-role-ids]: /admin/users-and-permissions/roles-and-permissions#built-in-role-ids

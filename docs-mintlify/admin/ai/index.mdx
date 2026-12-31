@@ -70,10 +70,33 @@ suggestions:
   - Show revenue by region
 ```
 
-Cube validates the YAML files under `agents/` with the data model. A key it doesn't know,
-or a value a key doesn't take, is a data model error: the data model on that
-branch doesn't compile until you fix it, and the IDE shows the error. Check the
-spelling against the table below.
+Cube validates `agents/config.yml` when it compiles the data model. If the file has an
+error, the data model on that branch doesn't compile, and the agent there can't answer
+until you fix it. The IDE shows the error under **Errors**. The same goes for any other
+YAML file that configures [spaces or agents](/admin/ai/multi-agent). Look for:
+
+- Invalid YAML, such as wrong indentation.
+- A property Cube doesn't know, or a value the property doesn't take. Check an agent's
+  properties against the table below. An entry in an `agents` list also takes the
+  properties under [Agents](/admin/ai/multi-agent#agents), but not `rules`,
+  `certified_queries` or `skills`. An entry in a `spaces` list takes only the properties
+  under [Spaces](/admin/ai/multi-agent#spaces).
+- An entry in an `agents` list without a `space`, or whose `space` names a space that
+  isn't declared.
+- Two agents, or two spaces, with the same `name`.
+- Agent properties at the root of a file that also has a `spaces` or `agents` list.
+- An invalid rule, certified query or skill listed in the file, such as a rule without
+  `type`.
+
+An invalid Markdown file under `agents/`, such as a [rule](/admin/ai/rules)
+without a `type`, doesn't stop the data model from compiling. Cube skips the
+file, and the agent works without it. To see which files were skipped and why,
+open the branch in the IDE in [development mode](/docs/data-modeling/dev-mode), click
+[**Logs**](/docs/data-modeling/data-model-ide#find-compile-errors-and-logs),
+and look for `Agents config files skipped`. Before Cube v1.8.48, an invalid
+Markdown file is a data model error too.
+
+{/* TODO: screenshot — Logs pane of the IDE in development mode, with an Agents config files skipped entry that names a rule, a skill and a certified query file */}
 
 ### Properties
 
@@ -162,8 +185,8 @@ your company has cleared for its data, or to stop a development branch from
 switching an agent to a model nobody reviewed. The restriction covers every
 deployment, branch, chat, eval and automation in your account, and the
 [redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information)
-of chat history export, the Chat History API and automation run transcripts. You
-can restrict models on every plan.
+of chat history export, the Chat History API, and automation run results and
+transcripts. You can restrict models on every plan.
 
 {/* TODO: video — restrict agents to approved models in Admin → Models (GTM-316) */}
 
@@ -275,9 +298,9 @@ Approval does cover the
 [redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information),
 and every redaction model is one Cube hosts. If you turn on **Redact personal
 information in exported chats**, keep the redaction model approved. Without
-approval, Cube withholds the text of exported chats, Chat History API responses
-and automation run transcripts instead of redacting it: see **Approved models**
-in [Redact personal
+approval, Cube withholds the text of exported chats, Chat History API responses,
+and automation run results and transcripts instead of redacting it: see
+**Approved models** in [Redact personal
 information](/admin/monitoring/monitoring-integrations#redact-personal-information).
 Approving the redaction model also lets agents use it.
 
@@ -335,11 +358,11 @@ The `runtime` property picks how the agent answers:
   places each
   [result card](/docs/explore-analyze/analytics-chat#reading-a-query-result) in
   the paragraph of the answer that discusses it. With `chassis`, the agent can
-  also [open saved content and refresh a dashboard](/docs/explore-analyze/analytics-chat#what-you-can-ask)
-  from chat.
+  also [open saved content, delete workbooks and saved explorations, and refresh a
+  dashboard](/docs/explore-analyze/analytics-chat#what-you-can-ask) from chat.
 
 ```yaml agents/config.yml
-runtime: reasoning
+runtime: chassis
 ```
 
 ## Memory
@@ -416,8 +439,14 @@ suggestions:
   <Card title="Skills" icon="wand" href="/admin/ai/skills">
     Package reusable, named agent workflows that users can run on demand from chat.
   </Card>
+  <Card title="MCP connectors" icon="plug-connected" href="/admin/ai/mcp-connectors">
+    Let the agent use the tools of external MCP servers in chat (Premium and above plans).
+  </Card>
+  <Card title="Evals" icon="checklist" href="/admin/ai/evals">
+    Measure whether a data model or agent change makes the agent's answers better or worse (preview).
+  </Card>
   <Card title="Bring your own model" icon="brain" href="/admin/ai/bring-your-own-model">
-    Run the agent on your own LLM provider or model.
+    Run the agent on your own LLM provider or model (Enterprise plan).
   </Card>
   <Card title="Memories" icon="database" href="/admin/ai/memory-isolation">
     Learn how the agent stores and isolates memories.

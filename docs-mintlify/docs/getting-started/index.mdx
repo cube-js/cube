@@ -1,38 +1,39 @@
 ---
-title: Getting Started with Cube
-description: Sign up for Cube, connect a data source, and let AI build your initial semantic model.
+title: Get started with Cube
+description: Choose between Cube and the open-source Cube Core, and find the first steps for each, or move a Cube Core project to Cube.
 hidden: true
 ---
 
-Create a free account with the button below. Then connect your data source or use the demo deployment. AI builds your initial semantic model, and you can use Analytics Chat, workbooks, dashboards and the Semantic Model IDE.
+Use Cube to explore, share and embed your data on top of a semantic layer that
+Cube runs for you. Use Cube Core, the open-source semantic layer, when you want
+to run the semantic layer yourself.
 
-<CardGroup cols={2}>
-  <Card title="Get started for free" img="https://static.cube.dev/icons/cube.svg" href="https://cubecloud.dev/auth/signup">
-  </Card>
-</CardGroup>
+## Start with Cube
 
-## Getting started with Cube Core
+[Create a free account](https://cubecloud.dev/auth/signup), then [connect your
+data](/docs/getting-started/connect-your-data): you create a deployment, connect a
+data source, and the agent builds your first data model. If you have no database at
+hand, [create a demo deployment](/admin/deployment#demo-deployments). After that, you
+can:
 
-Cube Core is a headless, open-source semantic layer that powers Cube. It has no frontend or AI features, but you can use it to power your own embedded analytics, AI agent or BI tool.
+- [Ask questions in Analytics Chat](/docs/getting-started/use-analytics-chat).
+- [Create workbooks and dashboards](/docs/getting-started/create-workbooks-and-dashboards).
+- [Edit the data model in the IDE](/docs/getting-started/develop-in-ide).
+- [Embed analytics in your application](/docs/getting-started/embed-analytics).
 
-Cube Core is distributed as Docker images, so you can run it on your own infrastructure.
+## Start with Cube Core
 
-<CardGroup cols={2}>
-  <Card title="Cube Core" img="https://static.cube.dev/icons/docker.svg" href="/cube-core/getting-started">
-  </Card>
-</CardGroup>
+Cube Core runs in Docker on your own infrastructure. It has no workbooks,
+dashboards or AI agent. Your applications and BI tools query it through its APIs.
+To run it on your computer, follow [Getting started with Cube
+Core](/cube-core/getting-started).
 
-## Migrating from Cube Core to Cube
+## Move from Cube Core to Cube
 
-Cube supports several ways to import an existing Cube Core project:
+Bring an existing Cube Core project to Cube in one of these ways:
 
+- [Upload a local project with the CLI](/docs/getting-started/migrate-from-core/upload-with-cli)
 - [Import a GitHub repository](/docs/getting-started/migrate-from-core/import-github-repository)
 - [Import a GitLab repository](/docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh)
 - [Import a Bitbucket repository](/docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh)
-- [Import a Git repository](/docs/getting-started/migrate-from-core/import-git-repository-via-ssh)
-- [Upload a local project with the CLI](/docs/getting-started/migrate-from-core/upload-with-cli)
-
-[cube-cloud]: https://cube.dev/cloud/
-[ref-infrastructure]: /admin/deployment/infrastructure
-[ref-workspace]: /docs/workspace
-[ref-data-sources]: /admin/connect-to-data/data-sources
+- [Import another Git repository](/docs/getting-started/migrate-from-core/import-git-repository-via-ssh)

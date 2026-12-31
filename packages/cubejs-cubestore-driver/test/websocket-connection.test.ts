@@ -185,6 +185,95 @@ describe('WebSocketConnection', () => {
     await expectAnsweredBy(query('SELECT 1'), 1);
   }, JEST_TIMEOUT);
 
+  it('reads what arrives along with the handshake', async () => {
+    let pongs = 0;
+    server.greet = ({ ws }) => {
+      ws.on('pong', () => { pongs += 1; });
+      ws.ping();
+    };
+    connection = new WebSocketConnection(server.url);
+
+    await expectAnsweredBy(query('SELECT 1'), 0);
+    await waitUntil(() => pongs === 1, 'the ping to be answered');
+  }, JEST_TIMEOUT);
+
+  describe('dead connection', () => {
+    beforeEach(() => {
+      process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT = '1';
+    });
+
+    afterEach(() => {
+      delete process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT;
+    });
+
+    it('resends the queries in flight as soon as the heartbeat is missed', async () => {
+      connection = new WebSocketConnection(server.url);
+
+      await expectAnsweredBy(query('SELECT 1'), 0);
+
+      // Nothing sent to Cube Store is read any more, and no error says so: pings
+      // stay unanswered, and so would a close frame.
+      server.connection(0).socket.pause();
+
+      const startedAt = Date.now();
+      await Promise.all([query('SELECT 2'), query('SELECT 3')].map((promise) => expectAnsweredBy(promise, 1)));
+
+      // Heartbeats are checked every 5 seconds. Waiting for the closing handshake
+      // would add the 30 seconds `ws` gives it.
+      expect(Date.now() - startedAt).toBeLessThan(15000);
+      expect(server.connections).toHaveLength(2);
+    }, JEST_TIMEOUT);
+
+    it('is not assumed while a slow response keeps arriving', async () => {
+      server.handler = ({ messageId }, client) => {
+        // Cube Store doesn't answer pings while it sends a result
+        client.ws.pong = () => undefined;
+
+        const payload = buildErrorMessage(messageId, answeredBy(client.index).padEnd(200));
+        const header = Buffer.from([0x82, 126, 0, 0]);
+        header.writeUInt16BE(payload.length, 2);
+        const frame = Buffer.concat([header, payload]);
+        const chunkSize = Math.ceil(frame.length / 40);
+
+        // Takes 12 seconds, so two heartbeat checks happen in the meantime
+        let sent = 0;
+        const timer = setInterval(() => {
+          client.socket.write(frame.slice(sent, sent + chunkSize));
+          sent += chunkSize;
+          if (sent >= frame.length || client.socket.destroyed) {
+            clearInterval(timer);
+          }
+        }, 300);
+      };
+      connection = new WebSocketConnection(server.url);
+
+      await expect(query('SELECT 1')).rejects.toThrow(answeredBy(0));
+      expect(server.connections).toHaveLength(1);
+    }, JEST_TIMEOUT);
+  });
+
+  describe('blocked event loop', () => {
+    beforeEach(() => {
+      process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT = '1';
+    });
+
+    afterEach(() => {
+      delete process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT;
+    });
+
+    it('does not discard an answer that has arrived but was not read yet', async () => {
+      server.handler = ({ messageId }, client) => {
+        client.ws.send(buildErrorMessage(messageId, answeredBy(client.index)));
+        // The heartbeat check is overdue by the time the driver can read the answer
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 6000);
+      };
+      connection = new WebSocketConnection(server.url);
+
+      await expectAnsweredBy(query('SELECT 1'), 0);
+      expect(server.connections).toHaveLength(1);
+    }, JEST_TIMEOUT);
+  });
+
   describe('wrong connection', () => {
     const WRONG_CONNECTION = 'WrongConnection: Error while processing query SELECT 1: Internal: ' +
       'Tenant on staging channel, but cubestore trying to start on release channel';

@@ -53,7 +53,7 @@ arrive by email (see [Get notification emails](#get-notification-emails)).
 | Mention | Someone mentions you in a [dashboard comment][ref-comments], or edits a comment to add a mention of you | Each mentioned user, except the author | Yes | **Go to comment** |
 | Reply | Someone replies in a [dashboard comment thread][ref-comment-replies] you wrote in | Everyone who started or replied in the thread before, except the author. A reply that also mentions you sends a mention instead | Yes | **Go to comment** |
 | Monitoring alert | A [monitoring alert][ref-alerts] fires or resolves | Recipients of the alert who are Cube users | Yes | **Go to status**, for the deployment's **Status** page |
-| Budget | Usage crosses a [budget][ref-budgets] threshold | Users who get the budget's notifications and have a Cube account | Yes | None |
+| Budget | Usage crosses a [budget][ref-budgets] threshold, or an embed tenant reaches 80% or 100% of its [AI token budget][ref-embed-tenant-budget] | Users who get the budget's notifications and have a Cube account. For an embed tenant's AI token budget, admins | Yes | None |
 | Scheduled task run | A run of a [scheduled task][ref-scheduled-tasks] finishes or fails, if the task notifies by **Inbox**. A task with a condition notifies only when the condition starts to hold | The task's recipients who can view the task and read its deployment. A failed run notifies only its creator, if they're a recipient | No. The task sends its own email if it notifies by **Email** | **Go to chat**, for the run's chat thread, or **Go to task** if the run failed before it started one. A failed run also has **Run again** |
 | New Cube version | A deployment runs an older version than the latest one on its [update channel][ref-update-channels] | Users who can change the deployment's settings. Each user's notification lists only the deployments they can upgrade | No | **Go to settings** |
 | End of support | A deployment runs a Cube version that is about to reach end of support | Admins | Yes | **Go to settings** |
@@ -63,7 +63,7 @@ arrive by email (see [Get notification emails](#get-notification-emails)).
 | Access request | Someone [requests access][ref-request-access] to a workbook, a dashboard, a folder, or a chat. A request for a dashboard is a request for its workbook | Up to 10 people who can approve it, or the admins if nobody qualifies. For a chat, only its owner, and nobody if the owner was deactivated. See [Who gets the request][ref-who-gets-request] | Yes | **Approve**, **Decline**, and **Go to sharing**, for the item's **Share** dialog |
 | Access request declined | Someone declines your [access request][ref-request-access] | The requester | Yes | **Request again** |
 | Shared with you | Someone shares a workbook, a folder, or a chat with you, directly or through a group, or gives you more access to one. Approving your access request also sends it. When someone [shares several items at once][ref-share-several], you get one notification that lists the items new to you. If none are new, you get nothing | The user, or each member of the group, except the person who shared it | Yes | **Go to workbook**, or **Go to dashboard** if the workbook's dashboard is published. **Go to folder** for a folder, **Go to chat** for a chat. For several items, **Go to folder** if they're in one folder, otherwise **Go to Workspace** |
-| Model sync | A [dbt][ref-dbt] pull or push, a [Snowflake semantic view][ref-snowflake] pull or push, or a [Databricks metric view][ref-databricks] publish finishes or fails. A Databricks publish that a deploy started notifies only when it fails, ends **Partial**, or withholds a member | The user who started the sync. A [dbt sync that a webhook started][ref-dbt-review] notifies the users on the project's notification list, or admins when there is no list. A [Databricks publish that a deploy started][ref-databricks-deploy] notifies the user it runs as. Any other sync that no user started notifies admins | Only when a dbt sync that a webhook started [starts failing][ref-dbt-review] | **Go to IDE**, for the [IDE][ref-ide], or **Go to changes** if the sync made a branch to review |
+| Model sync | A [dbt][ref-dbt] pull or push, a [Snowflake semantic view][ref-snowflake] pull or push, or a [Databricks metric view][ref-databricks] publish finishes or fails. A Databricks publish that a deploy started notifies only when it fails, ends **Partial**, or withholds a member | The user who started the sync. A [dbt sync][ref-dbt-review] from a webhook, the CLI, the API, chat or an automation notifies the users on the project's notification list, or admins if the list has no Cube users. It notifies nobody if it only returns files, or if a webhook started it and it changed no cubes, so there's no branch to review. A [Databricks publish that a deploy started][ref-databricks-deploy] notifies the user it runs as. Any other sync that no user started notifies admins | Only when a dbt sync that a webhook started [starts failing][ref-dbt-review] | **Go to IDE**, for the [IDE][ref-ide], or **Go to changes** if the sync made a branch to review |
 | dbt sync ready to review | A [dbt sync][ref-dbt-review] that a webhook started makes a branch to review, and the dbt project has no notification list | Admins, alongside **Model sync**. With a notification list, every address on the list gets an email instead | Yes | **Go to changes**, for the sync's branch in the [IDE][ref-ide] |
 | AI tokens | The account runs out of [AI tokens][ref-ai-tokens], or an automatic AI tokens top-up fails | Admins | Only for a failed top-up | **Go to billing** |
 | Invite accepted | A user [accepts your invite][ref-invites] and joins the account | The admin who sent the invite | No | **Go to user** |
@@ -76,7 +76,8 @@ arrive by email (see [Get notification emails](#get-notification-emails)).
 
 Automations can also send failure notices by Slack DM or to Slack channels, as
 set in [**If it fails**][ref-automation-failures]. Scheduled tasks, dashboard
-deliveries, and report deliveries can also post to Slack, as set up on each.
+deliveries, report deliveries, and [monitoring alerts][ref-alerts] can also post
+to Slack, as set up on each.
 
 ## Get notification emails
 
@@ -189,6 +190,7 @@ review comments stay.
 [ref-databricks-deploy]: /docs/integrations/databricks-metric-views/automate#publish-after-each-deployment
 [ref-ide]: /docs/data-modeling/data-model-ide
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
+[ref-embed-tenant-budget]: /admin/account-billing/ai-tokens#embed-tenant-budget-notifications
 [ref-invites]: /admin/users-and-permissions/manage-users#inviting-users
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries#notifications

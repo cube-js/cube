@@ -326,7 +326,7 @@ Set the `cache` parameter of [`/v1/load`][ref-ref-load] or
 | --- | --- |
 | `stale-if-slow`         | If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, runs the query to return a fresh value. If the query is slow (hits [`Continue wait`](#continue-wait)), returns the stale value from cache. |
 | `stale-while-revalidate`| If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, returns the stale value from cache and updates the cache in the background. |
-| `must-revalidate`       | If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, always waits for a fresh value, even if the query is slow (hits one or more [`Continue wait`](#continue-wait) intervals). |
+| `must-revalidate`       | If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, always waits for a fresh value, even if the query is slow (hits one or more [`Continue wait`](#continue-wait) intervals). Where queries build pre-aggregations, such as on a Single-instance deployment, also rebuilds a pre-aggregation whose refresh key has changed, and waits for the build. It doesn't rebuild a pre-aggregation that a [refresh group][ref-refresh-group-tables] serves: the query reads the tables the group recorded. |
 | `no-cache`              | Skips the in-memory cache and always runs the query. A query that a pre-aggregation serves still reads the pre-aggregation as of its last build. |
 
 ```mermaid actions={false}
@@ -472,7 +472,7 @@ lists the scopes it carries:
 ```
 
 Without `--json`, the CLI prints only the token. The token carries the security
-context only if you can edit the deployment.
+context only if [you can edit the deployment][ref-cli-create-token].
 
 ### Private cubes and members
 
@@ -487,7 +487,7 @@ member that the entity endpoints return, though not necessarily in the same
 response.
 
 Data catalogs and lineage tools can set `include_private` to `true` to include
-private definitions that the token's data access policies permit. Private cubes,
+private definitions that the token's access policies permit. Private cubes,
 views, and members are then returned with their full definitions and `public`
 set to `false`. A view's `table_references`, and the `column_references` of its
 members, then include the tables and columns it reads through private cubes; by
@@ -509,20 +509,21 @@ To get such a token, add `--scope meta-private` to the CLI command above, or
 [Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
 request. The token always carries `meta` too.
 
-Cube grants `meta-private` only to admins and to users whose
+Cube grants `meta-private` to admins. On an account that [enforces roles and
+permissions][ref-cli-create-token], developers get it too, and so do users whose
 [custom role][ref-custom-roles] has the **View data model** permission on the
 deployment. For anyone else, it leaves the scope out of the token without an
 error, so check `data.scopes` in the response.
 
 Even with `include_private`, the entity endpoints never return what a
-[data access policy][ref-dap] hides from the token's security context. It never
+[access policy][ref-dap] hides from the token's security context. It never
 appears in `member_references`, `cube_references`, or `joins`, and
 `table_references` and `column_references` are never traced through it.
 
-To get lineage through what data access policies hide, use
+To get lineage through what access policies hide, use
 [model export][ref-ref-model-export]. It's meant for catalog integrations, so
-it includes private definitions and everything data access policies hide from
-metadata requests, and it needs a token with `meta-private` too. Data access
+it includes private definitions and everything access policies hide from
+metadata requests, and it needs a token with `meta-private` too. Access
 policies still apply to queries.
 
 ## Limitations
@@ -552,9 +553,6 @@ policies still apply to queries.
 - In the OpenAPI spec, [`core-data.yaml`][gh-cube-openspec], endpoint
   descriptions are in the `x-mint.content` extension, which only this site
   renders. Other tools, such as Swagger, show the endpoints without them.
-- In the same spec, the response schemas of `/v1/load` and `/v1/meta` don't
-  match the responses. See each endpoint's entry in the
-  [API reference][ref-ref-rest-api] for what it returns.
 
 [mdn-cors]: https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
 [ref-process-subscriptions-interval]: /reference/configuration/config#process_subscriptions_interval
@@ -601,6 +599,7 @@ policies still apply to queries.
 [ref-javascript-sdk]: /reference/javascript-sdk
 [ref-recipe-real-time-data-fetch]: /recipes/core-data-api/real-time-data-fetch
 [ref-in-memory-cache]: /docs/pre-aggregations#in-memory-cache
+[ref-refresh-group-tables]: /docs/pre-aggregations/refresh-groups#which-tables-queries-read
 [link-websocat]: https://github.com/vi/websocat
 [ref-ref-metadata]: #metadata-api
 [ref-ref-livez]: /api-reference/data/liveness-check

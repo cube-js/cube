@@ -1,0 +1,193 @@
+---
+title: Fix failed and skipped runs
+description: Find out why an automation's run failed or was skipped, fix the cause, and repeat the run.
+---
+
+When a run fails or is skipped, find out why, fix the cause and repeat the
+run. To see why a run failed, hover over it in
+[**Runs**](/docs/explore-analyze/automations/monitor-runs#inspect-a-run). A skipped
+run doesn't show a reason: [check what can cause it](#why-a-run-was-skipped).
+
+{/* TODO: screenshot — Runs list with the pointer on a failed run and the tooltip that says why it failed */}
+
+## Fix the cause of a failed run
+
+Find what the run says in this table. If the fix is in the automation's form but
+the automation is **Done**, you can't edit it:
+[create a new one](#repeat-a-one-time-automation) instead.
+
+| What the run says | What to do |
+| --- | --- |
+| The owner's Google account needs to be reconnected. | The owner [reconnects the Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account). |
+| The owner's Google account can't edit this spreadsheet. | Ask the spreadsheet's owner for edit access. |
+| The tab no longer exists, or the range was removed or moved. | Pick the tab and start cell again in the automation's form. |
+| The results would overwrite cells that already have data. | Clear those cells, or pick another tab or start cell. |
+| The report's columns changed. | Clear the block in the sheet, or write to a new tab. |
+| The agent this automation runs on was deleted. | Pick another agent in **Runs on**. |
+| An MCP integration needs a new sign-in. | The person whose data access the run used [connects or reconnects their account](/admin/ai/mcp-connectors#connect-your-own-account) for that MCP connector. |
+| An MCP integration was disconnected or removed. | Reconnect the MCP connector, allow its tools or clear it from the automation, depending on [what happened to it](#mcp-integration-disconnected). |
+| The automation's owner has no AI seat. | None of the owner's roles has a Base role. Give the owner a role with a [Base role](/admin/users-and-permissions/custom-roles#base-role) of Viewer, Explorer or Developer, or [take over](/docs/explore-analyze/automations/monitor-runs#take-over-an-automation) the automation. |
+| The spreadsheet wasn't found. | Pick a spreadsheet that exists. |
+| The results would go past the spreadsheet's cell limit. | Delete tabs, rows or columns you don't need: the limit [counts every cell of every tab](/docs/explore-analyze/report-deliveries#limitations), empty ones included. If the report itself is too large, filter it so it returns fewer rows. |
+| The report's query failed, or some of the dashboard's queries failed. | Open the report or dashboard to see which query failed and why. If the dashboard is in the [Trash](/docs/organize-content/trash), restore it. |
+| The run finished, but its results couldn't be sent. | Check that the dashboard is published and that the person whose data access the run used can open it. Then check the recipients and Slack channels. |
+| The results couldn't be written to the spreadsheet, or the agent stopped with an error. | Select **Run now** to try again. If the agent stops again, [ask why the run failed](#ask-the-agent-why-a-run-failed). If the results still can't be written, or the answer doesn't help, contact the [Cube support team](/admin/account-billing/support). |
+| The AI usage limit was reached. | The person whose data access the run used, or the whole account, has no AI tokens left or reached an [AI token budget](/admin/account-billing/ai-tokens#cap-ai-spend). Get more AI tokens, raise the budget, or wait for the reset. Which of these you can do depends on your plan and role: see [Troubleshooting](/admin/account-billing/ai-tokens#troubleshooting). |
+| The run couldn't start. | [Repeat the run](#repeat-the-run). |
+
+For an agent run that stops at a limit, narrow the instructions so the run
+has less work to do. If the automation's **Run time** or **AI usage per run** in
+[Settings](/docs/explore-analyze/automations/create#set-run-limits) is below
+what your account allows, you can raise it there instead.
+
+### An MCP integration was disconnected or removed {#mcp-integration-disconnected}
+
+First, the automation's owner opens
+[**Tools**](/docs/explore-analyze/automations/create#choose-mcp-connectors) in the
+automation's form. If it shows **Removed integration**, someone deleted the
+connector. The owner clears that entry and, if an admin added the connector
+again, selects the new one.
+
+Otherwise, an admin finds the connector in the list on the
+[**MCP connectors** page](/admin/ai/mcp-connectors#manage-connectors). What to do
+next depends on what the list shows:
+
+- **Not connected:** the admin selects **Connect** in its row menu.
+- **Connected, with no allowed tools:** the admin
+  [allows the tools](/admin/ai/mcp-connectors#choosing-which-tools-are-available)
+  that the automation needs.
+- **Connected, with allowed tools:** the service rejected the organization's
+  credentials. The admin reconnects a directory connector from its card in the
+  directory. For a custom connector, the admin selects **Disconnect** and then
+  **Connect** in its row menu, and signs in or enters the credentials again.
+
+{/* TODO: screenshot — MCP connectors page with each connector's status and allowed tools, and a connected connector's row menu open on Disconnect */}
+
+**Connect** allows all of the connector's tools, so the admin then reviews its
+[allowed tools](/admin/ai/mcp-connectors#choosing-which-tools-are-available). For
+an OAuth 2.0 connector, it also turns on
+[**Use as organization service account**](/admin/ai/mcp-connectors#credentials).
+If the admin turns that off, the person whose data access the run uses
+[connects their own account](/admin/ai/mcp-connectors#connect-your-own-account).
+
+{/* TODO: screenshot — Tools section of the automation form with Use all integrations off, a selected connector and a Removed integration entry */}
+
+## Repeat the run
+
+Select **Run now** to check the fix. A run you start uses your data access and
+your MCP connector accounts. So if you fixed the owner's, ask the owner to select
+**Run now**.
+
+A run you start with **Run now** has no webhook request or event to work on. To
+repeat a webhook run, send the request again, with a new `Webhook-Id` if it has
+one. To repeat an event run, wait for the next event.
+
+Through the API, you can repeat either kind of run right away, unless the
+automation is paused:
+[get the earlier run](/api-reference/automations/get-an-automation-run), and pass
+its `triggerPayload` as `data` when you
+[start the new one](/api-reference/automations/run-an-automation-now).
+
+### Repeat a one-time automation
+
+Once Cube queues the scheduled run of an automation set to
+[**Run once**](/docs/explore-analyze/automations/create#run-once), the automation
+is [**Done**](/docs/explore-analyze/automations#find-an-automation). It doesn't
+try again if that run fails, stops at a limit or is skipped, and you can't edit
+it. How you repeat the job depends on the fix:
+
+- **Nothing in the automation has to change**, for example because the owner
+  reconnected a Google account: select **Run now**.
+- **The automation itself has to change**, such as its instructions, tab or
+  **Run time**: [create a new automation](/docs/explore-analyze/automations/create)
+  with the fix. **Run now** would fail in the same way.
+
+**Run now** in Cube is the only way to repeat that run: the
+[Run an automation now](/api-reference/automations/run-an-automation-now)
+endpoint returns `409` once the automation is **Done**.
+
+## Ask the agent why a run failed
+
+If the message doesn't explain why an agent run failed, or a run finished with
+the wrong answer, ask the agent in
+[Analytics Chat](/docs/explore-analyze/analytics-chat) or an
+[MCP client](/docs/integrations/mcp-server/tools#automation-runs):
+
+> Why did the latest run of the Weekly revenue automation fail?
+
+The agent reads the run's [transcript](/docs/integrations/mcp-server/tools#read-a-run):
+the task, each message the run's agent wrote, and each query or tool call with
+its error. For someone else's automation, you need **Manage all automations**. If
+the run used someone else's data access, you also need
+[**Access chat history**](/docs/explore-analyze/automations/monitor-runs#inspect-a-run).
+
+If the deployment
+[redacts exported chats](/admin/monitoring/monitoring-integrations#redact-personal-information),
+the transcript leaves out the agent's messages before the final answer, and the
+arguments and errors of tools that don't run queries. If the agent can't find the
+cause for that reason, read the original conversation on the run's page.
+
+Even with redaction on, the answer can contain personal information. The agent can
+also read the run's details, where Cube doesn't redact the instructions. In
+Analytics Chat, if you're an admin or have **Access chat history**, it can read
+the original chat too.
+
+Through the API,
+[read the transcript](/api-reference/automations/read-an-automation-runs-transcript).
+
+## Pause the automation while you investigate
+
+To stop automatic runs while you investigate, select **Pause** in the
+automation's form or in its row in the list. You can still start a run with
+**Run now**, but the [Run an automation now](/api-reference/automations/run-an-automation-now)
+endpoint returns `409` while the automation is paused. When the fix works,
+select **Unpause** on the automation's page, or **Resume** in the list.
+
+Through the API, [pause](/api-reference/automations/pause-an-automation) or
+[resume](/api-reference/automations/resume-an-automation) an automation.
+
+## Why Cube stopped the automatic runs
+
+Cube stops an automation's automatic runs:
+
+- **After a number of failed runs in a row**, when
+  [Pause the automation after](/docs/explore-analyze/automations/monitor-runs#get-notified-when-it-fails)
+  is on. Its form shows **Paused by Cube**. After you fix the cause, select
+  **Unpause** on the automation's page, or **Resume** in the list.
+- **When its owner's account is deactivated.** Runs that its schedule, a webhook
+  or an event starts are [skipped](#why-a-run-was-skipped). For **Review
+  requested** and **Dashboard published**, there may be no run at all, because
+  the owner can't open the dashboard.
+- **When its owner's account is deleted.** No runs start until someone takes over
+  the automation.
+
+{/* TODO: screenshot — Automation form showing Paused by Cube with the date and number of failed runs, and the Run now and Unpause buttons */}
+
+## Why a run was skipped
+
+A run is skipped, so it doesn't start, when:
+
+- Its schedule, a webhook or an event starts it, but the automation's owner was
+  deactivated. An admin reactivates them, or someone
+  [takes over the automation](/docs/explore-analyze/automations/monitor-runs#take-over-an-automation).
+- The report it writes to Google Sheets was deleted. In the
+  [Trash](/docs/organize-content/trash), restore it, or the workbook or folder it
+  went there with. If none of them is there, pick another report in the
+  automation's form.
+- The dashboard it refreshes was permanently deleted. Pick another dashboard in
+  the automation's form.
+- The person whose data access the run uses can't open that dashboard or report.
+  Share it with that person.
+- Someone paused the automation while an automatic run was queued. Resume it.
+- It writes to Google Sheets while an admin has
+  [Google connections turned off](/docs/explore-analyze/report-deliveries#turn-off-google-connections-for-everyone).
+  After an admin turns them on, runs start again, but each one fails until the
+  owner [connects a Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account).
+
+After you fix the cause, [repeat the run](#repeat-the-run) or wait for the next
+automatic one. An automation set to **Run once** doesn't get another scheduled
+run: [repeat it yourself](#repeat-a-one-time-automation).
+
+Through the API, [get the run](/api-reference/automations/get-an-automation-run)
+and read `outcome`, a code such as `report-unavailable` that narrows down the
+cause.

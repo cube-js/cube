@@ -89,6 +89,9 @@ COPY packages/cubejs-templates/package.json packages/cubejs-templates/package.js
 #COPY packages/cubejs-client-ngx/package.json packages/cubejs-client-ngx/package.json
 #COPY packages/cubejs-client-ws-transport/package.json packages/cubejs-client-ws-transport/package.json
 #COPY packages/cubejs-playground/package.json packages/cubejs-playground/package.json
+# server-core lists the playground, so yarn would look for it on npm, where the version of a release
+# doesn't exist until it is published.
+RUN npm pkg delete 'devDependencies[@cubejs-client/playground]' --prefix packages/cubejs-server-core
 
 # Stub post-install: the real one requires the driver's dist/, which doesn't exist before build.
 COPY packages/cubejs-databricks-jdbc-driver/package.json packages/cubejs-databricks-jdbc-driver/package.json
@@ -169,7 +172,11 @@ COPY packages/cubejs-templates/ packages/cubejs-templates/
 #COPY packages/cubejs-playground/ packages/cubejs-playground/
 
 # As we don't need any UI to test drivers, it's enough to transpile ts only.
-RUN yarn lerna run build
+# One tsc for all packages: a tsc per package parses the shared types again each time and takes much longer.
+# The root tsconfig.json also lists packages that aren't copied.
+RUN --mount=type=bind,source=tsconfig.json,target=tsconfig.json \
+    PROJECTS="$(node -p "require('./tsconfig.json').references.map((r) => r.path).filter(require('fs').existsSync).join(' ')")" \
+    && yarn tsc $PROJECTS
 
 RUN find . -name 'node_modules' -type d -prune -exec rm -rf '{}' +
 

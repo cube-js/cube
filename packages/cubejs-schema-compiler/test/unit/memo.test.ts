@@ -2,6 +2,10 @@ import { isNativeSupported } from '@cubejs-backend/shared';
 
 import { prepareCompiler } from './PrepareCompiler';
 
+// The first compile with Python also starts the interpreter, which can take more than the
+// default 5 seconds on a loaded CI machine
+jest.setTimeout(30_000);
+
 type Files = { fileName: string, content: string }[];
 
 const fetchFiles = (): Files => [{

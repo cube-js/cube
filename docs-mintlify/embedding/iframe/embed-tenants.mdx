@@ -12,25 +12,32 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 An embed tenant holds one of your customers in [signed
 embedding][ref-signed]: their embed users, their tenant groups and, in [Creator
 Mode][ref-creator-mode], the content they build. Under **Admin → Embed**, you
-can see every embed tenant and its users, organize a customer's users into
-groups, remove a customer or a user, and preview an embed as one of a
-customer's users sees it. Only admins see **Admin → Embed**.
+can see every embed tenant and its users, create an embed tenant before a
+customer launches, organize a customer's users into groups, remove a customer
+or a user, and preview an embed as one of a customer's users sees it. Only
+admins see **Admin → Embed**.
 
 Cube creates an embed tenant the first time your backend generates a session
-with its `embedTenantName`, and an embed user on each user's first session. An
-`externalId` session without `embedTenantName` goes into the default embed
-tenant, which is named after your account. Creator Mode uses one embed tenant
-per customer to [keep each customer's content apart][ref-embed-tenant-scoping].
+with its `embedTenantName` or calls the Chat API with a [Cube
+token][ref-chat-api-cube-token] that names it. It creates an embed user on each
+user's first session or Chat API request. An `externalId` session without
+`embedTenantName` goes into the default embed tenant, which is named after your
+account. Creator Mode uses one embed tenant per customer to [keep each customer's
+content apart][ref-embed-tenant-scoping].
 
 <iframe
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/yZHcUJq7MkY"
-  title="Cube Cloud Embed: Manage Embed Tenants and Preview Embedded Experiences"
+  title="Cube embedding: manage embed tenants and preview embeds"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
+
+To keep any one customer from running up your AI costs, set an [AI token budget
+per embed tenant][ref-cap-ai-spend]. To allow one customer more or less than the
+others, [give their embed tenant its own budget][ref-own-ai-budget].
 
 ## See your embed tenants
 
@@ -49,9 +56,9 @@ tenants][ref-api-list-tenants].
 
 A tenant's **Profile** page shows its name, which you can copy but not change,
 and its display name. Edit **Display name** to change how the tenant appears
-under **Admin → Embed**. A session that passes
-`embedTenantProfile.displayName` (see [Generate Session][ref-generate-session])
-replaces the display name you set here.
+in the **Embed tenant** picker under **Admin → Embed → Preview**. A session
+that passes `embedTenantProfile.displayName` (see [Generate an embed
+session][ref-generate-session-api]) replaces the display name you set here.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62839574-6f50-4fc7-adea-24d33685a1ed/-/format/auto/-/quality/smart/embed-tenant-profile-light.png" alt="Profile page of an embed tenant with Name, Display name and Delete under Danger zone" />
@@ -60,24 +67,19 @@ replaces the display name you set here.
 
 ## Create an embed tenant before its first session {#create-an-embed-tenant}
 
-<Note>
+You don't have to create embed tenants yourself: Cube creates each one on its
+first session or Chat API request. Create a customer's embed tenant ahead of time
+to [preview an embed](#preview) as one of their users, or to [give it its own AI
+token budget][ref-own-ai-budget], before you launch.
 
-Creating embed tenants other than the default one under **Admin → Embed** needs
-Creator Mode, which is available on the [Enterprise
-plan](https://cube.dev/pricing). Ask the [Cube support team][ref-support] to
-turn it on.
+If the customer will use [Creator Mode][ref-creator-mode], you can also create
+their [tenant groups](#groups), and [share starter
+dashboards](#share-content-from-your-main-workspace) with their embed tenant.
 
-</Note>
+On **Admin → Embed → Tenants**, click **Create embed tenant** and enter:
 
-Create a customer's embed tenant ahead of time to set it up before any of
-their users signs in: create its tenant groups, or share starter dashboards with
-it from your main workspace (see [Share content from your main
-workspace](#share-content-from-your-main-workspace)).
-
-Click **Create embed tenant** and enter:
-
-- **Display name**: a readable name, such as `Acme Corp`, shown only in
-  **Admin → Embed**.
+- **Display name**: a readable name, such as `Acme Corp`, shown in the **Embed
+  tenant** picker under **Admin → Embed → Preview**.
 - **Name (ID)**: the `embedTenantName` your backend passes, such as
   `acme-corp`. Cube suggests one from the display name. The name is 2–36
   characters long and contains only lowercase letters, digits and hyphens. It
@@ -87,10 +89,6 @@ Click **Create embed tenant** and enter:
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3f2138f4-052e-4a68-bb09-9dcca2467f42/-/format/auto/-/quality/smart/create-embed-tenant-light.png" alt="Create embed tenant dialog with Display name set to Acme Corp and Name (ID) suggested as acme-corp" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a724f378-b253-4f63-9d38-324eb0b0fff7/-/format/auto/-/quality/smart/create-embed-tenant-dark.png" alt="Create embed tenant dialog with Display name set to Acme Corp and Name (ID) suggested as acme-corp" />
 </Frame>
-
-Without Creator Mode, **Create embed tenant** creates only the default embed
-tenant, and is unavailable once it exists. Sessions still create embed tenants
-from their `embedTenantName`.
 
 To create an embed tenant from a script, [provision one of its
 users][ref-api-provision-user], [provision several in
@@ -109,6 +107,9 @@ the tenant, each of them creates a new, empty one with the same name:
   whose `tenantId` or `tenant_id` claim names their tenant.
 - Your scripts provisioning their users or creating their groups.
 
+The customer's embeds that are still open stop working shortly after you delete
+the tenant.
+
 To delete the embed tenant, click **Delete** under **Danger
 zone** on its **Profile** page, or in its row on the list. To delete several,
 select them on the list and click **Delete**. Type `delete` to confirm.
@@ -118,7 +119,7 @@ select them on the list and click **Delete**. Type `delete` to confirm.
 Deleting an embed tenant deletes everything in it: its users, tenant groups,
 group memberships, user attribute values, sharing policies and content, such as
 the workbooks and dashboards its users built. It also deletes the tenant's system
-group. It can't be undone.
+group and its [own AI token budget][ref-own-ai-budget]. It can't be undone.
 
 </Warning>
 
@@ -282,8 +283,7 @@ Groups**, not on a tenant's **Groups** page.
 
 Before you ship an embed, generate a real session with the settings your
 backend will pass, and open the embed as that user. You see the data, the
-features and the language they get. When the embed looks right, copy the
-integration code for your backend.
+features and the language they get.
 
 An **External id** you preview with becomes an embed user of the tenant, as
 with any session. Settings you leave empty aren't sent, so an existing user
@@ -311,7 +311,7 @@ parameter that each one sets is in parentheses:
 | **Workspace AI chat** | Shows or hides the workspace's AI chat (`settings.showWorkbookChat`), for the **Creator Mode** embed type. |
 | **AI summary widgets** | Allows or stops adding and refreshing Analysis widgets (`settings.showAiWidgets`), for the **Creator Mode** embed type. |
 | **User type** | **External user** previews an embed user by **External id** (`externalId`). **Internal user** previews one of your Cube users, with their own permissions (`internalId`). Only the default embed tenant offers **Internal user**. |
-| **Groups** | Your account's user groups (`groups`), which your data access policies use. External users only. |
+| **Groups** | Your account's user groups (`groups`), which your access policies use. External users only. |
 | **Tenant groups** | This tenant's [tenant groups](#groups) (`tenantGroups`), for the **Creator Mode** embed type. External users only. |
 | **User attributes** | Values of your account's [user attributes][ref-user-attributes] (`userAttributes`). External users only. |
 
@@ -375,10 +375,13 @@ shows the same download controls only if its URL passes that parameter too (see
 [ref-localization]: /embedding/iframe/localization
 [ref-ai-settings]: /embedding/iframe/feature-visibility#ai
 [ref-generate-session]: /reference/embed-apis/generate-session
+[ref-generate-session-api]: /api-reference/embed/generate-an-embed-session
 [ref-chat-api-cube-token]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-api-keys]: /admin/account-billing/api-keys
+[ref-cap-ai-spend]: /admin/account-billing/ai-tokens#cap-ai-spend
+[ref-own-ai-budget]: /admin/account-billing/ai-tokens#embed-tenant-own-budget
 [ref-cli-tenant-delete]: /reference/cli/administration#embed-tenant-delete
 [ref-cli-delete-group]: /reference/cli/administration#embed-tenant-delete-group
 [ref-api-list-tenants]: /api-reference/embed-tenants/list-embed-tenants

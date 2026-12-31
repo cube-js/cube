@@ -1,0 +1,156 @@
+name: Cube Store for Linux
+
+# One definition for PRs (rust-cubestore.yml) and master (rust-cubestore-master.yml), so that PRs can
+# reuse the dependencies that master compiled, and a change of this job is tested before it's merged.
+on:
+  workflow_call:
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
+
+permissions:
+  contents: read
+  actions: read # find and download dependencies from earlier runs
+
+jobs:
+  cubestore_linux:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      OPENSSL_STATIC: 1
+    strategy:
+      matrix:
+        target:
+          - x86_64-unknown-linux-gnu
+          - x86_64-unknown-linux-musl
+          - aarch64-unknown-linux-gnu
+        include:
+          # Please use minimal possible version of ubuntu, because it produces constraint on glibc
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            image: cubejs/rust-cross:x86_64-unknown-linux-gnu-08092026
+            executable_name: cubestored
+            strip: true
+            compress: false
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-musl
+            image: cubejs/rust-cross:x86_64-unknown-linux-musl-08092026
+            executable_name: cubestored
+            strip: true
+            # cubestored: CantPackException: bad DT_HASH nbucket=0x344  len=0x1890
+            compress: false
+          - os: ubuntu-24.04-arm
+            image: cubejs/rust-builder:bullseye-llvm-18
+            target: aarch64-unknown-linux-gnu
+            executable_name: cubestored
+            # Unable to recognise the format of the input file `rust/cubestore/target/aarch64-unknown-linux-gnu/release/cubestored'
+            strip: false
+            # UPX is broken, issue https://github.com/cube-js/cube/issues/4474
+            compress: false
+      fail-fast: false
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: nightly-2026-11-07
+          target: ${{ matrix.target }}
+          # override: true # this is by default on
+          rustflags: ""
+          components: rustfmt
+          cache: false
+      # Compiling the dependencies is most of the build. They are reused until a Cargo.toml, the Cargo configuration or this file changes.
+      # Artifacts and no cargo cache: at 2 GB, the cache is usually evicted before the next run can use it.
+      # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
+      - name: Hash dependencies
+        id: deps
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          # The checkout belongs to another user, and the git of the older images ignores this setting in `-c`
+          git config --global --add safe.directory "$PWD"
+          JOB="$(git rev-parse HEAD:.github/workflows/rust-cubestore-linux.yml)"
+          DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$JOB")"
+          echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
+      - name: Find dependencies of an earlier build
+        id: find-deps
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.github/actions/find-artifact
+        with:
+          name: ${{ steps.deps.outputs.artifact }}
+      - name: Download dependencies
+        id: download-deps
+        if: steps.find-deps.outputs.run-id != ''
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.deps.outputs.artifact }}
+          path: ./rust/cubestore/downloaded/deps/
+          run-id: ${{ steps.find-deps.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Install zstd
+        continue-on-error: true
+        run: apt-get update && apt-get install -y --no-install-recommends zstd
+      - name: Restore dependencies
+        id: restore-deps
+        if: steps.download-deps.outcome == 'success'
+        continue-on-error: true
+        env:
+          TARGET: ${{ matrix.target }}
+        run: ./.github/actions/cubestore-deps.sh restore "$TARGET"
+      - name: Build with Cargo
+        run: |
+          # jemalloc bakes the page size in at build time. This runner has 4 KiB
+          # pages, but arm64 hosts can use up to 64 KiB (Raspberry Pi, Ubuntu
+          # arm64-largemem, Asahi), so build for the largest one there.
+          # TODO: drop once we are on jemalloc 5.3.1+, where this is the default.
+          case "${{ matrix.target }}" in
+            aarch64-*) export JEMALLOC_SYS_WITH_LG_PAGE=16 ;;
+          esac
+          cd rust/cubestore && cargo build --release --target=${{ matrix.target }} -p cubestore
+      - name: Compress binaries
+        uses: svenstaro/upx-action@v3
+        if: ${{ matrix.compress }}
+        with:
+          files: rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }}
+          args: --lzma
+          strip: ${{ matrix.strip }}
+      - name: Create folder for archive
+        run: |
+          mkdir cubestore-archive
+          mkdir cubestore-archive/bin
+      - name: Create archive for release
+        run: |
+          mv rust/cubestore/target/${{ matrix.target }}/release/${{ matrix.executable_name }} cubestore-archive/bin/${{ matrix.executable_name }}
+          cd cubestore-archive
+          tar -cvzf cubestored-${{ matrix.target }}.tar.gz ./*
+      - uses: actions/upload-artifact@v7
+        with:
+          path: cubestore-archive/cubestored-${{ matrix.target }}.tar.gz
+          name: cubestored-${{ matrix.target }}.tar.gz
+          retention-days: 1
+      - name: Pack dependencies
+        id: pack-deps
+        if: steps.restore-deps.outputs.exact != 'true'
+        continue-on-error: true
+        env:
+          TARGET: ${{ matrix.target }}
+        run: ./.github/actions/cubestore-deps.sh pack "$TARGET"
+      - name: Upload dependencies
+        if: steps.pack-deps.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.deps.outputs.artifact }}
+          path: ./rust/cubestore/downloaded/deps/deps.tar.zst
+          compression-level: 0
+          retention-days: 14
+          overwrite: true

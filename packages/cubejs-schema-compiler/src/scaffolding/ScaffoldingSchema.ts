@@ -131,12 +131,7 @@ export class ScaffoldingSchema {
   ) {}
 
   public resolveTableName(tableName: TableName) {
-    let tableParts;
-    if (Array.isArray(tableName)) {
-      tableParts = tableName;
-    } else {
-      tableParts = tableName.match(/(["`].*?["`]|[^`".]+)+(?=\s*|\s*$)/g)!;
-    }
+    const tableParts = this.tableNameParts(tableName);
 
     if (tableParts.length === 2) {
       this.resolveTableDefinition(tableName);
@@ -241,13 +236,23 @@ export class ScaffoldingSchema {
     };
   }
 
-  protected parseTableName(tableName: TableName): [string, string] {
-    let schemaAndTable;
+  protected tableNameParts(tableName: TableName): string[] {
     if (Array.isArray(tableName)) {
-      schemaAndTable = tableName;
-    } else {
-      schemaAndTable = tableName.match(/(["`].*?["`]|[^`".]+)+(?=\s*|\s*$)/g)!;
+      return tableName;
     }
+    const parts = tableName.match(/(["`].*?["`]|[^`".]+)+(?=\s*|\s*$)/g)!;
+    if (parts.length <= 2) {
+      return parts;
+    }
+    // The name of a schema can have dots, such as `catalog.schema`
+    const schema = Object.keys(this.dbSchema).find(
+      name => tableName.startsWith(`${name}.`) && this.dbSchema[name][tableName.slice(name.length + 1)]
+    );
+    return schema === undefined ? parts : [schema, tableName.slice(schema.length + 1)];
+  }
+
+  protected parseTableName(tableName: TableName): [string, string] {
+    const schemaAndTable = this.tableNameParts(tableName);
     if (schemaAndTable.length !== 2) {
       throw new UserError(`Incorrect format for '${tableName}'. Should be in '<schema>.<table>' format`);
     }
