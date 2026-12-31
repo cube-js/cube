@@ -1834,6 +1834,51 @@ GROUP BY
         );
     }
 
+    /// `MEASURE()` left to post processing always fails, so nothing may be loaded for it
+    #[tokio::test]
+    async fn measure_in_post_processing_fails_before_load() {
+        init_testing_logger();
+
+        let dimension = "SELECT MEASURE(customer_gender) AS m FROM KibanaSampleDataEcommerce \
+            WHERE notes = 'x'";
+        for query in [
+            dimension.to_string(),
+            format!("{dimension} LIMIT 10"),
+            format!(
+                "SELECT MEASURE(count) AS m FROM KibanaSampleDataEcommerce UNION ALL {dimension}"
+            ),
+            format!("EXPLAIN ANALYZE {dimension}"),
+            "SELECT notes, MEASURE(customer_gender) FROM KibanaSampleDataEcommerce \
+             WHERE notes = 'x' GROUP BY 1"
+                .to_string(),
+            "SELECT MEASURE(count), MEASURE(customer_gender) FROM KibanaSampleDataEcommerce \
+             WHERE notes = 'x'"
+                .to_string(),
+            "SELECT MEASURE(t.g) FROM (\
+                SELECT customer_gender AS g FROM KibanaSampleDataEcommerce WHERE notes = 'x'\
+             ) t"
+            .to_string(),
+        ] {
+            let context = TestContext::new(DatabaseProtocol::PostgreSQL).await;
+            let err = context.execute_query(query.as_str()).await.unwrap_err();
+            assert!(
+                err.to_string().contains("required to be pushed down"),
+                "{}: {}",
+                query,
+                err
+            );
+            assert_eq!(context.load_calls().await.len(), 0, "{}", query);
+        }
+
+        // The plan can still be looked at
+        let context = TestContext::new(DatabaseProtocol::PostgreSQL).await;
+        let plan = context
+            .execute_query(format!("EXPLAIN {dimension}").as_str())
+            .await
+            .unwrap();
+        assert!(plan.contains("aggr=[[measure("), "{}", plan);
+    }
+
     #[tokio::test]
     async fn powerbi_contains_filter() {
         init_testing_logger();

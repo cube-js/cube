@@ -6079,8 +6079,9 @@ async fn test_wrapper_grouped_join_is_not_used_as_cube_subquery_join() {
 }
 
 /// Cube measures can not be computed over a pushed-down join: MEASURE() has to stay in a
-/// DataFusion aggregate over the join, whose execution raises the explicit MEASURE error, rather
-/// than be folded into a Cube query that would give it aggregation semantics it does not have.
+/// DataFusion aggregate over the join, whose physical planning raises the explicit MEASURE error,
+/// rather than be folded into a Cube query that would give it aggregation semantics it does not
+/// have.
 #[tokio::test]
 async fn test_wrapper_no_measure_over_grouped_join_chain() {
     if !Rewriter::sql_push_down_enabled() {
@@ -6119,14 +6120,20 @@ async fn test_wrapper_no_measure_over_grouped_join_chain() {
         logical_plan.display_indent()
     );
 
-    let physical_plan = query_plan.as_physical_plan().await.unwrap();
-    let plan = format!("{}", displayable(physical_plan.as_ref()).indent());
-    let aggregate = plan.find("aggr=[measure(t_b.b)]").expect(&plan);
-    let scan = plan.find("CubeScanExecutionPlan").expect(&plan);
+    let plan = format!("{}", logical_plan.display_indent());
+    let aggregate = plan.find("aggr=[[measure(#t_b.b)]]").expect(&plan);
+    let scan = plan.find("CubeScanWrappedSql").expect(&plan);
     assert!(
-        aggregate < scan && plan.matches("CubeScanExecutionPlan").count() == 1,
+        aggregate < scan && plan.matches("CubeScanWrappedSql").count() == 1,
         "MEASURE() is aggregated in DataFusion over the one pushed-down join:\n{}",
         plan
+    );
+
+    let error = query_plan.as_physical_plan().await.unwrap_err();
+    assert!(
+        error.to_string().contains("required to be pushed down"),
+        "{}",
+        error
     );
 }
 
