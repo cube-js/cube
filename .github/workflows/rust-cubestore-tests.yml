@@ -112,6 +112,8 @@ jobs:
         working-directory: rust/cubestore
       - name: Run integration tests
         if: startsWith(matrix.shard, 'integration')
+        # The default in a container is sh, which has no arrays
+        shell: bash
         env:
           TMPDIR: /__w/tmp # see above
           SHARD: ${{ matrix.shard }}
@@ -119,12 +121,19 @@ jobs:
           # Integration tests are split by the first and last letter of the target name, because cargo can't exclude
           # a target. Keep the patterns complementary, so that a new target always runs in one of them.
           # Most of the time goes to Iceberg tests, so integration-4 runs the other tests of integration-2 and integration-3.
+          # It also takes a part of the Iceberg tests of the cluster, which take twice as long as the ones of integration-3.
+          # Both shards use the same names, so that a new test always runs in one of them.
+          MOVED=(cluster::iceberg_g cluster::iceberg_s)
           case "$SHARD" in
             integration-1) cargo test --test 'i*s' -- --test-threads=1 ;; # in-process
-            integration-2) cargo test --test '*[!s]' -- --test-threads=1 iceberg_ ;; # cluster, migration
+            integration-2) cargo test --test '*[!s]' -- --test-threads=1 iceberg_ "${MOVED[@]/#/--skip=}" ;; # cluster, migration
             integration-3) cargo test --test '[!i]*s' -- --test-threads=1 iceberg_ ;; # multi-process
             # Without --no-fail-fast, a failed cluster test hides the results of the other targets
-            integration-4) cargo test --no-fail-fast --test '*[!s]' --test '[!i]*s' -- --test-threads=1 --skip iceberg_ ;;
+            integration-4)
+              STATUS=0
+              cargo test --no-fail-fast --test '*[!s]' --test '[!i]*s' -- --test-threads=1 --skip iceberg_ || STATUS=$?
+              cargo test --test cluster -- --test-threads=1 "${MOVED[@]}" || STATUS=$?
+              exit "$STATUS" ;;
             *) echo "Unknown shard: $SHARD" >&2; exit 1 ;;
           esac
         working-directory: rust/cubestore
