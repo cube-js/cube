@@ -193,12 +193,13 @@ export class PreAggregationLoadCache {
       throw new Error(`Load cache tries to load table ${preAggregation.tableName} outside of tablePrefixes filter: ${this.tablePrefixes.join(', ')}`);
     }
     const redisKey = this.tablesCachePrefixKey(preAggregation);
-    if (!(await this.versionEntries[redisKey])) {
+    if (!this.versionEntries[redisKey]) {
       this.versionEntries[redisKey] = this.calculateVersionEntries(preAggregation).catch(e => {
         delete this.versionEntries[redisKey];
         throw e;
       });
     }
+    // No await before this return: a concurrent reset() would leave nothing to return
     return this.versionEntries[redisKey];
   }
 
