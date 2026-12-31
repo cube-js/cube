@@ -49,7 +49,8 @@ async fn kill_query_processes(killed: &mut usize, count: usize) {
             let status = Command::new("kill")
                 .args(["-9", &process.to_string()])
                 .status();
-            *killed += status.unwrap().success() as usize;
+            // There is none if the node under test has waited for all of its child processes.
+            *killed += status.map_or(true, |status| status.success()) as usize;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
@@ -72,25 +73,32 @@ pub async fn iceberg_killed_processes(service: Box<dyn SqlClient>) -> TestResult
         return Ok(());
     }
     let count = ROWS * FILES;
-    // Takes much longer than it takes to find its processes.
-    let sql = "SELECT count(*) FROM lake.db.numbers a JOIN lake.db.numbers b ON a.n + b.n >= 0";
+    // Takes much longer than it takes to find its processes. Each one has another filter, so that it
+    // can't use what is kept of those before.
+    let sql = |least: i64| {
+        format!(
+            "SELECT count(*) FROM lake.db.numbers a JOIN lake.db.numbers b ON a.n + b.n >= {}",
+            least
+        )
+    };
     let expected = rows(&[count * count]);
+    let [once, always, never] = [0, -1, -2].map(sql);
 
     let mut killed = 0;
-    let (result, _) = tokio::join!(query(service, sql), kill_query_processes(&mut killed, 1));
+    let (result, _) = tokio::join!(query(service, &once), kill_query_processes(&mut killed, 1));
     assert_eq!(result, expected);
     assert_eq!(killed, 1);
 
     // The router doesn't run it, or it could end like the workers.
     let mut killed = 0;
     let error = tokio::select! {
-        error = query_error(service, sql) => error,
+        error = query_error(service, &always) => error,
         _ = kill_query_processes(&mut killed, usize::MAX) => unreachable!(),
     };
     assert!(error.contains("lost its process on a worker"), "{}", error);
     assert!(killed >= 3, "{}", killed);
 
     // Their places are free again.
-    assert_eq!(query(service, sql).await, expected);
+    assert_eq!(query(service, &never).await, expected);
     Ok(())
 }

@@ -80,8 +80,9 @@ rows that runs again still takes effect only once.
 If a worker still answers, but [the process of the query ended](#queries-lose-their-process-on-a-worker),
 the router repeats the query on workers in the same way, but never runs it itself.
 
-The query fails if it loses a worker during the second repeat, or after workers returned
-more than 16 MiB of its result. Repeat it in that case. Before you repeat a
+The query fails if it loses a worker or its process during the second repeat, or after workers returned
+more than 16 MiB of its result. If it lost a worker, repeat it. If it lost its process, follow
+[Queries lose their process on a worker](#queries-lose-their-process-on-a-worker) before you repeat it. Before you repeat a
 `CREATE TABLE ... AS` for an Iceberg table, check what the failed attempt
 [left behind](/docs/pre-aggregations/iceberg-table-writes#limits-of-failed-writes).
 
@@ -105,8 +106,9 @@ wait on the router. When one starts to wait, the router's log says so. To run mo
 - For queries, raise [`CUBESTORE_SELECT_WORKERS`][ref-select-workers]. Unless you set
   [`CUBESTORE_ICEBERG_SELECT_WORKERS`][ref-iceberg-select-workers], half of them can run
   Iceberg queries.
-- For writes, raise [`CUBESTORE_ICEBERG_WRITE_JOBS`][ref-write-jobs], and
-  [`CUBESTORE_JOB_RUNNERS`][ref-job-runners] if it isn't higher.
+- For writes, raise [`CUBESTORE_ICEBERG_WRITE_JOBS`][ref-write-jobs] and
+  [`CUBESTORE_JOB_RUNNERS`][ref-job-runners]. Imports and compaction use the same job runners, and a
+  write waits until one is free.
 
 Set these variables on every worker. The router learns the numbers from them. Workers
 [divide the memory limit][ref-memory-limit] between the queries and writes that can run at the same
@@ -513,7 +515,8 @@ sure that each worker can connect to every other worker at its address in
 ### Queries lose their process on a worker
 
 If the select worker that runs a query is killed, for example because the node is out of memory, the
-query runs again on workers, up to two times. If it loses its process each time, it fails with
+query runs again on workers, up to two times. If it loses its process each time, or after workers
+[returned more than 16 MiB of its result](#run-queries-on-workers), it fails with
 `Iceberg query lost its process on a worker`. The router doesn't run it, because the query could take
 the memory of the router too. Give the nodes more memory, lower
 [`CUBESTORE_ICEBERG_MEMORY_LIMIT`][ref-memory-limit] so that queries use the disk earlier, or make the

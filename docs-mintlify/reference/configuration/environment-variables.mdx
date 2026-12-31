@@ -4697,7 +4697,7 @@ one node: at least 1/64 of the limit, and at most half. So at most 64 run at onc
 high the limit is. Each waits until its share is free, and can also wait behind one that
 arrived earlier and needs a larger share.
 Writes together take at most half of the limit. The time spent waiting counts towards
-[`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout), or for writes towards
+[`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout), or for writes and `ANALYZE` towards
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).
 
 | Possible values                 | Default                                                                              |
@@ -4730,10 +4730,12 @@ Store itself. The variable works only on Linux. Set it on every worker.
 
 ### `CUBESTORE_ICEBERG_SELECT_WORKERS`
 
-The number of Iceberg queries that a worker node runs at the same time. Each runs in a
+The number of Iceberg queries, `ANALYZE` statements included, that a worker node runs at the same
+time. Each runs in a
 [select worker](#cubestore_select_workers) of its own, so queries can't use each other's memory,
 and one that runs out of it doesn't stop others. More queries wait on the router. The time
-spent waiting counts towards [`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout).
+spent waiting counts towards [`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout), or for
+`ANALYZE` towards [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).
 
 Queries over pre-aggregations go first: a select worker takes an Iceberg query only when none of
 them waits, and at least one select worker never takes Iceberg queries. While Iceberg queries hold
@@ -4855,7 +4857,8 @@ share them. There each node uses its own value.
 
 The number of writes that a worker node runs at the same time: `CREATE TABLE ... AS`, `INSERT`,
 `UPDATE`, `DELETE`, `MERGE` and `optimize`. Each is a job, so it takes one of the
-[`CUBESTORE_JOB_RUNNERS`](#cubestore_job_runners) and never a select worker. More writes wait on
+[`CUBESTORE_JOB_RUNNERS`](#cubestore_job_runners) and never a select worker. If other jobs, such as
+imports and compaction, hold all of them, the write waits until one is free. More writes wait on
 the router. The time spent waiting counts towards
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).
 
