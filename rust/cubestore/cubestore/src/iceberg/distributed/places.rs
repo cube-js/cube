@@ -49,6 +49,21 @@ pub struct Places {
     queue: Arc<PlaceQueue>,
 }
 
+/// Queries can time out while they wait. Others may have waited only for them.
+struct LeaveOnDrop<'a> {
+    key: (Instant, u64),
+    queue: &'a Arc<PlaceQueue>,
+}
+
+impl Drop for LeaveOnDrop<'_> {
+    fn drop(&mut self) {
+        let waited = lock(&self.queue.state).waiting.remove(&self.key);
+        if waited.is_some() {
+            self.queue.start_waiting();
+        }
+    }
+}
+
 impl PlaceQueue {
     /// `None` if the worker has no limit.
     pub fn set_capacity(self: &Arc<Self>, worker: &Url, capacity: Option<usize>) {
@@ -73,14 +88,15 @@ impl PlaceQueue {
     /// Waits for a place on each of `workers`.
     pub async fn take(self: &Arc<Self>, workers: &[Url], turn: Instant) -> Result<Places> {
         let (sender, mut places) = oneshot::channel();
-        {
+        let key = {
             let mut state = lock(&self.state);
-            let id = state.next_id;
+            let key = (turn, state.next_id);
             state.next_id += 1;
             let workers = workers.to_vec();
-            let waiting = Waiting { workers, sender };
-            state.waiting.insert((turn, id), waiting);
-        }
+            state.waiting.insert(key, Waiting { workers, sender });
+            key
+        };
+        let _leave = LeaveOnDrop { key, queue: self };
         self.start_waiting();
         if let Ok(places) = places.try_recv() {
             return Ok(places);
@@ -108,8 +124,6 @@ impl PlaceQueue {
 
 impl State {
     fn take_next(&mut self) -> Vec<Waiting> {
-        // Queries can time out while they wait.
-        self.waiting.retain(|_, query| !query.sender.is_closed());
         let mut free = HashMap::new();
         for (worker, capacity) in &self.capacity {
             let used = self.used.get(worker).copied().unwrap_or(0);
@@ -254,6 +268,20 @@ mod tests {
         assert!((&mut later).now_or_never().is_none());
         drop(long);
         assert!(has(later).is_some());
+    }
+
+    #[tokio::test]
+    async fn a_query_that_stops_to_wait_lets_others_start() {
+        let queue = queue(1);
+        let now = Instant::now();
+        let running = has(take(&queue, &["b"], now)).unwrap();
+        let stopped = take(&queue, &["a", "b"], now);
+        let mut next = take(&queue, &["a"], now);
+        assert!((&mut next).now_or_never().is_none());
+        drop(stopped);
+        assert!(has(next).is_some());
+        drop(running);
+        assert!(lock(&queue.state).waiting.is_empty());
     }
 
     #[tokio::test]

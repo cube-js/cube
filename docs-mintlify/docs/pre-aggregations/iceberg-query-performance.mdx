@@ -110,8 +110,8 @@ wait on the router. When one starts to wait, the router's log says so.
 A short query goes before long ones that arrived shortly before it. It still waits until a running
 query ends, and behind long ones that arrived much earlier. Queries and writes wait in separate queues,
 and each queue is ordered by arrival time plus a delay. The delay is 10 seconds for each GiB that the
-query or write reads, but at most half of [`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout], one minute by
-default. Once a long query has waited that long, no query that arrives later overtakes it. Cube Store
+query or write reads, up to half of [`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout]. With the default
+timeout, that is at most one minute. Once a long query has waited that long, no query that arrives later overtakes it. Cube Store
 estimates the size of the data in memory, which can be up to four times its size in the files.
 
 For example, a query that reads 3 GiB lets a query that reads almost nothing go first if that one
@@ -131,8 +131,9 @@ Set these variables on every worker. Workers
 [divide the memory limit][ref-memory-limit] between the queries and writes that can run at the same
 time, so with more of them, raise that too.
 
-Queries and writes that [the router runs by itself](#run-queries-on-workers) use its main process
-instead.
+Queries and writes that [the router runs by itself](#run-queries-on-workers) use its main process. They
+wait for [a share of its memory limit][ref-memory-limit] instead of a worker, in the order in which they
+arrive.
 
 ## Keep files on local disks
 
