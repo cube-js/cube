@@ -218,13 +218,14 @@ On the **Pivot** tab, click the calculator icon on the measure, then pick a peri
 under **Compare periods**. **Previous period** is the period right before. In a
 monthly table, that's the month before. With only a date filter, it's the range of the
 same length right before the filter's range, such as the month before for a filter on
-one calendar month.
+one calendar month. For a range that grows, such as month to date, see the [limitations
+of period comparisons][ref-comparing-limitations].
 The other periods on offer
 [depend on the granularity, or on the length of the date range][ref-comparing-periods].
 
 Each comparison adds three columns next to the measure: the earlier value, the
-difference and the % change. For what can't be compared, see
-[Limitations](#limitations).
+difference and the % change. For limits on comparing, sorting
+and totals, see [Limitations](#limitations).
 
 {/* TODO: screenshot — Compare periods submenu of a measure on the Pivot tab, next to the three comparison columns on the sheet */}
 
@@ -283,8 +284,9 @@ first** or **Smallest first**. This needs a dimension on **Rows** and
 another one on **Columns**.
 
 Only the rows on the sheet are ranked, so a row limit can leave out a row with a larger
-total. With several measures, pick the one to rank by in **Sort measure**. With several
-dimensions on **Rows**, only the last one is ranked, inside each group of the others.
+total. With several measures, pick the one to rank by in **Sort measure**. For what you
+can't rank by, see [Limitations](#limitations). With several dimensions on **Rows**,
+only the last one is ranked, inside each group of the others.
 
 {/* TODO: screenshot — Display tab with Row totals on and Sort by total set to Largest first, next to the ranked rows on the sheet */}
 
@@ -566,8 +568,8 @@ the main sidebar or in a chat panel's **Chat history**, but the
   format. To set a format, define the field as a measure in the data model.
 - The **Limit & Order** tab doesn't list calculated fields, value groups or bins. To sort
   by a calculated field, define it as a measure in the data model. In a pivot, you can also
-  [rank rows by their total](#rank-rows-by-their-total), except by a running total or
-  another calculation based on window functions.
+  [rank rows by their total](#rank-rows-by-their-total), except by a running
+  total, a percentage of a total or another calculation based on window functions.
 - You can't sort by a comparison column.
 - Unlike a run, a refresh from the pane's home or **Browse all explorations** doesn't
   ask before it overwrites your own content. If it returns more rows or columns than before, it writes
@@ -593,6 +595,7 @@ the main sidebar or in a chat panel's **Chat history**, but the
 [link-ms-appsource]: https://appsource.microsoft.com/en-us/product/office/WA200008486
 [ref-explorations]: /docs/explore-analyze/explore#saving-explorations
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#calculations-from-existing-measures
+[ref-comparing-limitations]: /docs/explore-analyze/workbooks/comparing-periods#limitations
 [ref-comparing-periods]: /docs/explore-analyze/workbooks/comparing-periods#adding-a-comparison
 [ref-filtering]: /docs/explore-analyze/workbooks/filtering
 [ref-value-groups]: /docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups
