@@ -4447,6 +4447,11 @@ waits for a planning slot no longer than this. When Cube [streams][ref-sql-api-s
 a result from Cube Store, the time that Cube Store waits for the client to read
 doesn't count, but each such wait can't be longer than this either.
 
+On the router, half of this value also limits how much later than a large Iceberg query or write a short
+one can arrive and still
+[go before it](/docs/pre-aggregations/iceberg-query-performance#run-queries-next-to-pre-aggregations)
+while both wait for a worker.
+
 | Possible values           | Default |
 | ------------------------- | ------- |
 | A whole number of seconds | `120`   |

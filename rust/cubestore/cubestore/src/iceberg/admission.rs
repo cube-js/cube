@@ -1,7 +1,7 @@
 //! Queues queries until the memory they are likely to need is free. Queries that run together share
 //! one memory limit, so too many of them would all go to disk or fail.
 
-use crate::iceberg::distributed::{iceberg_scan, NeededPlaces, Place};
+use crate::iceberg::distributed::{iceberg_scan, turn, NeededPlaces, Places};
 use crate::iceberg::stages::MaterializeExec;
 use crate::CubeError;
 use datafusion::arrow::datatypes::Schema;
@@ -15,7 +15,9 @@ use datafusion::physical_plan::{ExecutionPlan, InputOrderMode};
 use datafusion_distributed::{DistributedLeafExec, NetworkBoundaryExt};
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::time::Instant;
 use url::Url;
 
 /// Shares that the memory limit is divided into.
@@ -45,12 +47,12 @@ pub struct Admitted {
     workers: Vec<Url>,
     /// Whether it has a part of the memory that queries share.
     shares_memory: bool,
-    _places: Vec<Place>,
+    _places: Option<Places>,
     _permits: Vec<OwnedSemaphorePermit>,
 }
 
 impl Admitted {
-    pub fn on_workers(workers: Vec<Url>, places: Vec<Place>) -> Self {
+    pub fn on_workers(workers: Vec<Url>, places: Option<Places>) -> Self {
         Self {
             workers,
             shares_memory: false,
@@ -101,7 +103,7 @@ impl Admission {
         Ok(Admitted {
             workers: Vec::new(),
             shares_memory: true,
-            _places: Vec::new(),
+            _places: None,
             _permits: permits,
         })
     }
@@ -130,8 +132,13 @@ fn needed_memory(plan: &Arc<dyn ExecutionPlan>) -> usize {
     measure_plan(plan).held
 }
 
+/// When a query with this plan is due. See `distributed::turn`.
+pub fn turn_of(plan: &Arc<dyn ExecutionPlan>, arrived: Instant, max_delay: Duration) -> Instant {
+    turn(arrived, scanned_bytes(plan), max_delay)
+}
+
 /// Estimates the bytes that a plan reads from tables on all nodes.
-pub fn scanned_bytes(plan: &Arc<dyn ExecutionPlan>) -> usize {
+fn scanned_bytes(plan: &Arc<dyn ExecutionPlan>) -> usize {
     measure_plan(plan).read
 }
 
@@ -469,6 +476,12 @@ mod tests {
         assert_eq!(needed_memory(&union), 2 * 1000 * DECODED_SIZE);
         // The tables are read once.
         assert_eq!(scanned_bytes(&union), 1000 * DECODED_SIZE);
+        // A short query that comes a bit later goes before one that reads 4 GiB.
+        let long = stage(empty.clone(), Some(1 << 30), None);
+        let (now, max) = (Instant::now(), Duration::from_secs(60));
+        let due = |plan, seconds| turn_of(plan, now + Duration::from_secs(seconds), max);
+        assert!(due(&union, 39) < due(&long, 0));
+        assert!(due(&union, 41) > due(&long, 0));
         // Its stage isn't in the plan.
         assert_eq!(
             needed_memory(&sort(stage(empty, None, Some(("b", true))))),

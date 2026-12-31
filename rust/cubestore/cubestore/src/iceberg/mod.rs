@@ -63,7 +63,7 @@ mod write;
 use crate::cluster::{is_subprocess, Cluster};
 use crate::config::injection::DIService;
 use crate::config::{is_router, jittered, ConfigObj};
-use crate::iceberg::admission::{scanned_bytes, Admission, Admitted};
+use crate::iceberg::admission::{turn_of, Admission, Admitted};
 use crate::iceberg::alter::{change_metadata, rename_table};
 use crate::iceberg::analyze::Analysis;
 use crate::iceberg::catalog::{IcebergCatalogs, OpenedCatalog};
@@ -81,7 +81,7 @@ use crate::iceberg::cube_store::{
 };
 use crate::iceberg::distinct_sketch::distinct_sketch;
 use crate::iceberg::distributed::{
-    is_disconnected, is_lost_process, turn, IcebergCodec, NeededPlaces, QueryWorkers, WorkerServer,
+    is_disconnected, is_lost_process, IcebergCodec, NeededPlaces, QueryWorkers, WorkerServer,
     Workers,
 };
 #[cfg(not(target_os = "windows"))]
@@ -1149,12 +1149,11 @@ impl IcebergServiceImpl {
                     let arrived = Instant::now();
                     let places = match &workers {
                         Some(workers) => {
-                            let scanned = scanned_bytes(&plan);
-                            let turn = turn(first_arrived, scanned, self.timeout() / 2);
+                            let turn = turn_of(&plan, first_arrived, self.timeout() / 2);
                             let places = workers.take_places(&needed.workers, query.is_write, turn);
-                            places.await?
+                            Some(places.await?)
                         }
-                        None => Vec::new(),
+                        None => None,
                     };
                     let mut admitted = Admitted::on_workers(needed.workers, places);
                     if needed.shares_memory {

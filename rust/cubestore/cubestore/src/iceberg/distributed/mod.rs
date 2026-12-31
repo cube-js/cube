@@ -13,12 +13,12 @@ pub use codec::{iceberg_scan, IcebergCodec};
 pub use connector::{IcebergConnections, NodeStream, TcpWorkerConnector, WorkerConnector};
 #[cfg(not(target_os = "windows"))]
 pub use hosts::HostServer;
-pub use places::{turn, Place};
+pub use places::{turn, Places};
 pub use server::WorkerServer;
 
 use crate::iceberg::cube_store::{worker_url, CubeStoreScanExec};
 use crate::iceberg::distributed::channels::Channels;
-use crate::iceberg::distributed::places::Places;
+use crate::iceberg::distributed::places::PlaceQueue;
 use async_trait::async_trait;
 use datafusion::common::exec_datafusion_err;
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
@@ -64,8 +64,8 @@ pub struct Workers {
     checks: Arc<tokio::sync::Mutex<HashMap<Url, Check>>>,
     /// Queries that each worker takes part in now.
     running: Arc<Mutex<HashMap<Url, usize>>>,
-    /// Of the workers that run each query in a process of its own.
-    places: Arc<Mutex<HashMap<Url, Arc<WorkerPlaces>>>>,
+    /// For the workers that run each query in a process of its own.
+    queues: Queues,
 }
 
 /// How many queries, and statements that write, a worker runs at once. It tells that to routers after
@@ -96,26 +96,16 @@ impl Capacity {
     }
 }
 
-/// Queries that one worker still has a process for.
-struct WorkerPlaces {
-    capacity: Capacity,
-    queries: Arc<Places>,
-    writes: Arc<Places>,
-}
-
-impl WorkerPlaces {
-    fn new(capacity: Capacity) -> Self {
-        Self {
-            capacity,
-            queries: Places::new(capacity.queries),
-            writes: Places::new(capacity.writes),
-        }
-    }
+/// Queries and writes that wait for places on workers.
+#[derive(Clone, Default)]
+struct Queues {
+    queries: Arc<PlaceQueue>,
+    writes: Arc<PlaceQueue>,
 }
 
 /// What a plan has to wait for.
 pub struct NeededPlaces {
-    /// Workers that run it in processes of their own, in the same order for all queries.
+    /// Workers that run it in processes of their own.
     pub workers: Vec<Url>,
     /// Whether other nodes run it next to other queries, with which they share their memory.
     pub shares_memory: bool,
@@ -157,7 +147,7 @@ impl Workers {
             channels: Channels::new(connector).with_result_buffer(buffer, target_partitions),
             checks: Default::default(),
             running: Default::default(),
-            places: Default::default(),
+            queues: Default::default(),
         }
     }
 
@@ -187,7 +177,8 @@ impl Workers {
                     lost,
                     used: Default::default(),
                     running: self.running.clone(),
-                    places: lock(&self.places).clone(),
+                    limited: self.queues.queries.limited(),
+                    queues: self.queues.clone(),
                     held: Default::default(),
                 }));
             }
@@ -206,7 +197,8 @@ impl Workers {
             lost: Default::default(),
             used: Default::default(),
             running: self.running.clone(),
-            places: lock(&self.places).clone(),
+            limited: self.queues.queries.limited(),
+            queues: self.queues.clone(),
             held: Default::default(),
         }))
     }
@@ -288,14 +280,11 @@ impl Workers {
     }
 
     fn record_capacity(&self, url: &Url, capacity: Option<Capacity>) {
-        let mut places = lock(&self.places);
-        let Some(capacity) = capacity else {
-            places.remove(url);
-            return;
-        };
-        if places.get(url).is_none_or(|p| p.capacity != capacity) {
-            places.insert(url.clone(), Arc::new(WorkerPlaces::new(capacity)));
-        }
+        let queues = &self.queues;
+        queues
+            .queries
+            .set_capacity(url, capacity.map(|c| c.queries));
+        queues.writes.set_capacity(url, capacity.map(|c| c.writes));
     }
 
     /// Makes a session run its queries on `workers`.
@@ -370,7 +359,9 @@ pub struct QueryWorkers {
     lost: HashSet<Url>,
     used: Mutex<HashSet<Url>>,
     running: Arc<Mutex<HashMap<Url, usize>>>,
-    places: HashMap<Url, Arc<WorkerPlaces>>,
+    /// Those that run each query in a process of its own.
+    limited: HashSet<Url>,
+    queues: Queues,
     /// Workers where the query has a place, once it has all that it needs.
     held: Mutex<Option<HashSet<Url>>>,
 }
@@ -382,10 +373,8 @@ impl QueryWorkers {
 
     pub fn needed_places(&self, plan: &Arc<dyn ExecutionPlan>) -> Result<NeededPlaces> {
         let used = self.for_tasks(most_tasks(plan)?);
-        let (mut workers, others): (Vec<_>, Vec<_>) = used
-            .into_iter()
-            .partition(|url| self.places.contains_key(url));
-        workers.sort();
+        let (workers, others): (Vec<_>, Vec<_>) =
+            used.into_iter().partition(|url| self.limited.contains(url));
         Ok(NeededPlaces {
             workers,
             shares_memory: !others.is_empty(),
@@ -400,22 +389,12 @@ impl QueryWorkers {
         workers: &[Url],
         is_write: bool,
         turn: Instant,
-    ) -> Result<Vec<Place>> {
-        let mut taken = Vec::with_capacity(workers.len());
-        for url in workers {
-            let Some(places) = self.places.get(url) else {
-                continue;
-            };
-            let places = match is_write {
-                true => &places.writes,
-                false => &places.queries,
-            };
-            if !places.has_free() {
-                log::info!("An Iceberg query waits until others on {} end", url);
-            }
-            taken.push(places.take(turn).await?);
-        }
-        Ok(taken)
+    ) -> Result<Places> {
+        let queue = match is_write {
+            true => &self.queues.writes,
+            false => &self.queues.queries,
+        };
+        queue.take(workers, turn).await
     }
 
     /// Keeps the query from workers where it has none of the `held` places. They could
@@ -426,13 +405,13 @@ impl QueryWorkers {
 
     fn can_use(&self, url: &Url) -> bool {
         !self.lost.contains(url)
-            && (!self.places.contains_key(url)
+            && (!self.limited.contains(url)
                 || lock(&self.held).as_ref().is_none_or(|h| h.contains(url)))
     }
 
     /// Makes workers run the query as jobs, if they have processes for that.
     pub fn run_as_jobs(&self, state: &mut SessionState) -> Result<()> {
-        if self.places.is_empty() {
+        if self.limited.is_empty() {
             return Ok(());
         }
         let header = HeaderName::from_static(WRITE_HEADER);
@@ -787,7 +766,8 @@ mod tests {
             lost: Default::default(),
             used: Default::default(),
             running: workers.running.clone(),
-            places: Default::default(),
+            limited: Default::default(),
+            queues: Default::default(),
             held: Default::default(),
         };
         let again = workers.for_query("q", Some(&lost_all)).await.unwrap();
@@ -816,38 +796,42 @@ mod tests {
             let plan = NetworkCoalesceExec::try_new(input.clone(), tasks, 1).unwrap();
             Arc::new(plan) as Arc<dyn ExecutionPlan>
         };
-        let take = |tasks, is_write| {
+        let take = |tasks, is_write, turn| {
             let needed = query.needed_places(&plan(tasks)).unwrap();
             assert!(!needed.shares_memory);
             let query = query.clone();
             async move {
                 query
-                    .take_places(&needed.workers, is_write, now)
+                    .take_places(&needed.workers, is_write, turn)
                     .await
                     .unwrap()
             }
             .boxed()
         };
-        let two = take(2, false).await;
-        assert_eq!(two.len(), 2);
+        let two = take(2, false, now).await;
         // Writes have places of their own.
-        assert_eq!(take(3, true).await.len(), 3);
-        let mut three = take(3, false);
+        drop(take(3, true, now).await);
+        let mut three = take(3, false, now + CHECK_INTERVAL);
         assert!((&mut three).now_or_never().is_none());
+        // Came later, but its turn is before.
+        let mut one = take(1, false, now);
+        assert!((&mut one).now_or_never().is_none());
         drop(two);
-        assert_eq!(three.await.len(), 3);
+        assert!((&mut three).now_or_never().is_none());
+        drop(one.await);
+        drop(three.await);
 
         // A worker that starts again can have other settings.
         let first = &query.urls()[0];
-        let _held = take(1, false).await;
+        let _held = take(1, false, now).await;
         workers.record_capacity(first, Some(capacity(1)));
-        assert!(take(1, false).now_or_never().is_none());
+        assert!(take(1, false, now).now_or_never().is_none());
         workers.record_capacity(first, Some(capacity(2)));
         let query = workers.for_query("q", Some(&query)).await.unwrap();
         let needed = query.needed_places(&plan(1)).unwrap();
         assert_eq!(needed.workers, [first.clone()]);
         let places = query.take_places(&needed.workers, false, now).await;
-        assert_eq!(places.unwrap().len(), 1);
+        drop(places.unwrap());
 
         workers.record_capacity(first, None);
         let query = workers.for_query("q", Some(&query)).await.unwrap();
@@ -922,7 +906,8 @@ mod tests {
             lost: Default::default(),
             used: Default::default(),
             running: running.clone(),
-            places: Default::default(),
+            limited: Default::default(),
+            queues: Default::default(),
             held: Default::default(),
         };
         query.count_use(&url);

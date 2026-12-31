@@ -107,10 +107,11 @@ run as jobs, like imports and compaction. They take no select worker, with
 By default, a worker runs up to two Iceberg queries and two writes at the same time, and the others
 wait on the router. When one starts to wait, the router's log says so.
 
-Those that read little go first, so a short query doesn't wait behind many long ones. It still waits
-until one that runs ends. Queries and writes wait in separate queues. In each, the next one is the one
-with the earliest arrival time plus delay. The delay is 10 seconds for each GiB that it reads, but at
-most half of [`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout], one minute by default. Cube Store
+A short query goes before long ones that arrived shortly before it. It still waits until a running
+query ends, and behind long ones that arrived much earlier. Queries and writes wait in separate queues,
+and each queue is ordered by arrival time plus a delay. The delay is 10 seconds for each GiB that the
+query or write reads, but at most half of [`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout], one minute by
+default. Once a long query has waited that long, no query that arrives later overtakes it. Cube Store
 estimates the size of the data in memory, which can be up to four times its size in the files.
 
 For example, a query that reads 3 GiB lets a query that reads almost nothing go first if that one
