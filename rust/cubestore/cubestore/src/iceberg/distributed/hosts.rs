@@ -24,6 +24,7 @@ use std::fmt::Display;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
+use std::time::{Duration, Instant};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
@@ -38,6 +39,8 @@ use tower::{Service, ServiceExt};
 /// connection.
 const CONNECTIONS: usize = 4;
 const THREADS: usize = 4;
+/// The router starts a query only when a process is free for it, or is about to be.
+const LONG_WAIT: Duration = Duration::from_secs(1);
 
 impl IcebergConnections {
     /// Opens the connections and serves them until the other end has closed all.
@@ -251,6 +254,7 @@ async fn open_connections(
     let socket = directory.path().join("socket");
     let listener = UnixListener::bind(&socket)?;
     let connections = IcebergConnections { socket };
+    let asked_at = Instant::now();
     // Goes on after this function returns. If the query ends before, the process finds no socket.
     let mut hosted =
         tokio::spawn(async move { cluster.host_iceberg_query(connections, is_write).await });
@@ -266,6 +270,12 @@ async fn open_connections(
             }
         };
         channels.push(channel(stream).await?);
+    }
+    if asked_at.elapsed() > LONG_WAIT {
+        log::warn!(
+            "An Iceberg query that had a place waited {:?} for a process",
+            asked_at.elapsed()
+        );
     }
     Ok(Arc::new(channels))
 }

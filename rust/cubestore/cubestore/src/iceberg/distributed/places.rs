@@ -68,6 +68,8 @@ struct Waiting {
 
 /// The places of a query, which are free again when it is dropped.
 pub struct Places {
+    id: u64,
+    since: Instant,
     workers: Vec<Url>,
     is_long: bool,
     queue: Arc<PlaceQueue>,
@@ -125,25 +127,35 @@ impl PlaceQueue {
             key
         };
         let _leave = LeaveOnDrop { key, queue: self };
+        let arrived = Instant::now();
         self.start_waiting();
         if let Ok(places) = places.try_recv() {
             return Ok(places);
         }
         let names = workers.iter().map(Url::as_str).collect::<Vec<_>>();
         log::info!(
-            "An Iceberg query waits until others end on some of {}",
+            "Iceberg query {} waits until others end on some of {}",
+            key.1,
             names.join(", ")
         );
-        places
+        let places = places
             .await
-            .map_err(|_| internal_datafusion_err!("The queue of Iceberg queries is closed"))
+            .map_err(|_| internal_datafusion_err!("The queue of Iceberg queries is closed"))?;
+        log::info!(
+            "Iceberg query {} starts after a wait of {:?}",
+            key.1,
+            arrived.elapsed()
+        );
+        Ok(places)
     }
 
     /// Gives free places to those that wait.
     fn start_waiting(self: &Arc<Self>) {
         let next = lock(&self.state).take_next();
-        for query in next {
+        for (id, query) in next {
             let places = Places {
+                id,
+                since: Instant::now(),
                 workers: query.workers,
                 is_long: query.is_long,
                 queue: self.clone(),
@@ -155,7 +167,7 @@ impl PlaceQueue {
 }
 
 impl State {
-    fn take_next(&mut self) -> Vec<Waiting> {
+    fn take_next(&mut self) -> Vec<(u64, Waiting)> {
         let mut free = HashMap::new();
         for (worker, capacity) in &self.capacity {
             let used = self.used.get(worker).copied().unwrap_or_default();
@@ -190,9 +202,11 @@ impl State {
                 next.push(*key);
             }
         }
-        let next = next.iter().filter_map(|key| self.waiting.remove(key));
+        let next = next
+            .iter()
+            .filter_map(|key| Some((key.1, self.waiting.remove(key)?)));
         let next = next.collect::<Vec<_>>();
-        for query in &next {
+        for (_, query) in &next {
             for worker in &query.workers {
                 let used = self.used.entry(worker.clone()).or_default();
                 used.all += 1;
@@ -205,6 +219,11 @@ impl State {
 
 impl Drop for Places {
     fn drop(&mut self) {
+        log::info!(
+            "Iceberg query {} frees its places after {:?}",
+            self.id,
+            self.since.elapsed()
+        );
         {
             let mut state = lock(&self.queue.state);
             for worker in &self.workers {
