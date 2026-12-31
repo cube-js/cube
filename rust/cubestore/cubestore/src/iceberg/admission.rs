@@ -2,7 +2,7 @@
 //! one memory limit, so too many of them would all go to disk or fail.
 
 use crate::iceberg::distributed::{iceberg_scan, NeededPlaces, Places, Turn};
-use crate::iceberg::stages::MaterializeExec;
+use crate::iceberg::stages::{split_key, KeptFile, MaterializeExec, StageTask};
 use crate::CubeError;
 use datafusion::arrow::datatypes::Schema;
 use datafusion::physical_plan::aggregates::AggregateExec;
@@ -13,7 +13,7 @@ use datafusion::physical_plan::sorts::sort::SortExec;
 use datafusion::physical_plan::statistics::{StatisticsArgs, StatisticsContext};
 use datafusion::physical_plan::{ExecutionPlan, InputOrderMode};
 use datafusion_distributed::{DistributedLeafExec, NetworkBoundaryExt};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -186,6 +186,72 @@ impl Measure {
     }
 }
 
+/// What a stage reads if it takes a part of its result from files. `read` is for all of its input.
+fn read_without_kept(stage: &MaterializeExec, read: usize) -> usize {
+    let tasks = stage.tasks();
+    let kept_parts = || {
+        let parts = tasks.iter().filter_map(|task| task.parts.as_ref());
+        parts.flat_map(|parts| &parts.kept)
+    };
+    let kept_tasks = tasks.iter().filter(|task| task.kept.is_some()).count();
+    if kept_tasks == 0 && kept_parts().next().is_none() {
+        return read;
+    }
+    let mut own = OwnInput::default();
+    let keys = kept_parts().flat_map(|parts| &parts.splits);
+    own.find(stage, &keys.map(String::as_str).collect());
+    let mut skipped = 0.0;
+    if own.bytes > 0 {
+        skipped += own.kept_bytes as f64 / own.bytes as f64;
+    }
+    // Tasks divide the files evenly. A task that runs needs all tasks of the stages below.
+    if !own.has_stages {
+        skipped += kept_tasks as f64 / tasks.len() as f64;
+    }
+    let file_of = |task: &StageTask| task.kept.map(|size| (task.key.clone(), size));
+    let mut files = tasks.iter().filter_map(file_of).collect::<HashMap<_, _>>();
+    let part_file = |file: &KeptFile| (file.key.clone(), file.size);
+    files.extend(kept_parts().map(|parts| part_file(&parts.file)));
+    let files = usize::try_from(files.values().sum::<u64>()).unwrap_or(usize::MAX);
+    let left = (read as f64 * (1.0 - skipped).max(0.0)) as usize;
+    left.saturating_add(files.saturating_mul(DECODED_SIZE))
+        .min(read)
+}
+
+/// What a stage gets without its network boundaries.
+#[derive(Default)]
+struct OwnInput {
+    /// Size of the files that it scans.
+    bytes: u64,
+    /// The part of `bytes` whose results are kept.
+    kept_bytes: u64,
+    has_stages: bool,
+}
+
+impl OwnInput {
+    fn find(&mut self, plan: &dyn ExecutionPlan, kept: &HashSet<&str>) {
+        if let Some(leaf) = plan.downcast_ref::<DistributedLeafExec>() {
+            return self.find(leaf.original().as_ref(), kept);
+        }
+        if plan.as_network_boundary().is_some() {
+            self.has_stages = true;
+            return;
+        }
+        if let Some((_, splits)) = iceberg_scan(plan) {
+            self.bytes += splits.total_size();
+            if !kept.is_empty() {
+                let splits = splits.groups().iter().flatten();
+                let is_kept = |key: String| kept.contains(key.as_str());
+                let splits = splits.filter(|split| split_key(split).is_ok_and(is_kept));
+                self.kept_bytes += splits.map(|split| split.length()).sum::<u64>();
+            }
+        }
+        for input in plan.children() {
+            self.find(input.as_ref(), kept);
+        }
+    }
+}
+
 /// `nodes` divide the work of the step.
 fn measure<'a>(
     plan: &'a dyn ExecutionPlan,
@@ -251,6 +317,10 @@ fn measure<'a>(
     let read = inputs
         .iter()
         .fold(0usize, |sum, (_, m)| sum.saturating_add(m.read));
+    let read = match stage {
+        Some(stage) => read_without_kept(stage, read),
+        None => read,
+    };
     let own = if let Some(join) = plan.downcast_ref::<HashJoinExec>() {
         match join.partition_mode() {
             // Every node has all of the build side.
@@ -308,9 +378,12 @@ fn known_size(plan: &dyn ExecutionPlan, statistics: &StatisticsContext) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::iceberg::stages::{Shared, StageTask};
+    use crate::iceberg::scan::IcebergScan;
+    use crate::iceberg::splits::{tests::file, IcebergSplits};
+    use crate::iceberg::stages::{KeptParts, Shared, TaskParts};
     use datafusion::arrow::array::{ArrayRef, Int64Array, RecordBatch};
     use datafusion::arrow::datatypes::{DataType, Field};
+    use datafusion::datasource::source::DataSourceExec;
     use datafusion::datasource::MemTable;
     use datafusion::execution::SessionStateBuilder;
     use datafusion::physical_expr::expressions::Column;
@@ -323,6 +396,8 @@ mod tests {
         ScaleUpLeafNodeEventResponse, SessionStateBuilderExt, WorkerResolver,
     };
     use futures::FutureExt;
+    use iceberg::arrow::ArrowReaderBuilder;
+    use iceberg::io::FileIO;
     use url::Url;
 
     const LIMIT: usize = SHARES as usize;
@@ -437,6 +512,67 @@ mod tests {
         assert_eq!(needed([Some(1000), Some(500)]), 1500 * DECODED_SIZE);
         // The input tells how much there is if a task has to run.
         assert_eq!(needed([Some(1000), None]), 0);
+    }
+
+    #[tokio::test]
+    async fn kept_parts_of_a_stage_are_not_read() {
+        const SIZE: u64 = 1 << 20;
+        let files = ["a", "b", "c", "d"].map(|path| file(path, SIZE, None));
+        let keys = files.each_ref().map(|file| split_key(file).unwrap());
+        let groups = files.map(|file| vec![file]).to_vec();
+        let io = FileIO::new_with_memory();
+        let runtime = iceberg::Runtime::try_current().unwrap();
+        let scan = DataSourceExec::from_data_source(IcebergScan::new(
+            &SessionConfig::new(),
+            Arc::new(Schema::new(vec![Field::new("n", DataType::Int64, true)])),
+            io.clone(),
+            ArrowReaderBuilder::new(io, runtime),
+            Arc::new(IcebergSplits::from_groups(groups)),
+        ));
+        let measure = |tasks: [(Option<u64>, &[String]); 2]| {
+            let tasks = tasks
+                .into_iter()
+                .enumerate()
+                .map(|(index, (kept, splits))| {
+                    let kept_parts = KeptParts {
+                        file: KeptFile {
+                            key: "parts".to_string(),
+                            run_id: String::new(),
+                            size: 100,
+                        },
+                        splits: splits.to_vec(),
+                    };
+                    StageTask {
+                        key: index.to_string(),
+                        run_id: String::new(),
+                        inputs: String::new(),
+                        kept,
+                        is_wanted: false,
+                        parts: Some(TaskParts {
+                            steps: String::new(),
+                            kept: Vec::from_iter((!splits.is_empty()).then_some(kept_parts)),
+                        }),
+                        can_keep: true,
+                        shared: None,
+                    }
+                });
+            let stage = MaterializeExec::new(scan.clone(), tasks.collect(), None);
+            let stage = Arc::new(stage) as Arc<dyn ExecutionPlan>;
+            measure_plan(&stage)
+        };
+        let split = SIZE as usize * DECODED_SIZE;
+        let result = 100 * DECODED_SIZE;
+        assert_eq!(measure([(None, &[]), (None, &[])]).read, 4 * split);
+        // Both tasks take their results from the same file.
+        let parts = measure([(None, &keys[..2]), (None, &keys[2..3])]);
+        assert_eq!(parts.read, split + result);
+        assert_eq!(parts.scanned, 4 * split);
+        assert_eq!(
+            measure([(Some(100), &[]), (None, &[])]).read,
+            2 * split + result
+        );
+        let both = measure([(Some(100), &[]), (None, &keys[2..3])]);
+        assert_eq!(both.read, split + 2 * result);
     }
 
     #[test]

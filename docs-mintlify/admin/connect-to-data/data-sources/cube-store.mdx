@@ -439,7 +439,7 @@ than 10 minutes. Split the pre-aggregation into smaller partitions with
 router, together with [`CUBEJS_DB_QUERY_TIMEOUT`][ref-query-timeout] in Cube, which has the same
 default. The time that a build waits to start counts too. If you run Cube Store yourself and builds
 time out while they wait,
-[let workers run more of them at the same time](/docs/pre-aggregations/iceberg-query-performance#run-queries-next-to-pre-aggregations).
+[let workers run more of them at the same time](/docs/pre-aggregations/iceberg-query-performance#run-more-queries-at-the-same-time).
 If fewer than two workers are available,
 [raise the memory limit of the router](/docs/pre-aggregations/iceberg-query-performance#set-memory-disk-and-time-limits)
 instead.
