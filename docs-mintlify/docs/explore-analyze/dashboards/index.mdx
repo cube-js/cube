@@ -450,6 +450,54 @@ drill-throughs use, the dashboard's options warn you and list them. The CLI,
 the API and the agent don't warn you. The slug doesn't change the dashboard's own
 link.
 
+If another dashboard holds the slug you want, the builder offers to re-point the
+slug to your dashboard and gives the other one a new slug, such as
+`orders-detail-old`.
+
+{/* TODO: screenshot — dashboard builder offering to re-point a slug that another dashboard holds */}
+
+The builder can't do this for a workbook in the [Trash][ref-trash], which keeps
+its slug: saving that slug on your dashboard fails. There are two ways to use the
+slug:
+
+- **You know which workbook holds it:** [restore the workbook][ref-restoring] and
+  change its slug, or [delete the workbook
+  permanently][ref-deleting-permanently]. If you don't have **Full access** to
+  it, ask its owner.
+- **You don't know which workbook holds it:** take the slug over with the CLI or
+  the API. The Trash page doesn't show slugs, and the error doesn't name the
+  workbook.
+
+`cube workbooks update` and [Update a workbook][ref-update-api] refuse a slug that
+another workbook holds, in the Trash or not. To take the slug over, add
+`slugTakeover` to the request:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube workbooks update DEPLOYMENT_ID WORKBOOK_ID --slug orders-detail --data '{"slugTakeover": true}'
+```
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl --request PUT \
+  --url 'https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID' \
+  --header 'Authorization: Bearer sk-YOUR_API_KEY' \
+  --header 'Content-Type: application/json' \
+  --data '{"slug": "orders-detail", "slugTakeover": true}'
+```
+
+</Tab>
+</Tabs>
+
+You need **Can edit** on your own workbook, and no access to the other one. The
+other workbook gets a new slug, as in the builder, and stays in the Trash if it
+was there. Links that use `orders-detail` then open your dashboard, so publish it
+first. Drill-throughs also need [matching filters][ref-drill-through] on it.
+
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-widgets]: /docs/explore-analyze/dashboards/widgets
 [ref-comments]: /docs/explore-analyze/dashboards/comments
@@ -487,6 +535,8 @@ link.
 [ref-duplicating-workbooks]: /docs/explore-analyze/workbooks#duplicating-workbooks
 [ref-certification]: /docs/organize-content/certification
 [ref-trash]: /docs/organize-content/trash
+[ref-restoring]: /docs/organize-content/trash#restoring-items
+[ref-deleting-permanently]: /docs/organize-content/trash#deleting-permanently
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-mcp-server]: /docs/integrations/mcp-server
 [ref-mcp-draft]: /docs/integrations/mcp-server/tools#review-and-publish-a-draft
