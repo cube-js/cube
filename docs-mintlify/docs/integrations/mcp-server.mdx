@@ -132,8 +132,10 @@ reach:
   another one. Choose **Automatic (first available)** to land each user on the first
   deployment they can access.
 - **Limit available deployments:** when off, the default, MCP clients can reach every
-  deployment the user can access. Turn it on to allow only some. The limit doesn't narrow
-  the [Usage Analytics tools](/docs/integrations/mcp-server/tools#usage-analytics).
+  deployment the user can access. Turn it on to allow only some. On
+  [Premium and above plans](https://cube.dev/pricing), admins can still query the usage and
+  cost of every deployment with the
+  [Usage Analytics tools](/docs/integrations/mcp-server/tools#usage-analytics).
 - **Available deployments:** with the limit on, the deployments MCP clients can reach. If
   you select none, MCP access is turned off for the account.
 
@@ -179,11 +181,10 @@ with an API key, within an hour. A client that sends the API key itself sees it 
 about a minute. Until then, a client that is already connected can still list and call a
 tool you've disabled.
 
-The picker lists every tool the MCP server can offer, by the names on the
-[Tools][ref-tools] page, including the tools behind the
+The picker lists every tool the MCP server can offer, including the tools behind the
 [interactive views](/docs/integrations/mcp-server/tools#interactive-views), such as
 `load_dashboard_tiles` and `open_exploration`. Disabling one of those breaks the views that
-call it.
+call it. The picker can also list tools that aren't available in your account.
 
 ## Allow other OAuth clients
 
@@ -252,7 +253,8 @@ that user's permissions. See
 ## What clients can do
 
 Through the MCP server's [tools][ref-tools], an AI client can ask the agent questions,
-query views, build dashboards and edit the data model.
+query views, build dashboards, check automation runs, see how your account uses Cube, and
+edit the data model.
 
 ### Deployments and chat
 
@@ -276,6 +278,22 @@ that agent. See
 `run_query` can add month-over-month or year-over-year columns to a query's result. See
 [Period comparisons](/docs/integrations/mcp-server/tools#period-comparisons).
 
+### Dashboard authoring
+
+A client can build workbooks and dashboards, and publish them. See
+[Dashboard authoring](/docs/integrations/mcp-server/tools#dashboard-authoring).
+
+### Interactive views
+
+In a client that supports MCP Apps, you can open charts, dashboards, explorations and Cube's
+home page inside the chat. See
+[Interactive views](/docs/integrations/mcp-server/tools#interactive-views).
+
+### Automation runs
+
+`list_automation_runs` and `read_automation_run` show how your automations ran and what they
+returned. See [Automation runs](/docs/integrations/mcp-server/tools#automation-runs).
+
 ### Pre-aggregations
 
 `get_pre_aggregation_status` and `build_pre_aggregation` check and build pre-aggregations. See
@@ -290,10 +308,11 @@ On [Premium and above plans](https://cube.dev/pricing), `describe_usage_analytic
 ### How model edits stay safe
 
 Data model edits go to a personal development branch, and publishing them takes a
-separate step. In a client that supports MCP elicitation, Cube asks you to
-[confirm it in a form](/docs/integrations/mcp-server/tools#confirm-publishing-in-a-form). In
-other clients, `commit_data_model_changes` can publish without a prompt if the deployment
-allows direct commits to the deploy branch. See
+separate step. In a client that supports confirmation forms, Cube asks you to
+[confirm it in one](/docs/integrations/mcp-server/tools#confirm-publishing-in-a-form). Other
+clients may call `merge_to_default_branch` without asking you. If you don't want that,
+[disable the tool](#3-disable-tools). If the deployment allows direct commits to the deploy
+branch, disable `commit_data_model_changes` too. See
 [How model edits stay safe](/docs/integrations/mcp-server/tools#how-model-edits-stay-safe).
 
 ## Troubleshooting
