@@ -160,7 +160,8 @@ tab.
 ### Add a calculated field
 
 Add a calculated field to show a number your data model doesn't have, such as
-revenue per order. It's computed from the exploration's measures.
+revenue per order. It's computed from the view's
+measures, including ones that aren't in the exploration.
 
 {/* TODO: video — calculated fields in Cube for Excel and Cube for Sheets (GTM-435) */}
 
@@ -393,6 +394,8 @@ the exploration](#duplicate-an-exploration) onto the copied sheet instead.
 You can place and refresh an exploration on an [advanced query][ref-advanced-queries],
 such as one with a CTE. To change the query, its filters and order included, click
 **Open in Cube** in the editor's **⋮** menu and [edit the Semantic SQL][ref-edit-sql].
+Then [save the exploration][ref-explorations] in Cube and
+[refresh it](#refresh-an-exploration) in the add-on.
 
 {/* TODO: screenshot — pane with an exploration on an advanced query open, its Pivot tab and the Open in Cube link */}
 
