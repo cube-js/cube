@@ -1114,8 +1114,12 @@ jobs:
       - name: Wait for the image
         timeout-minutes: 10
         run: |
+          # Printed while waiting, so that a stalled pull shows where it stopped
+          tail -n +1 -F "${RUNNER_TEMP}/pull-image.log" &
+          TAIL_PID=$!
           until [ -s "${RUNNER_TEMP}/pull-image.result" ]; do sleep 1; done
-          cat "${RUNNER_TEMP}/pull-image.log"
+          sleep 1
+          kill "$TAIL_PID"
           test "$(cat "${RUNNER_TEMP}/pull-image.result")" = 0
       # Without this binary, the container downloads the one of the latest release, which
       # doesn't exist yet while that release is being built.
