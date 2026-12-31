@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use tokio::sync::{oneshot, Barrier};
 use warp::http::{Method, StatusCode};
 use warp::hyper::body::Bytes;
 use warp::path::FullPath;
@@ -42,16 +42,29 @@ struct State {
     conflicts: usize,
     /// Refuse to drop tables.
     keep_tables: bool,
-    /// How long a commit waits before it starts.
-    commit_delay: Duration,
-    /// How many commits have waited.
-    delayed_commits: usize,
+    /// Tells that the next commit is here, and when it can go on.
+    held_commit: Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>,
+    /// Where the next commits wait for each other, and how many of them still have to come.
+    gathering: Option<(Arc<Barrier>, usize)>,
     /// Tables dropped with a request to delete their files, which stay here.
     purged: Vec<TableKey>,
     /// Statuses to refuse requests with, by path and query.
     refused: HashMap<String, StatusCode>,
     /// The next rename works, but its answer is an error.
     loses_rename: bool,
+}
+
+/// A commit that waits until this is dropped, see `hold_commit`.
+pub struct HeldCommit {
+    arrived: oneshot::Receiver<()>,
+    _release: oneshot::Sender<()>,
+}
+
+impl HeldCommit {
+    /// Waits until the statement read the table and sends its commit.
+    pub async fn arrived(&mut self) {
+        (&mut self.arrived).await.unwrap();
+    }
 }
 
 struct Failure(StatusCode, &'static str, String);
@@ -234,12 +247,17 @@ impl CatalogServer {
         self.state.lock().unwrap().refused.clear();
     }
 
-    pub fn delay_commits(&self, delay: Duration) {
-        self.state.lock().unwrap().commit_delay = delay;
+    /// Stops the next commit before the server takes it. Later ones, also of others, are not stopped.
+    pub fn hold_commit(&self) -> HeldCommit {
+        let (arrive, arrived) = oneshot::channel();
+        let (_release, released) = oneshot::channel();
+        self.state.lock().unwrap().held_commit = Some((arrive, released));
+        HeldCommit { arrived, _release }
     }
 
-    pub fn delayed_commits(&self) -> usize {
-        self.state.lock().unwrap().delayed_commits
+    /// Makes the next `count` commits wait for each other, so that all start from the same snapshot.
+    pub fn gather_commits(&self, count: usize) {
+        self.state.lock().unwrap().gathering = Some((Arc::new(Barrier::new(count)), count));
     }
 
     async fn reply(
@@ -274,11 +292,26 @@ impl CatalogServer {
 
     /// Before the server takes a request, so that others go on in the meantime.
     async fn wait(&self, method: &Method, path: &str) {
-        let is_commit = method == Method::POST && path.contains("/tables/");
-        let delay = self.state.lock().unwrap().commit_delay;
-        if is_commit && !delay.is_zero() {
-            self.state.lock().unwrap().delayed_commits += 1;
-            tokio::time::sleep(delay).await;
+        if method != Method::POST || !path.contains("/tables/") {
+            return;
+        }
+        let (held, barrier) = {
+            let mut state = self.state.lock().unwrap();
+            let barrier = state.gathering.take().map(|(barrier, missing)| {
+                if missing > 1 {
+                    state.gathering = Some((barrier.clone(), missing - 1));
+                }
+                barrier
+            });
+            (state.held_commit.take(), barrier)
+        };
+        if let Some((arrive, released)) = held {
+            // Both are errors when the test dropped its end, which lets the commit go on.
+            let _ = arrive.send(());
+            let _ = released.await;
+        }
+        if let Some(barrier) = barrier {
+            barrier.wait().await;
         }
     }
 
