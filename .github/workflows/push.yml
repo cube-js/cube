@@ -339,9 +339,17 @@ jobs:
           # Only tests of this workflow run this binary, so it doesn't need full optimization.
           # The images and releases that ship are built with it by other workflows.
           CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
-        run: |
-          cd rust/cubestore
+        working-directory: rust/cubestore
+        # The crates of this repository are compiled in every build, and level 0 takes a third of the time
+        run: >-
           cargo build --release -j 4 -p cubestore
+          --config "profile.release.package.cubestore.opt-level=0"
+          --config "profile.release.package.cuberockstore.opt-level=0"
+          --config "profile.release.package.cubehll.opt-level=0"
+          --config "profile.release.package.cubezetasketch.opt-level=0"
+          --config "profile.release.package.cubedatasketches.opt-level=0"
+          --config "profile.release.package.cuberpc.opt-level=0"
+          --config "profile.release.package.cubeshared.opt-level=0"
       - name: 'Upload cubestored-x86_64-unknown-linux-gnu-release artifact'
         uses: actions/upload-artifact@v7
         with:
