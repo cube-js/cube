@@ -28,7 +28,7 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.memchr]
-opt-level = 2
+opt-level = 3
 
 [profile.dev.package.tikv-jemalloc-sys]
 opt-level = 3
