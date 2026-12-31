@@ -226,13 +226,15 @@ jobs:
       - name: Get yarn cache directory path
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+      # aarch64 has its own key: its cache only has the packages installed below
       - name: Restore yarn cache
         uses: actions/cache@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
+          key: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'native-' || '' }}${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
-            ${{ runner.os }}-yarn4-
+            ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'native-' || '' }}${{ runner.os }}-yarn4-
+      # aarch64 only builds the module. x86_64 also tests the whole Cube.
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
@@ -244,9 +246,9 @@ jobs:
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --immutable
+          command: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'yarn workspaces focus cubejs @cubejs-backend/native' || 'yarn install --immutable' }}
       - name: Lerna tsc
-        run: yarn tsc
+        run: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'yarn tsc packages/cubejs-backend-native' || 'yarn tsc' }}
       - name: Build native (fallback)
         if: (matrix.python-version == 'fallback')
         env:
@@ -357,13 +359,15 @@ jobs:
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
         shell: bash
+      # Not the key of the full installs: this cache only has the packages installed below
       - name: Restore yarn cache
         uses: actions/cache@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
+          key: native-${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
-            ${{ runner.os }}-yarn4-
+            native-${{ runner.os }}-yarn4-
+      # Only what the module and its tests need
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
@@ -375,9 +379,9 @@ jobs:
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --immutable
-      - name: Lerna tsc
-        run: yarn tsc
+          command: yarn workspaces focus cubejs @cubejs-backend/native
+      - name: Compile the tests
+        run: yarn tsc packages/cubejs-backend-native
       - name: Build native (fallback)
         if: (matrix.python-version == 'fallback')
         env:
@@ -467,13 +471,15 @@ jobs:
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
         shell: bash
+      # Not the key of the full installs: this cache only has the packages installed below
       - name: Restore yarn cache
         uses: actions/cache@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
+          key: native-${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
-            ${{ runner.os }}-yarn4-
+            native-${{ runner.os }}-yarn4-
+      # Only what the module and its tests need. Windows compiles native addons of the other packages for 2 minutes.
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
@@ -485,9 +491,9 @@ jobs:
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --immutable
-      - name: Lerna tsc
-        run: yarn tsc
+          command: yarn workspaces focus cubejs @cubejs-backend/native
+      - name: Compile the tests
+        run: yarn tsc packages/cubejs-backend-native
       - name: Build native (fallback)
         if: (matrix.python-version == 'fallback')
         env:
