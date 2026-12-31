@@ -21,6 +21,9 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::fmt::Display;
+use std::future::Future;
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream as StdUnixStream;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
@@ -140,7 +143,23 @@ impl Service<Request<Body>> for Forward {
     }
 }
 
-type Opened = Shared<BoxFuture<'static, Result<Arc<Vec<Channel>>, CubeError>>>;
+type Opened = Shared<BoxFuture<'static, Result<Arc<Connections>, CubeError>>>;
+
+/// Connections to the process of a query. It is free again when all of them are closed.
+struct Connections {
+    channels: Vec<Channel>,
+    sockets: Vec<StdUnixStream>,
+}
+
+impl Drop for Connections {
+    fn drop(&mut self) {
+        // A channel closes its connection too, but sometimes misses that its last request ended.
+        // The process would wait for that until the next keepalive.
+        for socket in &self.sockets {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
+    }
+}
 
 /// Queries that have a process on this node, or wait for one.
 struct Hosts {
@@ -194,7 +213,8 @@ impl Hosts {
         let is_write = headers.contains_key(WRITE_HEADER);
         let (open, connections, next) = self.open_request(query, is_write);
         let connections = connections.await?;
-        let connection = connections[next % connections.len()].clone();
+        let channels = &connections.channels;
+        let connection = channels[next % channels.len()].clone();
         let response = connection.oneshot(request).await;
         let response = response.map_err(|e| CubeError::internal(e.to_string()))?;
         // The body holds the request until it ends or is dropped.
@@ -220,7 +240,7 @@ impl Hosts {
         let mut queries = self.queries.lock();
         let hosted = queries.entry(query.clone()).or_insert_with(|| HostedQuery {
             id: self.last_id.fetch_add(1, Ordering::Relaxed),
-            connections: open_connections(self.cluster.clone(), is_write)
+            connections: Self::connect(self.cluster.clone(), is_write)
                 .boxed()
                 .shared(),
             is_write,
@@ -237,6 +257,15 @@ impl Hosts {
         };
         (request, hosted.connections.clone(), hosted.last_connection)
     }
+
+    async fn connect(
+        cluster: Arc<dyn Cluster>,
+        is_write: bool,
+    ) -> Result<Arc<Connections>, CubeError> {
+        let host =
+            |connections| async move { cluster.host_iceberg_query(connections, is_write).await };
+        open_connections(host).await.map(Arc::new)
+    }
 }
 
 /// The router runs the query again after this status.
@@ -245,10 +274,12 @@ fn lost_process(reason: impl Display) -> Status {
 }
 
 /// Waits until the query gets a process.
-async fn open_connections(
-    cluster: Arc<dyn Cluster>,
-    is_write: bool,
-) -> Result<Arc<Vec<Channel>>, CubeError> {
+async fn open_connections<F>(
+    host: impl FnOnce(IcebergConnections) -> F,
+) -> Result<Connections, CubeError>
+where
+    F: Future<Output = Result<(), CubeError>> + Send + 'static,
+{
     // Not in the data directory: the path of a socket has to be short.
     let directory = tempfile::Builder::new().prefix("iceberg-").tempdir()?;
     let socket = directory.path().join("socket");
@@ -256,10 +287,12 @@ async fn open_connections(
     let connections = IcebergConnections { socket };
     let asked_at = Instant::now();
     // Goes on after this function returns. If the query ends before, the process finds no socket.
-    let mut hosted =
-        tokio::spawn(async move { cluster.host_iceberg_query(connections, is_write).await });
-    let mut channels = Vec::with_capacity(CONNECTIONS);
-    while channels.len() < CONNECTIONS {
+    let mut hosted = tokio::spawn(host(connections));
+    let mut opened = Connections {
+        channels: Vec::with_capacity(CONNECTIONS),
+        sockets: Vec::with_capacity(CONNECTIONS),
+    };
+    while opened.channels.len() < CONNECTIONS {
         let stream = tokio::select! {
             stream = listener.accept() => stream?.0,
             hosted = &mut hosted => {
@@ -269,7 +302,10 @@ async fn open_connections(
                 ));
             }
         };
-        channels.push(channel(stream).await?);
+        let stream = stream.into_std()?;
+        opened.sockets.push(stream.try_clone()?);
+        let stream = UnixStream::from_std(stream)?;
+        opened.channels.push(channel(stream).await?);
     }
     if asked_at.elapsed() > LONG_WAIT {
         log::warn!(
@@ -277,7 +313,7 @@ async fn open_connections(
             asked_at.elapsed()
         );
     }
-    Ok(Arc::new(channels))
+    Ok(opened)
 }
 
 async fn channel(stream: UnixStream) -> Result<Channel, CubeError> {
@@ -293,4 +329,39 @@ async fn channel(stream: UnixStream) -> Result<Channel, CubeError> {
     channel.map_err(|e| {
         CubeError::internal(format!("Can't use the process of an Iceberg query: {}", e))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures::future::try_join_all;
+    use tokio::io::AsyncReadExt;
+
+    #[tokio::test]
+    async fn processes_are_free_when_their_query_ends() {
+        let host = |connections: IcebergConnections| async move {
+            let connect = (0..CONNECTIONS).map(|_| UnixStream::connect(&connections.socket));
+            let streams = try_join_all(connect).await?;
+            let mut read = vec![Vec::new(); CONNECTIONS];
+            let ends = streams.into_iter().zip(&mut read);
+            try_join_all(
+                ends.map(|(mut stream, read)| async move { stream.read_to_end(read).await }),
+            )
+            .await?;
+            Ok(())
+        };
+        let (ended, mut end) = mpsc::channel(1);
+        let host = |connections| async move {
+            let result = host(connections).await;
+            let _ = ended.send(()).await;
+            result
+        };
+        let connections = open_connections(host).await.unwrap();
+        // As one that doesn't notice that it isn't used anymore.
+        let _open = connections.channels.clone();
+        assert!(end.try_recv().is_err());
+        drop(connections);
+        let ended = tokio::time::timeout(Duration::from_secs(5), end.recv()).await;
+        ended.expect("the process waits").unwrap();
+    }
 }

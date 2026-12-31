@@ -97,10 +97,19 @@ impl Capacity {
 }
 
 /// Queries and writes that wait for places on workers.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Queues {
     queries: Arc<PlaceQueue>,
     writes: Arc<PlaceQueue>,
+}
+
+impl Default for Queues {
+    fn default() -> Self {
+        Self {
+            queries: Arc::new(PlaceQueue::new("query")),
+            writes: Arc::new(PlaceQueue::new("write")),
+        }
+    }
 }
 
 /// What a plan has to wait for.

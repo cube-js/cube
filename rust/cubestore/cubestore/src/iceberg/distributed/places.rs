@@ -39,8 +39,9 @@ impl Turn {
 
 /// Queries of one kind that wait until each of their workers has a place for them. A query gets all
 /// of its places at once, so none keeps a worker idle while others overtake it on another one.
-#[derive(Default)]
 pub struct PlaceQueue {
+    /// What waits here, for logs.
+    kind: &'static str,
     state: Mutex<State>,
 }
 
@@ -91,6 +92,13 @@ impl Drop for LeaveOnDrop<'_> {
 }
 
 impl PlaceQueue {
+    pub fn new(kind: &'static str) -> Self {
+        Self {
+            kind,
+            state: Default::default(),
+        }
+    }
+
     /// `None` if the worker has no limit.
     pub fn set_capacity(self: &Arc<Self>, worker: &Url, capacity: Option<usize>) {
         {
@@ -134,7 +142,8 @@ impl PlaceQueue {
         }
         let names = workers.iter().map(Url::as_str).collect::<Vec<_>>();
         log::info!(
-            "Iceberg query {} waits until others end on some of {}",
+            "Iceberg {} {} waits until others end on some of {}",
+            self.kind,
             key.1,
             names.join(", ")
         );
@@ -142,7 +151,8 @@ impl PlaceQueue {
             .await
             .map_err(|_| internal_datafusion_err!("The queue of Iceberg queries is closed"))?;
         log::info!(
-            "Iceberg query {} starts after a wait of {:?}",
+            "Iceberg {} {} starts after a wait of {:?}",
+            self.kind,
             key.1,
             arrived.elapsed()
         );
@@ -219,11 +229,14 @@ impl State {
 
 impl Drop for Places {
     fn drop(&mut self) {
-        log::info!(
-            "Iceberg query {} frees its places after {:?}",
-            self.id,
-            self.since.elapsed()
-        );
+        if !self.workers.is_empty() {
+            log::info!(
+                "Iceberg {} {} frees its places after {:?}",
+                self.queue.kind,
+                self.id,
+                self.since.elapsed()
+            );
+        }
         {
             let mut state = lock(&self.queue.state);
             for worker in &self.workers {
@@ -264,7 +277,7 @@ mod tests {
     }
 
     fn queue(capacity: usize) -> Arc<PlaceQueue> {
-        let queue = Arc::new(PlaceQueue::default());
+        let queue = Arc::new(PlaceQueue::new("query"));
         for worker in ["a", "b"] {
             queue.set_capacity(&url(worker), Some(capacity));
         }
