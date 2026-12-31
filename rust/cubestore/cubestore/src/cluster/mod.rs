@@ -1,5 +1,7 @@
 pub mod message;
 
+#[cfg(not(target_os = "windows"))]
+mod priority_queue;
 pub mod transport;
 #[cfg(not(target_os = "windows"))]
 pub mod worker_pool;
@@ -11,6 +13,8 @@ pub mod rate_limiter;
 
 pub mod ingestion;
 
+#[cfg(not(target_os = "windows"))]
+use crate::cluster::priority_queue::Priority;
 #[cfg(not(target_os = "windows"))]
 use crate::cluster::worker_pool::{worker_main, WorkerPool};
 #[cfg(not(target_os = "windows"))]
@@ -27,7 +31,7 @@ use crate::config::injection::{DIService, Injector};
 use crate::config::is_router;
 #[allow(unused_imports)]
 use crate::config::{Config, ConfigObj, RepartitionStrategy, TopKAggregateStrategy};
-use crate::iceberg::IcebergService;
+use crate::iceberg::{IcebergConnections, IcebergService};
 use crate::metastore::chunks::chunk_file_name;
 use crate::metastore::job::{Job, JobRunnerPool, JobStatus, JobType};
 use crate::metastore::{
@@ -41,6 +45,7 @@ use crate::metastore::{
 use crate::queryplanner::planning::get_worker_plan;
 use crate::queryplanner::query_executor::{QueryExecutor, SerializedRecordBatchStream};
 use crate::queryplanner::serialized_plan::SerializedPlan;
+use crate::remotefs::queue::QueueRemoteFs;
 use crate::remotefs::RemoteFs;
 use crate::store::ChunkDataStore;
 use crate::telemetry::tracing::{
@@ -51,7 +56,7 @@ use crate::trace::{MainTrace, OpKind, SubprocessTrace, WorkerTrace};
 use crate::util::memory::MemoryHandler;
 use crate::CubeError;
 use async_trait::async_trait;
-use datafusion::arrow::datatypes::SchemaRef;
+use datafusion::arrow::datatypes::{Schema, SchemaRef};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::cube_ext;
 use datafusion::error::DataFusionError;
@@ -76,6 +81,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Weak;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -190,6 +196,14 @@ pub trait Cluster: DIService + Send + Sync {
 
     fn job_result_listener(&self) -> JobResultListener;
 
+    /// Gives a process of this node to an Iceberg query until its connections are closed: a select
+    /// worker that no select needs, or the one of a job if the query writes.
+    async fn host_iceberg_query(
+        &self,
+        connections: IcebergConnections,
+        is_write: bool,
+    ) -> Result<(), CubeError>;
+
     fn node_name_by_partition(&self, p: &IdRow<Partition>) -> String;
 
     async fn node_name_for_chunk_repartition(
@@ -232,9 +246,7 @@ pub struct ClusterImpl {
     csv_import_job_notify: Arc<Notify>,
     meta_store_sender: Sender<MetaStoreEvent>,
     #[cfg(not(target_os = "windows"))]
-    select_process_pool: RwLock<
-        Option<Arc<WorkerPool<WorkerConfigurator, WorkerProcessor, WorkerServicesTransport>>>,
-    >,
+    select_process_pool: RwLock<Option<Arc<SelectWorkerPool>>>,
     config_obj: Arc<dyn ConfigObj>,
     query_executor: Arc<dyn QueryExecutor>,
     stop_token: CancellationToken,
@@ -308,6 +320,22 @@ pub enum WorkerMessage {
         /// When true the subprocess collects a `SubprocessTrace` for the run.
         bool,
     ),
+    /// Serves the parts of an Iceberg query until its connections are closed.
+    Iceberg(IcebergConnections),
+}
+
+#[cfg(not(target_os = "windows"))]
+type SelectWorkerPool = WorkerPool<WorkerConfigurator, WorkerProcessor, WorkerServicesTransport>;
+
+const SUBPROCESS_TYPE_ENV: &str = "_CUBESTORE_SUBPROCESS_TYPE";
+const SELECT_WORKER: &str = "SELECT_WORKER";
+
+/// How soon it is known that the job of an Iceberg query failed before the query could start.
+const ICEBERG_JOB_CHECK_INTERVAL: Duration = Duration::from_secs(2);
+
+/// Whether this process is one of those that a node starts for selects or jobs.
+pub fn is_subprocess() -> bool {
+    std::env::var_os(SUBPROCESS_TYPE_ENV).is_some()
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -517,6 +545,12 @@ impl WorkerProcessing for WorkerProcessor {
                 });
                 Ok((schema, records, data_loaded_size, subtrace))
             }
+            WorkerMessage::Iceberg(connections) => {
+                start_remote_fs(config).await;
+                let iceberg = config.injector().get_service_typed().await;
+                connections.serve(iceberg).await?;
+                Ok((Arc::new(Schema::empty()), Vec::new(), 0, None))
+            }
         }
     }
 
@@ -534,8 +568,29 @@ impl WorkerProcessing for WorkerProcessor {
         match request {
             WorkerMessage::Select(plan, ..) => trace_obj_request_id(plan.trace_obj().as_deref())
                 .map(|id| format!("request {}", id)),
+            WorkerMessage::Iceberg(_) => Some("an Iceberg query".to_string()),
         }
     }
+
+    fn has_time_limit(request: &WorkerMessage) -> bool {
+        // Each query has a limit of its own.
+        !matches!(request, WorkerMessage::Iceberg(_))
+    }
+}
+
+/// Selects get their files from the node. Iceberg queries move files themselves.
+#[cfg(not(target_os = "windows"))]
+async fn start_remote_fs(config: &Config) {
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    if STARTED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let remote_fs = config.injector().get_service_typed::<QueueRemoteFs>().await;
+    cube_ext::spawn(async move {
+        if let Err(e) = QueueRemoteFs::wait_processing_loops(remote_fs).await {
+            error!("Moving files of Iceberg queries stopped: {}", e);
+        }
+    });
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -741,6 +796,10 @@ impl Cluster for ClusterImpl {
         if self.server_name != node_name && !is_self_reference(node_name) {
             return Ok(None);
         }
+        // Rows in memory are those of the node's main process.
+        if is_subprocess() && !plan.in_memory_chunks_to_load().is_empty() {
+            return Ok(None);
+        }
         plan.check_version()?;
         let (remote_to_local_names, chunks) =
             self.load_for_select(&plan, worker_planning_params).await?;
@@ -844,6 +903,30 @@ impl Cluster for ClusterImpl {
             receiver: self.meta_store_sender.subscribe(),
             meta_store: self.meta_store.clone(),
         }
+    }
+
+    async fn host_iceberg_query(
+        &self,
+        connections: IcebergConnections,
+        is_write: bool,
+    ) -> Result<(), CubeError> {
+        if is_write {
+            return self.run_iceberg_write_job(connections).await;
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let pool = self.select_process_pool.read().await.clone();
+            // The port can be open a moment before. The router asks again.
+            let pool =
+                pool.ok_or_else(|| CubeError::internal("Select workers are starting".to_string()))?;
+            let message = WorkerMessage::Iceberg(connections);
+            pool.process_with_priority(message, Priority::Low).await?;
+            Ok(())
+        }
+        #[cfg(target_os = "windows")]
+        Err(CubeError::internal(
+            "Select workers don't run on Windows".to_string(),
+        ))
     }
 
     fn node_name_by_partition(&self, p: &IdRow<Partition>) -> String {
@@ -1381,6 +1464,45 @@ impl ClusterImpl {
         })
     }
 
+    /// The job ends when the connections are closed.
+    async fn run_iceberg_write_job(
+        &self,
+        connections: IcebergConnections,
+    ) -> Result<(), CubeError> {
+        let job = Job::new(
+            // It isn't about a table of Cube Store.
+            RowKey::Table(TableId::Tables, 0),
+            JobType::IcebergWrite(connections),
+            self.server_name.clone(),
+        );
+        let job = self.meta_store.add_job(job).await?;
+        let job = job.ok_or_else(|| {
+            CubeError::internal("The job of an Iceberg query is there already".to_string())
+        })?;
+        self.notify_job_runner(self.server_name.clone()).await?;
+        loop {
+            tokio::time::sleep(ICEBERG_JOB_CHECK_INTERVAL).await;
+            // Not found after it is completed.
+            let job = self.meta_store.get_job(job.get_id()).await?;
+            match job.get_row().status() {
+                JobStatus::Scheduled(_) | JobStatus::ProcessingBy(_) => {}
+                status => {
+                    // The query runs again with another job.
+                    self.meta_store.delete_job(job.get_id()).await?;
+                    return Err(CubeError::internal(format!(
+                        "The job of an Iceberg query stopped: {:?}",
+                        status
+                    )));
+                }
+            }
+        }
+    }
+
+    /// Subprocesses have the name of their node, but only its main process serves the others.
+    fn is_this_process(&self, node_name: &str) -> bool {
+        (self.server_name == node_name || is_self_reference(node_name)) && !is_subprocess()
+    }
+
     pub fn is_select_worker(&self) -> bool {
         !is_router(self.config_obj.as_ref())
     }
@@ -1405,16 +1527,17 @@ impl ClusterImpl {
             && self.config_obj.select_worker_pool_size() > 0
         {
             let mut pool = self.select_process_pool.write().await;
-            let arc = Arc::new(WorkerPool::new(
+            let pool_size = self.config_obj.select_worker_pool_size();
+            // Selects always have one, also those that read rows for Iceberg queries.
+            let for_iceberg = self.config_obj.iceberg_config().select_workers;
+            let arc = Arc::new(WorkerPool::with_low_priority(
                 DefaultServicesServerProcessor::new(),
-                self.config_obj.select_worker_pool_size(),
+                pool_size,
+                for_iceberg.min(pool_size - 1),
                 Duration::from_secs(self.config_obj.query_timeout()),
                 Duration::from_secs(self.config_obj.select_worker_idle_timeout()),
                 "sel",
-                vec![(
-                    "_CUBESTORE_SUBPROCESS_TYPE".to_string(),
-                    "SELECT_WORKER".to_string(),
-                )],
+                vec![(SUBPROCESS_TYPE_ENV.to_string(), SELECT_WORKER.to_string())],
             ));
             *pool = Some(arc.clone());
             futures.push(cube_ext::spawn(
@@ -2089,7 +2212,7 @@ impl ClusterImpl {
         node_name: &str,
         m: NetworkMessage,
     ) -> Result<NetworkMessage, CubeError> {
-        if self.server_name == node_name || is_self_reference(node_name) {
+        if self.is_this_process(node_name) {
             // TODO: query_timeout currently used for all messages.
             // TODO timeout config
             Ok(timeout(
@@ -2113,7 +2236,7 @@ impl ClusterImpl {
         m: NetworkMessage,
     ) -> Result<Box<dyn WorkerConnection>, CubeError> {
         assert!(m.is_streaming_request());
-        if self.server_name == node_name || is_self_reference(node_name) {
+        if self.is_this_process(node_name) {
             let c: Box<dyn WorkerConnection> = Box::new(LoopbackConnection {
                 stream: ClusterImpl::start_stream_on_worker(self.clone(), m).await,
             });

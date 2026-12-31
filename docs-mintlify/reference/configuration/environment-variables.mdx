@@ -3285,7 +3285,8 @@ startup.
 
 ### `CUBESTORE_SELECT_WORKER_STACK_SIZE`
 
-The stack size, in bytes, of each thread of a select worker. This stack holds
+The stack size, in bytes, of each thread of a select worker, except the threads that run queries
+over Iceberg and Hive tables, whose stack is always 8 MiB. This stack holds
 the plan depth that
 [`CUBESTORE_MAX_QUERY_PLAN_DEPTH`](#cubestore_max_query_plan_depth) allows.
 
@@ -3296,7 +3297,10 @@ the plan depth that
 ### `CUBESTORE_SELECT_WORKERS`
 
 The number of select worker processes that run queries on this node. With `0`,
-queries run in the main process, as they always do on Windows.
+queries run in the main process, as they always do on Windows. All but one of them can also
+run queries over Iceberg and Hive tables, but only while no query over pre-aggregations waits.
+To change how many, set
+[`CUBESTORE_ICEBERG_SELECT_WORKERS`](#cubestore_iceberg_select_workers).
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -3627,7 +3631,8 @@ Past it, a build that writes to that worker fails. See [storage
 limits][ref-cubestore-storage-limits]. `0` turns the limit off.
 
 The [files of Iceberg and Hive tables that a node keeps on its disk][ref-cubestore-iceberg-files]
-can use what the partitions on that disk leave of this limit. They never make a build
+can use what the partitions on that disk leave of this limit. On workers, that space is
+[divided between queries](/docs/pre-aggregations/iceberg-query-performance#keep-files-on-local-disks). They never make a build
 fail: Cube Store deletes them when partitions need the space. To limit them on the router
 too, set the variable there as well.
 
@@ -3872,6 +3877,8 @@ For them, only the router's value counts. Streaming imports have no timeout.
 The number of jobs, such as imports, compaction and repartitioning, that a
 node runs at once. Streaming imports run on the runners from
 [`CUBESTORE_LONG_TERM_JOB_RUNNERS`](#cubestore_long_term_job_runners) instead.
+`CREATE TABLE ... AS` and writes to Iceberg tables that workers run are jobs too. They can take
+as many of these runners as [`CUBESTORE_ICEBERG_WRITE_JOBS`](#cubestore_iceberg_write_jobs) allows.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -4535,8 +4542,8 @@ router.
 ### `CUBESTORE_ICEBERG_FILE_CACHE`
 
 If `true`, each node [keeps the files of Iceberg and Hive tables that it reads from object
-storage or HDFS][ref-cubestore-iceberg-files] on its local disk, in `iceberg-files` in
-[`CUBESTORE_DATA_DIR`](#cubestore_data_dir). To set how much space they can take, use
+storage or HDFS][ref-cubestore-iceberg-files] on its local disk, in directories in
+[`CUBESTORE_DATA_DIR`](#cubestore_data_dir) whose names start with `iceberg-files`. To set how much space they can take, use
 [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb).
 
 If `false`, a node doesn't keep these files, so it reads them from object storage or HDFS each time
@@ -4600,7 +4607,8 @@ Set the variable on the router.
 
 ### `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`
 
-The disk space that running Iceberg queries on a node can take together, for data that
+The disk space that running Iceberg queries on a node can take together. On workers, it is
+[divided between queries and writes like the memory limit](#cubestore_iceberg_memory_limit). The space is for data that
 doesn't fit in memory and, in a cluster, for intermediate results that workers store so
 that later queries, or other parts of the same query, can
 [reuse them][ref-cubestore-iceberg-stages].
@@ -4619,6 +4627,14 @@ query has already returned rows by then, it fails.
 
 The memory that all Iceberg queries on a node can use together for sorts,
 aggregations, joins, delete files, deletion vectors and results.
+
+On workers, the limit is divided into equal parts, as many as the sum of
+[`CUBESTORE_ICEBERG_SELECT_WORKERS`](#cubestore_iceberg_select_workers) and
+[`CUBESTORE_ICEBERG_WRITE_JOBS`](#cubestore_iceberg_write_jobs). Each query can use one part. All
+writes on a worker run in its main process and share the other parts. With the defaults, a query can
+use a fifth of the limit, and all writes together two fifths. Queries and writes that the router runs
+by itself share its whole limit.
+
 Sorts, aggregations and most joins that
 reach the limit continue on disk. A query fails if a step needs more memory than is left and
 can't use the disk. Such steps include:
@@ -4661,15 +4677,17 @@ needs more disk space than
 [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) leaves.
 Raise the limit that the query reached, or make the query read or return less.
 
-Set the limit well below the memory available to the node. Sorts, aggregations and joins
+Set the limit well below the memory available to the node, because queries also use memory that
+doesn't count towards it. Sorts, aggregations and joins
 that start while others hold all of it still get some memory, so the total can go over
 the limit.
 
 Some rows of Cube Store tables, such as pre-aggregations,
 [don't count towards the limit](/docs/pre-aggregations/iceberg-query-performance#limits-of-cube-store-tables).
 
-The router also uses its own value to decide how many Iceberg queries and writes run at
-the same time. Each takes a share of the limit, by an estimate of the memory it needs on
+The router also uses its own value to decide how many Iceberg queries and writes it runs by
+itself at the same time, or [how many run in the whole cluster](#cubestore_iceberg_select_workers) if
+workers run them in their main process. Each takes a share of the limit, by an estimate of the memory it needs on
 one node: at least 1/64 of the limit, and at most half. So at most 64 run at once, however
 high the limit is. Each waits until its share is free, and can also wait behind one that
 arrived earlier and needs a larger share.
@@ -4692,6 +4710,43 @@ the variable on the router.
 | Possible values        | Default               |
 | ---------------------- | --------------------- |
 | A non-negative integer | `604800` (seven days) |
+
+### `CUBESTORE_ICEBERG_NICE`
+
+The [nice level](https://man7.org/linux/man-pages/man7/sched.7.html) of the threads that run
+Iceberg queries in select workers, from `-20` to `19`. When a node has more work than CPU time,
+threads with a higher level get less of it. With the default, queries over pre-aggregations slow
+down less while Iceberg queries run on the same node. Only root can use a level below that of Cube
+Store itself. The variable works only on Linux.
+
+| Possible values           | Default |
+| ------------------------- | ------- |
+| An integer, `-20` to `19` | `10`    |
+
+### `CUBESTORE_ICEBERG_SELECT_WORKERS`
+
+The number of Iceberg queries that a worker node runs at the same time. Each runs in a
+[select worker](#cubestore_select_workers) of its own, so queries can't use each other's memory,
+and one that runs out of it doesn't stop others. More queries wait on the router. The time
+spent waiting counts towards [`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout).
+
+Queries over pre-aggregations go first: a select worker takes an Iceberg query only when none of
+them waits, and at least one select worker never takes Iceberg queries. To run more Iceberg
+queries at the same time, raise `CUBESTORE_SELECT_WORKERS` too. Each query then
+gets a smaller part of [`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit).
+
+If the select worker of a query is killed, for example because the node is out of memory, Cube Store
+[runs the query again](/docs/pre-aggregations/iceberg-query-performance#queries-lose-their-process-on-a-worker).
+
+With `0`, Iceberg queries and writes share the main process of the node and its memory limit, as they
+always do on Windows. The router then decides [by its memory limit](#cubestore_iceberg_memory_limit)
+how many run at the same time, and runs small writes by itself, as it does small queries.
+
+Set the variable on every worker. The router learns the value from them.
+
+| Possible values                                   | Default                              |
+| ------------------------------------------------- | ------------------------------------ |
+| An integer from `0` to `CUBESTORE_SELECT_WORKERS` minus 1 | `CUBESTORE_SELECT_WORKERS` minus 1 |
 
 ### `CUBESTORE_ICEBERG_SPILL_DIR`
 
@@ -4771,6 +4826,8 @@ Lower the value to spread smaller queries over more workers.
 Cube Store never divides a data file of 24 MiB or less, so a query that reads only one
 such file runs on the router with any value. The same goes for
 [some Avro files](/docs/pre-aggregations/iceberg-query-performance#limits-of-skipping-parts).
+This doesn't apply to writes, which
+[run on workers however little they read](/docs/pre-aggregations/iceberg-query-performance#run-queries-on-workers).
 Set the variable on the router.
 
 | Possible values                   | Default |
@@ -4780,12 +4837,33 @@ Set the variable on the router.
 ### `CUBESTORE_ICEBERG_TARGET_PARTITIONS`
 
 The number of parts a node processes in parallel for one Iceberg query. The
-router's value applies to the whole query. It's also the number of threads that
-all Iceberg queries on a node share, and there each node uses its own value.
+router's value applies to the whole query. It's also the number of threads for Iceberg
+queries in each select worker that runs one, and in the main process, where all writes on a worker
+share them. There each node uses its own value.
 
 | Possible values    | Default             |
 | ------------------ | ------------------- |
 | A positive integer | Number of CPU cores |
+
+### `CUBESTORE_ICEBERG_WRITE_JOBS`
+
+The number of writes that a worker node runs at the same time: `CREATE TABLE ... AS`, `INSERT`,
+`UPDATE`, `DELETE`, `MERGE` and `optimize`. Each is a job, so it takes one of the
+[`CUBESTORE_JOB_RUNNERS`](#cubestore_job_runners) and never a select worker. More writes wait on
+the router. The time spent waiting counts towards
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).
+
+Raise it to build more pre-aggregations from Iceberg or Cube Store tables at the same time. Each query
+then gets a smaller part of
+[`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit). At least one job runner stays
+free for other jobs, unless `CUBESTORE_JOB_RUNNERS` is `1`. A write then takes the only one. The
+variable has no effect if
+[`CUBESTORE_ICEBERG_SELECT_WORKERS`](#cubestore_iceberg_select_workers) is `0`. Set it on every
+worker. The router learns the value from them.
+
+| Possible values                                        | Default |
+| ------------------------------------------------------ | ------- |
+| An integer from `1` to `CUBESTORE_JOB_RUNNERS` minus 1, or `1` if there is only one job runner | `2`, or less if there are fewer job runners |
 
 ## Cube Store: cache and queue
 

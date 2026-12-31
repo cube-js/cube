@@ -477,6 +477,16 @@ impl JobRunner {
                     Self::fail_job_row_key(job)
                 }
             }
+            JobType::IcebergWrite(_) => {
+                let job_to_move = job.clone();
+                let job_processor = self.job_processor.clone();
+                Ok(cube_ext::spawn(async move {
+                    job_processor
+                        .process_job(job_to_move)
+                        .await
+                        .map(|job_res| record_job_result(&job_span, &job_res))
+                }))
+            }
             JobType::RepartitionRange(_) => {
                 if let RowKey::Table(TableId::Chunks, start_chunk_id) = job.row_reference() {
                     let start_chunk_id = *start_chunk_id;

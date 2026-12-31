@@ -6,9 +6,10 @@ use super::tests::{
 };
 use crate::rows::{rows, NULL};
 use crate::SqlClient;
-use cubestore::table::TableValue;
+use cubestore::table::{Row, TableValue};
 use futures::future::try_join_all;
 use pretty_assertions::assert_eq;
+use std::time::Duration;
 
 async fn run(service: &dyn SqlClient, statements: &[&str]) {
     for sql in statements {
@@ -233,6 +234,27 @@ pub async fn create_table_as_select_errors(service: Box<dyn SqlClient>) -> TestR
     Ok(())
 }
 
+/// Runs a statement, and tells how many jobs it had at once.
+async fn count_jobs(service: &dyn SqlClient, statement: &str) -> usize {
+    let mut most = 0;
+    let watch = async {
+        loop {
+            let jobs = service
+                .exec_query("SELECT * FROM system.jobs")
+                .await
+                .unwrap();
+            let is_write = |row: &&Row| format!("{:?}", row).contains("IcebergWrite");
+            most = most.max(jobs.get_rows().iter().filter(is_write).count());
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::select! {
+        _ = watch => {}
+        _ = query(service, statement) => {}
+    }
+    most
+}
+
 /// Each worker stores the rows that it has.
 pub async fn create_table_as_select_on_workers(service: Box<dyn SqlClient>) -> TestResult {
     const ROWS: i64 = 100_000;
@@ -250,15 +272,18 @@ pub async fn create_table_as_select_on_workers(service: Box<dyn SqlClient>) -> T
         lake.append("sales", vec![longs(ids), strings(&clients)])
             .await;
     }
-    run(
-        service,
-        &[
-            "CREATE SCHEMA pre",
-            // Neither the order nor the parentheses bring the rows to one node.
-            "CREATE TABLE pre.clients AS ((SELECT client, count(*) sales, sum(id) ids FROM lake.db.sales GROUP BY 1 ORDER BY 1)) INDEX by_sales (sales, client)",
-        ],
-    )
-    .await;
+    run(service, &["CREATE SCHEMA pre"]).await;
+    // Neither the order nor the parentheses bring the rows to one node.
+    let sql = "CREATE TABLE pre.clients AS ((SELECT client, count(*) sales, sum(id) ids FROM lake.db.sales GROUP BY 1 ORDER BY 1)) INDEX by_sales (sales, client)";
+    // One for each worker.
+    let jobs = if is_cluster(service) { 2 } else { 0 };
+    assert_eq!(count_jobs(service, sql).await, jobs);
+    // One small file is enough for that.
+    let sql = "CREATE TABLE lake.db.few AS SELECT * FROM lake.db.sales WHERE id < 10";
+    assert_eq!(count_jobs(service, sql).await, jobs);
+    let sql = "SELECT count(*) FROM lake.db.few";
+    assert_eq!(query(service, sql).await, rows(&[10]));
+
     // Chunks are of the size of a part of the rows, until they are merged.
     let sql = "SELECT count(*) > 1 FROM system.chunks c JOIN system.partitions p ON c.partition_id = p.id JOIN system.indexes i ON p.index_id = i.id JOIN system.tables t ON i.table_id = t.id WHERE t.table_name = 'clients' AND i.name = 'default' AND p.parent_partition_id IS NULL";
     assert_eq!(query(service, sql).await, rows(&[is_cluster(service)]));

@@ -19,7 +19,7 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::transport::Server;
 
-const PENDING_CONNECTIONS: usize = 64;
+pub(super) const PENDING_CONNECTIONS: usize = 64;
 /// Finds routers that are gone without closing the connection, and ends their queries.
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(20);
 /// Steps of a query can hold up the answers of the other end.

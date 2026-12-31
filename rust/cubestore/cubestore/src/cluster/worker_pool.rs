@@ -8,7 +8,6 @@ use std::time::Duration;
 use crate::app_metrics;
 use crate::util::cancellation_token_guard::CancellationGuard;
 use crate::util::metrics;
-use deadqueue::unlimited;
 use futures::future::join_all;
 use ipc_channel::ipc;
 use ipc_channel::ipc::{IpcReceiver, IpcSender};
@@ -22,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{instrument, Instrument};
 use tracing_futures::WithSubscriber;
 
+use crate::cluster::priority_queue::{Priority, PriorityQueue};
 use crate::cluster::worker_services::{
     Callable, Configurator, ServicesServer, ServicesTransport, WorkerProcessing,
 };
@@ -33,7 +33,7 @@ use datafusion::cube_ext;
 use datafusion::cube_ext::catch_unwind::async_try_with_catch_unwind;
 
 pub struct WorkerPool<C: Configurator, P: WorkerProcessing, S: ServicesTransport> {
-    queue: Arc<unlimited::Queue<Message<P::Request, P::Response>>>,
+    queue: Arc<PriorityQueue<Message<P::Request, P::Response>>>,
     stopped_tx: watch::Sender<bool>,
     workers: Vec<Arc<WorkerProcess<C, P, S>>>,
     configurator: PhantomData<C>,
@@ -65,7 +65,28 @@ impl<
         name_prefix: &str,
         envs: Vec<(String, String)>,
     ) -> Self {
-        let queue = Arc::new(unlimited::Queue::new());
+        Self::with_low_priority(
+            services_processor,
+            num,
+            0,
+            timeout,
+            idle_timeout,
+            name_prefix,
+            envs,
+        )
+    }
+
+    /// `low_priority_num` of the processes take `Priority::Low` requests too.
+    pub fn with_low_priority(
+        services_processor: Arc<dyn Callable<Request = S::Request, Response = S::Response>>,
+        num: usize,
+        low_priority_num: usize,
+        timeout: Duration,
+        idle_timeout: Duration,
+        name_prefix: &str,
+        envs: Vec<(String, String)>,
+    ) -> Self {
+        let queue = Arc::new(PriorityQueue::new(low_priority_num));
         let (stopped_tx, stopped_rx) = watch::channel(false);
 
         let mut workers = Vec::new();
@@ -76,6 +97,7 @@ impl<
                 format!("{}{}", name_prefix, i),
                 envs.clone(),
                 queue.clone(),
+                i - 1,
                 timeout.clone(),
                 idle_timeout.clone(),
                 stopped_rx.clone(),
@@ -103,13 +125,22 @@ impl<
     }
 
     pub async fn process(&self, message: P::Request) -> Result<P::Response, CubeError> {
+        self.process_with_priority(message, Priority::High).await
+    }
+
+    pub async fn process_with_priority(
+        &self,
+        message: P::Request,
+        priority: Priority,
+    ) -> Result<P::Response, CubeError> {
         let (tx, rx) = oneshot::channel();
-        self.queue.push(Message {
+        let message = Message {
             message,
             sender: tx,
             span: tracing::Span::current(),
             dispatcher: tracing::dispatcher::get_default(|d| d.clone()),
-        });
+        };
+        self.queue.push(message, priority);
         Ok(rx.await??)
     }
 
@@ -206,7 +237,9 @@ impl Drop for ProcessHandleGuard {
 pub struct WorkerProcess<C: Configurator, P: WorkerProcessing, S: ServicesTransport> {
     name: String,
     envs: Vec<(String, String)>,
-    queue: Arc<unlimited::Queue<Message<P::Request, P::Response>>>,
+    queue: Arc<PriorityQueue<Message<P::Request, P::Response>>>,
+    /// The number of this process among those of the queue.
+    consumer: usize,
     timeout: Duration,
     idle_timeout: Duration,
     processor: PhantomData<(C, P, S)>,
@@ -221,7 +254,8 @@ impl<C: Configurator, P: WorkerProcessing, S: ServicesTransport> WorkerProcess<C
         services_processor: Arc<dyn Callable<Request = S::Request, Response = S::Response>>,
         name: String,
         envs: Vec<(String, String)>,
-        queue: Arc<unlimited::Queue<Message<P::Request, P::Response>>>,
+        queue: Arc<PriorityQueue<Message<P::Request, P::Response>>>,
+        consumer: usize,
         timeout: Duration,
         idle_timeout: Duration,
         stopped_rx: watch::Receiver<bool>,
@@ -231,6 +265,7 @@ impl<C: Configurator, P: WorkerProcessing, S: ServicesTransport> WorkerProcess<C
             name,
             envs,
             queue,
+            consumer,
             timeout,
             idle_timeout,
             stopped_rx: RwLock::new(stopped_rx),
@@ -262,7 +297,7 @@ impl<C: Configurator, P: WorkerProcessing, S: ServicesTransport> WorkerProcess<C
                         }
                         continue;
                     }
-                    message = self.queue.pop() => {
+                    message = self.queue.pop(self.consumer) => {
                         message
                     }
                     _ = tokio::time::sleep(self.idle_timeout), if handle_guard.is_some() => {
@@ -307,8 +342,9 @@ impl<C: Configurator, P: WorkerProcessing, S: ServicesTransport> WorkerProcess<C
 
                 let request_label = P::request_label(&message);
                 let oom_kills_before = container_oom_kills();
+                let time_limit = P::has_time_limit(&message).then_some(self.timeout);
                 let process_message_res_timeout = tokio::time::timeout(
-                    self.timeout,
+                    time_limit.unwrap_or(Duration::MAX),
                     self.process_message(message, args_tx, res_rx),
                 )
                 .instrument(span)
