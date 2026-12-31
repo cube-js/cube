@@ -153,7 +153,7 @@ views:
         dimensions: ['orders.id', 'orders.is_verified'],
       }, [{ member: 'orders.is_verified' }]);
 
-      expect(sql).toMatch(new RegExp(`${literal.replace(/[()]/g, '\\$&')} ["[]orders__is_verified`));
+      expect(sql).toContain(`${literal} "orders__is_verified"`);
     });
   });
 });
