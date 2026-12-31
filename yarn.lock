@@ -3920,6 +3920,7 @@ __metadata:
     "@cubejs-backend/postgres-driver": "npm:1.8.50"
     "@cubejs-backend/query-orchestrator": "npm:1.8.50"
     "@cubejs-backend/questdb-driver": "npm:1.8.50"
+    "@cubejs-backend/redshift-driver": "npm:1.8.50"
     "@cubejs-backend/server-core": "npm:1.8.50"
     "@cubejs-backend/shared": "npm:1.8.50"
     "@cubejs-backend/snowflake-driver": "npm:1.8.50"

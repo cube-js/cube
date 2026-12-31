@@ -23,6 +23,7 @@
     { "path": "../cubejs-postgres-driver" },
     { "path": "../cubejs-query-orchestrator" },
     { "path": "../cubejs-questdb-driver" },
+    { "path": "../cubejs-redshift-driver" },
     { "path": "../cubejs-server-core" },
     { "path": "../cubejs-snowflake-driver" },
     { "path": "../cubejs-testing-shared" },
