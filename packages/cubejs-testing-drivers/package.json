@@ -100,6 +100,7 @@
     "@cubejs-backend/postgres-driver": "1.8.50",
     "@cubejs-backend/query-orchestrator": "1.8.50",
     "@cubejs-backend/questdb-driver": "1.8.50",
+    "@cubejs-backend/redshift-driver": "1.8.50",
     "@cubejs-backend/server-core": "1.8.50",
     "@cubejs-backend/shared": "1.8.50",
     "@cubejs-backend/snowflake-driver": "1.8.50",
