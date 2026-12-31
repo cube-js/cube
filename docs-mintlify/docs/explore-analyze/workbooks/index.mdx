@@ -74,7 +74,7 @@ tab.
 Rename a workbook to keep its name: Cube never changes a name that you gave it.
 To rename it, double-click its name, or the title of its published dashboard, or
 choose **Rename** from the [workbook menu][ref-workbook-menu]. [Duplicated
-workbooks](#duplicating-workbooks) also keep their names.
+workbooks][ref-duplicating] also keep their names.
 
 ## Empty workbooks
 
@@ -135,7 +135,7 @@ account is out of [AI tokens][ref-ai-tokens], the name lists the query's measure
 and dimensions, for example **Orders by Status**.
 
 Rename a tab to keep its name: Cube never changes a name that you gave it. Tabs in
-a [duplicated workbook](#duplicating-workbooks) and
+a [duplicated workbook][ref-duplicating] and
 [pasted tabs](#copying-and-pasting-tabs) also keep their names.
 
 ### Undoing changes
@@ -150,15 +150,15 @@ instead.
 ## New tab page
 
 When you start a new exploration in [Explore](/docs/explore-analyze/explore) or
-add a new tab in a workbook, Cube shows the **new tab page**, a launchpad for starting a query. From
-here you can search your data model, browse starting points by type, or start from
-a pasted query or the agent.
+add a new tab in a workbook, Cube shows the **new tab page**. From here you can
+search your data model, browse starting points by type, or start from a pasted
+query or the agent.
 
 <iframe
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/7bFCNcAAagI"
-  title="Launchpad for new explorations in Cube"
+  title="New tab page for new explorations in Cube"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
@@ -166,7 +166,7 @@ a pasted query or the agent.
 
 ### Searching and browsing
 
-Type in the search box at the top of the launchpad to filter every category at
+Type in the search box at the top of the new tab page to filter every category at
 once.
 
 <Frame>
@@ -191,7 +191,7 @@ The category selector switches between kinds of starting points:
 
 ### Starting from a pasted query or the agent {#starting-from-a-pasted-query-or-an-agent}
 
-The shortcuts at the bottom of the launchpad start a tab another way:
+The shortcuts at the bottom of the new tab page start a tab another way:
 
 - **Paste semantic SQL query** opens the SQL panel, where you paste a semantic SQL
   query. Its drop-down adds **Paste source SQL query** (SQL for the data source,
@@ -202,9 +202,9 @@ The shortcuts at the bottom of the launchpad start a tab another way:
 - **Ask Cube agent** opens the chat, where you describe the report you want; see
   [Workbook Agent][ref-workbook-agent].
 
-### Configuring the launchpad
+### Configuring the new tab page {#configuring-the-launchpad}
 
-Administrators can tailor the launchpad for each deployment, to steer users toward
+Administrators can tailor the new tab page for each deployment, to steer users toward
 curated starting points, in the **Workbooks and Explore** section of **Settings →
 Configuration**.
 
@@ -213,13 +213,13 @@ Configuration**.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/launchpad-settings-dark.png" alt="Workbooks and Explore section of deployment settings with the Available tabs on new page dropdown and the Default view group on new page field" />
 </Frame>
 
-- **Available tabs on new page** chooses the categories the launchpad shows.
+- **Available tabs on new page** chooses the categories the new tab page shows.
   **View groups** and **Views** are always shown; **Workbooks** and **Source
   tables** can each be turned off.
 - **Default view group on new page** takes the name of a top-level view group.
   New Explore and workbook tabs then open inside that group, and users can still
   go up to **All view groups**. Leave it empty to list all view groups. If the
-  group no longer exists, the launchpad shows all categories.
+  group no longer exists, the new tab page shows all categories.
 
 ## Tab types
 
@@ -291,7 +291,7 @@ the [tab menu](#tabs), so you can't rename, duplicate, copy, inspect or delete a
 You can't change a chart's settings, a [Python analysis][ref-python] or
 [SQL parameters][ref-sql-parameters], or open the generated SQL in a new tab.
 
-To make changes that are saved, [duplicate the workbook](#duplicating-workbooks)
+To make changes that are saved, [duplicate the workbook][ref-duplicating]
 and edit the copy, if your role allows it.
 
 To edit the workbook itself, you need a role that can edit workbooks, such as
@@ -325,193 +325,22 @@ to edit it again; see
 
 ## Duplicating workbooks
 
-To copy a workbook, choose **Duplicate** from its row's actions menu on the
-**Workspace** page, or from the [workbook menu][ref-workbook-menu]: the down arrow
-after the workbook's name while the workbook is open, or after its published
-dashboard's title. The copy holds all the workbook's tabs, and its published
-dashboard, published too. It's named **Copy of** and the original's name. It goes
-into the original's folder if you can edit that folder, and into the workspace
-root otherwise. Where you end up depends on where you duplicated:
-
-- From the **Workspace** page, you stay on the list.
-- From the open workbook, the copy's workbook opens.
-- From a published dashboard, the copy's published dashboard opens.
-
-In [Creator Mode](/embedding/iframe/creator-mode), the copy's workbook opens
-wherever you duplicated.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/9fe26cb3-be94-4c01-9241-9a005e05bd66/-/format/auto/-/quality/smart/certify-row-menu-v4-light.png"
-    alt="Workspace page with a workbook row's action menu open, listing Add to favorites, Rename, Label, Move, Pin to top, Duplicate, Copy to another deployment, Share, Transfer ownership and Certify, with Deprecate… below"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/d3f84fa8-9c81-4ae9-939e-b8c653e5192b/-/format/auto/-/quality/smart/certify-row-menu-v4-dark.png"
-    alt="Workspace page with a workbook row's action menu open, listing Add to favorites, Rename, Label, Move, Pin to top, Duplicate, Copy to another deployment, Share, Transfer ownership and Certify, with Deprecate… below"
-  />
-</Frame>
-
-**Duplicate** is offered to anyone who can edit the workbook, and to anyone with
-**Can view** access whose [role][ref-roles] is Explorer or higher. A Viewer doesn't
-see it. The copy is yours, whoever owns the original.
-
-The copy doesn't carry the original's sharing over by default: it's visible only
-to you, to admins and to anyone with access to the folder it's created in. If the
-original is shared with people, with groups, with your whole organization or
-through signed embedding, the duplicate dialog offers **Copy sharing and embedding
-settings**. It gives the copy the sharing set on the original itself, but not the
-access that comes from the original's folder. The option appears only if you have
-**Full access** to the original, since copying its sharing means granting that
-access again. See [Duplicates][ref-sharing-duplicates] for what carries over.
-
-### Duplicating from a script
-
-You can also duplicate a workbook with the Cube CLI or the API. To find the
-deployment and workbook IDs and sign in to the CLI, see [Publish from a
-pipeline][ref-pipeline].
-
-<Tabs>
-<Tab title="CLI">
-
-Run [`cube workbooks duplicate`][ref-cli-duplicate]:
-
-```bash
-cube workbooks duplicate DEPLOYMENT_ID WORKBOOK_ID
-```
-
-This command can't keep [controls you added](#duplicating-with-added-controls) on
-the published dashboard. To keep them, use the API.
-
-</Tab>
-<Tab title="API">
-
-Call [Clone a workbook][ref-api-duplicate] with an [API key][ref-api-keys]:
-
-```bash
-curl --request POST \
-  --url 'https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID/duplicate' \
-  --header 'Authorization: Bearer sk-YOUR_API_KEY'
-```
-
-To keep [controls you added](#duplicating-with-added-controls) on the published
-dashboard, send them in `addedControls` in a JSON body, with the
-`Content-Type: application/json` header. Each one is a
-[`dc_` parameter][ref-added-controls-in-links] in the dashboard's link. The part of
-its name after `dc_` is the `key`. Its value, once percent-decoded, is JSON that
-holds the `type` and `config`.
-
-</Tab>
-</Tabs>
-
-Both return the copy as JSON, with its `id`. The copy never gets the original's
-sharing, and signed embedding is off on its dashboard. To share the copy from the
-same script, pass that `id` to [Share workspace items in bulk][ref-api-bulk-share]
-as an item of type `WORKBOOK`.
-
-To allow signed embedding, follow the CLI or API step in [Embed with signed
-embedding][ref-allow-signed-embedding]. It takes the dashboard's public ID, which
-[`cube workbooks get`][ref-cli-get] and [Get workbook][ref-api-get] return as
-`publishedDashboard.publicId`.
+Duplicate a workbook to change a copy without touching the original. The copy holds
+all the workbook's tabs and its dashboard. See [Duplicating
+workbooks][ref-duplicating] for where the copy goes, who can open it, and how to
+duplicate from a script.
 
 ### Keeping the controls you added {#duplicating-with-added-controls}
 
-On a published dashboard where you [added controls][ref-added-controls] to its
-Dynamic controls widget, **Duplicate** opens the duplicate dialog with **Place the
-controls you added on the copy** checked. Without added controls, the dialog
-doesn't offer it.
-
-{/* TODO: video — keeping the controls you added on a dashboard copy */}
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/workbooks/duplicate-dialog-added-controls-light.png"
-    alt="Duplicate dialog with Place the controls you added on the copy checked, above Copy sharing and embedding settings"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/workbooks/duplicate-dialog-added-controls-dark.png"
-    alt="Duplicate dialog with Place the controls you added on the copy checked, above Copy sharing and embedding settings"
-  />
-</Frame>
-
-With the option checked, each control you added becomes a control of the copy's
-own, in its draft and its published dashboard, with the title, operator and
-multiple selection you gave it. A field switcher keeps the options it offered, and
-a time granularity switcher the granularities it offered. For a time granularity
-switcher that the Dashboard Agent added, see [Limitations](#limitations). The
-controls go right below the Dynamic controls widget, after the controls already
-there, and the widgets below move down. The copy keeps its Dynamic controls
-widget. On a field that got a control this way, the widget no longer offers
-another control of the same type.
-
-The copy opens with the values you had picked on its controls, carried in its
-link. If you switched a filter's operator, its value can land on another filter on the
-same field: see [Limitations of control values in
-links][ref-control-values-limitations].
-
-<Info>
-The values you had picked are not saved to the copy. Opening its own link later
-shows the placed controls empty, on their defaults. To keep a value, give its
-control a [default value][ref-control-defaults] in the copy's dashboard builder.
-</Info>
-
-With the option cleared, the copy gets no new controls. It opens with the controls
-you added still in its Dynamic controls widget, with their values carried in its
-link, as on the original. Either way, tabs containers open on their default tab,
-and cross-filters aren't carried, since the copy's widgets are new.
-
-If you can create workbooks but can't edit the dashboard's workbook, you can also
-ask the [Dashboard Agent][ref-dashboard-agent-copy] for a copy that keeps the
-controls you added. The agent can't copy an embedded dashboard.
-
-In [Creator Mode](/embedding/iframe/creator-mode), the published dashboard's
-**Duplicate** button asks the same question when you added controls, and makes the
-copy at once when you didn't. The link of the copy's workbook carries your values.
+A copy of a published dashboard can keep the values you picked and the controls you
+added. See [Keep the values you picked][ref-duplicate-values] and [Keep the controls
+you added][ref-duplicate-added-controls].
 
 ## Promoting workbooks to another deployment
 
-You can copy a workbook to another deployment in the same account, for example to
-ship a dashboard built and checked in development to production without rebuilding
-it.
-
-[Publish][ref-publishing] the workbook's dashboard first: you can't promote a
-workbook without a published dashboard, in the UI or through the API. To promote
-from the **Workspace** page, you also need **Full access** to the workbook and
-access to the target deployment.
-
-From the workbook's row actions menu on the **Workspace** page (not available in
-[Creator Mode](/embedding/iframe/creator-mode)), choose **Copy to another
-deployment** and pick the target deployment. Cube previews what will change before
-you apply it. The first promotion to a deployment creates a linked copy there and
-publishes its dashboard. Every later promotion to the same deployment updates that
-copy and republishes the dashboard. A later promotion into a copy whose dashboard
-[requires review][ref-reviews] is refused.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/copy-to-another-deployment-light.png" alt="Copy workbook to another deployment dialog with the Production destination deployment, the preview of 6 report tabs, the Overwrite destination changes checkbox and the Copy and publish button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/copy-to-another-deployment-dark.png" alt="Copy workbook to another deployment dialog with the Production destination deployment, the preview of 6 report tabs, the Overwrite destination changes checkbox and the Copy and publish button" />
-</Frame>
-
-Once a linked copy exists in the target deployment, you also need **Can edit** on
-it. If someone edited the destination copy since the last promotion, the promotion
-is blocked until you check **Overwrite destination changes** to replace those
-edits with the source's. A promotion never changes the destination copy's sharing,
-embedding and ownership: set them there. A promoted workbook can still fail at
-query time if the destination's data model differs from the source's.
-
-You can also promote workbooks with the API. Call [Preview a workbook
-promotion][ref-promotion-preview-api] with the target deployment's ID in
-`targetDeploymentId`. Then call [Promote and publish a
-workbook][ref-promotions-api] with the same `targetDeploymentId`, the `sourceHash`
-from the preview as `expectedSourceHash`, and a UUID as `idempotencyKey`. To
-replace edits made in the destination copy, also set `override` to `true`.
-
-Through the API, **Can view** on the source workbook is enough, with the Explorer
-[role][ref-roles] or higher and access to both deployments. Updating a linked copy
-still takes **Can edit** on that copy.
+Promote a workbook to copy it to another deployment in the same account, for example
+from development to production, and to update that copy later. See [Promoting
+workbooks][ref-promoting].
 
 ## Workbook versions
 
@@ -539,50 +368,27 @@ In the workbook header, click the version button next to **Publish** (it reads
 Work in the workbook that you haven't published is lost.
 </Warning>
 
-## Limitations
-
-- A time granularity switcher that the Dashboard Agent added offers only Day,
-  Week, Month, Quarter and Year. To offer others, choose **Edit control** in its
-  gear menu (`⚙`) on the published dashboard and change
-  [**Allowed granularities**][ref-allowed-granularities]. A copy that
-  [keeps the switcher](#duplicating-with-added-controls) then offers them too. On a
-  copy you already made, change them in its dashboard builder and publish.
-
-[ref-control-values-limitations]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-favorites]: /docs/organize-content/finding-content#favorites
 [ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
 [ref-revision-history]: /docs/explore-analyze/dashboards#revision-history
 [ref-builder-download]: /docs/explore-analyze/dashboards/downloads#download-from-the-dashboard-builder
-[ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-sharing]: /docs/organize-content/sharing
-[ref-sharing-duplicates]: /docs/organize-content/sharing#duplicates
 [ref-certification]: /docs/organize-content/certification
 [ref-deprecation]: /docs/organize-content/deprecation
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
-[ref-added-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control
-[ref-control-defaults]: /docs/explore-analyze/dashboards/widgets/filters#default-values
-[ref-dashboard-agent-copy]: /docs/explore-analyze/dashboards/dashboard-agent#changing-the-dashboard
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
 [ref-security-context]: /docs/explore-analyze/workbooks/security-context#applying-a-security-context
-[ref-pipeline]: /docs/explore-analyze/dashboards#publish-from-a-pipeline
-[ref-cli-duplicate]: /reference/cli/workspace#workbooks-duplicate
-[ref-cli-get]: /reference/cli/workspace#workbooks-get
-[ref-api-get]: /api-reference/workbooks/get-workbook
-[ref-api-duplicate]: /api-reference/workbooks/clone-a-workbook
-[ref-api-keys]: /admin/account-billing/api-keys
-[ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/switchers#allowed-granularities
-[ref-added-controls-in-links]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#added-controls
 [ref-access-requests]: /docs/organize-content/sharing#requesting-access
-[ref-allow-signed-embedding]: /embedding/iframe/dashboards#embed-with-signed-embedding
-[ref-api-bulk-share]: /api-reference/workspace/share-workspace-items-in-bulk
-[ref-promotion-preview-api]: /api-reference/workbook-promotions/preview-a-workbook-promotion
-[ref-promotions-api]: /api-reference/workbook-promotions/promote-and-publish-a-workbook
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-trash]: /docs/organize-content/trash
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
 [ref-folder-path]: /docs/organize-content/folders#opening-an-items-folder
 [ref-python]: /docs/explore-analyze/workbooks/python-analysis
 [ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
+[ref-duplicating]: /docs/explore-analyze/workbooks/duplicating-workbooks
+[ref-duplicate-values]: /docs/explore-analyze/workbooks/duplicating-workbooks#keep-the-values-you-picked
+[ref-duplicate-added-controls]: /docs/explore-analyze/workbooks/duplicating-workbooks#keep-the-controls-you-added
+[ref-promoting]: /docs/explore-analyze/workbooks/promoting-workbooks

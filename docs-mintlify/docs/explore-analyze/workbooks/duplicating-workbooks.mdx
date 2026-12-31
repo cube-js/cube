@@ -1,0 +1,210 @@
+---
+description: "Copy a workbook with its tabs and dashboard, keep the controls and values you set on the dashboard, and duplicate from a script."
+title: Duplicating workbooks
+---
+
+Duplicate a workbook to change it without touching the original, for example to
+try another version of a dashboard, or to edit a workbook that you can only view.
+The copy holds all the workbook's tabs and its dashboard, including work that isn't
+published. If the original's dashboard is published, so is the copy's. In [Creator
+Mode](/embedding/iframe/creator-mode), a copy of a workbook shared with you holds only
+what's published.
+
+## Duplicate a workbook
+
+Choose **Duplicate** in one of these places:
+
+- The workbook's row actions menu on the **Workspace** page. You stay on the list.
+- The [workbook menu][ref-workbook-menu], the down arrow after the name of an open
+  workbook. The copy's workbook opens.
+- The same menu after the title of a published dashboard. The copy's published
+  dashboard opens.
+
+In [Creator Mode](/embedding/iframe/creator-mode), the copy's workbook opens
+wherever you duplicated.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/9fe26cb3-be94-4c01-9241-9a005e05bd66/-/format/auto/-/quality/smart/certify-row-menu-v4-light.png"
+    alt="Workspace page with a workbook row's action menu open, listing Add to favorites, Rename, Label, Move, Pin to top, Duplicate, Copy to another deployment, Share, Transfer ownership and Certify, with Deprecate… below"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/d3f84fa8-9c81-4ae9-939e-b8c653e5192b/-/format/auto/-/quality/smart/certify-row-menu-v4-dark.png"
+    alt="Workspace page with a workbook row's action menu open, listing Add to favorites, Rename, Label, Move, Pin to top, Duplicate, Copy to another deployment, Share, Transfer ownership and Certify, with Deprecate… below"
+  />
+</Frame>
+
+The copy is named **Copy of** and the original's name. It goes into the original's
+folder if you can edit that folder, and into the workspace root otherwise. The copy
+is yours, whoever owns the original.
+
+**Duplicate** is offered to anyone who can edit the workbook, and to anyone with
+**Can view** access whose [role][ref-roles] is Explorer or higher. A Viewer doesn't
+see it.
+
+## Choose who can open the copy
+
+By default, only you, admins and people with access to the copy's folder can open
+the copy.
+
+To give it the original's sharing, check **Copy sharing and embedding settings** in
+the duplicate dialog. The copy gets the sharing set on the original itself, but not
+the access that comes from the original's folder. The option appears when both of
+these are true:
+
+- The original is shared with people, with groups, with your whole organization or
+  through signed embedding.
+- You have **Full access** to the original, since copying its sharing means granting
+  that access again.
+
+[Creator Mode](/embedding/iframe/creator-mode) doesn't offer the option.
+
+See [Duplicates][ref-sharing-duplicates] for what carries over.
+
+## Keep the values you picked
+
+When you duplicate from a published dashboard, the copy opens with the values you
+picked on its controls. Its [tabs containers][ref-tabs-container] open on their
+default tabs, and cross-filters aren't carried over.
+
+If the dashboard has controls in tabs, check the values in the copy and pick the
+missing ones again:
+
+- **A value in a tab that you then switched away from** can be missing in the copy.
+  The copy gets the values of the tabs that are open when you duplicate.
+- **A value in an open tab that isn't the default one** goes to another control of the
+  same type on the same field, if the copy shows one that can take it on a default tab
+  or outside the tabs. Otherwise, the copy drops the value. For a filter, it says
+  **Unable to filter by** and the field's name. For a time granularity or field
+  switcher, it shows no message.
+
+A value can also land on another filter if you switched its filter's operator; see
+[Limitations of control values in links][ref-control-values-limitations].
+
+The values are only in the link that the copy opens with, not saved to the copy.
+Opening the copy later shows its controls on their defaults. To keep a value, give
+its control a [default value][ref-control-defaults] in the copy's dashboard builder.
+
+## Keep the controls you added
+
+On a published dashboard where you [added controls][ref-added-controls] to its
+Dynamic controls widget, **Duplicate** opens the duplicate dialog with **Place the
+controls you added on the copy** checked. Without added controls, the dialog
+doesn't offer it.
+
+{/* TODO: video — keeping the controls you added on a dashboard copy */}
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/duplicate-dialog-added-controls-light.png"
+    alt="Duplicate dialog with Place the controls you added on the copy checked, above Copy sharing and embedding settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/duplicate-dialog-added-controls-dark.png"
+    alt="Duplicate dialog with Place the controls you added on the copy checked, above Copy sharing and embedding settings"
+  />
+</Frame>
+
+With the option checked, each control you added becomes a control of the copy's
+own, in its draft and its published dashboard, with the title, operator and
+multiple selection you gave it. A field switcher keeps the options it offered, and
+a time granularity switcher the granularities it offered. For a time granularity
+switcher that the Dashboard Agent added, see [Limitations](#limitations).
+
+The controls go right below the Dynamic controls widget, after the controls already
+there, and the widgets below move down. The copy keeps its Dynamic controls
+widget. On a field that got a control this way, the widget no longer offers
+another control of the same type.
+
+With the option cleared, the copy gets no new controls. Its published dashboard opens
+with the controls you added still in the Dynamic controls widget, carried in the link
+like the [values you picked](#keep-the-values-you-picked).
+
+If you can't edit the dashboard's workbook, you can also ask the [Dashboard
+Agent][ref-dashboard-agent-copy] for a copy that keeps the controls you added. Your
+role must let you create workbooks. The agent can't copy an embedded dashboard.
+
+In [Creator Mode](/embedding/iframe/creator-mode), the published dashboard's
+**Duplicate** button asks the same question when you added controls, and makes the
+copy at once when you didn't. The link of the copy's workbook carries your values.
+
+## Duplicate from a script
+
+You can also duplicate a workbook with the Cube CLI or the API. To find the
+deployment and workbook IDs and sign in to the CLI, see [Publish from a
+pipeline][ref-pipeline].
+
+<Tabs>
+<Tab title="CLI">
+
+Run [`cube workbooks duplicate`][ref-cli-duplicate]:
+
+```bash
+cube workbooks duplicate DEPLOYMENT_ID WORKBOOK_ID
+```
+
+This command can't keep [controls you added](#keep-the-controls-you-added) on
+the published dashboard. To keep them, use the API.
+
+</Tab>
+<Tab title="API">
+
+Call [Clone a workbook][ref-api-duplicate] with an [API key][ref-api-keys]:
+
+```bash
+curl --request POST \
+  --url 'https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID/duplicate' \
+  --header 'Authorization: Bearer sk-YOUR_API_KEY'
+```
+
+To keep [controls you added](#keep-the-controls-you-added) on the published
+dashboard, send them in `addedControls` in a JSON body, with the
+`Content-Type: application/json` header. Each one is a
+[`dc_` parameter][ref-added-controls-in-links] in the dashboard's link. The part of
+its name after `dc_` is the `key`. Its value, once percent-decoded, is JSON that
+holds the `type` and `config`.
+
+</Tab>
+</Tabs>
+
+Both return the copy as JSON, with its `id`. The copy never gets the original's
+sharing, and signed embedding is off on its dashboard. To share the copy from the
+same script, pass that `id` to [Share workspace items in bulk][ref-api-bulk-share]
+as an item of type `WORKBOOK`.
+
+To allow signed embedding, follow the CLI or API step in [Embed with signed
+embedding][ref-allow-signed-embedding]. It takes the dashboard's public ID, which
+[`cube workbooks get`][ref-cli-get] and [Get workbook][ref-api-get] return as
+`publishedDashboard.publicId`.
+
+## Limitations
+
+- A time granularity switcher that the Dashboard Agent added offers only Day,
+  Week, Month, Quarter and Year. To offer others, choose **Edit control** in its
+  gear menu (`⚙`) on the published dashboard and change
+  [**Allowed granularities**][ref-allowed-granularities]. A copy that
+  [keeps the switcher](#keep-the-controls-you-added) then offers them too. On a
+  copy you already made, change them in its dashboard builder and publish.
+
+[ref-control-values-limitations]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations
+[ref-sharing-duplicates]: /docs/organize-content/sharing#duplicates
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-added-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control
+[ref-control-defaults]: /docs/explore-analyze/dashboards/widgets/filters#default-values
+[ref-dashboard-agent-copy]: /docs/explore-analyze/dashboards/dashboard-agent#changing-the-dashboard
+[ref-pipeline]: /docs/explore-analyze/dashboards#publish-from-a-pipeline
+[ref-cli-duplicate]: /reference/cli/workspace#workbooks-duplicate
+[ref-cli-get]: /reference/cli/workspace#workbooks-get
+[ref-api-get]: /api-reference/workbooks/get-workbook
+[ref-api-duplicate]: /api-reference/workbooks/clone-a-workbook
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/switchers#allowed-granularities
+[ref-added-controls-in-links]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#added-controls
+[ref-allow-signed-embedding]: /embedding/iframe/dashboards#embed-with-signed-embedding
+[ref-api-bulk-share]: /api-reference/workspace/share-workspace-items-in-bulk
+[ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
+[ref-tabs-container]: /docs/explore-analyze/dashboards/widgets/layout#tabs

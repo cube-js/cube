@@ -66,7 +66,9 @@
                   "docs/explore-analyze/workbooks/sql-parameters",
                   "docs/explore-analyze/workbooks/source-sql-tabs",
                   "docs/explore-analyze/workbooks/python-analysis",
-                  "docs/explore-analyze/workbooks/workbook-agent"
+                  "docs/explore-analyze/workbooks/workbook-agent",
+                  "docs/explore-analyze/workbooks/duplicating-workbooks",
+                  "docs/explore-analyze/workbooks/promoting-workbooks"
                 ]
               },
               "docs/explore-analyze/explore",

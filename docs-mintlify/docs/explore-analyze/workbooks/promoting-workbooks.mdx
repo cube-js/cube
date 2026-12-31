@@ -1,0 +1,117 @@
+---
+description: "Copy a workbook and its dashboard to another deployment, such as from development to production, and update that copy later."
+title: Promoting workbooks
+---
+
+Promote a workbook to copy it to another deployment in the same account, for example
+to ship a dashboard built and checked in development to production without
+rebuilding it. The first promotion to a deployment creates a linked copy there and
+publishes its dashboard. Every later promotion to the same deployment updates that
+copy and republishes the dashboard.
+
+## Prerequisites
+
+- The workbook's dashboard is [published][ref-publishing].
+- You have the Explorer [role][ref-roles] or higher, **Full access** to the workbook and
+  access to the target deployment. If you [use the API](#promote-with-the-api), **Can
+  view** on the workbook is enough. Once a linked copy exists in the target deployment,
+  you also need **Can edit** on that copy.
+- The target deployment's data model has every cube, view, measure and dimension of
+  the source deployment's, with the same types, even those that the workbook doesn't
+  use. Otherwise, Cube refuses the promotion and says **Promote the model first**. If you
+  see this, deploy the source's data model to the target deployment. Cube checks only names and
+  types, so a promoted workbook can still fail at query time if the models differ in
+  another way, such as in their SQL.
+
+## Promote from the Workspace page
+
+1. In the workbook's row actions menu on the **Workspace** page, choose **Copy to
+   another deployment**. The item isn't available in
+   [Creator Mode](/embedding/iframe/creator-mode).
+2. Pick the target deployment and click **Review copy**. You can see how many tabs
+   will be copied, and whether Cube creates a linked copy or updates the existing one.
+3. Click **Copy and publish**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/copy-to-another-deployment-light.png" alt="Copy workbook to another deployment dialog with the Production destination deployment, the preview of 6 report tabs, the Overwrite destination changes checkbox and the Copy and publish button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/copy-to-another-deployment-dark.png" alt="Copy workbook to another deployment dialog with the Production destination deployment, the preview of 6 report tabs, the Overwrite destination changes checkbox and the Copy and publish button" />
+</Frame>
+
+The copy gets all the workbook's tabs and its dashboard draft, including work that
+you haven't published. Its published dashboard is the one that's published in the
+source.
+
+A new linked copy is yours and goes into the workspace root, unless you set
+`targetFolderId` through the API. A promotion never copies sharing, embedding or
+ownership, and never changes them on an existing copy: set them in the target
+deployment.
+
+## Update a copy that someone edited
+
+If someone edited the linked copy since the last promotion, the promotion is blocked.
+To promote anyway, check **Overwrite destination changes**.
+
+<Warning>
+The source's tabs, draft and published dashboard replace the copy's. Unpublished edits
+to them are lost.
+</Warning>
+
+## Promote with the API
+
+Through the API, you can promote a workbook that you have only **Can view** access to.
+The other [prerequisites](#prerequisites) are the same.
+
+1. Call [Preview a workbook promotion][ref-promotion-preview-api] with an [API
+   key][ref-api-keys] and the target deployment's ID:
+
+   ```bash
+   curl --request POST \
+     --url 'https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID/promotion-previews' \
+     --header 'Authorization: Bearer sk-YOUR_API_KEY' \
+     --header 'Content-Type: application/json' \
+     --data '{"targetDeploymentId": TARGET_DEPLOYMENT_ID}'
+   ```
+
+2. Call [Promote and publish a workbook][ref-promotions-api] with the `sourceHash` and
+   `destinationHash` from the preview, and a new UUID as `idempotencyKey`:
+
+   ```bash
+   curl --request POST \
+     --url 'https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID/promotions' \
+     --header 'Authorization: Bearer sk-YOUR_API_KEY' \
+     --header 'Content-Type: application/json' \
+     --data '{
+       "targetDeploymentId": TARGET_DEPLOYMENT_ID,
+       "expectedSourceHash": "SOURCE_HASH",
+       "expectedDestinationHash": "DESTINATION_HASH",
+       "idempotencyKey": "UUID"
+     }'
+   ```
+
+On the first promotion, `destinationHash` is `null`: leave `expectedDestinationHash`
+out. On a later promotion, send it: without it and without `override`, the call
+fails with a `409` error.
+
+If `destinationWasDiverged` is `true` in the preview, someone edited the copy. To
+replace their edits, set `override` to `true`.
+
+## Limitations
+
+- You can't promote a workbook whose dashboard, published or draft, has an [Analysis
+  widget][ref-analysis]. Remove the widget and publish the dashboard first.
+- You can't promote into a linked copy whose dashboard [requires review][ref-reviews].
+  To update the copy, first turn off **Require review before publishing** in its [review
+  settings][ref-requiring-review].
+- You can't promote a linked copy back to the deployment it came from, or to any
+  deployment that the workbook was promoted from before that. For example, after you
+  promote from development to staging and from staging to production, you can't promote
+  the production copy to staging or development.
+
+[ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
+[ref-reviews]: /docs/explore-analyze/dashboards/reviews
+[ref-requiring-review]: /docs/explore-analyze/dashboards/reviews#requiring-review
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-promotion-preview-api]: /api-reference/workbook-promotions/preview-a-workbook-promotion
+[ref-promotions-api]: /api-reference/workbook-promotions/promote-and-publish-a-workbook
+[ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
