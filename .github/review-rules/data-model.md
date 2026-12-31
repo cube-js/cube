@@ -19,7 +19,7 @@ Flag a model property or query option that Tesseract reads but the bridge doesn'
 
 ### Shared SQL generation spells a literal one dialect lacks
 
-Flag `TRUE`, `FALSE`, `||` or `::type` hard-coded in `BaseQuery`, `CubeEvaluator` or the planner. SQL Server has no boolean literals, MySQL reads `||` as OR, and `::` is a Postgres-style cast. Ask for the dialect's `sqlTemplates()` entry or adapter method.
+Flag `TRUE`, `FALSE`, `||` or `::type` hard-coded in `BaseQuery`, `CubeEvaluator` or the planner: SQL Server has no `TRUE`, MySQL reads `||` as OR. Ask for the dialect's template or method. Not this: a default in `sqlTemplates()` or in a method dialects override.
 
 ### A name heuristic matches parts of words
 
