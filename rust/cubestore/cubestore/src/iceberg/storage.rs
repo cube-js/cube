@@ -16,12 +16,17 @@ use iceberg::io::{
     StorageFactory,
 };
 use iceberg::{Error, ErrorKind, Result};
-use iceberg_storage_opendal::OpenDalResolvingStorageFactory;
+use iceberg_storage_opendal::{OpenDalResolvingStorageFactory, OPENDAL_IO_TIMEOUT_MS};
 use serde_derive::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
+
+/// Steps of queries can keep a busy node from reading an answer that is there, and a query that
+/// can't read a file fails.
+pub const IO_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Builds object storage clients by the scheme of each path. Locations and storage endpoints
 /// come from the catalog, so they are held to what the node allows.
@@ -206,11 +211,18 @@ pub fn open_storage(
 ) -> Result<Arc<dyn Storage>> {
     check_endpoints(&factory.filter()?, &properties).map_err(denied)?;
     let hdfs = HdfsStorage::new(factory, &properties);
-    let config = StorageConfig::from_props(properties);
     Ok(Arc::new(StorageByScheme {
         hdfs: Arc::new(hdfs),
-        other: OpenDalResolvingStorageFactory::new().build(&config)?,
+        other: open_client(properties)?,
     }))
+}
+
+/// Opens storage of the kinds that the library has clients for.
+pub fn open_client(mut properties: HashMap<String, String>) -> Result<Arc<dyn Storage>> {
+    properties
+        .entry(OPENDAL_IO_TIMEOUT_MS.to_string())
+        .or_insert_with(|| IO_TIMEOUT.as_millis().to_string());
+    OpenDalResolvingStorageFactory::new().build(&StorageConfig::from_props(properties))
 }
 
 /// Opens HDFS with a client of its own, because that of the library can't sign in with a keytab.
@@ -617,6 +629,20 @@ mod tests {
         let error = storage.delete_stream(paths).await.unwrap_err();
         assert!(error.to_string().contains("ALLOW_HOSTS"), "{}", error);
         assert!(!file.path().exists());
+    }
+
+    #[test]
+    fn busy_nodes_have_time_to_read_answers() {
+        let timeout = |properties: &[(&str, &str)]| {
+            let properties = properties
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()));
+            let storage = open_storage(&factory(false), properties.collect()).unwrap();
+            let storage = serde_json::to_value(&storage).unwrap();
+            storage["other"]["props"][OPENDAL_IO_TIMEOUT_MS].clone()
+        };
+        assert_eq!(timeout(&[]), "60000");
+        assert_eq!(timeout(&[(OPENDAL_IO_TIMEOUT_MS, "5000")]), "5000");
     }
 
     #[test]
