@@ -11,5 +11,5 @@ echo "::group::PrestoDB ${TEST_PRESTO_VERSION} with PostgreSQL ${TEST_PGSQL_VERS
 docker pull lewuathe/presto-coordinator:${TEST_PRESTO_VERSION}
 docker pull lewuathe/presto-worker:${TEST_PRESTO_VERSION}
 docker pull postgres:${TEST_PGSQL_VERSION}
-yarn lerna run --concurrency 1 --stream --no-prefix integration:presto
+yarn lerna run --concurrency 1 --stream --no-prefix integration:prestodb
 echo "::endgroup::"
