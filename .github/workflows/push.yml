@@ -8,6 +8,8 @@ on:
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
       - '.github/actions/native-artifact.sh'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
       - '.github/actions/cubestore-deps.sh'
       - '.github/actions/deps-archive.sh'
       - '.github/workflows/push.yml'
@@ -33,6 +35,8 @@ on:
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
       - '.github/actions/native-artifact.sh'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
       - '.github/actions/cubestore-deps.sh'
       - '.github/actions/deps-archive.sh'
       - '.github/workflows/push.yml'
@@ -430,12 +434,27 @@ jobs:
           components: rustfmt
           target: x86_64-unknown-linux-gnu
           cache: false
-      - uses: Swatinem/rust-cache@v2
+      # Only used to keep dependencies, the module can be built without it
+      - name: Install zstd
         if: steps.reuse.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: apt-get update && apt-get install -y --no-install-recommends zstd
+      - name: Restore dependencies
+        id: deps
+        if: steps.reuse.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
         with:
-          workspaces: ./packages/cubejs-backend-native
-          key: native-${{ runner.OS }}-x86_64-unknown-linux-gnu
-          shared-key: native-${{ runner.OS }}-x86_64-unknown-linux-gnu
+          command: restore
+          name: release-python-${{ matrix.python-version }}
+          workflow: .github/workflows/push.yml
+      # The time limit above can stop the action before it deletes a part of the archive itself
+      - name: Delete partly restored dependencies
+        if: steps.reuse.outcome != 'success' && steps.deps.outputs.restored != 'true'
+        shell: bash
+        run: ./.github/actions/native-deps.sh clean
       - name: Install Node.js 24
         if: steps.reuse.outcome != 'success'
         uses: actions/setup-node@v7
@@ -459,6 +478,17 @@ jobs:
           path: ./packages/cubejs-backend-native/index.node
           retention-days: 5
           overwrite: true
+      - name: Keep dependencies
+        if: steps.reuse.outcome != 'success' && steps.deps.outputs.restored != 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
+        with:
+          command: save
+          name: release-python-${{ matrix.python-version }}
+          workflow: .github/workflows/push.yml
+          target: x86_64-unknown-linux-gnu
+          profile: release
 
   integration-cubestore:
     needs: [latest-tag-sha, build-cubestore, build-native-linux]

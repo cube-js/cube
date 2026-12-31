@@ -1,5 +1,5 @@
 name: 'Dependencies of the native module'
-description: 'Restore the compiled dependencies of a debug build of the native module from an earlier run, or keep them'
+description: 'Restore the compiled dependencies of the native module from an earlier run, or keep them'
 # Cargo checks what is restored and compiles what doesn't match. If a step fails, it compiles everything.
 # An artifact and no cargo cache: at this size, the cache is usually evicted before the next run can use it.
 # The caller needs `actions: read`.
@@ -16,6 +16,9 @@ inputs:
   target:
     description: 'CARGO_BUILD_TARGET of the build, if it sets one. Only for save.'
     default: ''
+  profile:
+    description: 'Cargo profile of the build: dev or release. Only for save.'
+    default: 'dev'
 outputs:
   restored:
     description: 'true if the dependencies are restored'
@@ -62,7 +65,8 @@ runs:
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
-      run: ./.github/actions/native-deps.sh pack "$TARGET"
+        PROFILE: ${{ inputs.profile }}
+      run: ./.github/actions/native-deps.sh pack "$PROFILE" "$TARGET"
     - name: Upload dependencies
       if: steps.pack.outcome == 'success'
       continue-on-error: true

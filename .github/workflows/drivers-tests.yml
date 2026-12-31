@@ -9,6 +9,9 @@ on:
       - '.github/workflows/latest-tag-sha.yml'
       - '.github/actions/find-artifact/**'
       - '.github/actions/native-artifact.sh'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
+      - '.github/actions/deps-archive.sh'
       - 'packages/cubejs-docker/testing-drivers.Dockerfile'
       - 'tsconfig.json'
 
@@ -46,6 +49,9 @@ on:
       - '.github/workflows/latest-tag-sha.yml'
       - '.github/actions/find-artifact/**'
       - '.github/actions/native-artifact.sh'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
+      - '.github/actions/deps-archive.sh'
       - 'packages/cubejs-docker/testing-drivers.Dockerfile'
       - 'tsconfig.json'
 
@@ -167,12 +173,27 @@ jobs:
       - name: Install cargo-cp-artifact
         if: steps.reuse.outcome != 'success'
         run: npm install -g cargo-cp-artifact@0.1
-      - uses: Swatinem/rust-cache@v2
+      # Only used to keep dependencies, the module can be built without it
+      - name: Install zstd
         if: steps.reuse.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: apt-get update && apt-get install -y --no-install-recommends zstd
+      - name: Restore dependencies
+        id: deps
+        if: steps.reuse.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
         with:
-          workspaces: ./packages/cubejs-backend-native
-          key: native-${{ runner.OS }}-${{ matrix.target }}
-          shared-key: native-${{ runner.OS }}-${{ matrix.target }}
+          command: restore
+          name: release-${{ matrix.target }}-python-${{ matrix.python-version }}
+          workflow: .github/workflows/drivers-tests.yml
+      # The time limit above can stop the action before it deletes a part of the archive itself
+      - name: Delete partly restored dependencies
+        if: steps.reuse.outcome != 'success' && steps.deps.outputs.restored != 'true'
+        shell: bash
+        run: ./.github/actions/native-deps.sh clean
       - name: Build native (fallback)
         if: steps.reuse.outcome != 'success' && matrix.python-version == 'fallback'
         env:
@@ -194,6 +215,17 @@ jobs:
           path: packages/cubejs-backend-native/index.node
           retention-days: 5
           overwrite: true
+      - name: Keep dependencies
+        if: steps.reuse.outcome != 'success' && steps.deps.outputs.restored != 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
+        with:
+          command: save
+          name: release-${{ matrix.target }}-python-${{ matrix.python-version }}
+          workflow: .github/workflows/drivers-tests.yml
+          target: ${{ matrix.target }}
+          profile: release
 
   build:
     needs: [latest-tag-sha, native_linux]
