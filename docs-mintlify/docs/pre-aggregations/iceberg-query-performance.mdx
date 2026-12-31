@@ -36,7 +36,9 @@ If queries got slower after many changes to the rows of a table, see
 In a [cluster][ref-cluster] with at least two workers, workers share the work of a query
 that reads more than [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] from one of its tables,
 64 MiB by default. The router runs smaller queries itself. Statements that write the result of a query,
-such as `CREATE TABLE ... AS`, and changes of rows run on workers however little they read,
+such as `CREATE TABLE ... AS`, changes of rows and
+[`optimize`](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) run
+on workers however little they read,
 [unless workers run everything in their main process][ref-iceberg-select-workers].
 The router also runs all queries that start
 while fewer than two workers are available, with [an exception](#limits-of-cube-store-tables), and
@@ -93,8 +95,9 @@ node. To keep more select workers for them, raise
 [`CUBESTORE_SELECT_WORKERS`][ref-select-workers] or set
 [`CUBESTORE_ICEBERG_SELECT_WORKERS`][ref-iceberg-select-workers] to a lower number.
 
-`CREATE TABLE ... AS`, inserts and changes of rows never take a select worker. They run as jobs,
-like imports and compaction.
+`CREATE TABLE ... AS`, inserts, changes of rows and
+[`optimize`](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files)
+never take a select worker. They run as jobs, like imports and compaction.
 
 By default, a node runs up to two Iceberg queries and two writes at the same time, and the others
 wait on the router. When one starts to wait, the router's log says so. To run more:

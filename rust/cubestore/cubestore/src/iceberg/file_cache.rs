@@ -573,25 +573,31 @@ impl FileCache {
     /// time, and start again when a query needs them.
     pub async fn maintain_unused(self: &Arc<Self>, stop_token: CancellationToken) {
         let mut maintained_at: Option<Instant> = None;
+        // Others fill the disk if it isn't enough to remove kept files.
+        let mut frees_enough = true;
         loop {
             let is_time = maintained_at.is_none_or(|at| at.elapsed() >= MAINTENANCE_INTERVAL);
             if is_time {
                 maintained_at = Some(Instant::now());
             }
-            let this = self.clone();
-            let maintained = spawn_blocking(move || {
-                if !is_time && !this.is_disk_full() {
-                    return;
-                }
-                for directory in this.directories.iter().filter(|d| d.exists()) {
-                    // Makes room, and closes it again.
-                    if let Err(e) = this.open_directory(directory) {
-                        log::error!("Can't make room in {}: {}", directory.display(), e);
+            if is_time || frees_enough {
+                let this = self.clone();
+                let maintained = spawn_blocking(move || {
+                    if !is_time && !this.is_disk_full() {
+                        return true;
                     }
+                    for directory in this.directories.iter().filter(|d| d.exists()) {
+                        // Makes room, and closes it again.
+                        if let Err(e) = this.open_directory(directory) {
+                            log::error!("Can't make room in {}: {}", directory.display(), e);
+                        }
+                    }
+                    !this.is_disk_full()
+                });
+                match maintained.await {
+                    Ok(is_enough) => frees_enough = is_enough,
+                    Err(e) => log::error!("Can't make room for partitions: {}", e),
                 }
-            });
-            if let Err(e) = maintained.await {
-                log::error!("Can't make room for partitions: {}", e);
             }
             tokio::select! {
                 _ = stop_token.cancelled() => return,

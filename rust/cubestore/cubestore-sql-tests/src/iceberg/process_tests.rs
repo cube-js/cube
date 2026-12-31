@@ -13,17 +13,26 @@ fn parent(process: u32) -> Option<u32> {
     fields.split_whitespace().nth(1)?.parse().ok()
 }
 
+fn has_thread(process: u32, name: &str) -> bool {
+    let threads = read_dir(format!("/proc/{}/task", process));
+    threads.is_ok_and(|threads| {
+        threads.flatten().any(|thread| {
+            let found = read_to_string(thread.path().join("comm"));
+            found.is_ok_and(|found| found.trim() == name)
+        })
+    })
+}
+
 /// Processes of the test's workers that run an Iceberg query, or did.
 fn query_processes() -> Vec<u32> {
     let is_query = |process: &u32| {
-        // Below the main process of a worker.
-        parent(*process).and_then(parent) == Some(std::process::id())
-            && read_dir(format!("/proc/{}/task", process)).is_ok_and(|threads| {
-                threads.flatten().any(|thread| {
-                    let name = read_to_string(thread.path().join("comm"));
-                    name.is_ok_and(|name| name.trim() == "iceberg-query")
-                })
-            })
+        // The main process of a worker starts them, and passes on their requests.
+        let Some(worker) = parent(*process).filter(|p| has_thread(*p, "iceberg-proxy")) else {
+            return false;
+        };
+        let mut ancestors = std::iter::successors(Some(worker), |process| parent(*process));
+        ancestors.any(|process| process == std::process::id())
+            && has_thread(*process, "iceberg-query")
     };
     let entries = read_dir("/proc").unwrap().flatten();
     let processes = entries.filter_map(|entry| entry.file_name().to_str()?.parse().ok());

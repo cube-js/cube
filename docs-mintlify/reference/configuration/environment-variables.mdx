@@ -3297,8 +3297,8 @@ the plan depth that
 ### `CUBESTORE_SELECT_WORKERS`
 
 The number of select worker processes that run queries on this node. With `0`,
-queries run in the main process, as they always do on Windows. Half of them can also
-run queries over Iceberg and Hive tables, but only while no query over pre-aggregations waits.
+queries run in the main process, as they always do on Windows. By default, half of the select
+workers can also run queries over Iceberg and Hive tables, but only while no query over pre-aggregations waits.
 To change how many, set
 [`CUBESTORE_ICEBERG_SELECT_WORKERS`](#cubestore_iceberg_select_workers).
 
