@@ -111,7 +111,8 @@ A worker that can run several queries at the same time leaves one of its places 
 those don't wait until a long one ends. By default, that means one long query at a time. A query is long
 if it reads 4 GiB or more. Writes don't leave a place free.
 
-When short queries have to wait too, they go before long ones that arrived shortly before them.
+If queries still have to wait, one that reads less goes before one that reads more and arrived shortly
+before it.
 
 Queries and writes wait in separate queues, and each queue is ordered by arrival time plus a delay. The
 delay is 10 seconds for each GiB that the query or write reads. The longest delay is half of
@@ -121,8 +122,8 @@ Both rules count the estimated size of the data in memory. That can be up to fou
 data in the files.
 
 For example, a query that reads 3 GiB lets a query that reads 512 MiB go first if that one arrives less
-than 25 seconds later. By default, queries that read 6 GiB or more all have the
-same delay, so they start in the order in which they arrive.
+than 25 seconds later. By default, queries that read 6 GiB or more all have the same delay, so they
+start in the order in which they arrive.
 
 To run more at the same time:
 

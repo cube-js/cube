@@ -846,6 +846,27 @@ mod tests {
         assert!(needed.shares_memory);
     }
 
+    #[tokio::test]
+    async fn only_queries_leave_a_place_to_short_ones() {
+        let workers = connect_to(&["a:1".to_string()]);
+        let url = &workers.urls[0];
+        let capacity = Capacity {
+            queries: 2,
+            writes: 2,
+        };
+        workers.record_capacity(url, Some(capacity));
+        record_check(&mut *workers.checks.lock().await, url, Ok(()));
+        let query = workers.for_query("q", None).await.unwrap();
+        let turn = Turn {
+            due: Instant::now(),
+            is_long: true,
+        };
+        let take = |is_write| query.take_places(&workers.urls, is_write, turn).boxed();
+        let _writes = [take(true), take(true)].map(|w| w.now_or_never().unwrap());
+        let _running = take(false).now_or_never().unwrap();
+        assert!(take(false).now_or_never().is_none());
+    }
+
     #[test]
     fn workers_tell_their_capacity() {
         let capacity = Capacity {
