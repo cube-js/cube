@@ -56,13 +56,9 @@ fn register_atexit_cleanup(container_id: String) {
 static PG_INSTANCE: OnceCell<PgInstance> = OnceCell::const_new();
 static DB_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// Pulls that break off are retried, because testcontainers doesn't do it.
-/// Other errors fail at once.
-///
-/// The retries are for the whole process: after a failure, every test that
-/// needs Postgres gets here again, and shouldn't wait as well.
 async fn start_pg_container() -> PgContainer {
     const RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs(10)];
+    // Per process: after a failed init every Postgres test gets here again and shouldn't wait too.
     static RETRIES: AtomicUsize = AtomicUsize::new(0);
 
     loop {
