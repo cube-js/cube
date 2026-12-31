@@ -904,8 +904,69 @@ jobs:
           retention-days: 5
           if-no-files-found: error
 
+  # The jobs of docker-dev-test unpack this instead of installing and compiling after the image is built.
+  docker-dev-compile-tests:
+    needs: [latest-tag-sha]
+    if: (needs['latest-tag-sha'].outputs.sha != github.sha)
+    # The same as in docker-dev-test, like the version of Node.js: the install can compile native modules
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install Yarn
+        run: npm install -g yarn
+      - name: Get yarn cache directory path
+        id: yarn-cache-dir-path
+        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+        shell: bash
+      # Never saved here: the install below is partial, and other jobs share this key
+      - name: Restore yarn cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
+          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-yarn4-
+      # Only what the suites need. server-core and client-react bring types that packages
+      # compiled below use without declaring them, and react for the build of the clients.
+      - name: Yarn install
+        uses: nick-fields/retry@v4
+        env:
+          CUBESTORE_SKIP_POST_INSTALL: true
+          # Skips the download of the Cypress binary. The job that needs it runs cypress:install.
+          CYPRESS_INSTALL_BINARY: 0
+        with:
+          max_attempts: 3
+          retry_on: error
+          retry_wait_seconds: 15
+          timeout_minutes: 20
+          command: yarn workspaces focus cubejs @cubejs-backend/testing @cubejs-backend/server-core @cubejs-client/react
+      - name: Build client
+        run: yarn build
+      - name: Compile the tests
+        run: yarn tsc packages/cubejs-testing
+      - name: Pack everything that isn't in the repository
+        run: |
+          set -o pipefail
+          git ls-files -z --others --directory > "$RUNNER_TEMP/files"
+          tar --null -T "$RUNNER_TEMP/files" -cf - | zstd -T0 -3 -o "$RUNNER_TEMP/compiled-tests.tar.zst"
+      - name: Upload compiled tests
+        uses: actions/upload-artifact@v7
+        with:
+          name: compiled-dev-tests
+          path: ${{ runner.temp }}/compiled-tests.tar.zst
+          # Already zstd-compressed
+          compression-level: 0
+          # As long as the image for tests
+          retention-days: 5
+
   docker-dev-test:
-    needs: [docker-dev, build-native-linux, build-cubestore]
+    needs: [docker-dev, docker-dev-compile-tests, build-native-linux, build-cubestore]
     name: Test :dev for Debian (${{ matrix.suite }})
     runs-on: ubuntu-22.04
     timeout-minutes: 30
@@ -932,36 +993,26 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - name: Install Yarn
         run: npm install -g yarn
-      - name: Get yarn cache directory path
-        id: yarn-cache-dir-path
-        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-        shell: bash
-      # Never saved here: the install below is partial, and every job shares this key
-      - name: Restore yarn cache
-        uses: actions/cache/restore@v6
+      # It takes seconds, but a stalled download hangs until the job times out
+      - name: Download compiled tests
+        id: download-tests
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/download-artifact@v8
         with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn4-
-      # Only what the suites need. server-core and client-react bring types that packages
-      # compiled below use without declaring them, and react for the build of the clients.
-      - name: Yarn install
-        uses: nick-fields/retry@v4
-        env:
-          CUBESTORE_SKIP_POST_INSTALL: true
-          # 0 skips the download of the Cypress binary
-          CYPRESS_INSTALL_BINARY: ${{ matrix.suite != 'cypress' && '0' || '' }}
+          name: compiled-dev-tests
+          path: ${{ runner.temp }}/compiled-tests
+      - name: Download compiled tests (retry)
+        if: steps.download-tests.outcome != 'success'
+        timeout-minutes: 10
+        uses: actions/download-artifact@v8
         with:
-          max_attempts: 3
-          retry_on: error
-          retry_wait_seconds: 15
-          timeout_minutes: 20
-          command: yarn workspaces focus cubejs @cubejs-backend/testing @cubejs-backend/server-core @cubejs-client/react
-      - name: Build client
-        run: yarn build
-      - name: Compile the tests
-        run: yarn tsc packages/cubejs-testing
+          name: compiled-dev-tests
+          path: ${{ runner.temp }}/compiled-tests
+      - name: Unpack compiled tests
+        run: |
+          set -o pipefail
+          zstd -dc "$RUNNER_TEMP/compiled-tests/compiled-tests.tar.zst" | tar -xf -
       # It takes less than a minute, but a stalled download hangs until the job times out
       - name: Download image
         id: download-image
