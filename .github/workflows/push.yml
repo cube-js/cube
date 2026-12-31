@@ -964,6 +964,7 @@ jobs:
           compression-level: 0
           # As long as the image for tests
           retention-days: 5
+          overwrite: true
 
   docker-dev-test:
     needs: [docker-dev, docker-dev-compile-tests, build-native-linux, build-cubestore]
@@ -1094,6 +1095,15 @@ jobs:
           CUBEJS_DB_USER: postgres
           CUBEJS_DB_PASS: postgres
         run: yarn run driver:postgres --log=ignore --mode=docker
+      - name: Install Cypress
+        if: matrix.suite == 'cypress'
+        uses: nick-fields/retry@v4
+        with:
+          max_attempts: 3
+          retry_on: any
+          retry_wait_seconds: 15
+          timeout_minutes: 5
+          command: yarn workspace @cubejs-backend/testing run cypress:install
       - name: Testing Docker image via Cypress (Chrome)
         if: matrix.suite == 'cypress'
         working-directory: packages/cubejs-testing
@@ -1102,9 +1112,7 @@ jobs:
           BIRDBOX_CYPRESS_UPDATE_SCREENSHOTS: ${{ contains(github.event.head_commit.message, '[update screenshots]') }}
           BIRDBOX_CYPRESS_BROWSER: chrome
           BIRDBOX_CYPRESS_TARGET: postgresql
-        run: |
-          yarn run cypress:install
-          yarn run cypress:birdbox
+        run: yarn run cypress:birdbox
       - name: Upload screenshots on failure
         uses: actions/upload-artifact@v7
         if: failure() && matrix.suite == 'cypress'
