@@ -171,8 +171,6 @@ RUN --mount=type=bind,source=tsconfig.json,target=tsconfig.json \
     yarn tsc $PROJECTS & TSC=$!; \
     yarn lerna run build --scope @cubejs-client/playground --scope @cubejs-client/ngx && wait $TSC
 
-RUN find . -name 'node_modules' -type d -prune -exec rm -rf '{}' +
-
 FROM base AS final
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -182,8 +180,13 @@ RUN apt-get update \
     && update-alternatives --install /usr/bin/python python /usr/bin/python3.13 1 \
     && apt-get clean
 
-COPY --from=build /cubejs .
+# Copied first, while the packages still compile. The dependencies don't need them.
 COPY --from=prod_dependencies /cubejs .
+# Not COPY: it would need the node_modules of the build deleted first, which takes longer than this.
+# The production install brought its own .yarn, yarn.lock and native/.
+RUN --mount=type=bind,from=build,source=/cubejs,target=/build \
+    bash -c 'set -o pipefail; tar -C /build --exclude=node_modules --exclude=./.yarn --exclude=./yarn.lock \
+        --exclude=./packages/cubejs-backend-native/native -cf - . | tar -xf -'
 
 # By default Node dont search in parent directory from /cube/conf, @todo Reaserch a little bit more
 ENV NODE_PATH=/cube/conf/node_modules:/cube/node_modules
