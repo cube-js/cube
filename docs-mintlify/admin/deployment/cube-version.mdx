@@ -185,9 +185,13 @@ older version gets upgraded to a supported one, whether Auto-upgrade is on or
 off:
 
 1. 30 days before the upgrade, Cube sends the account's admins an **End of
-   support** notice with the upgrade date. A notice for a security fix says
-   so. It arrives in the [inbox][ref-inbox], and by email unless they turned
-   off **End of support** in [Preferences][ref-preferences-notifications].
+   support** notice with the upgrade date. It arrives in the
+   [inbox][ref-inbox], and by email unless they turned off **End of support**
+   in [Preferences][ref-preferences-notifications] or [read the inbox notice
+   first][ref-skip-email]. The email also names the version Cube plans to
+   upgrade each deployment to, and says when the upgrade is for a security fix.
+   The inbox notice says neither. The planned version is the newest one in the
+   update channel, so it can change before the upgrade date.
 
    <Frame>
      <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1c5e457b-1010-4f42-85dd-8d738f228bc6/-/format/auto/-/quality/smart/deployment-end-of-support-light.png" alt="End of support notice in the inbox with the deployment, its Cube version, the upgrade date and the Go to settings button" />
@@ -222,6 +226,7 @@ manages](#versions-that-cube-manages) don't get these notices.
 [ref-distribution-versions]: /admin/account-billing/distribution#versions
 [ref-inbox]: /docs/inbox
 [ref-preferences-notifications]: /docs/preferences#notifications
+[ref-skip-email]: /docs/preferences#skip-email-if-already-read
 [ref-cli-version]: /reference/cli/deployments#change-the-cube-version
 [ref-api-update]: /api-reference/deployments/update-a-deployment
 [ref-api-versions]: /api-reference/deployments/list-available-cube-versions
