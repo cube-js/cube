@@ -1,6 +1,6 @@
 ---
 title: Usage Analytics
-description: Track how your deployments are used — query activity and performance, user adoption, dashboard views, and AI usage and cost — with built-in dashboards, your own dashboards, or the API.
+description: Track how your deployments are used — query activity and performance, user adoption, dashboard views, and AI usage and cost — with built-in dashboards, your own dashboards, the API, or an AI client.
 ---
 
 Usage Analytics is a set of pre-built dashboards on how your deployments are
@@ -179,7 +179,7 @@ share it.
 | **AI Feedback** | Thumbs-up and thumbs-down votes on the agent's answers, with who voted and in which conversation. Use it to find answers people didn't like. |
 | **AI Usage** | One row per AI run, which is one message and the agent's response: runs, conversations, users, tokens, estimated cost, and errors, by context, agent, and model. |
 | **API Requests** | Requests to your deployments' APIs: how many, how fast, how many failed, and how many the cache served. `tenant_id` is your Cube account, not an embed tenant, so you can't compare embed tenants with this view. For per-request detail on one deployment, use [Query History](/admin/monitoring/query-history). |
-| **Billing Spend** | What your usage cost per day and deployment, by charge source: plan allowance, credit package, or overage. |
+| **Billing Spend** | What your usage cost per day and deployment, by charge source: plan allowance, credit package, or overage. The `balance` measure is credits minus debits in the period you query, not the [credits you have left](/admin/account-billing/billing#credits-and-limits). |
 | **Cloud Events** | The raw event log of your account, such as workbooks created, dashboards published, and builds. It also has daily snapshots and system events, so group by `event_name` to see which events there are, then filter by the ones you need, such as `cube_cloud_workbook_created`. |
 | **Dashboard Authoring** | Who publishes and deletes dashboards, and when. |
 | **Dashboard Engagement** | One row per view session: how long the viewer stayed and whether they did anything. |
@@ -287,6 +287,22 @@ disappear for everyone, admins included.
     alt="A chart's Download settings dialog with Format on CSV and the CSV settings: Headers, Include granularity in time dimensions and Values"
   />
 </Frame>
+
+## Ask an AI client
+
+If you're an admin, you can ask an AI client, such as Claude, about your account's usage and
+costs instead of building a dashboard. [Connect the client to the MCP
+server](/docs/integrations/mcp-server#connect-a-client), then ask, for example:
+
+> Who used AI the most in Cube last month, and what did it cost?
+
+{/* TODO: video — asking an AI client about your account's usage and AI spend (GTM-437) */}
+
+The client queries the same [views](#build-your-own-dashboards) with the [Usage Analytics
+tools](/docs/integrations/mcp-server/tools#usage-analytics). They don't return your current
+[credit balance](/admin/account-billing/billing#credits-and-limits) or your
+[budgets](/admin/account-billing/budgets). A custom role with **View Usage Analytics** doesn't
+give access to these tools.
 
 ## Query programmatically
 
