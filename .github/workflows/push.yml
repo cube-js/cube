@@ -1025,6 +1025,43 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      # It takes less than a minute, but a stalled download hangs until the job times out
+      - name: Download image
+        id: download-image
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/download-artifact@v8
+        with:
+          name: dev-image-registry
+          path: ${{ runner.temp }}/registry
+      - name: Download image (retry)
+        if: steps.download-image.outcome != 'success'
+        timeout-minutes: 10
+        uses: actions/download-artifact@v8
+        with:
+          name: dev-image-registry
+          path: ${{ runner.temp }}/registry
+      # Unpacking the image takes most of a minute. The steps up to "Wait for the image" don't need it.
+      - name: Start pulling the image
+        run: |
+          pull_image() {
+            for _ in 1 2 3 4 5; do
+              docker pull registry:2 && break
+              sleep 5
+            done
+            docker run -d -p 5000:5000 -v "${RUNNER_TEMP}/registry:/var/lib/registry" registry:2
+            for _ in 1 2 3 4 5; do
+              if docker pull "${BIRDBOX_CUBEJS_REGISTRY_PATH}cubejs/cube:${BIRDBOX_CUBEJS_VERSION}"; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
+          {
+            if pull_image; then RESULT=0; else RESULT=1; fi
+            echo "$RESULT" > "${RUNNER_TEMP}/pull-image.result"
+          } > "${RUNNER_TEMP}/pull-image.log" 2>&1 < /dev/null &
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
@@ -1056,41 +1093,30 @@ jobs:
         run: |
           set -o pipefail
           zstd -dc "$RUNNER_TEMP/compiled-tests/compiled-tests.tar.zst" | tar -xf -
-      # It takes less than a minute, but a stalled download hangs until the job times out
-      - name: Download image
-        id: download-image
-        continue-on-error: true
-        timeout-minutes: 3
-        uses: actions/download-artifact@v8
-        with:
-          name: dev-image-registry
-          path: ${{ runner.temp }}/registry
-      - name: Download image (retry)
-        if: steps.download-image.outcome != 'success'
-        timeout-minutes: 10
-        uses: actions/download-artifact@v8
-        with:
-          name: dev-image-registry
-          path: ${{ runner.temp }}/registry
-      - name: Start registry with the image
-        run: |
-          for _ in 1 2 3 4 5; do
-            docker pull registry:2 && break
-            sleep 5
-          done
-          docker run -d -p 5000:5000 -v "${RUNNER_TEMP}/registry:/var/lib/registry" registry:2
-          for _ in 1 2 3 4 5; do
-            if docker pull "${BIRDBOX_CUBEJS_REGISTRY_PATH}cubejs/cube:${BIRDBOX_CUBEJS_VERSION}"; then
-              exit 0
-            fi
-            sleep 2
-          done
-          exit 1
       - name: Download cubestored artifact
         uses: actions/download-artifact@v8
         with:
           name: ${{ needs.build-cubestore.outputs.artifact }}
           path: ${{ runner.temp }}/cubestored
+      - name: Download dataset
+        if: matrix.suite != 'postgres-driver'
+        working-directory: packages/cubejs-testing
+        run: yarn run dataset:minimal
+      - name: Install Cypress
+        if: matrix.suite == 'cypress'
+        uses: nick-fields/retry@v4
+        with:
+          max_attempts: 3
+          retry_on: any
+          retry_wait_seconds: 15
+          timeout_minutes: 5
+          command: yarn workspace @cubejs-backend/testing run cypress:install
+      - name: Wait for the image
+        timeout-minutes: 10
+        run: |
+          until [ -s "${RUNNER_TEMP}/pull-image.result" ]; do sleep 1; done
+          cat "${RUNNER_TEMP}/pull-image.log"
+          test "$(cat "${RUNNER_TEMP}/pull-image.result")" = 0
       # Without this binary, the container downloads the one of the latest release, which
       # doesn't exist yet while that release is being built.
       - name: Add cubestored to the image
@@ -1101,10 +1127,6 @@ jobs:
           FROM $IMAGE
           COPY cubestored /cubejs/rust/cubestore/downloaded/latest/bin/cubestored
           EOF
-      - name: Download dataset
-        if: matrix.suite != 'postgres-driver'
-        working-directory: packages/cubejs-testing
-        run: yarn run dataset:minimal
       - name: Testing CubeJS (container mode) via BirdBox
         if: matrix.suite == 'birdbox'
         working-directory: packages/cubejs-testing
@@ -1137,15 +1159,6 @@ jobs:
           CUBEJS_DB_USER: postgres
           CUBEJS_DB_PASS: postgres
         run: yarn run driver:postgres --log=ignore --mode=docker
-      - name: Install Cypress
-        if: matrix.suite == 'cypress'
-        uses: nick-fields/retry@v4
-        with:
-          max_attempts: 3
-          retry_on: any
-          retry_wait_seconds: 15
-          timeout_minutes: 5
-          command: yarn workspace @cubejs-backend/testing run cypress:install
       - name: Testing Docker image via Cypress (Chrome)
         if: matrix.suite == 'cypress'
         working-directory: packages/cubejs-testing
