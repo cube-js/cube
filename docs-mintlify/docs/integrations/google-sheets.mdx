@@ -254,6 +254,8 @@ of the whole result.
   <img src="https://static.cube.dev/docs/integrations/google-sheets/row-totals-v2.png" alt="Display tab of the Cube for Sheets pane with Row totals on, next to a pivot of orders by status and gender with a bold Total column on the right" />
 </Frame>
 
+For what gets no total, see [Limitations](#limitations).
+
 To rank the rows by their totals, set **Sort by total** on the same tab to **Largest
 first** or **Smallest first**. The option needs a dimension on **Rows** too. If more
 than one measure has a total, pick the one to rank by in **Sort measure**. With
@@ -568,13 +570,14 @@ Admins and anyone with the **Access chat history** permission can read them on
 - Calculated fields can't be compared with an earlier period. A calculated field also
   shows as a plain number, unless it adds or subtracts measures that share a format.
   To compare it or format it, define it as a [measure][ref-measures] in the data model.
-- The **Limit & Order** tab doesn't list comparison columns or calculated fields, so
-  you can't sort by them there. To rank a pivot by a calculated field, use [**Sort by
-  total**](#row-totals). Otherwise, define the field as a measure in the data model.
+- You can't sort by a comparison column.
+- The **Limit & Order** tab doesn't list calculated fields. To sort by one, define it as
+  a [measure][ref-measures] in the data model. In a pivot, you can also rank the rows by
+  the field's total with [**Sort by total**](#row-totals).
 - Explorations on advanced queries get no **Total** row or column, and their measures
   can't be compared with an earlier period. To total a count or a sum, add a formula to
-  the sheet outside the exploration's range. It covers only the rows on the sheet. A
-  formula can't total averages or distinct counts.
+  the sheet outside the exploration's range. The formula covers only the rows on the
+  sheet, and it can't total averages or distinct counts.
 - A placement is anchored to a fixed cell. When you insert rows or columns above or
   to the left of it, the data moves but the anchor doesn't, so the next refresh
   writes to the old cell. To fix it, open the exploration in the pane, select the
