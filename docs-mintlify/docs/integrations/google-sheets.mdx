@@ -208,8 +208,10 @@ out of **Rows** and **Columns**, and [filter][ref-filtering] on whole days with 
 start and an end, such as last month.
 
 On the **Pivot** tab, click the calculator icon on the measure, then pick a period
-under **Compare periods**. **Previous period** is the period right before: the month
-before in a monthly table, or, with no date in the table, with a filter on one month.
+under **Compare periods**. **Previous period** is the period right before. In a
+monthly table, that's the month before. With only a date filter, it's the range of the
+same length right before the filter's range, such as the month before for a filter on
+one calendar month.
 The other periods on offer
 [depend on the granularity, or on the length of the date range][ref-comparing-periods].
 
@@ -241,9 +243,10 @@ the distinct count. Totals cover the query's full result, even with a row limit.
 Dimension filters apply to totals, but measure filters don't, so a total also
 includes the groups a measure filter hides.
 [Calculations][ref-calculated-fields] based on window functions, such as **Running
-total** and **% of total**, get no total. **% of row total** and **% of column total**,
-in the menu of a measure's calculator icon, do, unless the exploration has a measure
-filter. For what else gets no total, see [Limitations](#limitations).
+total** and **% of total**, get no total. **% of row total** and **% of column total**
+get one, unless the exploration has a measure filter. They show each value as a share of
+its row's or column's total, and you'll find them in the menu of a measure's calculator
+icon. For what else gets no total, see [Limitations](#limitations).
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/google-sheets/column-totals-v2.png" alt="Display tab of the Cube for Sheets pane with Column totals on, next to a pivot of orders by status and gender that ends with a bold Total row" />
@@ -314,6 +317,9 @@ To update an exploration with fresh data, open the **⋮** menu on its row and c
 **Refresh**. This updates every placement of the exploration in the current
 spreadsheet. A placement whose data hasn't changed is left as it is.
 
+A refresh can overwrite your own notes and formulas next to the exploration without
+asking. See [Limitations](#limitations).
+
 A placement shows **Out of date** when someone edited the exploration after the
 placement was last written. Refresh it to apply the changes.
 
@@ -348,6 +354,9 @@ To refresh every placement in the spreadsheet, click the **Refresh all** button 
 the top of the home. To stop the run, click **Stop** in the footer. A placement
 that fails shows the reason on its row. The run continues if you go to another
 screen in the pane.
+
+This can also overwrite your own notes and formulas next to an exploration. See
+[Limitations](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/42d085d3-18fb-4f77-be58-8f83291345d0/-/format/auto/-/quality/smart/sheets-refresh-all-run-light.png" alt="Spreadsheet home of the Cube for Sheets pane during Refresh all, with Refreshing, Queued and No changes rows and the 2 of 5 refreshed footer with Stop" />
@@ -405,7 +414,8 @@ choose, **Run** and **Save** are off for these tables.
 
 The notice appears only for saved explorations, and only while a table on the copy still
 matches its last run. If someone edited the table's cells or refreshed the original with
-new data, [duplicate the exploration](#duplicate-an-exploration) onto the copied sheet
+new data, or you clicked **Keep as is** earlier, [duplicate the
+exploration](#duplicate-an-exploration) onto the copied sheet
 instead. If the exploration isn't saved yet, save it before you copy the sheet.
 
 ### Work with explorations on advanced queries
@@ -600,8 +610,8 @@ Admins and anyone with the **Access chat history** permission can read them on
   [rank rows by their total](#rank-rows-by-their-total), except by a running total or
   another calculation based on window functions.
 - You can't sort by a comparison column.
-- Unlike a run, a refresh from the pane's home or library doesn't ask before it
-  overwrites your own content. If it returns more rows or columns than before, it writes
+- Unlike a run, a refresh from the pane's home or **Browse all explorations** doesn't
+  ask before it overwrites your own content. If it returns more rows or columns than before, it writes
   over notes and formulas below or beside the exploration. Keep them on another sheet.
 - Explorations on advanced queries get no [**Total** row or
   column](#work-with-explorations-on-advanced-queries), and their measures can't be
@@ -636,7 +646,7 @@ Admins and anyone with the **Access chat history** permission can read them on
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-explorations]: /docs/explore-analyze/explore#saving-explorations
-[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
+[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#calculations-from-existing-measures
 [ref-comparing-periods]: /docs/explore-analyze/workbooks/comparing-periods#adding-a-comparison
 [ref-filtering]: /docs/explore-analyze/workbooks/filtering
 [ref-value-groups]: /docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups
