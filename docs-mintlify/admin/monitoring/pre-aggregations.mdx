@@ -148,7 +148,8 @@ partition, pick it with **Select partition**:
 The **Used by** tab lists the queries that this pre-aggregation accelerated, with
 their duration and time. Use it to check that the queries you built it for
 actually use it. Pick a time range of up to the last 24 hours, and click a query
-to open it in [Query History][ref-query-history-api]:
+to open it in [Query History][ref-query-history-api]. If your role doesn't have **View
+all query history**, the tab lists only [your own queries][ref-own-queries].
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/70c9644a-c98d-497a-86d5-beedabc1371a/-/format/auto/-/quality/smart/used-by-v2-light.png" alt="Used by tab of a pre-aggregation listing recent queries that it accelerated" />
@@ -303,6 +304,7 @@ owns][ref-alerts-pre-aggregations].
 [ref-single-instance]: /admin/deployment/deployment-types#shared
 [ref-environments-preaggs]: /admin/deployment/environments#pre-aggregations
 [ref-query-history-api]: /admin/monitoring/query-history#inspecting-api-queries
+[ref-own-queries]: /admin/monitoring/query-history#own-queries
 [ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
 [ref-alerts]: /admin/monitoring/alerts
 [ref-alerts-pre-aggregations]: /admin/monitoring/alerts#pre-aggregations

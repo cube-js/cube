@@ -17,9 +17,12 @@ sets how many days back you can look and how many data queries a day it records.
 
 To open it, click **Monitoring → Query History** in the deployment's sidebar. You
 need the Admin or Developer role, or a [custom role][ref-custom-roles] with
-**Access query history**. To send the same data to your own monitoring tools, use
-[Query History export][ref-query-history-export]. To read it from a script or an
-agent, use the [CLI or the API](#reading-query-history-programmatically).
+**Access query history**. If the role doesn't also have **View all query history**, you
+[see only your own queries](#own-queries).
+
+To send the same data to your own monitoring tools, use [Query History
+export][ref-query-history-export]. To read it from a script or an agent, use the [CLI
+or the API](#reading-query-history-programmatically).
 
 <br/>
 <video width="100%" controls>
@@ -345,6 +348,30 @@ that was running the same query.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/dbok-events-v2-dark.png" alt="Events tab of a database query in Query History listing query queue events with their timestamps" />
 </Frame>
 
+## See only your own queries {#own-queries}
+
+If your role has **Access query history** without **View all query history**, Query
+History shows only the requests made with your Cube user. You can still find out why your own
+queries are slow or fail. If you need everyone's queries, ask an admin to add **View
+all query history** to [your role][ref-limit-role].
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ffa73046-9a80-47a4-a1db-79970814c8e1/-/format/auto/-/quality/smart/own-queries-light.png" alt="Query History page of a user who sees only their own queries, with a note that says so, only the API tab, and no User filter" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/030ca801-7ad8-42c0-ade6-ddd981e21331/-/format/auto/-/quality/smart/own-queries-dark.png" alt="Query History page of a user who sees only their own queries, with a note that says so, only the API tab, and no User filter" />
+</Frame>
+
+What's different for you:
+
+- There is no **Database** tab, **User** filter or **Queue graph** tab, and query
+  keys on the **Generated SQL** tab aren't links.
+- Requests that don't name a Cube user are hidden, such as those that a BI tool
+  makes with the deployment's own SQL API credentials. To see your queries from a
+  BI tool, [connect it with your Cube email][ref-sql-api-connection].
+- If the queries you run in Cube are missing too, ask an admin to turn on the
+  deployment's [authentication integration][ref-auth-integration]. Without it,
+  requests don't name you.
+- A link to someone else's request shows **Request not found**.
+
 ## Read Query History from a script {#reading-query-history-programmatically}
 
 The [Cube CLI][ref-cli-query-history] and the [Platform API][ref-platform-api]
@@ -399,8 +426,10 @@ with an OAuth access token that has the `deployment.read` scope.
 </Tabs>
 
 The caller needs the **Access query history** permission on the deployment,
-the same as for the page. A time range that starts before the tier's retention
-returns `400`, and a request older than it returns `404`.
+the same as for the page. Without **View all query history**, the list has only the
+caller's own requests, and anyone else's request returns `404`. A time range that
+starts before the tier's retention returns `400`, and a request older than it
+returns `404`.
 
 ## Limitations
 
@@ -446,4 +475,7 @@ returns `400`, and a request older than it returns `404`.
 [ref-api-list-requests]: /api-reference/query-history/list-query-history-requests
 [ref-api-get-request]: /api-reference/query-history/get-a-query-history-request
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
+[ref-limit-role]: /admin/users-and-permissions/custom-roles#limiting-a-role-to-its-own-queries
+[ref-sql-api-connection]: /reference/core-data-apis/sql-api#cube-cloud
 [ref-api-auth]: /api-reference/authentication

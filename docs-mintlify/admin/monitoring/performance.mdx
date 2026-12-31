@@ -25,7 +25,8 @@ The page has three sections of charts:
 
 - **Deployment:** the [API instances](#api-instances) chart.
 - **Queries:** charts for the [cache type](#cache-type) and the [data model
-  compilation](#data-model-compilation) of API requests.
+  compilation](#data-model-compilation) of API requests. If your role doesn't have
+  **View all query history**, they count only [your own queries][ref-own-queries].
 - **Cube Store:** charts for the load and wait time of [Cube Store
   workers](#cube-store).
 
@@ -268,6 +269,7 @@ pre-aggregations refresh late:
 </Frame>
 
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-own-queries]: /admin/monitoring/query-history#own-queries
 [ref-query-history]: /admin/monitoring/query-history#inspecting-api-queries
 [ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
 [ref-scalability-api]: /admin/deployment/scalability#auto-scaling-of-api-instances
