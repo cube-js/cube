@@ -262,6 +262,17 @@ To register another endpoint:
 3. Create a registration with these details in the Teams developer portal, as above.
 4. Set **Default deployment** back. It decides where every MCP client lands.
 
+## Connect to Automatio
+
+[Automatio](https://automatio.ai) signs in from its own domain. An admin first adds
+`https://automatio.ai/*` to the [OAuth redirect URIs][ref-redirect-uris] list. Then:
+
+1. In Automatio, open **Integrations > MCP** and click **Add by URL**.
+2. Enter a name and the MCP endpoint, then choose **Sign in with the provider (OAuth)**.
+3. Click **Save and continue** and complete the Cube sign-in.
+
+See [Other MCP servers](https://automatio.ai/docs/integrations#other-mcp-servers) in the Automatio docs.
+
 ## Connect to other MCP clients
 
 Any MCP client that supports remote servers with OAuth can connect to Cube:
