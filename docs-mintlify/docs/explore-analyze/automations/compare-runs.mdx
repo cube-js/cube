@@ -31,7 +31,12 @@ automations**.
 
 Through the API,
 [compare what a run measured with earlier runs](/api-reference/automations/compare-what-an-automation-run-measured-with-earlier-runs).
-During a run, the endpoint returns what the run has measured so far.
+To also get values from earlier runs that measured the same thing, set
+`historyRuns` to the most runs you want, from 0 (the default) to 30. The values
+are in each measure's `history`, oldest first. If you chart them, leave out the
+ones with `isComparable: false`, because they weren't measured the same way as
+the value of the run you requested. During a run, the endpoint returns what the
+run has measured so far.
 
 ## What a run measures
 
