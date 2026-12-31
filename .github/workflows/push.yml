@@ -808,8 +808,9 @@ jobs:
           key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
             ${{ runner.os }}-yarn4-
-      # Only what the suites need: the server and the drivers of their data sources, also of the ones in
-      # birdbox-fixtures/*/cube.js. client-react brings react for the build of the clients.
+      # Only what the suites need: the server, the drivers of their data sources (also of the ones in
+      # birdbox-fixtures/*/cube.js) and what data models in birdbox-fixtures import.
+      # client-react brings react for the build of the clients.
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
@@ -825,6 +826,7 @@ jobs:
             yarn workspaces focus cubejs @cubejs-backend/testing @cubejs-backend/server @cubejs-client/react
             @cubejs-backend/crate-driver @cubejs-backend/duckdb-driver @cubejs-backend/materialize-driver @cubejs-backend/mssql-driver
             @cubejs-backend/mysql-driver @cubejs-backend/questdb-driver @cubejs-backend/trino-driver
+            @cubejs-backend/dbt-schema-extension
       - name: Build client
         run: yarn build
       - name: Compile the tests
@@ -832,6 +834,7 @@ jobs:
           yarn tsc packages/cubejs-testing packages/cubejs-server
           packages/cubejs-crate-driver packages/cubejs-duckdb-driver packages/cubejs-materialize-driver packages/cubejs-mssql-driver
           packages/cubejs-mysql-driver packages/cubejs-questdb-driver packages/cubejs-trino-driver
+          packages/cubejs-dbt-schema-extension
       - name: Download cubestored-x86_64-unknown-linux-gnu-release artifact
         uses: actions/download-artifact@v8
         with:
