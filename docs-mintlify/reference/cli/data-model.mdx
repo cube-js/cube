@@ -503,7 +503,11 @@ cube data-model create-branch DEPLOYMENT_ID my-branch
 
 | Option | Description |
 | --- | --- |
-| `--dev-mode` | Has no effect: see [Limitations](#limitations). |
+| `--dev-mode` | Also enter development mode on the new branch, as [`data-model dev-mode`](#data-model-dev-mode) does, and print the `dev-…` branch that file writes must target. |
+
+With `--json`, the command prints `branchName`, `parentBranch` and `active`. Without
+`--dev-mode`, `branchName` is the new branch. With it, `branchName` is your `dev-…` branch,
+`parentBranch` is the new branch, and `active` is `true`.
 
 ### `data-model enable-branch`, `data-model disable-branch` {#data-model-enable-branch}
 
@@ -666,8 +670,6 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders
 
 ## Limitations
 
-- `data-model create-branch --dev-mode` creates the branch, but doesn't enter development
-  mode on it. Run [`data-model dev-mode`](#data-model-dev-mode) on the new branch instead.
 - `data-model commit` reports success even if your changes conflict with the branch they go
   to, and doesn't commit them there. In a script that commits to a branch others change,
   run [`data-model merge`](#data-model-merge) with `--branch` set to your `dev-…` branch
