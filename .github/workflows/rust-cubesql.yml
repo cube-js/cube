@@ -190,11 +190,23 @@ jobs:
       - name: Install zstd
         continue-on-error: true
         timeout-minutes: 3
-        run: apt-get update && apt-get install -y --no-install-recommends zstd
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          if [ "$TARGET" = aarch64-unknown-linux-gnu ]; then
+            # The sources of this image have 47 MB of package lists, on mirrors that often take minutes.
+            # The list with zstd has 2 MB, and this mirror is in the same cloud as the runners.
+            LIST="$RUNNER_TEMP/zstd.list"
+            echo 'deb [arch=amd64] http://azure.archive.ubuntu.com/ubuntu focal-updates universe' > "$LIST"
+            apt_zstd() { timeout 40 apt-get -o Dir::Etc::sourcelist="$LIST" -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 "$@"; }
+            if apt_zstd update && apt_zstd install -y --no-install-recommends zstd; then exit 0; fi
+          fi
+          apt-get update && apt-get install -y --no-install-recommends zstd
       - name: Restore dependencies
         id: deps
         continue-on-error: true
-        timeout-minutes: 15
+        # It takes up to 2 minutes, unless the download stalls. Compiling them again is faster than a long wait.
+        timeout-minutes: 5
         uses: ./.github/actions/native-deps
         with:
           command: restore
@@ -325,7 +337,8 @@ jobs:
       - name: Restore dependencies
         id: deps
         continue-on-error: true
-        timeout-minutes: 15
+        # It takes up to 2 minutes, unless the download stalls. Compiling them again is faster than a long wait.
+        timeout-minutes: 5
         uses: ./.github/actions/native-deps
         with:
           command: restore
@@ -434,7 +447,8 @@ jobs:
       - name: Restore dependencies
         id: deps
         continue-on-error: true
-        timeout-minutes: 15
+        # It takes up to 2 minutes, unless the download stalls. Compiling them again is faster than a long wait.
+        timeout-minutes: 5
         uses: ./.github/actions/native-deps
         with:
           command: restore
