@@ -1,6 +1,6 @@
 ---
 title: Alerts
-description: Get an email or a Slack message when a deployment's API goes down, a database query times out, a pre-aggregation build fails, or a build finishes.
+description: Get an email or a Slack message when a deployment's API goes down, a database query times out, a pre-aggregation build fails or succeeds, or a deployment build finishes.
 ---
 
 <Note>
@@ -12,8 +12,8 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 Monitoring alerts tell you by email, in the inbox and in Slack when something
 goes wrong with a deployment: its API stops answering, a query to the database
 times out, or a pre-aggregation build fails. They can also tell you when a
-build finishes. Use them to hear about a problem before the people who query
-the deployment do.
+pre-aggregation was built, or when a build of the deployment finishes. Use them
+to hear about a problem before the people who query the deployment do.
 
 To alert when a number on a dashboard changes, [set up a metric
 alert](/docs/explore-analyze/automations/create#set-up-a-metric-alert) in
@@ -44,13 +44,20 @@ Under **Event type**, pick what the alert watches when you create or edit it:
 | **API outages** | The deployment's [health checks](#how-api-outages-are-detected) keep failing | Yes |
 | **Database response timeouts** | A query to the data source runs past the [query timeout](/docs/data-modeling/configuration#query-timeout), and Cube cancels it | Yes |
 | **Pre-aggregation build failures** | A [pre-aggregation](/admin/monitoring/pre-aggregations) build fails | Yes |
+| **Pre-aggregation build successes** | A refresh of a pre-aggregation ends, and every partition it built succeeded | No |
 | **Build completed** | A build of the deployment finishes, whether it succeeded or failed | No |
-| **All** | Any of the events above | For the first three |
+| **All except pre-aggregation build successes** | Any other event in this table | For the first three |
 
 A resolved alert tells you that the problem has stopped (see [When alerts are
-resolved](#when-alerts-are-resolved)). **Build completed** is a single event, so
-it has no resolved alert. The subject of its email is `Build finished with
-status: success` or `Build finished with status: failed`.
+resolved](#when-alerts-are-resolved)). **Pre-aggregation build successes** and
+**Build completed** report single events, so they have no resolved alert.
+
+To hear about successful pre-aggregation builds, create a separate alert for
+**Pre-aggregation build successes**.
+
+**Build completed** is about builds of the deployment, not of its
+pre-aggregations. The subject of its email is `Build finished with status:
+success` or `Build finished with status: failed`.
 
 ### How API outages are detected
 
@@ -75,11 +82,14 @@ deployments you select, at least one.
 
 When several teams own pre-aggregations, create one **Pre-aggregation build
 failures** alert per team, and [send it](#recipients) to that team's people or
-Slack channel. Each team then hears only about its own pre-aggregations.
+Slack channel. Each team then hears only about its own pre-aggregations. To
+tell a team when its pre-aggregations were built, create an alert for
+**Pre-aggregation build successes** in the same way.
 
 {/* TODO: video — sending pre-aggregation alerts to the right team, by email or in Slack (GTM-436) */}
 
-Under **For pre-aggregations**, pick **Specific**, then add what the team owns:
+For either event type, under **For pre-aggregations**, pick **Specific**, then
+add what the team owns:
 
 - **A cube,** such as `orders`: the alert watches all of its pre-aggregations,
   including ones added later.
@@ -89,11 +99,12 @@ The field suggests the cubes and pre-aggregations built in the last 7 days. You
 can also type a name that it doesn't suggest.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3eff8b82-086d-47c3-a411-0f4bafea8cfc/-/format/auto/-/quality/smart/alert-pre-aggregations-light.png" alt="Create alert dialog with Pre-aggregation build failures selected, Specific selected under For pre-aggregations, and the orders cube and the users.main pre-aggregation in the field" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/01ee0e65-c775-488c-b466-3c779d7e6ad7/-/format/auto/-/quality/smart/alert-pre-aggregations-dark.png" alt="Create alert dialog with Pre-aggregation build failures selected, Specific selected under For pre-aggregations, and the orders cube and the users.main pre-aggregation in the field" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/747436c3-093c-440a-9c7d-ff55e4179f65/-/format/auto/-/quality/smart/alert-pre-aggregations-light.png" alt="Create alert dialog with Pre-aggregation build failures selected, Specific selected under For pre-aggregations, and the orders cube and the users.main pre-aggregation in the field" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9036dc0a-dff1-4db4-9ef5-617d5b710863/-/format/auto/-/quality/smart/alert-pre-aggregations-dark.png" alt="Create alert dialog with Pre-aggregation build failures selected, Specific selected under For pre-aggregations, and the orders cube and the users.main pre-aggregation in the field" />
 </Frame>
 
-An alert for the **All** event type always watches every pre-aggregation.
+An alert for the **All except pre-aggregation build successes** event type
+always watches every pre-aggregation for build failures.
 
 After you rename or remove a cube or a pre-aggregation, update the alerts that
 watch it. The list of alerts shows a warning icon when a watched name had no
@@ -113,8 +124,8 @@ Under **Send alerts to**, pick who gets the alert by email and in the inbox:
   [posts to Slack](#slack).
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/773905c1-4ca9-4349-a992-a3a5e28a41a9/-/format/auto/-/quality/smart/alert-recipients-light.png" alt="Create alert dialog with Specific users selected under Send alerts to, a user and an email address in the Recipients field, and a channel under Slack channels" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/464269a8-c096-4f9b-a08c-724ce52f3cf5/-/format/auto/-/quality/smart/alert-recipients-dark.png" alt="Create alert dialog with Specific users selected under Send alerts to, a user and an email address in the Recipients field, and a channel under Slack channels" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5966cb8a-9403-4be5-807c-e6600e564234/-/format/auto/-/quality/smart/alert-recipients-light.png" alt="Create alert dialog with Specific users selected under Send alerts to, a user and an email address in the Recipients field, and a channel under Slack channels" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3bd59917-6bb3-4eec-9e26-e22617390c4f/-/format/auto/-/quality/smart/alert-recipients-dark.png" alt="Create alert dialog with Specific users selected under Send alerts to, a user and an email address in the Recipients field, and a channel under Slack channels" />
 </Frame>
 
 If you type the email address of a user of the account, Cube adds that user
@@ -157,13 +168,19 @@ would arrive.
 | **API outages** | Up to about 8 minutes | Up to about 13 minutes |
 | **Database response timeouts** | Up to 5 minutes | Up to 10 minutes |
 | **Pre-aggregation build failures** | Up to about 15 minutes | Up to about 20 minutes |
+| **Pre-aggregation build successes** | Up to about 10 minutes | Up to about 15 minutes |
 | **Build completed** | At once | 5 minutes |
 
-Every 5 minutes, Cube looks for API outages, timed-out queries and failed
-pre-aggregation builds since its last look. An API outage takes about 3 more
-minutes to [count](#how-api-outages-are-detected). For a pre-aggregation build
-failure, Cube waits about 10 minutes after it finds the failure. If a retry
-builds the pre-aggregation in that time, nobody is alerted.
+Every 5 minutes, Cube looks for API outages, timed-out queries, and failed and
+successful pre-aggregation builds since its last look. An API outage takes about
+3 more minutes to [count](#how-api-outages-are-detected). For a pre-aggregation
+build failure, Cube waits about 10 minutes after it finds the failure. If a
+retry builds the pre-aggregation in that time, Cube sends no failure alert.
+
+For a pre-aggregation build success, both times count from when the last
+partition was built. Cube considers the refresh ended once 5 minutes have passed
+since then and no partition is queued or building, with [an
+exception](#limitations) for partitions that wait in the queue for over an hour.
 
 ### Get alert emails at once
 
@@ -178,16 +195,29 @@ when you're on call, turn off **Skip email if already read** under [Preferences
 
 ### How many alerts you get
 
-Cube alerts you once when a problem starts on a deployment. Until that alert is
-[resolved](#when-alerts-are-resolved), more failures of the same event type on
-that deployment, such as more timed-out queries, send no new alert. A problem on
-another deployment that the alert watches gets its own alert.
+For a problem, Cube alerts you once, when it starts on a deployment. Until that
+alert is [resolved](#when-alerts-are-resolved), more failures of the same event
+type on that deployment, such as more timed-out queries, send no new alert. A
+problem on another deployment that the alert watches gets its own alert.
 
 An alert that watches [specific pre-aggregations](#pre-aggregations), or whole
 cubes, tracks each pre-aggregation separately. Each one that fails gets its own
 email and inbox notification, and later its own resolved ones. In Slack, the
 failures that Cube finds in the same 5-minute look on one deployment share one
 message.
+
+An alert for **Pre-aggregation build successes** alerts you once when a refresh
+ends, not once per partition. A refresh here is any run of builds of a
+pre-aggregation: scheduled, started by a query, or [started by
+hand](/admin/monitoring/pre-aggregations#rebuild-partitions). Refreshes on one
+deployment that Cube finds in the same 5-minute look share one email, one inbox
+notification and one Slack message, even if the alert watches specific
+pre-aggregations. If the latest build of any partition in the refresh failed or
+was canceled, you get no success alert for that refresh.
+
+A success is reported every time, even if the last one was recent, except when
+refreshes [follow each other closely](#limitations). If your pre-aggregations
+refresh often, [pick only the ones you need](#pre-aggregations).
 
 ## When alerts are resolved
 
@@ -307,6 +337,13 @@ roles][ref-custom-roles-api].
 - Changing which events, deployments or pre-aggregations an alert watches can
   close its open problems without a resolved alert. If the alert still covers a
   problem, the next failure sends a new alert.
+- A pre-aggregation that rebuilds with gaps shorter than about 10 minutes can
+  send fewer **Pre-aggregation build successes** alerts than it has refreshes, or
+  none, because Cube may not see each refresh end. Check its [build
+  history](/admin/monitoring/pre-aggregations#build-history) instead.
+- If a partition is still in the queue after an hour, and the other partitions
+  are done, the refresh ends with no **Pre-aggregation build successes** alert.
+  If the partition is built later, it counts as a separate refresh.
 - The role builder doesn't offer the alert actions. Use the CLI or API instead:
   create a role as in [Give a teammate access to
   alerts](#give-a-teammate-access-to-alerts), or [update an existing
