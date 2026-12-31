@@ -202,8 +202,8 @@ const BATCH_SIZE: usize = 8192;
 const GATHERED_SIZE: usize = 16 << 20;
 /// Planning and expression evaluation recurse over deep queries.
 pub const THREAD_STACK_SIZE: usize = 8 << 20;
-/// Time to undo a write that failed.
-const CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
+/// Time to undo a write that failed. Lets storage that didn't answer be asked once more.
+const CLEANUP_TIMEOUT: Duration = Duration::from_secs(2 * storage::IO_TIMEOUT.as_secs() + 30);
 /// Bytes in a row of a join input whose columns are not known.
 const ASSUMED_ROW_SIZE: usize = 64;
 /// How often a query runs when it loses workers. The last time counts too.
