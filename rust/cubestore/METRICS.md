@@ -138,6 +138,7 @@ Tagged `location` (the stream location of the table).
 | `cs.remote_fs.files_to_remove.count` / `.size`, `cs.remote_fs.files_removed.count` | gauge / counter | | Remote storage cleanup |
 | `cs.iceberg.file_cache.read_bytes`, `cs.iceberg.file_cache.fetched_bytes` | counter | | Bytes of Iceberg files that were read from the local disk, and from object storage |
 | `cs.iceberg.file_cache.size` | gauge | | Bytes of Iceberg files on the local disk |
+| `cs.iceberg.spill.size` | gauge | | Bytes of temporary files that Iceberg queries of the process keep on the local disk, at most `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`. Reported every 5 s from the first Iceberg query on |
 | `cs.warmup.missing` | counter | | Warmup files gone before the pass reached them |
 | `cs.cachestore.*` | | | Cache store size, TTL buffer, eviction and GC queue |
 | `cs.metastore.queue_size`, `cs.metastore.*_operation.ms` | | | Defined but not emitted |
