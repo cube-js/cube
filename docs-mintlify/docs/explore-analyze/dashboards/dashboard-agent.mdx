@@ -165,7 +165,8 @@ You can ask, for example:
 On a published dashboard, the values go into the page's URL, as with controls
 you change by hand. You can reload, bookmark or share the filtered view. The URL
 keeps it, including the filters you cleared, with a few exceptions: controls on
-tabs that aren't open, **Disabled** filters, and [these
+tabs that aren't open, **Disabled** filters, a filter that [allows none of the
+values you asked the agent for](#limitations), and [these
 cases][ref-link-limitations].
 
 On an [embedded][ref-embedding] dashboard, the agent changes controls the same
@@ -200,9 +201,9 @@ The agent sets the filters and switchers that are outside tabs or on the tabs yo
 have open. A filter or switcher [placed in a tab][ref-controls-in-a-tab] changes
 only that tab's charts, and the agent tells you which tab's charts changed.
 
-When a field's only filter or switcher of the type you need is on a tab that
-isn't open, the agent doesn't set it or add another one. Open that tab, then ask
-again.
+When a field's only **Visible** filter or switcher of the type you need is on a
+tab that isn't open, the agent doesn't set it or add another one. Open that tab,
+then ask again.
 
 The agent can pick a preset of a parent control on any tab, open or not. The
 preset can set controls on other tabs too, so the charts there can change.
@@ -213,17 +214,19 @@ Each control limits what the agent can pick:
 
 - A time granularity switcher takes only its [allowed
   granularities][ref-allowed-granularities], custom ones included. Asked to
-  _"show it by fiscal year"_, the agent picks **Fiscal Year**. It never picks a
-  granularity the data model [no longer
+  _"show it by fiscal year"_, the agent picks **Fiscal Year** if the switcher
+  allows it. A switcher that the agent added doesn't, until you [change its
+  allowed granularities][ref-added-switcher-granularities]. The agent never picks
+  a granularity the data model [no longer
   defines][ref-granularities-no-longer-defined].
 - A time filter takes only its [allowed operators][ref-allowed-operators].
   When your request needs another one, such as `between` for a range, the agent
   leaves the filter as it is and tells you which operators it allows.
 - A string filter on `is` or `is not` takes only its [**Allowed
   values**][ref-allowed-values], if any are checked. Any other value is left
-  out. If that leaves none, the filter keeps the value it has. The exception is a
-  field with several filters, where [one filter can end up empty when another
-  takes the value][ref-several-filters].
+  out. If that leaves none, the filter keeps the value it has, though [not always
+  after a reload](#limitations). On a field with several filters, [one filter can
+  end up empty when another takes the value][ref-several-filters].
 - A field switcher takes only a field it offers: one of its
   [**Alternatives**][ref-field-switcher] or the field it replaces.
 - A parent control takes only one of its presets. The agent can add presets only
@@ -320,8 +323,15 @@ Mode][ref-creator-mode].
 ## Changing the dashboard
 
 You can also ask the agent for a lasting change, such as adding a chart,
-changing a widget, or renaming the dashboard. What it does depends on your
-access to the dashboard's [workbook][ref-workbooks]:
+changing a widget, or renaming the dashboard.
+
+On an [embedded][ref-embedding] dashboard, the agent can't change or copy the
+dashboard, create reports, or change the data model. The one exception is in
+[Creator Mode][ref-creator-mode], where it can [put the controls you added into
+the draft](#promoting-the-controls-you-added).
+
+On a published dashboard, what the agent does depends on your access to the
+dashboard's [workbook][ref-workbooks]:
 
 - **You can edit the workbook** (see [sharing][ref-sharing]). The agent changes
   the dashboard's draft, and the published dashboard stays as it is. Click
@@ -342,8 +352,8 @@ access to the dashboard's [workbook][ref-workbooks]:
   [Dynamic controls][ref-dynamic-controls] widget, and the copy holds them as
   its own controls, placed as [Duplicate][ref-duplicate-added-controls] places
   them.
-- **You can do neither.** The agent answers questions and changes your view of
-  the controls.
+- **You can do neither.** The agent doesn't make the change or a copy. It still
+  answers questions and changes your view of the controls.
 
 In the first two cases, the agent can also create reports, in the workbook if you
 can edit it and in your copy if you can't. If your role lets you [edit the data
@@ -358,11 +368,6 @@ model][ref-roles], the agent can change the data model too.
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
-
-On an [embedded][ref-embedding] dashboard, the agent can't change or copy the
-dashboard, create reports, or change the data model. The one exception is in
-[Creator Mode][ref-creator-mode], where it can [put the controls you added into
-the draft](#promoting-the-controls-you-added).
 
 ## Attachments
 
@@ -393,6 +398,17 @@ for the keyboard shortcut and the limits on size and number.
   value][ref-default-values] and only repeats the other filter's value: the
   agent clears both. A default from a user attribute or from the data counts as
   a default value.
+- The agent can say that it set a control to a value that the control doesn't
+  offer, such as one that a filter's [**Allowed values**][ref-allowed-values]
+  leave out. Check the control to see its value.
+- When a filter [keeps its value](#values-the-agent-picks-from) because its
+  **Allowed values** include none of the values you asked for, a reload can open
+  the filter on its default. If you had picked another value before, pick it again
+  after the reload.
+- The agent can't refresh the dashboard. On a published dashboard, click [**Refresh
+  all charts**][ref-data-freshness] on the freshness indicator instead. An embedded
+  dashboard has no such button: the application that embeds it [decides when the
+  charts refresh][ref-embed-auto-refresh].
 - The agent can't run [Python analysis][ref-python-analysis], which is in preview.
   Once it's activated for your account, ask for it in [Analytics
   Chat][ref-analytics-chat], or ask the [Workbook Agent][ref-workbook-agent] if
@@ -426,6 +442,7 @@ for the keyboard shortcut and the limits on size and number.
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls
 [ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
+[ref-embed-auto-refresh]: /embedding/iframe/dashboards#auto-refresh
 [ref-embedding]: /embedding/iframe/dashboards
 [ref-creator-mode]: /embedding/iframe/creator-mode
 [ref-multi-agent]: /admin/ai/multi-agent
@@ -440,4 +457,6 @@ for the keyboard shortcut and the limits on size and number.
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
 [ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/switchers#allowed-granularities
+[ref-added-switcher-granularities]: /docs/explore-analyze/workbooks#limitations
+[ref-data-freshness]: /docs/explore-analyze/dashboards#data-freshness
 [ref-granularities-no-longer-defined]: /docs/explore-analyze/dashboards/widgets/switchers#granularities-no-longer-defined
