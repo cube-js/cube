@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM node:24.22.3-trixie-slim AS base
 
 ARG IMAGE_VERSION=dev
@@ -171,8 +172,6 @@ RUN --mount=type=bind,source=tsconfig.json,target=tsconfig.json \
     yarn tsc $PROJECTS & TSC=$!; \
     yarn lerna run build --scope @cubejs-client/playground --scope @cubejs-client/ngx && wait $TSC
 
-RUN find . -name 'node_modules' -type d -prune -exec rm -rf '{}' +
-
 FROM base AS final
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -182,7 +181,8 @@ RUN apt-get update \
     && update-alternatives --install /usr/bin/python python /usr/bin/python3.13 1 \
     && apt-get clean
 
-COPY --from=build /cubejs .
+# node_modules comes from prod_dependencies below
+COPY --from=build --exclude=**/node_modules /cubejs .
 COPY --from=prod_dependencies /cubejs .
 
 # By default Node dont search in parent directory from /cube/conf, @todo Reaserch a little bit more
