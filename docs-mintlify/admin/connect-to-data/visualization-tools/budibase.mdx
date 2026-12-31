@@ -41,8 +41,8 @@ attributes][ref-user-attributes] and [access policies][ref-dap] apply.
 
 The token expires after 365 days, or sooner if an admin [lowered the
 maximum][ref-token-lifetime]. When you regenerate it, the old token stops
-working at once, so paste the new one into the Budibase data source and
-connection that use it.
+working, though [not always at once][ref-token-limitations]. Paste the new one
+into the Budibase data source and connection that use it.
 
 ## Connect from Cube Core
 
@@ -188,10 +188,13 @@ Both queries above return a `month` column and a numeric `orders` column.
 
 ### A JSON query fails with `Continue wait`
 
-The query ran longer than the [`Continue wait`][ref-continue-wait] interval.
-Cube keeps running it and returns the rows once it finishes, so send the query
-again. To avoid the wait, speed the query up with a
-[pre-aggregation][ref-pre-aggregations].
+The query didn't finish within the [`Continue wait`][ref-continue-wait]
+interval: it's slow, or it waits in the queue behind other queries. Send the
+query again until it returns the rows. A query that has started keeps running in
+the meantime. Cube removes a query that's still in the queue if nothing requests
+it for 120 seconds, by default. To avoid the wait, speed up a slow query with a
+[pre-aggregation][ref-pre-aggregations], or raise the
+[concurrency][ref-concurrency] if queries wait in the queue.
 
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
@@ -203,9 +206,11 @@ again. To avoid the wait, speed the query up with a
 [ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-token-lifetime]: /reference/core-data-apis#limit-how-long-personal-tokens-last
+[ref-token-limitations]: /reference/core-data-apis#limitations
 [ref-jwt-generate]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
+[ref-concurrency]: /admin/connect-to-data/concurrency
 [link-budibase-ips]: https://docs.budibase.com/docs/external-data-sources

@@ -286,6 +286,11 @@ BI tools such as Tableau and SQL clients connect through the
 3. Click **Copy and hide**, and paste the token into your tool. Cube shows the
    token only this once.
 
+If an admin [turned off personal
+tokens](/reference/core-data-apis#turn-off-personal-tokens-for-the-whole-account),
+you can't generate one, and a token you already have stops working. Ask an admin
+how to connect your tool.
+
 Under **Connection instructions**, select a deployment to see what your tool
 needs: the host, port, database and user name for the SQL API, with a `psql`
 command to try, and a sample request for the REST (JSON) API. Use the token as
@@ -310,8 +315,9 @@ tell which token your tools use and when to replace it.
 
 <Warning>
 
-**Regenerate token** and **Revoke** stop the current token from working at
-once, and every tool that uses it loses access.
+**Regenerate token** and **Revoke** stop the current token from working, though
+[not always at once](/reference/core-data-apis#limitations). Every tool that
+uses it loses access.
 
 </Warning>
 
