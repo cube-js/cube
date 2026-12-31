@@ -2,7 +2,7 @@
 
 use crate::iceberg::client_storage::ClientStorage;
 use crate::iceberg::hdfs::{is_hdfs, HdfsStorage};
-use crate::iceberg::storage::{azure_endpoint, IcebergStorageFactory};
+use crate::iceberg::storage::{azure_endpoint, IcebergStorageFactory, IO_TIMEOUT};
 use crate::remotefs::IcebergAccess;
 use bytes::Bytes;
 use futures::stream::{BoxStream, StreamExt};
@@ -415,7 +415,7 @@ fn open(config: &StorageConfig, location: &str) -> Result<Operator> {
     };
     Ok(operator
         .map_err(storage_error)?
-        .layer(TimeoutLayer::new())
+        .layer(TimeoutLayer::new().with_io_timeout(IO_TIMEOUT))
         .layer(RetryLayer::new()))
 }
 
