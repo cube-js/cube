@@ -30,9 +30,9 @@ else made shows **No access to source SQL** instead of its query and results.
 Open a Source SQL tab in one of these ways:
 
 - **From a new tab,** open **Source tables**, then pick a data source, a schema
-  and a table. The tab starts with a query that selects the first 100 rows of
-  that table. Click **Run** to see them. **Source tables** shows only when it's
-  enabled for the [new tab page][ref-new-tab-page].
+  and a table. The tab shows the first 100 rows of that table. If
+  [auto-run][ref-auto-run] is off, click **Run** to see them. **Source tables**
+  shows only when it's enabled for the [new tab page][ref-new-tab-page].
 - **From a new tab,** open the dropdown next to **Paste semantic SQL query**
   and select **Paste source SQL query** to start with an empty editor.
 
@@ -123,7 +123,9 @@ To start from a table, hover over it in a schema's list of tables and click
 **Query table**. In a table's list of columns, click **Query** at the top
 instead. Either one replaces the tab's query with one that selects the first
 100 rows of the table, with the names quoted the way the data source expects.
-Click **Run** to run it.
+In a tab that hasn't run a query yet, the new query runs by itself. If the tab
+already shows results or an error, or if [auto-run][ref-auto-run] is off, click
+**Run**.
 
 To copy a name into your query, hover over a schema, table or column and click
 **Copy name**. A schema copies as `schema`, a table as `schema.table`, and a
@@ -161,31 +163,29 @@ With an empty list, you can still run queries such as `EXPLAIN`.
 
 Write the query in the SQL dialect of the data source, then click **Run** or
 press **Cmd+Enter** (macOS) or **Ctrl+Enter** (Windows and Linux). A Source
-SQL tab doesn't run as you type. While a query runs, click **Run** again to
+SQL tab doesn't run as you type. With [auto-run][ref-auto-run] on, a saved tab
+runs its query when you open it. While a query runs, click **Run** again to
 cancel it.
 
-By default, a Source SQL tab runs only `SELECT`, `WITH`, `EXPLAIN`, `SHOW`
-and `DESCRIBE` statements. It rejects any other statement, even one that only
-reads, such as Cube Store's `QUEUE LIST`. This applies to Cube Store and to the
-queries the agent runs as well. To run any other statement, such as
-`CREATE`, `DROP` or `QUEUE LIST`, turn on **Enable DDL operations in SQL** in
-the deployment's **Settings → Configuration**.
+By default, a Source SQL tab runs only `SELECT`, `WITH`, `EXPLAIN`, `SHOW`,
+`DESCRIBE`, `ANALYZE`, `CHECK`, `GET` and `HELP` statements, if the data source
+supports them. Any other statement fails with **No permission to execute this
+query**, even one that only reads, such as Cube Store's `QUEUE LIST`. So does an
+allowed statement with a write keyword in it, such as `SELECT ... INTO` or
+`SHOW CREATE TABLE`. This applies to Cube Store and to the queries the agent
+runs as well. To run such statements, turn on **Enable DDL operations in SQL**
+in the deployment's **Settings → Configuration**.
 
 <Warning>
 
 With **Enable DDL operations in SQL** on, everyone with the **Query data
 sources with SQL** permission, and the agent working for them, can change and
-drop tables in your data sources, as far as the data source credentials allow. In Cube Store, they can
-drop the tables of built pre-aggregations. With [Iceberg tables](/docs/pre-aggregations/iceberg-tables), which are in preview,
-they can create sources, and replace the catalog address and credentials of existing ones.
-They can create and drop namespaces and tables, add, change and delete rows, and change the
-name, columns, partitioning and properties of tables. They can create, move and drop
-[branches and tags](/docs/pre-aggregations/iceberg-branches), and delete old snapshots and
-files. They can create, replace and drop
-[Iceberg views](/docs/pre-aggregations/iceberg-views). They can also run the
+drop tables in your data sources, as far as the data source credentials allow.
+In Cube Store, they can drop built pre-aggregations, change
+[Iceberg sources and tables][ref-iceberg-tables] (in preview), and run
 [cache and queue][ref-cubestore-cache-queue] and
-[store maintenance and recovery][ref-cubestore-maintenance] commands, such as
-`SYS METASTORE TRUNCATE`, which can't be undone.
+[maintenance][ref-cubestore-maintenance] commands. Some of these can't be
+undone, such as `SYS METASTORE TRUNCATE`.
 
 </Warning>
 
@@ -272,12 +272,17 @@ Viewer roles, see **No access to source SQL** in its place. To share a chart wit
 - In results, a JSON or other structured value is cut to its first 100
   characters. To see all of it, cast it to text in the query, such as
   `payload::text` in Postgres.
+- A `SELECT` with an unquoted column name or alias that is also a write keyword,
+  such as `update` or `delete`, fails with **No permission to execute this
+  query**. Quote the name the way the data source expects, such as `"update"` in
+  Postgres.
 - If Cube can't read the deployment's row limits, for example on an older Cube
   version, a Source SQL tab returns up to 5,000 rows, and the **Row limit**
   popover shows 5,000 as the default and the maximum.
 
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#actions
+[ref-auto-run]: /docs/data-modeling/configuration#auto-run
 [ref-new-tab-page]: /docs/explore-analyze/workbooks#configuring-the-launchpad
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-pre-aggregations]: /docs/pre-aggregations

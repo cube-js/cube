@@ -110,8 +110,8 @@ On every deployment type:
 - **Use Cube authentication for Chat and embedding APIs**
   (`enableCubeAuthForChat`): let the [Chat
   API][ref-chat-api-auth] and embedding APIs accept a Cube token.
-- **Enable DDL operations in SQL** (`enableSqlRunnerDdl`): allow statements other than `SELECT`,
-  `WITH`, `EXPLAIN`, `SHOW` and `DESCRIBE`, such as `CREATE` and `DROP`, in
+- **Enable DDL operations in SQL** (`enableSqlRunnerDdl`): allow statements other than the
+  [ones that run by default][ref-source-sql-statements], such as `CREATE` and `DROP`, in
   [Source SQL tabs][ref-source-sql], [source SQL in Explore][ref-explore-source-sql], the
   [SQL Runner][ref-sql-runner], the [Snowflake semantic views][ref-snowflake-semantic-views] push,
   and SQL that the agent, its [automation runs][ref-automation-tools] or an
@@ -407,6 +407,7 @@ the variable and use the flag.
 [ref-scalability-cube-store]: /admin/deployment/scalability#sizing-cube-store-workers
 [ref-snowflake-semantic-views]: /docs/integrations/snowflake-semantic-views
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs
+[ref-source-sql-statements]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-sql-runner]: /docs/data-modeling/sql-runner
 [ref-staging-available]: /admin/deployment/environments#keep-a-staging-environment-available

@@ -52,10 +52,11 @@ check that a pre-aggregation returns the results you expect:
 An additional data source appears in the list only when at least one cube
 uses it as its [data source][ref-cube-datasource].
 
-By default, SQL Runner runs only `SELECT`, `WITH`, `EXPLAIN`, `SHOW` and
-`DESCRIBE` statements. To run any other statement, such as `CREATE` or `DROP`,
-turn on **Enable DDL operations in SQL** in the deployment's **Settings →
-Configuration**. Read [the risks of this setting][ref-source-sql-ddl] first.
+By default, SQL Runner runs only [the statements that a Source SQL tab
+runs][ref-source-sql-ddl], such as `SELECT` and `EXPLAIN`. To run any other
+statement, such as `CREATE` or `DROP`, turn on **Enable DDL operations in SQL**
+in the deployment's **Settings → Configuration**. Read [the risks of this
+setting][ref-source-sql-ddl] first.
 
 ## Run a query with a security context
 

@@ -158,6 +158,10 @@ A view's [`meta.auto_run`][ref-view-auto-run] setting takes precedence over
 this switch, and the auto-run toggle a user sets in a tab
 takes precedence over both.
 
+A [Source SQL tab][ref-source-sql-running] has no toggle and doesn't run as you type. With
+auto-run on, it runs when you open it, or when you pick a table in a tab that hasn't run
+a query yet.
+
 Environment variable: [`CUBEJS_AUTO_RUN_MODE`][ref-env-auto-run].
 
 ## Applying changes
@@ -213,6 +217,7 @@ environment][ref-environments-dev] of the branch you have open.
 [ref-explore]: /docs/explore-analyze/explore
 [ref-workbooks]: /docs/explore-analyze/workbooks/querying-data
 [ref-workbooks-limiting]: /docs/explore-analyze/workbooks/querying-data#limiting
+[ref-source-sql-running]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs#row-limit
 [ref-view-auto-run]: /reference/data-modeling/view#auto_run
 [ref-environments-prod]: /admin/deployment/environments#production-environment
