@@ -282,17 +282,17 @@ that agent. See
 
 ### Usage Analytics
 
-`describe_usage_analytics` and `query_usage_analytics` let admins ask how their account uses
-Cube and what it costs. See
+On [Premium and above plans](https://cube.dev/pricing), `describe_usage_analytics` and
+`query_usage_analytics` let admins ask how their account uses Cube and what it costs. See
 [Usage Analytics](/docs/integrations/mcp-server/tools#usage-analytics).
 
 ### How model edits stay safe
 
 Data model edits go to a personal development branch, and publishing them takes a
 separate step. In a client that supports MCP elicitation, Cube asks you to
-[confirm it in a form](/docs/integrations/mcp-server/tools#confirm-a-publish-in-a-form). In
-other clients, one tool can skip that step: if the deployment allows direct commits to the
-deploy branch, `commit_data_model_changes` can publish to it without a prompt. See
+[confirm it in a form](/docs/integrations/mcp-server/tools#confirm-publishing-in-a-form). In
+other clients, `commit_data_model_changes` can publish without a prompt if the deployment
+allows direct commits to the deploy branch. See
 [How model edits stay safe](/docs/integrations/mcp-server/tools#how-model-edits-stay-safe).
 
 ## Troubleshooting

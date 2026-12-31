@@ -30,7 +30,7 @@ The tables below give each tool's annotation under **Access**:
 
 One write tool, `commit_data_model_changes`, can publish to the deploy branch without a
 prompt if the deployment allows direct commits to that branch and the client doesn't
-support [confirmation forms](#confirm-a-publish-in-a-form). See
+support [confirmation forms](#confirm-publishing-in-a-form). See
 [How model edits stay safe](#how-model-edits-stay-safe).
 
 ## Select a deployment and agent
@@ -285,6 +285,11 @@ with `onprogress` and `resetTimeoutOnProgress`, keeps waiting for the result. `c
 for them. [This Node.js example][ref-node-timeout] sets 10 minutes for `chat`.
 `load_query_results` can need up to 15 minutes when the query has period comparisons, but
 the single endpoint cuts it at [10 minutes](#limitations).
+
+In a client that supports confirmation forms, `merge_to_default_branch` waits for you to
+answer the form, and so does `commit_data_model_changes` when it commits to the deploy
+branch. [Confirm publishing in a form](#confirm-publishing-in-a-form) gives the request
+timeout these calls need.
 
 Cube pings each open session stream every 30 seconds, so an idle session stays open while
 the client answers the pings.
@@ -677,10 +682,15 @@ the transcript. **View all automations** and **Manage all automations** don't re
 
 ## Usage Analytics
 
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
 These tools read your account's [Usage Analytics][ref-usage-analytics]: how people, API
-clients and AI features use Cube, and what that costs. They're offered only to admins, on
-accounts that have Usage Analytics. A custom role with **View Usage Analytics** isn't
-enough.
+clients and AI features use Cube, and what that costs. They're offered only to admins. A
+custom role with **View Usage Analytics** isn't enough.
 
 | Tool | Description | Access |
 | --- | --- | --- |
@@ -747,15 +757,15 @@ These rules keep a client's edits off production until you publish them:
   that isn't a dev branch.
 - **Merging to the deploy branch prompts.** `merge_to_default_branch`, which publishes a
   committed branch, is annotated destructive, so clients that honor annotations ask you to
-  confirm it. In a client that supports it, Cube also asks you to
-  [confirm in a form](#confirm-a-publish-in-a-form).
+  confirm it. In a client that supports
+  [confirmation forms](#confirm-publishing-in-a-form), Cube also shows you one.
 - **Deploy-branch writes are checked on each call.** A role with **Edit data model on dev
   branches** sees all these tools, but `merge_to_default_branch` and `commit_data_model_changes`
   with `confirmPublishToDefaultBranch` fail for it.
 
 <Warning>
 
-In a client that doesn't show [confirmation forms](#confirm-a-publish-in-a-form),
+In a client that doesn't show [confirmation forms](#confirm-publishing-in-a-form),
 `commit_data_model_changes` can publish to the deploy branch without a prompt when **Allow
 direct commits to this branch** is on in the deployment's
 [production branch settings][ref-production-branch-settings]. It's off by default, and
@@ -764,15 +774,14 @@ keeping it off rules this out. If you need it on,
 users **Edit data model on dev branches** instead of **Edit data model**.
 
 With the setting on, you can commit a dev branch that was created from the deploy branch
-straight to it. In a client that supports it, Cube first asks you to
-[confirm in a form](#confirm-a-publish-in-a-form). In other clients, the call only has to set
+straight to it. In a client without confirmation forms, the call only has to set
 `confirmPublishToDefaultBranch`. The tool isn't annotated destructive, so the client may run
 it without asking you. Only the tool's own description stands in the way: it tells the client
 to set the flag only when you explicitly ask, and never to retry a refusal on its own.
 
 </Warning>
 
-#### Confirm a publish in a form
+#### Confirm publishing in a form
 
 In a client that supports MCP elicitation, the part of MCP that lets a server ask the user
 for input, Cube shows you a form before `merge_to_default_branch` publishes, and before
