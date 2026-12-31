@@ -1,6 +1,6 @@
 use std::mem::ManuallyDrop;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 use std::time::Duration;
 use testcontainers::core::error::{ClientError, TestcontainersError};
@@ -58,23 +58,29 @@ static DB_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Pulls that break off are retried, because testcontainers doesn't do it.
 /// Other errors fail at once.
+///
+/// The retries are for the whole process: after a failure, every test that
+/// needs Postgres gets here again, and shouldn't wait as well.
 async fn start_pg_container() -> PgContainer {
     const RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs(10)];
+    static RETRIES: AtomicUsize = AtomicUsize::new(0);
 
-    let mut delays = RETRY_DELAYS.into_iter();
     loop {
-        let result = Postgres::default().with_tag("16-bookworm").start().await;
-        match (result, delays.next()) {
-            (Ok(container), _) => return container,
-            (
-                Err(err @ TestcontainersError::Client(ClientError::PullImage { .. })),
-                Some(delay),
-            ) => {
-                eprintln!("Failed to pull the Postgres image, next attempt in {delay:?}: {err}");
-                tokio::time::sleep(delay).await;
-            }
-            (Err(err), _) => panic!("Failed to start Postgres container: {err:?}"),
-        }
+        let err = match Postgres::default().with_tag("16-bookworm").start().await {
+            Ok(container) => return container,
+            Err(err) => err,
+        };
+        let is_pull = matches!(
+            err,
+            TestcontainersError::Client(ClientError::PullImage { .. })
+        );
+        let delay = RETRY_DELAYS.get(RETRIES.load(Ordering::Relaxed));
+        let Some(delay) = delay.filter(|_| is_pull) else {
+            panic!("Failed to start Postgres container: {err:?}");
+        };
+        RETRIES.fetch_add(1, Ordering::Relaxed);
+        eprintln!("Failed to pull the Postgres image, next attempt in {delay:?}: {err}");
+        tokio::time::sleep(*delay).await;
     }
 }
 
