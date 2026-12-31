@@ -897,7 +897,8 @@ jobs:
           context: .
           file: ./packages/cubejs-docker/${{ matrix.dockerfile }}
           platforms: linux/amd64
-          push: true
+          # zstd packs and unpacks the layers faster than gzip. It needs the OCI media types.
+          outputs: type=registry,compression=zstd,oci-mediatypes=true
           # Keeps a plain image manifest, which docker-dev-attest pushes and attests by its digest
           provenance: false
           tags: localhost:5000/cubejs/cube:${{ matrix.tag }}
