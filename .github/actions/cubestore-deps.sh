@@ -44,9 +44,12 @@ versions() {
   printf '%s\n\n%s\n' "$LOCK" "$MANIFESTS"
 }
 
-# The profiles of the workspace, which apply to all crates
+# The settings of the profile of the build, which apply to all crates. Other profiles don't change its output.
 profiles_of() {
-  awk '/^\[/ { found = /^\[profile[.]/ } found && NF && !/^#/' "$1"
+  # cargo test uses test, which inherits from dev
+  NAMES="$PROFILE"
+  if [[ "$PROFILE" == dev ]]; then NAMES="dev|test"; fi
+  awk -v header="^[[]profile[.]($NAMES)[].]" '/^\[/ { found = $0 ~ header } found && NF && !/^#/' "$1"
 }
 
 # One line per crate and set of features it is compiled with. Cargo.lock doesn't have them, so a Cargo.toml can change
