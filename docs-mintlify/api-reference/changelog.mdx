@@ -23,8 +23,8 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 
   ### Fixed
 
-  - A branch whose name has `#` or `%` can be queried at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`. Percent-encode the two characters in the URL, and leave `/` as is. The description of [`GET /api/v1/deployments/{deploymentId}/queryable-branches`](/api-reference/environments/list-the-branches-the-caller-can-query-now) now says so.
-  - [`GET /api/v1/deployments/{deploymentId}/environments`](/api-reference/environments/get-deployment-environments) returns the REST URL of a branch environment in the same form, so a `/` in the branch name is no longer encoded as `%2F`.
+  - [`GET /api/v1/deployments/{deploymentId}/environments`](/api-reference/environments/get-deployment-environments) returns the REST URL of a branch environment with any `/` in the branch name left as is. Before, it was encoded as `%2F`.
+  - The description of [`GET /api/v1/deployments/{deploymentId}/queryable-branches`](/api-reference/environments/list-the-branches-the-caller-can-query-now) now says to leave `/` in a branch name as is in the URL.
 </Update>
 
 <Update label="2026-12-28" description="v0.45.0" tags={["Added","Fixed"]}>

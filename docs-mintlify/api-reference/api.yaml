@@ -4603,8 +4603,8 @@ paths:
           enabled.
 
 
-          Query a branch at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with `#` and `%` in the
-          name percent-encoded and `/` left as is. Take `deploymentUrl` from [Get
+          Query a branch at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with any `/` in the
+          name left as is. Take `deploymentUrl` from [Get
           deployment](/api-reference/deployments/get-deployment).
 
 
@@ -10303,11 +10303,9 @@ paths:
         content: >-
           Enabling a branch keeps its staging environment available at
           `<deploymentUrl>/dev-mode/{branchName}/cubejs-api/v1` even when nobody has the branch
-          selected in Cube. If the branch name has `#` or `%`, [encode them in the
-          URL](/api-reference/environments/list-the-branches-the-caller-can-query-now). It still
-          suspends after 10 minutes without requests and resumes on the next one. Disabled (the
-          default), it is available only while someone has the branch selected. Enabled branches are
-          the ones that [Get deployment
+          selected in Cube. It still suspends after 10 minutes without requests and resumes on the
+          next one. Disabled (the default), it is available only while someone has the branch
+          selected. Enabled branches are the ones that [Get deployment
           environments](/api-reference/environments/get-deployment-environments) lists with
           `type=staging`, along with their endpoints. Only shared branches qualify — personal dev
           branches and the deploy branch are rejected.
