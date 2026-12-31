@@ -214,8 +214,10 @@ out of **Rows** and **Columns**, and [filter][ref-filtering] on whole days with 
 start and an end, such as last month.
 
 On the **Pivot** tab, click the calculator icon on the measure, then pick a period
-under **Compare periods**. **Previous period** is the period right before: the month
-before in a monthly table, or, with no date in the table, with a filter on one month.
+under **Compare periods**. **Previous period** is the period right before. In a
+monthly table, that's the month before. With only a date filter, it's the range of the
+same length right before the filter's range, such as the month before for a filter on
+one calendar month.
 The other periods on offer
 [depend on the granularity, or on the length of the date range][ref-comparing-periods].
 
@@ -247,9 +249,10 @@ the distinct count. Totals cover the query's full result, even with a row limit.
 Dimension filters apply to totals, but measure filters don't, so a total also
 includes the groups a measure filter hides.
 [Calculations][ref-calculated-fields] based on window functions, such as **Running
-total** and **% of total**, get no total. **% of row total** and **% of column total**,
-in the menu of a measure's calculator icon, do, unless the exploration has a measure
-filter. For what else gets no total, see [Limitations](#limitations).
+total** and **% of total**, get no total. **% of row total** and **% of column total**
+get one, unless the exploration has a measure filter. They show each value as a share of
+its row's or column's total, and you'll find them in the menu of a measure's calculator
+icon. For what else gets no total, see [Limitations](#limitations).
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/microsoft-excel/column-totals.png" alt="Display tab of the Cube for Excel pane with Column totals on, next to a pivot of orders by status and gender that ends with a bold Total row" />
@@ -326,6 +329,9 @@ To update an exploration with fresh data, open the **⋮** menu on its row and
 click **Refresh**. This updates every placement of the exploration in the
 current workbook. A placement whose data hasn't changed is left as it is.
 
+A refresh can overwrite your own notes and formulas next to the exploration without
+asking. See [Limitations](#limitations).
+
 A placement shows **Out of date** when someone edited the exploration after the
 placement was last written. Refresh it to apply the changes.
 
@@ -335,6 +341,9 @@ To refresh every placement in the workbook, click the **Refresh all** button at
 the top of the home. To stop the run, click **Stop** in the footer. A placement
 that fails shows the reason on its row. The run continues if you go to another
 screen in the pane.
+
+This can also overwrite your own notes and formulas next to an exploration. See
+[Limitations](#limitations).
 
 <Frame>
   <img src="https://lgo0ecceic.ucarecd.net/cd2cd131-4684-4abd-a1f5-1e7d9a067512/-/format/auto/-/quality/smart/excel-refresh-all-run.png" alt="Workbook home of the Cube for Excel pane during Refresh all, with one exploration Refreshing, one Queued, one with No changes, and the 1 of 3 refreshed footer with the Stop button" />
@@ -391,7 +400,8 @@ choose, **Run** and **Save** are off for these tables.
 
 The notice appears only for saved explorations, and only while a table on the copy still
 matches its last run. If someone edited the table's cells or refreshed the original with
-new data, [duplicate the exploration](#duplicate-an-exploration) onto the copied sheet
+new data, or you clicked **Keep as is** earlier, [duplicate the
+exploration](#duplicate-an-exploration) onto the copied sheet
 instead. If the exploration isn't saved yet, save it before you copy the sheet.
 
 ### Work with explorations on advanced queries
@@ -560,8 +570,8 @@ the main sidebar or in a chat panel's **Chat history**, but the
   [rank rows by their total](#rank-rows-by-their-total), except by a running total or
   another calculation based on window functions.
 - You can't sort by a comparison column.
-- Unlike a run, a refresh from the pane's home or library doesn't ask before it
-  overwrites your own content. If it returns more rows or columns than before, it writes
+- Unlike a run, a refresh from the pane's home or **Browse all explorations** doesn't
+  ask before it overwrites your own content. If it returns more rows or columns than before, it writes
   over notes and formulas below or beside the exploration. Keep them on another sheet.
 - Explorations on advanced queries get no [**Total** row or
   column](#work-with-explorations-on-advanced-queries), and their measures can't be
@@ -583,7 +593,7 @@ the main sidebar or in a chat panel's **Chat history**, but the
 [link-ms-deploy]: https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-deployment-of-add-ins
 [link-ms-appsource]: https://appsource.microsoft.com/en-us/product/office/WA200008486
 [ref-explorations]: /docs/explore-analyze/explore#saving-explorations
-[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
+[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#calculations-from-existing-measures
 [ref-comparing-periods]: /docs/explore-analyze/workbooks/comparing-periods#adding-a-comparison
 [ref-filtering]: /docs/explore-analyze/workbooks/filtering
 [ref-value-groups]: /docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups
