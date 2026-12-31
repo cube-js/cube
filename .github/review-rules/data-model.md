@@ -17,6 +17,10 @@ Flag `CubeValidator` accepting a property, value or combination that the evaluat
 
 Flag a model property or query option that Tesseract reads but the bridge doesn't pass, or that only the legacy planner honors, unless the PR says it is unsupported there and it fails with an error rather than being ignored.
 
+### Shared SQL generation spells a literal one dialect lacks
+
+Flag `TRUE`, `FALSE`, `||` or `::type` hard-coded in `BaseQuery`, `CubeEvaluator` or the planner: SQL Server has no `TRUE`, MySQL reads `||` as OR. Ask for the dialect's template or method. Not this: a default in `sqlTemplates()` or in a method dialects override.
+
 ### A name heuristic matches parts of words
 
 Flag scaffolding or type inference that looks for a short keyword (`id`, `key`, `time`, `is`) with a substring match on a column name: `paid`, `lifetime`. Split the name into words and compare whole words.
