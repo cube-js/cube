@@ -189,7 +189,8 @@ menu and click **Edit**. To compare a measure with an earlier period, use [Compa
 periods](#compare-a-measure-with-an-earlier-period) instead of an expression.
 
 For fields that group or bucket rows, use [calculated fields][ref-calculated-fields]
-in a Cube workbook. See also [Limitations](#limitations).
+in a Cube workbook. For what a calculated field can't do, see
+[Limitations](#limitations).
 
 ### Compare a measure with an earlier period
 
@@ -363,21 +364,21 @@ choose, **Run** and **Save** are off for these tables.
 - **To change the copy on its own,** click **Make an independent copy**, or **Make
   independent copies** if the sheet has several tables. Each table becomes a new saved
   exploration in the same cells.
-- **To leave the tables linked to the original,** click **Keep as is**. If you
-  then change the exploration's query or layout in the pane and click **Run**, the
-  table on the original sheet is rewritten. The one on the copied sheet stays as it is.
+- **To leave the copied tables as they are,** click **Keep as is**. **Run** and
+  **Refresh** then update only the table on the original sheet, also when you change
+  the exploration while you're on the copied sheet.
 
 {/* TODO: screenshot — pane with the notice about a copied sheet and the Make an independent copy and Keep as is buttons */}
 
-The add-in offers this only while a table on the copy still matches its last run. If
+The notice appears only while a table on the copy still matches its last run. If
 someone edited the table's cells or refreshed the original with new data, [duplicate
 the exploration](#duplicate-an-exploration) onto the copied sheet instead.
 
 ### Work with explorations on advanced queries
 
 You can place and refresh an exploration on an [advanced query][ref-advanced-queries],
-such as one with a CTE. To change its query, filters, order or layout, click **Open in
-Cube** in the editor's **⋮** menu.
+such as one with a CTE. To change the query, its filters and order included, click
+**Open in Cube** in the editor's **⋮** menu and [edit the Semantic SQL][ref-edit-sql].
 
 {/* TODO: screenshot — pane with an exploration on an advanced query open, its Pivot tab and the Open in Cube link */}
 
@@ -527,8 +528,10 @@ the main sidebar or in a chat panel's **Chat history**, but the
 - The **Limit & Order** tab doesn't list comparison columns or calculated fields, so
   you can't sort by them there. To rank a pivot by a calculated field, use [**Sort by
   total**](#row-totals). Otherwise, define the field as a measure in the data model.
-- Explorations on advanced queries get no **Total** row or column. To show totals, add
-  them to the sheet with a formula outside the exploration's range.
+- Explorations on advanced queries get no **Total** row or column, and their measures
+  can't be compared with an earlier period. To total a count or a sum, add a formula to
+  the sheet outside the exploration's range. It covers only the rows on the sheet. A
+  formula can't total averages or distinct counts.
 - A placement is anchored to a fixed cell. When you insert rows or columns above
   or to the left of it, the data moves but the anchor doesn't, so the next
   refresh writes to the old cell. To fix it, open the exploration in the pane,
@@ -550,6 +553,7 @@ the main sidebar or in a chat panel's **Chat history**, but the
 [ref-comparing-periods]: /docs/explore-analyze/workbooks/comparing-periods#adding-a-comparison
 [ref-empty-values]: /docs/explore-analyze/workbooks/comparing-periods#empty-values
 [ref-measures]: /docs/data-modeling/measures
+[ref-edit-sql]: /docs/explore-analyze/workbooks/semantic-sql#editing-semantic-sql-by-hand
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-workbook-totals]: /docs/explore-analyze/workbooks/querying-data#totals
 [ref-folders]: /docs/organize-content/folders
