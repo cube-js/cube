@@ -123,7 +123,8 @@ jobs:
             integration-1) cargo test --test 'i*s' -- --test-threads=1 ;; # in-process
             integration-2) cargo test --test '*[!s]' -- --test-threads=1 iceberg_ ;; # cluster, migration
             integration-3) cargo test --test '[!i]*s' -- --test-threads=1 iceberg_ ;; # multi-process
-            integration-4) cargo test --test '*[!s]' --test '[!i]*s' -- --test-threads=1 --skip iceberg_ ;;
+            # Without --no-fail-fast, a failed cluster test hides the results of the other targets
+            integration-4) cargo test --no-fail-fast --test '*[!s]' --test '[!i]*s' -- --test-threads=1 --skip iceberg_ ;;
             *) echo "Unknown shard: $SHARD" >&2; exit 1 ;;
           esac
         working-directory: rust/cubestore
