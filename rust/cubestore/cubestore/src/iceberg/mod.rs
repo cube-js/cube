@@ -522,7 +522,8 @@ impl Engine {
             .with_temp_file_path(&spill_dir.path)
             .with_max_temp_directory_size(settings.max_spill_size as u64)
             .build_arc()?;
-        let nice = is_subprocess().then_some(settings.nice);
+        // The router runs no selects that these could slow down.
+        let nice = (!is_router(config)).then_some(settings.nice);
         let runtime = QueryRuntime::new(settings.target_partitions.max(1), "iceberg-query", nice)?;
         // Not in the span of the query that starts the engine, which would never end.
         let spill_usage = report_usage(runtime_env.disk_manager.clone());
@@ -690,7 +691,12 @@ fn unused_files_directories(config: &dyn ConfigObj) -> std::io::Result<Vec<PathB
         false => Vec::new(),
     };
     let mut unused = Vec::new();
-    for entry in std::fs::read_dir(config.data_dir())? {
+    let entries = match std::fs::read_dir(config.data_dir()) {
+        // The node starts for the first time.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(unused),
+        entries => entries?,
+    };
+    for entry in entries {
         let path = entry?.path();
         let name = path.file_name().and_then(|name| name.to_str());
         let number = name.and_then(|name| name.strip_prefix(file_cache::DIRECTORY));
@@ -809,12 +815,7 @@ impl IcebergServiceImpl {
         self.engine
             .get_or_try_init(async || {
                 let stages = Some(self.stages.clone()).filter(|stages| stages.is_on());
-                // Others do it at their start.
-                let is_late = is_subprocess() || hosts_queries(self.config.as_ref());
-                if let Some(files) = self.files.clone().filter(|_| is_late) {
-                    tokio::spawn(async move { files.maintain(CancellationToken::new()).await });
-                }
-                Engine::new(
+                let engine = Engine::new(
                     self.meta_store.clone(),
                     self.config.as_ref(),
                     self.connector.clone(),
@@ -823,7 +824,13 @@ impl IcebergServiceImpl {
                     self.files.clone(),
                     self.tables.clone(),
                     self.workers.clone(),
-                )
+                )?;
+                // Others do it at their start.
+                let is_late = is_subprocess() || hosts_queries(self.config.as_ref());
+                if let Some(files) = self.files.clone().filter(|_| is_late) {
+                    tokio::spawn(async move { files.maintain(CancellationToken::new()).await });
+                }
+                Ok(engine)
             })
             .await
     }

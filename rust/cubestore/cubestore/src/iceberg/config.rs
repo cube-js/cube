@@ -16,8 +16,8 @@ pub struct IcebergConfig {
     pub select_workers: usize,
     /// Statements that write, such as `CREATE TABLE AS`, which a worker runs at once. Each is a job.
     pub write_jobs: usize,
-    /// The nice level of the threads of queries in processes apart from the main one, so that
-    /// selects get the CPU first.
+    /// The nice level of the threads that run queries and writes on workers, so that selects get the
+    /// CPU first.
     pub nice: i32,
     /// Partitions a query runs in on one node.
     pub target_partitions: usize,

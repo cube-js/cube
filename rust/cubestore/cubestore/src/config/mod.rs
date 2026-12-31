@@ -2018,7 +2018,8 @@ impl Config {
         };
         let iceberg_select_workers = env_parse(
             "CUBESTORE_ICEBERG_SELECT_WORKERS",
-            max_iceberg_select_workers,
+            // Selects can still run next to each other.
+            select_worker_pool_size / 2,
         );
         let query_cache_stale_while_revalidate_secs: u64 =
             env_parse("CUBESTORE_QUERY_CACHE_STALE_WHILE_REVALIDATE", 0);

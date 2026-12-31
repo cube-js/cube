@@ -87,19 +87,20 @@ more than 16 MiB of its result. Repeat it in that case. Before you repeat a
 
 Workers also serve queries over pre-aggregations, and those go first. Each Iceberg query runs in a
 select worker of its own on every worker node that takes part, and starts only while no query over
-pre-aggregations waits. At least one select worker never runs Iceberg queries, so queries over pre-aggregations always
-have one. While Iceberg queries hold the others, queries over pre-aggregations on that node run one
-at a time. To keep more select workers for them, set
+pre-aggregations waits. By default, half of the select workers never run Iceberg queries. While
+Iceberg queries hold the others, fewer queries over pre-aggregations run at the same time on that
+node. To keep more select workers for them, raise
+[`CUBESTORE_SELECT_WORKERS`][ref-select-workers] or set
 [`CUBESTORE_ICEBERG_SELECT_WORKERS`][ref-iceberg-select-workers] to a lower number.
 
 `CREATE TABLE ... AS`, inserts and changes of rows never take a select worker. They run as jobs,
 like imports and compaction.
 
-By default, a node runs up to three Iceberg queries and two writes at the same time, and the others
+By default, a node runs up to two Iceberg queries and two writes at the same time, and the others
 wait on the router. When one starts to wait, the router's log says so. To run more:
 
 - For queries, raise [`CUBESTORE_SELECT_WORKERS`][ref-select-workers]. Unless you set
-  [`CUBESTORE_ICEBERG_SELECT_WORKERS`][ref-iceberg-select-workers], all of them but one can run
+  [`CUBESTORE_ICEBERG_SELECT_WORKERS`][ref-iceberg-select-workers], half of them can run
   Iceberg queries.
 - For writes, raise [`CUBESTORE_ICEBERG_WRITE_JOBS`][ref-write-jobs], and
   [`CUBESTORE_JOB_RUNNERS`][ref-job-runners] if it isn't higher.
@@ -134,7 +135,7 @@ together:
 - When Iceberg files reach what is left of the limit, Cube Store deletes those that no
   query used for the longest time. On workers, what is left is divided into
   [equal parts](#limits-of-local-files), as many as the queries and writes that can run at the same
-  time, five by default. So one query can keep only a fifth of it, and so can all writes together.
+  time, four by default. So one query can keep only a quarter of it, and so can all writes together.
 
 By default, there is no limit, and Iceberg files can fill the disk until 20% of it is free.
 Below that, with or without a limit, Cube Store deletes Iceberg files. So they don't

@@ -3297,7 +3297,7 @@ the plan depth that
 ### `CUBESTORE_SELECT_WORKERS`
 
 The number of select worker processes that run queries on this node. With `0`,
-queries run in the main process, as they always do on Windows. All but one of them can also
+queries run in the main process, as they always do on Windows. Half of them can also
 run queries over Iceberg and Hive tables, but only while no query over pre-aggregations waits.
 To change how many, set
 [`CUBESTORE_ICEBERG_SELECT_WORKERS`](#cubestore_iceberg_select_workers).
@@ -4619,7 +4619,7 @@ that later queries, or other parts of the same query, can
 [reuse them][ref-cubestore-iceberg-stages].
 A query fails if a
 sort, an aggregation or a join needs more than is left. The intermediate results take at
-most half of the value. If they need more, the query continues more slowly, and Cube Store
+most half of the value, or on a worker, half of each part. If they need more, the query continues more slowly, and Cube Store
 doesn't keep those results for later queries. If one of them is a result that the query uses
 more than once, Cube Store runs the query again and computes this result each time. If the
 query has already returned rows by then, it fails.
@@ -4637,7 +4637,7 @@ On workers, the limit is divided into equal parts, as many as the sum of
 [`CUBESTORE_ICEBERG_SELECT_WORKERS`](#cubestore_iceberg_select_workers) and
 [`CUBESTORE_ICEBERG_WRITE_JOBS`](#cubestore_iceberg_write_jobs). Each query can use one part. All
 writes on a worker run in its main process and share the other parts. With the defaults, a query can
-use a fifth of the limit, and all writes together two fifths. Queries and writes that the router runs
+use a quarter of the limit, and all writes together half of it. Queries and writes that the router runs
 by itself share its whole limit.
 
 Sorts, aggregations and most joins that
@@ -4719,9 +4719,9 @@ the variable on the router.
 ### `CUBESTORE_ICEBERG_NICE`
 
 The [nice level](https://man7.org/linux/man-pages/man7/sched.7.html) of the threads that run
-Iceberg queries in select workers, from `-20` to `19`. When a node has more work than CPU time,
+Iceberg queries and writes on workers, from `-20` to `19`. When a node has more work than CPU time,
 threads with a higher level get less of it. With the default, queries over pre-aggregations slow
-down less while Iceberg queries run on the same node. Only root can use a level below that of Cube
+down less while Iceberg queries and writes run on the same node. Only root can use a level below that of Cube
 Store itself. The variable works only on Linux. Set it on every worker.
 
 | Possible values           | Default |
@@ -4736,9 +4736,10 @@ and one that runs out of it doesn't stop others. More queries wait on the router
 spent waiting counts towards [`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout).
 
 Queries over pre-aggregations go first: a select worker takes an Iceberg query only when none of
-them waits, and at least one select worker never takes Iceberg queries. To run more Iceberg
-queries at the same time, raise `CUBESTORE_SELECT_WORKERS` too. Each query then
-gets a smaller part of [`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit).
+them waits, and at least one select worker never takes Iceberg queries. While Iceberg queries hold
+some select workers, fewer queries over pre-aggregations run at the same time. If you raise the
+variable, raise `CUBESTORE_SELECT_WORKERS` too. Each Iceberg query then gets a smaller part of
+[`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit).
 
 If the select worker of a query is killed, for example because the node is out of memory, Cube Store
 [runs the query again](/docs/pre-aggregations/iceberg-query-performance#queries-lose-their-process-on-a-worker).
@@ -4751,7 +4752,7 @@ Set the variable on every worker. The router learns the value from them.
 
 | Possible values                                   | Default                              |
 | ------------------------------------------------- | ------------------------------------ |
-| An integer from `0` to `CUBESTORE_SELECT_WORKERS` minus 1 | `CUBESTORE_SELECT_WORKERS` minus 1 |
+| An integer from `0` to `CUBESTORE_SELECT_WORKERS` minus 1 | Half of `CUBESTORE_SELECT_WORKERS`, rounded down |
 
 ### `CUBESTORE_ICEBERG_SPILL_DIR`
 

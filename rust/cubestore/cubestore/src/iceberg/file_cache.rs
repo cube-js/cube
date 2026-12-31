@@ -313,6 +313,17 @@ impl FileCache {
         by_limit.min(by_disk)
     }
 
+    /// Whether the disk has less free space than kept files have to leave.
+    fn is_disk_full(&self) -> bool {
+        self.directories
+            .iter()
+            .filter(|d| d.exists())
+            .any(|directory| {
+                (self.disk_space)(directory)
+                    .is_ok_and(|disk| disk.available < disk.total / 100 * self.free_percent)
+            })
+    }
+
     /// Counts `new` bytes in, and removes what was not used for the longest time until they fit.
     /// Returns false if they can't.
     fn make_room(&self, opened: &Opened, new: u64) -> bool {
@@ -561,9 +572,17 @@ impl FileCache {
     /// Does the same in the directories that no process uses now. Those that do can stop at any
     /// time, and start again when a query needs them.
     pub async fn maintain_unused(self: &Arc<Self>, stop_token: CancellationToken) {
+        let mut maintained_at: Option<Instant> = None;
         loop {
+            let is_time = maintained_at.is_none_or(|at| at.elapsed() >= MAINTENANCE_INTERVAL);
+            if is_time {
+                maintained_at = Some(Instant::now());
+            }
             let this = self.clone();
             let maintained = spawn_blocking(move || {
+                if !is_time && !this.is_disk_full() {
+                    return;
+                }
                 for directory in this.directories.iter().filter(|d| d.exists()) {
                     // Makes room, and closes it again.
                     if let Err(e) = this.open_directory(directory) {
@@ -576,7 +595,7 @@ impl FileCache {
             }
             tokio::select! {
                 _ = stop_token.cancelled() => return,
-                _ = tokio::time::sleep(MAINTENANCE_INTERVAL) => {}
+                _ = tokio::time::sleep(DISK_CHECK_INTERVAL) => {}
             }
         }
     }

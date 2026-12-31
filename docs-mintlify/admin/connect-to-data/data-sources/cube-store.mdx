@@ -437,9 +437,12 @@ The build of one partition, or of a pre-aggregation without partitions, fails if
 than 10 minutes. Split the pre-aggregation into smaller partitions with
 [`partition_granularity`][ref-partition-granularity]. If you run Cube Store yourself, you can also raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the
 router, together with [`CUBEJS_DB_QUERY_TIMEOUT`][ref-query-timeout] in Cube, which has the same
-default. The time that a build waits for other builds counts too. If you run Cube Store yourself and builds
+default. The time that a build waits to start counts too. If you run Cube Store yourself and builds
 time out while they wait,
 [let workers run more of them at the same time](/docs/pre-aggregations/iceberg-query-performance#run-queries-next-to-pre-aggregations).
+If fewer than two workers are available,
+[raise the memory limit of the router](/docs/pre-aggregations/iceberg-query-performance#set-memory-disk-and-time-limits)
+instead.
 
 In Cube Store, the memory and disk limits of Iceberg queries also apply to these builds, even if they
 read no Iceberg or Hive table. If a build reaches one of these limits, split the pre-aggregation into smaller
