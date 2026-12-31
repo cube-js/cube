@@ -881,6 +881,15 @@ jobs:
         run: |
           grep -v -E "packages/cubejs-backend-native/((native)|(index.node))" .dockerignore > .dockerignore.tmp
           mv .dockerignore.tmp .dockerignore
+      # Compresses the layers straight into the registry. The default builder first unpacks them into
+      # the Docker daemon, which nothing here reads.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+        with:
+          # Reaches the registry service on localhost
+          driver-opts: network=host
+          # Removing the builder takes about a minute, and the runner is discarded after the job
+          cleanup: false
       - name: Build image
         uses: docker/build-push-action@v7
         timeout-minutes: 30
@@ -889,6 +898,8 @@ jobs:
           file: ./packages/cubejs-docker/${{ matrix.dockerfile }}
           platforms: linux/amd64
           push: true
+          # Keeps a plain image manifest, which docker-dev-attest pushes and attests by its digest
+          provenance: false
           tags: localhost:5000/cubejs/cube:${{ matrix.tag }}
       # The storage of the registry, so the test jobs pull the image from a registry of their own.
       - name: Export image for tests
