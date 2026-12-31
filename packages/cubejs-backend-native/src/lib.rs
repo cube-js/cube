@@ -63,4 +63,3 @@ fn main(cx: ModuleContext) -> NeonResult<()> {
 
     Ok(())
 }
-// Temporary: makes CI compile the module again
