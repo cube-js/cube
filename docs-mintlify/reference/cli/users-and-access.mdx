@@ -50,9 +50,10 @@ cube roles assign "$ROLE_ID" USER_ID
 `--tier` sets the role's [Base role](/admin/users-and-permissions/custom-roles#base-role),
 its license tier. A role without `--tier` confers no tier, and a user's tier is
 the highest across their roles. So give the role a tier unless another of its
-holders' roles supplies one. A user with no tier can't use the product, and
-nothing says so until they sign in. Pick a tier that covers the actions you
-grant: `view`, `explore` or `develop`.
+holders' roles supplies one. Most deployment actions work without a tier, but a
+user with no tier can't view dashboards shared with them or chat with the agent
+in Cube. Nothing warns you when you create a role without a tier. Pick a tier
+that covers the actions you grant: `view`, `explore` or `develop`.
 
 `--tier` also grants `SignIn`, which lets the role's holders [sign in to
 Cube](/admin/users-and-permissions/custom-roles#console-access). For a role
@@ -108,6 +109,8 @@ cube roles get ROLE_ID \
 leaves the role with that one policy: its tier, its global actions, such as
 `SignIn` and `UIChatUse`, and its other scopes are dropped, and its holders lose
 that access. Read the role first, as above, and pass every policy you want to keep.
+To change the role's tier, see [Changing the Base
+role](/admin/users-and-permissions/custom-roles/cli-and-api#changing-the-base-role).
 
 </Warning>
 
@@ -401,7 +404,9 @@ cube roles get ROLE_ID
 ### `roles update`
 
 Change a custom role. Fields you don't pass keep their values. To change its
-policies safely, see [Adding a deployment to a role](#adding-a-deployment-to-a-role).
+policies safely, see [Adding a deployment to a role](#adding-a-deployment-to-a-role)
+and [Changing the Base
+role](/admin/users-and-permissions/custom-roles/cli-and-api#changing-the-base-role).
 
 ```bash
 cube roles update ROLE_ID --name "Analytics readers" --description "Read-only access to analytics"

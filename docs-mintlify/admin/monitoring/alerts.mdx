@@ -281,7 +281,7 @@ an admin's login or API key. See
 
 <Tabs>
   <Tab title="CLI">
-    `--tier` adds the Base role action. Take `USER_ID` from [`cube users
+    `--tier` adds the Base role action and `SignIn`. Take `USER_ID` from [`cube users
     list`](/reference/cli/users-and-access#users-list). The example reads the
     role's ID with [`jq`](https://jqlang.org).
 
@@ -291,7 +291,7 @@ an admin's login or API key. See
       --tier view \
       --deployment All \
       --action DeploymentRead \
-      --data '{"policies": [{"resourceType": "Global", "actions": ["SignIn", "AlertsRead", "AlertsCreate", "AlertsUpdate", "AlertsDelete"], "resources": ["All"]}]}' \
+      --data '{"policies": [{"resourceType": "Global", "actions": ["AlertsRead", "AlertsCreate", "AlertsUpdate", "AlertsDelete"], "resources": ["All"]}]}' \
       | jq -r '.id')
 
     cube roles assign "$ROLE_ID" USER_ID
