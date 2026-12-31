@@ -52,7 +52,10 @@ profiles_of() {
 # One line per crate and set of features it is compiled with. Cargo.lock doesn't have them, so a Cargo.toml can change
 # them without a trace there. Only for the platform of the build: Cargo would download the crates of all others.
 features() {
-  (cd "$CUBESTORE_DIR" && cargo tree --locked --workspace ${1:+--target "$1"} --prefix none --format '{p}|{f}') |
+  # The same crates as the build: release builds are of cubestore alone, where features of dev-dependencies don't count
+  BUILD=(--package cubestore --edges "normal,build")
+  if [[ "$PROFILE" == dev ]]; then BUILD=(--workspace); fi
+  (cd "$CUBESTORE_DIR" && cargo tree --locked "${BUILD[@]}" ${1:+--target "$1"} --prefix none --format '{p}|{f}') |
     awk '/[|]/ { name = $1; sub(/^[^|]*[|]/, ""); sub(/ [(][*][)]$/, ""); print name, $0 }' | LC_ALL=C sort -u
 }
 
