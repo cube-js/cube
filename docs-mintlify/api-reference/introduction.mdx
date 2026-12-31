@@ -87,9 +87,9 @@ without the trailing `/chat/stream-chat-state`:
 https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}
 ```
 
-A second base URL, the deployment's, reaches its
-[**Auto** agent](/admin/ai/multi-agent#default-agent-and-auto), or its default agent
-when an admin has turned Auto off. It accepts only a
+A second base URL, the deployment's, reaches its oldest agent, or its
+[**Auto** agent](/admin/ai/multi-agent#default-agent-and-auto) when it has no
+other. It accepts only a
 [Cube token](/reference/embed-apis/chat-api#cube-token-authentication). Turn on
 **Use Cube authentication for Chat and embedding APIs** under **Settings →
 Configuration**:

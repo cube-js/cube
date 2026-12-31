@@ -41,11 +41,12 @@ default. If it's off, Cube refuses requests to this URL with an
 [authentication error](#handle-errors). Ask the
 [Cube support team](/admin/account-billing/support) to turn it back on.
 
-Each deployment also has a URL that talks to its Auto agent, or to its
-[default agent][ref-default-agent] when an admin has turned Auto off. This URL
-accepts only a Cube token. Copy it from the **Endpoint** field of the
-deployment's **Settings → API credentials → Chat API** tab. The tab shows the
-field only once [Cube token authentication](#cube-token-authentication) is
+Each deployment also has a URL that talks to its oldest agent, or to its Auto
+agent when it has no other. It doesn't follow the
+[default agent][ref-default-agent]: to choose the agent, use the agent's own URL.
+The deployment's URL accepts only a Cube token. Copy it from the **Endpoint**
+field of the deployment's **Settings → API credentials → Chat API** tab. The tab
+shows the field only once [Cube token authentication](#cube-token-authentication) is
 turned on. Until then, it links to that setting instead.
 
 <Frame>
