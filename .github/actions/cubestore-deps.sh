@@ -9,8 +9,8 @@
 #
 # <target> of restore and pack is the one of a build with --target.
 #
-# The versions are not in the name, so that a changed Cargo.lock starts from the newest archive and Cargo compiles
-# only what changed. The caller packs a new archive then.
+# The versions are not in the name, so that a changed Cargo.lock or Cargo.toml starts from the newest archive and Cargo
+# compiles only what changed. The caller packs a new archive then.
 #
 # DEPS_PROFILE is the Cargo profile of the build: release (default), or dev, which cargo test uses.
 # The build of the image has another layout and no git. It sets CUBESTORE_DIR, DEPS_ARCHIVE_DIR, and DEPS_VERSIONS,
@@ -24,6 +24,7 @@ CUBESTORE_DIR="${CUBESTORE_DIR:-rust/cubestore}"
 ARCHIVE_DIR="${DEPS_ARCHIVE_DIR:-$CUBESTORE_DIR/downloaded/deps}"
 # Packed with the target directory
 VERSIONS="$CUBESTORE_DIR/target/deps-versions"
+FEATURES="$CUBESTORE_DIR/target/deps-features"
 
 git() {
   # In a container job, the checkout belongs to another user
@@ -43,14 +44,23 @@ versions() {
   printf '%s\n\n%s\n' "$LOCK" "$MANIFESTS"
 }
 
-manifests_of() {
-  awk 'BEGIN { RS = ""; ORS = "\n\n" } !/^\[\[package\]\]/' "$1"
+# The profiles of the workspace, which apply to all crates
+profiles_of() {
+  awk '/^\[/ { found = /^\[profile[.]/ } found && NF && !/^#/' "$1"
 }
 
-# Names of the crates whose output in the archive is old: those with another version, and all that depend on them,
-# because their file names have a hash of their dependencies. Fails if a crate was removed: Cargo can't clean it.
+# One line per crate and set of features it is compiled with. Cargo.lock doesn't have them, so a Cargo.toml can change
+# them without a trace there. Only for the platform of the build: Cargo would download the crates of all others.
+features() {
+  (cd "$CUBESTORE_DIR" && cargo tree --locked --workspace ${1:+--target "$1"} --prefix none --format '{p}|{f}') |
+    awk '/[|]/ { name = $1; sub(/^[^|]*[|]/, ""); sub(/ [(][*][)]$/, ""); print name, $0 }' | LC_ALL=C sort -u
+}
+
+# Names of the crates whose output in the archive is old: those with another version or other features ($2), and all
+# that depend on them, because their file names have a hash of their dependencies. Fails if a crate was removed: Cargo
+# can't clean it.
 outdated_crates() {
-  awk '
+  awk -v other_features="$2" '
     BEGIN { RS = "" }
     !/^\[\[package\]\]/ { next }
     { name = $4; gsub(/"/, "", name) }
@@ -67,6 +77,8 @@ outdated_crates() {
       }
     }
     END {
+      count = split(other_features, names, " ")
+      for (i = 1; i <= count; i++) { if (names[i] in current) { outdated[names[i]] } }
       for (block in old) {
         if (!(old[block] in current)) { exit 1 }
         outdated[old[block]]
@@ -102,8 +114,15 @@ case "$1" in
       exit 0
     fi
     # Cargo would leave the old output in place, and every new archive would be larger than the last one
-    if cmp -s <(manifests_of "$VERSIONS") <(manifests_of "$CURRENT") && CRATES="$(outdated_crates "$CURRENT")"; then
+    CURRENT_FEATURES="$(mktemp)"
+    if [[ -f "$FEATURES" ]] && cmp -s <(profiles_of "$VERSIONS") <(profiles_of "$CURRENT") &&
+      features "${2:-}" > "$CURRENT_FEATURES" &&
+      CHANGED="$(LC_ALL=C comm -3 "$FEATURES" "$CURRENT_FEATURES" | awk '{ print $1 }' | sort -u | tr '\n' ' ')" &&
+      CRATES="$(outdated_crates "$CURRENT" "$CHANGED")"; then
+      echo "Crates with other features: $CHANGED"
       echo "Crates to compile again: ${CRATES//$'\n'/ }"
+      # Without a crate to name, Cargo would delete everything
+      if [[ -z "$CRATES" ]]; then exit 0; fi
       # shellcheck disable=SC2046,SC2086 # one argument per word
       if (cd "$CUBESTORE_DIR" && cargo clean --locked --profile "$PROFILE" ${2:+--target "$2"} $(printf -- '-p %s ' $CRATES)); then
         exit 0
@@ -126,6 +145,7 @@ case "$1" in
       if [[ -e "$CRATE" && "$NAMED" != *" ${NAME%.crate} "* ]]; then rm -rf "$CRATE"; fi
     done
     versions > "$VERSIONS"
+    features "${2:-}" > "$FEATURES"
     ./.github/actions/deps-archive.sh pack "$ARCHIVE_DIR" "$CUBESTORE_DIR/target"
     ;;
   versions)
