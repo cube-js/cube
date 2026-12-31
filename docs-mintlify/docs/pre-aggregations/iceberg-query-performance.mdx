@@ -113,7 +113,7 @@ wait on the router. When one starts to wait, the router's log says so. To run mo
   [`CUBESTORE_JOB_RUNNERS`][ref-job-runners]. Imports and compaction use the same job runners, and a
   write waits until one is free.
 
-Set these variables on every worker. The router learns the numbers from them. Workers
+Set these variables on every worker. Workers
 [divide the memory limit][ref-memory-limit] between the queries and writes that can run at the same
 time, so with more of them, raise that too.
 
@@ -294,7 +294,14 @@ The columns that matter are those you join by and filter on.
 Text columns and ids with large gaps between them gain the most, because the other
 statistics of a table don't tell how many distinct values they have. To run it in a
 [Source SQL tab][ref-source-sql], first turn on **Enable DDL operations in SQL** in the
-deployment's **Settings → Configuration**:
+deployment's **Settings → Configuration**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bafbcdeb-1c73-4387-ac9d-286dade175cc/-/format/auto/-/quality/smart/enable-ddl-operations-light.png" alt="Configuration flags in the deployment settings, with the Enable DDL operations in SQL toggle turned off" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/686094cd-2908-40be-aacb-95d42fbf1b5a/-/format/auto/-/quality/smart/enable-ddl-operations-dark.png" alt="Configuration flags in the deployment settings, with the Enable DDL operations in SQL toggle turned off" />
+</Frame>
+
+This statement analyzes a table:
 
 ```sql
 ANALYZE lake.sales.orders;

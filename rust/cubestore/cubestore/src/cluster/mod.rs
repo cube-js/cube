@@ -2636,7 +2636,7 @@ pub fn pick_worker_by_partitions<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Config;
+    use crate::config::{Config, CubeServices};
     use std::fs;
 
     #[tokio::test]
@@ -2651,6 +2651,48 @@ mod tests {
         fs::remove_file(&file).unwrap();
         let lost = lost_file(error(), &files).await.message;
         assert!(lost.starts_with(ROWS_MOVED), "{}", lost);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[tokio::test]
+    async fn failed_iceberg_write_jobs_are_deleted() {
+        let config = Config::test("failed_iceberg_write_jobs");
+        let test = async move |services: CubeServices| {
+            let meta_store = &services.meta_store;
+            for status in [
+                JobStatus::Error("failed".to_string()),
+                JobStatus::Timeout,
+                JobStatus::Orphaned,
+            ] {
+                let dir = tempfile::tempdir()?;
+                let socket = dir.path().join("socket");
+                // Takes no connection, so a job that runs doesn't end by itself.
+                let _listener = tokio::net::UnixListener::bind(&socket)?;
+                let cluster = services.cluster.clone();
+                let connections = IcebergConnections { socket };
+                let hosted =
+                    cube_ext::spawn(
+                        async move { cluster.host_iceberg_query(connections, true).await },
+                    );
+                let added = async {
+                    loop {
+                        if let Some(job) = meta_store.all_jobs().await?.pop() {
+                            return Ok::<_, CubeError>(job.get_id());
+                        }
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                };
+                let limit = Duration::from_secs(20);
+                let id = tokio::time::timeout(limit, added).await??;
+                meta_store.update_status(id, status.clone()).await?;
+                let error = tokio::time::timeout(limit, hosted).await??.unwrap_err();
+                let expected = format!("The job of an Iceberg query stopped: {:?}", status);
+                assert_eq!(error.message, expected);
+                assert!(meta_store.all_jobs().await?.is_empty());
+            }
+            Ok(())
+        };
+        config.start_test(test).await;
     }
 
     /// The wire shape a node that predates the planning flags writes.

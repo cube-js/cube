@@ -4753,7 +4753,7 @@ With `0`, Iceberg queries and writes share the main process of the node and its 
 always do on Windows. The router then decides [by its memory limit](#cubestore_iceberg_memory_limit)
 how many run at the same time, and runs small writes by itself, as it does small queries.
 
-Set the variable on every worker. The router learns the value from them.
+Set the variable on every worker.
 
 | Possible values                                   | Default                              |
 | ------------------------------------------------- | ------------------------------------ |
@@ -4871,7 +4871,7 @@ then gets a smaller part of
 free for other jobs, unless `CUBESTORE_JOB_RUNNERS` is `1`. A write then takes the only one. The
 variable has no effect if
 [`CUBESTORE_ICEBERG_SELECT_WORKERS`](#cubestore_iceberg_select_workers) is `0`. Set it on every
-worker. The router learns the value from them.
+worker.
 
 | Possible values                                        | Default |
 | ------------------------------------------------------ | ------- |
