@@ -183,8 +183,9 @@ parent controls that the dashboard has. It can't set or clear a filter that
 If a field has no control of the type your request needs, the agent adds one to
 the [Dynamic controls][ref-dynamic-controls] widget. It can add a filter, a time
 granularity switcher or a field switcher, but only where the widget allows that
-type on that field. Otherwise it tells you it left the field as it is, and
-applies the rest of your request.
+type on that field. It adds a time granularity switcher only for [certain
+granularities](#values-the-agent-picks-from). Otherwise it tells you it left the
+field as it is, and applies the rest of your request.
 
 The agent can't set a control whose [visibility][ref-control-visibility] is
 **Disabled** or **Hidden**. It can still pick a preset of a [parent
@@ -220,14 +221,17 @@ you ask for, the agent leaves the control as it is and tells you what it offers:
 - A time granularity switcher that the agent adds offers only **Day**, **Week**,
   **Month**, **Quarter** and **Year**, until you [change its allowed
   granularities][ref-added-switcher-granularities]. Asked for another
-  granularity, the agent doesn't add a switcher.
+  granularity, the agent doesn't add a switcher. [Add one
+  yourself][ref-adding-dynamic-control] and check that granularity in its
+  settings.
 - A time filter takes only its [allowed operators][ref-allowed-operators].
   A date range, for example, needs `between`.
 - A string filter on `is` or `is not` takes only its [**Allowed
   values**][ref-allowed-values], if any are checked. If you ask for several
-  values and the filter allows only some of them, the agent sets none. The
-  exception is a field with several filters, where [one filter can end up empty
-  when another takes the value][ref-several-filters].
+  values and the filter allows only some of them, the agent sets none. On a field
+  with several filters, the agent sets the values if one of the filters allows
+  all of them. The other filters can then change too: [one that allows none of
+  the values ends up empty][ref-several-filters].
 - A field switcher takes only a field it offers: one of its
   [**Alternatives**][ref-field-switcher] or the field it replaces.
 - A parent control takes only one of its presets. The agent can add presets only
@@ -434,6 +438,7 @@ for the keyboard shortcut and the limits on size and number.
 [ref-matching-case]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#matching-case
 [ref-control-values-changed]: /docs/explore-analyze/dashboards/widgets/parent-controls#saving-viewer-presets
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
+[ref-adding-dynamic-control]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control
 [ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls
 [ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
 [ref-embed-auto-refresh]: /embedding/iframe/dashboards#auto-refresh
