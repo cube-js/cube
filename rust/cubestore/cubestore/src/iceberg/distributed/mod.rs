@@ -4,33 +4,40 @@
 mod channels;
 mod codec;
 mod connector;
+#[cfg(not(target_os = "windows"))]
+mod hosts;
 mod server;
 
 pub use codec::{iceberg_scan, IcebergCodec};
-pub use connector::{NodeStream, TcpWorkerConnector, WorkerConnector};
+pub use connector::{IcebergConnections, NodeStream, TcpWorkerConnector, WorkerConnector};
+#[cfg(not(target_os = "windows"))]
+pub use hosts::HostServer;
 pub use server::WorkerServer;
 
 use crate::iceberg::cube_store::{worker_url, CubeStoreScanExec};
 use crate::iceberg::distributed::channels::Channels;
 use async_trait::async_trait;
 use datafusion::common::exec_datafusion_err;
+use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
 use datafusion::datasource::source::DataSourceExec;
 use datafusion::error::{DataFusionError, Result};
-use datafusion::execution::SessionStateBuilder;
+use datafusion::execution::{SessionState, SessionStateBuilder};
 use datafusion::physical_plan::ExecutionPlan;
 use datafusion_distributed::{
     ChannelResolver, DesiredTaskCountEvent, DesiredTaskCountEventResponse, DistributedExt,
-    DistributedLeafExec, GetWorkerInfoRequest, RouteTaskEvent, RouteTaskEventResponse,
-    RouteTaskHandler, ScaleUpLeafNodeEvent, ScaleUpLeafNodeEventResponse, SessionStateBuilderExt,
-    WorkerResolver,
+    DistributedLeafExec, GetWorkerInfoRequest, NetworkBoundaryExt, RouteTaskEvent,
+    RouteTaskEventResponse, RouteTaskHandler, ScaleUpLeafNodeEvent, ScaleUpLeafNodeEventResponse,
+    SessionStateBuilderExt, WorkerResolver,
 };
 use futures::future::join_all;
+use http_iceberg::{HeaderMap, HeaderName, HeaderValue};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 use url::Url;
 
@@ -39,6 +46,10 @@ const CHECK_INTERVAL: Duration = Duration::from_secs(10);
 /// Bytes a query buffers of what workers send to this node, however slow its reader is. It takes more
 /// only if one message of each partition is more than that, as a merge needs one of each.
 const RESULT_BUFFER: usize = 64 << 20;
+/// In the errors of queries whose process on a worker ended before them.
+const LOST_PROCESS: &str = "The process of an Iceberg query ended before it";
+/// Tells a worker that a request is for a query that writes.
+const WRITE_HEADER: &str = "x-cubestore-iceberg-write";
 /// Slow readers that together may take up the memory limit with these buffers.
 const SLOW_READERS: usize = 32;
 
@@ -51,7 +62,65 @@ pub struct Workers {
     checks: Arc<tokio::sync::Mutex<HashMap<Url, Check>>>,
     /// Queries that each worker takes part in now.
     running: Arc<Mutex<HashMap<Url, usize>>>,
+    /// Of the workers that run each query in a process of its own.
+    places: Arc<Mutex<HashMap<Url, Arc<Places>>>>,
 }
+
+/// How many queries, and statements that write, a worker runs at once. It tells that to routers after
+/// its version, because their settings can differ.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Capacity {
+    pub queries: usize,
+    pub writes: usize,
+}
+
+impl Capacity {
+    #[cfg(not(target_os = "windows"))]
+    fn with_version(self) -> String {
+        format!("{} {}/{}", crate::VERSION, self.queries, self.writes)
+    }
+
+    /// `None` for another version, and no capacity if the worker has no limit.
+    fn parse(version: &str) -> Option<Option<Self>> {
+        let rest = version.strip_prefix(crate::VERSION)?;
+        if rest.is_empty() {
+            return Some(None);
+        }
+        let (queries, writes) = rest.strip_prefix(' ')?.split_once('/')?;
+        Some(Some(Self {
+            queries: queries.parse().ok()?,
+            writes: writes.parse().ok()?,
+        }))
+    }
+}
+
+/// Queries that one worker still has a process for.
+struct Places {
+    capacity: Capacity,
+    queries: Arc<Semaphore>,
+    writes: Arc<Semaphore>,
+}
+
+impl Places {
+    fn new(capacity: Capacity) -> Self {
+        Self {
+            capacity,
+            queries: Arc::new(Semaphore::new(capacity.queries)),
+            writes: Arc::new(Semaphore::new(capacity.writes)),
+        }
+    }
+}
+
+/// What a plan has to wait for.
+pub struct NeededPlaces {
+    /// Workers that run it in processes of their own, in the same order for all queries.
+    pub workers: Vec<Url>,
+    /// Whether other nodes run it next to other queries, with which they share their memory.
+    pub shares_memory: bool,
+}
+
+/// In the session of a query that has to run as jobs of the workers.
+struct RunsAsJobs;
 
 #[derive(Clone, Copy)]
 struct Check {
@@ -86,6 +155,7 @@ impl Workers {
             channels: Channels::new(connector).with_result_buffer(buffer, target_partitions),
             checks: Default::default(),
             running: Default::default(),
+            places: Default::default(),
         }
     }
 
@@ -115,6 +185,8 @@ impl Workers {
                     lost,
                     used: Default::default(),
                     running: self.running.clone(),
+                    places: lock(&self.places).clone(),
+                    held: Default::default(),
                 }));
             }
         }
@@ -132,6 +204,8 @@ impl Workers {
             lost: Default::default(),
             used: Default::default(),
             running: self.running.clone(),
+            places: lock(&self.places).clone(),
+            held: Default::default(),
         }))
     }
 
@@ -199,10 +273,26 @@ impl Workers {
             worker.get_worker_info(GetWorkerInfoRequest {}).await
         };
         match tokio::time::timeout(self.check_timeout, version).await {
-            Ok(Ok(info)) if info.version == crate::VERSION => Ok(()),
-            Ok(Ok(info)) => Err(format!("it runs version '{}'", info.version)),
+            Ok(Ok(info)) => match Capacity::parse(&info.version) {
+                Some(capacity) => {
+                    self.record_capacity(url, capacity);
+                    Ok(())
+                }
+                None => Err(format!("it runs version '{}'", info.version)),
+            },
             Ok(Err(e)) => Err(e.to_string()),
             Err(_) => Err("no answer in time".to_string()),
+        }
+    }
+
+    fn record_capacity(&self, url: &Url, capacity: Option<Capacity>) {
+        let mut places = lock(&self.places);
+        let Some(capacity) = capacity else {
+            places.remove(url);
+            return;
+        };
+        if places.get(url).is_none_or(|p| p.capacity != capacity) {
+            places.insert(url.clone(), Arc::new(Places::new(capacity)));
         }
     }
 
@@ -238,6 +328,18 @@ impl Workers {
     }
 }
 
+/// Tasks of the stage that has the most of them.
+fn most_tasks(plan: &Arc<dyn ExecutionPlan>) -> Result<usize> {
+    let mut most = 0;
+    plan.apply(|step| {
+        if let Some(boundary) = step.as_network_boundary() {
+            most = most.max(boundary.input_stage().task_count());
+        }
+        Ok(TreeNodeRecursion::Continue)
+    })?;
+    Ok(most)
+}
+
 fn record_check(
     checks: &mut HashMap<Url, Check>,
     url: &Url,
@@ -266,11 +368,75 @@ pub struct QueryWorkers {
     lost: HashSet<Url>,
     used: Mutex<HashSet<Url>>,
     running: Arc<Mutex<HashMap<Url, usize>>>,
+    places: HashMap<Url, Arc<Places>>,
+    /// Workers where the query has a place, once it has all that it needs.
+    held: Mutex<Option<HashSet<Url>>>,
 }
 
 impl QueryWorkers {
     pub fn urls(&self) -> &[Url] {
         &self.urls
+    }
+
+    pub fn needed_places(&self, plan: &Arc<dyn ExecutionPlan>) -> Result<NeededPlaces> {
+        let used = self.for_tasks(most_tasks(plan)?);
+        let (mut workers, others): (Vec<_>, Vec<_>) = used
+            .into_iter()
+            .partition(|url| self.places.contains_key(url));
+        workers.sort();
+        Ok(NeededPlaces {
+            workers,
+            shares_memory: !others.is_empty(),
+        })
+    }
+
+    /// Waits until each of `workers` has a place for the query. The router does this, because queries
+    /// that have a place on some workers and wait on others could wait for each other.
+    pub async fn take_places(
+        &self,
+        workers: &[Url],
+        is_write: bool,
+    ) -> Result<Vec<OwnedSemaphorePermit>> {
+        let mut taken = Vec::with_capacity(workers.len());
+        for url in workers {
+            let Some(places) = self.places.get(url) else {
+                continue;
+            };
+            let places = match is_write {
+                true => &places.writes,
+                false => &places.queries,
+            };
+            if places.available_permits() == 0 {
+                log::info!("An Iceberg query waits until others on {} end", url);
+            }
+            let place = places.clone().acquire_owned().await;
+            taken.push(place.map_err(|e| DataFusionError::External(Box::new(e)))?);
+        }
+        Ok(taken)
+    }
+
+    /// Keeps the query from workers where it has none of the `held` places. They could
+    /// wait for each other there.
+    pub fn stay_on(&self, held: &[Url]) {
+        *lock(&self.held) = Some(held.iter().cloned().collect());
+    }
+
+    fn can_use(&self, url: &Url) -> bool {
+        !self.lost.contains(url)
+            && (!self.places.contains_key(url)
+                || lock(&self.held).as_ref().is_none_or(|h| h.contains(url)))
+    }
+
+    /// Makes workers run the query as jobs, if they have processes for that.
+    pub fn run_as_jobs(&self, state: &mut SessionState) -> Result<()> {
+        if self.places.is_empty() {
+            return Ok(());
+        }
+        let header = HeaderName::from_static(WRITE_HEADER);
+        let headers = HeaderMap::from_iter([(header, HeaderValue::from_static("1"))]);
+        let config = state.config_mut();
+        config.set_extension(Arc::new(RunsAsJobs));
+        config.set_distributed_passthrough_headers(headers)
     }
 
     /// Starts a task on its worker, or on the next one that takes it.
@@ -281,9 +447,10 @@ impl QueryWorkers {
         start_on: impl Fn(Url) -> F,
     ) -> Option<Result<T>> {
         let mut result = None;
+        let mut failed = Vec::new();
         let urls = workers_of_tasks(&self.urls, task_count);
         let urls = urls.iter().cycle().skip(task).take(urls.len());
-        for url in urls.filter(|url| !self.lost.contains(*url)) {
+        for url in urls.filter(|url| self.can_use(url)) {
             match start_on(url.clone()).await {
                 Ok(started) => {
                     self.count_use(url);
@@ -295,11 +462,27 @@ impl QueryWorkers {
                         url,
                         e
                     );
+                    failed.push(url);
                     result = Some(Err(e));
                 }
             }
         }
+        // The query runs again without those of them that don't answer.
+        failed.into_iter().for_each(|url| self.count_use(url));
         result
+    }
+
+    /// Those that stages of up to `task_count` tasks use.
+    fn for_tasks(&self, task_count: usize) -> Vec<Url> {
+        let count = match self.lost.is_empty() {
+            true => task_count,
+            // Any of the others can take over.
+            false => self.urls.len(),
+        };
+        let urls = self.urls.iter().take(count);
+        urls.filter(|url| !self.lost.contains(*url))
+            .cloned()
+            .collect()
     }
 
     fn count_use(&self, url: &Url) {
@@ -340,7 +523,11 @@ fn desired_tasks(
         let (_, splits) = iceberg_scan(event.plan.as_ref())?;
         (splits.total_size(), splits.max_workers())
     };
-    let tasks = (size as f64 / task_size.max(1) as f64).min(max_workers as f64);
+    let mut tasks = (size as f64 / task_size.max(1) as f64).min(max_workers as f64);
+    if event.session_config.get_extension::<RunsAsJobs>().is_some() {
+        // With one, the router would run the query.
+        tasks = tasks.max(2.0);
+    }
     Some(Ok(DesiredTaskCountEventResponse::soft(tasks)))
 }
 
@@ -393,6 +580,11 @@ pub fn is_disconnected(error: &DataFusionError) -> bool {
     }
 }
 
+/// Whether the process of a query is gone, as when it takes too much memory. The worker still answers.
+pub fn is_lost_process(error: &DataFusionError) -> bool {
+    is_disconnected(error) && error.to_string().contains(LOST_PROCESS)
+}
+
 struct TaskPlacement(Arc<QueryWorkers>);
 
 #[async_trait]
@@ -410,9 +602,11 @@ impl RouteTaskHandler for TaskPlacement {
 mod tests {
     use super::*;
     use crate::CubeError;
+    use datafusion::arrow::datatypes::Schema;
     use datafusion::error::DataFusionError;
-    use datafusion_distributed::Worker;
-    use futures::StreamExt;
+    use datafusion::physical_plan::empty::EmptyExec;
+    use datafusion_distributed::{NetworkCoalesceExec, Worker};
+    use futures::{FutureExt, StreamExt};
     use tokio::net::TcpListener;
     use tokio_stream::wrappers::TcpListenerStream;
     use tonic::transport::Server;
@@ -487,8 +681,12 @@ mod tests {
         assert!(is_disconnected(&external(status.to_string().into())));
         let broken = external(Box::new(status));
         assert!(is_disconnected(&broken));
+        assert!(!is_lost_process(&broken));
         assert!(is_disconnected(&DataFusionError::Shared(Arc::new(broken))));
         // As a worker sends errors of its storage.
+        let lost = tonic::Status::unavailable(format!("{}: killed", LOST_PROCESS));
+        assert!(is_lost_process(&external(lost.to_string().into())));
+        assert!(is_lost_process(&external(Box::new(lost))));
         assert!(!is_disconnected(&external("404 Not Found".into())));
         let storage = iceberg::Error::new(iceberg::ErrorKind::Unexpected, "404 Not Found");
         assert!(!is_disconnected(&iceberg_datafusion::to_datafusion_error(
@@ -586,6 +784,8 @@ mod tests {
             lost: Default::default(),
             used: Default::default(),
             running: workers.running.clone(),
+            places: Default::default(),
+            held: Default::default(),
         };
         let again = workers.for_query("q", Some(&lost_all)).await.unwrap();
         assert_eq!(again.urls().len(), 2);
@@ -595,6 +795,97 @@ mod tests {
 
         let refuse = |_| async { Err::<(), _>(DataFusionError::Internal("lost".to_string())) };
         assert!(query.start_task(0, 1, refuse).await.unwrap().is_err());
+    }
+
+    #[tokio::test]
+    async fn queries_wait_for_a_place_on_each_worker() {
+        let workers = connect_to(&["a:1", "b:1", "c:1"].map(str::to_string));
+        let capacity = |queries| Capacity { queries, writes: 1 };
+        for url in &workers.urls {
+            workers.record_capacity(url, Some(capacity(1)));
+            record_check(&mut *workers.checks.lock().await, url, Ok(()));
+        }
+        let query = workers.for_query("q", None).await.unwrap();
+        let input: Arc<dyn ExecutionPlan> =
+            Arc::new(EmptyExec::new(Arc::new(Schema::empty())).with_partitions(2));
+        let plan = |tasks| {
+            let plan = NetworkCoalesceExec::try_new(input.clone(), tasks, 1).unwrap();
+            Arc::new(plan) as Arc<dyn ExecutionPlan>
+        };
+        let take = |tasks, is_write| {
+            let needed = query.needed_places(&plan(tasks)).unwrap();
+            assert!(!needed.shares_memory);
+            let query = query.clone();
+            async move { query.take_places(&needed.workers, is_write).await.unwrap() }.boxed()
+        };
+        let two = take(2, false).await;
+        assert_eq!(two.len(), 2);
+        // Writes have places of their own.
+        assert_eq!(take(3, true).await.len(), 3);
+        let mut three = take(3, false);
+        assert!((&mut three).now_or_never().is_none());
+        drop(two);
+        assert_eq!(three.await.len(), 3);
+
+        // A worker that starts again can have other settings.
+        let first = &query.urls()[0];
+        let _held = take(1, false).await;
+        workers.record_capacity(first, Some(capacity(1)));
+        assert!(take(1, false).now_or_never().is_none());
+        workers.record_capacity(first, Some(capacity(2)));
+        let query = workers.for_query("q", Some(&query)).await.unwrap();
+        let needed = query.needed_places(&plan(1)).unwrap();
+        assert_eq!(needed.workers, [first.clone()]);
+        let places = query.take_places(&needed.workers, false).await;
+        assert_eq!(places.unwrap().len(), 1);
+
+        workers.record_capacity(first, None);
+        let query = workers.for_query("q", Some(&query)).await.unwrap();
+        let needed = query.needed_places(&plan(2)).unwrap();
+        assert_eq!(needed.workers, [query.urls()[1].clone()]);
+        assert!(needed.shares_memory);
+    }
+
+    #[test]
+    fn workers_tell_their_capacity() {
+        let capacity = Capacity {
+            queries: 3,
+            writes: 2,
+        };
+        assert_eq!(
+            Capacity::parse(&capacity.with_version()),
+            Some(Some(capacity))
+        );
+        assert_eq!(Capacity::parse(crate::VERSION), Some(None));
+        for other in ["0.0.1", &format!("{}1", crate::VERSION), "0.0.1 3/2"] {
+            assert_eq!(Capacity::parse(other), None, "{}", other);
+        }
+    }
+
+    #[tokio::test]
+    async fn queries_stay_on_the_workers_where_they_have_a_place() {
+        let workers = connect_to(&["a:1", "b:1", "c:1"].map(str::to_string));
+        for url in &workers.urls {
+            workers.record_capacity(
+                url,
+                Some(Capacity {
+                    queries: 1,
+                    writes: 1,
+                }),
+            );
+            record_check(&mut *workers.checks.lock().await, url, Ok(()));
+        }
+        let query = workers.for_query("q", None).await.unwrap();
+        let tried = Mutex::new(Vec::new());
+        let refuse = |url: Url| {
+            lock(&tried).push(url);
+            async { Err::<(), _>(DataFusionError::Internal("lost".to_string())) }
+        };
+        query.stay_on(&query.urls()[..1]);
+        assert!(query.start_task(0, 1, refuse).await.unwrap().is_err());
+        assert_eq!(*lock(&tried), query.urls()[..1]);
+        // It is asked whether it still answers.
+        assert!(lock(&query.used).contains(&query.urls()[0]));
     }
 
     #[tokio::test]
@@ -621,6 +912,8 @@ mod tests {
             lost: Default::default(),
             used: Default::default(),
             running: running.clone(),
+            places: Default::default(),
+            held: Default::default(),
         };
         query.count_use(&url);
         query.count_use(&url);

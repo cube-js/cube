@@ -1,7 +1,7 @@
 //! Queues queries until the memory they are likely to need is free. Queries that run together share
 //! one memory limit, so too many of them would all go to disk or fail.
 
-use crate::iceberg::distributed::iceberg_scan;
+use crate::iceberg::distributed::{iceberg_scan, NeededPlaces};
 use crate::iceberg::stages::MaterializeExec;
 use crate::CubeError;
 use datafusion::arrow::datatypes::Schema;
@@ -16,6 +16,7 @@ use datafusion_distributed::{DistributedLeafExec, NetworkBoundaryExt};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use url::Url;
 
 /// Shares that the memory limit is divided into.
 const SHARES: u32 = 1024;
@@ -40,8 +41,38 @@ pub struct Admission {
 
 /// The place of a query among the running ones, until it is dropped.
 pub struct Admitted {
-    _shares: OwnedSemaphorePermit,
-    _write_shares: Option<OwnedSemaphorePermit>,
+    /// Workers that have a place for it.
+    workers: Vec<Url>,
+    /// Whether it has a part of the memory that queries share.
+    shares_memory: bool,
+    _permits: Vec<OwnedSemaphorePermit>,
+}
+
+impl Admitted {
+    pub fn on_workers(workers: Vec<Url>, permits: Vec<OwnedSemaphorePermit>) -> Self {
+        Self {
+            workers,
+            shares_memory: false,
+            _permits: permits,
+        }
+    }
+
+    pub fn workers(&self) -> &[Url] {
+        &self.workers
+    }
+
+    /// Whether a query can run with another plan and keep its place.
+    pub fn covers(&self, needed: &NeededPlaces) -> bool {
+        (self.shares_memory || !needed.shares_memory)
+            && needed.workers.iter().all(|url| self.workers.contains(url))
+    }
+
+    /// Adds a part of the memory.
+    pub fn with(mut self, memory: Admitted) -> Self {
+        self.shares_memory |= memory.shares_memory;
+        self._permits.extend(memory._permits);
+        self
+    }
 }
 
 impl Admission {
@@ -60,14 +91,15 @@ impl Admission {
         is_write: bool,
     ) -> Result<Admitted, CubeError> {
         let shares = self.shares(needed_memory(plan));
-        let write_shares = if is_write {
-            Some(acquire(&self.write_shares, shares).await?)
-        } else {
-            None
-        };
+        let mut permits = Vec::with_capacity(2);
+        if is_write {
+            permits.push(acquire(&self.write_shares, shares).await?);
+        }
+        permits.push(acquire(&self.shares, shares).await?);
         Ok(Admitted {
-            _shares: acquire(&self.shares, shares).await?,
-            _write_shares: write_shares,
+            workers: Vec::new(),
+            shares_memory: true,
+            _permits: permits,
         })
     }
 
