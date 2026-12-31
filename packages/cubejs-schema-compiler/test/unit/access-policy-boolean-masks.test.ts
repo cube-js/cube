@@ -6,7 +6,7 @@ import { prepareYamlCompiler } from './PrepareCompiler';
 
 // A boolean mask renders the dialect's literal, on both planners.
 describe('Access policy boolean masks', () => {
-  const compilers = prepareYamlCompiler(`
+  const model = `
 cubes:
   - name: orders
     sql_table: orders
@@ -27,6 +27,9 @@ cubes:
         sql: is_paid
         type: boolean
         mask: true
+      - name: is_verified
+        sql: is_verified
+        type: boolean
     measures:
       - name: count
         type: count
@@ -46,9 +49,11 @@ views:
     cubes:
       - join_path: orders
         includes: "*"
-`);
+`;
+  let compilers: ReturnType<typeof prepareYamlCompiler>;
 
   beforeAll(async () => {
+    compilers = prepareYamlCompiler(model);
     await compilers.compile();
   });
 
@@ -114,6 +119,41 @@ views:
 
       expect(sql).toContain('orders_by_active');
       expect(sql).not.toContain('AS BIT');
+      expect(sql.replace(/[()]/g, '')).toMatch(/FALSE [`"[]orders__is_active/);
+    });
+  });
+
+  // Tesseract ignores the variable and masks such a member as NULL
+  describe('CUBEJS_ACCESS_POLICY_MASK_BOOLEAN on the legacy planner', () => {
+    const savedMask = process.env.CUBEJS_ACCESS_POLICY_MASK_BOOLEAN;
+
+    // The compiler caches the SQL of a query, whatever the variable says
+    beforeEach(async () => {
+      compilers = prepareYamlCompiler(model);
+      await compilers.compile();
+    });
+
+    afterEach(() => {
+      if (savedMask === undefined) {
+        delete process.env.CUBEJS_ACCESS_POLICY_MASK_BOOLEAN;
+      } else {
+        process.env.CUBEJS_ACCESS_POLICY_MASK_BOOLEAN = savedMask;
+      }
+    });
+
+    it.each([
+      ['Postgres', PostgresQuery, 'true', 'TRUE'],
+      ['Postgres', PostgresQuery, 'false', 'FALSE'],
+      ['SQL Server', MssqlQuery, 'true', 'CAST(1 AS BIT)'],
+      ['SQL Server', MssqlQuery, 'false', 'CAST(0 AS BIT)'],
+    ])('renders the default mask on %s (%#)', (_dialect, queryClass, value, literal) => {
+      process.env.CUBEJS_ACCESS_POLICY_MASK_BOOLEAN = value;
+
+      const sql = buildSql(queryClass, false, {
+        dimensions: ['orders.id', 'orders.is_verified'],
+      }, [{ member: 'orders.is_verified' }]);
+
+      expect(sql).toMatch(new RegExp(`${literal.replace(/[()]/g, '\\$&')} ["[]orders__is_verified`));
     });
   });
 });
