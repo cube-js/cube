@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.deps-only && '["unit"]' || '["unit", "unit-iceberg", "integration-1", "integration-2", "integration-3"]') }}
+        shard: ${{ fromJSON(inputs.deps-only && '["unit"]' || '["unit", "unit-iceberg", "integration-1", "integration-2", "integration-3", "integration-4", "check"]') }}
     container:
       image: cubejs/rust-builder:trixie-llvm-22
     env:
@@ -46,6 +46,11 @@ jobs:
           # override: true # this is by default on
           rustflags: ""
           cache: false
+          components: ${{ matrix.shard == 'check' && 'rustfmt' || '' }}
+      - name: Run cargo fmt
+        if: matrix.shard == 'check'
+        run: cargo fmt --check
+        working-directory: rust/cubestore
       # Compiling the dependencies is half of the job. They are reused until a Cargo.toml, the Cargo configuration or this file changes.
       # Artifacts and no cargo cache: a PR can't read the cache of another PR, and at 2 GB it's usually evicted before the next run.
       # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
@@ -109,11 +114,24 @@ jobs:
         if: startsWith(matrix.shard, 'integration')
         env:
           TMPDIR: /__w/tmp # see above
+          SHARD: ${{ matrix.shard }}
+        run: |
           # Integration tests are split by the first and last letter of the target name, because cargo can't exclude
           # a target. Keep the patterns complementary, so that a new target always runs in one of them.
-          # integration-1: in-process. integration-2: cluster, migration. integration-3: multi-process
-          TEST_TARGETS: ${{ matrix.shard == 'integration-1' && 'i*s' || matrix.shard == 'integration-2' && '*[!s]' || '[!i]*s' }}
-        run: cargo test --test "$TEST_TARGETS" -- --test-threads=1
+          # Most of the time goes to Iceberg tests, so integration-4 runs the other tests of integration-2 and integration-3.
+          case "$SHARD" in
+            integration-1) cargo test --test 'i*s' -- --test-threads=1 ;; # in-process
+            integration-2) cargo test --test '*[!s]' -- --test-threads=1 iceberg_ ;; # cluster, migration
+            integration-3) cargo test --test '[!i]*s' -- --test-threads=1 iceberg_ ;; # multi-process
+            # Without --no-fail-fast, a failed cluster test hides the results of the other targets
+            integration-4) cargo test --no-fail-fast --test '*[!s]' --test '[!i]*s' -- --test-threads=1 --skip iceberg_ ;;
+            *) echo "Unknown shard: $SHARD" >&2; exit 1 ;;
+          esac
+        working-directory: rust/cubestore
+      # No other shard compiles the benchmarks. Not cargo check: it can't reuse the compiled dependencies.
+      - name: Compile benchmarks
+        if: matrix.shard == 'check'
+        run: cargo test --bench '*' --no-run
         working-directory: rust/cubestore
       # The shards compile the same dependencies, so one of them keeps them
       - name: Pack dependencies

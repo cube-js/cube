@@ -31,30 +31,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Not a step of the test job: it builds only metadata, which the tests can't reuse
-  check:
-    name: Check
-    runs-on: ubuntu-22.04
-    timeout-minutes: 60
-    container:
-      image: cubejs/rust-builder:trixie-llvm-22
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: nightly-2026-11-07
-          # override: true # this is by default on
-          rustflags: ""
-          components: rustfmt
-      - name: Run cargo fmt
-        run: cargo fmt --check
-        working-directory: rust/cubestore
-      - name: Run cargo check
-        run: cargo check --benches --profile test
-        working-directory: rust/cubestore
-
   debian:
     uses: ./.github/workflows/rust-cubestore-tests.yml
     permissions:
