@@ -189,8 +189,7 @@ To change the expression, hover over the field in the member list, open its **â‹
 menu and click **Edit**. To compare a measure with an earlier period, use [Compare
 periods](#compare-a-measure-with-an-earlier-period) instead of an expression.
 
-You can't sort by a calculated field on the **Limit & Order** tab. For this and other
-limits, see [Limitations](#limitations).
+For what calculated fields can't do, sorting included, see [Limitations](#limitations).
 
 ### Group a dimension's values
 
@@ -215,9 +214,10 @@ out of **Rows** and **Columns**, and [filter][ref-filtering] on whole days with 
 start and an end, such as last month.
 
 On the **Pivot** tab, click the calculator icon on the measure, then pick a period
-under **Compare periods**. For the month before, pick **Previous period**. The other
-periods on offer [depend on the granularity, or on the
-length of the date range][ref-comparing-periods].
+under **Compare periods**. **Previous period** is the period right before: the month
+before in a monthly table, or, with no date in the table, with a filter on one month.
+The other periods on offer
+[depend on the granularity, or on the length of the date range][ref-comparing-periods].
 
 Each comparison adds three columns next to the measure: the earlier value, the
 difference and the % change. For what can't be compared, see
@@ -246,9 +246,10 @@ an average totals to the average over the whole result, and a count-distinct to
 the distinct count. Totals cover the query's full result, even with a row limit.
 Dimension filters apply to totals, but measure filters don't, so a total also
 includes the groups a measure filter hides.
-[Calculations][ref-calculated-fields] based on window functions, such as running
-totals, get no total, the same as in Cube [workbook totals][ref-workbook-totals].
-For what else gets no total, see [Limitations](#limitations).
+[Calculations][ref-calculated-fields] based on window functions, such as **Running
+total** and **% of total**, get no total. **% of row total** and **% of column total**,
+in the menu of a measure's calculator icon, do, unless the exploration has a measure
+filter. For what else gets no total, see [Limitations](#limitations).
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/microsoft-excel/column-totals.png" alt="Display tab of the Cube for Excel pane with Column totals on, next to a pivot of orders by status and gender that ends with a bold Total row" />
@@ -276,7 +277,8 @@ result.
 
 To put the rows with the largest or smallest totals first, turn on [**Row
 totals**](#row-totals) on the **Display** tab, then set **Sort by total** to **Largest
-first** or **Smallest first**. This needs a dimension on both **Rows** and **Columns**.
+first** or **Smallest first**. This needs a dimension on **Rows** and
+another one on **Columns**.
 
 Only the rows on the sheet are ranked, so a row limit can leave out a row with a larger
 total. With several measures, pick the one to rank by in **Sort measure**. With several
@@ -390,7 +392,7 @@ choose, **Run** and **Save** are off for these tables.
 The notice appears only for saved explorations, and only while a table on the copy still
 matches its last run. If someone edited the table's cells or refreshed the original with
 new data, [duplicate the exploration](#duplicate-an-exploration) onto the copied sheet
-instead.
+instead. If the exploration isn't saved yet, save it before you copy the sheet.
 
 ### Work with explorations on advanced queries
 
@@ -403,13 +405,14 @@ Then [save the exploration][ref-explorations] in Cube and
 {/* TODO: screenshot â€” pane with an exploration on an advanced query open, its Pivot tab and the Open in Cube link */}
 
 These explorations get no **Total** row or column. To total a count or a sum, put a
-formula on another sheet. If the formula is below or beside the exploration, a refresh
-that returns more rows or columns overwrites it without asking. A formula covers only
-the rows on the sheet, and it can't total averages or distinct counts.
+formula on another sheet, where a [refresh](#limitations) can't overwrite it.
+A formula covers only the rows on the sheet, and it can't total averages or distinct
+counts.
 
 Columns the query returns that aren't among the exploration's fields, such as a share
 computed in the SQL, are added too. Without a dimension on **Columns**, each
-added column gets a column of its own. With one, it's placed by its type:
+added column gets a column of its own. With a dimension on **Columns**, it's placed by
+its type:
 
 - **Numbers** are laid out as measures. A number that's needed to tell rows apart
   becomes a row label instead.
@@ -549,13 +552,17 @@ the main sidebar or in a chat panel's **Chat history**, but the
   too.
 - Calculated fields can't be compared with an earlier period. To compare one, define it
   as a [measure][ref-measures] in the data model.
-- A ratio, or most other custom expressions, shows as a plain number, without a currency
-  or percent format. A sum or difference of measures that share a format keeps that
+- Most calculated fields you write as an expression, ratios included, show as a plain
+  number, without a currency or percent format. A sum or difference of measures that share a format keeps that
   format. To set a format, define the field as a measure in the data model.
-- The **Limit & Order** tab doesn't list calculated fields. To sort by one, define it as
-  a measure in the data model. In a pivot, you can also [rank rows by their
-  total](#rank-rows-by-their-total).
+- The **Limit & Order** tab doesn't list calculated fields, value groups or bins. To sort
+  by a calculated field, define it as a measure in the data model. In a pivot, you can also
+  [rank rows by their total](#rank-rows-by-their-total), except by a running total or
+  another calculation based on window functions.
 - You can't sort by a comparison column.
+- Unlike a run, a refresh from the pane's home or library doesn't ask before it
+  overwrites your own content. If it returns more rows or columns than before, it writes
+  over notes and formulas below or beside the exploration. Keep them on another sheet.
 - Explorations on advanced queries get no [**Total** row or
   column](#work-with-explorations-on-advanced-queries), and their measures can't be
   compared with an earlier period.
