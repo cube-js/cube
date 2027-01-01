@@ -344,6 +344,22 @@ export class MssqlQuery extends BaseQuery {
     delete templates.functions.NTH_VALUE;
     templates.expressions.like = '{{ expr }} {% if negated %}NOT {% endif %}LIKE {{ pattern }}{% if default_escape %} ESCAPE \'\\\'{% endif %}';
     delete templates.expressions.ilike;
+    // DATEPART returns INT where PostgreSQL's EXTRACT returns NUMERIC, hence the casts. Time parts
+    // need a DATETIME2 operand to work on a DATE. Adding @@DATEFIRST makes Sunday 0 as DOW does.
+    // Other date parts stay as EXTRACT, so SQL Server rejects them
+    templates.expressions.extract =
+      '{% if date_part in [\'year\', \'quarter\', \'month\', \'week\', \'day\', \'doy\'] %}CAST(DATEPART(' +
+      '{% if date_part == \'week\' %}ISO_WEEK{% elif date_part == \'doy\' %}DAYOFYEAR{% else %}{{ date_part }}{% endif %}' +
+      ', {{ expr }}) AS DECIMAL(10, 0))' +
+      '{% elif date_part in [\'hour\', \'minute\'] %}CAST(DATEPART({{ date_part }}, CAST({{ expr }} AS DATETIME2)) AS DECIMAL(10, 0))' +
+      '{% elif date_part == \'dow\' %}CAST((DATEPART(WEEKDAY, {{ expr }}) + @@DATEFIRST - 1) % 7 AS DECIMAL(10, 0))' +
+      '{% elif date_part == \'second\' %}(DATEPART(SECOND, CAST({{ expr }} AS DATETIME2)) + DATEPART(MICROSECOND, CAST({{ expr }} AS DATETIME2)) / 1000000.0)' +
+      '{% elif date_part == \'epoch\' %}(DATEDIFF_BIG(MICROSECOND, \'19700101\', {{ expr }}) / 1000000.0)' +
+      '{% else %}EXTRACT({{ date_part }} FROM {{ expr }}){% endif %}';
+    // T-SQL can't subtract DATETIME2 values, so EXTRACT(EPOCH FROM (a - b)) needs its own form
+    templates.expressions.extract_epoch_diff = '(DATEDIFF_BIG(MICROSECOND, {{ right }}, {{ left }}) / 1000000.0)';
+    // Makes cubesql post-process a date part over timestamp + or -, which T-SQL can't compute
+    templates.expressions.extract_no_interval_operand = 'true';
     // MSSQL uses + for string concatenation instead of ||
     templates.expressions.concat_strings = '{{ strings | join(\' + \' ) }}';
     // NOTE: this template contains a comma; two order expressions are being generated

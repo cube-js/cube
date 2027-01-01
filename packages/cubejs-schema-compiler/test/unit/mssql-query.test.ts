@@ -1,5 +1,6 @@
 import booleanFixture from '../fixtures/mssql-boolean-contexts';
 import { QueryAlias } from '@cubejs-backend/shared';
+import { NativeInstance } from '@cubejs-backend/native';
 import { MssqlQuery } from '../../src/adapter/MssqlQuery';
 import { prepareJsCompiler } from './PrepareCompiler';
 import { createJoinedCubesSchema } from './utils';
@@ -13,6 +14,23 @@ describe('MssqlQuery', () => {
       expect(templates[section][name]).toBe(expected);
     }
   });
+
+  it('renders SQL API EXTRACT through DATEPART, leaving unsupported date parts to fail', async () => {
+    const engine = new NativeInstance().newJinjaEngine({ debugInfo: false, filters: {}, workers: 1 });
+    // The engine renders model files: variables arrive in COMPILE_CONTEXT and are JSON escaped unless safe
+    const variables = '{% set date_part = COMPILE_CONTEXT.date_part|safe %}{% set expr = COMPILE_CONTEXT.expr|safe %}';
+    engine.loadTemplate('extract', `${variables}${MssqlQuery.prototype.sqlTemplates().expressions.extract}`);
+    const render = (datePart: string) => engine.renderTemplate('extract', { date_part: datePart, expr: 'd' }, null);
+
+    expect(await render('month')).toBe('CAST(DATEPART(month, d) AS DECIMAL(10, 0))');
+    expect(await render('week')).toBe('CAST(DATEPART(ISO_WEEK, d) AS DECIMAL(10, 0))');
+    expect(await render('doy')).toBe('CAST(DATEPART(DAYOFYEAR, d) AS DECIMAL(10, 0))');
+    expect(await render('hour')).toBe('CAST(DATEPART(hour, CAST(d AS DATETIME2)) AS DECIMAL(10, 0))');
+    expect(await render('dow')).toBe('CAST((DATEPART(WEEKDAY, d) + @@DATEFIRST - 1) % 7 AS DECIMAL(10, 0))');
+    // DATEPART(MILLISECOND) is not PostgreSQL's MILLISECONDS, which includes the seconds
+    expect(await render('milliseconds')).toBe('EXTRACT(milliseconds FROM d)');
+  });
+
   const compilers = prepareJsCompiler(`
     cube(\`visitors\`, {
       sql: \`
