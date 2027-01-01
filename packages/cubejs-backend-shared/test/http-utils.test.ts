@@ -366,11 +366,20 @@ describe('downloadAndExtractFile', () => {
     expect(fs.readFileSync(path.join(cwd, 'file'), 'utf8')).toBe('data'.repeat(5));
   });
 
-  it('fails if the connection drops', async () => {
+  it('fails at once if the connection of a chunked response drops', async () => {
+    await expect(download((_req, res) => {
+      res.write('data', () => res.destroy());
+    })).rejects.toThrow('Premature close');
+
+    expect(fs.existsSync(path.join(cwd, 'file'))).toBe(false);
+  });
+
+  // node-fetch doesn't report it if the response has a Content-Length
+  it('fails after the idle timeout if the connection of a response with a length drops', async () => {
     await expect(download((_req, res) => {
       res.writeHead(200, { 'Content-Length': '100' });
       res.write('data', () => res.destroy());
-    })).rejects.toThrow();
+    })).rejects.toThrow('received no data for 300 ms');
 
     expect(fs.existsSync(path.join(cwd, 'file'))).toBe(false);
   });
