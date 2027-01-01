@@ -80,6 +80,41 @@ describe('dateParser', () => {
     expect(dateParser(dateString, 'UTC')).toStrictEqual([start, end]);
   });
 
+  describe('named periods inside a from … to … range', () => {
+    beforeEach(() => {
+      jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2021, 4, 5, 3, 30, 0, 0));
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    test.each([
+      ['from yesterday to now', '2021-05-04T00:00:00.000', '2021-05-05T23:59:59.999'],
+      ['From Yesterday To Today', '2021-05-04T00:00:00.000', '2021-05-05T23:59:59.999'],
+      ['from 7 days ago to yesterday', '2021-04-28T00:00:00.000', '2021-05-04T23:59:59.999'],
+      ['from today to tomorrow', '2021-05-05T00:00:00.000', '2021-05-06T23:59:59.999'],
+      ['from 2021-01-15 to today', '2021-01-15T00:00:00.000', '2021-05-05T23:59:59.999'],
+      ['from last month to now', '2021-04-01T00:00:00.000', '2021-05-05T23:59:59.999'],
+      ['from last week to this week', '2021-04-26T00:00:00.000', '2021-05-09T23:59:59.999'],
+      ['from last 3 months to next 2 days', '2021-02-01T00:00:00.000', '2021-05-07T23:59:59.999'],
+      ['from yesterday to 2 hours ago', '2021-05-04T00:00:00.000', '2021-05-05T01:59:59.999'],
+    ])('%s', (dateString, start, end) => {
+      expect(dateParser(dateString, 'UTC', new Date(Date.now()))).toStrictEqual([start, end]);
+    });
+
+    test('uses the time zone of the query', () => {
+      expect(dateParser('from yesterday to now', 'America/Los_Angeles', new Date(Date.now()))).toStrictEqual(
+        ['2021-05-03T00:00:00.000', '2021-05-04T23:59:59.999']
+      );
+    });
+
+    test('throws an error when the other side is invalid', () => {
+      expect(() => dateParser('from invalid to yesterday', 'UTC')).toThrow('Can\'t parse date: \'invalid\'');
+      expect(() => dateParser('from yesterday to invalid', 'UTC')).toThrow('Can\'t parse date: \'invalid\'');
+    });
+  });
+
   test('from 1 quarter ago to now', () => {
     const now = new Date(2021, 4, 3, 12, 0, 0, 0);
     Date.now = jest.fn().mockReturnValue(now);
