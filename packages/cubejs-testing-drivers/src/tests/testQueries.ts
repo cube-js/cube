@@ -26,6 +26,17 @@ type TestQueriesOptions = {
   externalSchemaTests?: boolean,
 };
 
+/**
+ * Fails like Promise.all, but only when nothing is running anymore: a table whose creation ends after
+ * the cleanup would stay in the warehouse.
+ */
+async function allDone(promises: Promise<unknown>[]): Promise<void> {
+  const failed = (await Promise.allSettled(promises)).find((result) => result.status === 'rejected');
+  if (failed) {
+    throw failed.reason;
+  }
+}
+
 export function testQueries(type: string, { includeIncrementalSchemaSuite, extendedEnv, includeHLLSuite, includeInDatabasePreAggregationSuite, includeInDatabaseHLLRollingSuite, externalSchemaTests }: TestQueriesOptions = {}): void {
   describe(`Queries with the @cubejs-backend/${type}-driver${extendedEnv ? ` ${extendedEnv}` : ''}`, () => {
     if (type.includes('redshift')) {
@@ -141,7 +152,7 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
         console.log(`Creating ${queries.length} fixture tables`);
 
         try {
-          await Promise.all(queries.map((q) => driver.createTableRaw(q)));
+          await allDone(queries.map((q) => driver.createTableRaw(q)));
           // CrateDB is eventually consistent: make the freshly loaded rows visible
           // before any queries run against the fixture tables.
           if (type === 'crate') {
@@ -168,7 +179,7 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
         if (type !== 'pinot') {
           console.log(`Dropping ${tables.length} fixture tables`);
 
-          await Promise.all(tables.map((t) => driver.dropTable(t)));
+          await allDone(tables.map((t) => driver.dropTable(t)));
           console.log(`Dropping ${tables.length} fixture tables completed`);
         }
       } finally {

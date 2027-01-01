@@ -140,13 +140,13 @@ export async function buildPreaggs(
         );
         if (failed) {
           stop();
-          fail(`${statuses[failed].table}: ${statuses[failed].status}`);
+          fail(`${statuses[failed].table ?? failed}: ${statuses[failed].status}`);
           return;
         }
         Object.keys(statuses).forEach((t: string) => {
           const { status } = statuses[t];
           if (status !== 'done' && status !== 'missing_partition') {
-            inProcess.push(`${statuses[t].table}: ${status}`);
+            inProcess.push(`${statuses[t].table ?? t}: ${status}`);
           }
         });
         pending = inProcess;
