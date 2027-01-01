@@ -172,6 +172,7 @@ jobs:
     container:
       image: cubejs/rust-cross:${{ matrix.target }}-08092026${{ matrix.python-version != 'fallback' && format('-python-{0}', matrix.python-version) || '' }}
 
+    # Temporary: an edit of the job that changes no setting
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -318,6 +319,7 @@ jobs:
             os-version: macos-15
       fail-fast: false
 
+    # Temporary: an edit of the job that changes no setting
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -428,6 +430,7 @@ jobs:
         python-version: ["fallback"]
       fail-fast: false
 
+    # Temporary: an edit of the job that changes no setting
     steps:
       - name: Checkout
         uses: actions/checkout@v7

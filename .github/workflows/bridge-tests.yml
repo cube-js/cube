@@ -37,6 +37,7 @@ jobs:
       actions: read # find and download dependencies from earlier runs
     name: Bridge tests (debug, --features bridge-test-harness)
 
+    # Temporary: an edit of the job that changes no setting
     steps:
       - name: Checkout
         uses: actions/checkout@v7
