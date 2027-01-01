@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { downloadAndExtractFile } from '@cubejs-backend/shared';
+import { asyncDebounceFn, downloadAndExtractFile } from '@cubejs-backend/shared';
 
 export const DRIVER_VERSION = '3.4.2';
 export const JDBC_DRIVER_JAR_NAME = `databricks-jdbc-${DRIVER_VERSION}.jar`;
@@ -57,18 +57,9 @@ async function findOrDownloadJDBCDriver(): Promise<string> {
   );
 }
 
-let resolving: Promise<string> | null = null;
-
 /**
  * Connections that are opened at once share one download. A second one would overwrite the jar
  * after the JVM has opened it, and every connection would then fail with "No suitable driver found".
+ * `ttl: 0` is no expiry: with the default, a download over a minute would be started again.
  */
-export async function resolveJDBCDriver(): Promise<string> {
-  if (!resolving) {
-    resolving = findOrDownloadJDBCDriver().finally(() => {
-      resolving = null;
-    });
-  }
-
-  return resolving;
-}
+export const resolveJDBCDriver = asyncDebounceFn(findOrDownloadJDBCDriver, { ttl: 0 });

@@ -63,7 +63,7 @@ mod write;
 use crate::cluster::{is_subprocess, Cluster};
 use crate::config::injection::DIService;
 use crate::config::{is_router, jittered, ConfigObj};
-use crate::iceberg::admission::{Admission, Admitted};
+use crate::iceberg::admission::{turn_of, Admission, Admitted};
 use crate::iceberg::alter::{change_metadata, rename_table};
 use crate::iceberg::analyze::Analysis;
 use crate::iceberg::catalog::{IcebergCatalogs, OpenedCatalog};
@@ -1108,6 +1108,7 @@ impl IcebergServiceImpl {
         let mut last_error = None;
         let mut reuse = true;
         let mut place = None;
+        let first_arrived = Instant::now();
         loop {
             let mut planned = query.clone();
             if let Some(workers) = planned.workers().filter(|_| planned.is_write) {
@@ -1148,10 +1149,11 @@ impl IcebergServiceImpl {
                     let arrived = Instant::now();
                     let places = match &workers {
                         Some(workers) => {
-                            let places = workers.take_places(&needed.workers, query.is_write);
-                            places.await?
+                            let turn = turn_of(&plan, first_arrived, self.timeout() / 2);
+                            let places = workers.take_places(&needed.workers, query.is_write, turn);
+                            Some(places.await?)
                         }
-                        None => Vec::new(),
+                        None => None,
                     };
                     let mut admitted = Admitted::on_workers(needed.workers, places);
                     if needed.shares_memory {

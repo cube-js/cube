@@ -9,7 +9,7 @@ mod plan;
 mod spool;
 mod store;
 
-pub use key::hash;
+pub use key::{hash, split_key};
 pub use materialize::{MaterializeExec, Shared, SharedRuns, StageTask};
 pub use parts::{DividedSplits, KeptParts, TaskParts};
 pub use plan::materialize_stages;
