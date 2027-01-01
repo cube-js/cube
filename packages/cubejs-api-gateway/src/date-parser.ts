@@ -121,9 +121,9 @@ export function dateParser(dateString: string, timezone: string, now: Date = new
       throw new UserError(`Can't parse date: '${to}'`);
     }
 
-    // A unit in a named period rounds only that period, not the date on the other side
-    const fromGranularity = exactGranularity(toPeriod ? from : dateString);
-    const toGranularity = exactGranularity(fromPeriod ? to : dateString);
+    // A unit in a named period also rounds `now` on the other side, but not a date there
+    const fromGranularity = exactGranularity(toPeriod && from !== 'now' ? from : dateString);
+    const toGranularity = exactGranularity(fromPeriod && to !== 'now' ? to : dateString);
     momentRange = [
       fromPeriod ? fromPeriod[0] : momentFromResult(fromResults[0].start, timezone).startOf(fromGranularity),
       toPeriod ? toPeriod[1] : momentFromResult(toResults[0].start, timezone).endOf(toGranularity)
