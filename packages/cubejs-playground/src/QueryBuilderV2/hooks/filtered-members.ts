@@ -1,7 +1,7 @@
 import { TCubeDimension, TCubeMeasure, TCubeSegment } from '@cubejs-client/core';
 
 import { MemberViewType, TCubeFolder, TCubeHierarchy } from '../types';
-import { getMemberSearchName } from '../utils/get-member-search-name';
+import { compareMemberSearchNames, getMemberSearchName } from '../utils/get-member-search-name';
 
 import { useEvent } from './event';
 import { useRawFilter } from './raw-filter';
@@ -25,12 +25,7 @@ export function useFilteredMembers(
   const sortFn = (
     a: TCubeMeasure | TCubeDimension | TCubeSegment | TCubeFolder | TCubeHierarchy,
     b: TCubeMeasure | TCubeDimension | TCubeSegment | TCubeFolder | TCubeHierarchy
-  ) => {
-    const aName = getMemberSearchName(a, memberViewType);
-    const bName = getMemberSearchName(b, memberViewType);
-
-    return aName.localeCompare(bName);
-  };
+  ) => compareMemberSearchNames(a, b, memberViewType);
 
   const filterMemberFn = useEvent(
     <T extends TCubeMeasure | TCubeDimension | TCubeSegment | TCubeFolder | TCubeHierarchy>(
