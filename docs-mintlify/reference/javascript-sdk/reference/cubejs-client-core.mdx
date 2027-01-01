@@ -981,12 +981,12 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   serves the data model only to `GET` requests.
 - With `castNumerics` and a `compact` or `columnar` `responseFormat`,
   [`load`](#load) rejects with `result.data.map is not a function`.
-  [`subscribe`](#subscribe) passes this error to `callback` on every poll. Use the
-  default `responseFormat` with `castNumerics`.
+  [`subscribe`](#subscribe) passes this error to `callback` in place of each result.
+  Use the default `responseFormat` with `castNumerics`.
 - With an array of queries and a `compact` or `columnar` `responseFormat`,
   [`load`](#load) rejects with a `TypeError`. [`subscribe`](#subscribe) passes this
-  error to `callback` on every poll. Use the default `responseFormat` with an array
-  of queries.
+  error to `callback` in place of each result. Use the default `responseFormat` with
+  an array of queries.
 - With a token function, [`cubeSqlStream`](#cubesqlstream) doesn't call it, and
   sends the token of the last other request, or none. A stream sent first, or
   after that token expired, throws an `HTTP 403` error. Make another request,
