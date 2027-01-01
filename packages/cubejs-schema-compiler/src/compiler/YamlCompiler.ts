@@ -24,6 +24,10 @@ type EscapeStateStack = {
   depth?: number;
 };
 
+// A `{` in a string opens an expression only if a name follows it. Anything else, like the regex
+// quantifier `{2}` or JSON `{"a": 1}`, is text of the string. Sticky, to match at `lastIndex`.
+const EXPRESSION_START = /\s*[\p{L}_]/uy;
+
 export class YamlCompiler {
   public constructor(
     protected readonly cubeSymbols: TranspilerSymbolResolver,
@@ -306,15 +310,19 @@ export class YamlCompiler {
       } else if (str[i] === '`' && peek().inStr) {
         result.push(str[i]);
         stateStack.pop();
-      } else if (str[i] === '\\' && str[i + 1] === '{' && stateStack.length === 0) {
-        result.push('\\{');
-        i += 1;
-      } else if (str[i] === '\\' && str[i + 1] === '}' && stateStack.length === 0) {
-        result.push('\\}');
+      } else if (str[i] === '\\' && ['\\', '{', '}'].includes(str[i + 1]) && peek().inFormattedStr) {
+        // Consume the pair, so the second character is not read as a brace or an escape of its own
+        result.push(str[i], str[i + 1]);
         i += 1;
       } else if (str[i] === '{' && peek()?.inFormattedStr) {
-        result.push(str[i]);
-        stateStack.push({ inTemplate: true, depth: 1 });
+        EXPRESSION_START.lastIndex = i + 1;
+
+        if (EXPRESSION_START.test(str)) {
+          result.push(str[i]);
+          stateStack.push({ inTemplate: true, depth: 1 });
+        } else {
+          result.push('\\{');
+        }
       } else if (str[i] === '{' && peek()?.inTemplate) {
         result.push(str[i]);
         const curState = peek();
