@@ -32,9 +32,6 @@ jobs:
   bridge-tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    env:
-      # Nothing reads the debug info of variables and types. Panics still have file names and line numbers.
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     permissions:
       contents: read
       actions: read # find and download dependencies from earlier runs
