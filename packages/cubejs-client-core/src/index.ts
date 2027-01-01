@@ -509,7 +509,7 @@ class CubeApi {
       }
 
       let result;
-      let error: RequestError | null = null;
+      let error: Error | null = null;
       if (response.status !== 200) {
         error = new RequestError(body.error || (response as any).error || '', body, response.status);
       } else if (unreadable) {
@@ -518,10 +518,7 @@ class CubeApi {
         try {
           result = toResult(body);
         } catch (e) {
-          if (!(e instanceof RequestError)) {
-            throw e;
-          }
-          error = e;
+          error = e as Error;
         }
       }
 

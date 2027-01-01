@@ -66,8 +66,7 @@ The client that [`cube`](#cube) returns.
 Each method that takes `options`, except [`cubeSqlStream`](#cubesqlstream), also
 takes a callback after it: `(error, result) => void`. With a callback, the method
 returns an object with an `unsubscribe()` method instead of a promise.
-[`subscribe`](#subscribe) works this way only. With [`cubeSql`](#cubesql), use the
-promise: the callback misses some errors (see [Requests and subscriptions](#requests-and-subscriptions)).
+[`subscribe`](#subscribe) works this way only.
 
 ### `load`
 
@@ -953,11 +952,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - Over HTTP, `callback` can run once more after you call `unsubscribe()`, with the
   result of the request in progress or of the next poll. Set a flag when you
   unsubscribe, and ignore later calls.
-- With a callback, [`cubeSql`](#cubesql) doesn't pass it the errors of the SQL API,
-  such as an unknown column. They become unhandled promise rejections, which stop a
-  Node.js process by default. Use the promise instead.
 - When the token function throws an error, no method passes it to its callback. The
-  error becomes an unhandled promise rejection, and a [`subscribe`](#subscribe) stops.
+  error becomes an unhandled promise rejection, which stops a Node.js process by
+  default, and a [`subscribe`](#subscribe) stops.
   Use the promise, which rejects with the error. With `subscribe`, catch errors in the
   token function and return the previous token.
 - Over HTTP, the second request of a [`subscribe`](#subscribe) reuses the token of the
@@ -984,13 +981,12 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   serves the data model only to `GET` requests.
 - With `castNumerics` and a `compact` or `columnar` `responseFormat`,
   [`load`](#load) rejects with `result.data.map is not a function`.
-  [`subscribe`](#subscribe) never passes a result to `callback`, and the error
-  becomes an unhandled promise rejection. Use the default `responseFormat` with
-  `castNumerics`.
+  [`subscribe`](#subscribe) passes this error to `callback` on every poll. Use the
+  default `responseFormat` with `castNumerics`.
 - With an array of queries and a `compact` or `columnar` `responseFormat`,
-  [`load`](#load) rejects with a `TypeError`. [`subscribe`](#subscribe) never passes
-  a result to `callback`, and the error becomes an unhandled promise rejection. Use
-  the default `responseFormat` with an array of queries.
+  [`load`](#load) rejects with a `TypeError`. [`subscribe`](#subscribe) passes this
+  error to `callback` on every poll. Use the default `responseFormat` with an array
+  of queries.
 - With a token function, [`cubeSqlStream`](#cubesqlstream) doesn't call it, and
   sends the token of the last other request, or none. A stream sent first, or
   after that token expired, throws an `HTTP 403` error. Make another request,
