@@ -70,6 +70,11 @@ export type ResultSetOptions = {
   parseDateMeasures?: boolean;
 };
 
+export type PivotRowWithMeasures = {
+  xValues: Array<string | number>;
+  yValuesArray: Array<[string[], string, string]>;
+};
+
 /**
  * Provides a convenient interface for data manipulation.
  */
@@ -557,6 +562,18 @@ export default class ResultSet<T extends Record<string, any> = any> {
    * @returns An array of pivoted rows.
    */
   public pivot(pivotConfig?: PivotConfig): PivotRow[] {
+    return this.pivotWithMeasures(pivotConfig).map(({ xValues, yValuesArray }) => ({
+      xValues,
+      yValuesArray: yValuesArray.map(([yValues, value]) => [yValues, value] as [string[], string]),
+    }));
+  }
+
+  /**
+   * Same as `pivot`, with the measure of each value as the third element of a `yValuesArray` entry.
+   * The measure is resolved before the pivots of several results are merged, as merging can join
+   * the x values into one string.
+   */
+  protected pivotWithMeasures(pivotConfig?: PivotConfig): PivotRowWithMeasures[] {
     const normalizedPivotConfig = this.normalizePivotConfig(pivotConfig);
     const { pivotQuery: query } = this.loadResponse;
 
@@ -635,7 +652,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
               ResultSet.measureFromAxis(yValues);
 
             return [[yValues, measureValue((yGrouped[this.axisValuesString(yValues)] ||
-              ({ row: {} })).row, measure)]];
+              ({ row: {} })).row, measure), measure]];
           }))
         };
       });
@@ -650,7 +667,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
       : pivotImpl();
   }
 
-  private mergePivots(pivots: Pivot[][], joinDateRange: ((pivots: Pivot, joinDateRange: any) => PivotRow[]) | false): PivotRow[] {
+  private mergePivots(pivots: Pivot[][], joinDateRange: ((pivots: Pivot, joinDateRange: any) => PivotRow[]) | false): PivotRowWithMeasures[] {
     const minLengthPivot: Pivot[] = pivots.reduce<Pivot[] | null>(
       (memo, current) => (memo != null && current.length >= memo.length ? memo : current), null
     ) || [];
@@ -749,8 +766,17 @@ export default class ResultSet<T extends Record<string, any> = any> {
    * ```
    */
   public chartPivot(pivotConfig?: PivotConfig): ChartPivotRow[] {
-    const validate = (value: string) => {
-      if (this.parseDateMeasures && LocalDateRegex.test(value)) {
+    const stringMeasures = new Set<string>();
+    this.loadResponses.forEach(({ annotation }) => {
+      Object.entries(annotation?.measures ?? {})
+        .filter(([, measure]) => measure.type === 'string')
+        .forEach(([name]) => stringMeasures.add(name));
+    });
+
+    const validate = (value: string, measure: string) => {
+      if (stringMeasures.has(measure)) {
+        return value;
+      } else if (this.parseDateMeasures && LocalDateRegex.test(value)) {
         return new Date(value);
       } else if (!Number.isNaN(Number.parseFloat(value))) {
         return Number.parseFloat(value);
@@ -765,12 +791,12 @@ export default class ResultSet<T extends Record<string, any> = any> {
       allMeasures.filter((e, i, a) => a.indexOf(e) !== i).forEach(m => duplicateMeasures.add(m));
     }
 
-    return this.pivot(pivotConfig).map(({ xValues, yValuesArray }) => {
+    return this.pivotWithMeasures(pivotConfig).map(({ xValues, yValuesArray }) => {
       const yValuesMap: Record<string, number | string | Date> = {};
 
       yValuesArray
-        .forEach(([yValues, m]: [string[], string], i: number) => {
-          yValuesMap[this.axisValuesString(aliasSeries(yValues, i, pivotConfig, duplicateMeasures), ',')] = m && validate(m);
+        .forEach(([yValues, m, measure], i: number) => {
+          yValuesMap[this.axisValuesString(aliasSeries(yValues, i, pivotConfig, duplicateMeasures), ',')] = m && validate(m, measure);
         });
 
       return ({
