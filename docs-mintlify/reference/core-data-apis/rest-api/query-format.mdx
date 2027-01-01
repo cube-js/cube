@@ -428,9 +428,10 @@ The JavaScript SDK does it for you. The response has a result for each range. Se
   sorting by a measure that the query doesn't return, when a pre-aggregation
   serves the query. For a measure, add it to `measures`
   ([#12753](https://github.com/cube-js/cube/issues/12753)).
-- `measureFilter` has no effect on a measure of a view, so the query returns all
-  rows. Name the measure of the cube instead, or repeat its conditions in
-  `filters`.
+- `measureFilter` has no effect on a measure that a view includes from a cube, so
+  the query returns all rows. Name the measure of the cube instead, or repeat its
+  conditions in `filters`. For a measure included through a
+  [join alias][ref-join-alias], use its full path, such as `orders.customer.count`.
 - `measureFilter` on a calculated measure doesn't apply the filters of the measures
   it references. Repeat their conditions in `filters`.
 - Cube recognizes a period such as `last week` only with `this`, `last` or `next`.
