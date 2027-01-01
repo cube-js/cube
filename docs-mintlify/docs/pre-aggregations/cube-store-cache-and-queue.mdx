@@ -281,7 +281,8 @@ query:
 - **Athena, ClickHouse, MySQL and Snowflake:** the instance cancels the query on
   its next heartbeat. Pre-aggregation builds, streamed queries and the queries
   that [lambda pre-aggregations](/docs/pre-aggregations/lambda-pre-aggregations)
-  send to the data source may keep running.
+  send to the data source may keep running. So may MySQL queries sent through a
+  [load-balanced endpoint](/admin/connect-to-data/data-sources#limitations).
 - **Other drivers, such as Postgres:** the query usually keeps running.
 
 Postgres, Snowflake and some other data sources stop a query that keeps running

@@ -2,7 +2,7 @@ import { MaybeCancelablePromise, pausePromise } from '@cubejs-backend/shared';
 import { MysqlDBRunner } from '@cubejs-backend/testing-shared';
 
 import { StartedTestContainer } from 'testcontainers';
-import { createDriver } from './mysql.db.runner';
+import { createDriver, NoHostnameMySqlDriver } from './mysql.db.runner';
 
 import { MySqlDriver } from '../src';
 
@@ -201,6 +201,24 @@ describe('MySqlDriver', () => {
       } finally {
         await driver.release();
         await otherContainer.stop();
+      }
+    });
+
+    test('sends no KILL when the server is unknown, and still runs queries', async () => {
+      const driver = createDriver(container, 'mysql', {}, NoHostnameMySqlDriver);
+
+      try {
+        expect(await driver.query('SELECT 1 AS one', [])).toEqual([{ one: 1 }]);
+
+        const promise: MaybeCancelablePromise<unknown> = driver.query('SELECT sleep(2) AS cancel_unknown', []);
+        const result = expect(promise).rejects.toThrow('Query cancelled');
+
+        await waitForRunning('cancel_unknown', 1);
+        await expect(promise.cancel!()).rejects.toThrow('an unknown server');
+        expect(await runningQueries('cancel_unknown')).toBe(1);
+        await result;
+      } finally {
+        await driver.release();
       }
     });
 

@@ -87,6 +87,7 @@ interface MySQLConnection {
   destroy: any;
   /**
    * The server behind the connection, which an endpoint that balances over several can pick.
+   * Not set if the server doesn't tell.
    */
   serverHostname?: string;
 }
@@ -174,9 +175,7 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
         conn.execute = promisify(conn.query.bind(conn));
 
         await connect();
-        // Not `SELECT @@hostname`, which fails on a MySQL-compatible database without the variable
-        const [hostname] = await conn.execute('SHOW VARIABLES LIKE \'hostname\'');
-        conn.serverHostname = hostname?.Value;
+        conn.serverHostname = await this.readServerHostname(conn);
 
         return conn;
       },
@@ -294,6 +293,20 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
     });
   }
 
+  protected async readServerHostname(conn: MySQLConnection): Promise<string | undefined> {
+    try {
+      const [variable] = await conn.execute(this.serverHostnameQuery());
+      return variable?.Value || undefined;
+    } catch {
+      // Only cancelling needs it, and a database that can't answer this can still run queries
+      return undefined;
+    }
+  }
+
+  protected serverHostnameQuery(): string {
+    return 'SHOW VARIABLES LIKE \'hostname\'';
+  }
+
   /**
    * Uses a connection of its own: the pool may have none left because of the queries to cancel.
    */
@@ -303,9 +316,10 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
 
     try {
       // The same id on another server belongs to an unrelated query
-      if (conn.serverHostname !== serverHostname) {
+      if (!serverHostname || conn.serverHostname !== serverHostname) {
         throw new Error(
-          `Can't stop the query on ${serverHostname}: the connection to stop it reached ${conn.serverHostname}`
+          `Can't stop the query on ${serverHostname || 'an unknown server'}: ` +
+          `the connection to stop it reached ${conn.serverHostname || 'an unknown server'}`
         );
       }
       await conn.execute(`KILL ${connectionId}`);
