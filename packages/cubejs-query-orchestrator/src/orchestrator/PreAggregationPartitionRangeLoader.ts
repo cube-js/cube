@@ -586,14 +586,14 @@ export class PreAggregationPartitionRangeLoader {
   public async partitionPreAggregations(): Promise<PreAggregationDescription[]> {
     if (this.preAggregation.partitionGranularity && !this.preAggregation.expandedPartition) {
       const { buildRange, dateRange } = await this.resolveDateRanges();
-      const { preAggregationId, tableName, dataSource, timezone, partitionGranularity, timestampFormat, timestampPrecision, invalidateKeyQueries, loadSql } = this.preAggregation;
+      const { preAggregationId, tableName, dataSource, timezone, partitionGranularity, timestampFormat, timestampPrecision, invalidateKeyQueries, loadSql, refreshGroups } = this.preAggregation;
       const identity = { preAggregationId, tableName, dataSource, timezone, partitionGranularity, timestampFormat, timestampPrecision };
       const cachedPlan = this.compilerCacheFn<{ rangeKey: string | null; sqlKey?: string; descriptions: PreAggregationDescription[] }>(
         ['partitionPlan', JSON.stringify(identity)], () => ({ rangeKey: null, descriptions: [] })
       );
-      // Both can inline the UTC offset, which a DST switch changes with the same compilers. Compared
-      // rather than keyed on, so a new version replaces the plan instead of adding one.
-      const sqlKey = JSON.stringify([invalidateKeyQueries, loadSql]);
+      // All can change at a DST switch with the same compilers: the SQL inlines the UTC offset, and
+      // group versions hash the members' SQL. Compared rather than keyed on, so a new plan replaces the old.
+      const sqlKey = JSON.stringify([invalidateKeyQueries, loadSql, refreshGroups]);
       // Only the last partition can end past the build range, so its load range end is all the build range contributes.
       const [, lastPartition] = timeSeriesBoundaries(
         partitionGranularity, dateRange, { timestampPrecision }

@@ -130,3 +130,26 @@ test('A partition plan is expanded again when the load SQL changes', async () =>
   // The new plan replaces the old one rather than being kept next to it
   expect(planKeys.size).toBe(1);
 });
+
+test('A partition plan is expanded again when a refresh group version changes', async () => {
+  const compiler = new CompilerCache({ maxQueryCacheSize: 100, maxQueryCacheAge: 60 });
+  const query = compiler.getQueryCache({ measures: ['Events.count'] });
+  const compilerCacheFn = <T>(key: string[], fn: () => T): T => query.cache(['expandPartitions', ...key], fn);
+  const range: QueryDateRange = ['2024-01-01T00:00:00.000', '2024-01-02T12:00:00.000'];
+  // A group version hashes every member's build SQL, so another member's DST change moves it
+  const plan = async (version: string) => {
+    const loader = new PreAggregationPartitionRangeLoader(
+      async () => null!, jest.fn(), null!, null!,
+      { ...preAggregation('America/Los_Angeles'), refreshGroups: [{ id: 'Events.etl', invalidateKeyQueries: [], version }] },
+      [], null!,
+      { compilerCacheFn, maxPartitions: 10000, maxSourceRowLimit: 10000 },
+    );
+    jest.spyOn(loader, 'loadBuildRange').mockResolvedValue(range);
+    return loader.partitionPreAggregations();
+  };
+
+  await plan('before');
+  const descriptions = await plan('after');
+
+  expect(descriptions.map(d => d.refreshGroups?.[0].version)).toEqual(descriptions.map(() => 'after'));
+});

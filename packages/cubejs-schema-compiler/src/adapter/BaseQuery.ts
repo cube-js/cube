@@ -5815,15 +5815,8 @@ export class BaseQuery {
     queryForSqlEvaluation: BaseQuery,
   ): unknown[][] {
     return this.cacheValue(
-      // The name stands for `refreshKey.sql`: it's a function, which JSON.stringify() drops.
-      // `every` keys inline the UTC offset as of rendering, so a DST switch renders them again
-      [
-        'preAggregationInvalidateKeyQueries',
-        cube,
-        preAggregationName,
-        JSON.stringify(preAggregation),
-        this.cubeEvaluator.refreshKeyUtcOffsets(this.timezone).join(),
-      ],
+      // The name stands for `refreshKey.sql`: it's a function, which JSON.stringify() drops
+      ['preAggregationInvalidateKeyQueries', cube, preAggregationName, JSON.stringify(preAggregation)],
       () => {
         if (preAggregation.refreshKey) {
           if (preAggregation.refreshKey.sql) {
