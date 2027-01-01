@@ -11,6 +11,7 @@ on:
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
       - '.github/actions/cubestore-deps.sh'
+      - '.github/actions/cubestore-opt-level.sh'
       - '.github/actions/deps-archive.sh'
       - '.github/workflows/push.yml'
       - '.github/workflows/latest-tag-sha.yml'
@@ -38,6 +39,7 @@ on:
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
       - '.github/actions/cubestore-deps.sh'
+      - '.github/actions/cubestore-opt-level.sh'
       - '.github/actions/deps-archive.sh'
       - '.github/workflows/push.yml'
       - '.github/workflows/latest-tag-sha.yml'
@@ -280,7 +282,8 @@ jobs:
           JOB="$(awk -v name="$GITHUB_JOB:" '/^  [A-Za-z0-9_-]+:$/ { found = ($1 == name) } found' .github/workflows/push.yml)"
           test -n "$JOB"
           TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cubestore HEAD:rust/cube/cubeshared HEAD:rust/cube/Cargo.toml \
-            HEAD:.github/actions/cubestore-deps.sh HEAD:.github/actions/deps-archive.sh)"
+            HEAD:.github/actions/cubestore-deps.sh HEAD:.github/actions/cubestore-opt-level.sh \
+            HEAD:.github/actions/deps-archive.sh)"
           echo "$TREES"
           echo "artifact=cubestored-x86_64-unknown-linux-gnu-release-$(sha256sum <<< "$TREES$JOB" | cut -c1-16)" >> "$GITHUB_OUTPUT"
           DEPS="$(./.github/actions/cubestore-deps.sh key x86_64-unknown-linux-gnu "$JOB")"
@@ -352,15 +355,10 @@ jobs:
           CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
         working-directory: rust/cubestore
         # The crates of this repository are compiled in every build, and level 0 takes a third of the time
-        run: >-
-          cargo build --release -j 4 -p cubestore
-          --config "profile.release.package.cubestore.opt-level=0"
-          --config "profile.release.package.cuberockstore.opt-level=0"
-          --config "profile.release.package.cubehll.opt-level=0"
-          --config "profile.release.package.cubezetasketch.opt-level=0"
-          --config "profile.release.package.cubedatasketches.opt-level=0"
-          --config "profile.release.package.cuberpc.opt-level=0"
-          --config "profile.release.package.cubeshared.opt-level=0"
+        run: |
+          CONFIG="$(../../.github/actions/cubestore-opt-level.sh 0)"
+          # shellcheck disable=SC2086 # one argument per word
+          cargo build --release -j 4 -p cubestore $CONFIG
       - name: 'Upload cubestored-x86_64-unknown-linux-gnu-release artifact'
         uses: actions/upload-artifact@v7
         with:

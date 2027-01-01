@@ -11,6 +11,7 @@ on:
       - '.github/workflows/rust-cubestore-tests.yml'
       - '.github/actions/find-artifact/**'
       - '.github/actions/cubestore-deps.sh'
+      - '.github/actions/cubestore-opt-level.sh'
       - '.github/actions/cubestore-image-deps/**'
       - '.github/actions/deps-archive.sh'
       - '.github/actions/cubestore-windows-tools/**'

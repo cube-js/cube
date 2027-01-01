@@ -110,10 +110,7 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: ./.github/actions/cubestore-deps.sh restore "$TARGET"
-      # Only the crates of this repository are named, so that dependencies are the same at every level
       - name: Build with Cargo
-        # The default in a container is sh, which has no arrays
-        shell: bash
         env:
           TARGET: ${{ matrix.target }}
           # One target is always built like a release
@@ -126,11 +123,9 @@ jobs:
           case "$TARGET" in
             aarch64-*) export JEMALLOC_SYS_WITH_LG_PAGE=16 ;;
           esac
-          CONFIG=()
-          for CRATE in cubestore cuberockstore cubehll cubezetasketch cubedatasketches cuberpc cubeshared; do
-            CONFIG+=(--config "profile.release.package.$CRATE.opt-level=$OPT_LEVEL")
-          done
-          cd rust/cubestore && cargo build --release --target="$TARGET" -p cubestore "${CONFIG[@]}"
+          CONFIG="$(./.github/actions/cubestore-opt-level.sh "$OPT_LEVEL")"
+          # shellcheck disable=SC2086 # one argument per word
+          cd rust/cubestore && cargo build --release --target="$TARGET" -p cubestore $CONFIG
       - name: Compress binaries
         uses: svenstaro/upx-action@v3
         if: ${{ matrix.compress }}
