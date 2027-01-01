@@ -312,7 +312,7 @@ The result of [`load`](#load). Its methods return the data in the shape a table
 or a chart needs.
 
 In [`chartPivot`](#chartpivot) and [`series`](#series), the values of numeric
-measures are numbers. In [`tablePivot`](#tablepivot) and [`rawData`](#rawdata),
+measures are numbers, and the values of `string` measures are strings as they are. In [`tablePivot`](#tablepivot) and [`rawData`](#rawdata),
 they're strings with most data sources, unless you set `castNumerics`. A `tablePivot`
 cell that `fillWithValue` fills holds that value as is, which is the number `0` by
 default.
@@ -995,9 +995,6 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 
 ### Tables and charts
 
-- In [`chartPivot`](#chartpivot) and [`series`](#series), a value of a `string` measure
-  that starts with a number is cut to that number, such as `2nd` to `2`. Use
-  [`tablePivot`](#tablepivot), which keeps the value.
 - When a query with a `dateRange` returns no rows, `fillMissingDates` of
   [`PivotConfig`](#pivotconfig) adds the dates without values, even if you set
   `fillWithValue`. [`tablePivot`](#tablepivot) rows hold only the date,

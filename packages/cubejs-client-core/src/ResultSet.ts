@@ -749,8 +749,29 @@ export default class ResultSet<T extends Record<string, any> = any> {
    * ```
    */
   public chartPivot(pivotConfig?: PivotConfig): ChartPivotRow[] {
-    const validate = (value: string) => {
-      if (this.parseDateMeasures && LocalDateRegex.test(value)) {
+    const stringMeasures = new Set<string>();
+    this.loadResponses.forEach(({ annotation }) => {
+      Object.entries(annotation?.measures ?? {})
+        .filter(([, measure]) => measure.type === 'string')
+        .forEach(([name]) => stringMeasures.add(name));
+    });
+
+    // axisValues appends the measure to the values of the axis that holds `measures`
+    const normalizedPivotConfig = this.normalizePivotConfig(pivotConfig);
+    const measureOf = (xValues: readonly unknown[], yValues: readonly unknown[]): string | undefined => {
+      let measure: unknown;
+      if (normalizedPivotConfig.y.includes('measures')) {
+        measure = yValues[yValues.length - 1];
+      } else if (normalizedPivotConfig.x.includes('measures')) {
+        measure = xValues[xValues.length - 1];
+      }
+      return typeof measure === 'string' ? measure : undefined;
+    };
+
+    const validate = (value: string, measure?: string) => {
+      if (measure && stringMeasures.has(measure)) {
+        return value;
+      } else if (this.parseDateMeasures && LocalDateRegex.test(value)) {
         return new Date(value);
       } else if (!Number.isNaN(Number.parseFloat(value))) {
         return Number.parseFloat(value);
@@ -770,7 +791,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
 
       yValuesArray
         .forEach(([yValues, m]: [string[], string], i: number) => {
-          yValuesMap[this.axisValuesString(aliasSeries(yValues, i, pivotConfig, duplicateMeasures), ',')] = m && validate(m);
+          yValuesMap[this.axisValuesString(aliasSeries(yValues, i, pivotConfig, duplicateMeasures), ',')] = m && validate(m, measureOf(xValues, yValues));
         });
 
       return ({

@@ -401,6 +401,57 @@ describe('ResultSet', () => {
   });
 
   describe('chartPivot', () => {
+    describe('string measure', () => {
+      const resultSet = new ResultSet({
+        query: {
+          measures: ['Foo.label', 'Foo.count'],
+          dimensions: ['Foo.name'],
+          filters: [],
+          timezone: 'UTC',
+          timeDimensions: []
+        },
+        data: [
+          { 'Foo.name': 'A', 'Foo.label': '2nd', 'Foo.count': '10' },
+          { 'Foo.name': 'B', 'Foo.label': '-5 kg', 'Foo.count': '20.5' },
+          { 'Foo.name': 'C', 'Foo.label': 'abc', 'Foo.count': '30' },
+        ],
+        lastRefreshTime: '2020-03-18T13:41:04.436Z',
+        usedPreAggregations: {},
+        annotation: {
+          measures: {
+            'Foo.label': { title: 'Foo Label', shortTitle: 'Label', type: 'string' },
+            'Foo.count': { title: 'Foo Count', shortTitle: 'Count', type: 'number' },
+          },
+          dimensions: {
+            'Foo.name': { title: 'Foo Name', shortTitle: 'Name', type: 'string' },
+          },
+          segments: {},
+          timeDimensions: {}
+        }
+      } as any);
+
+      test('keeps the values of a string measure as is', () => {
+        expect(resultSet.chartPivot().map(row => [row['Foo.label'], row['Foo.count']])).toEqual([
+          ['2nd', 10],
+          ['-5 kg', 20.5],
+          ['abc', 30],
+        ]);
+      });
+
+      test('keeps them in series', () => {
+        const label = resultSet.series().find(s => s.key === 'Foo.label');
+        expect(label?.series.map(p => p.value)).toEqual(['2nd', '-5 kg', 'abc']);
+      });
+
+      test('keeps them with measures on the x axis', () => {
+        const rows = resultSet.chartPivot({ x: ['measures'], y: ['Foo.name'] });
+        expect(rows.map(row => [row.x, row.A, row.B, row.C])).toEqual([
+          ['Foo.label', '2nd', '-5 kg', 'abc'],
+          ['Foo.count', 10, 20.5, 30],
+        ]);
+      });
+    });
+
     test('String field', () => {
       const resultSet = new ResultSet({
         query: {
