@@ -74,11 +74,18 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
 
   componentDidUpdate(prevProps: QueryRendererProps) {
     const { query, queries } = this.props;
-    if (!equals(prevProps.query, query)) {
+    const areQueriesRemoved = Boolean(prevProps.queries) && !queries;
+
+    if (areQueriesRemoved) {
+      // Drops the responses of the removed queries
+      this.queriesRequestId += 1;
+    }
+
+    if (areQueriesRemoved || !equals(prevProps.query, query)) {
       this.load(query);
     }
 
-    if (!equals(prevProps.queries, queries)) {
+    if (queries && !equals(prevProps.queries, queries)) {
       this.loadQueries(queries);
     }
   }

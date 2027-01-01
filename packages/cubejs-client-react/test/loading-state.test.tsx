@@ -146,6 +146,31 @@ describe('loading state of QueryRenderer and QueryBuilder', () => {
     expect(lastRender().error).toBeNull();
   });
 
+  it('QueryRenderer keeps loading a query that replaces queries', async () => {
+    await renderQuery({ queries: { main: query } });
+    await renderQuery({ query });
+    await act(async () => pendingLoads[0].resolve(resultOf('stale')));
+
+    expect(pendingLoads).toHaveLength(2);
+    expect(lastRender().loadingState.isLoading).toBe(true);
+    expect(lastRender().resultSet).toBeNull();
+
+    const resultSet = resultOf('current');
+    await act(async () => pendingLoads[1].resolve(resultSet));
+
+    expect(lastRender().loadingState.isLoading).toBe(false);
+    expect(lastRender().resultSet).toBe(resultSet);
+  });
+
+  it('QueryRenderer stops loading when queries are removed', async () => {
+    await renderQuery({ queries: { main: query } });
+    await renderQuery({});
+    await act(async () => pendingLoads[0].resolve(resultOf('stale')));
+
+    expect(lastRender().loadingState.isLoading).toBe(false);
+    expect(lastRender().resultSet).toBeNull();
+  });
+
   it('QueryBuilder is not loading without a default query', async () => {
     let renderProps!: QueryBuilderRenderProps;
 

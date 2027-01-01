@@ -130,7 +130,7 @@ in the wrong row (see [Tables and charts][ref-core-tables-limitations]).
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result, or `null` while there is none. When the query becomes empty or `skip` becomes `true`, the previous result stays. Before you show it, check `skip` and [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers). |
+| `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result, or `null` while there is none. When the query becomes empty or `skip` becomes `true`, the previous result stays. With `subscribe`, it can also stay when the query fails. Before you show it, check `error`, `skip` and [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers). |
 | `isLoading` | `boolean` | `true` while the query runs. |
 | `error` | `Error` \| `null` | The error of the last run. |
 | `progress` | `ProgressResponse` \| `null` | An object once the API responds with [`Continue wait`][ref-continue-wait], and `null` before that and after the query finishes. Use it to tell users that a query is slow. Its `stage` and `timeElapsed` are `undefined`: see [Requests and subscriptions][ref-core-requests-limitations]. |
@@ -199,6 +199,8 @@ it's an array with one `SqlQuery` per date range.
 to check a query a user is building before you run it.
 
 ```jsx
+import { useDryRun } from "@cubejs-client/react"
+
 const { response, error } = useDryRun({
   measures: ["orders.count"],
   timeDimensions: [{ dimension: "orders.created_at", granularity: "month" }]
@@ -215,6 +217,8 @@ query.
 Use it to validate a query on demand, for example when a user clicks **Apply**:
 
 ```jsx
+import { useLazyDryRun } from "@cubejs-client/react"
+
 const [dryRun, { response, isLoading, error }] = useLazyDryRun()
 
 // Later, in an event handler
@@ -440,6 +444,11 @@ of `timeDimensions` lists the granularities you can offer in
 - In TypeScript, `sqlQuery` of `QueryRenderer` is declared as one `SqlQuery`,
   while a data blending or a compare date range query gives an array. Cast it:
   `sqlQuery as unknown as SqlQuery[] | null`.
+- In TypeScript, `resultSet` of `QueryRenderer` and `QueryRendererWithTotals` is
+  declared as one `ResultSet`. With `queries`, and in `QueryRendererWithTotals`,
+  it's an object of them. Cast it:
+  `resultSet as unknown as { [name: string]: ResultSet } | null`, with `ResultSet`
+  from `@cubejs-client/core`.
 
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
