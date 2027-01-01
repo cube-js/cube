@@ -451,7 +451,7 @@ class CubeApi {
           return null;
         }
         await waitForAuthorizationRetry();
-        if (unsubscribed) {
+        if (unsubscribed || isSuperseded()) {
           return null;
         }
       }
@@ -501,7 +501,9 @@ class CubeApi {
 
       if (options?.subscribe && !skipAuthorizationUpdate) {
         // The response came with the previous token, so it's used even if there is no new one
-        await authorize();
+        if (!await authorize() && unsubscribed) {
+          return null;
+        }
       }
 
       skipAuthorizationUpdate = false;

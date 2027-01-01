@@ -130,9 +130,9 @@ await subscription.unsubscribe()
 
 If the token function throws an error, `callback` gets it, and the subscription goes
 on. Before the first request, the client calls the function again after `pollInterval`
-seconds, with any transport. Later, it keeps the previous token, passes the result it
-has just received to `callback` after the error, and calls the function again with the
-next result.
+seconds, with any transport. Later, it keeps the previous token and calls the function
+again after the next response. If a result has just arrived, `callback` gets it after
+the error.
 
 Over HTTP, `callback` can run once more after you unsubscribe (see
 [Requests and subscriptions](#requests-and-subscriptions)).

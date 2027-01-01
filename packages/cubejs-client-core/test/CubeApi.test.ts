@@ -1447,6 +1447,40 @@ describe('CubeApi with a token function that throws', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  test('unsubscribe in the callback of a later token error stops further calls', async () => {
+    mockRequest();
+    const token = vi.fn(async () => 'token')
+      .mockResolvedValueOnce('token')
+      .mockRejectedValueOnce(tokenError);
+    const calls: unknown[] = [];
+    let unsubscribed: Promise<void> | undefined;
+    const subscription = createApi(token).subscribe(query, {}, (error) => {
+      calls.push(error);
+      if (error) {
+        unsubscribed = subscription.unsubscribe();
+      }
+    });
+
+    await vi.waitFor(() => expect(unsubscribed).toBeDefined());
+    await unsubscribed;
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(calls).toEqual([null, tokenError]);
+  });
+
+  test('a subscription superseded while it waits to retry sends no request', async () => {
+    const request = mockRequest();
+    const mutexObj: Record<string, unknown> = {};
+    const token = vi.fn(async () => 'token').mockRejectedValueOnce(tokenError);
+    const callback = vi.fn(() => { mutexObj.query = 'newer'; });
+    // Superseded right after the callback, so the wait has to start first
+    createApi(token).subscribe(query, { mutexObj, mutexKey: 'query' }, () => { setTimeout(callback, 0); });
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1), { interval: 1 });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(token).toHaveBeenCalledTimes(1);
+    expect(request).not.toHaveBeenCalled();
+  });
+
   test('unsubscribe while the token is pending sends no request once it arrives', async () => {
     const request = mockRequest();
     let resolveToken: (token: string) => void = () => undefined;
