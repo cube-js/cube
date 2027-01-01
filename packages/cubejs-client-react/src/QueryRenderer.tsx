@@ -1,7 +1,7 @@
 import React from 'react';
 import { equals, toPairs, fromPairs } from 'ramda';
 import { isQueryPresent } from '@cubejs-client/core';
-import type { CubeApi, LoadMethodOptions, Query, ResultSet } from '@cubejs-client/core';
+import type { CubeApi, LoadMethodOptions, Query, ResultSet, SqlQuery } from '@cubejs-client/core';
 
 import CubeContext from './CubeContext';
 import type {
@@ -109,9 +109,13 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
       ...(cache ? { cache } : {}),
     };
 
+    // An array of queries or a `compareDateRange` query gets a `SqlQuery[]`, while
+    // the render prop declares `sqlQuery` as one `SqlQuery`
+    const loadSqlQuery = () => cubeApi.sql(query, { mutexObj: this.mutexObj, mutexKey: 'sql' }) as Promise<SqlQuery>;
+
     if (query && isQueryPresent(query)) {
       if (loadSql === 'only') {
-        cubeApi.sql(query, { mutexObj: this.mutexObj, mutexKey: 'sql' })
+        loadSqlQuery()
           .then(sqlQuery => this.setState({ sqlQuery, error: null, isLoading: false }))
           .catch(error => this.setState({
             ...(resetResultSetOnChange ? { resultSet: null } : {}),
@@ -120,7 +124,7 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
           }));
       } else if (loadSql) {
         Promise.all([
-          cubeApi.sql(query, { mutexObj: this.mutexObj, mutexKey: 'sql' }),
+          loadSqlQuery(),
           cubeApi.load(query, loadOptions)
         ]).then(([sqlQuery, resultSet]) => this.setState({
           sqlQuery, resultSet, error: null, isLoading: false

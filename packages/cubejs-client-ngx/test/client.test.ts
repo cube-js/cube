@@ -96,6 +96,23 @@ describe('CubeClient requests', () => {
       expect(transport.calls).toEqual(['sql']);
     });
 
+    test('sql resolves a SqlQuery per query for an array of queries', async () => {
+      const client = setup(makeConfig(transport));
+      const { sql } = responses;
+      responses.sql = [sql, { sql: { sql: ['SELECT 2', []] } }];
+
+      try {
+        const sqlQueries: SqlQuery[] = await firstValueFrom(client.sql([
+          { measures: ['Orders.count'] },
+          { measures: ['Orders.total'] },
+        ]));
+
+        expect(sqlQueries.map((sqlQuery) => sqlQuery.sql())).toEqual(['SELECT 1', 'SELECT 2']);
+      } finally {
+        responses.sql = sql;
+      }
+    });
+
     test('dryRun resolves the response', async () => {
       const client = setup(makeConfig(transport));
 
