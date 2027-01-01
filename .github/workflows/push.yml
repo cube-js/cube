@@ -318,7 +318,7 @@ jobs:
           components: rustfmt
           cache: false
       # Compiling the dependencies is most of the build. They are reused until a Cargo profile, the Cargo configuration or a setting of this
-      # job that matters for them changes, like the image: see settings_of in cubestore-deps.sh.
+      # job that matters for them changes, like the image: see settings_of in cubestore-deps.sh. Comments and test steps don't count.
       # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
       - name: Find dependencies of an earlier build
         id: find-deps
