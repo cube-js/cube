@@ -2038,7 +2038,7 @@ describe('PreAggregations', () => {
       expect(third).not.toBe(first);
       expect(third).toEqual(first);
       expect(entries.size).toBe(1);
-      expect([...entries.values()]).toEqual([{ rangeKey: JSON.stringify([rangeA, rangeA[1]]), descriptions: third }]);
+      expect([...entries.values()]).toEqual([expect.objectContaining({ rangeKey: JSON.stringify([rangeA, rangeA[1]]), descriptions: third })]);
     });
 
     test('checks the current limit on hits and keeps the previous plan after failures', async () => {
