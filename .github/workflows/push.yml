@@ -399,7 +399,6 @@ jobs:
       artifact: ${{ steps.sources.outputs.artifact }}
     container:
       image: cubejs/rust-cross:x86_64-unknown-linux-gnu-08092026-python-${{ matrix.python-version }}
-    # Temporary: an edit of the job that changes no setting
     steps:
       - name: Checkout
         uses: actions/checkout@v7
