@@ -42,6 +42,7 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
     super(props);
     this.state = {};
     this.mutexObj = {};
+    this.queryRequestId = 0;
   }
 
   componentDidMount() {
@@ -87,6 +88,8 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
   // right after `super()`, so the constructor's assignments still win.
   private mutexObj: MutexObj;
 
+  protected queryRequestId: number;
+
   cubeApi(): CubeApi {
     // eslint-disable-next-line react/destructuring-assignment
     return this.props.cubeApi || this.context && this.context.cubeApi;
@@ -94,12 +97,22 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
 
   load(query: Query | Query[]) {
     const { resetResultSetOnChange, cache } = this.props;
+    const isPresent = Boolean(query) && isQueryPresent(query);
+
+    this.queryRequestId += 1;
+    const requestId = this.queryRequestId;
+
     this.setState({
-      isLoading: true,
+      isLoading: isPresent,
       error: null,
       sqlQuery: null,
       ...(resetResultSetOnChange ? { resultSet: null } : {})
     });
+
+    if (!isPresent) {
+      return;
+    }
+
     const { loadSql } = this.props;
     const cubeApi = this.cubeApi();
 
@@ -109,36 +122,31 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
       ...(cache ? { cache } : {}),
     };
 
-    if (query && isQueryPresent(query)) {
-      if (loadSql === 'only') {
-        cubeApi.sql(query, { mutexObj: this.mutexObj, mutexKey: 'sql' })
-          .then(sqlQuery => this.setState({ sqlQuery, error: null, isLoading: false }))
-          .catch(error => this.setState({
-            ...(resetResultSetOnChange ? { resultSet: null } : {}),
-            error,
-            isLoading: false
-          }));
-      } else if (loadSql) {
-        Promise.all([
-          cubeApi.sql(query, { mutexObj: this.mutexObj, mutexKey: 'sql' }),
-          cubeApi.load(query, loadOptions)
-        ]).then(([sqlQuery, resultSet]) => this.setState({
-          sqlQuery, resultSet, error: null, isLoading: false
-        }))
-          .catch(error => this.setState({
-            ...(resetResultSetOnChange ? { resultSet: null } : {}),
-            error,
-            isLoading: false
-          }));
-      } else {
-        cubeApi.load(query, loadOptions)
-          .then(resultSet => this.setState({ resultSet, error: null, isLoading: false }))
-          .catch(error => this.setState({
-            ...(resetResultSetOnChange ? { resultSet: null } : {}),
-            error,
-            isLoading: false
-          }));
+    // A request can finish after the query has changed or become empty
+    const finish = (state: QueryRendererState) => {
+      if (requestId === this.queryRequestId) {
+        this.setState({ ...state, isLoading: false });
       }
+    };
+    const fail = (error: QueryRendererState['error']) => finish({
+      ...(resetResultSetOnChange ? { resultSet: null } : {}),
+      error,
+    });
+
+    if (loadSql === 'only') {
+      cubeApi.sql(query, { mutexObj: this.mutexObj, mutexKey: 'sql' })
+        .then(sqlQuery => finish({ sqlQuery, error: null }))
+        .catch(fail);
+    } else if (loadSql) {
+      Promise.all([
+        cubeApi.sql(query, { mutexObj: this.mutexObj, mutexKey: 'sql' }),
+        cubeApi.load(query, loadOptions)
+      ]).then(([sqlQuery, resultSet]) => finish({ sqlQuery, resultSet, error: null }))
+        .catch(fail);
+    } else {
+      cubeApi.load(query, loadOptions)
+        .then(resultSet => finish({ resultSet, error: null }))
+        .catch(fail);
     }
   }
 

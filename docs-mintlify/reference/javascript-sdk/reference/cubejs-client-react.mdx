@@ -428,10 +428,6 @@ of `timeDimensions` lists the granularities you can offer in
 - With `subscribe: true`, calling `refetch` of `useCubeQuery` stops the
   subscription: `resultSet` gets one more result, and then no updates until the
   query changes. Leave out the **Refresh** button in a component that subscribes.
-- With an empty query, `loadingState.isLoading` of `QueryRenderer` and
-  `QueryBuilder` stays `true`. In `QueryBuilder`, check `isQueryPresent` before
-  you show a loading state. Render `QueryRenderer` only when `isQueryPresent(query)`
-  from `@cubejs-client/core` returns `true`.
 - In TypeScript, the `response` of `useCubeSql` is declared as a dry-run
   response, while it is an `SqlQuery`. Cast the hook's result to
   `UseCubeSqlResult` to call `response.sql()`.
