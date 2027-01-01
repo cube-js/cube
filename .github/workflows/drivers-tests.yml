@@ -527,7 +527,8 @@ jobs:
         timeout-minutes: 1
         uses: actions/download-artifact@v8
         with:
-          name: this-artifact-does-not-exist
+          pattern: '{compiled-tests,docker-image,${{ needs.native_linux.outputs.artifact }}}'
+          merge-multiple: true
 
       - name: Download compiled tests, native module and Docker image (second attempt)
         id: download-again
@@ -536,7 +537,8 @@ jobs:
         timeout-minutes: 1
         uses: actions/download-artifact@v8
         with:
-          name: this-artifact-does-not-exist
+          pattern: '{compiled-tests,docker-image,${{ needs.native_linux.outputs.artifact }}}'
+          merge-multiple: true
 
       - name: Download compiled tests, native module and Docker image (last attempt)
         if: steps.download.outcome != 'success' && steps.download-again.outcome != 'success'
