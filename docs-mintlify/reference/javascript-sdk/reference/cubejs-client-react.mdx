@@ -364,7 +364,7 @@ export function Explorer() {
 | Field | Description |
 | --- | --- |
 | `query`, `validatedQuery` | The current query, and the last query that passed the dry run. |
-| `isQueryPresent` | `true` if the query has a member to run. |
+| `isQueryPresent` | `true` if the query has at least one measure, dimension or time dimension. Without one, the query doesn't run. |
 | `measures`, `dimensions`, `segments`, `timeDimensions`, `filters` | The members in the query, each with its metadata and `index`. A filter also has the `operators` its member supports. |
 | `availableMeasures`, `availableDimensions`, `availableTimeDimensions`, `availableSegments` | The members you can add. |
 | `availableMembers`, `availableFilterMembers` | The same members grouped by cube or view, for grouped pickers. |
@@ -429,8 +429,8 @@ of `timeDimensions` lists the granularities you can offer in
   subscription: `resultSet` gets one more result, and then no updates until the
   query changes. Leave out the **Refresh** button in a component that subscribes.
 - In TypeScript, the `response` of `useCubeSql` is declared as a dry-run
-  response, while it is an `SqlQuery`. Cast the hook's result to
-  `UseCubeSqlResult` to call `response.sql()`.
+  response, while it is an `SqlQuery`. To call `response.sql()`, cast the hook's
+  result: `useCubeSql(query) as unknown as UseCubeSqlResult`.
 
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
