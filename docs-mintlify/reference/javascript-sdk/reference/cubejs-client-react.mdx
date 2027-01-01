@@ -122,7 +122,7 @@ in the wrong row (see [Tables and charts][ref-core-tables-limitations]).
 | `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. Without either, the hook throws `Cube API client is not provided`. |
 | `skip` | `boolean` | If `true`, the hook doesn't run the query. Use it to hold back a query until the user has finished building it. |
 | `subscribe` | `boolean` | If `true`, the hook subscribes to the query and keeps `resultSet` up to date. Over HTTP, the client polls the API every `pollInterval` seconds of the `CubeApi` instance (default: 5). With the [WebSocket transport][ref-ws-transport], the server pushes the updates instead. The hook unsubscribes when the component unmounts. |
-| `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` while a changed query loads. If `false`, the previous result stays until the new one arrives. Default: `true`. |
+| `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` while a changed query loads. If `false`, the previous result stays while it loads. Default: `true`. |
 | `castNumerics` | `boolean` | If `true`, numeric values come back as JavaScript numbers instead of strings. A number outside `Number.MIN_SAFE_INTEGER` to [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] loses precision. Default: the `CubeProvider` option, or `false`. See [Limitations](#limitations). |
 | `cache` | [`CacheMode`][ref-core-cachemode] | How the server uses its cache for this query. See [Cache control][ref-cache-control]. It has no effect if `subscribe` is `true`. It doesn't control any client-side caching. |
 
@@ -130,7 +130,7 @@ in the wrong row (see [Tables and charts][ref-core-tables-limitations]).
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result, or `null` while there is none. |
+| `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result, or `null` while there is none. When the query becomes empty or `skip` becomes `true`, the previous result stays. With `subscribe`, it can also stay when the query fails. Before you show it, check `error`, `skip` and [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers). |
 | `isLoading` | `boolean` | `true` while the query runs. |
 | `error` | `Error` \| `null` | The error of the last run. |
 | `progress` | `ProgressResponse` \| `null` | An object once the API responds with [`Continue wait`][ref-continue-wait], and `null` before that and after the query finishes. Use it to tell users that a query is slow. Its `stage` and `timeElapsed` are `undefined`: see [Requests and subscriptions][ref-core-requests-limitations]. |
@@ -188,7 +188,10 @@ export function GeneratedSql({ query }) {
 }
 ```
 
-`response` is an `SqlQuery` instance: call `sql()` on it for the SQL text.
+`response` is an `SqlQuery` instance: call `sql()` on it for the SQL text. For a
+[data blending][ref-data-blending] query, `response` is an array with one
+`SqlQuery` per query. For a [compare date range][ref-compare-date-range] query,
+it's an array with one `SqlQuery` per date range.
 
 ## `useDryRun`
 
@@ -196,6 +199,8 @@ export function GeneratedSql({ query }) {
 to check a query a user is building before you run it.
 
 ```jsx
+import { useDryRun } from "@cubejs-client/react"
+
 const { response, error } = useDryRun({
   measures: ["orders.count"],
   timeDimensions: [{ dimension: "orders.created_at", granularity: "month" }]
@@ -212,6 +217,8 @@ query.
 Use it to validate a query on demand, for example when a user clicks **Apply**:
 
 ```jsx
+import { useLazyDryRun } from "@cubejs-client/react"
+
 const [dryRun, { response, isLoading, error }] = useLazyDryRun()
 
 // Later, in an event handler
@@ -271,7 +278,7 @@ export function OrdersByStatus() {
 | `render` | `(props) => React.ReactNode` | Renders the result. See the render props below. |
 | `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. |
 | `loadSql` | `boolean` \| `"only"` | If `true`, also loads the [generated SQL][ref-sql-endpoint] into `sqlQuery`. If `"only"`, loads only the SQL and doesn't run the query. Works with `query`, not `queries`. |
-| `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` while a changed query loads. Default: `true`. |
+| `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` when the query changes. If `false`, the previous result stays while a changed query loads, after a query fails, and when the query becomes empty. Before you show it, check `error` and [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers). Default: `true`. |
 | `updateOnlyOnStateChange` | `boolean` | If `true`, the component re-renders only when `query`, `queries`, `cubeApi`, `loadSql` or its own state, such as the loading state, change. Default: `false`. |
 | `cache` | [`CacheMode`][ref-core-cachemode] | How the server uses its cache for the query. See [Cache control][ref-cache-control]. |
 
@@ -282,7 +289,7 @@ export function OrdersByStatus() {
 | `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result. With `queries`, an object of result sets keyed by query name. |
 | `error` | `Error` \| `null` | The error of the last run. |
 | `loadingState` | `{ isLoading: boolean }` | Whether the query runs. |
-| `sqlQuery` | `SqlQuery` \| `null` | The generated SQL, with `loadSql`. Call `sqlQuery.sql()` for the text. |
+| `sqlQuery` | `SqlQuery` \| `null` | The generated SQL, with `loadSql`, in the same form as the `response` of [`useCubeSql`](#usecubesql). When it's one `SqlQuery`, call `sqlQuery.sql()` for the text. |
 
 ## `QueryRendererWithTotals`
 
@@ -364,7 +371,7 @@ export function Explorer() {
 | Field | Description |
 | --- | --- |
 | `query`, `validatedQuery` | The current query, and the last query that passed the dry run. |
-| `isQueryPresent` | `true` if the query has a member to run. |
+| `isQueryPresent` | `true` if the query has at least one measure, dimension or time dimension. Without one, the query doesn't run. |
 | `measures`, `dimensions`, `segments`, `timeDimensions`, `filters` | The members in the query, each with its metadata and `index`. A filter also has the `operators` its member supports. |
 | `availableMeasures`, `availableDimensions`, `availableTimeDimensions`, `availableSegments` | The members you can add. |
 | `availableMembers`, `availableFilterMembers` | The same members grouped by cube or view, for grouped pickers. |
@@ -428,13 +435,20 @@ of `timeDimensions` lists the granularities you can offer in
 - With `subscribe: true`, calling `refetch` of `useCubeQuery` stops the
   subscription: `resultSet` gets one more result, and then no updates until the
   query changes. Leave out the **Refresh** button in a component that subscribes.
-- With an empty query, `loadingState.isLoading` of `QueryRenderer` and
-  `QueryBuilder` stays `true`. In `QueryBuilder`, check `isQueryPresent` before
-  you show a loading state. Render `QueryRenderer` only when `isQueryPresent(query)`
-  from `@cubejs-client/core` returns `true`.
 - In TypeScript, the `response` of `useCubeSql` is declared as a dry-run
-  response, while it is an `SqlQuery`. Cast the hook's result to
-  `UseCubeSqlResult` to call `response.sql()`.
+  response, not as the [generated SQL](#usecubesql) it holds. Cast the hook's
+  result: `useCubeSql(query) as unknown as UseCubeSqlResult`. For
+  a data blending or a compare date range query, cast it to
+  `UseCubeFetchResult<SqlQuery[]>` the same way, with `SqlQuery` from
+  `@cubejs-client/core`.
+- In TypeScript, `sqlQuery` of `QueryRenderer` is declared as one `SqlQuery`,
+  while a data blending or a compare date range query gives an array. Cast it:
+  `sqlQuery as unknown as SqlQuery[] | null`.
+- In TypeScript, `resultSet` of `QueryRenderer` and `QueryRendererWithTotals` is
+  declared as one `ResultSet`. With `queries`, and in `QueryRendererWithTotals`,
+  it's an object of them. Cast it:
+  `resultSet as unknown as { [name: string]: ResultSet } | null`, with `ResultSet`
+  from `@cubejs-client/core`.
 
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
@@ -450,6 +464,7 @@ of `timeDimensions` lists the granularities you can offer in
 [ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-data-blending]: /docs/data-modeling/concepts/data-blending
+[ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
 [ref-meta]: /api-reference/data/load-metadata
 [ref-sql-endpoint]: /api-reference/data/generate-sql
 [ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
