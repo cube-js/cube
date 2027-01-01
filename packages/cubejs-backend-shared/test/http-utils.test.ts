@@ -1,10 +1,12 @@
 import fs from 'fs';
+import http from 'http';
+import { AddressInfo } from 'net';
 import os from 'os';
 import path from 'path';
 import * as tar from 'tar';
 import { crc32 } from 'zlib';
 
-import { extractArchive } from '../src/http-utils';
+import { downloadAndExtractFile, extractArchive } from '../src/http-utils';
 
 /**
  * `extractArchive` replaced the unmaintained `decompress`, which carries two
@@ -314,5 +316,75 @@ describe('extractArchive', () => {
 
       await expect(extractArchive(archive, targetDir())).rejects.toThrow(/Unable to detect archive format/);
     });
+  });
+});
+
+describe('downloadAndExtractFile', () => {
+  let cwd: string;
+  let server: http.Server;
+
+  const download = async (handler: http.RequestListener) => {
+    server = http.createServer(handler);
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+
+    return downloadAndExtractFile(`http://127.0.0.1:${(server.address() as AddressInfo).port}/file`, {
+      cwd,
+      showProgress: false,
+      skipExtract: true,
+      dstFileName: 'file',
+      idleTimeout: 300,
+    });
+  };
+
+  beforeEach(() => {
+    cwd = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'download-'));
+  });
+
+  afterEach(async () => {
+    fs.rmSync(cwd, { recursive: true, force: true });
+    server.closeAllConnections();
+    await new Promise((resolve) => {
+      server.close(resolve);
+    });
+  });
+
+  it('saves a file that takes longer than the idle timeout', async () => {
+    await download((_req, res) => {
+      let chunks = 0;
+      const interval = setInterval(() => {
+        chunks++;
+        res.write('data');
+        if (chunks === 5) {
+          clearInterval(interval);
+          res.end();
+        }
+      }, 100);
+    });
+
+    expect(fs.readFileSync(path.join(cwd, 'file'), 'utf8')).toBe('data'.repeat(5));
+  });
+
+  it('fails if the connection drops', async () => {
+    await expect(download((_req, res) => {
+      res.writeHead(200, { 'Content-Length': '100' });
+      res.write('data', () => res.destroy());
+    })).rejects.toThrow();
+
+    expect(fs.existsSync(path.join(cwd, 'file'))).toBe(false);
+  });
+
+  it('fails if the server stops sending', async () => {
+    await expect(download((_req, res) => {
+      res.writeHead(200, { 'Content-Length': '100' });
+      res.write('data');
+    })).rejects.toThrow('received no data for 300 ms');
+
+    expect(fs.existsSync(path.join(cwd, 'file'))).toBe(false);
+  });
+
+  it('fails if the server never answers', async () => {
+    await expect(download(() => undefined)).rejects.toThrow('received no data for 300 ms');
   });
 });
