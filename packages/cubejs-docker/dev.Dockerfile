@@ -11,7 +11,6 @@ ENV YARN_ENABLE_IMMUTABLE_INSTALLS=false
 
 WORKDIR /cubejs
 
-# What the install reads
 FROM node_env AS manifests
 
 COPY package.json .
@@ -188,16 +187,15 @@ COPY packages/cubejs-client-ws-transport/ packages/cubejs-client-ws-transport/
 COPY packages/cubejs-playground/ packages/cubejs-playground/
 
 RUN yarn build
-# One tsc for all packages: a tsc per package parses the shared types again each time and takes much longer.
-# The root tsconfig.json also lists packages that aren't copied.
-# The playground and ngx aren't in it. They only need the clients, which are built above, so they build at the same time.
-# This is the build script of the playground without vizard, and without a tsc that only checks what build:lib compiles.
+# One tsc for all packages: a tsc per package parses the shared types again each time. tsconfig.json also lists packages
+# that aren't copied. The playground and ngx aren't in it, so they build at the same time. The playground runs its build
+# script without vizard, which has its own stage, and without the first tsc, which only checks what build:lib compiles.
 RUN --mount=type=bind,source=tsconfig.json,target=tsconfig.json \
     --mount=type=bind,from=vizard,source=/vizard.tar,target=/vizard.tar \
     tar -xf /vizard.tar && cp -R packages/cubejs-playground/vizard/build packages/cubejs-playground/public/vizard || exit 1; \
     PROJECTS="$(node -p "require('./tsconfig.json').references.map((r) => r.path).filter(require('fs').existsSync).join(' ')")"; \
     yarn tsc $PROJECTS & TSC=$!; \
-    yarn workspace @cubejs-client/ngx run build & NGX=$!; \
+    yarn lerna run build --scope @cubejs-client/ngx & NGX=$!; \
     yarn workspace @cubejs-client/playground run build:playground \
     && yarn workspace @cubejs-client/playground run build:lib && wait $NGX && wait $TSC
 # A single file for the final stage: BuildKit hashes everything that a stage mounts or copies from another one,
