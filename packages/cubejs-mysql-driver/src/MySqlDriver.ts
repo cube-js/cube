@@ -71,15 +71,32 @@ const MySqlToGenericType: Record<string, GenericDataBaseType> = {
   'tinyint unsigned': 'int',
 };
 
-/**
- * The process list shows a statement without the whitespace around it and the semicolons after it.
- */
+const PROCESS_LIST_INFO_MAX_BYTES = 65535;
+
 const trimStatement = (sql: string) => {
   let end = sql.length;
   while (end > 0 && /[;\s]/.test(sql[end - 1])) {
     end--;
   }
   return sql.slice(0, end).trimStart();
+};
+
+/**
+ * Tells if `info` of the process list shows `sql`. It has no whitespace around a statement and no
+ * semicolons after it, has `?` for a 4-byte character, and is cut to a limit. MySQL 5.6 cuts it at
+ * the first 4-byte character: too little to tell the statement from a similar one, so it's no match.
+ */
+const isShownAs = (sql: string, info: string): boolean => {
+  const shown = (text: string) => text.replace(/[\u{10000}-\u{10FFFF}]/gu, '?');
+  const statement = trimStatement(sql);
+  const bytes = Buffer.from(statement);
+
+  if (bytes.length <= PROCESS_LIST_INFO_MAX_BYTES) {
+    return trimStatement(info) === shown(statement);
+  }
+
+  // The cut can split a character, so the last ones are left out
+  return info.startsWith(shown(bytes.subarray(0, PROCESS_LIST_INFO_MAX_BYTES).toString()).slice(0, -4));
 };
 
 export interface MySqlDriverConfiguration extends ConnectionOptions {
@@ -321,7 +338,7 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
         'SELECT info AS info FROM information_schema.processlist WHERE id = ?',
         [connectionId]
       );
-      if (trimStatement(process?.info || '') !== trimStatement(sql)) {
+      if (!isShownAs(sql, process?.info || '')) {
         throw new Error(`Can't stop the query: connection ${connectionId} doesn't run it`);
       }
       await conn.execute(`KILL ${connectionId}`);

@@ -320,12 +320,13 @@ You can also write a new driver or improve an
   timeout, but the query can keep running until it finishes. For streamed SQL API
   queries, the timeout is
   [`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`][ref-env-stream-idle-timeout].
-- Behind an endpoint that balances connections over several servers, such as an
-  Aurora reader endpoint, the MySQL driver can't always stop a query. Cube stops
-  a query over a new connection, which can reach a different server. Cube still
-  returns an error at [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout], but the
-  query keeps running until it finishes. To avoid this, use the endpoint of a
-  single server.
+- The MySQL driver can't always stop a query sent through a proxy that shares
+  server connections between clients, or through an endpoint that balances
+  connections over several servers, such as an Aurora reader endpoint. To stop a
+  query, Cube opens a new connection and looks the query up by its connection ID,
+  and it may not find the query there. Cube still returns an error at
+  [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout], but the query keeps running
+  until it finishes. To avoid this, connect Cube directly to a single server.
 - The Databricks, Microsoft Fabric and generic JDBC (`jdbc`) drivers stop a query
   after 10 minutes, whatever the value of `CUBEJS_DB_QUERY_TIMEOUT`. With a lower
   value, Cube returns an error at the timeout, but the query keeps running until
