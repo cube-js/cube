@@ -107,6 +107,10 @@ describe('dateParser', () => {
       expect(dateParser(dateString, 'UTC', new Date(Date.now()))).toStrictEqual([start, end]);
     });
 
+    test('ignores a line break at the end', () => {
+      expect(dateParser('from yesterday to now\n', 'UTC')).toStrictEqual(dateParser('from yesterday to now', 'UTC'));
+    });
+
     test('uses the time zone of the query', () => {
       expect(dateParser('from yesterday to now', 'America/Los_Angeles', new Date(Date.now()))).toStrictEqual(
         ['2021-05-03T00:00:00.000', '2021-05-04T23:59:59.999']

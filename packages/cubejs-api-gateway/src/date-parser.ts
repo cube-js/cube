@@ -92,11 +92,11 @@ export function dateParser(dateString: string, timezone: string, now: Date = new
   dateString = dateString.toLowerCase();
 
   // The sides of `from … to …` can be named periods too, so check for it first
-  const isFromTo = /^from (.*) to (.*)$/.test(dateString);
+  const isFromTo = dateString.startsWith('from ') && dateString.includes(' to ', 'from '.length);
   const namedPeriod = isFromTo ? null : parseNamedPeriod(dateString, timezone);
 
   if (isFromTo) {
-    const match = dateString.match(/^from (.{0,50}) to (.{0,50})$/);
+    const match = dateString.match(/^from (.{0,50}) to (.{0,50})$/s);
     if (!match) {
       throw new UserError(`Can't parse date range: '${dateString}'`);
     }
