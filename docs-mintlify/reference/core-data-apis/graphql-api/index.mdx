@@ -382,8 +382,28 @@ query Orders($byStatus: Boolean!) {
 }
 ```
 
-To leave out a time dimension, put the directive on the dimension, not on its
-granularity. See [Limitations](#limitations).
+Put the directive on fields, not on a fragment. To leave out a time dimension,
+put the directive on the dimension, not on its granularity. See
+[Limitations](#limitations).
+
+To leave out every field you select from a cube, put the directive on the cube:
+
+```graphql
+query Orders($byCity: Boolean!) {
+  cube {
+    orders {
+      count
+    }
+    customers @include(if: $byCity) {
+      city
+    }
+  }
+}
+```
+
+This also leaves out the filters in the `where` of `customers`, which can change the
+order count. To keep the filters, set `where` on the outer
+[`cube`](#query-several-cubes) field instead.
 
 ## Control access
 
@@ -489,6 +509,14 @@ These queries fail:
 - Selecting a measure that returns a time, such as `max` over a time column. The
   status is `200`, with the message in `errors`. Use the REST (JSON) API instead
   ([#8153](https://github.com/cube-js/cube/issues/8153)).
+- If `@include` or `@skip` leaves out every field of one cube or view, but not of the
+  others, a query whose result has any rows returns `500` with the message
+  `Cannot return null for non-nullable field`. Put the directive on the cube or view
+  instead: see [Include fields conditionally](#include-fields-conditionally).
+- If `@include` or `@skip` leaves out everything inside the outer `cube` field, the
+  query returns `500` with the message
+  `Query should contain either measures, dimensions or timeDimensions`. To skip the
+  whole query, put the directive on the outer `cube` field instead.
 - A filter whose variable isn't set or is `null` can return `500`, even if the
   variable is optional. Set every variable that a filter uses.
 - A query that takes too long returns `500` with the message `Continue wait`.
