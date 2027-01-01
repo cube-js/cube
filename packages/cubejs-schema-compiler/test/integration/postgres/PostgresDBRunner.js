@@ -146,10 +146,11 @@ export class PostgresDBRunner extends BaseDbRunner {
           'CMD-SHELL',
           `pg_isready -h localhost -p ${this.port()} -U root -d model_test || exit 1`
         ],
-        interval: 1000,
+        // Every test file waits for this. With a startPeriod, Docker makes the first check only after 5 seconds,
+        // and Postgres is ready after one. The startup timeout below ends before the retries do.
+        interval: 500,
         timeout: 500,
-        retries: 20,
-        startPeriod: 5 * 1000,
+        retries: 60,
       })
       .withWaitStrategy(Wait.forHealthCheck())
       .withStartupTimeout(15 * 1000)
