@@ -316,9 +316,7 @@ measures are numbers. In [`tablePivot`](#tablepivot) and [`rawData`](#rawdata),
 numeric values are strings with most data sources, unless you set `castNumerics`.
 All four methods return the values of `string` measures unchanged.
 
-In `tablePivot`, and for `string` measures in `chartPivot` and `series`, an empty
-cell that `fillWithValue` of [`PivotConfig`](#pivotconfig) fills holds that value as
-is, which is the number `0` by default.
+For what empty cells hold, see `fillWithValue` in [`PivotConfig`](#pivotconfig).
 
 The examples below use the result of this query:
 
@@ -619,7 +617,7 @@ values of a dimension into columns of a table or series of a chart.
 | `x` | `string[]` | Members on the `x` axis: the rows of a table, or the points of a chart. |
 | `y` | `string[]` | Members on the `y` axis: the columns of a table, or the series of a chart. |
 | `fillMissingDates` | `boolean` | Add the dates with no data when the `x` axis holds only the query's time dimension with a granularity, so a chart has no gaps. That time dimension must be the first one in the query's `timeDimensions`. `true` by default. While it applies, rows come in ascending date order, whatever the query's `order`. Set it to `false` to keep the query's order. Filling dates can lose rows: see [Tables and charts](#tables-and-charts). |
-| `fillWithValue` | `string \| number` | Value of every empty cell: on the added dates, for dimension values with no data, and where a measure is `null`. `0` by default, so a `null` measure shows as `0`. It has no effect when a query returns no rows: see [Tables and charts](#tables-and-charts). |
+| `fillWithValue` | `string \| number` | Value of every empty cell: on the added dates, for dimension values with no data, and where a measure is `null`. The number `0` by default, so a `null` measure shows as `0` even where the other values are strings. It has no effect when a query returns no rows: see [Tables and charts](#tables-and-charts). |
 | `aliasSeries` | `string[]` | Prefixes of the series, one per series in order, such as `['all', 'completed']`. Use it to tell apart the same measure from different queries of a data blending query in [`chartPivot`](#chartpivot), [`series`](#series) and [`seriesNames`](#seriesnames). [`tablePivot`](#tablepivot) and [`tableColumns`](#tablecolumns) ignore it: see [Tables and charts](#tables-and-charts). |
 
 To place the measures, add `measures` to either axis, as its last item. Elsewhere

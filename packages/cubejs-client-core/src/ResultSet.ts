@@ -70,14 +70,14 @@ export type ResultSetOptions = {
   parseDateMeasures?: boolean;
 };
 
-/**
- * Provides a convenient interface for data manipulation.
- */
-type PivotRowWithMeasures = {
+export type PivotRowWithMeasures = {
   xValues: Array<string | number>;
   yValuesArray: Array<[string[], string, string]>;
 };
 
+/**
+ * Provides a convenient interface for data manipulation.
+ */
 export default class ResultSet<T extends Record<string, any> = any> {
   private readonly loadResponse: LoadResponse<T>;
 
@@ -573,7 +573,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
    * The measure is resolved before the pivots of several results are merged, as merging can join
    * the x values into one string.
    */
-  private pivotWithMeasures(pivotConfig?: PivotConfig): PivotRowWithMeasures[] {
+  protected pivotWithMeasures(pivotConfig?: PivotConfig): PivotRowWithMeasures[] {
     const normalizedPivotConfig = this.normalizePivotConfig(pivotConfig);
     const { pivotQuery: query } = this.loadResponse;
 
