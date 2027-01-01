@@ -553,8 +553,6 @@ describe('duckdb', () => {
     expect(response.rawData()[0]['Orders.count']).toBe('5');
   });
 
-  // We can't effectively test notSet with the current schema since all records have dates
-  // This test is more for API completeness
   test('time dimension filter - notSet operator', async () => {
     // This test verifies that the notSet operator works correctly
     const response = await client.load({
@@ -563,14 +561,14 @@ describe('duckdb', () => {
       ],
       filters: [
         {
-          member: 'Orders.createdAt',
+          member: 'Orders.shippedAt',
           operator: 'notSet'
         }
       ]
     });
 
-    // No orders have createdAt as null
-    expect(response.rawData()[0]['Orders.count']).toBe('0');
+    // 4 of the 5 orders aren't shipped
+    expect(response.rawData()[0]['Orders.count']).toBe('4');
   });
 
   test('time dimension filter - equals operator', async () => {

@@ -304,13 +304,12 @@ date range is the same too.
 
 - `drillDown()` doesn't support [compare date range][ref-compare-date-range]
   queries or data blending queries, and throws an error for them.
-- When the chart has more than one time dimension, the drilldown query keeps
-  only some of their date ranges. It keeps the clicked periods and drops the
-  rest. If no period was clicked, it keeps the chart's first time dimension,
-  unless that time dimension has a granularity. Each
+- When the chart has more than one time dimension, the drilldown query can drop
+  some of their date ranges, so it can return rows that the chart left out. Each
   clicked period is also cut to the first time dimension's date range, so a
-  period outside it gives an empty range and no rows. Put the date ranges you
-  need in `filters` with the `inDateRange` operator, so they carry over.
+  period outside it gives an empty range and no rows. In the chart's query, set
+  the date ranges in `filters` with the `inDateRange` operator instead of
+  `dateRange`, so they carry over.
 
 [ref-js-sdk]: /reference/javascript-sdk
 [ref-drill-members]: /reference/data-modeling/measures#drill_members

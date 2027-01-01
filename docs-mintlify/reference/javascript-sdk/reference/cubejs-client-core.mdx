@@ -1061,15 +1061,13 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 
 ### Drilldowns
 
-- In a query with several time dimensions, [`drillDown`](#drilldown) cuts the clicked
-  date to the date range of the first one, even when the click is on another. The range
-  can then be empty. The returned query keeps only the clicked dates. If no date was
-  clicked, it keeps the first time dimension with its date range, unless that time
-  dimension has a granularity. So it can return rows that the original query left out.
-  In the original query, set the date ranges in `filters` with the
-  [`inDateRange`][ref-in-date-range] operator instead of `dateRange`.
-  `fillMissingDates` then adds dates only between the first and the last date in the
-  result.
+- In a query with several time dimensions, [`drillDown`](#drilldown) can drop some of
+  their date ranges, so the returned query can return rows that the original query left
+  out. It also cuts the clicked date to the date range of the first time dimension, even
+  when the click is on another, so the range can be empty. In the original query, set
+  the date ranges in `filters` with the [`inDateRange`][ref-in-date-range] operator
+  instead of `dateRange`. `fillMissingDates` then adds dates only between the first and
+  the last date in the result.
 
 ### TypeScript types
 
