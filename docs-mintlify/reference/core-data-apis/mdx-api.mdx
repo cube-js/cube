@@ -239,9 +239,10 @@ with:
 
 Use your own credentials or Kerberos when analysts should see only the data their
 permissions allow. Signing in with your Cube email and token needs two flags in
-**Settings → Configuration**: **Enable Cloud Auth Integration**, which is on by default
-for new deployments, and [**Accept personal Core Data API
-tokens**][ref-refuse-personal-tokens], which is on by default.
+**Settings → Configuration**: **Enable Cloud Auth Integration** and [**Accept personal Core
+Data API tokens**][ref-refuse-personal-tokens]. Your account also has to [allow personal
+tokens][ref-turn-off-personal-tokens]. **Enable Cloud Auth Integration** is on by default
+for new deployments, and the other two are on by default.
 
 You set up Kerberos on the **Settings → Power BI** page of the deployment. The same
 page sets the XMLA service account and sets up [NTLM][ref-ntlm] for Power BI. Without
@@ -279,6 +280,7 @@ authorization](#authentication-and-authorization)).
 [ref-ntlm-verify]: /reference/core-data-apis/dax-api/ntlm#verifying-the-credentials
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-refuse-personal-tokens]: /reference/core-data-apis#refuse-personal-tokens-on-a-deployment
+[ref-turn-off-personal-tokens]: /reference/core-data-apis#turn-off-personal-tokens-for-the-whole-account
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-dap]: /docs/data-modeling/data-access-policies

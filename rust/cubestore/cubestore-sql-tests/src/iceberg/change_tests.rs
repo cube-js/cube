@@ -12,7 +12,6 @@ use cubestore::CubeErrorCauseType;
 use iceberg::spec::{DataContentType, DataFile, DataFileFormat, FormatVersion, Transform};
 use pretty_assertions::assert_eq;
 use std::collections::HashSet;
-use std::time::Duration;
 
 const ORDERS: &str = "SELECT id, city, amount FROM lake.db.orders ORDER BY id";
 
@@ -524,8 +523,7 @@ pub async fn iceberg_concurrent_changes(service: Box<dyn SqlClient>) -> TestResu
         create_orders(&lake).await;
         lake.upgrade("orders", version).await;
 
-        // Commits wait for each other, so all start from the same snapshot.
-        lake.server.delay_commits(Duration::from_millis(300));
+        lake.server.gather_commits(3);
         let (a, b, c) = tokio::join!(
             query(
                 service,
@@ -556,6 +554,7 @@ pub async fn iceberg_concurrent_changes(service: Box<dyn SqlClient>) -> TestResu
         );
 
         // A deleted row doesn't come back with an update.
+        lake.server.gather_commits(2);
         let (_, deleted) = tokio::join!(
             query(
                 service,
@@ -572,7 +571,6 @@ pub async fn iceberg_concurrent_changes(service: Box<dyn SqlClient>) -> TestResu
             .await,
             rows(&[(2, 0), (4, 40), (5, 0)])
         );
-        lake.server.delay_commits(Duration::ZERO);
         // A change of the metadata by others is no conflict.
         lake.server.fail_commits(2);
         let sql = "DELETE FROM lake.db.orders WHERE id = 4";
@@ -581,6 +579,9 @@ pub async fn iceberg_concurrent_changes(service: Box<dyn SqlClient>) -> TestResu
         assert_eq!(query(service, sql).await, rows(&[3]));
 
         // Files of a statement that gives up are not left behind.
+        // It runs five times, and each time tries to commit five times.
+        lake.set_property("orders", "commit.retry.min-wait-ms", "1")
+            .await;
         let (stored, snapshot) = (lake.stored_files("orders"), lake.snapshot("orders").await);
         lake.server.fail_commits(1000);
         let message = query_error(service, "UPDATE lake.db.orders SET amount = 1").await;
@@ -595,7 +596,6 @@ pub async fn iceberg_concurrent_changes(service: Box<dyn SqlClient>) -> TestResu
     service
         .exec_query("CREATE TABLE lake.db.pair (id bigint) PARTITION BY (id)")
         .await?;
-    lake.server.delay_commits(Duration::from_millis(500));
     let view = "CREATE VIEW lake.db.counted AS SELECT count(*) AS n FROM lake.db.pair";
     query(service, view).await;
     let view = "CREATE VIEW lake.db.counted_again AS SELECT n FROM lake.db.counted";
@@ -608,6 +608,7 @@ pub async fn iceberg_concurrent_changes(service: Box<dyn SqlClient>) -> TestResu
         query(service, "INSERT INTO lake.db.pair VALUES (1), (2)").await;
         let delete = |id| format!("DELETE FROM lake.db.pair WHERE id = {id} AND ({count}) > 1");
         let (first, second) = (delete(1), delete(2));
+        lake.server.gather_commits(2);
         tokio::join!(query(service, &first), query(service, &second));
         let sql = "SELECT count(*) FROM lake.db.pair";
         assert_eq!(query(service, sql).await, rows(&[1]), "{}", count);
@@ -672,14 +673,11 @@ async fn query_overtaken_by(
     sql: &str,
     other: &str,
 ) -> Vec<Vec<TableValue>> {
-    lake.server.delay_commits(Duration::from_secs(1));
-    let commits = lake.server.delayed_commits();
-    let later = async {
-        while lake.server.delayed_commits() == commits {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        lake.server.delay_commits(Duration::ZERO);
-        query(service, other).await
+    let mut held = lake.server.hold_commit();
+    let later = async move {
+        held.arrived().await;
+        query(service, other).await;
+        drop(held);
     };
     tokio::join!(query(service, sql), later).0
 }

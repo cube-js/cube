@@ -89,8 +89,8 @@ jobs:
         if: startsWith(matrix.shard, 'unit')
         run: cargo test --lib --bins --no-run
         working-directory: rust/cubestore
-      - name: Run unit and doc tests
-        if: startsWith(matrix.shard, 'unit')
+      - name: Run unit tests
+        if: startsWith(matrix.shard, 'unit') || matrix.shard == 'check'
         env:
           # LocalDirRemoteFs expect that std::env::temp_dir and its local dir is on same FS, to use `rename`
           # On Unix it's controlled by TMPDIR
@@ -99,16 +99,18 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: |
           # Split by the name of the test and not with -p, which can change the features of the dependencies and compile them again.
-          # Both shards use the same pattern, so that a new test always runs in one of them.
-          if [ "$SHARD" = "unit-iceberg" ]; then
-            cargo test --lib --bins -- --test-threads=1 iceberg::
-          else
-            cargo test --lib --bins -- --test-threads=1 --skip iceberg::
-            cargo test --doc -- --test-threads=1
-          fi
+          # The shards use the same patterns, so that a new test always runs in one of them.
+          case "$SHARD" in
+            unit-iceberg) cargo test --lib --bins -- --test-threads=1 iceberg:: ;;
+            check) cargo test --lib --bins -- --test-threads=1 sql:: --skip iceberg:: ;;
+            unit) cargo test --lib --bins -- --test-threads=1 --skip iceberg:: --skip sql:: ;;
+            *) echo "Unknown shard: $SHARD" >&2; exit 1 ;;
+          esac
         working-directory: rust/cubestore
       - name: Run integration tests
         if: startsWith(matrix.shard, 'integration')
+        # The default in a container is sh, which has no arrays
+        shell: bash
         env:
           TMPDIR: /__w/tmp # see above
           SHARD: ${{ matrix.shard }}
@@ -116,12 +118,17 @@ jobs:
           # Integration tests are split by the first and last letter of the target name, because cargo can't exclude
           # a target. Keep the patterns complementary, so that a new target always runs in one of them.
           # Most of the time goes to Iceberg tests, so integration-4 runs the other tests of integration-2 and integration-3.
+          CLUSTER_ICEBERG_IN_SHARD_4=(cluster::iceberg_g cluster::iceberg_s)
           case "$SHARD" in
             integration-1) cargo test --test 'i*s' -- --test-threads=1 ;; # in-process
-            integration-2) cargo test --test '*[!s]' -- --test-threads=1 iceberg_ ;; # cluster, migration
+            integration-2) cargo test --test '*[!s]' -- --test-threads=1 iceberg_ "${CLUSTER_ICEBERG_IN_SHARD_4[@]/#/--skip=}" ;; # cluster, migration
             integration-3) cargo test --test '[!i]*s' -- --test-threads=1 iceberg_ ;; # multi-process
             # Without --no-fail-fast, a failed cluster test hides the results of the other targets
-            integration-4) cargo test --no-fail-fast --test '*[!s]' --test '[!i]*s' -- --test-threads=1 --skip iceberg_ ;;
+            integration-4)
+              STATUS=0
+              cargo test --no-fail-fast --test '*[!s]' --test '[!i]*s' -- --test-threads=1 --skip iceberg_ || STATUS=$?
+              cargo test --test cluster -- --test-threads=1 "${CLUSTER_ICEBERG_IN_SHARD_4[@]}" || STATUS=$?
+              exit "$STATUS" ;;
             *) echo "Unknown shard: $SHARD" >&2; exit 1 ;;
           esac
         working-directory: rust/cubestore
@@ -129,6 +136,13 @@ jobs:
       - name: Compile benchmarks
         if: matrix.shard == 'check'
         run: cargo test --bench '*' --no-run
+        working-directory: rust/cubestore
+      # In this shard, because the benchmarks use the same build of the crates
+      - name: Run doc tests
+        if: matrix.shard == 'check'
+        env:
+          TMPDIR: /__w/tmp # see above
+        run: cargo test --doc -- --test-threads=1
         working-directory: rust/cubestore
       # The shards compile the same dependencies, so one of them keeps them
       - name: Pack dependencies

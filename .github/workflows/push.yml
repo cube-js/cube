@@ -11,6 +11,7 @@ on:
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
       - '.github/actions/cubestore-deps.sh'
+      - '.github/actions/cubestore-opt-level.sh'
       - '.github/actions/deps-archive.sh'
       - '.github/workflows/push.yml'
       - '.github/workflows/latest-tag-sha.yml'
@@ -38,6 +39,7 @@ on:
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
       - '.github/actions/cubestore-deps.sh'
+      - '.github/actions/cubestore-opt-level.sh'
       - '.github/actions/deps-archive.sh'
       - '.github/workflows/push.yml'
       - '.github/workflows/latest-tag-sha.yml'
@@ -77,7 +79,7 @@ jobs:
         node-version: [24.x, 26.x]
         # Don't forget to update build-native-release
         python-version: [3.13]
-        # server-core has its own shard, schema-compiler shares one with query-orchestrator, `rest` runs all the others
+        # The step that runs the tests lists the packages of the first two, `rest` runs all the others
         shard: [schema-compiler, server-core, rest]
       fail-fast: false
 
@@ -119,6 +121,8 @@ jobs:
         uses: nick-fields/retry@v4
         env:
           CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress
+          CYPRESS_INSTALL_BINARY: 0
         with:
           max_attempts: 3
           retry_on: error
@@ -134,9 +138,11 @@ jobs:
         run: |
           case "$SHARD" in
             schema-compiler) FILTER=(--scope @cubejs-backend/schema-compiler --scope @cubejs-backend/query-orchestrator) ;;
-            server-core) FILTER=(--scope @cubejs-backend/server-core) ;;
+            server-core) FILTER=(--scope @cubejs-backend/server-core --scope @cubejs-backend/server
+              --scope @cubejs-backend/api-gateway --scope @cubejs-backend/model-schema) ;;
             rest) FILTER=(--ignore @cubejs-backend/cubestore --ignore @cubejs-backend/schema-compiler
-              --ignore @cubejs-backend/query-orchestrator --ignore @cubejs-backend/server-core) ;;
+              --ignore @cubejs-backend/query-orchestrator --ignore @cubejs-backend/server-core
+              --ignore @cubejs-backend/server --ignore @cubejs-backend/api-gateway --ignore @cubejs-backend/model-schema) ;;
             *) echo "Unknown shard: $SHARD"; exit 1 ;;
           esac
           yarn lerna run --concurrency 1 --stream --no-prefix "${FILTER[@]}" unit
@@ -230,12 +236,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: 1.100.0
           components: rustfmt
           # Without it, the action looks for Cargo.toml in the root of the repository and caches nothing
           cache-workspaces: rust/cube
+          # As in v1. The default of v2, build-warnings: deny, also fails on warnings about a Cargo.toml.
+          rustflags: -D warnings
+          build-warnings: warn
       # cubesqlplanner pre-aggregation tests run against this binary; the
       # resolver picks up target/release first (see cubestore_service.rs).
       - name: Download cubestored artifact
@@ -273,7 +282,8 @@ jobs:
           JOB="$(awk -v name="$GITHUB_JOB:" '/^  [A-Za-z0-9_-]+:$/ { found = ($1 == name) } found' .github/workflows/push.yml)"
           test -n "$JOB"
           TREES="$(git -c safe.directory='*' rev-parse HEAD:rust/cubestore HEAD:rust/cube/cubeshared HEAD:rust/cube/Cargo.toml \
-            HEAD:.github/actions/cubestore-deps.sh HEAD:.github/actions/deps-archive.sh)"
+            HEAD:.github/actions/cubestore-deps.sh HEAD:.github/actions/cubestore-opt-level.sh \
+            HEAD:.github/actions/deps-archive.sh)"
           echo "$TREES"
           echo "artifact=cubestored-x86_64-unknown-linux-gnu-release-$(sha256sum <<< "$TREES$JOB" | cut -c1-16)" >> "$GITHUB_OUTPUT"
           DEPS="$(./.github/actions/cubestore-deps.sh key x86_64-unknown-linux-gnu "$JOB")"
@@ -345,15 +355,10 @@ jobs:
           CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
         working-directory: rust/cubestore
         # The crates of this repository are compiled in every build, and level 0 takes a third of the time
-        run: >-
-          cargo build --release -j 4 -p cubestore
-          --config "profile.release.package.cubestore.opt-level=0"
-          --config "profile.release.package.cuberockstore.opt-level=0"
-          --config "profile.release.package.cubehll.opt-level=0"
-          --config "profile.release.package.cubezetasketch.opt-level=0"
-          --config "profile.release.package.cubedatasketches.opt-level=0"
-          --config "profile.release.package.cuberpc.opt-level=0"
-          --config "profile.release.package.cubeshared.opt-level=0"
+        run: |
+          CONFIG="$(../../.github/actions/cubestore-opt-level.sh 0)"
+          # shellcheck disable=SC2086 # one argument per word
+          cargo build --release -j 4 -p cubestore $CONFIG
       - name: 'Upload cubestored-x86_64-unknown-linux-gnu-release artifact'
         uses: actions/upload-artifact@v7
         with:
@@ -520,27 +525,33 @@ jobs:
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
         shell: bash
+      # Never saved here: the install below is partial, and other jobs share this key
       - name: Restore yarn cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
           key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
             ${{ runner.os }}-yarn4-
+      # Only what the suites need. client-react brings react for the build of the clients.
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
           CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress
+          CYPRESS_INSTALL_BINARY: 0
         with:
           max_attempts: 3
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --immutable
+          command: >-
+            yarn workspaces focus cubejs @cubejs-backend/testing @cubejs-backend/server @cubejs-client/react
+            @cubejs-backend/cubestore @cubejs-backend/snowflake-driver
       - name: Build client
         run: yarn build
-      - name: Lerna tsc
-        run: yarn tsc
+      - name: Compile the tests
+        run: yarn tsc packages/cubejs-testing packages/cubejs-server rust/cubestore packages/cubejs-snowflake-driver
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
@@ -792,27 +803,41 @@ jobs:
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
         shell: bash
+      # Never saved here: the install below is partial, and other jobs share this key
       - name: Restore yarn cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
           key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
             ${{ runner.os }}-yarn4-
+      # Only what the suites need: the server, the drivers of their data sources (also of the ones in
+      # birdbox-fixtures/*/cube.js) and what data models in birdbox-fixtures import.
+      # client-react brings react for the build of the clients.
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
           CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress
+          CYPRESS_INSTALL_BINARY: 0
         with:
           max_attempts: 3
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --immutable
+          command: >-
+            yarn workspaces focus cubejs @cubejs-backend/testing @cubejs-backend/server @cubejs-client/react
+            @cubejs-backend/crate-driver @cubejs-backend/duckdb-driver @cubejs-backend/materialize-driver @cubejs-backend/mssql-driver
+            @cubejs-backend/mysql-driver @cubejs-backend/questdb-driver @cubejs-backend/trino-driver
+            @cubejs-backend/dbt-schema-extension
       - name: Build client
         run: yarn build
-      - name: Lerna tsc
-        run: yarn tsc
+      - name: Compile the tests
+        run: >-
+          yarn tsc packages/cubejs-testing packages/cubejs-server
+          packages/cubejs-crate-driver packages/cubejs-duckdb-driver packages/cubejs-materialize-driver packages/cubejs-mssql-driver
+          packages/cubejs-mysql-driver packages/cubejs-questdb-driver packages/cubejs-trino-driver
+          packages/cubejs-dbt-schema-extension
       - name: Download cubestored-x86_64-unknown-linux-gnu-release artifact
         uses: actions/download-artifact@v8
         with:
@@ -1042,6 +1067,7 @@ jobs:
           name: dev-image-registry
           path: ${{ runner.temp }}/registry
       # Unpacking the image takes most of a minute. The steps up to "Wait for the image" don't need it.
+      # The image of the database that all suites use is pulled at the same time.
       - name: Start pulling the image
         run: |
           pull_image() {
@@ -1059,6 +1085,8 @@ jobs:
             return 1
           }
           {
+            # If this fails, the tests pull it themselves when they start
+            docker compose -f packages/cubejs-testing/birdbox-fixtures/postgresql.yml pull --quiet db &
             if pull_image; then RESULT=0; else RESULT=1; fi
             echo "$RESULT" > "${RUNNER_TEMP}/pull-image.result"
           } > "${RUNNER_TEMP}/pull-image.log" 2>&1 < /dev/null &
@@ -1098,6 +1126,9 @@ jobs:
         with:
           name: ${{ needs.build-cubestore.outputs.artifact }}
           path: ${{ runner.temp }}/cubestored
+      # Symbols are half of its 480 MB. Without them, it's added to the image in half the time.
+      - name: Strip cubestored
+        run: strip "${RUNNER_TEMP}/cubestored/cubestored"
       - name: Download dataset
         if: matrix.suite != 'postgres-driver'
         working-directory: packages/cubejs-testing

@@ -45,6 +45,10 @@ Flag a call whose returned value is the whole point but is discarded: a bare `ar
 
 Flag `push(...rows)`, `Math.max(...xs)` or `fn(...arr)` where the array is a query result or has no small fixed bound. Past roughly 120k elements V8 throws `RangeError: Maximum call stack size exceeded`. Use a loop or `concat`.
 
+### A truthiness guard drops a `0`, `false` or `''` that differs from unset
+
+Flag `...(x && { x })` or `x || default` where `0`, `false` or `''` means something other than unset (a limit, a flag that defaults to true). It is silently dropped. Ask for `x != null` or `??`. Not this: a boolean whose `false` equals its default.
+
 ### A comparator that subtracts `indexOf` puts missing items first
 
 Flag `order.indexOf(a) - order.indexOf(b)` where an item can be absent from `order`: `-1` sorts it before every listed one. Rank a missing item as `order.length`.

@@ -481,21 +481,36 @@ jobs:
 
       - name: Download compiled tests and Docker image (retry)
         if: steps.download.outcome != 'success'
-        timeout-minutes: 10
+        # Some runners download at less than 1 MB/s
+        timeout-minutes: 15
         uses: actions/download-artifact@v8
         with:
           pattern: '{compiled-tests,docker-image}'
           merge-multiple: true
 
-      - name: Unpack compiled tests
+      - name: Unpack compiled tests, load the Docker image and pull the other ones
+        env:
+          DATABASE: ${{ matrix.database }}
         run: |
           set -o pipefail
-          zstd -dc compiled-tests.tar.zst | tar -xf -
-
-      - name: Load Docker image into Docker Daemon
-        run: |
-          set -o pipefail
+          # Docker Compose pulls what is missing here, so a failed pull doesn't fail the job
+          pull_images() {
+            local fixture images
+            images=(cubejs/cubestore:latest)
+            for fixture in packages/cubejs-testing-drivers/fixtures/[!_]*.json; do
+              if [[ "$DATABASE" == "$(basename "$fixture" .json)"* ]]; then
+                mapfile -t -O "${#images[@]}" images < <(jq -r '[.data, .services[]?] | map(.image // empty) | unique[]' "$fixture")
+              fi
+            done
+            printf '%s\n' "${images[@]}" | xargs -P 4 -n 1 timeout 180 docker pull -q || true
+          }
+          pull_images &
+          PULL=$!
+          zstd -dc compiled-tests.tar.zst | tar -xf - &
+          UNPACK=$!
           zstd -dc image.tar.zst | docker load
+          wait "$UNPACK"
+          wait "$PULL"
 
       - name: Configure AWS credentials via IRSA
         uses: aws-actions/configure-aws-credentials@v6

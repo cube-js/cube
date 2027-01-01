@@ -41,8 +41,8 @@ attributes][ref-user-attributes] and [access policies][ref-dap] apply.
 
 The token expires after 365 days, or sooner if an admin [lowered the
 maximum][ref-token-lifetime]. When you regenerate it, the old token stops
-working at once, so paste the new one into the SQL Database Connector's
-connection string and the API Connector's key.
+working, though [not always at once][ref-token-limitations]. Paste the new one
+into the SQL Database Connector's connection string and the API Connector's key.
 
 ## Connect from Cube Core
 
@@ -201,13 +201,15 @@ detected a measure column as text, add `:converted to number`.
 ### A call returns an `error` field instead of rows
 
 The query didn't finish within the [`Continue wait`][ref-continue-wait]
-interval, either because it's slow or because it waited in the query queue
-behind other queries. Cube returned `{"error": "Continue wait"}` and kept
-running the query. If this happens when you click **Initialize call**, click
-**Reinitialize call** after a few seconds. If it happens in your app, the chart
-has no rows to show. To avoid the wait, speed up a slow query with a
+interval: it's slow, or it waits in the queue behind other queries. Cube
+returned `{"error": "Continue wait"}` instead of the rows. If this happens when
+you click **Initialize call**, click **Reinitialize call** after a few seconds,
+and repeat until the call returns the rows. If it happens in your app, the chart
+has no rows to show. A query that has started keeps running. Cube removes a
+query that's still in the queue if nothing requests it for 120 seconds, by
+default. To avoid the wait, speed up a slow query with a
 [pre-aggregation][ref-pre-aggregations], or raise the
-[concurrency][ref-concurrency] if your app runs many queries at once.
+[concurrency][ref-concurrency] if queries wait in the queue.
 
 ## Limitations
 
@@ -226,6 +228,7 @@ has no rows to show. To avoid the wait, speed up a slow query with a
 [ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-token-lifetime]: /reference/core-data-apis#limit-how-long-personal-tokens-last
+[ref-token-limitations]: /reference/core-data-apis#limitations
 [ref-jwt-generate]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes

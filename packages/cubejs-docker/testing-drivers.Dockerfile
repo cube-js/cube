@@ -97,6 +97,8 @@ COPY packages/cubejs-templates/package.json packages/cubejs-templates/package.js
 # server-core lists the playground, so yarn would look for it on npm, where the version of a release
 # doesn't exist until it is published.
 RUN npm pkg delete 'devDependencies[@cubejs-client/playground]' --prefix packages/cubejs-server-core
+# A production dependency of the root, which nothing in this image runs
+RUN npm pkg delete dependencies.lerna
 
 # Stub post-install: the real one requires the driver's dist/, which doesn't exist before build.
 COPY packages/cubejs-databricks-jdbc-driver/package.json packages/cubejs-databricks-jdbc-driver/package.json
@@ -119,6 +121,12 @@ RUN --mount=type=cache,target=/usr/local/share/.cache/yarn4,sharing=locked \
 FROM prod_base_dependencies AS prod_dependencies
 # No reinstall: node_modules links the workspace, so the real post-install just replaces the stub.
 COPY packages/cubejs-databricks-jdbc-driver/bin packages/cubejs-databricks-jdbc-driver/bin
+# Every test job unpacks the image, and Node.js reads none of these files
+RUN find . -path '*/node_modules/*' -type f \
+    \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete
+# CI adds the native module that it built, which is loaded instead of the released one
+RUN --mount=type=bind,source=packages/cubejs-backend-native,target=/tmp/backend-native \
+    if [ -e /tmp/backend-native/index.node ]; then rm -rf packages/cubejs-backend-native/native; fi
 
 ######################################################################
 # Build dependencies                                                 #
@@ -183,7 +191,8 @@ RUN --mount=type=bind,source=tsconfig.json,target=tsconfig.json \
     PROJECTS="$(node -p "require('./tsconfig.json').references.map((r) => r.path).filter(require('fs').existsSync).join(' ')")" \
     && yarn tsc $PROJECTS
 
-RUN find . -name 'node_modules' -type d -prune -exec rm -rf '{}' +
+RUN find . -name 'node_modules' -type d -prune -exec rm -rf '{}' + \
+    && if [ -e packages/cubejs-backend-native/index.node ]; then rm -rf packages/cubejs-backend-native/native; fi
 
 ######################################################################
 # Final image                                                        #

@@ -140,10 +140,10 @@ jobs:
     needs: [latest-tag-sha, build_native_linux]
     runs-on: ubuntu-24.04
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     permissions:
       contents: read
-      id-token: write
-      attestations: write
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7
@@ -157,29 +157,29 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
       # current .dockerignore prevents use of native build
       - name: Unignore native from .dockerignore
         run: |
           grep -v -E "packages/cubejs-backend-native/((native)|(index.node))" .dockerignore > .dockerignore.tmp
           mv .dockerignore.tmp .dockerignore
+      # Compresses the layers straight into the registry. The default builder first unpacks them into
+      # the Docker daemon, which nothing here reads.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+        with:
+          # Removing the builder takes about a minute, and the runner is discarded after the job
+          cleanup: false
       - name: Push to Docker Hub
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: ./
           file: ./packages/cubejs-docker/dev.Dockerfile
           platforms: linux/amd64
           push: true
+          # Keeps a plain image manifest, which docker-image-dev-attest attests by its digest
+          provenance: false
           tags: cubejs/cube:dev
-      # No buildx builder here, so the build's digest output is not the registry digest; resolve the tag.
-      - name: Attest image
-        continue-on-error: true
-        timeout-minutes: 10
-        uses: ./.github/actions/attest-image
-        with:
-          image: docker.io/cubejs/cube
-          ref: ":dev"
       - name: Update repo description
         uses: peter-evans/dockerhub-description@v5
         with:
@@ -187,6 +187,35 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repository: cubejs/cube
           readme-filepath: ./packages/cubejs-docker/README.md
+
+  # A separate job, so that the test suites don't wait for it
+  docker-image-dev-attest:
+    name: Attest :dev image
+    needs: [docker-image-dev]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Login to DockerHub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # By digest: a later commit can move the tag before this job starts
+      - name: Attest image
+        timeout-minutes: 10
+        uses: ./.github/actions/attest-image
+        with:
+          image: docker.io/cubejs/cube
+          ref: "@${{ needs.docker-image-dev.outputs.digest }}"
 
   trigger-test-suites:
     name: Trigger test suites run

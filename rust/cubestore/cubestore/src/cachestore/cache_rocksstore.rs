@@ -2935,9 +2935,14 @@ mod tests {
                 "after loop, total keys: {}",
                 cachestore.cache_eviction_manager.get_stats_total_keys()
             );
-            assert_eq!(
-                cachestore.cache_eviction_manager.get_stats_total_keys() < 640,
-                true
+            // An eviction is forced by an insert which starts at the hard limit (640 keys). The 4
+            // inserts that run at the same time can all start at 639 keys, and nothing evicts what
+            // they add until the next insert.
+            let total_keys = cachestore.cache_eviction_manager.get_stats_total_keys();
+            assert!(
+                total_keys < 640 + 4,
+                "too many keys after eviction: {}",
+                total_keys
             );
             assert_eq!(
                 cachestore.cache_eviction_manager.get_stats_total_keys() >= 300,

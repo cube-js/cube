@@ -224,7 +224,7 @@ async fn late_writes_are_cleaned_up() {
         let lake = Lake::connect(&service).await;
         create_orders(&lake).await;
 
-        lake.server.delay_commits(Duration::from_secs(20));
+        let late = lake.server.hold_commit();
         let sql = "CREATE TABLE lake.db.late AS SELECT * FROM lake.db.orders";
         let message = query_error(&service, sql).await;
         assert!(message.contains("in 5 seconds"), "{}", message);
@@ -233,12 +233,9 @@ async fn late_writes_are_cleaned_up() {
         assert!(message.contains("not found"), "{}", message);
 
         // Rows that others added in the meantime are kept.
-        let commits = lake.server.delayed_commits();
+        let mut later = lake.server.hold_commit();
         let others = async {
-            while lake.server.delayed_commits() == commits {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-            lake.server.delay_commits(Duration::ZERO);
+            later.arrived().await;
             query(
                 &service,
                 "INSERT INTO lake.db.late SELECT * FROM lake.db.orders LIMIT 1",
@@ -249,6 +246,7 @@ async fn late_writes_are_cleaned_up() {
         assert!(message.contains("was kept"), "{}", message);
         let rows = query(&service, "SELECT * FROM lake.db.late").await;
         assert_eq!(rows.len(), 1);
+        drop((late, later));
         Ok(())
     })
     .await;

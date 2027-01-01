@@ -47,7 +47,9 @@ services:
       - ./datasets:/data:ro
       - ./postgresql/scripts:/scripts:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U test"]
-      interval: 10s
+      # Over TCP: the server that initializes the database listens only on the socket, and restarts
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U test"]
+      # The first check runs after one interval, and every suite waits for it
+      interval: 1s
       timeout: 5s
-      retries: 5
+      retries: 50
