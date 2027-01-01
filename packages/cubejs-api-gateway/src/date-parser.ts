@@ -17,6 +17,13 @@ const momentFromResult = (result: ParsedComponents, timezone: string): moment.Mo
   return dateMoment;
 };
 
+const exactGranularity = (text: string): moment.unitOfTime.StartOf => (
+  (['second', 'minute', 'hour'] as const).find(g => text.includes(g)) || 'day'
+);
+
+// A whole side of `from … to …`. Chrono parses a side with any other words, such as `3 days before yesterday`
+const NAMED_PERIOD = /^(today|yesterday|tomorrow|(this|last|next)\s+(\d+\s+)?(day|week|month|year|quarter|hour|minute|second)s?)$/;
+
 /**
  * Range of a period with a name, such as `today` or `last 3 months`, or null if the text has none.
  */
@@ -98,8 +105,8 @@ export function dateParser(dateString: string, timezone: string, now: Date = new
     from = from.trim();
     to = to.trim();
 
-    const fromPeriod = parseNamedPeriod(from, timezone);
-    const toPeriod = parseNamedPeriod(to, timezone);
+    const fromPeriod = NAMED_PERIOD.test(from) ? parseNamedPeriod(from, timezone) : null;
+    const toPeriod = NAMED_PERIOD.test(to) ? parseNamedPeriod(to, timezone) : null;
 
     const current = moment(now).tz(timezone);
     const reference = new Date(current.format(moment.HTML5_FMT.DATETIME_LOCAL_MS));
@@ -114,10 +121,12 @@ export function dateParser(dateString: string, timezone: string, now: Date = new
       throw new UserError(`Can't parse date: '${to}'`);
     }
 
-    const exactGranularity: moment.unitOfTime.StartOf = (['second', 'minute', 'hour'] as const).find(g => dateString.indexOf(g) !== -1) || 'day';
+    // A unit in a named period rounds only that period, not the date on the other side
+    const fromGranularity = exactGranularity(toPeriod ? from : dateString);
+    const toGranularity = exactGranularity(fromPeriod ? to : dateString);
     momentRange = [
-      fromPeriod ? fromPeriod[0] : momentFromResult(fromResults[0].start, timezone).startOf(exactGranularity),
-      toPeriod ? toPeriod[1] : momentFromResult(toResults[0].start, timezone).endOf(exactGranularity)
+      fromPeriod ? fromPeriod[0] : momentFromResult(fromResults[0].start, timezone).startOf(fromGranularity),
+      toPeriod ? toPeriod[1] : momentFromResult(toResults[0].start, timezone).endOf(toGranularity)
     ];
   } else if (namedPeriod) {
     momentRange = namedPeriod;
@@ -129,7 +138,7 @@ export function dateParser(dateString: string, timezone: string, now: Date = new
       throw new UserError(`Can't parse date: '${dateString}'`);
     }
 
-    const exactGranularity: moment.unitOfTime.StartOf = (['second', 'minute', 'hour'] as const).find(g => dateString.indexOf(g) !== -1) || 'day';
+    const granularity = exactGranularity(dateString);
     momentRange = results[0].end ? [
       momentFromResult(results[0].start, timezone),
       momentFromResult(results[0].end, timezone)
@@ -137,7 +146,7 @@ export function dateParser(dateString: string, timezone: string, now: Date = new
       momentFromResult(results[0].start, timezone),
       momentFromResult(results[0].start, timezone)
     ];
-    momentRange = [momentRange[0].startOf(exactGranularity), momentRange[1].endOf(exactGranularity)];
+    momentRange = [momentRange[0].startOf(granularity), momentRange[1].endOf(granularity)];
   }
 
   return momentRange.map(d => d.format(moment.HTML5_FMT.DATETIME_LOCAL_MS));

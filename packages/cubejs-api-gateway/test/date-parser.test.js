@@ -98,6 +98,10 @@ describe('dateParser', () => {
       ['from last month to now', '2021-04-01T00:00:00.000', '2021-05-05T23:59:59.999'],
       ['from last week to this week', '2021-04-26T00:00:00.000', '2021-05-09T23:59:59.999'],
       ['from last 3 months to next 2 days', '2021-02-01T00:00:00.000', '2021-05-07T23:59:59.999'],
+      ['from 2021-01-15 to this hour', '2021-01-15T00:00:00.000', '2021-05-05T03:59:59.999'],
+      ['from last 2 hours to 2021-05-10', '2021-05-05T01:00:00.000', '2021-05-10T23:59:59.999'],
+      ['from 3 days before yesterday to now', '2021-05-01T00:00:00.000', '2021-05-05T23:59:59.999'],
+      ['from 2021-01-15 to 2 days after tomorrow', '2021-01-15T00:00:00.000', '2021-05-08T23:59:59.999'],
       ['from yesterday to 2 hours ago', '2021-05-04T00:00:00.000', '2021-05-05T01:59:59.999'],
     ])('%s', (dateString, start, end) => {
       expect(dateParser(dateString, 'UTC', new Date(Date.now()))).toStrictEqual([start, end]);
