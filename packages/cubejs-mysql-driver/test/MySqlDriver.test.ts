@@ -273,6 +273,30 @@ describe('MySqlDriver', () => {
       await other;
     });
 
+    test('a custom driver can still call and override withConnection', async () => {
+      class CustomMySqlDriver extends TestMySqlDriver {
+        protected override withConnection<T>(fn: (conn: any) => Promise<T>) {
+          return super.withConnection<T>(async (conn) => {
+            await conn.execute('SET @custom = 42');
+            return fn(conn);
+          });
+        }
+
+        public customValue() {
+          return this.withConnection((conn) => conn.execute('SELECT @custom AS value'));
+        }
+      }
+      const driver = createDriver(container, 'mysql', {}, CustomMySqlDriver) as CustomMySqlDriver;
+
+      try {
+        expect(await driver.query('SELECT @custom AS value', [])).toEqual([{ value: 42 }]);
+        expect((await driver.downloadQueryResults('SELECT @custom AS value', [], { highWaterMark: 1000 })).rows).toEqual([{ value: 42 }]);
+        expect(await driver.customValue()).toEqual([{ value: 42 }]);
+      } finally {
+        await driver.release();
+      }
+    });
+
     test('before the query has a connection', async () => {
       const promise: MaybeCancelablePromise<unknown> = mySqlDriver.query('SELECT sleep(20) AS cancel_early', []);
       const result = expect(promise).rejects.toThrow('Query cancelled');

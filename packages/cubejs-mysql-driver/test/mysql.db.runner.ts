@@ -22,8 +22,9 @@ export class TestMySqlDriver extends MySqlDriver {
 export const createDriver = (
   c: StartedTestContainer,
   database: string = 'mysql',
-  config: MySqlDriverConfiguration & { maxPoolSize?: number } = {}
-) => new TestMySqlDriver({
+  config: MySqlDriverConfiguration & { maxPoolSize?: number } = {},
+  DriverClass: typeof TestMySqlDriver = TestMySqlDriver
+) => new DriverClass({
   host: c.getHost(),
   user: 'root',
   password: process.env.TEST_DB_PASSWORD || 'Test1test',

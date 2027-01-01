@@ -71,6 +71,8 @@ const MySqlToGenericType: Record<string, GenericDataBaseType> = {
   'tinyint unsigned': 'int',
 };
 
+type OnStatementStart = (query: string, values?: unknown[]) => void;
+
 const PROCESS_LIST_INFO_MAX_BYTES = 65535;
 
 const trimStatement = (sql: string) => {
@@ -266,12 +268,12 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
   }
 
   /**
-   * Runs `query` with `fn`, which must send it as the only statement. Cancelling stops it in MySQL.
+   * Cancelling stops the statement that `fn` passed to `onStart` right before it sent it, in MySQL.
    */
-  protected withCancel<T>(query: string, values: unknown[], fn: (conn: MySQLConnection) => Promise<T>): CancelablePromise<T> {
+  protected withConnection<T>(fn: (conn: MySQLConnection, onStart?: OnStatementStart) => Promise<T>): CancelablePromise<T> {
     let cancelled = false;
     let settled = false;
-    let running: { connectionId: number, sql: string } | undefined;
+    let running: { connectionId: number, sql: () => string } | undefined;
     let killing: Promise<void> | undefined;
     let mayBeKilled = false;
 
@@ -288,11 +290,11 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
         throwIfCancelled();
         const [{ connectionId }] = await conn.execute('select connection_id() as connectionId');
         throwIfCancelled();
-        await this.setTimeZone(conn);
-        throwIfCancelled();
 
-        running = { connectionId, sql: conn.format(query, values) };
-        const result = await fn(conn);
+        const result = await fn(conn, (query, values) => {
+          throwIfCancelled();
+          running = { connectionId, sql: () => conn.format(query, values) };
+        });
         throwIfCancelled();
         return result;
       } catch (e) {
@@ -316,7 +318,7 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
       if (running) {
         mayBeKilled = true;
         // The queue cancels again after a failure, which then needs a new attempt
-        killing ??= this.killQuery(running.connectionId, running.sql).catch((e) => {
+        killing ??= this.killQuery(running.connectionId, running.sql()).catch((e) => {
           killing = undefined;
           throw e;
         });
@@ -370,7 +372,12 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
 
   // Not `async`: QueryCache registers the returned promise's `cancel`, which a new promise would drop
   public query(query: string, values: unknown[]): Promise<any> {
-    return this.withCancel(query, values, (conn) => conn.execute(query, values));
+    return this.withConnection(async (conn, onStart) => {
+      await this.setTimeZone(conn);
+
+      onStart?.(query, values);
+      return conn.execute(query, values);
+    });
   }
 
   protected setTimeZone(conn: MySQLConnection) {
@@ -469,18 +476,23 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
       return this.stream(query, values, options);
     }
 
-    return this.withCancel(query, values, (conn) => new Promise((resolve, reject) => {
-      conn.query(query, values, (err: any, rows: any, fields: any) => {
-        if (err) {
-          reject(err);
-        } else {
-          resolve({
-            rows,
-            types: this.mapFieldsToGenericTypes(fields as mysql.FieldPacket[]),
-          });
-        }
+    return this.withConnection(async (conn, onStart) => {
+      await this.setTimeZone(conn);
+
+      onStart?.(query, values);
+      return new Promise((resolve, reject) => {
+        conn.query(query, values, (err: any, rows: any, fields: any) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve({
+              rows,
+              types: this.mapFieldsToGenericTypes(fields as mysql.FieldPacket[]),
+            });
+          }
+        });
       });
-    }));
+    });
   }
 
   public toColumnValue(value: any, genericType: GenericDataBaseType) {
