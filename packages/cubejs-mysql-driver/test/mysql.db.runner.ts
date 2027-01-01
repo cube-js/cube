@@ -6,6 +6,13 @@ export class TestMySqlDriver extends MySqlDriver {
   public get poolSize(): number {
     return this.pool.size;
   }
+
+  /**
+   * Sends new connections to another server, as a load-balanced endpoint can.
+   */
+  public connectTo(c: StartedTestContainer) {
+    Object.assign(this.config, { host: c.getHost(), port: c.getMappedPort(3306) });
+  }
 }
 
 export const createDriver = (

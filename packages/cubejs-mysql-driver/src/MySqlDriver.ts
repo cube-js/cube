@@ -85,6 +85,10 @@ interface MySQLConnection {
   connect: any;
   on: any;
   destroy: any;
+  /**
+   * The server behind the connection, which an endpoint that balances over several can pick.
+   */
+  serverHostname?: string;
 }
 
 /**
@@ -170,6 +174,9 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
         conn.execute = promisify(conn.query.bind(conn));
 
         await connect();
+        // Not `SELECT @@hostname`, which fails on a MySQL-compatible database without the variable
+        const [hostname] = await conn.execute('SHOW VARIABLES LIKE \'hostname\'');
+        conn.serverHostname = hostname?.Value;
 
         return conn;
       },
@@ -240,6 +247,7 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
     let cancelled = false;
     let settled = false;
     let connectionId: number | undefined;
+    let serverHostname: string | undefined;
     let killed: Promise<void> | undefined;
 
     const throwIfCancelled = () => {
@@ -256,6 +264,7 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
         const [row] = await conn.execute('select connection_id() as connectionId');
         throwIfCancelled();
         connectionId = row.connectionId;
+        serverHostname = conn.serverHostname;
 
         const result = await fn(conn);
         throwIfCancelled();
@@ -279,7 +288,7 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
 
       cancelled = true;
       if (connectionId !== undefined) {
-        killed ??= this.killConnection(connectionId);
+        killed ??= this.killConnection(connectionId, serverHostname);
         await killed;
       }
     });
@@ -288,11 +297,17 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
   /**
    * Uses a connection of its own: the pool may have none left because of the queries to cancel.
    */
-  protected async killConnection(connectionId: number): Promise<void> {
+  protected async killConnection(connectionId: number, serverHostname?: string): Promise<void> {
     // eslint-disable-next-line no-underscore-dangle
     const conn: MySQLConnection = await (<any> this.pool)._factory.create();
 
     try {
+      // The same id on another server belongs to an unrelated query
+      if (conn.serverHostname !== serverHostname) {
+        throw new Error(
+          `Can't stop the query on ${serverHostname}: the connection to stop it reached ${conn.serverHostname}`
+        );
+      }
       await conn.execute(`KILL ${connectionId}`);
     } finally {
       // eslint-disable-next-line no-underscore-dangle

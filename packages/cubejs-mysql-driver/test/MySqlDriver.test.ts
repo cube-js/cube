@@ -186,6 +186,24 @@ describe('MySqlDriver', () => {
       }
     });
 
+    test('sends no KILL to another server', async () => {
+      const otherContainer = await MysqlDBRunner.startContainer({});
+      const driver = createDriver(container);
+
+      try {
+        const promise: MaybeCancelablePromise<unknown> = driver.query('SELECT sleep(3) AS cancel_other_server', []);
+        const result = expect(promise).rejects.toThrow('Query cancelled');
+
+        await waitForRunning('cancel_other_server', 1);
+        driver.connectTo(otherContainer);
+        await expect(promise.cancel!()).rejects.toThrow('Can\'t stop the query on');
+        await result;
+      } finally {
+        await driver.release();
+        await otherContainer.stop();
+      }
+    });
+
     test('before the query has a connection', async () => {
       const promise: MaybeCancelablePromise<unknown> = mySqlDriver.query('SELECT sleep(20) AS cancel_early', []);
       const result = expect(promise).rejects.toThrow('Query cancelled');
