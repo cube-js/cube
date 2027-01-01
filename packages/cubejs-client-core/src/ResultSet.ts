@@ -257,7 +257,12 @@ export default class ResultSet<T extends Record<string, any> = any> {
       .forEach(([member, value]) => {
         const [cubeName, dimension, granularity] = member.split('.');
 
-        if (granularity !== undefined) {
+        if (value == null) {
+          filters.push({
+            member: granularity !== undefined ? [cubeName, dimension].join('.') : member,
+            operator: 'notSet',
+          });
+        } else if (granularity !== undefined) {
           // dayRange.snapTo now handles both predefined and custom granularities
           const range = dayRange(value, value, timeDimensionsAnnotation).snapTo(granularity);
 
@@ -280,11 +285,6 @@ export default class ResultSet<T extends Record<string, any> = any> {
           timeDimensions.push({
             dimension: [cubeName, dimension].join('.'),
             dateRange: dateRange.map((dt) => dt.format('YYYY-MM-DDTHH:mm:ss.SSS')),
-          });
-        } else if (value == null) {
-          filters.push({
-            member,
-            operator: 'notSet',
           });
         } else {
           filters.push({

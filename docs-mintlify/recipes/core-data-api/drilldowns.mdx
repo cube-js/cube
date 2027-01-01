@@ -288,8 +288,8 @@ value:
   is cut to fit the date range of the chart's first time dimension.
 - If the chart's time dimension has no granularity, the query keeps it and
   its date range as is.
-- Each other value of the clicked point becomes an `equals` filter, or a
-  `notSet` filter when the value is `null`.
+- Each other value of the clicked point becomes an `equals` filter. A value
+  that is `null`, including an empty date, becomes a `notSet` filter.
 
 The drill members don't include `count`, so the query has no measures and
 returns one row per order.

@@ -65,6 +65,19 @@ describe('duckdb', () => {
     ]);
   });
 
+  test('drillDown on an empty date', async () => {
+    const resultSet = await client.load({
+      measures: ['Orders.count'],
+      timeDimensions: [{ dimension: 'Orders.shippedAt', granularity: 'month' }],
+    });
+    const pivotConfig = { fillMissingDates: false };
+    const { xValues } = resultSet.chartPivot(pivotConfig).find((row) => row.xValues[0] === null)!;
+
+    const response = await client.load(resultSet.drillDown({ xValues }, pivotConfig)!);
+    // All orders but the shipped one, whose amount is 600
+    expect(response.rawData().map((row) => Number(row['Orders.amount']))).toEqual([100, 200, 300, 500]);
+  });
+
   test('cubeSql passes a SQL API error to its callback', async () => {
     const error = await new Promise<Error | null>((resolve) => {
       client.cubeSql('SELECT nope FROM Orders', {}, (e) => resolve(e));
