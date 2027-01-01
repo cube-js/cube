@@ -188,7 +188,10 @@ export function GeneratedSql({ query }) {
 }
 ```
 
-`response` is an `SqlQuery` instance: call `sql()` on it for the SQL text.
+`response` is an `SqlQuery` instance: call `sql()` on it for the SQL text. For a
+[data blending][ref-data-blending] query, `response` is an array with one
+`SqlQuery` per query. For a [compare date range][ref-compare-date-range] query,
+it's an array with one `SqlQuery` per date range.
 
 ## `useDryRun`
 
@@ -282,7 +285,7 @@ export function OrdersByStatus() {
 | `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result. With `queries`, an object of result sets keyed by query name. |
 | `error` | `Error` \| `null` | The error of the last run. |
 | `loadingState` | `{ isLoading: boolean }` | Whether the query runs. |
-| `sqlQuery` | `SqlQuery` \| `null` | The generated SQL, with `loadSql`. Call `sqlQuery.sql()` for the text. |
+| `sqlQuery` | `SqlQuery` \| `null` | The generated SQL, with `loadSql`, in the same form as the `response` of [`useCubeSql`](#usecubesql). For a single query, call `sqlQuery.sql()` for the text. |
 
 ## `QueryRendererWithTotals`
 
@@ -429,8 +432,9 @@ of `timeDimensions` lists the granularities you can offer in
   subscription: `resultSet` gets one more result, and then no updates until the
   query changes. Leave out the **Refresh** button in a component that subscribes.
 - In TypeScript, the `response` of `useCubeSql` is declared as a dry-run
-  response, while it is an `SqlQuery`. To call `response.sql()`, cast the hook's
-  result: `useCubeSql(query) as unknown as UseCubeSqlResult`.
+  response, not as the [generated SQL](#usecubesql) it holds. To call
+  `response.sql()`, cast the hook's result:
+  `useCubeSql(query) as unknown as UseCubeSqlResult`.
 
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
@@ -446,6 +450,7 @@ of `timeDimensions` lists the granularities you can offer in
 [ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-data-blending]: /docs/data-modeling/concepts/data-blending
+[ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
 [ref-meta]: /api-reference/data/load-metadata
 [ref-sql-endpoint]: /api-reference/data/generate-sql
 [ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
