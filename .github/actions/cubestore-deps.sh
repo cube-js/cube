@@ -46,13 +46,12 @@ versions() {
   printf '%s\n\n%s\n' "$LOCK" "$MANIFESTS"
 }
 
-# The lines of a job that can change how dependencies are compiled: the machine and the image, the toolchain, environment
-# variables and build commands. Not all lines: an edit to a test step would compile every dependency again.
-# A setting that is missing here is a problem even if Cargo notices its change: the archive would count as up to date, so
-# every run would compile everything again. That's why variables are left out by name.
+# The lines of a job that can change how dependencies are compiled. A missed setting is worse than an extra one: the
+# archive would count as up to date and never be packed again, so every run would compile what the setting changes.
+# So variables count unless they are named here, also those that a step writes to GITHUB_ENV.
 settings_of() {
   sed -E 's/(^| +)#.*//; s/^ *(- )?//; s/ +$//' <<< "$1" |
-    grep -E '^(runs-on|os|image|toolchain|rustflags|[A-Z][A-Z0-9_]*): |export [A-Z]|cargo build |cargo test .*--no-run' |
+    grep -E '^(runs-on|os|image|toolchain|rustflags|[A-Z][A-Z0-9_]*): |export [A-Z]|echo "[A-Z][A-Z0-9_]*=|brew |cargo build |cargo test .*--no-run' |
     grep -vE '^(SHARD|OPT_LEVEL|TMPDIR|CARGO_NET_RETRY|RUSTUP_MAX_RETRIES): |cargo test --bench ' |
     LC_ALL=C sort -u
 }
