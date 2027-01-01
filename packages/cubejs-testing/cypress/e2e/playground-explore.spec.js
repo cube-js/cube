@@ -45,6 +45,8 @@ Cypress._.times(15, (n) => context(`Playground: Explore Page ${n}`, { retries: 0
     cy.intercept("/playground/context").as("context");
     cy.intercept("/playground/files").as("files");
 
+    // With a query from an earlier test, only the cubes of that query would be listed
+    cy.clearLocalStorage(/queryTabs/);
     cy.visit("/");
     cy.wait(["@context", "@files"]);
 
