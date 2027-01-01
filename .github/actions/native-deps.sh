@@ -19,13 +19,12 @@ git() {
   command git -c safe.directory='*' "$@"
 }
 
-# The lines of a job that can change how dependencies are compiled. A missed setting is worse than an extra one: the
-# archive would count as up to date and never be packed again, so every run would compile what the setting changes.
-# So variables count unless they are named here, also those that a step writes to GITHUB_ENV. Only the crates of this
+# A missed setting is worse than an extra one: the archive would count as up to date and never be packed again, so every
+# run would compile what the setting changes. So variables count unless they are named here. Only the crates of this
 # repository and its tests read the named ones.
 settings_of() {
   sed -E 's/(^| +)#.*//; s/^ *(- )?//; s/ +$//' <<< "$1" |
-    grep -E '^(runs-on|os-version|image|toolchain|rustflags|[A-Z][A-Z0-9_]*): |export [A-Z]|echo "[A-Z][A-Z0-9_]*=|native:build' |
+    grep -E '^(runs-on|os-version|image|toolchain|rustflags|[A-Z][A-Z0-9_]*): |export [A-Z]|echo "[A-Z][A-Z0-9_]*=|native:build|cargo (build|test) ' |
     grep -vE '^(CUBEJS|CUBESQL|CUBESTORE|CYPRESS)_[A-Z0-9_]*: ' |
     LC_ALL=C sort -u
 }
