@@ -505,6 +505,101 @@ describe('getJsonQueryFromGraphQLQuery', () => {
     });
   });
 
+  describe('inDateRange filters', () => {
+    const march = ['2025-03-01', '2025-03-31'];
+    const april = ['2025-04-01', '2025-04-30'];
+    const metaWithTimes = [
+      {
+        config: {
+          name: 'Orders',
+          measures: [
+            { name: 'Orders.count', type: 'number', isVisible: true },
+            { name: 'Orders.lastCompletedAt', type: 'time', isVisible: true },
+          ],
+          dimensions: [
+            { name: 'Orders.createdAt', type: 'time', isVisible: true },
+            { name: 'Orders.completedAt', type: 'time', isVisible: true },
+          ],
+        },
+      },
+      metaConfig[1],
+    ];
+
+    it('applies a range on another time dimension than the selected one', () => {
+      expect(getJsonQueryFromGraphQLQuery(`{
+        cube {
+          orders(where: { completedAt: { inDateRange: ["2025-03-01", "2025-03-31"] } }) {
+            count
+            createdAt { day }
+          }
+        }
+      }`, metaWithTimes)).toEqual({
+        measures: ['Orders.count'],
+        timeDimensions: [
+          { dimension: 'Orders.createdAt', granularity: 'day' },
+          { dimension: 'Orders.completedAt', dateRange: march },
+        ],
+      });
+    });
+
+    it('applies ranges on the selected time dimension and on another one', () => {
+      expect(getJsonQueryFromGraphQLQuery(`{
+        cube {
+          orders(where: {
+            createdAt: { inDateRange: ["2025-04-01", "2025-04-30"] }
+            completedAt: { inDateRange: ["2025-03-01", "2025-03-31"] }
+          }) {
+            count
+            createdAt { day month }
+          }
+        }
+      }`, metaWithTimes)).toEqual({
+        measures: ['Orders.count'],
+        timeDimensions: [
+          { dimension: 'Orders.createdAt', granularity: 'day', dateRange: april },
+          { dimension: 'Orders.createdAt', granularity: 'month', dateRange: april },
+          { dimension: 'Orders.completedAt', dateRange: march },
+        ],
+      });
+    });
+
+    it('applies ranges of every cube, whatever the order of the cubes', () => {
+      expect(getJsonQueryFromGraphQLQuery(`{
+        cube(where: { users: { createdAt: { inDateRange: ["2025-03-01", "2025-03-31"] } } }) {
+          orders(where: { completedAt: { inDateRange: ["2025-04-01", "2025-04-30"] } }) {
+            count
+            createdAt { day }
+          }
+          users {
+            createdAt { month }
+          }
+        }
+      }`, metaWithTimes)).toEqual({
+        measures: ['Orders.count'],
+        timeDimensions: [
+          { dimension: 'Orders.createdAt', granularity: 'day' },
+          { dimension: 'Users.createdAt', granularity: 'month', dateRange: march },
+          { dimension: 'Orders.completedAt', dateRange: april },
+        ],
+      });
+    });
+
+    it('keeps a range on a time measure as a filter', () => {
+      expect(getJsonQueryFromGraphQLQuery(`{
+        cube {
+          orders(where: { lastCompletedAt: { inDateRange: ["2025-03-01", "2025-03-31"] } }) {
+            count
+            createdAt { day }
+          }
+        }
+      }`, metaWithTimes)).toEqual({
+        measures: ['Orders.count'],
+        timeDimensions: [{ dimension: 'Orders.createdAt', granularity: 'day' }],
+        filters: [{ member: 'Orders.lastCompletedAt', operator: 'inDateRange', values: march }],
+      });
+    });
+  });
+
   it('accepts a query wrapped in an array', () => {
     expect(getJsonQueryFromGraphQLQuery(['query { cube { orders { count } } }'], metaConfig)).toEqual({
       measures: ['Orders.count'],

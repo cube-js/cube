@@ -404,17 +404,6 @@ export function getJsonQuery(metaConfig: any, args: Record<string, any>, infos: 
       filters = whereArgToQueryFilters(whereArg, cubeName).concat(filters);
     }
 
-    // Push down all inDateRange filters to time dimensions to leverage pre-aggregations
-    const dateRangeFilters = {};
-    filters = filters.filter((f) => {
-      if (f.operator === 'inDateRange' && !dateRangeFilters[f.member]) {
-        dateRangeFilters[f.member] = f.values;
-        return false;
-      }
-
-      return true;
-    });
-
     getFieldNodeChildren(cubeNode, infos).forEach(memberNode => {
       const memberName = memberNode.name.value;
       const memberType = getMemberType(metaConfig, cubeName, memberName);
@@ -433,9 +422,6 @@ export function getJsonQuery(metaConfig: any, args: Record<string, any>, infos: 
               timeDimensions.push({
                 dimension: key,
                 granularity: granularityName,
-                ...(dateRangeFilters[key] ? {
-                  dateRange: dateRangeFilters[key],
-                } : null)
               });
             }
           });
@@ -444,14 +430,31 @@ export function getJsonQuery(metaConfig: any, args: Record<string, any>, infos: 
         }
       }
     });
+  });
 
-    if (Object.keys(dateRangeFilters).length && !timeDimensions.length) {
-      Object.entries(dateRangeFilters).forEach(([dimension, dateRange]) => {
-        timeDimensions.push({
-          dimension,
-          dateRange
-        });
-      });
+  // Push down inDateRange filters to time dimensions to leverage pre-aggregations. This needs the
+  // members of every cube: a range no selected time dimension takes gets an entry of its own.
+  // A measure can't be a time dimension, so its range stays a filter.
+  const isMeasure = (member: string) => {
+    const [cubeName, memberName] = member.split('.');
+    return getMemberType(metaConfig, cubeName, memberName) === MemberTypeEnum.MEASURES;
+  };
+  const dateRanges = new Map<string, any>();
+  filters = filters.filter((f) => {
+    if (f.operator === 'inDateRange' && !dateRanges.has(f.member) && !isMeasure(f.member)) {
+      dateRanges.set(f.member, f.values);
+      return false;
+    }
+
+    return true;
+  });
+
+  dateRanges.forEach((dateRange, dimension) => {
+    const selected = timeDimensions.filter((td) => td.dimension === dimension);
+    if (selected.length) {
+      selected.forEach((td) => { td.dateRange = dateRange; });
+    } else {
+      timeDimensions.push({ dimension, dateRange });
     }
   });
 

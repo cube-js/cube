@@ -1,6 +1,7 @@
 import cubejs, { CubeApi } from '@cubejs-client/core';
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { afterAll, beforeAll, expect, jest, test } from '@jest/globals';
+import fetch from 'node-fetch';
 import { BirdBox, getBirdbox } from '../src';
 import {
   DEFAULT_API_TOKEN,
@@ -608,5 +609,39 @@ describe('duckdb', () => {
       { bucket: '2020-01-03T00:00:00.000', count: '2' },
       { bucket: '2020-01-05T00:00:00.000', count: '1' },
     ]);
+  });
+
+  test('GraphQL applies a date range on another time dimension than the selected one', async () => {
+    const baseUrl = birdbox.configuration.apiUrl.replace('/cubejs-api/v1', '');
+    const res = await fetch(`${baseUrl}/cubejs-api/graphql`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: DEFAULT_API_TOKEN,
+      },
+      body: JSON.stringify({
+        query: `{
+          cube {
+            orders(
+              where: { completedAt: { inDateRange: ["2020-02-01", "2020-02-29"] } }
+              orderBy: { createdAt: asc }
+            ) {
+              count
+              createdAt { day }
+            }
+          }
+        }`,
+      }),
+    });
+
+    // Only orders 1 and 2 were completed in February
+    expect(await res.json()).toMatchObject({
+      data: {
+        cube: [
+          { orders: { count: 1, createdAt: { day: '2020-01-01T00:00:00.000Z' } } },
+          { orders: { count: 1, createdAt: { day: '2020-01-02T00:00:00.000Z' } } },
+        ],
+      },
+    });
   });
 });

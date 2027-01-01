@@ -270,9 +270,9 @@ zone on the whole query:
 Select every dimension you sort by: Cube leaves the others out of the sort order.
 Sorting by a time dimension sorts by the granularity you select.
 
-All conditions in `where` have to match, but Cube can ignore some of them, such as
-a date range on a second time dimension (see [Limitations](#limitations)). To match
-any of several conditions, list them in `OR`, each in its own object:
+All conditions in `where` have to match, but Cube can ignore a condition whose
+variable isn't set (see [Limitations](#limitations)). To match any of several
+conditions, list them in `OR`, each in its own object:
 
 ```graphql
 {
@@ -423,14 +423,6 @@ The GraphQL API doesn't support these features. Use the
 
 These queries return a wrong result without an error:
 
-- Cube can ignore an `inDateRange` filter outside `AND` and `OR` when the query has
-  another `inDateRange` filter or uses more than one time dimension. To avoid this,
-  put the filter in `AND`, even if it's the only one:
-  `where: { AND: [{ completed_at: { inDateRange: ["2025-01-01", "2025-01-31"] } }] }`.
-  In a query with a [rolling window][ref-rolling-window] measure, `AND` can make the
-  query fail or change the measure's value. In such a query, set `where` on the cube
-  or view, and leave the window's date range outside `AND`. Put only the other
-  `inDateRange` filters in `AND`.
 - Several conditions in one object of `OR` match when any of them does, not when
   all of them do. Put them in `AND` instead.
 - A filter can be ignored if its variable isn't set or is `null`. Set every
@@ -485,7 +477,6 @@ These queries fail:
 [ref-default-api-scopes]: /reference/configuration/environment-variables#cubejs_default_api_scopes
 [ref-rest-filters]: /reference/core-data-apis/rest-api/query-format#filters-format
 [ref-relative-date-range]: /reference/core-data-apis/rest-api/query-format#relative-date-range
-[ref-rolling-window]: /reference/data-modeling/measures#rolling_window
 [ref-joins]: /docs/data-modeling/joins
 [ref-join-hints]: /docs/data-modeling/joins#join-hints
 [ref-join-alias]: /reference/data-modeling/joins#querying-members-through-an-alias
