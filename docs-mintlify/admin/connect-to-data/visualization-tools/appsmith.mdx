@@ -155,9 +155,9 @@ response.
 
 Drag a **Chart** widget onto the canvas and set its **Series data** to a list
 of points with `x` and `y` keys. Each row keys a time dimension as
-`<dimension>.<granularity>`, such as `orders.created_at.month`. Most data
-sources return numbers as strings, so convert the measure with `Number()`. If
-the query is named `Api1`:
+`<dimension>.<granularity>`, such as `orders.created_at.month`. Cube returns
+numbers as strings, so convert the measure with `Number()`. If the query is
+named `Api1`:
 
 ```javascript
 {{Api1.data.data.map((row) => ({

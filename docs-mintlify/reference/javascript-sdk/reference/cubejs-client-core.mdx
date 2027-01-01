@@ -278,7 +278,7 @@ Options of a single request, passed as the `options` argument of most
 
 | Option | Type | Description |
 | --- | --- | --- |
-| `castNumerics` | `boolean` | Convert values of members of the `number` type in the result of [`load`](#load) and [`subscribe`](#subscribe) from strings to JavaScript numbers. Numbers outside [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] and `Number.MIN_SAFE_INTEGER` lose precision, so most data sources return the values as strings. |
+| `castNumerics` | `boolean` | Convert values of members of the `number` type in the result of [`load`](#load) and [`subscribe`](#subscribe) from strings to JavaScript numbers. Large integers and long decimals can lose precision: see [when the conversion is exact](/recipes/core-data-api/cast-numerics). |
 | `cache` | [`CacheMode`](#cachemode) | How Cube uses its cache for this query. Applies to [`load`](#load), [`cubeSql`](#cubesql) and [`cubeSqlStream`](#cubesqlstream). [`subscribe`](#subscribe) ignores it. |
 | `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. Call `abort()` without a reason: with one, the message can differ (see [Requests and subscriptions](#requests-and-subscriptions)). To stop a subscription, call its [`unsubscribe()`](#subscribe) instead. With a `signal`, the request has no `fetchTimeout`. |
 | `progressCallback` | `(progress: ProgressResult) => void` | Called with a [`ProgressResult`](#progressresult) each time Cube reports that the query is still running. Use it to tell users that a query is slow. |
@@ -312,9 +312,8 @@ or a chart needs.
 
 In [`chartPivot`](#chartpivot) and [`series`](#series), the values of numeric
 measures are numbers. In [`tablePivot`](#tablepivot) and [`rawData`](#rawdata),
-they're strings with most data sources, unless you set `castNumerics`. A `tablePivot`
-cell that `fillWithValue` fills holds that value as is, which is the number `0` by
-default.
+they're strings, unless you set `castNumerics`. A `tablePivot` cell that
+`fillWithValue` fills holds that value as is, which is the number `0` by default.
 
 The examples below use the result of this query:
 
@@ -1091,7 +1090,6 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   blending or a compare date range query resolves with an array of them. Cast
   the result.
 
-[link-mdn-max-safe-integer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
 [link-tzdb]: https://en.wikipedia.org/wiki/Tz_database
 [link-d3-format]: https://d3js.org/d3-format
 [link-d3-time-format]: https://d3js.org/d3-time-format

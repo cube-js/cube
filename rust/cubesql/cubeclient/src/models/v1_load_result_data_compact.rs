@@ -11,19 +11,19 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// V1LoadResultDataCompact : Compact data format - a single object with the members list and a dataset of primitive arrays. Returned when `responseFormat=compact` is requested.
+/// V1LoadResultDataCompact : Compact data format - a single object with the members list and a dataset with one array of values per row. Returned when `responseFormat=compact` is requested.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct V1LoadResultDataCompact {
     /// Ordered list of member names that correspond to each cell position in `dataset` rows.
     #[serde(rename = "members")]
     pub members: Vec<String>,
-    /// Array of rows, where each row is an array of primitive values (null, boolean, number, string) aligned with `members`.
+    /// Array of rows. Each row is an array of values aligned with `members`: strings (numbers and times included), booleans or null. A JSON or array column can come back as nested JSON.
     #[serde(rename = "dataset")]
     pub dataset: Vec<Vec<serde_json::Value>>,
 }
 
 impl V1LoadResultDataCompact {
-    /// Compact data format - a single object with the members list and a dataset of primitive arrays. Returned when `responseFormat=compact` is requested.
+    /// Compact data format - a single object with the members list and a dataset with one array of values per row. Returned when `responseFormat=compact` is requested.
     pub fn new(
         members: Vec<String>,
         dataset: Vec<Vec<serde_json::Value>>,

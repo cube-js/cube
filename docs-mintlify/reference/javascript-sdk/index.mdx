@@ -131,15 +131,15 @@ set the `pollInterval` option of the client in seconds. The
 
 ## Get numbers as numbers {#data-format}
 
-With most data sources, the REST (JSON) API returns numeric values as strings, and
-`load` keeps them as strings. This way, a value outside the range that JavaScript
-numbers hold exactly, from `Number.MIN_SAFE_INTEGER` to
-[`Number.MAX_SAFE_INTEGER`][link-max-safe-int], doesn't lose precision.
-`chartPivot` and `series` convert the values of numeric measures to numbers, so
-values outside that range lose precision there.
+The REST (JSON) API returns numeric values as strings. `load` keeps them as
+strings, so the SDK doesn't round them: a JavaScript number can't hold every
+large integer or long decimal exactly (see
+[when the conversion is exact][ref-cast-numerics]). `chartPivot` and `series`
+convert the values of numeric measures to numbers, so such values can lose
+precision there.
 
-If your values stay within that range, set `castNumerics` on the client to get
-numbers from every query that you run with it:
+If JavaScript numbers hold your values exactly, set `castNumerics` on the client
+to get numbers from every query that you run with it:
 
 ```javascript
 const cubeApi = cube(CUBE_TOKEN, {
@@ -193,4 +193,4 @@ To cast the values of one query only, pass `castNumerics` to `load` in its
 [ref-core-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
 [ref-core-decompose]: /reference/javascript-sdk/reference/cubejs-client-core#decompose
 [ref-core-loadmethodoptions]: /reference/javascript-sdk/reference/cubejs-client-core#loadmethodoptions
-[link-max-safe-int]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
+[ref-cast-numerics]: /recipes/core-data-api/cast-numerics

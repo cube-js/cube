@@ -11,19 +11,19 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// V1LoadResultDataColumnar : Columnar data format - members list paired with one primitive array per column. Returned when `responseFormat=columnar` is requested.
+/// V1LoadResultDataColumnar : Columnar data format - members list paired with one array of values per member. Returned when `responseFormat=columnar` is requested.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct V1LoadResultDataColumnar {
     /// Ordered list of member names. Element `i` of `columns` holds the values for `members[i]` across all rows.
     #[serde(rename = "members")]
     pub members: Vec<String>,
-    /// One array per member, in the same order as `members`. Each inner array contains the primitive value of that member for every row (null, boolean, number, string).
+    /// One array per member, in the same order as `members`. Each inner array has the value of that member for every row: strings (numbers and times included), booleans or null. A JSON or array column can come back as nested JSON.
     #[serde(rename = "columns")]
     pub columns: Vec<Vec<serde_json::Value>>,
 }
 
 impl V1LoadResultDataColumnar {
-    /// Columnar data format - members list paired with one primitive array per column. Returned when `responseFormat=columnar` is requested.
+    /// Columnar data format - members list paired with one array of values per member. Returned when `responseFormat=columnar` is requested.
     pub fn new(
         members: Vec<String>,
         columns: Vec<Vec<serde_json::Value>>,

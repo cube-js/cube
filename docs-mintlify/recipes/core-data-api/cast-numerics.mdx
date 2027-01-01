@@ -5,10 +5,8 @@ description: Get the values of numeric measures and dimensions as JavaScript num
 
 ## Use case
 
-The REST (JSON) API usually returns the values of numeric measures and
-dimensions as strings, such as `"123"`. Cube passes values on in the format
-the data source driver returns, and most drivers return numbers as strings so
-that no digit is lost. A front-end that does math on these values or passes
+The REST (JSON) API returns the values of numeric measures and dimensions as
+strings, such as `"123"`. A front-end that does math on these values or passes
 them to a chart library needs JavaScript numbers. The
 [JavaScript SDK][ref-js-sdk] converts them with the `castNumerics` option. The
 conversion is exact only for integers up to 9,007,199,254,740,991 in absolute

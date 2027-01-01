@@ -99,10 +99,10 @@ transport, the client runs the query again every 5 seconds instead. The
 
 ## Get numbers as numbers
 
-With most data sources, Cube returns numeric values as strings, so that large
-values don't lose precision (see [Get numbers as numbers][ref-numbers]). If your
-values stay within the range of JavaScript numbers, set `castNumerics` both on the
-client and in the `options` of `CubeProvider` (see [Limitations](#limitations)):
+Cube returns numeric values as strings (see
+[Get numbers as numbers][ref-numbers]). If JavaScript numbers hold your values
+exactly, set `castNumerics` both on the client and in the `options` of
+`CubeProvider` (see [Limitations](#limitations)):
 
 ```jsx
 const cubeApi = cube(CUBE_TOKEN, {
