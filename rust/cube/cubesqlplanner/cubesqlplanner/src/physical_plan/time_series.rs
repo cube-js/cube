@@ -108,10 +108,25 @@ impl TimeSeries {
             let interval = interval_description[0].clone();
             let minimal_time_unit = interval_description[1].clone();
             let (start, end) = match date_range {
-                TimeSeriesDateRange::Filter(from_date, to_date) => (
-                    templates.quote_string(from_date)?,
-                    templates.quote_string(to_date)?,
-                ),
+                TimeSeriesDateRange::Filter(from_date, to_date) => {
+                    // A bucket of a predefined granularity starts on its natural boundary, also
+                    // when the date range starts inside of this bucket
+                    let start = if self.granularity.is_predefined_granularity() {
+                        QueryTimeSeries::covering_bounds_predefined(
+                            self.granularity.granularity(),
+                            self.granularity.granularity_interval(),
+                            &[from_date.clone(), to_date.clone()],
+                            QueryTimeSeries::MILLISECOND_PRECISION,
+                        )?
+                        .from
+                    } else {
+                        from_date.clone()
+                    };
+                    (
+                        templates.quote_string(&start)?,
+                        templates.quote_string(to_date)?,
+                    )
+                }
                 TimeSeriesDateRange::Params(from_param, to_param) => {
                     (from_param.clone(), to_param.clone())
                 }
