@@ -1779,11 +1779,15 @@ paths:
           | `missing_partition` | No version of the partition is built |
 
 
-          A dry run finds the current version the way a build job does, so it can use a cached
+          The current version is the one that the pre-aggregation's definition, its `refresh_key`
 
-          `refresh_key` or `watermark` result (see
+          result and, if its SQL reads `WATERMARKS`, the `watermark` value call for. Like a build
 
-          [Limitations](/reference/orchestration-api#limitations)). `table` names the built table
+          job, a dry run can use a cached `refresh_key` or `watermark` result (see
+
+          [Limitations](/reference/orchestration-api#limitations)). So right after the data changes,
+
+          it can report `done` for a partition that needs a rebuild. `table` names the built table
           only
 
           for `done`. For other statuses, it's a placeholder that a later build won't use.
