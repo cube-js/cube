@@ -19,7 +19,7 @@ export type TransportOptions = {
    */
   headers: Record<string, string>;
   credentials?: 'omit' | 'same-origin' | 'include';
-  method?: 'GET' | 'PUT' | 'POST' | 'PATCH';
+  method?: 'GET' | 'POST';
   /**
    * Fetch timeout in milliseconds. Would be passed as AbortSignal.timeout()
    */
@@ -47,7 +47,7 @@ export interface ITransportStreamResponse {
 }
 
 export interface ITransportStreamParams<T extends Record<string, unknown> = Record<string, unknown>> {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH';
+  method?: 'GET' | 'POST';
   fetchTimeout?: number;
   baseRequestId?: string;
   signal?: AbortSignal;
@@ -125,8 +125,9 @@ export class HttpTransport implements ITransport<Response> {
       searchParams.toString().length ? `?${searchParams}` : ''
     }`;
 
-    const requestMethod =
-      method ?? this.method ?? (url.length < 2000 ? 'GET' : 'POST');
+    // Cube serves the data model only to GET, whatever the client's `method`
+    const defaultMethod = apiMethod === 'meta' ? 'GET' : this.method ?? (url.length < 2000 ? 'GET' : 'POST');
+    const requestMethod = method ?? defaultMethod;
     if (requestMethod === 'POST') {
       url = `${this.apiUrl}/${apiMethod}`;
     }
@@ -139,8 +140,6 @@ export class HttpTransport implements ITransport<Response> {
         ? AbortSignal.timeout(effectiveFetchTimeout)
         : undefined);
 
-    // Currently, all methods make GET requests. If a method makes a request with a body payload,
-    // remember to add {'Content-Type': 'application/json'} to the header.
     const runRequest = () => fetch(url, {
       method: requestMethod,
       headers: {
