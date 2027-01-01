@@ -649,6 +649,13 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       'With `false`, ad-hoc'],
     ['EmbedSessionSettings', 'allowChatWorkspaceAuthoring', /outside\s+creator\s+mode\s+the\s+agent\s+never\s+saves\s+workspace\s+content\./,
       'outside creator mode the agent never saves workspace content. The Chat API agent never saves workspace content, whatever this setting says.'],
+    // A listed preset can still change its filter: it sets the values that are allowed, or empties
+    // the filter when none is.
+    ...['JsonConfigFile', 'WorkbookDashboard'].flatMap((name) => [
+      [name, 'strandedPresets', /left\s+applying\s+nothing:\s+the\s+child\s+control\s+no\s+longer\s+allows\s+the\s+value,\s+ranking\s+measure,\s+granularity\s+or\s+member\s+the\s+preset\s+sets\./,
+        "left setting something the child control doesn't allow: a filter value, ranking measure, granularity or member."],
+      [name, 'strandedPresetsHasMore', /left\s+more\s+presets\s+applying\s+nothing\s+than/, 'left more such presets than'],
+    ]),
     // The zone covers dashboards too, not only the agent, and a zone the dashboard's author pinned
     // comes before the account-wide default.
     ['EmbedSessionSettings', 'timezone', /^IANA\s+time\s+zone\s+the\s+agent\s+runs\s+its\s+queries\s+in\s+for\s+the\s+embed\s+opened\s+with\s+this\s+session[\s\S]*$/,
