@@ -38,8 +38,10 @@ queries as any Cube user][ref-switch-user], so share them only with services you
 To query with your own permissions, sign in with your Cube email as the user name. As the
 password, use your Cube password or your [personal Core Data API
 token][ref-personal-token]. Both need the authentication integration. A Cube password
-also needs [password authentication][ref-password-auth] to be on, and a token needs a
-deployment that [accepts personal tokens][ref-refuse-personal-tokens].
+also needs [password authentication][ref-password-auth] to be on. A token needs a
+deployment that [accepts personal tokens][ref-refuse-personal-tokens] and an account that
+[allows them][ref-turn-off-personal-tokens]. Deployments and accounts accept them by
+default.
 
 Each environment of a deployment has [its own database name][ref-environments]. The
 port is always `5432`, and connections can use TLS: set `sslmode=require` in your
@@ -363,6 +365,7 @@ Increase the limit that the error names:
 [ref-ref-sql-api]: /reference/core-data-apis/sql-api/reference
 [ref-regular-queries]: /reference/core-data-apis/queries#regular-query
 [ref-refuse-personal-tokens]: /reference/core-data-apis#refuse-personal-tokens-on-a-deployment
+[ref-turn-off-personal-tokens]: /reference/core-data-apis#turn-off-personal-tokens-for-the-whole-account
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-rest-api-cubesql]: /api-reference/data/sql-query
 [ref-rest-auth]: /reference/core-data-apis/rest-api#authentication

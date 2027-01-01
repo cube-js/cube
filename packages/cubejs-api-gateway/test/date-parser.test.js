@@ -73,6 +73,13 @@ describe('dateParser', () => {
     );
   });
 
+  test.each([
+    ['from january 1 2025 to october 5 2025', '2025-01-01T00:00:00.000', '2025-10-05T23:59:59.999'],
+    ['from October 1 2025 to October 5 2025', '2025-10-01T00:00:00.000', '2025-10-05T23:59:59.999'],
+  ])('%s', (dateString, start, end) => {
+    expect(dateParser(dateString, 'UTC')).toStrictEqual([start, end]);
+  });
+
   test('from 1 quarter ago to now', () => {
     const now = new Date(2021, 4, 3, 12, 0, 0, 0);
     Date.now = jest.fn().mockReturnValue(now);
