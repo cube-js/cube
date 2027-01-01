@@ -998,10 +998,12 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 
 - In [`chartPivot`](#chartpivot) and [`series`](#series), a value of a `min` or `max`
   measure over a text column is cut to the number it starts with, such as `2nd` to
-  `2`. Use [`tablePivot`](#tablepivot), which keeps the value. To keep it in a chart,
-  define the measure with the `string` type instead, and put the aggregate in its
-  `sql`, such as `MAX(level)`. The measure is then no longer
-  [additive][ref-additivity], so rollups can serve fewer of its queries.
+  `2`. With `castNumerics`, a value such as `2nd` is `NaN` in every method. To keep the
+  text, define the measure with the `string` type instead, and put the aggregate in its
+  `sql`, such as `MAX({CUBE}.level)`. The measure is then no longer
+  [additive][ref-additivity], so rollups can serve fewer of its queries. If you only
+  need a table, you can keep the measure as it is and use [`tablePivot`](#tablepivot)
+  without `castNumerics`.
 - When a query with a `dateRange` returns no rows, `fillMissingDates` of
   [`PivotConfig`](#pivotconfig) adds the dates without values, even if you set
   `fillWithValue`. [`tablePivot`](#tablepivot) rows hold only the date,
