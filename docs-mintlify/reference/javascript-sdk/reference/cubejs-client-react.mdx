@@ -122,7 +122,7 @@ in the wrong row (see [Tables and charts][ref-core-tables-limitations]).
 | `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. Without either, the hook throws `Cube API client is not provided`. |
 | `skip` | `boolean` | If `true`, the hook doesn't run the query. Use it to hold back a query until the user has finished building it. |
 | `subscribe` | `boolean` | If `true`, the hook subscribes to the query and keeps `resultSet` up to date. Over HTTP, the client polls the API every `pollInterval` seconds of the `CubeApi` instance (default: 5). With the [WebSocket transport][ref-ws-transport], the server pushes the updates instead. The hook unsubscribes when the component unmounts. |
-| `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` while a changed query loads. If `false`, the previous result stays until the new one arrives. Default: `true`. |
+| `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` while a changed query loads. If `false`, the previous result stays while it loads. Default: `true`. |
 | `castNumerics` | `boolean` | If `true`, numeric values come back as JavaScript numbers instead of strings. A number outside `Number.MIN_SAFE_INTEGER` to [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] loses precision. Default: the `CubeProvider` option, or `false`. See [Limitations](#limitations). |
 | `cache` | [`CacheMode`][ref-core-cachemode] | How the server uses its cache for this query. See [Cache control][ref-cache-control]. It has no effect if `subscribe` is `true`. It doesn't control any client-side caching. |
 
@@ -130,7 +130,7 @@ in the wrong row (see [Tables and charts][ref-core-tables-limitations]).
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result, or `null` while there is none. |
+| `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result, or `null` while there is none. When the query becomes empty or `skip` becomes `true`, the previous result stays. Before you show it, check `skip` and [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers). |
 | `isLoading` | `boolean` | `true` while the query runs. |
 | `error` | `Error` \| `null` | The error of the last run. |
 | `progress` | `ProgressResponse` \| `null` | An object once the API responds with [`Continue wait`][ref-continue-wait], and `null` before that and after the query finishes. Use it to tell users that a query is slow. Its `stage` and `timeElapsed` are `undefined`: see [Requests and subscriptions][ref-core-requests-limitations]. |
@@ -432,9 +432,14 @@ of `timeDimensions` lists the granularities you can offer in
   subscription: `resultSet` gets one more result, and then no updates until the
   query changes. Leave out the **Refresh** button in a component that subscribes.
 - In TypeScript, the `response` of `useCubeSql` is declared as a dry-run
-  response, not as the [generated SQL](#usecubesql) it holds. To call
-  `response.sql()`, cast the hook's result:
-  `useCubeSql(query) as unknown as UseCubeSqlResult`.
+  response, not as the [generated SQL](#usecubesql) it holds. For a single query,
+  cast the hook's result: `useCubeSql(query) as unknown as UseCubeSqlResult`. For
+  a data blending or a compare date range query, cast it to
+  `UseCubeFetchResult<SqlQuery[]>` the same way, with `SqlQuery` from
+  `@cubejs-client/core`.
+- In TypeScript, `sqlQuery` of `QueryRenderer` is declared as one `SqlQuery`,
+  while a data blending or a compare date range query gives an array. Cast it:
+  `sqlQuery as unknown as SqlQuery[] | null`.
 
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
