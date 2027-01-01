@@ -389,7 +389,8 @@ Use one of these formats, with `second`, `minute`, `hour`, `day`, `week`,
 
 You can also use the formats in the first four rows inside `from … to …`. The
 range goes from the start of the first period to the end of the second:
-`from last month to yesterday` starts on the first of last month.
+`from last month to yesterday` starts on the first of last month. Other words next
+to these formats can change the range: see [Limitations](#limitations).
 
 Cube parses any other text with the [Chrono][link-chrono] library. If the text
 names one date, it covers that day: `January 2025` is only January 1. To cover
@@ -429,6 +430,14 @@ The JavaScript SDK does it for you. The response has a result for each range. Se
   `filters`.
 - `measureFilter` on a calculated measure doesn't apply the filters of the measures
   it references. Repeat their conditions in `filters`.
+- A date range can't start or end partway through a relative period such as
+  `last week`, and covers that whole period instead. For example,
+  `from monday to friday last week` covers all of last week, and
+  `from now to start of next month` covers only next month. Pass the first and last
+  dates instead.
+- Outside `from … to …`, Cube ignores the words around a period such as `yesterday`
+  or `last week`. For example, `yesterday to now` covers only yesterday. Write
+  `from yesterday to now` instead.
 
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-load]: /api-reference/data/json-query
