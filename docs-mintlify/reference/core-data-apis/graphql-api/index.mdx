@@ -289,9 +289,10 @@ conditions, list them in `OR`, each in its own object:
 }
 ```
 
-If one of the alternatives has several conditions, put them in `AND`. Otherwise,
-any one of them is enough to match (see [Limitations](#limitations)). For
-example, this matches orders that are completed, and shipped orders from 2025:
+If one of the alternatives has several conditions, put them in the same object or
+in `AND`, and they have to match together. Cube v1.8.50 and earlier need `AND`: in
+the same object, any one of them is enough to match. For example, this matches
+orders that are completed, and shipped orders from 2025:
 
 ```graphql
 {
@@ -435,8 +436,6 @@ These queries return a wrong result without an error:
   Leave the filter on the window's time dimension outside `AND`, and set `where` on
   the cube or view. In a `where` on `cube`, Cube treats the filters next to `AND`
   under a cube's name as part of `AND`.
-- Several conditions in one object of `OR` match when any of them does, not when
-  all of them do. Put them in `AND` instead.
 - A filter can be ignored if its variable isn't set or is `null`. Set every
   variable that a filter uses.
 - `orderBy` on `cube`, or in a variable, ignores the order you list members in. It

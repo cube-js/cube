@@ -655,6 +655,15 @@ describe('duckdb', () => {
   });
 
   test.each([
+    ['the where of a cube', 'cube { orders(where: { OR: [{ status: { equals: "new" }, amount: { gte: 200, lte: 500 } }] }) { count } }'],
+    ['the where of cube', 'cube(where: { OR: [{ orders: { status: { equals: "new" }, amount: { gte: 200, lte: 500 } } }] }) { orders { count } }'],
+  ])('GraphQL matches all conditions in one object of OR in %s', async (_name, query) => {
+    const result = await graphqlRequest(birdbox, DEFAULT_API_TOKEN, `{ ${query} }`);
+    expect(result.errors).toBeUndefined();
+    expect(result.data.cube).toEqual([{ orders: { count: 1 } }]);
+  });
+
+  test.each([
     ['@include(if: true)', true],
     ['@include(if: false)', false],
     ['@skip(if: true)', false],
