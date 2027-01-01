@@ -1,6 +1,6 @@
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { afterAll, beforeAll, jest, expect } from '@jest/globals';
-import { Client as PgClient } from 'pg';
+import { Client as PgClient, types as pgTypes } from 'pg';
 import { PostgresDBRunner } from '@cubejs-backend/testing-shared';
 import jwt from 'jsonwebtoken';
 import type { StartedTestContainer } from 'testcontainers';
@@ -513,6 +513,52 @@ describe('SQL API', () => {
         'SELECT COUNT(*) as cn, "status" FROM Orders GROUP BY 2 ORDER BY cn DESC'
       );
       expect(res.rows).toMatchSnapshot('sql_orders');
+    });
+
+    // https://github.com/cube-js/cube/issues/15022
+    // JDBC setShort / setInt / setFloat / setDouble / setBigDecimal declare these types at Parse
+    describe('bind parameters of a declared numeric type', () => {
+      const encodeBinary = (oid: number, value: number): Buffer => {
+        const buf = Buffer.alloc({ 20: 8, 21: 2, 23: 4, 700: 4, 701: 8 }[oid] ?? 10);
+        switch (oid) {
+          case 20: buf.writeBigInt64BE(BigInt(value)); break;
+          case 21: buf.writeInt16BE(value); break;
+          case 23: buf.writeInt32BE(value); break;
+          case 700: buf.writeFloatBE(value); break;
+          case 701: buf.writeDoubleBE(value); break;
+          // numeric 2: ndigits = 1, weight = 0, sign = +, dscale = 0, digits = [2]
+          default: [1, 0, 0, 0, value].forEach((v, i) => buf.writeInt16BE(v, i * 2));
+        }
+        return buf;
+      };
+
+      const cases: [string, number][] = [
+        ['int8', 20],
+        ['int2', 21],
+        ['int4', 23],
+        ['float4', 700],
+        ['float8', 701],
+        ['numeric', 1700],
+      ];
+
+      const rows: [string, string, number][] = cases.flatMap(
+        ([name, oid]) => ['text', 'binary'].map((format): [string, string, number] => [name, format, oid])
+      );
+
+      rows.forEach(([name, format, oid]) => {
+        test(`${name} in ${format} format`, async () => {
+          // pg passes `types` as the parameter OIDs of Parse; it also reads the type parsers from it
+          const types: any = [oid];
+          types.getTypeParser = pgTypes.getTypeParser;
+
+          const res = await connection.query({
+            text: 'SELECT COUNT(*) AS cn FROM Orders WHERE id > $1',
+            values: [format === 'text' ? '2' : encodeBinary(oid, 2)],
+            types,
+          });
+          expect(res.rows).toEqual([{ cn: '3' }]);
+        });
+      });
     });
 
     test('powerbi min max push down', async () => {
