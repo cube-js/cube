@@ -653,4 +653,27 @@ describe('duckdb', () => {
     expect(result.errors).toBeUndefined();
     expect(result.data.cube).toEqual(cube);
   });
+
+  test.each([
+    ['@include(if: true)', true],
+    ['@include(if: false)', false],
+    ['@skip(if: true)', false],
+    ['@skip(if: false)', true],
+  ])('GraphQL %s with a literal value', async (directive, selected) => {
+    const result = await graphqlRequest(birdbox, DEFAULT_API_TOKEN, `{
+      cube {
+        orders(where: { status: { in: ["new", "shipped"] } }, orderBy: { count: desc }) {
+          count
+          status ${directive}
+        }
+      }
+    }`);
+    expect(result.errors).toBeUndefined();
+    expect(result.data.cube).toEqual(selected ? [
+      { orders: { count: 2, status: 'new' } },
+      { orders: { count: 1, status: 'shipped' } },
+    ] : [
+      { orders: { count: 3 } },
+    ]);
+  });
 });

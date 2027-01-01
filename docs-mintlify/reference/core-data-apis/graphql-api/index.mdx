@@ -381,6 +381,9 @@ query Orders($byStatus: Boolean!) {
 }
 ```
 
+To leave out a time dimension, put the directive on the dimension, not on its
+granularity. See [Limitations](#limitations).
+
 ## Control access
 
 The GraphQL API is on by default. To turn it off for everyone, leave `graphql`
@@ -440,6 +443,9 @@ These queries return a wrong result without an error:
   follows the data model instead, with the measures of a cube or view before its
   dimensions. To choose the order, write `orderBy` in the query, on the cube or
   view. To sort by several cubes, select them in the order to sort by.
+- If `@include` or `@skip` leaves out every field of a time dimension, Cube still
+  groups the result by the original time. Put the directive on the time dimension
+  instead: `created_at @include(if: $byDay) { day }`.
 - Members in a fragment inside `cube` aren't queried, so they come back as `null`.
   If all the members you select from a cube or view are in fragments, the query
   fails. List the fields in the query instead
@@ -460,8 +466,6 @@ These queries fail:
 - Selecting a measure that returns a time, such as `max` over a time column. The
   status is `200`, with the message in `errors`. Use the REST (JSON) API instead
   ([#8153](https://github.com/cube-js/cube/issues/8153)).
-- `@include` and `@skip` with a literal `true` or `false` return `500`. Pass a
-  variable instead.
 - A filter whose variable isn't set or is `null` can return `500`, even if the
   variable is optional. Set every variable that a filter uses.
 - A query that takes too long returns `500` with the message `Continue wait`.
