@@ -3,7 +3,7 @@ import "cypress-wait-until";
 
 import { ordersCountQuery, tableQuery } from "../queries";
 
-Cypress._.times(15, (n) => context(`Playground: Explore Page ${n}`, { retries: 0 }, () => {
+context("Playground: Explore Page", () => {
   beforeEach(() => {
     cy.restoreLocalStorage();
   });
@@ -182,4 +182,4 @@ Cypress._.times(15, (n) => context(`Playground: Explore Page ${n}`, { retries: 0
       // });
     });
   });
-}));
+});
