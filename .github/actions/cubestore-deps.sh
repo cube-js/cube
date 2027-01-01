@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Keeps the compiled dependencies of Cube Store between CI runs. The callers find, download and upload the artifact.
 #
-#   key <target> <job>   Print the name of the artifact. <job> is the definition of the calling job.
+#   key <target> <job> [<other>]
+#                        Print the name of the artifact. <job> is the definition of the calling job or its workflow, of
+#                        which only the lines that settings_of finds count. <other> counts as it is.
 #   restore [<target>]   Unpack the downloaded archive. If it's broken, leave nothing of it.
 #                        Sets the output `exact` to true if it was packed with the same versions of all crates.
 #   pack [<target>]      Create the archive after a build.
@@ -42,6 +44,16 @@ versions() {
   test -n "$LOCK"
   test -n "$MANIFESTS"
   printf '%s\n\n%s\n' "$LOCK" "$MANIFESTS"
+}
+
+# The lines of a job that can change how dependencies are compiled. A missed setting is worse than an extra one: the
+# archive would count as up to date and never be packed again, so every run would compile what the setting changes.
+# So variables count unless they are named here, also those that a step writes to GITHUB_ENV.
+settings_of() {
+  sed -E 's/(^| +)#.*//; s/^ *(- )?//; s/ +$//' <<< "$1" |
+    grep -E '^(runs-on|os|image|toolchain|rustflags|[A-Z][A-Z0-9_]*): |export [A-Z]|echo "[A-Z][A-Z0-9_]*=|brew |cargo build |cargo test .*--no-run' |
+    grep -vE '^(SHARD|OPT_LEVEL|TMPDIR|CARGO_NET_RETRY|RUSTUP_MAX_RETRIES): |cargo test --bench ' |
+    LC_ALL=C sort -u
 }
 
 # The settings of the profile of the build, which apply to all crates. Other profiles don't change its output.
@@ -104,11 +116,13 @@ outdated_crates() {
 case "$1" in
   key)
     TARGET="$2"
-    JOB="$3"
+    SETTINGS="$(settings_of "$3")"
+    OTHER="${4:-}"
     CONFIG="$(git rev-parse HEAD:rust/cubestore/rust-toolchain.toml HEAD:rust/cubestore/.cargo \
       HEAD:.github/actions/cubestore-deps.sh HEAD:.github/actions/deps-archive.sh)"
-    test -n "$JOB"
-    HASH="$(git hash-object --stdin <<< "$CONFIG$JOB")"
+    # Every job has this line, so without it the settings weren't found
+    grep -q '^runs-on: ' <<< "$SETTINGS"
+    HASH="$(git hash-object --stdin <<< "$CONFIG$SETTINGS$OTHER")"
     echo "cubestore-deps-$TARGET-$PROFILE-${HASH:0:16}"
     ;;
   restore)

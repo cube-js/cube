@@ -52,8 +52,8 @@ jobs:
         run: rustup set auto-self-update disable
         if: contains(runner.os, 'windows')
         shell: bash
-      # A new runner image is not in the hash: it brings a new OpenSSL, and only the few crates that use it are compiled again.
-      # Artifacts and no cargo cache: at 2 GB, the cache is usually evicted before the next run can use it.
+      # Reused until a setting that matters for dependencies changes: see settings_of in cubestore-deps.sh. A new runner image isn't one: it brings a
+      # new OpenSSL, and only the few crates that use it are compiled again. Artifacts and no cargo cache: at 2 GB, it's usually evicted before reuse.
       # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
       - name: Hash dependencies
         id: deps
@@ -61,8 +61,9 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          JOB="$(git rev-parse HEAD:.github/workflows/rust-cubestore-cross.yml HEAD:.github/actions/cubestore-windows-tools)"
-          DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$JOB")"
+          JOB="$(git show HEAD:.github/workflows/rust-cubestore-cross.yml)"
+          TOOLS="$(git rev-parse HEAD:.github/actions/cubestore-windows-tools)"
+          DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$JOB" "$TOOLS")"
           echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
       - name: Find dependencies of an earlier build
         id: find-deps
