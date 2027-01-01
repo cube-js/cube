@@ -274,7 +274,7 @@ export function OrdersByStatus() {
 | `render` | `(props) => React.ReactNode` | Renders the result. See the render props below. |
 | `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. |
 | `loadSql` | `boolean` \| `"only"` | If `true`, also loads the [generated SQL][ref-sql-endpoint] into `sqlQuery`. If `"only"`, loads only the SQL and doesn't run the query. Works with `query`, not `queries`. |
-| `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` while a changed query loads. Default: `true`. |
+| `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` when the query changes. If `false`, the previous result stays while a changed query loads, after a query fails, and when the query becomes empty. Before you show it, check `error` and [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers). Default: `true`. |
 | `updateOnlyOnStateChange` | `boolean` | If `true`, the component re-renders only when `query`, `queries`, `cubeApi`, `loadSql` or its own state, such as the loading state, change. Default: `false`. |
 | `cache` | [`CacheMode`][ref-core-cachemode] | How the server uses its cache for the query. See [Cache control][ref-cache-control]. |
 

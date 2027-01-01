@@ -43,6 +43,7 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
     this.state = {};
     this.mutexObj = {};
     this.queryRequestId = 0;
+    this.queriesRequestId = 0;
   }
 
   componentDidMount() {
@@ -89,6 +90,8 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
   private mutexObj: MutexObj;
 
   protected queryRequestId: number;
+
+  protected queriesRequestId: number;
 
   cubeApi(): CubeApi {
     // eslint-disable-next-line react/destructuring-assignment
@@ -153,6 +156,10 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
   loadQueries(queries?: { [key: string]: Query }) {
     const cubeApi = this.cubeApi();
     const { resetResultSetOnChange, cache } = this.props;
+
+    this.queriesRequestId += 1;
+    const requestId = this.queriesRequestId;
+
     this.setState({
       isLoading: true,
       ...(resetResultSetOnChange ? { resultSet: null } : {}),
@@ -167,16 +174,18 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
       }).then((r): [string, ResultSet] => [name, r])
     ));
 
+    // Requests can finish after the queries have changed
+    const finish = (state: QueryRendererState) => {
+      if (requestId === this.queriesRequestId) {
+        this.setState({ ...state, isLoading: false });
+      }
+    };
+
     resultPromises
-      .then(resultSet => this.setState({
-        resultSet: fromPairs(resultSet),
-        error: null,
-        isLoading: false
-      }))
-      .catch(error => this.setState({
+      .then(resultSet => finish({ resultSet: fromPairs(resultSet), error: null }))
+      .catch(error => finish({
         ...(resetResultSetOnChange ? { resultSet: null } : {}),
         error,
-        isLoading: false
       }));
   }
 

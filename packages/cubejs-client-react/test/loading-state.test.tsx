@@ -15,7 +15,7 @@ type PendingLoad = {
   reject: (error: Error) => void;
 };
 
-describe('loading state of an empty query', () => {
+describe('loading state of QueryRenderer and QueryBuilder', () => {
   const query: Query = { measures: ['Orders.count'] };
   const emptyQuery: Query = { measures: [], dimensions: [], timeDimensions: [], filters: [] };
 
@@ -120,6 +120,30 @@ describe('loading state of an empty query', () => {
 
     expect(lastRender().loadingState.isLoading).toBe(false);
     expect(lastRender().resultSet).toBe(resultSet);
+  });
+
+  it('QueryRenderer keeps loading new queries when the previous ones finish', async () => {
+    await renderQuery({ queries: { main: query } });
+    await renderQuery({ queries: { main: { measures: ['Orders.total'] } } });
+    await act(async () => pendingLoads[0].resolve(resultOf('stale')));
+
+    expect(lastRender().loadingState.isLoading).toBe(true);
+    expect(lastRender().resultSet).toBeNull();
+
+    const resultSet = resultOf('current');
+    await act(async () => pendingLoads[1].resolve(resultSet));
+
+    expect(lastRender().loadingState.isLoading).toBe(false);
+    expect(lastRender().resultSet).toEqual({ main: resultSet });
+  });
+
+  it('QueryRenderer ignores an error of queries that were replaced', async () => {
+    await renderQuery({ queries: { main: query } });
+    await renderQuery({ queries: { main: { measures: ['Orders.total'] } } });
+    await act(async () => pendingLoads[0].reject(new Error('stale')));
+
+    expect(lastRender().loadingState.isLoading).toBe(true);
+    expect(lastRender().error).toBeNull();
   });
 
   it('QueryBuilder is not loading without a default query', async () => {
