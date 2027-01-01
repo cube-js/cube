@@ -122,7 +122,7 @@ FROM prod_base_dependencies AS prod_dependencies
 # No reinstall: node_modules links the workspace, so the real post-install just replaces the stub.
 COPY packages/cubejs-databricks-jdbc-driver/bin packages/cubejs-databricks-jdbc-driver/bin
 # Every test job unpacks the image, and Node.js reads none of these files
-RUN find node_modules packages/*/node_modules -type f \
+RUN find . -path '*/node_modules/*' -type f \
     \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete
 # CI adds the native module that it built, which is loaded instead of the released one
 RUN --mount=type=bind,source=packages/cubejs-backend-native,target=/tmp/backend-native \
