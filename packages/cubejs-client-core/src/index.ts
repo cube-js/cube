@@ -444,7 +444,7 @@ class CubeApi {
       };
     });
 
-    // Resolves to null if there is no token to send the request with
+    // Resolves to null if there is no token, or `unsubscribe()` was called before the request
     const sendRequest = async () => {
       while (!await authorize()) {
         if (!options?.subscribe || unsubscribed || isSuperseded()) {
@@ -455,7 +455,7 @@ class CubeApi {
           return null;
         }
       }
-      return request();
+      return unsubscribed ? null : request();
     };
 
     const requestPromise = sendRequest();
@@ -605,20 +605,21 @@ class CubeApi {
     const tokenFetcher = this.apiToken;
 
     if (typeof tokenFetcher === 'function') {
-      const promise = (async () => {
-        try {
-          const token = await tokenFetcher();
+      this.updateAuthorizationPromise = (async () => {
+        const token = await tokenFetcher();
 
-          if (this.transport.authorization !== token) {
-            this.transport.authorization = token;
-          }
-        } finally {
-          this.updateAuthorizationPromise = null;
+        if (this.transport.authorization !== token) {
+          this.transport.authorization = token;
         }
       })();
 
-      this.updateAuthorizationPromise = promise;
-      await promise;
+      // Cleared here and not in the function above, which ends before the assignment if the
+      // token function throws synchronously
+      try {
+        await this.updateAuthorizationPromise;
+      } finally {
+        this.updateAuthorizationPromise = null;
+      }
     }
   }
 

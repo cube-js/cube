@@ -1400,9 +1400,12 @@ describe('CubeApi with a token function that throws', () => {
     expect(superseded).not.toHaveBeenCalled();
   });
 
-  test('subscribe tries again on the next poll when the first call fails', async () => {
+  test.each([
+    ['rejects', () => vi.fn(async () => 'token').mockRejectedValueOnce(tokenError)],
+    ['throws synchronously', () => vi.fn(async () => 'token').mockImplementationOnce(() => { throw tokenError; })],
+  ])('subscribe tries again on the next poll when the first call %s', async (_name, createToken) => {
     mockRequest();
-    const token = vi.fn(async () => 'token').mockRejectedValueOnce(tokenError);
+    const token = createToken();
     const callback = vi.fn();
     const subscription = createApi(token).subscribe(query, {}, callback);
 
@@ -1441,6 +1444,20 @@ describe('CubeApi with a token function that throws', () => {
     await unsubscribed;
     expect(callback).not.toHaveBeenCalled();
     expect(token).toHaveBeenCalledTimes(1);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test('unsubscribe while the token is pending sends no request once it arrives', async () => {
+    const request = mockRequest();
+    let resolveToken: (token: string) => void = () => undefined;
+    const callback = vi.fn();
+    const unsubscribed = createApi(() => new Promise<string>(resolve => { resolveToken = resolve; }))
+      .subscribe(query, {}, callback)
+      .unsubscribe();
+
+    resolveToken('token');
+    await unsubscribed;
+    expect(callback).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
   });
 

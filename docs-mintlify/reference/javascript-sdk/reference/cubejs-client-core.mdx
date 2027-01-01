@@ -128,8 +128,11 @@ const subscription = cubeApi.subscribe(
 await subscription.unsubscribe()
 ```
 
-If the token function throws an error, `callback` gets it, and the client calls the
-function again on the next poll.
+If the token function throws an error, `callback` gets it, and the subscription goes
+on. Before the first request, the client calls the function again after `pollInterval`
+seconds, with any transport. Later, it keeps the previous token, passes the result it
+has just received to `callback` after the error, and calls the function again with the
+next result.
 
 Over HTTP, `callback` can run once more after you unsubscribe (see
 [Requests and subscriptions](#requests-and-subscriptions)).
