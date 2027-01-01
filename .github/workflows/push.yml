@@ -232,12 +232,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: 1.100.0
           components: rustfmt
           # Without it, the action looks for Cargo.toml in the root of the repository and caches nothing
           cache-workspaces: rust/cube
+          # As in v1. The default of v2, build-warnings: deny, also fails on warnings about a Cargo.toml.
+          rustflags: -D warnings
+          build-warnings: warn
       # cubesqlplanner pre-aggregation tests run against this binary; the
       # resolver picks up target/release first (see cubestore_service.rs).
       - name: Download cubestored artifact
