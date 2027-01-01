@@ -213,39 +213,66 @@ export class HttpTransport implements ITransport<Response> {
 
     let controller: AbortController | undefined;
     let actualSignal: AbortSignal | undefined = signal || this.signal;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     if (!actualSignal && effectiveFetchTimeout) {
       controller = new AbortController();
       actualSignal = controller.signal;
-      setTimeout(() => controller?.abort(), effectiveFetchTimeout);
+      timeoutId = setTimeout(() => controller?.abort(), effectiveFetchTimeout);
+    }
+
+    // A pending timer keeps a Node.js process alive, so clear it as soon as the stream ends.
+    const clearFetchTimeout = () => {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+        timeoutId = undefined;
+      }
+    };
+
+    const openStream = async () => {
+      const response = await fetch(url, {
+        method: requestMethod,
+        headers: {
+          Authorization: this.authorization,
+          'x-request-id': baseRequestId || 'stream-request',
+          ...this.headers,
+          ...(requestMethod === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+        } as HeadersInit,
+        credentials: this.credentials,
+        body: requestMethod === 'POST' ? JSON.stringify(params || {}) : null,
+        signal: actualSignal,
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+
+      if (!response.body) {
+        throw new Error('No response body available for streaming');
+      }
+
+      return response;
+    };
+
+    async function* chunksUntilEnd(response: Response): AsyncIterable<Uint8Array> {
+      try {
+        yield* responseChunks(response);
+      } finally {
+        clearFetchTimeout();
+      }
     }
 
     return {
       stream: async () => {
-        const response = await fetch(url, {
-          method: requestMethod,
-          headers: {
-            Authorization: this.authorization,
-            'x-request-id': baseRequestId || 'stream-request',
-            ...this.headers,
-            ...(requestMethod === 'POST' ? { 'Content-Type': 'application/json' } : {}),
-          } as HeadersInit,
-          credentials: this.credentials,
-          body: requestMethod === 'POST' ? JSON.stringify(params || {}) : null,
-          signal: actualSignal,
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        try {
+          return chunksUntilEnd(await openStream());
+        } catch (error) {
+          clearFetchTimeout();
+          throw error;
         }
-
-        if (!response.body) {
-          throw new Error('No response body available for streaming');
-        }
-
-        return responseChunks(response);
       },
       unsubscribe: async () => {
+        clearFetchTimeout();
         if (controller) {
           controller.abort();
         }

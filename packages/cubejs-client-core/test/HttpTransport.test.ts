@@ -334,4 +334,68 @@ describe('HttpTransport', () => {
       await requestPromise;
     }, 10000); // Set 10-second timeout
   });
+
+  describe('requestStream fetch timeout', () => {
+    const streamResponse = () => ({
+      ok: true,
+      status: 200,
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"data":[["a"]]}\n'));
+          controller.close();
+        },
+      }),
+    }) as Response;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      mockedFetch.mockImplementation(() => Promise.resolve(streamResponse()));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test('clears the timer once the stream is read to the end', async () => {
+      const transport = new HttpTransport({ authorization: 'token', apiUrl });
+      const { stream } = transport.requestStream('cubesql', { method: 'POST', fetchTimeout: 6000 });
+
+      const chunks: Uint8Array[] = [];
+      for await (const chunk of await stream()) {
+        chunks.push(chunk);
+      }
+
+      expect(chunks).toHaveLength(1);
+      // A pending timer keeps a Node.js process alive until it fires.
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    test('clears the timer when the request fails', async () => {
+      mockedFetch.mockImplementationOnce(() => Promise.resolve({ ok: false, status: 500, statusText: 'Error' } as Response));
+      const transport = new HttpTransport({ authorization: 'token', apiUrl });
+      const { stream } = transport.requestStream('cubesql', { method: 'POST', fetchTimeout: 6000 });
+
+      await expect(stream()).rejects.toThrow('HTTP 500');
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    test('clears the timer on unsubscribe', async () => {
+      const transport = new HttpTransport({ authorization: 'token', apiUrl });
+      const { unsubscribe } = transport.requestStream('cubesql', { method: 'POST', fetchTimeout: 6000 });
+
+      await unsubscribe?.();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    test('still aborts a request that outlives the timeout', async () => {
+      mockedFetch.mockImplementationOnce(() => new Promise(() => undefined));
+      const transport = new HttpTransport({ authorization: 'token', apiUrl });
+      const { stream } = transport.requestStream('cubesql', { method: 'POST', fetchTimeout: 6000 });
+
+      stream();
+      await vi.advanceTimersByTimeAsync(6000);
+
+      expect(mockedFetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    });
+  });
 });
