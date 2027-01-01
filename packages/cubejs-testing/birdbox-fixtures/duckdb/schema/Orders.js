@@ -15,6 +15,16 @@ cube(`Orders`, {
   measures: {
     count: {
       type: `count`,
+      drill_queries: [
+        {
+          name: `by_status`,
+          members: [status, count],
+          // Not in alphabetical order, which a response could fall back to
+          order: { status: `asc`, count: `desc` },
+          limit: 2,
+          filters: [{ member: amount, operator: `gte`, values: [`200`] }],
+        },
+      ],
     },
     totalAmount: {
       sql: `amount`,

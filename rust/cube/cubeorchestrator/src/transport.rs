@@ -234,6 +234,8 @@ pub struct AnnotatedConfigItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub drill_members_grouped: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub drill_queries: Option<Vec<Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub granularity: Option<GranularityMeta>,
 }
 
@@ -434,5 +436,35 @@ mod tests {
 
         let serialized = serde_json::to_value(&item).unwrap();
         assert_eq!(serialized["currency"], "EUR");
+    }
+
+    #[test]
+    fn test_annotated_config_item_drill_queries() {
+        let json = json!({
+            "title": "Orders Count",
+            "shortTitle": "Count",
+            "type": "number",
+            "drillQueries": [{
+                "name": "by_status",
+                "title": "By Status",
+                "members": ["orders.status", "orders.count"],
+                "membersGrouped": {
+                    "measures": ["orders.count"],
+                    "dimensions": ["orders.status"]
+                },
+                "order": { "orders.status": "asc", "orders.count": "desc" },
+                "limit": 10,
+                "filters": [{ "member": "orders.amount", "operator": "gte", "values": ["200"] }]
+            }]
+        });
+        let item: AnnotatedConfigItem = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&item).unwrap(), json);
+
+        let item: AnnotatedConfigItem =
+            serde_json::from_value(json!({ "title": "Orders Count" })).unwrap();
+        assert!(serde_json::to_value(&item)
+            .unwrap()
+            .get("drillQueries")
+            .is_none());
     }
 }

@@ -170,7 +170,9 @@ paths:
           Each member in `annotation` has `title`, `shortTitle` and `type`, except segments, which
           have no `type`. When the data model sets them, it also has `description`, `format`,
           `currency` and `meta`. Measures have `drillMembers`, and the same list split into
-          `dimensions` and `measures` as `drillMembersGrouped`. A time dimension with a granularity
+          `dimensions` and `measures` as `drillMembersGrouped`. A measure with
+          [drill queries](/reference/data-modeling/measures#drill_queries) lists them in
+          `drillQueries`, in the same format as `/v1/meta`. A time dimension with a granularity
           is listed under `timeDimensions` as `<member>.<granularity>`, which carries the
           `granularity` with its `name`, `title` and `interval`, as well as `offset` or `origin`
           when set. It's also listed there as itself, unless the query has it in `dimensions` too.

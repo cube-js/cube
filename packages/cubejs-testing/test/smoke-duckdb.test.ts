@@ -40,6 +40,31 @@ describe('duckdb', () => {
 
   test('query measure', () => testQueryMeasure(client));
 
+  test('drillDown with a named drill query', async () => {
+    const resultSet = await client.load({
+      measures: ['Orders.count'],
+      timeDimensions: [{ dimension: 'Orders.createdAt', granularity: 'month' }],
+    });
+    const meta = await client.meta();
+
+    expect(resultSet.annotation().measures['Orders.count'].drillQueries).toEqual(
+      meta.cubes.find(({ name }) => name === 'Orders')!.measures.find(({ name }) => name === 'Orders.count')!.drillQueries
+    );
+
+    const query = resultSet.drillDown(
+      { xValues: ['2020-01-01T00:00:00.000'], yValues: ['Orders.count'] },
+      undefined,
+      { drillQuery: 'by_status' }
+    )!;
+    expect(Object.entries(query.order!)).toEqual([['Orders.status', 'asc'], ['Orders.count', 'desc']]);
+
+    const response = await client.load(query);
+    expect(response.rawData()).toEqual([
+      { 'Orders.status': 'new', 'Orders.count': '1' },
+      { 'Orders.status': 'processed', 'Orders.count': '2' },
+    ]);
+  });
+
   test('numeric measure filter - uses CAST', async () => {
     const response = await client.load({
       measures: [

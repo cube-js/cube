@@ -1801,9 +1801,8 @@ Several named [drilldowns][ref-drilldowns] on one measure, such as the recent
 orders and the completed orders behind a total. Each drill query has its own
 members, sort, limit and filters. The drilldown from
 [`drill_members`](#drill_members) stays the default. To build the query of a
-drill query, first [add the drill queries to the result
-set][ref-drilldowns-limitations]. Then call
-[`ResultSet.drillDown()`][ref-client-drilldown] with the drill query's name.
+drill query, call [`ResultSet.drillDown()`][ref-client-drilldown] with the drill
+query's name.
 
 | Key | Required | Description |
 | --- | --- | --- |
@@ -1947,7 +1946,6 @@ the primary key. Set `public: true` on those members. Members used only in
 [ref-measures-guide]: /docs/data-modeling/measures
 [ref-drilldowns]: /recipes/core-data-api/drilldowns
 [ref-public]: /reference/data-modeling/dimensions#public
-[ref-drilldowns-limitations]: /recipes/core-data-api/drilldowns#limitations
 [ref-client-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
 [ref-meta]: /api-reference/data/load-metadata
 [ref-sql-endpoint]: /api-reference/data/generate-sql
