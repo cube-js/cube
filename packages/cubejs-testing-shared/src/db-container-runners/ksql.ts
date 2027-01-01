@@ -71,7 +71,7 @@ export class KsqlDBRunner extends DbRunnerAbstract {
     // passes before the query, that includes the day of the row inserted as today's.
     const day = 24 * 60 * 60 * 1000;
     const untilMidnight = day - (Date.now() % day);
-    if (untilMidnight < 30 * 1000) {
+    if (untilMidnight < 45 * 1000) {
       console.log(`Waiting ${untilMidnight} ms for midnight`);
       await pausePromise(untilMidnight + 2000);
     }
