@@ -1,3 +1,4 @@
+import net from 'net';
 import path from 'path';
 import fs from 'fs-extra';
 import yargs from 'yargs/yargs';
@@ -9,7 +10,7 @@ import {
 } from 'testcontainers';
 import {
   execInDir,
-  pausePromise
+  retryWithTimeout
 } from '@cubejs-backend/shared';
 import {
   getLocalHostnameByOs,
@@ -442,14 +443,30 @@ export async function startBirdBoxFromContainer(
   };
 }
 
+const CUBE_PORT = 4000;
+
+const isCubeListening = () => new Promise<boolean>((resolve) => {
+  const socket = net.connect(CUBE_PORT, '127.0.0.1');
+  socket.once('connect', () => {
+    socket.destroy();
+    resolve(true);
+  });
+  socket.once('error', () => resolve(false));
+});
+
+const waitForCubePort = (isReady: () => Promise<boolean>) => retryWithTimeout(isReady, {
+  timeout: 60 * 1000,
+  intervalPause: () => 100,
+});
+
 /**
  * Returns Birdbox in local mode.
  */
 export async function startBirdBoxFromCli(
   options: LocalOptions
 ): Promise<BirdBox> {
-  let db: StartedTestContainer;
-  let cli: ChildProcess;
+  let db: StartedTestContainer | undefined;
+  let cli: ChildProcess | undefined;
 
   if (options.schemas) {
     options.schemaDir = `${options.type}/schema`;
@@ -576,12 +593,16 @@ export async function startBirdBoxFromCli(
     ...options.env,
   };
 
+  let exited = false;
   let exitResolve: (code: number | null) => void;
   const exitPromise = new Promise<number | null>((res, _rej) => {
     exitResolve = res;
   });
 
   try {
+    // The Cube of the previous test may still be stopping, and would be taken for this one
+    await waitForCubePort(async () => !await isCubeListening());
+
     cli = spawn(
       path.resolve(process.cwd(), '../cubejs-server/bin/server'),
       [],
@@ -608,19 +629,28 @@ export async function startBirdBoxFromCli(
       });
     }
     cli.on('exit', (code, signal) => {
-      process.stdout.write(`[Birdbox] Child process '${cli.pid}' exited with 'exit' event code ${code}, signal ${signal}\n`);
+      exited = true;
+      process.stdout.write(`[Birdbox] Child process '${cli?.pid}' exited with 'exit' event code ${code}, signal ${signal}\n`);
       exitResolve(code);
     });
-    await pausePromise(10 * 1000);
+    // The SQL API is already listening then
+    await waitForCubePort(async () => {
+      if (exited) {
+        throw new Error('Cube exited before it was listening');
+      }
+      return isCubeListening();
+    });
   } catch (e) {
     process.stdout.write(`Error spawning cube: ${e}\n`);
-    // @ts-ignore
-    db.stop();
+    if (cli?.pid && !exited) {
+      process.kill(-cli.pid, 'SIGKILL');
+    }
+    await db?.stop();
+    throw e;
   }
 
   let sentKillSignal = false;
   return {
-    // @ts-expect-error
     stdout: cli.stdout,
     stop: async () => {
       clearTestData(options.type);
