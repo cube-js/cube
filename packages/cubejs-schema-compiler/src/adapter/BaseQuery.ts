@@ -5812,7 +5812,8 @@ export class BaseQuery {
     queryForSqlEvaluation: BaseQuery,
   ): unknown[][] {
     return this.cacheValue(
-      ['preAggregationInvalidateKeyQueries', cube, JSON.stringify(preAggregation)],
+      // The name stands for `refreshKey.sql`: it's a function, which JSON.stringify() drops
+      ['preAggregationInvalidateKeyQueries', cube, preAggregationName, JSON.stringify(preAggregation)],
       () => {
         if (preAggregation.refreshKey) {
           if (preAggregation.refreshKey.sql) {

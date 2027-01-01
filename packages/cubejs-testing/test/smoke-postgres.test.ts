@@ -179,6 +179,28 @@ describe('postgres pa', () => {
     ]);
   });
 
+  test('pre-aggregations that differ only in refreshKey.sql are refreshed by their own keys', async () => {
+    const { preAggregationPartitions } = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/partitions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
+      body: JSON.stringify({
+        query: {
+          preAggregations: [
+            { id: 'OrdersPARefreshKeySql.first' },
+            { id: 'OrdersPARefreshKeySql.second' },
+          ]
+        }
+      }),
+    })).json();
+
+    expect(preAggregationPartitions.map(
+      ({ preAggregation, invalidateKeyQueries }: any) => [preAggregation.id, invalidateKeyQueries.map(([sql]: [string]) => sql)]
+    )).toEqual([
+      ['OrdersPARefreshKeySql.first', ['SELECT 111 AS k']],
+      ['OrdersPARefreshKeySql.second', ['SELECT 222 AS k']],
+    ]);
+  });
+
   test('preview', async () => {
     const id = 'OrdersPA.ordersByStatus';
 
