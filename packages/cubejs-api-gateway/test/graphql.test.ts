@@ -419,6 +419,49 @@ describe('GraphQL Schema', () => {
     });
   });
 
+  describe('limit and offset', () => {
+    const loadedQueries: any[] = [];
+    const app = express();
+
+    app.use('/graphql', jsonParser, (req: any, res: any) => graphqlHTTP({
+      schema: makeSchema(metaConfig),
+      context: {
+        req,
+        res,
+        apiGateway: {
+          async load({ query, res: response }) {
+            loadedQueries.push(query);
+            response({ query, annotation: {}, data: [] });
+          },
+        },
+      },
+    })(req, res));
+
+    const loadQuery = async (args: string) => {
+      loadedQueries.length = 0;
+      const res = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send(gqlQuery(`query CubeQuery { cube${args} { orders { count } } }`));
+
+      expect(res.body.errors).toBeUndefined();
+      expect(loadedQueries).toHaveLength(1);
+      return loadedQueries[0];
+    };
+
+    it('passes limit: 0 and offset: 0 to the query', async () => {
+      const query = await loadQuery('(limit: 0, offset: 0)');
+      expect(query.limit).toBe(0);
+      expect(query.offset).toBe(0);
+    });
+
+    it('leaves limit and offset out when they are not set', async () => {
+      const query = await loadQuery('');
+      expect(query).not.toHaveProperty('limit');
+      expect(query).not.toHaveProperty('offset');
+    });
+  });
+
   describe('without queryable members', () => {
     const queryField = (cubes: any[]) => {
       const fields = (makeSchema(cubes).getQueryType() as GraphQLObjectType).getFields();
