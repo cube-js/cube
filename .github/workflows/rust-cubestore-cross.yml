@@ -61,8 +61,9 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          JOB="$(git rev-parse HEAD:.github/workflows/rust-cubestore-cross.yml HEAD:.github/actions/cubestore-windows-tools)"
-          DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$JOB")"
+          JOB="$(git show HEAD:.github/workflows/rust-cubestore-cross.yml)"
+          TOOLS="$(git rev-parse HEAD:.github/actions/cubestore-windows-tools)"
+          DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$JOB" "$TOOLS")"
           echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
       - name: Find dependencies of an earlier build
         id: find-deps
