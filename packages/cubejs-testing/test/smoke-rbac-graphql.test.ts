@@ -124,11 +124,11 @@ describe('GraphQL Schema Caching and RBAC', () => {
   });
 
   test('limit: 0 returns no rows, as in the REST API', async () => {
-    const unlimited = await graphqlRequest('tenant-a', '{ cube(where: { orders: {} }) { orders { id } } }');
+    const unlimited = await graphqlRequest('tenant-a', '{ cube(where: { orders: {} }) { orders { internalCode } } }');
     expect(unlimited.errors).toBeUndefined();
     expect(unlimited.data.cube).toHaveLength(1);
 
-    const limited = await graphqlRequest('tenant-a', '{ cube(where: { orders: {} }, limit: 0) { orders { id } } }');
+    const limited = await graphqlRequest('tenant-a', '{ cube(where: { orders: {} }, limit: 0) { orders { internalCode } } }');
     expect(limited.errors).toBeUndefined();
     expect(limited.data.cube).toHaveLength(0);
   });
