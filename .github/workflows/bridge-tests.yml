@@ -1,14 +1,29 @@
 name: Bridge tests
 
 on:
+  # Also keeps the compiled dependencies: a PR can only reuse those of master and its own
+  push:
+    paths:
+      - '.github/workflows/bridge-tests.yml'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
+      - '.github/actions/deps-archive.sh'
+      - '.github/actions/find-artifact/**'
+      - 'packages/cubejs-backend-native/**'
+      - 'rust/cube/**'
+      - 'rust/cubesql/**'
+    branches:
+      - master
   pull_request:
     paths:
       - '.github/workflows/bridge-tests.yml'
-      - 'rust/cube/cubesqlplanner/**'
-      - 'rust/cube/cubenativeutils/**'
-      - 'packages/cubejs-backend-native/src/bridge_test_exports.rs'
-      - 'packages/cubejs-backend-native/test/bridge/**'
-      - 'packages/cubejs-backend-native/jest-bridge.config.js'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
+      - '.github/actions/deps-archive.sh'
+      - '.github/actions/find-artifact/**'
+      - 'packages/cubejs-backend-native/**'
+      - 'rust/cube/**'
+      - 'rust/cubesql/**'
 
 permissions:
   contents: read
@@ -17,6 +32,9 @@ jobs:
   bridge-tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
     name: Bridge tests (debug, --features bridge-test-harness)
 
     steps:
@@ -28,11 +46,20 @@ jobs:
           toolchain: 1.100.0
           rustflags: ""
           cache: false
-      - uses: Swatinem/rust-cache@v2
+      - name: Restore dependencies
+        id: deps
+        continue-on-error: true
+        # Compiling them again is faster than a long wait for a download that stalls
+        timeout-minutes: 5
+        uses: ./.github/actions/native-deps
         with:
-          workspaces: ./packages/cubejs-backend-native -> target
-          key: bridge-tests-${{ runner.OS }}-x86_64-unknown-linux-gnu
-          shared-key: bridge-tests-${{ runner.OS }}-x86_64-unknown-linux-gnu
+          command: restore
+          name: x86_64-unknown-linux-gnu-bridge-tests
+          workflow: .github/workflows/bridge-tests.yml
+      # The time limit above can stop the action before it deletes a part of the archive itself
+      - name: Delete partly restored dependencies
+        if: steps.deps.outputs.restored != 'true'
+        run: ./.github/actions/native-deps.sh clean
       - name: Install Node.js
         uses: actions/setup-node@v7
         with:
@@ -40,13 +67,14 @@ jobs:
       - name: Get yarn cache directory path
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+      # Its own key: this cache only has the packages installed below
       - name: Restore yarn cache
         uses: actions/cache@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
+          key: native-${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
-            ${{ runner.os }}-yarn4-
+            native-${{ runner.os }}-yarn4-
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
@@ -56,12 +84,21 @@ jobs:
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --immutable
+          command: yarn workspaces focus cubejs @cubejs-backend/native
       - name: Build native (debug, --features bridge-test-harness)
         working-directory: ./packages/cubejs-backend-native
         run: yarn run native:build-debug-bridge-tests
-      - name: TypeScript compile (lerna, root)
-        run: yarn tsc
+      - name: TypeScript compile
+        run: yarn tsc packages/cubejs-backend-native
       - name: Run bridge tests
         working-directory: ./packages/cubejs-backend-native
         run: yarn jest --config jest-bridge.config.js --forceExit
+      - name: Save dependencies
+        if: steps.deps.outputs.restored != 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
+        with:
+          command: save
+          name: x86_64-unknown-linux-gnu-bridge-tests
+          workflow: .github/workflows/bridge-tests.yml
