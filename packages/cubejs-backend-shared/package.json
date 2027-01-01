@@ -51,7 +51,7 @@
     "moment-timezone": "^0.6.5",
     "node-fetch": "^2.7.0",
     "node-stream-zip": "^1.16.0",
-    "proxy-agent": "^6.5.0",
+    "proxy-agent": "^8.0.3",
     "shelljs": "^0.8.5",
     "tar": "^8.0.5",
     "throttle-debounce": "^3.0.1",

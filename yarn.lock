@@ -3849,7 +3849,7 @@ __metadata:
     moment-timezone: "npm:^0.6.5"
     node-fetch: "npm:^2.7.0"
     node-stream-zip: "npm:^1.16.0"
-    proxy-agent: "npm:^6.5.0"
+    proxy-agent: "npm:^8.0.3"
     shelljs: "npm:^0.8.5"
     tar: "npm:^8.0.5"
     throttle-debounce: "npm:^3.0.1"
@@ -11733,6 +11733,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"agent-base@npm:9.0.1":
+  version: 9.0.1
+  resolution: "agent-base@npm:9.0.1"
+  checksum: 10c0/ba6449463ce9738da83ada28d33eee958f9474406afe8a4433ca5c53094f85c14f453037fe54fbde6737b16e6d2b81dedb451488cb15b38cc8bbb0442c253196
+  languageName: node
+  linkType: hard
+
 "agent-base@npm:^7.1.0, agent-base@npm:^7.1.2":
   version: 7.1.3
   resolution: "agent-base@npm:7.1.3"
@@ -12519,6 +12526,13 @@ __metadata:
   version: 5.3.1
   resolution: "basic-ftp@npm:5.3.1"
   checksum: 10c0/03511b488cd292abfa82a8c0ea3b9573b40d12d2f1518d6f41a9461b012b3376d3e6d50679b38d9b2b4f48fd6e8e0418ac196312ee7e2da13cb801169940d1c3
+  languageName: node
+  linkType: hard
+
+"basic-ftp@npm:^6.2.4":
+  version: 6.2.8
+  resolution: "basic-ftp@npm:6.2.8"
+  checksum: 10c0/a3fbc27a46e51345ab2987449aa3adbb882875fa6b52551dfe6d1c7482eb049fe793202ede2ae7335882a348eef0f413ee2c0d40deccaf48cd7b48d8af033920
   languageName: node
   linkType: hard
 
@@ -14380,6 +14394,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"data-uri-to-buffer@npm:8.0.1":
+  version: 8.0.1
+  resolution: "data-uri-to-buffer@npm:8.0.1"
+  checksum: 10c0/45a6fabeeb768ca7636798276fb6ab7669bae082269ca08c509a333437ab6b68209e47cb9b4be0d36c4a54f44de59c932a55f266394dfca5ba8799f72aad7589
+  languageName: node
+  linkType: hard
+
 "data-uri-to-buffer@npm:^4.0.0":
   version: 4.0.1
   resolution: "data-uri-to-buffer@npm:4.0.1"
@@ -14574,6 +14595,19 @@ __metadata:
   version: 3.0.0
   resolution: "define-lazy-prop@npm:3.0.0"
   checksum: 10c0/5ab0b2bf3fa58b3a443140bbd4cd3db1f91b985cc8a246d330b9ac3fc0b6a325a6d82bddc0b055123d745b3f9931afeea74a5ec545439a1630b9c8512b0eeb49
+  languageName: node
+  linkType: hard
+
+"degenerator@npm:7.0.3":
+  version: 7.0.3
+  resolution: "degenerator@npm:7.0.3"
+  dependencies:
+    ast-types: "npm:^0.13.4"
+    escodegen: "npm:^2.1.0"
+    esprima: "npm:^4.0.1"
+  peerDependencies:
+    quickjs-wasi: ^3.11.0
+  checksum: 10c0/f9c2e05ab460d551d8de00de926405de60edd211a8b11c0276a82ba89c68b84e1ce242196ec8a8c46a6756f65f53da273c25a49785d378f9428edc3772f96d54
   languageName: node
   linkType: hard
 
@@ -16577,6 +16611,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"get-uri@npm:8.0.3":
+  version: 8.0.3
+  resolution: "get-uri@npm:8.0.3"
+  dependencies:
+    basic-ftp: "npm:^6.2.4"
+    data-uri-to-buffer: "npm:8.0.1"
+    debug: "npm:^4.3.4"
+  checksum: 10c0/b8186f9d7fe428bc84f6b50870e1d287bcb7f50c9eb712647ea642e70ffd1bb5fcb2a58fbe33c440b3cda14ecd39edb6474c7e4e76dcdce0e601cf06cc729666
+  languageName: node
+  linkType: hard
+
 "get-uri@npm:^6.0.1":
   version: 6.0.4
   resolution: "get-uri@npm:6.0.4"
@@ -17137,6 +17182,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"http-proxy-agent@npm:9.1.1":
+  version: 9.1.1
+  resolution: "http-proxy-agent@npm:9.1.1"
+  dependencies:
+    agent-base: "npm:9.0.1"
+    debug: "npm:^4.3.4"
+    proxy-agent-negotiate: "npm:1.1.1"
+  checksum: 10c0/bb399b37613cea7534e71b48223f74772a39fcd156e4709a3b6c8a19163d289f3622fdf158ad0dd3ef7c8f5c7fe7f49963dbbc2c536502f1247d55cb6622f6af
+  languageName: node
+  linkType: hard
+
 "http-proxy-agent@npm:^5.0.0":
   version: 5.0.0
   resolution: "http-proxy-agent@npm:5.0.0"
@@ -17212,6 +17268,17 @@ __metadata:
     agent-base: "npm:^7.1.2"
     debug: "npm:4"
   checksum: 10c0/f729219bc735edb621fa30e6e84e60ee5d00802b8247aac0d7b79b0bd6d4b3294737a337b93b86a0bd9e68099d031858a39260c976dc14cdbba238ba1f8779ac
+  languageName: node
+  linkType: hard
+
+"https-proxy-agent@npm:9.1.1":
+  version: 9.1.1
+  resolution: "https-proxy-agent@npm:9.1.1"
+  dependencies:
+    agent-base: "npm:9.0.1"
+    debug: "npm:^4.3.4"
+    proxy-agent-negotiate: "npm:1.1.1"
+  checksum: 10c0/042dd26fbc51d3eb84c09201e92e4480d6f97a9e70aa0a29947fccb17a0f3569b486a07f5e434f99fe929e1b57d09f289f58ac67482919a387809419c61d4627
   languageName: node
   linkType: hard
 
@@ -21567,6 +21634,22 @@ __metadata:
   languageName: node
   linkType: hard
 
+"pac-proxy-agent@npm:9.1.2":
+  version: 9.1.2
+  resolution: "pac-proxy-agent@npm:9.1.2"
+  dependencies:
+    agent-base: "npm:9.0.1"
+    debug: "npm:^4.3.4"
+    get-uri: "npm:8.0.3"
+    http-proxy-agent: "npm:9.1.1"
+    https-proxy-agent: "npm:9.1.1"
+    pac-resolver: "npm:9.0.3"
+    quickjs-wasi: "npm:^3.11.0"
+    socks-proxy-agent: "npm:10.1.1"
+  checksum: 10c0/4db23fa4c262d70b3ba73d7fb051521306cdd9afcf0a708b36a4c8832a567040a5379c7a070a7d442a3dd6add21c5b8364eac945a9a9d2de69ec2c1a82388312
+  languageName: node
+  linkType: hard
+
 "pac-proxy-agent@npm:^7.1.0":
   version: 7.2.0
   resolution: "pac-proxy-agent@npm:7.2.0"
@@ -21580,6 +21663,18 @@ __metadata:
     pac-resolver: "npm:^7.0.1"
     socks-proxy-agent: "npm:^8.0.5"
   checksum: 10c0/0265c17c9401c2ea735697931a6553a0c6d8b20c4d7d4e3b3a0506080ba69a8d5ad656e2a6be875411212e2b6ed7a4d9526dd3997e08581fdfb1cbcad454c296
+  languageName: node
+  linkType: hard
+
+"pac-resolver@npm:9.0.3":
+  version: 9.0.3
+  resolution: "pac-resolver@npm:9.0.3"
+  dependencies:
+    degenerator: "npm:7.0.3"
+    netmask: "npm:^2.0.2"
+  peerDependencies:
+    quickjs-wasi: ^3.11.0
+  checksum: 10c0/c103936f010f81b92ce1e5d245f7308ce97ee4b82b7bc2da581ede809d7fe186c84212a21f48f296843f521cd1a338b838d61f642ce8143b3eea236c7f648d96
   languageName: node
   linkType: hard
 
@@ -22530,6 +22625,18 @@ __metadata:
   languageName: node
   linkType: hard
 
+"proxy-agent-negotiate@npm:1.1.1":
+  version: 1.1.1
+  resolution: "proxy-agent-negotiate@npm:1.1.1"
+  peerDependencies:
+    kerberos: ^2.0.0
+  peerDependenciesMeta:
+    kerberos:
+      optional: true
+  checksum: 10c0/519b255b7238d0462c243388b78ab34d87d796e16f7d88b07b14f314701169954dc225309c1813a9d8c9a54fb799141f9c5e03c499be0f53a0244deb797a93a3
+  languageName: node
+  linkType: hard
+
 "proxy-agent@npm:^6.5.0":
   version: 6.5.0
   resolution: "proxy-agent@npm:6.5.0"
@@ -22546,6 +22653,22 @@ __metadata:
   languageName: node
   linkType: hard
 
+"proxy-agent@npm:^8.0.3":
+  version: 8.0.4
+  resolution: "proxy-agent@npm:8.0.4"
+  dependencies:
+    agent-base: "npm:9.0.1"
+    debug: "npm:^4.3.4"
+    http-proxy-agent: "npm:9.1.1"
+    https-proxy-agent: "npm:9.1.1"
+    lru-cache: "npm:^7.14.1"
+    pac-proxy-agent: "npm:9.1.2"
+    proxy-from-env: "npm:^2.0.0"
+    socks-proxy-agent: "npm:10.1.1"
+  checksum: 10c0/b21e82433cbb935ccb29ed09729deccd849225956ad79f6f00e6550748226ca4d5d55ff44a066a147f27c1ad560b75eeff902bcafd10d630c90e548bc52a002d
+  languageName: node
+  linkType: hard
+
 "proxy-from-env@npm:1.0.0":
   version: 1.0.0
   resolution: "proxy-from-env@npm:1.0.0"
@@ -22557,6 +22680,13 @@ __metadata:
   version: 1.1.0
   resolution: "proxy-from-env@npm:1.1.0"
   checksum: 10c0/fe7dd8b1bdbbbea18d1459107729c3e4a2243ca870d26d34c2c1bcd3e4425b7bcc5112362df2d93cc7fb9746f6142b5e272fd1cc5c86ddf8580175186f6ad42b
+  languageName: node
+  linkType: hard
+
+"proxy-from-env@npm:^2.0.0":
+  version: 2.1.0
+  resolution: "proxy-from-env@npm:2.1.0"
+  checksum: 10c0/ed01729fd4d094eab619cd7e17ce3698b3413b31eb102c4904f9875e677cd207392795d5b4adee9cec359dfd31c44d5ad7595a3a3ad51c40250e141512281c58
   languageName: node
   linkType: hard
 
@@ -22664,6 +22794,13 @@ __metadata:
   version: 4.0.1
   resolution: "quick-lru@npm:4.0.1"
   checksum: 10c0/f9b1596fa7595a35c2f9d913ac312fede13d37dc8a747a51557ab36e11ce113bbe88ef4c0154968845559a7709cb6a7e7cbe75f7972182451cd45e7f057a334d
+  languageName: node
+  linkType: hard
+
+"quickjs-wasi@npm:^3.11.0":
+  version: 3.11.0
+  resolution: "quickjs-wasi@npm:3.11.0"
+  checksum: 10c0/74365c93874f9ff4d63835f626beb55bf1bec69c7bd69ea3cd416edb3f556e9b294c42db84cd17710f87ee4035438fb6f96b8d22059f083b7e094a9df167cc37
   languageName: node
   linkType: hard
 
@@ -24956,6 +25093,17 @@ __metadata:
   peerDependencies:
     asn1.js: ^5.4.1
   checksum: 10c0/bdab0b07b24e907969ce00aa8f0273617d377e275d7bbc92921053741c2f12f120b3a818d6642a5a842499afe631f45a1115a2bd1cd4445e56562aa8272b8795
+  languageName: node
+  linkType: hard
+
+"socks-proxy-agent@npm:10.1.1":
+  version: 10.1.1
+  resolution: "socks-proxy-agent@npm:10.1.1"
+  dependencies:
+    agent-base: "npm:9.0.1"
+    debug: "npm:^4.3.4"
+    socks: "npm:^2.8.3"
+  checksum: 10c0/6e971445d39875827b387feef729551509900daf8e852f95515766163d7f6ea4acb52168a4c2ecfc6a4424760249f0e44ff2bec509506d5c4b8b743839720c5f
   languageName: node
   linkType: hard
 
