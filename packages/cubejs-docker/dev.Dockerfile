@@ -116,10 +116,11 @@ ENV npm_config_nodedir=/usr/local
 COPY --from=manifests /cubejs .
 
 FROM base AS deps
+# Only compiles the packages, so it skips the install scripts. The production install below runs them for the image.
 # Binding a file from fetch only orders this after it, so that the packages are in the cache.
 RUN --mount=type=cache,target=/usr/local/share/.cache/yarn4,sharing=locked \
     --mount=type=bind,from=fetch,source=/cubejs/yarn.lock,target=/tmp/fetched \
-    yarn install
+    yarn install --mode=skip-build
 
 FROM base AS prod_base_dependencies
 # Binding a file from deps only orders this after the full install, which warms the cache; Yarn still downloads if the mount was evicted.

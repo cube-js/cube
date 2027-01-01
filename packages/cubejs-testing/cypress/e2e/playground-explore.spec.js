@@ -45,13 +45,18 @@ context("Playground: Explore Page", () => {
     cy.intercept("/playground/context").as("context");
     cy.intercept("/playground/files").as("files");
 
+    // With a query from an earlier test, only the cubes of that query would be listed
+    cy.clearLocalStorage(/queryTabs/);
     cy.visit("/");
     cy.wait(["@context", "@files"]);
 
     cy.wait(500);
     cy.url().should("include", "/build");
 
-    cy.wait(5000);
+    // addMeasure doesn't wait for the cube to be listed
+    cy.get("[data-qa=CubeButton][data-qaval=Events]", {
+      timeout: 20 * 1000,
+    }).should("be.visible");
 
     cy.addMeasure("Events.count");
     // cy.wait(300);
@@ -74,8 +79,8 @@ context("Playground: Explore Page", () => {
       cy.setQuery(ordersCountQuery);
       cy.wait(["@context"]);
       cy.getByTestId("live-preview-btn").should("exist");
-      // avoid crashing here
-      cy.wait(10000);
+      // The next test opens another page, which shouldn't interrupt this one while it loads
+      cy.getByQa("RunQueryButton", { timeout: 20 * 1000 }).should("be.visible");
     });
 
     // @TODO: Investigate why this test is failing. Looks like intercept is not working properly.
