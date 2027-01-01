@@ -77,7 +77,7 @@ jobs:
         node-version: [24.x, 26.x]
         # Don't forget to update build-native-release
         python-version: [3.13]
-        # server-core has its own shard, schema-compiler shares one with query-orchestrator, `rest` runs all the others
+        # The step that runs the tests lists the packages of the first two, `rest` runs all the others
         shard: [schema-compiler, server-core, rest]
       fail-fast: false
 
@@ -136,9 +136,11 @@ jobs:
         run: |
           case "$SHARD" in
             schema-compiler) FILTER=(--scope @cubejs-backend/schema-compiler --scope @cubejs-backend/query-orchestrator) ;;
-            server-core) FILTER=(--scope @cubejs-backend/server-core) ;;
+            server-core) FILTER=(--scope @cubejs-backend/server-core --scope @cubejs-backend/server
+              --scope @cubejs-backend/api-gateway --scope @cubejs-backend/model-schema) ;;
             rest) FILTER=(--ignore @cubejs-backend/cubestore --ignore @cubejs-backend/schema-compiler
-              --ignore @cubejs-backend/query-orchestrator --ignore @cubejs-backend/server-core) ;;
+              --ignore @cubejs-backend/query-orchestrator --ignore @cubejs-backend/server-core
+              --ignore @cubejs-backend/server --ignore @cubejs-backend/api-gateway --ignore @cubejs-backend/model-schema) ;;
             *) echo "Unknown shard: $SHARD"; exit 1 ;;
           esac
           yarn lerna run --concurrency 1 --stream --no-prefix "${FILTER[@]}" unit
