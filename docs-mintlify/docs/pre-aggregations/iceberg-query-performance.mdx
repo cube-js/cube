@@ -104,9 +104,12 @@ on every worker.
 run as jobs, like imports and compaction. They take no select worker, with
 [an exception](#limits-of-cube-store-tables).
 
+## Run more queries at the same time
+
 By default, a worker runs up to two Iceberg queries and two writes at the same time, and the others
-wait on the router. When one starts to wait, the router's log says so. To run more at the same
-time:
+wait on the router. When one starts to wait, the router's log says so.
+
+To run more at the same time:
 
 - For queries, raise [`CUBESTORE_SELECT_WORKERS`][ref-select-workers]. Unless you set
   [`CUBESTORE_ICEBERG_SELECT_WORKERS`][ref-iceberg-select-workers], half of them can run
@@ -119,8 +122,31 @@ Set these variables on every worker. Workers
 [divide the memory limit][ref-memory-limit] between the queries and writes that can run at the same
 time, so with more of them, raise that too.
 
-Queries and writes that [the router runs by itself](#run-queries-on-workers) use its main process
-instead.
+### Which queries go first
+
+A worker that can run several queries at the same time leaves one of its places to short queries, so
+those don't wait until a long one ends. By default, that means one long query at a time. A query is long
+if it reads 4 GiB or more. Writes don't leave a place free.
+
+If queries still have to wait, one that reads less goes before one that reads more and arrived shortly
+before it.
+
+Queries and writes wait in separate queues, and each queue is ordered by arrival time plus a delay. The
+delay is 10 seconds for each GiB that the query or write reads. The longest delay is half of
+[`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout]: with the default timeout, one minute.
+
+Both rules count the estimated size in memory of the data that is read. For Iceberg and Hive tables,
+that is at most four times the size of their files. For Cube Store tables, such as pre-aggregations, it
+can be more.
+
+For example, a query that reads 3 GiB lets a query that reads 512 MiB go first if that one arrives less
+than 25 seconds later. By default, queries that read 6 GiB or more all have the same delay, so they
+start in the order in which they arrive.
+
+Queries and writes that [the router runs by itself](#run-queries-on-workers) use its main process. They
+wait for [a share of its memory limit][ref-memory-limit] instead of a worker. All others do too if
+[workers run everything in their main process][ref-iceberg-select-workers]. While they wait for
+memory, those that read less don't go first.
 
 ## Keep files on local disks
 
@@ -496,7 +522,7 @@ In a cluster, set these variables on the router and every worker:
   for ones that sort, join or aggregate a lot of data. Each one waits until its
   [share of the limit][ref-memory-limit] is free. When a query or write starts to wait,
   the router's log says so. If they wait for workers,
-  [let workers run more of them](#run-queries-next-to-pre-aggregations).
+  [let workers run more of them](#run-more-queries-at-the-same-time).
 - Set [`CUBESTORE_ICEBERG_SPILL_DIR`][ref-spill-dir] to a directory on a fast
   local disk, and [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`][ref-spill-size] to the
   space that queries can take there.
