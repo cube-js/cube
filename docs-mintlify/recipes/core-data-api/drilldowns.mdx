@@ -222,8 +222,7 @@ cube(`orders`, {
 
 </CodeGroup>
 
-First, add the measure's drill queries to the result set, as
-[Limitations](#limitations) shows. Then list their titles in your UI:
+List their titles in your UI from the annotation of the result set:
 
 ```javascript
 // [{ name: "latest_orders", title: "Latest orders", ... },
@@ -302,18 +301,6 @@ date range is the same too.
 
 ## Limitations
 
-- A query result doesn't include the drill queries of its measures, so
-  `drillDown()` throws an error for any `drillQuery`. Load the data model's
-  metadata once with [`meta()`][ref-meta]. Then copy the drill queries of each
-  measure that users can drill into to each result set:
-
-  ```javascript
-  const meta = await cubeApi.meta()
-
-  resultSet.annotation().measures["orders.count"].drillQueries =
-    meta.resolveMember("orders.count", "measures").drillQueries
-  ```
-
 - `drillDown()` doesn't support [compare date range][ref-compare-date-range]
   queries or data blending queries, and throws an error for them.
 - When the chart has more than one time dimension, the drilldown query keeps
@@ -332,7 +319,6 @@ date range is the same too.
 [ref-public]: /reference/data-modeling/dimensions#public
 [ref-clicking-a-value]: /docs/explore-analyze/charts#clicking-a-value
 [ref-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
-[ref-meta]: /reference/javascript-sdk/reference/cubejs-client-core#meta
 [ref-pivot-config]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
 [ref-series-names]: /reference/javascript-sdk/reference/cubejs-client-core#seriesnames
 [ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
