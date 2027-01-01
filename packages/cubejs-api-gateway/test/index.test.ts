@@ -934,6 +934,31 @@ describe('API Gateway', () => {
       });
     });
 
+    test('multi query reports a slow result in the top-level slowQuery', async () => {
+      class SlowSecondQueryAdapterApi extends AdapterApiMock {
+        protected calls = 0;
+
+        public async executeQuery(query) {
+          const result = await super.executeQuery(query);
+          this.calls += 1;
+
+          // Only one of the queries is served stale, as when one was too slow
+          return this.calls === 2 ? { ...result, slowQuery: true } : result;
+        }
+      }
+
+      const { app } = await createApiGateway(new SlowSecondQueryAdapterApi());
+
+      const res = await request(app)
+        .get(`/cubejs-api/v1/load?${searchParams.toString()}`)
+        .set('Content-type', 'application/json')
+        .set('Authorization', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M')
+        .expect(200);
+
+      expect(res.body.results.map((r: { slowQuery: boolean }) => r.slowQuery)).toEqual([false, true]);
+      expect(res.body.slowQuery).toBe(true);
+    });
+
     test('multi query without a flag', async () => {
       const { app } = await createApiGateway();
 

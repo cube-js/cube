@@ -2247,8 +2247,7 @@ components:
         slowQuery:
           type: boolean
           description: >-
-            Always `false`, even when a result came from the cache because its query was too slow.
-            Check `slowQuery` in each of the `results` instead.
+            `true` if any of the `results` came from the cache because its query was too slow.
     V1LoadResult:
       title: One query
       properties:
