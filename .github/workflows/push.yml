@@ -838,7 +838,18 @@ jobs:
           packages/cubejs-crate-driver packages/cubejs-duckdb-driver packages/cubejs-materialize-driver packages/cubejs-mssql-driver
           packages/cubejs-mysql-driver packages/cubejs-questdb-driver packages/cubejs-trino-driver
           packages/cubejs-dbt-schema-extension
+      # It takes seconds, but some connections get less than 1 MB/s. A new one can be faster.
       - name: Download cubestored-x86_64-unknown-linux-gnu-release artifact
+        id: download-cubestored
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/download-artifact@v8
+        with:
+          path: rust/cubestore/downloaded/latest/bin/
+          name: ${{ needs.build-cubestore.outputs.artifact }}
+      - name: Download cubestored-x86_64-unknown-linux-gnu-release artifact (retry)
+        if: steps.download-cubestored.outcome != 'success'
+        timeout-minutes: 10
         uses: actions/download-artifact@v8
         with:
           path: rust/cubestore/downloaded/latest/bin/
