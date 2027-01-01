@@ -221,12 +221,13 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
         preAggregations.push('ECommerce.TBuildOnlyHalfYearExternal');
       }
 
-      // All in one request, so that the queue builds as many at once as the driver allows
-      await buildPreaggs(env.cube.port, apiToken, {
+      // At once, the queue limits how many are built in parallel. Not in one request: it would
+      // skip a pre-aggregation that the fixture doesn't declare instead of failing.
+      await Promise.all(preAggregations.map((id) => buildPreaggs(env.cube.port, apiToken, {
         timezones: ['UTC'],
-        preAggregations,
+        preAggregations: [id],
         contexts: [{ securityContext: { tenant: 't1' } }],
-      }, 240 * 1000);
+      }, 240 * 1000)));
     });
 
     execute('must not fetch a hidden cube', async () => {
