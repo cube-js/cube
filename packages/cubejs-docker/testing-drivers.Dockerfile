@@ -106,8 +106,9 @@ RUN mkdir packages/cubejs-databricks-jdbc-driver/bin
 RUN echo '#!/usr/bin/env node' > packages/cubejs-databricks-jdbc-driver/bin/post-install
 
 FROM base AS deps
+# Only compiles the packages, so it skips the install scripts. The production install below runs them for the image.
 RUN --mount=type=cache,target=/usr/local/share/.cache/yarn4,sharing=locked \
-    yarn install
+    yarn install --mode=skip-build
 
 ######################################################################
 # Databricks driver dependencies                                     #
