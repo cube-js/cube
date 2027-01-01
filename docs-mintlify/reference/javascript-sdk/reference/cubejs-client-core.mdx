@@ -502,9 +502,17 @@ The query has the dimensions and measures listed in the measure's
 query's filters and the clicked values. It keeps the original query's segments. A
 clicked time value becomes the `dateRange` of its time dimension, such as February
 for a `month`, cut to fit the date range of the original query. A `null` value, such as
-an empty date, becomes a `notSet` filter. If the original query has several time
-dimensions, see [Drilldowns](#drilldowns). Without a drill query, the query is `null`
+an empty date, becomes a `notSet` filter. Without a drill query, the query is `null`
 when the measure has no drill members.
+
+In these cases the query can fail or return the wrong rows. See
+[Drilldowns](#drilldowns) for what to change:
+
+- The original query has a filter on a measure.
+- The original query has several time dimensions.
+- The measure has `rolling_window` or `time_shift`.
+- The measure belongs to a view, or is calculated from other measures.
+- The measure, or the member of a clicked value, is reached through a join alias.
 
 ```javascript
 const resultSet = await cubeApi.load({
@@ -530,10 +538,11 @@ const rows = await cubeApi.load({ ...query, limit: 30 })
 ```
 
 To build the query of one of the measure's [drill queries][ref-drill-queries],
-pass the drill query's name: `{ drillQuery: '<name>' }`. The query has the drill
-query's members, `order` and `limit`. Its filters are the drill query's own
-`filters`, followed by the same filters as above. When the result set has no drill
-query with that name for the measure, `drillDown` throws an error.
+pass the drill query's name: `{ drillQuery: '<name>' }`. To get the names, use
+[`annotation`](#annotation). The query has the drill query's members, `order` and
+`limit`. Its filters are the drill query's own `filters`, followed by the same filters
+as above. When the result set has no drill query with that name for the measure,
+`drillDown` throws an error.
 
 `drillDown` throws an error on a data blending or a compare date range query.
 
@@ -562,7 +571,10 @@ time dimension both with and without its granularity, such as
 ### `annotation`
 
 Returns the title, short title, type and format of each member in the result,
-grouped into `measures`, `dimensions`, `segments` and `timeDimensions`.
+grouped into `measures`, `dimensions`, `segments` and `timeDimensions`. A measure also
+has its drill members in `drillMembers` and, if it has any, its
+[drill queries][ref-drill-queries] in `drillQueries`. List the drill queries in your UI,
+and pass the `name` of the one a user picks to [`drillDown`](#drilldown).
 
 ### `query`
 
@@ -1061,6 +1073,36 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 
 ### Drilldowns
 
+- A filter on a measure in the original query, such as `orders.count` greater than 10,
+  applies again to each row of the drilldown, so rows can be missing or the result can be
+  empty. Remove the original query's filters on measures from `filters` of the query that
+  [`drillDown`](#drilldown) returns, but keep `measureFilter`.
+- For a measure with [`rolling_window`][ref-rolling-window], the returned query covers the
+  clicked period, not the whole window. Set `dateRange` in its `timeDimensions` to the
+  window, such as January to March for a click on March and a trailing window of three
+  months. For an `unbounded` trailing window, remove the time dimension from
+  `timeDimensions`, and add a [`beforeOrOnDate`][ref-in-date-range] filter with the last
+  date of the window. That is the last date of the clicked period, unless the window has
+  an `offset` or `leading`.
+- For a measure with [`time_shift`][ref-time-shift], the returned query covers the clicked
+  period, not the shifted one. Set `dateRange` in its `timeDimensions` to the shifted
+  period, such as March of the year before. Also set the `member` of the `measureFilter`
+  filter to the measure that the `time_shift` measure references. Otherwise, the filters
+  of that measure don't apply. If the original query also filters on the time dimension
+  in `filters`, shift the dates of that filter too.
+- For a measure of a view, `measureFilter` has no effect, so the returned query can return
+  rows that the measure doesn't count. Set its `member` to the measure of the cube, such as
+  `orders.completed_count` instead of `orders_view.completed_count`, or repeat the
+  measure's conditions in `filters`.
+- For a calculated measure, `measureFilter` doesn't apply the filters of the measures it
+  references. Set its `member` to the referenced measure whose rows you want.
+- When a clicked value belongs to a member reached through a [join alias][ref-join-alias],
+  such as `orders.customer.city`, the returned query fails. Drilling into a measure
+  reached through a join alias, such as `orders.customer.count`, also fails, or returns
+  the wrong rows when another join path leads to the same cube. Include the member, the
+  measure and its drill members in a view, and query them there. If the measure has
+  `filters`, set the `member` of `measureFilter` to its path through the alias, such as
+  `orders.customer.count`.
 - In a query with several time dimensions, [`drillDown`](#drilldown) can drop some of
   their date ranges, so the returned query can return rows that the original query left
   out. It also cuts the clicked date to the date range of the first time dimension, even
@@ -1100,6 +1142,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 [ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
 [ref-drill-members]: /reference/data-modeling/measures#drill_members
 [ref-drill-queries]: /reference/data-modeling/measures#drill_queries
+[ref-rolling-window]: /reference/data-modeling/measures#rolling_window
+[ref-time-shift]: /reference/data-modeling/measures#time_shift
+[ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-format]: /reference/data-modeling/measures#format
 [ref-view-groups]: /reference/data-modeling/view-group
 [ref-total-query]: /reference/core-data-apis/queries#total-query
