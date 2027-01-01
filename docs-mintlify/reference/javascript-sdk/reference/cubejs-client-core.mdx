@@ -312,10 +312,13 @@ The result of [`load`](#load). Its methods return the data in the shape a table
 or a chart needs.
 
 In [`chartPivot`](#chartpivot) and [`series`](#series), the values of numeric
-measures are numbers, and the values of `string` measures are strings as they are. In [`tablePivot`](#tablepivot) and [`rawData`](#rawdata),
-they're strings with most data sources, unless you set `castNumerics`. A `tablePivot`
-cell that `fillWithValue` fills holds that value as is, which is the number `0` by
-default.
+measures are numbers. In [`tablePivot`](#tablepivot) and [`rawData`](#rawdata),
+numeric values are strings with most data sources, unless you set `castNumerics`.
+All four methods return the values of `string` measures unchanged.
+
+In `tablePivot`, and for `string` measures in `chartPivot` and `series`, an empty
+cell that `fillWithValue` of [`PivotConfig`](#pivotconfig) fills holds that value as
+is, which is the number `0` by default.
 
 The examples below use the result of this query:
 

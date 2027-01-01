@@ -450,6 +450,46 @@ describe('ResultSet', () => {
           ['Foo.count', 10, 20.5, 30],
         ]);
       });
+
+      test('keeps them in a compare date range query with measures on x and joinDateRange', () => {
+        const result = (dateRange: string[], data: Record<string, string>[]) => ({
+          query: {
+            measures: ['Foo.label'],
+            dimensions: ['Foo.name'],
+            timeDimensions: [{ dimension: 'Foo.ts', dateRange }],
+            filters: [],
+            timezone: 'UTC',
+          },
+          data,
+          lastRefreshTime: '2020-03-18T13:41:04.436Z',
+          usedPreAggregations: {},
+          annotation: {
+            measures: { 'Foo.label': { title: 'Foo Label', shortTitle: 'Label', type: 'string' } },
+            dimensions: { 'Foo.name': { title: 'Foo Name', shortTitle: 'Name', type: 'string' } },
+            segments: {},
+            timeDimensions: {},
+          },
+        });
+        const compare = new ResultSet({
+          queryType: 'compareDateRangeQuery',
+          results: [
+            result(['2020-01-01', '2020-01-31'], [{ compareDateRange: '2020-01-01 - 2020-01-31', 'Foo.name': 'A', 'Foo.label': '2nd' }]),
+            result(['2020-02-01', '2020-02-29'], [{ compareDateRange: '2020-02-01 - 2020-02-29', 'Foo.name': 'A', 'Foo.label': '-5 kg' }]),
+          ],
+          pivotQuery: {
+            measures: ['Foo.label'],
+            dimensions: ['compareDateRange', 'Foo.name'],
+            timeDimensions: [{ dimension: 'Foo.ts', dateRange: ['2020-01-01', '2020-01-31'] }],
+            filters: [],
+            timezone: 'UTC',
+            queryType: 'compareDateRangeQuery',
+          },
+        } as any);
+
+        const [row] = compare.chartPivot({ x: ['measures'], y: ['compareDateRange', 'Foo.name'], joinDateRange: true as any });
+        const values = Object.entries(row).filter(([key]) => !['x', 'xValues'].includes(key)).map(([, value]) => value);
+        expect(values).toEqual(['2nd', '-5 kg']);
+      });
     });
 
     test('String field', () => {
