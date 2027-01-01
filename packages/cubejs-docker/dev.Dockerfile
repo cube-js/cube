@@ -1,23 +1,8 @@
-FROM node:24.22.3-trixie-slim AS base
+FROM node:24.22.3-trixie-slim AS node_env
 
-ARG IMAGE_VERSION=dev
-
-ENV CUBEJS_DOCKER_IMAGE_VERSION=$IMAGE_VERSION
-ENV CUBEJS_DOCKER_IMAGE_TAG=dev
 ENV CI=0
-
-RUN DEBIAN_FRONTEND=noninteractive \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends libssl3t64 curl \
-       cmake python3.13 libpython3.13-dev gcc g++ make cmake openjdk-21-jdk-headless \
-    && update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.13 1 \
-    && update-alternatives --install /usr/bin/python python /usr/bin/python3.13 1 \
-    && rm -rf /var/lib/apt/lists/*
-
 ENV CUBESTORE_SKIP_POST_INSTALL=true
 ENV NODE_ENV=development
-# Use the image's Node headers to avoid concurrent node-gyp downloads and copies.
-ENV npm_config_nodedir=/usr/local
 # Pinned so the BuildKit cache mounts below share one path.
 ENV YARN_GLOBAL_FOLDER=/usr/local/share/.cache/yarn4
 # Only some workspaces are copied in, so the install has to prune yarn.lock; Yarn 4 would refuse
@@ -25,6 +10,9 @@ ENV YARN_GLOBAL_FOLDER=/usr/local/share/.cache/yarn4
 ENV YARN_ENABLE_IMMUTABLE_INSTALLS=false
 
 WORKDIR /cubejs
+
+# What the install reads
+FROM node_env AS manifests
 
 COPY package.json .
 COPY .yarnrc.yml .
@@ -93,8 +81,45 @@ COPY packages/cubejs-databricks-jdbc-driver/package.json packages/cubejs-databri
 RUN mkdir packages/cubejs-databricks-jdbc-driver/bin
 RUN echo '#!/usr/bin/env node' > packages/cubejs-databricks-jdbc-driver/bin/post-install
 
-FROM base AS deps
+# Downloads the packages into the cache while apt installs what compiles some of them. Yarn has no command
+# that only does this, but with pnp it doesn't write a node_modules.
+FROM manifests AS fetch
 RUN --mount=type=cache,target=/usr/local/share/.cache/yarn4,sharing=locked \
+    YARN_NODE_LINKER=pnp yarn install --mode=skip-build
+
+# A project of its own, with its own yarn.lock, so it builds next to everything else.
+FROM node_env AS vizard
+COPY .yarnrc.yml .
+COPY .yarn/releases .yarn/releases
+COPY packages/cubejs-playground/vizard/ packages/cubejs-playground/vizard/
+RUN cd packages/cubejs-playground/vizard && yarn && yarn build
+# A single file, like the one of the build stage below
+RUN tar --exclude=node_modules -cf /vizard.tar packages/cubejs-playground/vizard
+
+FROM node_env AS base
+
+ARG IMAGE_VERSION=dev
+
+ENV CUBEJS_DOCKER_IMAGE_VERSION=$IMAGE_VERSION
+ENV CUBEJS_DOCKER_IMAGE_TAG=dev
+
+RUN DEBIAN_FRONTEND=noninteractive \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libssl3t64 curl \
+       cmake python3.13 libpython3.13-dev gcc g++ make cmake openjdk-21-jdk-headless \
+    && update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.13 1 \
+    && update-alternatives --install /usr/bin/python python /usr/bin/python3.13 1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Use the image's Node headers to avoid concurrent node-gyp downloads and copies.
+ENV npm_config_nodedir=/usr/local
+
+COPY --from=manifests /cubejs .
+
+FROM base AS deps
+# Binding a file from fetch only orders this after it, so that the packages are in the cache.
+RUN --mount=type=cache,target=/usr/local/share/.cache/yarn4,sharing=locked \
+    --mount=type=bind,from=fetch,source=/cubejs/yarn.lock,target=/tmp/fetched \
     yarn install
 
 FROM base AS prod_base_dependencies
@@ -166,10 +191,15 @@ RUN yarn build
 # One tsc for all packages: a tsc per package parses the shared types again each time and takes much longer.
 # The root tsconfig.json also lists packages that aren't copied.
 # The playground and ngx aren't in it. They only need the clients, which are built above, so they build at the same time.
+# This is the build script of the playground without vizard, and without a tsc that only checks what build:lib compiles.
 RUN --mount=type=bind,source=tsconfig.json,target=tsconfig.json \
+    --mount=type=bind,from=vizard,source=/vizard.tar,target=/vizard.tar \
+    tar -xf /vizard.tar && cp -R packages/cubejs-playground/vizard/build packages/cubejs-playground/public/vizard || exit 1; \
     PROJECTS="$(node -p "require('./tsconfig.json').references.map((r) => r.path).filter(require('fs').existsSync).join(' ')")"; \
     yarn tsc $PROJECTS & TSC=$!; \
-    yarn lerna run build --scope @cubejs-client/playground --scope @cubejs-client/ngx && wait $TSC
+    yarn workspace @cubejs-client/ngx run build & NGX=$!; \
+    yarn workspace @cubejs-client/playground run build:playground \
+    && yarn workspace @cubejs-client/playground run build:lib && wait $NGX && wait $TSC
 # A single file for the final stage: BuildKit hashes everything that a stage mounts or copies from another one,
 # and hashing the node_modules takes longer than this.
 # The production install brings its own .yarn, yarn.lock and native/.
