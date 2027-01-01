@@ -51,6 +51,7 @@ export async function buildPreaggs(
   port: number,
   token: string,
   selector: any,
+  timeoutMs: number = 120 * 1000,
 ) {
   return new Promise((resolve, reject) => {
     postRequest(
@@ -62,7 +63,7 @@ export async function buildPreaggs(
       const body = _body.toString();
       let jobs: string[];
 
-      // Nothing downstream settles the outer promise, and the 120s backstop below
+      // Nothing downstream settles the outer promise, and the backstop below
       // is only armed once there are tokens to poll, so a body that is not JSON at
       // all - a proxy error page, or an empty response from a cube that died during
       // startup - would otherwise hang the build until jest's own timeout without
@@ -76,7 +77,7 @@ export async function buildPreaggs(
       // A rejected selector (e.g. naming a pre-aggregation the fixture does not
       // declare) answers with an error object rather than a token array. Without
       // this check that object is forwarded as `tokens` on the next request and
-      // the build dies 120s later on an unrelated complaint about `tokens`, hiding
+      // the build dies much later on an unrelated complaint about `tokens`, hiding
       // the selector that actually failed.
       if (!Array.isArray(jobs)) {
         reject(`Cube pre-aggregations build failed: ${body}`);
@@ -97,7 +98,7 @@ export async function buildPreaggs(
 
         // Same reasoning as the parse above, one round later: a throw in here is an
         // unhandled rejection inside the interval callback, so the build would go on
-        // polling and only die on the 120s backstop below with `timeout.` as its
+        // polling and only die on the backstop below with `timeout.` as its
         // whole explanation.
         try {
           const get = await postRequest(
@@ -125,7 +126,7 @@ export async function buildPreaggs(
         // Checked before the tally rather than inside it: a `failure` status is
         // neither `done` nor `missing_partition`, so rejecting from within the loop
         // left `inProcess` non-empty and both timers armed, and the helper went on
-        // polling for the remaining ~120s after the promise had already settled -
+        // polling for the rest of the time after the promise had already settled -
         // interleaving its noise with the output someone is reading to find out why
         // the build failed.
         const failed = Object.keys(statuses).find(
@@ -133,7 +134,7 @@ export async function buildPreaggs(
         );
         if (failed) {
           stop();
-          reject(`Cube pre-aggregations build failed: ${statuses[failed].status}`);
+          reject(`Cube pre-aggregations build failed: ${statuses[failed].table}: ${statuses[failed].status}`);
           return;
         }
         Object.keys(statuses).forEach((t: string) => {
@@ -155,7 +156,7 @@ export async function buildPreaggs(
       timeout = setTimeout(() => {
         clearInterval(interval);
         reject('Cube pre-aggregations build failed: timeout.');
-      }, 120000);
+      }, timeoutMs);
     }).catch(reject);
   });
 }

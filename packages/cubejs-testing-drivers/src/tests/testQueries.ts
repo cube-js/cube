@@ -26,10 +26,6 @@ type TestQueriesOptions = {
   externalSchemaTests?: boolean,
 };
 
-export const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const OP_DELAY = 1000;
-
 export function testQueries(type: string, { includeIncrementalSchemaSuite, extendedEnv, includeHLLSuite, includeInDatabasePreAggregationSuite, includeInDatabaseHLLRollingSuite, externalSchemaTests }: TestQueriesOptions = {}): void {
   describe(`Queries with the @cubejs-backend/${type}-driver${extendedEnv ? ` ${extendedEnv}` : ''}`, () => {
     if (type.includes('redshift')) {
@@ -145,15 +141,11 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
         console.log(`Creating ${queries.length} fixture tables`);
 
         try {
-          for (const q of queries) {
-            await driver.createTableRaw(q);
-          }
+          await Promise.all(queries.map((q) => driver.createTableRaw(q)));
           // CrateDB is eventually consistent: make the freshly loaded rows visible
           // before any queries run against the fixture tables.
           if (type === 'crate') {
-            for (const q of getRefreshQueries(type, suffix)) {
-              await driver.query(q);
-            }
+            await Promise.all(getRefreshQueries(type, suffix).map((q) => driver.query(q)));
           }
           console.log(`Creating ${queries.length} fixture tables completed`);
         } catch (e: any) {
@@ -176,9 +168,7 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
         if (type !== 'pinot') {
           console.log(`Dropping ${tables.length} fixture tables`);
 
-          for (const t of tables) {
-            await driver.dropTable(t);
-          }
+          await Promise.all(tables.map((t) => driver.dropTable(t)));
           console.log(`Dropping ${tables.length} fixture tables completed`);
         }
       } finally {
@@ -189,91 +179,35 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
 
     // MUST be the first test in the list!
     execute('must built pre-aggregations', async () => {
-      await buildPreaggs(env.cube.port, apiToken, {
-        timezones: ['UTC'],
-        preAggregations: ['Customers.RAExternal'],
-        contexts: [{ securityContext: { tenant: 't1' } }],
-      });
-
-      await delay(OP_DELAY);
-
-      await buildPreaggs(env.cube.port, apiToken, {
-        timezones: ['UTC'],
-        preAggregations: ['ECommerce.SAExternal'],
-        contexts: [{ securityContext: { tenant: 't1' } }],
-      });
-
-      await delay(OP_DELAY);
-
-      await buildPreaggs(env.cube.port, apiToken, {
-        timezones: ['UTC'],
-        preAggregations: ['ECommerce.TAExternal'],
-        contexts: [{ securityContext: { tenant: 't1' } }],
-      });
-
-      await delay(OP_DELAY);
-
-      await buildPreaggs(env.cube.port, apiToken, {
-        timezones: ['UTC'],
-        preAggregations: ['BigECommerce.TAExternal'],
-        contexts: [{ securityContext: { tenant: 't1' } }],
-      });
-
-      await delay(OP_DELAY);
-
-      await buildPreaggs(env.cube.port, apiToken, {
-        timezones: ['UTC'],
-        preAggregations: ['BigECommerce.MultiTimeDimForCountExternal'],
-        contexts: [{ securityContext: { tenant: 't1' } }],
-      });
-
-      await delay(OP_DELAY);
+      const preAggregations = [
+        'Customers.RAExternal',
+        'ECommerce.SAExternal',
+        'ECommerce.TAExternal',
+        'BigECommerce.TAExternal',
+        'BigECommerce.MultiTimeDimForCountExternal',
+      ];
 
       if (type !== 'clickhouse') {
         // ClickHouse cannot build this non-partitioned rollup; the
         // corresponding test is skipped in both skip lists for clickhouse.
-        await buildPreaggs(env.cube.port, apiToken, {
-          timezones: ['UTC'],
-          preAggregations: ['BigECommerce.CategoryFlatExternal'],
-          contexts: [{ securityContext: { tenant: 't1' } }],
-        });
-
-        await delay(OP_DELAY);
+        preAggregations.push('BigECommerce.CategoryFlatExternal');
       }
 
       if (includeHLLSuite) {
-        await buildPreaggs(env.cube.port, apiToken, {
-          timezones: ['UTC'],
-          preAggregations: ['BigECommerce.CountByProductExternal'],
-          contexts: [{ securityContext: { tenant: 't1' } }],
-        });
-
-        await delay(OP_DELAY);
+        preAggregations.push('BigECommerce.CountByProductExternal');
       }
 
       // Stores calendar-shifted measures, whose build runs the shifted joins.
       // Only the native planner serves a multi-stage measure from a rollup, and
       // only the fixtures that declare this rollup build it.
       if (isTesseractEnv && fixtures.preAggregations?.BigECommerce?.some((pa) => pa.name === 'RetailPriorPeriodsByWeek')) {
-        await buildPreaggs(env.cube.port, apiToken, {
-          timezones: ['UTC'],
-          preAggregations: ['BigECommerce.RetailPriorPeriodsByWeekExternal'],
-          contexts: [{ securityContext: { tenant: 't1' } }],
-        });
-
-        await delay(OP_DELAY);
+        preAggregations.push('BigECommerce.RetailPriorPeriodsByWeekExternal');
       }
 
       // Stores a named calendar shift by product and day for queries that
       // roll it up to the category.
       if (isTesseractEnv && fixtures.preAggregations?.BigECommerce?.some((pa) => pa.name === 'RetailPriorMonthByProductDay')) {
-        await buildPreaggs(env.cube.port, apiToken, {
-          timezones: ['UTC'],
-          preAggregations: ['BigECommerce.RetailPriorMonthByProductDayExternal'],
-          contexts: [{ securityContext: { tenant: 't1' } }],
-        });
-
-        await delay(OP_DELAY);
+        preAggregations.push('BigECommerce.RetailPriorMonthByProductDayExternal');
       }
 
       // Exercise pre-aggregation build with a custom granularity. The
@@ -284,14 +218,15 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
       // custom time-dimension granularities cannot be materialized (the
       // corresponding query cases are skipped in fixtures/questdb.json too).
       if (type !== 'questdb') {
-        await buildPreaggs(env.cube.port, apiToken, {
-          timezones: ['UTC'],
-          preAggregations: ['ECommerce.TBuildOnlyHalfYearExternal'],
-          contexts: [{ securityContext: { tenant: 't1' } }],
-        });
-
-        await delay(OP_DELAY);
+        preAggregations.push('ECommerce.TBuildOnlyHalfYearExternal');
       }
+
+      // All in one request, so that the queue builds as many at once as the driver allows
+      await buildPreaggs(env.cube.port, apiToken, {
+        timezones: ['UTC'],
+        preAggregations,
+        contexts: [{ securityContext: { tenant: 't1' } }],
+      }, 240 * 1000);
     });
 
     execute('must not fetch a hidden cube', async () => {
