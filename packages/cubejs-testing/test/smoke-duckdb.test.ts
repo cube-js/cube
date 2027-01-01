@@ -1,13 +1,13 @@
 import cubejs, { CubeApi } from '@cubejs-client/core';
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { afterAll, beforeAll, expect, jest, test } from '@jest/globals';
-import fetch from 'node-fetch';
 import { BirdBox, getBirdbox } from '../src';
 import {
   DEFAULT_API_TOKEN,
   DEFAULT_CONFIG,
   JEST_AFTER_ALL_DEFAULT_TIMEOUT,
   JEST_BEFORE_ALL_DEFAULT_TIMEOUT,
+  graphqlRequest,
   testQueryMeasure,
   stopIfStarted,
 } from './smoke-tests';
@@ -611,21 +611,8 @@ describe('duckdb', () => {
     ]);
   });
 
-  async function graphqlRequest(query: string): Promise<any> {
-    const baseUrl = birdbox.configuration.apiUrl.replace('/cubejs-api/v1', '');
-    const res = await fetch(`${baseUrl}/cubejs-api/graphql`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: DEFAULT_API_TOKEN,
-      },
-      body: JSON.stringify({ query }),
-    });
-    return res.json();
-  }
-
   test('GraphQL applies a date range on another time dimension than the selected one', async () => {
-    const result = await graphqlRequest(`{
+    const result = await graphqlRequest(birdbox, DEFAULT_API_TOKEN, `{
       cube {
         orders(
           where: { completedAt: { inDateRange: ["2020-02-01", "2020-02-29"] } }
@@ -649,12 +636,21 @@ describe('duckdb', () => {
   });
 
   test.each([
-    ['notInDateRange', 'completedAt: { notInDateRange: "last year" }', 5],
-    ['OR', 'OR: [{ completedAt: { inDateRange: "from February 1 2020 to February 29 2020" } }]', 2],
-    ['a time measure', 'maxCreatedAt: { inDateRange: "from January 1 2020 to January 31 2020" }', 5],
-  ])('GraphQL relative date range in %s', async (_name, where, count) => {
-    expect(await graphqlRequest(`{ cube { orders(where: { ${where} }) { count } } }`)).toMatchObject({
-      data: { cube: [{ orders: { count } }] },
-    });
+    ['notInDateRange', 'completedAt: { notInDateRange: "from February 1 2020 to February 29 2020" }', [
+      { orders: { count: 2, status: 'processed' } },
+      { orders: { count: 1, status: 'shipped' } },
+    ]],
+    ['OR', 'OR: [{ completedAt: { inDateRange: "from February 1 2020 to February 29 2020" } }]', [
+      { orders: { count: 2, status: 'new' } },
+    ]],
+    ['a time measure', 'maxCreatedAt: { inDateRange: "from January 1 2020 to January 2 2020" }', [
+      { orders: { count: 2, status: 'new' } },
+    ]],
+  ])('GraphQL relative date range in %s', async (_name, where, cube) => {
+    const result = await graphqlRequest(birdbox, DEFAULT_API_TOKEN, `{
+      cube { orders(where: { ${where} }, orderBy: { status: asc }) { count status } }
+    }`);
+    expect(result.errors).toBeUndefined();
+    expect(result.data.cube).toEqual(cube);
   });
 });

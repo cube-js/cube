@@ -75,6 +75,7 @@ result:
 | `limit` | `Int` | The [row limit][ref-row-limit], 10,000 rows by default |
 | `offset` | `Int` | The number of rows to skip, `0` by default |
 | `timezone` | `String` | The [time zone][ref-time-zone] of the query, as a [TZ Database Name][link-tz], e.g., `America/Los_Angeles`. `UTC` by default |
+| `cache` | `String` | The [cache strategy][ref-cache-control], such as `must-revalidate`. `stale-if-slow` by default |
 | `ungrouped` | `Boolean` | Set to `true` to run an [ungrouped query][ref-ungrouped-query]. `false` by default |
 
 ## `RootWhereInput`
@@ -141,8 +142,6 @@ same name, except for these:
 - `in` and `notIn` are `equals` and `notEquals` with several values.
 - `set` with `true` matches members that have a value, and with `false`, members
   that don't.
-- Relative date ranges work in fewer places: see
-  [`DateTimeFilter`](#datetimefilter).
 
 Where an operator takes a list, you can write a single value, such as
 `in: "completed"`. A variable has to be a list, such as `$statuses: [String]`.
@@ -195,3 +194,4 @@ Where an operator takes a list, you can write a single value, such as
 [ref-ungrouped-query]: /reference/core-data-apis/queries#ungrouped-query
 [ref-rest-operators]: /reference/core-data-apis/rest-api/query-format#filters-operators
 [ref-relative-date-range]: /reference/core-data-apis/rest-api/query-format#relative-date-range
+[ref-cache-control]: /reference/core-data-apis/rest-api#cache-control

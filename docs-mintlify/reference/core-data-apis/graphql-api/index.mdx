@@ -424,11 +424,14 @@ The GraphQL API doesn't support these features. Use the
 These queries return a wrong result without an error:
 
 - In a query that has a [rolling window][ref-rolling-window] measure and selects no
-  time dimension, Cube applies the window to every `inDateRange` filter outside `AND`
-  and `OR`, even one on another time dimension. Put a filter on another time dimension
-  in `AND`:
+  granularity, Cube applies the window to every `inDateRange` filter outside `AND`
+  and `OR`, even one on another time dimension. This includes a query that selects
+  only the `value` of a time dimension. Put a filter on another time dimension in
+  `AND`:
   `where: { AND: [{ completed_at: { inDateRange: ["2025-01-01", "2025-01-31"] } }] }`.
-  Leave the filter on the window's time dimension outside `AND`.
+  Leave the filter on the window's time dimension outside `AND`, and set `where` on
+  the cube or view. In a `where` on `cube`, Cube treats the filters next to `AND`
+  under a cube's name as part of `AND`.
 - Several conditions in one object of `OR` match when any of them does, not when
   all of them do. Put them in `AND` instead.
 - A filter can be ignored if its variable isn't set or is `null`. Set every

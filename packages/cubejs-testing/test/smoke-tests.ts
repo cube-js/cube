@@ -2,7 +2,8 @@
 import { expect } from '@jest/globals';
 import { CubeApi } from '@cubejs-client/core';
 import { sign } from 'jsonwebtoken';
-import { PLAYGROUND_AUTH_SECRET } from '../src';
+import fetch from 'node-fetch';
+import { BirdBox, PLAYGROUND_AUTH_SECRET } from '../src';
 
 export const DEFAULT_CONFIG = {
   CUBEJS_DEV_MODE: 'true',
@@ -32,6 +33,19 @@ export async function testQueryMeasure(client: CubeApi) {
     ],
   });
   expect(response.rawData()).toMatchSnapshot('query');
+}
+
+export async function graphqlRequest(birdbox: BirdBox, authorization: string, query: string): Promise<any> {
+  const baseUrl = birdbox.configuration.apiUrl.replace('/cubejs-api/v1', '');
+  const res = await fetch(`${baseUrl}/cubejs-api/graphql`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: authorization,
+    },
+    body: JSON.stringify({ query }),
+  });
+  return res.json();
 }
 
 interface Stoppable {
