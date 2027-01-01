@@ -454,9 +454,11 @@ const isCubeListening = () => new Promise<boolean>((resolve) => {
   socket.once('error', () => resolve(false));
 });
 
-const waitForCubePort = (isReady: () => Promise<boolean>) => retryWithTimeout(isReady, {
+const waitForCubePort = (isReady: () => Promise<boolean>, timeoutMessage: string) => retryWithTimeout(isReady, {
   timeout: 60 * 1000,
   intervalPause: () => 100,
+}).catch(() => {
+  throw new Error(`${timeoutMessage} after a minute`);
 });
 
 /**
@@ -601,7 +603,7 @@ export async function startBirdBoxFromCli(
 
   try {
     // The Cube of the previous test may still be stopping, and would be taken for this one
-    await waitForCubePort(async () => !await isCubeListening());
+    await waitForCubePort(async () => !await isCubeListening(), `Port ${CUBE_PORT} is still in use`);
 
     cli = spawn(
       path.resolve(process.cwd(), '../cubejs-server/bin/server'),
@@ -634,14 +636,12 @@ export async function startBirdBoxFromCli(
       exitResolve(code);
     });
     // The SQL API is already listening then
-    await waitForCubePort(async () => {
-      if (exited) {
-        throw new Error('Cube exited before it was listening');
-      }
-      return isCubeListening();
-    });
+    await waitForCubePort(async () => exited || isCubeListening(), `Cube isn't listening on port ${CUBE_PORT}`);
+    if (exited) {
+      throw new Error('Cube exited before it was listening');
+    }
   } catch (e) {
-    process.stdout.write(`Error spawning cube: ${e}\n`);
+    process.stdout.write(`Error starting cube: ${e}\n`);
     if (cli?.pid && !exited) {
       process.kill(-cli.pid, 'SIGKILL');
     }
@@ -802,8 +802,7 @@ export async function getBirdbox(
     }
   } catch (e) {
     clearTestData(type);
-    process.stderr.write((<any>e).toString());
-    process.exit(1);
+    throw e;
   }
   return birdbox;
 }
