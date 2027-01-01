@@ -409,7 +409,8 @@ adds later, or check the actions you need:
 | Evaluations | Run evaluations                     | **View evaluations**, plus start eval runs. |
 | Evaluations | Manage evaluations                  | **Run evaluations**, plus delete eval runs. |
 | Data export | Download data                       | Download query results as CSV from workbooks, Analytics Chat, published dashboards and drill-downs; PNG or PDF files of dashboards, their charts, workbook reports and drill-down results; [AI requests][ref-ai-requests] as CSV; and the files that [automation runs][ref-automation-runs] produce. Exporting AI requests also needs **View billing**. The export covers all deployments, even if the role grants **Download data** on only one. For another owner's runs, see [Automation runs](#automation-runs). See also [Data download controls][ref-data-download-controls]. |
-| Monitoring  | Access query history                | View the deployment's query history, performance and traces.                                                                                                             |
+| Monitoring  | Access query history                | Open [Query History][ref-query-history], [Performance Insights][ref-performance] and traces for the deployment. Without **View all query history**, users see only their own queries. |
+| Monitoring  | View all query history              | See every user's queries. Also needs **Access query history**. See [Limiting a role to its own queries](#limiting-a-role-to-its-own-queries). |
 | Monitoring  | Access chat history                 | View other users' conversations in the deployment, from Analytics Chat and the Excel and Google Sheets add-ins, on **Monitoring → Chat history**. Also lets you read the agent's answer and transcript in an automation run that used someone else's access: see [Automation runs](#automation-runs). |
 | Pre-aggregations | View pre-aggregations          | Open the [Pre-Aggregations][ref-pre-aggregations-page] page to view partitions, build history and build errors, without starting or cancelling builds.                    |
 | Pre-aggregations | Build pre-aggregations         | Open the Pre-Aggregations page, start builds (**Build all**, **Build N selected**) and cancel queued or running builds, and build with `build_pre_aggregation` on the [MCP server][ref-mcp-server-pre-aggregations]. **Edit deployment** and **Manage deployments (account-wide)** also allow this. |
@@ -451,6 +452,52 @@ adds later, or check the actions you need:
   - Rendering Jinja templates when exporting to [Apache Ossie][ref-apache-ossie]
     or building [Databricks Metric Views][ref-databricks-metric-views].
 
+#### Limiting a role to its own queries
+
+You can let people find out in Query History why their own queries are slow or
+fail, without opening everyone else's queries to them there. In the [deployment
+policy](#deployment-permissions), check **Access deployment** and **Access query
+history**, and leave **View all query history** unchecked. This sets the Base role to
+[Developer](#auto-bump-to-developer).
+
+{/* TODO: video — limiting a role to its own queries in Query History (GTM-428) */}
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/d66e03f7-2e81-4199-b1e0-adf268bb8d90/-/format/auto/-/quality/smart/own-query-history-light.png"
+    alt="Monitoring group of a deployment policy card with Access query history checked and View all query history unchecked"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/8b50dbf4-94d7-40e0-90a2-ef9f03d6e7e2/-/format/auto/-/quality/smart/own-query-history-dark.png"
+    alt="Monitoring group of a deployment policy card with Access query history checked and View all query history unchecked"
+  />
+</Frame>
+
+The role's users then see [only their own queries][ref-own-queries] in Query
+History, in the **Queries** charts of Performance Insights, and on the **Used by**
+tab of a pre-aggregation. The deployment needs the [authentication
+integration][ref-auth-integration]. Without it, they see no queries, not even their
+own.
+
+Check the users' other roles too, including those from their groups. A user sees everyone's queries on a deployment
+if any of their roles grants **View all query history** or **Full access** there.
+The built-in Developer role also shows everyone's queries, so [remove
+it][ref-replace-built-in-role] from these users. Admins always see them.
+
+To limit a role you already have, uncheck **View all query history** in it. If the
+role has **Full access**, uncheck that first, and then check the actions it needs. A role
+that was [saved before this permission
+existed](#roles-saved-before-a-permission-was-added) shows everyone's queries until
+you do.
+
+The limit doesn't cover the deployment's [logs][ref-resource-logs]. Anyone with
+**Access deployment** can open them, and they include other people's failed queries.
+
+To set the limit from a script, see [Limiting a role to its own queries from the
+CLI or API][ref-own-queries-api].
+
 #### Automation runs
 
 Who can start [automation runs][ref-automation-runs], open them and read what
@@ -481,6 +528,12 @@ uses:
   the [Platform API][ref-api-run-transcript], always needs **Access chat
   history**.
 
+[ref-query-history]: /admin/monitoring/query-history
+[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
+[ref-resource-logs]: /admin/deployment#resource-logs
+[ref-own-queries]: /admin/monitoring/query-history#own-queries
+[ref-own-queries-api]: /admin/users-and-permissions/custom-roles/cli-and-api#limiting-a-role-to-its-own-queries
+[ref-performance]: /admin/monitoring/performance
 [ref-ai-requests]: /admin/account-billing/ai-tokens#export-ai-requests
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
@@ -594,9 +647,11 @@ For an analyst who works in one deployment.
   <Step title="Pick actions">
     Check **Access deployment**, and **Download data** if the analyst should
     export query results. Add **Access AI agents** and **Create automations** as
-    in the previous example. Don't check **Access
-    query history**: the role builder requires Developer for it, so checking it
-    would make the role a Developer.
+    in the previous example. Leave **Access
+    query history** unchecked, unless the analyst needs to debug their own
+    queries: checking it [makes the role a Developer](#auto-bump-to-developer). If
+    they do, see [Limiting a role to its own
+    queries](#limiting-a-role-to-its-own-queries).
   </Step>
   <Step title="Save">
     Click **Create**.
@@ -661,6 +716,7 @@ the role.
 | Create automations, View all automations, Manage all automations | Holds none of them, so its holders can't create automations. |
 | View Usage Analytics | Doesn't hold it, unless the role grants every global action. |
 | View evaluations, Run evaluations, Manage evaluations | On each deployment where it has **Edit data model**, holds **Manage evaluations**. Where it has only **View data model** or **Edit data model on dev branches**, holds **View evaluations**, so its holders can see eval runs but not start or delete them. Elsewhere, holds none of them. |
+| View all query history | Holds it in each policy that has **Access query history**, so its holders keep seeing everyone's queries. |
 
 ## Reference: action catalog
 

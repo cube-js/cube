@@ -684,7 +684,9 @@ cube logs DEPLOYMENT_ID --source dev
 
 Lists the requests in a deployment's [Query History](/admin/monitoring/query-history), newest
 first. It covers the production requests that queried data over the REST (JSON), GraphQL, SQL and
-WebSocket APIs; requests to development branches and metadata requests aren't listed.
+WebSocket APIs; requests to development branches and metadata requests aren't listed. If your role
+doesn't have **View all query history**, `list` and `get` cover only [your own
+requests](/admin/monitoring/query-history#own-queries).
 
 ```bash
 cube query-history list DEPLOYMENT_ID --api-type rest --api-type sql --min-duration-ms 100 \

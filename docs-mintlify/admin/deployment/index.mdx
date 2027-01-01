@@ -374,9 +374,11 @@ then click **Status**.
 
 - **Integrations** shows how many API requests the deployment got in the last
   24 hours and the state of each API. Click **View requests** to see them in
-  [Query History][ref-query-history]. Click an API to open its tab on the [API
-  credentials][ref-api-credentials] page, or click **API credentials** for all
-  endpoints and connection details.
+  [Query History][ref-query-history]. If your role has **Access query
+  history** without **View all query history**, the count and Query History
+  include only [your own requests][ref-own-queries].
+  Click an API to open its tab on the [API credentials][ref-api-credentials] page, or
+  click **API credentials** for all endpoints and connection details.
 - **Resources & logs** shows the build that is deployed and the resources that
   run it, which depend on the [deployment type][ref-deployment-types]. Click
   **Logs** next to a resource to see its [logs](#resource-logs). If you can edit
@@ -703,6 +705,7 @@ flags][ref-settings-flags].
 [ref-pricing]: /admin/account-billing/pricing#resources
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-query-history]: /admin/monitoring/query-history
+[ref-own-queries]: /admin/monitoring/query-history#own-queries
 [ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-duckdb]: /admin/connect-to-data/data-sources/duckdb

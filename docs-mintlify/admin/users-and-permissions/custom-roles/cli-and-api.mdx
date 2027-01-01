@@ -39,6 +39,7 @@ The API takes a flat list of policies instead of the role builder's cards:
 [ref-global-permissions]: /admin/users-and-permissions/custom-roles#global-permissions
 [ref-console-access]: /admin/users-and-permissions/custom-roles#console-access
 [ref-ai-without-chat]: /admin/users-and-permissions/custom-roles#ai-without-the-chat-in-cube
+[ref-own-queries]: /admin/monitoring/query-history#own-queries
 [ref-auto-bump]: /admin/users-and-permissions/custom-roles#auto-bump-to-developer
 
 ## Creating a role for a new deployment
@@ -84,9 +85,9 @@ The API takes a flat list of policies instead of the role builder's cards:
 
     In the CLI, `--tier` grants the Base role and `SignIn`, and `--data` adds the
     other global actions. For a role whose users should reach Cube only through
-    the API, such as a service account's, add `--no-sign-in`. The API adds
-    nothing for you: put the Base role, `SignIn` and the other global actions in
-    one `Global` policy.
+    the API, such as a service account's, add `--no-sign-in`. The API
+    doesn't grant the Base role or `SignIn` for you: put them and the other global
+    actions in one `Global` policy.
 
     <Tabs>
       <Tab title="CLI">
@@ -180,6 +181,63 @@ The API checks the request, not the role builder's rules:
 - **Names:** the API reserves `Admin`, `Developer`, `Guest`, `AIBIDeveloper`,
   `AIBIUser`, `AIBIViewer`, `D3User` and `EmbedUser`. `None` and `All` aren't
   reserved. A name another role already has gets `409`.
+
+## Limiting a role to its own queries
+
+To let a role's users see [only their own queries][ref-own-queries] in Query
+History, send `"ownQueryHistory": true` together with the policies. Grant
+`APMRead` and leave out `QueryHistoryReadAll`. If you send
+policies without `ownQueryHistory`, the API adds `QueryHistoryReadAll` to every
+deployment policy that has `APMRead`, so the role's users see everyone's queries.
+This applies to new roles and to updates of roles that aren't limited yet.
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    cube roles create \
+      --name query-debugger \
+      --tier develop \
+      --deployment 1734 \
+      --action DeploymentRead \
+      --action APMRead \
+      --data '{"ownQueryHistory": true}'
+    ```
+  </Tab>
+  <Tab title="API">
+    [`POST /api/v1/roles`][ref-api-create-role] with:
+
+    ```json
+    {
+      "name": "query-debugger",
+      "ownQueryHistory": true,
+      "policies": [
+        {
+          "resourceType": "Global",
+          "actions": ["AIBIDevelop", "SignIn"],
+          "resources": ["All"]
+        },
+        {
+          "resourceType": "Deployment",
+          "actions": ["DeploymentRead", "APMRead"],
+          "resources": ["1734"]
+        }
+      ]
+    }
+    ```
+  </Tab>
+</Tabs>
+
+- **Limiting an existing role:** [read the role](#reading-changing-and-removing-roles),
+  remove `QueryHistoryReadAll` from its policies, and send all of them back with
+  `"ownQueryHistory": true`. If a deployment policy has `All`, replace it with the
+  actions the role needs. Later updates keep the limit, even without
+  `ownQueryHistory`, unless their policies grant `QueryHistoryReadAll` or `All`.
+- **Removing the limit:** send all of the role's policies with `"ownQueryHistory":
+  false`. The API adds `QueryHistoryReadAll` for you.
+- **`400` responses:** the API refuses `ownQueryHistory` without `policies`. It also
+  refuses `true` when there is nothing to limit: no deployment policy has
+  `APMRead`, or the policies also grant `QueryHistoryReadAll` or `All` on the same
+  deployments.
 
 ## Reading, changing and removing roles
 
@@ -323,6 +381,7 @@ The built-in Developer role has all four, but not `BillingRead`.
 | `EvaluationsRun`          | Run evaluations                                             |
 | `EvaluationsManage`       | Manage evaluations                                          |
 | `APMRead`                 | Access query history                                        |
+| `QueryHistoryReadAll`     | View all query history                                      |
 | `ChatHistoryRead`         | Access chat history                                         |
 | `DownloadData`            | Download data                                               |
 | `PreAggregationRead`      | View pre-aggregations                                       |
