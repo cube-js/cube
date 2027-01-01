@@ -33,8 +33,10 @@ overlays:
       In an array of queries, `responseFormat` is ignored, and every result has the default
       layout.
 
-      If the query takes too long, the response is `{"error": "Continue wait"}`. Send the same
-      request again, with the same span ID in `x-request-id`, until you get the result (see
+      A query that takes too long returns `{"error": "Continue wait"}`, unless Cube can return a
+      cached result instead (see [Cache control](/reference/core-data-apis/rest-api#cache-control)).
+      After `Continue wait`, send the same request again, with the same span ID in `x-request-id`,
+      until you get the result (see
       [`Continue wait`](/reference/core-data-apis/rest-api#continue-wait)).
 
       `/v1/subscribe` takes `GET` and `POST` with the same parameters, needs the same scope, and
@@ -70,8 +72,8 @@ overlays:
 
       </Note>
 
-      Numbers come back as the database driver returns them. Most drivers return strings, so
-      that no precision is lost. To get JavaScript numbers, use the `castNumerics` option of the
+      The values of numeric members in `data` come back as strings, whatever the data source. To
+      get JavaScript numbers, use the `castNumerics` option of the
       [JavaScript SDK](/reference/javascript-sdk/reference/cubejs-client-core#loadmethodoptions)
       (see [Retrieving numeric values on the front-end](/recipes/core-data-api/cast-numerics)).
     x-codeSamples:
@@ -756,6 +758,9 @@ paths:
                   queryType:
                     type: string
                     enum: [regularQuery, compareDateRangeQuery, blendingQuery]
+                    description: >-
+                      `regularQuery` for one query, `compareDateRangeQuery` for a query with
+                      `compareDateRange`, or `blendingQuery` for an array of queries.
                   normalizedQueries:
                     type: array
                     description: The queries with defaults filled in.
@@ -2137,6 +2142,47 @@ components:
     V1LoadRequestQuery:
       title: One query
       properties:
+        measures:
+          description: The measures to return, e.g., `orders.count`.
+        dimensions:
+          description: >-
+            The dimensions to return, e.g., `orders.status`. To group by a time dimension, you can
+            add a granularity to its name, e.g., `orders.created_at.month`.
+        segments:
+          description: >-
+            The [segments](/reference/data-modeling/segments) to filter by, e.g., `orders.paid`.
+        timeDimensions:
+          description: >-
+            The [time dimensions](/reference/core-data-apis/rest-api/query-format#time-dimensions-format)
+            to group by, to limit to a date range, or both.
+        limit:
+          description: >-
+            The maximum number of rows to return. See
+            [Row limit](/reference/core-data-apis/queries#row-limit) for the default and the
+            maximum.
+        offset:
+          default: 0
+          description: The number of rows to skip.
+        filters:
+          description: >-
+            The [filters](/reference/core-data-apis/rest-api/query-format#filters-format). All of
+            them have to match.
+        ungrouped:
+          default: false
+          description: >-
+            Set to `true` to get rows without grouping. See
+            [Ungrouped query](/reference/core-data-apis/queries#ungrouped-query).
+        joinHints:
+          description: >-
+            Pairs of cube names that set the join path, e.g., `[["orders", "users"]]`. Use it when
+            there's more than one path between cubes, or when Cube can't find one. See
+            [Join hints](/docs/data-modeling/joins#join-hints).
+        timezone:
+          description: >-
+            The [time zone](/reference/core-data-apis/queries#time-zone) for date ranges, date
+            filters, granularities and the values of time dimensions in the result, as a
+            [TZ database name](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), e.g.,
+            `America/Los_Angeles`. UTC, unless the deployment sets another default.
         order:
           type: null
           items: null
@@ -2167,12 +2213,33 @@ components:
           description: >-
             The layout of `data` in the response: `default`, `compact` or `columnar`. Ignored in
             an array of queries.
-    V1LoadRequestQueryFilterBase:
+    V1LoadRequestQueryFilterLogicalAnd:
+      title: and
       properties:
+        and:
+          description: >-
+            Filters that all have to match. See
+            [Boolean logical operators](/reference/core-data-apis/rest-api/query-format#boolean-logical-operators).
+    V1LoadRequestQueryFilterLogicalOr:
+      title: or
+      properties:
+        or:
+          description: >-
+            Filters of which at least one has to match. See
+            [Boolean logical operators](/reference/core-data-apis/rest-api/query-format#boolean-logical-operators).
+    V1LoadRequestQueryFilterBase:
+      title: One filter
+      properties:
+        member:
+          description: The dimension or measure to filter on, e.g., `orders.status`.
+        operator:
+          description: >-
+            One of the [operators](/reference/core-data-apis/rest-api/query-format#filters-operators),
+            e.g., `equals`.
         values:
           description: >-
-            Strings, numbers, booleans, or `null` for rows with no value. See the
-            [operators](/reference/core-data-apis/rest-api/query-format#filters-operators).
+            Strings, numbers, booleans, or `null` for rows with no value. Leave `values` out only
+            for the `set`, `notSet` and `measureFilter` operators.
           items:
             type: null
             oneOf:
@@ -2182,6 +2249,14 @@ components:
               - type: boolean
     V1LoadRequestQueryTimeDimension:
       properties:
+        dimension:
+          description: The time dimension, e.g., `orders.created_at`.
+        granularity:
+          description: >-
+            The period to group by: a
+            [default granularity](/docs/data-modeling/dimensions#time-dimensions), such as `week` or
+            `month`, or a [custom one](/reference/data-modeling/dimensions#granularities). Without
+            it, the time dimension only filters.
         dateRange:
           type: null
           description: >-
@@ -2234,6 +2309,9 @@ components:
         queryType:
           type: string
           enum: [regularQuery, compareDateRangeQuery, blendingQuery]
+          description: >-
+            `regularQuery` for one query, `compareDateRangeQuery` for a query with
+            `compareDateRange`, or `blendingQuery` for an array of queries.
         results:
           type: array
           description: The result of each query.
@@ -2247,7 +2325,7 @@ components:
         slowQuery:
           type: boolean
           description: >-
-            `true` if any of the `results` came from the cache because its query was too slow.
+            `true` if any of the `results` came from the cache because refreshing it took too long.
     V1LoadResult:
       title: One query
       properties:
@@ -2273,7 +2351,7 @@ components:
         usedPreAggregations:
           description: >-
             The pre-aggregations that served the result, keyed by table name. Absent when the
-            query hit no pre-aggregation.
+            query hit no pre-aggregation, or when `slowQuery` is `true`.
         external:
           description: '`true` if the result came from a pre-aggregation in Cube Store.'
         dataSource:
@@ -2288,8 +2366,9 @@ components:
         slowQuery:
           type: boolean
           description: >-
-            `true` if the query was too slow to refresh during the request, so the result came
-            from the cache. The [cache control](/reference/core-data-apis/rest-api#cache-control)
+            `true` if the result came from the cache because refreshing it took too long. The
+            result then has no `usedPreAggregations`, `refreshKeyValues`, `external`, `dataSource`,
+            `dbType` or `extDbType`. The [cache control](/reference/core-data-apis/rest-api#cache-control)
             strategy decides when that happens.
         total:
           type: integer

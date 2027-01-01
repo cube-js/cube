@@ -271,8 +271,8 @@ const ordersByMonth = await loadFromCube({
 ```
 
 Each row has a key per member, such as `orders.created_at.month` and
-`orders.count`. Measure values usually arrive as strings, so convert them with
-`Number()` to chart them:
+`orders.count`. Numbers arrive as strings, so convert them with `Number()`
+to chart them:
 
 ```javascript
 Plot.lineY(ordersByMonth, {

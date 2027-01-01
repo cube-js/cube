@@ -362,7 +362,8 @@ flowchart TB
 ## `Continue wait`
 
 When a `/v1/load` query takes too long, the API responds with
-`{ "error": "Continue wait" }` and the `200` status code. So does `/v1/cubesql`
+`{ "error": "Continue wait" }` and the `200` status code, unless it can return a
+cached result instead (see [Cache control](#cache-control)). So does `/v1/cubesql`
 when you set `throwContinueWait` to `true`; otherwise, it keeps the request
 open until the result is ready. The query keeps running in Cube's query queue.
 Send the same request again until you get the result, with the same `spanId` in

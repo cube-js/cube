@@ -453,7 +453,7 @@ components:
         type: "object"
     V1LoadResultDataCompact:
       type: "object"
-      description: "Compact data format - a single object with the members list and a dataset of primitive arrays. Returned when `responseFormat=compact` is requested."
+      description: "Compact data format - a single object with the members list and a dataset with one array of values per row. Returned when `responseFormat=compact` is requested."
       required:
         - members
         - dataset
@@ -465,13 +465,13 @@ components:
             type: "string"
         dataset:
           type: "array"
-          description: "Array of rows, where each row is an array of primitive values (null, boolean, number, string) aligned with `members`."
+          description: "Array of rows. Each row is an array of values aligned with `members`: strings (numbers and times included), booleans or null. A JSON or array column can come back as nested JSON."
           items:
             type: "array"
             items: {}
     V1LoadResultDataColumnar:
       type: "object"
-      description: "Columnar data format - members list paired with one primitive array per column. Returned when `responseFormat=columnar` is requested."
+      description: "Columnar data format - members list paired with one array of values per member. Returned when `responseFormat=columnar` is requested."
       required:
         - members
         - columns
@@ -483,7 +483,7 @@ components:
             type: "string"
         columns:
           type: "array"
-          description: "One array per member, in the same order as `members`. Each inner array contains the primitive value of that member for every row (null, boolean, number, string)."
+          description: "One array per member, in the same order as `members`. Each inner array has the value of that member for every row: strings (numbers and times included), booleans or null. A JSON or array column can come back as nested JSON."
           items:
             type: "array"
             items: {}
