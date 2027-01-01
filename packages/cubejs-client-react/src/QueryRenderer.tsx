@@ -92,8 +92,21 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
     return this.props.cubeApi || this.context && this.context.cubeApi;
   }
 
+  protected loadOptions(mutexKey: string): LoadMethodOptions {
+    const { cache } = this.props;
+    // Left out unless the provider sets a boolean, so the client's own
+    // `castNumerics` applies
+    const castNumerics = this.context?.options?.castNumerics;
+    return {
+      mutexObj: this.mutexObj,
+      mutexKey,
+      ...(typeof castNumerics === 'boolean' ? { castNumerics } : {}),
+      ...(cache ? { cache } : {}),
+    };
+  }
+
   load(query: Query | Query[]) {
-    const { resetResultSetOnChange, cache } = this.props;
+    const { resetResultSetOnChange } = this.props;
     this.setState({
       isLoading: true,
       error: null,
@@ -103,11 +116,7 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
     const { loadSql } = this.props;
     const cubeApi = this.cubeApi();
 
-    const loadOptions: LoadMethodOptions = {
-      mutexObj: this.mutexObj,
-      mutexKey: 'query',
-      ...(cache ? { cache } : {}),
-    };
+    const loadOptions = this.loadOptions('query');
 
     if (query && isQueryPresent(query)) {
       if (loadSql === 'only') {
@@ -144,7 +153,7 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
 
   loadQueries(queries?: { [key: string]: Query }) {
     const cubeApi = this.cubeApi();
-    const { resetResultSetOnChange, cache } = this.props;
+    const { resetResultSetOnChange } = this.props;
     this.setState({
       isLoading: true,
       ...(resetResultSetOnChange ? { resultSet: null } : {}),
@@ -152,11 +161,8 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
     });
 
     const resultPromises = Promise.all(toPairs(queries as { [key: string]: Query }).map(
-      ([name, query]) => cubeApi.load(query, {
-        mutexObj: this.mutexObj,
-        mutexKey: name,
-        ...(cache ? { cache } : {}),
-      }).then((r): [string, ResultSet] => [name, r])
+      ([name, query]) => cubeApi.load(query, this.loadOptions(name))
+        .then((r): [string, ResultSet] => [name, r])
     ));
 
     resultPromises
