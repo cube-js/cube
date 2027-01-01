@@ -123,6 +123,16 @@ describe('GraphQL Schema Caching and RBAC', () => {
     expect(restrictedResult.errors[0].message).toContain('Cannot query field "internalCode"');
   });
 
+  test('limit: 0 returns no rows, as in the REST API', async () => {
+    const unlimited = await graphqlRequest('tenant-a', '{ cube(where: { orders: {} }) { orders { id } } }');
+    expect(unlimited.errors).toBeUndefined();
+    expect(unlimited.data.cube).toHaveLength(1);
+
+    const limited = await graphqlRequest('tenant-a', '{ cube(where: { orders: {} }, limit: 0) { orders { id } } }');
+    expect(limited.errors).toBeUndefined();
+    expect(limited.data.cube).toHaveLength(0);
+  });
+
   test('default group cannot query any fields - complete denial returns errors', async () => {
     for (const member of ['internalCode', 'tier', 'count']) {
       const result = await graphqlRequest('default', `{
