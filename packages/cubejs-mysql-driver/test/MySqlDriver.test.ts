@@ -1,3 +1,4 @@
+import { MaybeCancelablePromise, pausePromise } from '@cubejs-backend/shared';
 import { MysqlDBRunner } from '@cubejs-backend/testing-shared';
 
 import { StartedTestContainer } from 'testcontainers';
@@ -130,6 +131,68 @@ describe('MySqlDriver', () => {
         `Consider using the 'sqlAlias' attribute in your cube definition for ${tblName}.`
       );
     }
+  });
+
+  describe('cancel', () => {
+    // Matched with LIKE, so the lookup doesn't find itself
+    const runningQueries = async (marker: string): Promise<number> => (await mySqlDriver.query(
+      'SELECT id FROM information_schema.processlist WHERE info LIKE ? AND id != connection_id()',
+      [`%${marker}%`]
+    )).length;
+
+    const waitForRunning = async (marker: string, count: number) => {
+      const deadline = Date.now() + 10 * 1000;
+
+      while (await runningQueries(marker) !== count) {
+        if (Date.now() > deadline) {
+          throw new Error(`Expected ${count} running queries with ${marker}`);
+        }
+        await pausePromise(50);
+      }
+    };
+
+    test.each([
+      ['query', (sql: string) => mySqlDriver.query(sql, [])],
+      ['downloadQueryResults', (sql: string) => mySqlDriver.downloadQueryResults(sql, [], { highWaterMark: 1000 })],
+    ])('%s stops the query in MySQL', async (name, run) => {
+      const marker = `cancel_${name}`;
+      const promise: MaybeCancelablePromise<unknown> = run(`SELECT sleep(20) AS ${marker}`);
+      const result = expect(promise).rejects.toThrow('Query cancelled');
+
+      await waitForRunning(marker, 1);
+      await promise.cancel!();
+      await result;
+      await waitForRunning(marker, 0);
+
+      // The killed connection doesn't come back from the pool
+      expect(await mySqlDriver.query('SELECT 1 AS one', [])).toEqual([{ one: 1 }]);
+    });
+
+    test('before the query has a connection', async () => {
+      const promise: MaybeCancelablePromise<unknown> = mySqlDriver.query('SELECT sleep(20) AS cancel_early', []);
+      const result = expect(promise).rejects.toThrow('Query cancelled');
+
+      await promise.cancel!();
+      await result;
+      expect(await runningQueries('cancel_early')).toBe(0);
+    });
+
+    test('a finished query leaves the next query on its connection alone', async () => {
+      const driver = createDriver(container, 'mysql', { maxPoolSize: 1 });
+
+      try {
+        const finished: MaybeCancelablePromise<unknown> = driver.query('SELECT 1 AS one', []);
+        await finished;
+
+        const next = driver.query('SELECT sleep(1) AS cancel_next', []);
+        await waitForRunning('cancel_next', 1);
+        await finished.cancel!();
+
+        expect(await next).toEqual([{ cancel_next: 0 }]);
+      } finally {
+        await driver.release();
+      }
+    });
   });
 
   describe('primary and foreign keys', () => {

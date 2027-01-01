@@ -7,6 +7,8 @@
 import {
   getEnv,
   assertDataSource,
+  CancelablePromise,
+  decorateWithCancel,
   Pool,
 } from '@cubejs-backend/shared';
 import mysql, { ConnectionOptions, QueryOptions } from 'mysql2';
@@ -234,37 +236,68 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
     return !!this.config.readOnly;
   }
 
-  protected withConnection(fn: (conn: MySQLConnection) => Promise<any>) {
-    const self = this;
-    const connectionPromise = this.pool.acquire();
-
+  protected withConnection<T>(fn: (conn: MySQLConnection) => Promise<T>): CancelablePromise<T> {
     let cancelled = false;
-    const cancelObj: any = {};
+    let settled = false;
+    let connectionId: number | undefined;
+    let killed: Promise<void> | undefined;
 
-    const promise: any = connectionPromise.then(async conn => {
-      const [{ connectionId }] = await conn.execute('select connection_id() as connectionId');
-      cancelObj.cancel = async () => {
-        cancelled = true;
-        await self.withConnection(async processConnection => {
-          await processConnection.execute(`KILL ${connectionId}`);
-        });
-      };
-      return fn(conn)
-        .then(res => this.pool.release(conn).then(() => {
-          if (cancelled) {
-            throw new Error('Query cancelled');
-          }
-          return res;
-        }))
-        .catch((err) => this.pool.release(conn).then(() => {
-          if (cancelled) {
-            throw new Error('Query cancelled');
-          }
-          throw err;
-        }));
+    const throwIfCancelled = () => {
+      if (cancelled) {
+        throw new Error('Query cancelled');
+      }
+    };
+
+    const run = async (): Promise<T> => {
+      const conn = await this.pool.acquire();
+
+      try {
+        throwIfCancelled();
+        const [row] = await conn.execute('select connection_id() as connectionId');
+        throwIfCancelled();
+        connectionId = row.connectionId;
+
+        const result = await fn(conn);
+        throwIfCancelled();
+        return result;
+      } catch (e) {
+        throwIfCancelled();
+        throw e;
+      } finally {
+        settled = true;
+        // The next query on this connection must not be the one that a late KILL hits
+        await killed?.catch(() => undefined);
+        await (killed ? this.pool.destroy(conn) : this.pool.release(conn));
+      }
+    };
+
+    return decorateWithCancel(run(), async () => {
+      // `cancelCombinator` cancels every saved promise, finished ones included
+      if (settled) {
+        return;
+      }
+
+      cancelled = true;
+      if (connectionId !== undefined) {
+        killed ??= this.killConnection(connectionId);
+        await killed;
+      }
     });
-    promise.cancel = () => cancelObj.cancel();
-    return promise;
+  }
+
+  /**
+   * Uses a connection of its own: the pool may have none left because of the queries to cancel.
+   */
+  protected async killConnection(connectionId: number): Promise<void> {
+    // eslint-disable-next-line no-underscore-dangle
+    const conn: MySQLConnection = await (<any> this.pool)._factory.create();
+
+    try {
+      await conn.execute(`KILL ${connectionId}`);
+    } finally {
+      // eslint-disable-next-line no-underscore-dangle
+      await (<any> this.pool)._factory.destroy(conn);
+    }
   }
 
   public async testConnection() {
@@ -287,7 +320,8 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
     return super.createTable(quotedTableName, columns);
   }
 
-  public async query(query: string, values: unknown[]) {
+  // Not `async`: QueryCache registers the returned promise's `cancel`, which a new promise would drop
+  public query(query: string, values: unknown[]): Promise<any> {
     return this.withConnection(async (conn) => {
       await this.setTimeZone(conn);
 
@@ -385,7 +419,8 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
     });
   }
 
-  public async downloadQueryResults(query: string, values: unknown[], options: DownloadQueryResultsOptions) {
+  // Not `async`, for the same reason as `query()`
+  public downloadQueryResults(query: string, values: unknown[], options: DownloadQueryResultsOptions): Promise<any> {
     if ((options || {}).streamImport) {
       return this.stream(query, values, options);
     }
