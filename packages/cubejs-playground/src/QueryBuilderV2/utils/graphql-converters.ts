@@ -209,7 +209,11 @@ export class CubeGraphQLConverter {
         );
       }
 
-      if (item.fields.length === uniqArray(item.fields).length) {
+      // The conditions of one object match together, so OR needs an object for each.
+      const needsObjectPerFilter = item.fields.length !== uniqArray(item.fields).length
+        || (parent?.kind === FilterKind.OR && item.fields.length > 1);
+
+      if (!needsObjectPerFilter) {
         if (parent) {
           return this.objectValue(
             this.objectFieldFilter(item.filters),
