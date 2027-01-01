@@ -289,10 +289,8 @@ conditions, list them in `OR`, each in its own object:
 }
 ```
 
-If one of the alternatives has several conditions, put them in the same object or
-in `AND`, and they have to match together. Cube v1.8.50 and earlier need `AND`: in
-the same object, any one of them is enough to match. For example, this matches
-orders that are completed, and shipped orders from 2025:
+If one of the alternatives has several conditions, put them in `AND`. For example,
+this matches orders that are completed, and shipped orders from 2025:
 
 ```graphql
 {
