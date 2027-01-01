@@ -278,8 +278,9 @@ The query lists the drill members and selects the rows behind the clicked
 value:
 
 - The [`measureFilter`][ref-measure-filter] filter applies the measure's own
-  [`filters`][ref-measure-filters], so the drilldown shows only the rows the
-  measure counts. For a measure of a view or a calculated measure, it can show
+  [`filters`][ref-measure-filters] and [`drill_filters`][ref-drill-filters],
+  so the drilldown shows only the rows the measure counts, narrowed by
+  `drill_filters`. For a measure of a view or a calculated measure, it can show
   more rows: see the [limitations of `measureFilter`][ref-query-format-limitations]
   for what to change in the query.
 - The chart's filters and segments carry over as they are.
@@ -288,8 +289,8 @@ value:
   is cut to fit the date range of the chart's first time dimension.
 - If the chart's time dimension has no granularity, the query keeps it and
   its date range as is.
-- Each other value of the clicked point becomes an `equals` filter, or a
-  `notSet` filter when the value is `null`.
+- Each other value of the clicked point becomes an `equals` filter. A value
+  that is `null`, including an empty date, becomes a `notSet` filter.
 
 The drill members don't include `count`, so the query has no measures and
 returns one row per order.
@@ -303,15 +304,16 @@ date range is the same too.
 
 - `drillDown()` doesn't support [compare date range][ref-compare-date-range]
   queries or data blending queries, and throws an error for them.
-- When the chart has more than one time dimension, the drilldown query keeps
-  only some of their date ranges. It keeps the clicked periods, or the chart's
-  first time dimension if no period was clicked, and drops the rest. Each
+- When the chart has more than one time dimension, the drilldown query can drop
+  some of their date ranges, so it can return rows that the chart left out. Each
   clicked period is also cut to the first time dimension's date range, so a
-  period outside it gives an empty range and no rows. Put the date ranges you
-  need in `filters` with the `inDateRange` operator, so they carry over.
+  period outside it gives an empty range and no rows. In the chart's query, set
+  the date ranges in `filters` with the `inDateRange` operator instead of
+  `dateRange`, so they carry over.
 
 [ref-js-sdk]: /reference/javascript-sdk
 [ref-drill-members]: /reference/data-modeling/measures#drill_members
+[ref-drill-filters]: /reference/data-modeling/measures#drill_filters
 [ref-drill-queries]: /reference/data-modeling/measures#drill_queries
 [ref-measure-filters]: /reference/data-modeling/measures#filters
 [ref-measure-filter]: /reference/core-data-apis/rest-api/query-format#measurefilter

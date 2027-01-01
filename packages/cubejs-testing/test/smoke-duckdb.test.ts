@@ -65,6 +65,19 @@ describe('duckdb', () => {
     ]);
   });
 
+  test('drillDown on an empty date', async () => {
+    const resultSet = await client.load({
+      measures: ['Orders.count'],
+      timeDimensions: [{ dimension: 'Orders.shippedAt', granularity: 'month' }],
+    });
+    const pivotConfig = { fillMissingDates: false };
+    const { xValues } = resultSet.chartPivot(pivotConfig).find((row) => row.xValues[0] === null)!;
+
+    const response = await client.load(resultSet.drillDown({ xValues }, pivotConfig)!);
+    // All orders but the shipped one, whose amount is 600
+    expect(response.rawData().map((row) => Number(row['Orders.amount']))).toEqual([100, 200, 300, 500]);
+  });
+
   test('cubeSql passes a SQL API error to its callback', async () => {
     const error = await new Promise<Error | null>((resolve) => {
       client.cubeSql('SELECT nope FROM Orders', {}, (e) => resolve(e));
@@ -540,8 +553,6 @@ describe('duckdb', () => {
     expect(response.rawData()[0]['Orders.count']).toBe('5');
   });
 
-  // We can't effectively test notSet with the current schema since all records have dates
-  // This test is more for API completeness
   test('time dimension filter - notSet operator', async () => {
     // This test verifies that the notSet operator works correctly
     const response = await client.load({
@@ -550,14 +561,14 @@ describe('duckdb', () => {
       ],
       filters: [
         {
-          member: 'Orders.createdAt',
+          member: 'Orders.shippedAt',
           operator: 'notSet'
         }
       ]
     });
 
-    // No orders have createdAt as null
-    expect(response.rawData()[0]['Orders.count']).toBe('0');
+    // 4 of the 5 orders aren't shipped
+    expect(response.rawData()[0]['Orders.count']).toBe('4');
   });
 
   test('time dimension filter - equals operator', async () => {
