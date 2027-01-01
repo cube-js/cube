@@ -76,6 +76,9 @@ cube(`Orders`, {
           interval: `2 day`,
           origin: `2020-01-01`,
         },
+        oneWeek: {
+          interval: `1 week`,
+        },
       },
     },
     completedAt: {
