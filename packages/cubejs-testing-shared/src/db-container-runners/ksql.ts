@@ -70,7 +70,7 @@ export class KsqlDBRunner extends DbRunnerAbstract {
     // A lambda query reads the days of the batch rollup from it and not from the stream. If midnight (UTC)
     // passes before the query, that includes the day of the row inserted as today's.
     const day = 24 * 60 * 60 * 1000;
-    const untilMidnight = Math.min(day - (Date.now() % day), 5000); // Temporary: always wait
+    const untilMidnight = day - (Date.now() % day);
     if (untilMidnight < 45 * 1000) {
       console.log(`Waiting ${untilMidnight} ms for midnight`);
       await pausePromise(untilMidnight + 2000);
