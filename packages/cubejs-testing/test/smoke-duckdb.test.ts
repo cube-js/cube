@@ -582,6 +582,23 @@ describe('duckdb', () => {
     expect(response.rawData()[0]['Orders.count']).toBe('4');
   });
 
+  test('relative date range with a named period on one side', async () => {
+    const response = await client.load({
+      measures: [
+        'Orders.count'
+      ],
+      timeDimensions: [
+        {
+          dimension: 'Orders.createdAt',
+          dateRange: 'from January 2 2020 to yesterday',
+        }
+      ]
+    });
+
+    // 4 of the 5 orders are on 2020-01-02 or later
+    expect(response.rawData()[0]['Orders.count']).toBe('4');
+  });
+
   test('custom time granularity with origin', async () => {
     const response = await client.load({
       measures: [

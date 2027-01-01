@@ -387,8 +387,10 @@ Use one of these formats, with `second`, `minute`, `hour`, `day`, `week`,
 | `last 6 months`, `next 3 days` | That many whole periods, without the current one |
 | `from 7 days ago to now`, `from now to 2 weeks from now` | Every day from the first date to the last, including both: `from 3 months ago to now` starts three months before today, not on the first of a month. With `hour`, `minute` or `second`, whole hours, minutes or seconds |
 
-Use the formats in the first four rows on their own, not inside `from … to …`:
-see [Limitations](#limitations).
+You can also use the formats in the first four rows inside `from … to …`. The
+range goes from the start of the first period to the end of the second:
+`from last month to yesterday` starts on the first of last month. Other words next
+to these formats can change the range: see [Limitations](#limitations).
 
 Cube parses any other text with the [Chrono][link-chrono] library. If the text
 names one date, it covers that day: `January 2025` is only January 1. To cover
@@ -428,10 +430,14 @@ The JavaScript SDK does it for you. The response has a result for each range. Se
   `filters`.
 - `measureFilter` on a calculated measure doesn't apply the filters of the measures
   it references. Repeat their conditions in `filters`.
-- `today`, `yesterday`, `tomorrow`, and ranges such as `last week` or
-  `next 3 days` can't be part of a longer range, because Cube ignores the words
-  around them. For example, `from yesterday to now` covers only yesterday. Write
-  `from 1 day ago to now` instead.
+- A date range can't start or end partway through a relative period such as
+  `last week`, and covers that whole period instead. For example,
+  `from monday to friday last week` covers all of last week, and
+  `from now to start of next month` covers only next month. Pass the first and last
+  dates instead.
+- Outside `from … to …`, Cube ignores the words around a period such as `yesterday`
+  or `last week`. For example, `yesterday to now` covers only yesterday. Write
+  `from yesterday to now` instead.
 
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-load]: /api-reference/data/json-query
