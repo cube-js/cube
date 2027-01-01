@@ -146,8 +146,10 @@ Tell the agent how to go on:
   production. The agent doesn't change that content, so [fix it on the Content
   Validator page](#fixing-broken-references) afterwards.
 
-The agent checks only the workbooks you can open. It tells you when it left
-others out, and when it couldn't fully read a query. It doesn't check scheduled
+The agent names only the content in the workbooks you can open. If you have the
+**Edit data model** permission, it also tells you how many reports would break in
+the other workbooks. Otherwise, it tells you that it didn't check them. It also
+tells you when it couldn't fully read a query. It doesn't check scheduled
 tasks: to find those, open the Content Validator on your branch. For what neither
 of them checks, see [Limitations](#limitations).
 
