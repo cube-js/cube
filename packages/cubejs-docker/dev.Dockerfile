@@ -170,6 +170,11 @@ RUN --mount=type=bind,source=tsconfig.json,target=tsconfig.json \
     PROJECTS="$(node -p "require('./tsconfig.json').references.map((r) => r.path).filter(require('fs').existsSync).join(' ')")"; \
     yarn tsc $PROJECTS & TSC=$!; \
     yarn lerna run build --scope @cubejs-client/playground --scope @cubejs-client/ngx && wait $TSC
+# A single file for the final stage: BuildKit hashes everything that a stage mounts or copies from another one,
+# and hashing the node_modules takes longer than this.
+# The production install brings its own .yarn, yarn.lock and native/.
+RUN tar --exclude=node_modules --exclude=./.yarn --exclude=./yarn.lock \
+    --exclude=./packages/cubejs-backend-native/native -cf /build.tar .
 
 FROM base AS final
 
@@ -182,11 +187,7 @@ RUN apt-get update \
 
 # Copied first, while the packages still compile. The dependencies don't need them.
 COPY --from=prod_dependencies /cubejs .
-# Not COPY: it would need the node_modules of the build deleted first, which takes longer than this.
-# The production install brought its own .yarn, yarn.lock and native/.
-RUN --mount=type=bind,from=build,source=/cubejs,target=/build \
-    bash -c 'set -o pipefail; tar -C /build --exclude=node_modules --exclude=./.yarn --exclude=./yarn.lock \
-        --exclude=./packages/cubejs-backend-native/native -cf - . | tar -xf -'
+RUN --mount=type=bind,from=build,source=/build.tar,target=/build.tar tar -xf /build.tar
 
 # By default Node dont search in parent directory from /cube/conf, @todo Reaserch a little bit more
 ENV NODE_PATH=/cube/conf/node_modules:/cube/node_modules

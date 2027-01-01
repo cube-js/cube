@@ -1067,6 +1067,7 @@ jobs:
           name: dev-image-registry
           path: ${{ runner.temp }}/registry
       # Unpacking the image takes most of a minute. The steps up to "Wait for the image" don't need it.
+      # The image of the database that all suites use is pulled at the same time.
       - name: Start pulling the image
         run: |
           pull_image() {
@@ -1084,6 +1085,8 @@ jobs:
             return 1
           }
           {
+            # If this fails, the tests pull it themselves when they start
+            docker compose -f packages/cubejs-testing/birdbox-fixtures/postgresql.yml pull --quiet db &
             if pull_image; then RESULT=0; else RESULT=1; fi
             echo "$RESULT" > "${RUNNER_TEMP}/pull-image.result"
           } > "${RUNNER_TEMP}/pull-image.log" 2>&1 < /dev/null &
@@ -1123,6 +1126,9 @@ jobs:
         with:
           name: ${{ needs.build-cubestore.outputs.artifact }}
           path: ${{ runner.temp }}/cubestored
+      # Symbols are half of its 480 MB. Without them, it's added to the image in half the time.
+      - name: Strip cubestored
+        run: strip "${RUNNER_TEMP}/cubestored/cubestored"
       - name: Download dataset
         if: matrix.suite != 'postgres-driver'
         working-directory: packages/cubejs-testing
