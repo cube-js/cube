@@ -1779,9 +1779,12 @@ paths:
           | `missing_partition` | No version of the partition is built |
 
 
-          The current version is the one the refresh key yields now, so a dry run evaluates
+          A dry run finds the current version the way a build job does, so it can use a cached
 
-          refresh keys in the data source, like a build does. `table` names the built table only
+          `refresh_key` or `watermark` result (see
+
+          [Limitations](/reference/orchestration-api#limitations)). `table` names the built table
+          only
 
           for `done`. For other statuses, it's a placeholder that a later build won't use.
 

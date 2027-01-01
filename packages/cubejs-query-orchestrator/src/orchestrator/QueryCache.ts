@@ -577,27 +577,21 @@ export class QueryCache {
 
     const cacheKey = QueryCache.refreshKeyIdentity(sqlQuery, options.dataSource);
 
+    const renewalThreshold = this.options.refreshKeyRenewalThreshold
+      || queryOptions?.renewalThreshold || 2 * 60;
+    // An entry that expires before its threshold makes the query run more often than its `every`. Every
+    // caller shares the entry, so the minimum applies to all of them.
+    const entryExpiration = Math.max(expiration, Math.ceil(renewalThreshold));
+
     // An explicit threshold keeps the shared entry and the SQL path's TTL and renewal rules.
-    return this.cacheQueryResult(query, values, cacheKey, expiration, {
+    return this.cacheQueryResult(query, values, cacheKey, entryExpiration, {
       ...options,
       fetchResult: localRefreshKey ? async () => evaluateLocalRefreshKey(localRefreshKey) : undefined,
-      renewalThreshold: this.refreshKeyRenewalThreshold(sqlQuery),
+      renewalThreshold,
       renewalKey: cacheKey,
       useInMemory: true,
       external: cacheKey[2],
     });
-  }
-
-  protected refreshKeyRenewalThreshold([, , queryOptions]: QueryWithParams): number {
-    return this.options.refreshKeyRenewalThreshold || queryOptions?.renewalThreshold || 2 * 60;
-  }
-
-  /**
-   * How long to cache the result of a pre-aggregation's refresh key or watermark query. An entry that
-   * expires before its renewal threshold makes the query run more often than its `every`.
-   */
-  public preAggregationRefreshKeyExpiration(sqlQuery: QueryWithParams): number {
-    return Math.max(REFRESH_KEY_CACHE_TTL_SECONDS, Math.ceil(this.refreshKeyRenewalThreshold(sqlQuery)));
   }
 
   public refreshKeyCacheKey(sqlQuery: QueryWithParams, dataSource: string): string {

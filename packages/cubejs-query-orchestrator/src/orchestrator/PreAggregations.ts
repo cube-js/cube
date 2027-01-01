@@ -7,7 +7,7 @@ import type { QueryDef, QueryKeyHash, TableQueryResult } from '@cubejs-backend/b
 import { CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
 import { LRUCache } from 'lru-cache';
 
-import { DataSourceQueueOptions, PreAggTableToTempTable, Query, QueryBody, QueryCache, QueryWithParams } from './QueryCache';
+import { DataSourceQueueOptions, PreAggTableToTempTable, Query, QueryBody, QueryCache, QueryWithParams, REFRESH_KEY_CACHE_TTL_SECONDS } from './QueryCache';
 import { DriverFactory, DriverFactoryByDataSource } from './DriverFactory';
 import { QueryQueue } from './QueryQueue';
 import type { QueryQueueOptions } from './QueryQueue';
@@ -790,7 +790,7 @@ export class PreAggregations {
     await Promise.all(R.uniq(members.map(({ preAggregation }) => preAggregation.dataSource || 'default')).flatMap(
       dataSource => group.invalidateKeyQueries.map(sqlQuery => this.queryCache.cacheRefreshKeyResult(
         sqlQuery,
-        this.queryCache.preAggregationRefreshKeyExpiration(sqlQuery),
+        REFRESH_KEY_CACHE_TTL_SECONDS,
         { waitForRenew: true, priority: QueuePriority.Background, requestId, dataSource },
       ))
     ));

@@ -1168,7 +1168,7 @@ describe('QueryOrchestrator', () => {
     ).toBe(true);
   });
 
-  test('in memory expire', async () => {
+  test('expireSecs expires the result, but not a refresh key before its renewal threshold', async () => {
     const query = (id: number): TestQueryBody => ({
       query: 'SELECT * FROM orders',
       values: [],
@@ -1199,9 +1199,9 @@ describe('QueryOrchestrator', () => {
     // early by the clock, so wait past the expiry rather than up to it
     await mockDriver.delay(2100);
     await queryOrchestrator.fetchQuery(query(2));
-    expect(
-      mockDriver.executedQueries.filter(q => typeof q === 'string' && q.match(/timestamptz/)).length
-    ).toBe(2);
+    const runs = (pattern: RegExp) => mockDriver.executedQueries.filter(q => typeof q === 'string' && q.match(pattern)).length;
+    expect(runs(/^SELECT \* FROM orders$/)).toBe(2);
+    expect(runs(/timestamptz/)).toBe(1);
   });
 
   test('load cache should respect external flag', async () => {

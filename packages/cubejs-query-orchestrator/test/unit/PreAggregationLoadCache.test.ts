@@ -110,6 +110,24 @@ describe('how often a refresh key query of a pre-aggregation runs', () => {
     expect(query).toHaveBeenCalledTimes(runs);
   });
 
+  test.each([
+    { name: 'a lambda source query', every: 24 * 60 * 60, expireSecs: 60 * 60, readAfter: 2 * HOUR },
+    { name: 'a regular query', every: 7 * 24 * 60 * 60, expireSecs: 24 * 60 * 60, readAfter: 25 * HOUR },
+  ])('a refresh key inherited from the cube that $name cached first', async ({ every, expireSecs, readAfter }) => {
+    const { query, queryCache, preAggregations } = setup();
+    const read = () => new PreAggregationLoadCache(unusedDriverFactory, queryCache, preAggregations)
+      .keyQueryResult(everyQuery(every), true, 0);
+
+    const [cached] = await Promise.all(queryCache.loadRefreshKeys([everyQuery(every)], expireSecs, { dataSource: 'default' }));
+    jest.setSystemTime(start + readAfter);
+    expect(await read()).toEqual(cached);
+    expect(query).toHaveBeenCalledTimes(1);
+
+    jest.setSystemTime(start + every * 1000 + 1);
+    expect(await read()).not.toEqual(cached);
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
   test('the watermark of a refresh group with every: 1 day', async () => {
     const { query, preAggregations } = setup();
     const group = { id: 'orders.etl', invalidateKeyQueries: [everyQuery(24 * 60 * 60)], version: 'v1' };

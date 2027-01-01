@@ -42,7 +42,7 @@ describe('local refresh key SQL cache compatibility', () => {
 
   test.each([
     { name: 'daily TTL keeps the value after an hour', ttl: 86400, threshold: 86400, interval: 600, elapsed: 3600000, changes: false },
-    { name: 'short TTL expires before the threshold', ttl: 60, threshold: 86400, interval: 60, elapsed: 120000, changes: true },
+    { name: 'a TTL shorter than the threshold keeps the value until the threshold', ttl: 60, threshold: 86400, interval: 60, elapsed: 120000, changes: false },
     { name: 'threshold is measured from the write time', ttl: 86400, threshold: 120, interval: 60, elapsed: 120001, changes: true },
     { name: 'does not renew early at a wall-clock threshold boundary', ttl: 86400, threshold: 120, interval: 60, elapsed: 83001, changes: false },
   ])('$name', async ({ ttl, threshold, interval, elapsed, changes }) => {
@@ -65,7 +65,7 @@ describe('local refresh key SQL cache compatibility', () => {
     expect(local.factory).not.toHaveBeenCalled();
   });
 
-  test.each([3600, 86400])('readers with different TTLs retain the stored TTL %i', async firstTtl => {
+  test.each([3600, 86400])('readers with different TTLs keep the value until the threshold (first TTL %i)', async firstTtl => {
     const { q, make } = setup();
     const secondTtl = firstTtl === 3600 ? 86400 : 3600;
 
@@ -80,12 +80,9 @@ describe('local refresh key SQL cache compatibility', () => {
       expect(await second.cache.cacheRefreshKeyResult(q, secondTtl, { dataSource: 'default', waitForRenew: true })).toEqual(before);
       expect(secondSet).not.toHaveBeenCalled();
       jest.setSystemTime(start + 3600001);
-      const after = await second.cache.cacheRefreshKeyResult(q, secondTtl, { dataSource: 'default', waitForRenew: true });
-      if (firstTtl === 3600) {
-        expect(after).not.toEqual(before);
-      } else {
-        expect(after).toEqual(before);
-      }
+      expect(await second.cache.cacheRefreshKeyResult(q, secondTtl, { dataSource: 'default', waitForRenew: true })).toEqual(before);
+      jest.setSystemTime(start + 86400001);
+      expect(await second.cache.cacheRefreshKeyResult(q, secondTtl, { dataSource: 'default', waitForRenew: true })).not.toEqual(before);
       if (localRefreshKey) {
         expect(first.factory).not.toHaveBeenCalled();
         expect(second.factory).not.toHaveBeenCalled();

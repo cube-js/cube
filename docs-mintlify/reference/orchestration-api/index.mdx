@@ -258,8 +258,8 @@ option and job status.
 
 - Right after the data changes, a job with `"force": false` can report `done` without
   rebuilding the table, because it can use a `refresh_key` result that is up to an hour
-  old, or up to `every` old if `every` is longer than an hour. To avoid this, leave out
-  `"force": false`.
+  old. If the `refresh_key` has `sql` and an `every` longer than an hour, the result can be
+  up to `every` old. To avoid this, leave out `"force": false`.
 - A job for a pre-aggregation whose SQL reads [`WATERMARKS`][ref-watermarks] can build it for
   the previous load. This happens with or without `"force": false`, because the job can use a
   `watermark` value that is up to an hour old, or up to `watermark.every` old if that's longer
