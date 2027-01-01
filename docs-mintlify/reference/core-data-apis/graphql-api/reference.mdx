@@ -74,7 +74,7 @@ result:
 | `orderBy` | [`RootOrderByInput`](#rootorderbyinput) | The sort order, by members of any cube or view. If the query has no `orderBy`, the [default order][ref-default-order] applies |
 | `limit` | `Int` | The [row limit][ref-row-limit], 10,000 rows by default |
 | `offset` | `Int` | The number of rows to skip, `0` by default |
-| `timezone` | `String` | The [time zone][ref-time-zone] of the query, as a [TZ Database Name][link-tz], e.g., `America/Los_Angeles`. `UTC` by default |
+| `timezone` | `String` | The time zone of the query, as a [TZ Database Name][link-tz], e.g., `America/Los_Angeles`. If not set, the [default time zone][ref-time-zone] of your deployment, which is `UTC` unless you change it |
 | `cache` | `String` | The [cache strategy][ref-cache-control], such as `must-revalidate`. `stale-if-slow` by default |
 | `ungrouped` | `Boolean` | Set to `true` to run an [ungrouped query][ref-ungrouped-query]. `false` by default |
 
