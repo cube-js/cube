@@ -1,0 +1,35 @@
+name: Temporary benchmark of the :dev image
+on:
+  pull_request:
+    paths: ['.github/workflows/tmp-bench-dev-image.yml']
+permissions:
+  contents: read
+jobs:
+  bench:
+    name: bench ${{ matrix.variant }} ${{ matrix.run }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    services:
+      registry:
+        image: registry:2
+        ports: ['5000:5000']
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [old, both, vizard, vizard-late, both-late]
+        run: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: network=host
+          cleanup: false
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./packages/cubejs-docker/bench/${{ matrix.variant }}.Dockerfile
+          platforms: linux/amd64
+          outputs: type=registry,compression=zstd,oci-mediatypes=true
+          provenance: false
+          tags: localhost:5000/cubejs/cube:bench
