@@ -780,16 +780,13 @@ and `granularity`, the granularity name, such as `month`. A `tableColumns`
 column has that name, and so does `granularity.name` in
 [`annotation`](#annotation).
 
-The API returns most named formats, such as `currency_2`, as an object with the name in
-`alias`. Pass the name, because `currency` and `locale` have no effect with the object.
-For example, for a measure in euros:
+For example, for a measure in euros with the `currency_2` format:
 
 ```javascript
 const column = resultSet.tableColumns().find(({ key }) => key === 'orders.amount')
 
 formatValue(1234.5, {
   ...column,
-  format: column.format?.alias ?? column.format,
   locale: 'de-DE'
 })
 // '1.234,5€'
@@ -1041,9 +1038,6 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   [`chartPivot`](#chartpivot) and [`series`](#series) merge the rows with the same
   dimension values, and keep the measures of the last one. Use [`rawData`](#rawdata) to
   get all rows.
-- [`formatValue`](#formatvalue) and [`getFormat`](#getformat) ignore `currency` and
-  `locale` with a custom [d3-format][link-d3-format]. Separators are always in the US
-  style, and a `$` in the format stays a `$`.
 - In a data blending or a compare date range query, the client joins the rows of the
   queries by position, and drops the rows that the shortest result doesn't have. For
   example, comparing the days of January and February drops the last days of January.
