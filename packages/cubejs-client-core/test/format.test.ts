@@ -71,6 +71,27 @@ describe('formatValue', () => {
     expect(formatValue(1500, { type: 'number', format: { type: 'custom-numeric', value: '.2s' } })).toBe('1.5k');
   });
 
+  it('custom-numeric formats apply locale and currency like named formats', () => {
+    const currency2 = { type: 'custom-numeric', value: '$,.2~f', alias: 'currency_2' } as const;
+    expect(formatValue(1234.5, { type: 'number', format: currency2, currency: 'EUR', locale: 'de-DE' })).toBe('1.234,5€');
+    expect(formatValue(1234.5, { type: 'number', format: currency2, currency: 'EUR', locale: 'en-US' })).toBe('€1,234.5');
+    expect(formatValue(1234.5, { type: 'number', format: currency2, locale: 'en-US' })).toBe('$1,234.5');
+
+    const abbr = { type: 'custom-numeric', value: '.2~s', alias: 'abbr' } as const;
+    expect(formatValue(1234567, { type: 'number', format: abbr, locale: 'de-DE' })).toBe('1,2M');
+
+    // A d3-format specifier without an alias
+    const custom = { type: 'custom-numeric', value: '$,.1f' } as const;
+    expect(formatValue(1234.5, { type: 'number', format: custom, currency: 'EUR', locale: 'nl-NL' })).toBe('€1.234,5');
+
+    const { formatString, formatFunc } = getFormat(
+      { type: 'number', format: currency2, currency: 'EUR' },
+      { locale: 'de-DE' }
+    );
+    expect(formatString).toBe('$,.2~f');
+    expect(formatFunc('1234.5')).toBe('1.234,5€');
+  });
+
   it('format: custom-time', () => {
     expect(formatValue('2024-03-15T10:30:00.000', { type: 'time', format: { type: 'custom-time', value: '%Y-%m-%d' } })).toBe('2024-03-15');
     expect(formatValue('2024-03-15T10:30:00.000', { type: 'time', format: { type: 'custom-time', value: '%H:%M' } })).toBe('10:30');
