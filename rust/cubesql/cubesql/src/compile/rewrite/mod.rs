@@ -847,11 +847,40 @@ fn expr_column_name(expr: &Expr, cube: &Option<String>) -> String {
     }
 }
 
+#[cfg(not(test))]
+fn parse_pattern(pattern: &str) -> Pattern<LogicalPlanLanguage> {
+    pattern.parse().unwrap()
+}
+
+/// Every test builds all rules for its own model. Without optimizations, parsing their patterns
+/// took most of the time of a test, so they are parsed once per process.
+#[cfg(test)]
+fn parse_pattern(pattern: &str) -> Pattern<LogicalPlanLanguage> {
+    use std::{
+        collections::HashMap,
+        sync::{LazyLock, RwLock},
+    };
+
+    static PARSED: LazyLock<RwLock<HashMap<String, Arc<Pattern<LogicalPlanLanguage>>>>> =
+        LazyLock::new(Default::default);
+
+    let parsed = PARSED.read().unwrap().get(pattern).cloned();
+    let parsed = parsed.unwrap_or_else(|| {
+        let parsed = Arc::new(pattern.parse().unwrap());
+        PARSED
+            .write()
+            .unwrap()
+            .insert(pattern.to_string(), Arc::clone(&parsed));
+        parsed
+    });
+    parsed.as_ref().clone()
+}
+
 pub fn rewrite(name: &str, searcher: String, applier: String) -> CubeRewrite {
     Rewrite::new(
         name.to_string(),
-        searcher.parse::<Pattern<LogicalPlanLanguage>>().unwrap(),
-        applier.parse::<Pattern<LogicalPlanLanguage>>().unwrap(),
+        parse_pattern(&searcher),
+        parse_pattern(&applier),
     )
     .unwrap()
 }
@@ -867,7 +896,7 @@ where
 {
     Rewrite::new(
         name.to_string(),
-        searcher.parse::<Pattern<LogicalPlanLanguage>>().unwrap(),
+        parse_pattern(&searcher),
         TransformingPattern::new(applier.as_str(), move |egraph, _, subst| {
             transform_fn(egraph, subst)
         }),
@@ -890,7 +919,7 @@ where
 {
     Rewrite::new(
         name.to_string(),
-        searcher.parse::<Pattern<LogicalPlanLanguage>>().unwrap(),
+        parse_pattern(&searcher),
         MultiTransformingPattern::new(applier.as_str(), transform_fn),
     )
     .unwrap()
@@ -907,7 +936,7 @@ where
 {
     Rewrite::new(
         name.to_string(),
-        searcher.parse::<Pattern<LogicalPlanLanguage>>().unwrap(),
+        parse_pattern(&searcher),
         TransformingPattern::new(applier.as_str(), transform_fn),
     )
     .unwrap()
@@ -926,10 +955,10 @@ where
     Rewrite::new(
         name.to_string(),
         ChainSearcher {
-            main: main_searcher.parse().unwrap(),
+            main: parse_pattern(&main_searcher),
             chain: chain
                 .into_iter()
-                .map(|(var, pattern)| (var.parse().unwrap(), pattern.parse().unwrap()))
+                .map(|(var, pattern)| (var.parse().unwrap(), parse_pattern(&pattern)))
                 .collect(),
         },
         TransformingPattern::new(applier.as_str(), move |egraph, _, subst| {
@@ -952,10 +981,10 @@ where
     Rewrite::new(
         name.to_string(),
         ChainSearcher {
-            main: main_searcher.parse().unwrap(),
+            main: parse_pattern(&main_searcher),
             chain: chain
                 .into_iter()
-                .map(|(var, pattern)| (var.parse().unwrap(), pattern.parse().unwrap()))
+                .map(|(var, pattern)| (var.parse().unwrap(), parse_pattern(&pattern)))
                 .collect(),
         },
         TransformingPattern::new(applier.as_str(), transform_fn),
@@ -1074,8 +1103,8 @@ impl ListNodeSearcher {
         Self {
             list_type,
             list_var: list_var.parse().unwrap(),
-            list_pattern: list_pattern.parse().unwrap(),
-            elem_pattern: elem_pattern.parse().unwrap(),
+            list_pattern: parse_pattern(list_pattern),
+            elem_pattern: parse_pattern(elem_pattern),
             top_level_elem_vars: vec![],
             min_elements: 1,
             per_elem: false,
@@ -2750,7 +2779,7 @@ where
 {
     pub fn new(pattern: &str, vars_to_substitute: T) -> Self {
         Self {
-            pattern: pattern.parse().unwrap(),
+            pattern: parse_pattern(pattern),
             vars_to_substitute,
         }
     }
@@ -2792,7 +2821,7 @@ where
 {
     pub fn new(pattern: &str, substitutions: T) -> Self {
         Self {
-            pattern: pattern.parse().unwrap(),
+            pattern: parse_pattern(pattern),
             substitutions,
         }
     }
