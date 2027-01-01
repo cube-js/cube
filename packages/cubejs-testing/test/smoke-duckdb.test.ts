@@ -668,6 +668,22 @@ describe('duckdb', () => {
     expect(response.rawData()[0]['Orders.count']).toBe('4');
   });
 
+  test('fillMissingDates keeps the values with a custom granularity in weeks', async () => {
+    const resultSet = await client.load({
+      measures: ['Orders.count'],
+      timeDimensions: [{
+        dimension: 'Orders.createdAt',
+        granularity: 'oneWeek',
+        dateRange: ['2020-01-01', '2020-01-12'],
+      }],
+    });
+
+    expect(resultSet.chartPivot().map((row) => [row.x, row['Orders.count']])).toEqual([
+      ['2019-12-30T00:00:00.000', 5],
+      ['2020-01-06T00:00:00.000', 0],
+    ]);
+  });
+
   test('custom time granularity with origin', async () => {
     const response = await client.load({
       measures: [

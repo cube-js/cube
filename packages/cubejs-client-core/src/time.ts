@@ -192,6 +192,19 @@ function alignToOrigin(startDate: dayjs.Dayjs, interval: ParsedInterval, origin:
   return alignedDate;
 }
 
+/**
+ * Returns the origin of a custom granularity that doesn't set one: the start of the current year,
+ * or the Monday of its week if the interval is only in weeks, plus the offset.
+ * Keep in sync with Granularity in @cubejs-backend/schema-compiler.
+ */
+function defaultOrigin(interval: ParsedInterval, offset?: SqlInterval): dayjs.Dayjs {
+  const yearStart = internalDayjs().startOf('year');
+  const isWeekOnly = Object.keys(interval).length === 1 && Boolean(interval.week);
+  const origin = isWeekOnly ? yearStart.startOf('week') : yearStart;
+
+  return offset ? addInterval(origin, parseSqlInterval(offset)) : origin;
+}
+
 export const dayRange = (from: any, to: any, annotations?: Record<string, { granularity?: Granularity }>): DayRange => ({
   by: (value: any) => {
     const results = [];
@@ -229,14 +242,9 @@ export const dayRange = (from: any, to: any, annotations?: Record<string, { gran
         // origin and offset are mutually exclusive
         // If either is specified, align to it
         if (customGranularity.origin || customGranularity.offset) {
-          let origin;
-          if (customGranularity.origin) {
-            // Absolute origin time
-            origin = internalDayjs(customGranularity.origin);
-          } else {
-            // offset is relative to start of year
-            origin = addInterval(internalDayjs().startOf('year'), parseSqlInterval(customGranularity.offset!));
-          }
+          const origin = customGranularity.origin
+            ? internalDayjs(customGranularity.origin)
+            : defaultOrigin(intervalParsed, customGranularity.offset);
 
           // Align the value to the origin to find the actual bucket start
           intervalStart = alignToOrigin(intervalStart, intervalParsed, origin);
@@ -265,10 +273,10 @@ export const timeSeriesFromCustomInterval = (from: string, to: string, granulari
   const intervalParsed = parseSqlInterval(granularity.interval);
   const start = internalDayjs(from);
   const end = internalDayjs(to);
-  let origin = granularity.origin ? internalDayjs(granularity.origin) : internalDayjs().startOf('year');
-  if (granularity.offset) {
-    origin = addInterval(origin, parseSqlInterval(granularity.offset));
-  }
+  // origin and offset are mutually exclusive
+  const origin = granularity.origin
+    ? internalDayjs(granularity.origin)
+    : defaultOrigin(intervalParsed, granularity.offset);
   let alignedStart = alignToOrigin(start, intervalParsed, origin);
 
   const dates = [];

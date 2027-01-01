@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import ko from 'dayjs/locale/ko';
 import ResultSet from '../src/ResultSet.js';
+import type { Granularity } from '../src/time.js';
 
 describe('ResultSet Granularity', () => {
   describe('chartPivot', () => {
@@ -496,5 +497,94 @@ describe('ResultSet Granularity', () => {
         },
       ]);
     });
+  });
+});
+
+describe('ResultSet with a custom granularity in weeks', () => {
+  // The default origin is the start of the current year. January 1, 2026 is a Thursday.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 6, 1) });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const query = {
+    measures: ['Orders.count'],
+    timeDimensions: [{
+      dimension: 'Orders.createdAt',
+      granularity: 'custom',
+      dateRange: ['2026-06-01T00:00:00.000', '2026-06-28T23:59:59.999'],
+    }],
+    timezone: 'UTC',
+  };
+
+  const resultSet = (granularity: Granularity, dates: string[]) => new ResultSet({
+    queryType: 'regularQuery',
+    pivotQuery: query,
+    results: [{
+      query,
+      data: dates.map((date, i) => ({
+        'Orders.createdAt.custom': date,
+        'Orders.createdAt': date,
+        'Orders.count': i + 1,
+      })),
+      annotation: {
+        measures: {
+          'Orders.count': {
+            title: 'Orders Count', shortTitle: 'Count', type: 'number', drillMembers: ['Orders.id'],
+          },
+        },
+        dimensions: {},
+        segments: {},
+        timeDimensions: {
+          'Orders.createdAt.custom': {
+            title: 'Orders Created at', shortTitle: 'Created at', type: 'time', granularity,
+          },
+        },
+      },
+    }],
+  } as any);
+
+  // The dates are those that the schema compiler makes for the same granularity
+  const cases: [string, Granularity, string[]][] = [
+    ['1 week', { interval: '1 week' }, ['2026-06-01', '2026-06-08', '2026-06-15', '2026-06-22']],
+    ['2 weeks', { interval: '2 weeks' }, ['2026-06-01', '2026-06-15']],
+    [
+      '1 week with an offset',
+      { interval: '1 week', offset: '2 days' },
+      ['2026-05-27', '2026-06-03', '2026-06-10', '2026-06-17', '2026-06-24'],
+    ],
+    [
+      '1 week with an origin',
+      { interval: '1 week', origin: '2026-01-01' },
+      ['2026-05-28', '2026-06-04', '2026-06-11', '2026-06-18', '2026-06-25'],
+    ],
+    [
+      'weeks mixed with another unit',
+      { interval: '1 week 2 days' },
+      ['2026-05-25', '2026-06-03', '2026-06-12', '2026-06-21'],
+    ],
+  ];
+
+  test.each(cases)('fillMissingDates keeps the values: %s', (_name, granularity, days) => {
+    const dates = days.map((day) => `${day}T00:00:00.000`);
+
+    expect(resultSet(granularity, dates).tablePivot()).toEqual(dates.map((date, i) => ({
+      'Orders.createdAt.custom': date,
+      'Orders.count': i + 1,
+    })));
+  });
+
+  test('drillDown covers the clicked week when the granularity has an offset', () => {
+    const granularity = { interval: '1 week', offset: '2 days' };
+
+    expect(
+      resultSet(granularity, ['2026-06-10T00:00:00.000']).drillDown({ xValues: ['2026-06-10T00:00:00.000'] })?.timeDimensions
+    ).toEqual([{
+      dimension: 'Orders.createdAt',
+      dateRange: ['2026-06-10T00:00:00.000', '2026-06-16T23:59:59.999'],
+    }]);
   });
 });
