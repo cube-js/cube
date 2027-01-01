@@ -400,6 +400,48 @@ describe('HttpTransport', () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
+    test.each([
+      ['without a timeout', {}],
+      ['with a caller signal', { signal: new AbortController().signal }],
+    ])('cancels the response body when the reader stops early, %s', async (_name, options) => {
+      const cancel = vi.fn();
+      mockedFetch.mockImplementationOnce(() => Promise.resolve({
+        ok: true,
+        status: 200,
+        // The server still has rows to send: the body never closes by itself.
+        body: new ReadableStream<Uint8Array>({
+          pull(controller) {
+            controller.enqueue(new TextEncoder().encode('{"data":[["a"]]}\n'));
+          },
+          cancel,
+        }),
+      } as Response));
+      const transport = new HttpTransport({ authorization: 'token', apiUrl });
+      const { stream } = transport.requestStream('cubesql', { method: 'POST', ...options });
+
+      // eslint-disable-next-line no-unreachable-loop
+      for await (const _chunk of await stream()) {
+        break;
+      }
+
+      expect(cancel).toHaveBeenCalledTimes(1);
+    });
+
+    test('cancels the unread body of a failed response', async () => {
+      const cancel = vi.fn();
+      mockedFetch.mockImplementationOnce(() => Promise.resolve({
+        ok: false,
+        status: 500,
+        statusText: 'Error',
+        body: new ReadableStream<Uint8Array>({ cancel }),
+      } as Response));
+      const transport = new HttpTransport({ authorization: 'token', apiUrl });
+      const { stream } = transport.requestStream('cubesql', { method: 'POST' });
+
+      await expect(stream()).rejects.toThrow('HTTP 500');
+      expect(cancel).toHaveBeenCalledTimes(1);
+    });
+
     test('aborts the request when it fails', async () => {
       mockedFetch.mockImplementationOnce(() => Promise.resolve({ ok: false, status: 500, statusText: 'Error' } as Response));
       const transport = new HttpTransport({ authorization: 'token', apiUrl });

@@ -221,8 +221,9 @@ export class HttpTransport implements ITransport<Response> {
       timeoutId = setTimeout(() => controller?.abort(), effectiveFetchTimeout);
     }
 
-    // A pending timer or an open request keeps a Node.js process alive, so release both as
-    // soon as the stream ends or the reader stops. Aborting after the body was read does nothing.
+    // A pending timer keeps a Node.js process alive, so clear it once the stream ends or the
+    // reader stops, and abort the request this method started. An unread body is cancelled in
+    // responseChunks, whoever owns the signal.
     const release = () => {
       if (timeoutId !== undefined) {
         clearTimeout(timeoutId);
@@ -246,6 +247,7 @@ export class HttpTransport implements ITransport<Response> {
       });
 
       if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
 
