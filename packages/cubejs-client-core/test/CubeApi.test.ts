@@ -665,6 +665,32 @@ describe('CubeApi cubeSql', () => {
     ).rejects.toThrow('Post-Processing Error: Cast error: Error parsing \'2026-05-01\' as timestamp');
   });
 
+  // The SQL API sends its errors with status 200, so they are found while the body is parsed
+  test.each([
+    ['a planning error', 'Error during planning: Invalid identifier \'nope\'', 'Error during planning: Invalid identifier \'nope\''],
+    ['an error chunk after the schema', cubeSqlResponseBodyWithError, 'Post-Processing Error: Cast error: Error parsing \'2026-05-01\' as timestamp'],
+  ])('should pass %s to the callback', async (_name, body, message) => {
+    vi.spyOn(HttpTransport.prototype, 'request').mockImplementation(() => ({
+      subscribe: (cb) => Promise.resolve(cb({
+        status: 200,
+        text: () => Promise.resolve(JSON.stringify({ error: body })),
+      } as any,
+      async () => undefined as any))
+    }));
+
+    const cubeApi = new CubeApi('token', {
+      apiUrl: 'http://localhost:4000/cubejs-api/v1',
+    });
+
+    const callback = vi.fn();
+    cubeApi.cubeSql('SELECT nope FROM orders', {}, callback);
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalled());
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback.mock.calls[0][0]).toBeInstanceOf(Error);
+    expect(callback.mock.calls[0][0].message).toBe(message);
+  });
+
   // Regression: a large result returned in a single data chunk must not be spread
   // into `rows.push(...)` — beyond ~123k elements that overflows V8's argument-count
   // limit with "RangeError: Maximum call stack size exceeded".

@@ -65,6 +65,14 @@ describe('duckdb', () => {
     ]);
   });
 
+  test('cubeSql passes a SQL API error to its callback', async () => {
+    const error = await new Promise<Error | null>((resolve) => {
+      client.cubeSql('SELECT nope FROM Orders', {}, (e) => resolve(e));
+    });
+
+    expect(error?.message).toContain('nope');
+  });
+
   test('numeric measure filter - uses CAST', async () => {
     const response = await client.load({
       measures: [
