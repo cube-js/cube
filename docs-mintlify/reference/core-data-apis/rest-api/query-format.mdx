@@ -389,13 +389,16 @@ Use one of these formats, with `second`, `minute`, `hour`, `day`, `week`,
 
 You can also use the formats in the first four rows inside `from … to …`. The
 range goes from the start of the first period to the end of the second:
-`from last month to yesterday` starts on the first of last month. Other words next
-to these formats can change the range: see [Limitations](#limitations).
+`from last month to yesterday` starts on the first of last month. Adding `start of`
+to the first period or `end of` to the second doesn't change the range. Any other
+words next to these formats can give wrong dates without an error: see
+[Limitations](#limitations).
 
-Cube parses any other text with the [Chrono][link-chrono] library. If the text
-names one date, it covers that day: `January 2025` is only January 1. To cover
-all of January, pass its first and last dates. If the text has `hour`, `minute`
-or `second`, it covers that hour, minute or second, as in `2 hours ago`.
+Cube parses any other text with the [Chrono][link-chrono] library. A date covers
+that day, and a month only its first day: `January 2025` is only January 1, and
+`from January 2025 to March 2025` ends on March 1. To cover whole months, pass the
+first and last dates. Text such as `2 hours ago`, with `hour`, `minute` or
+`second`, covers that hour, minute or second.
 
 ### Compare date ranges
 
@@ -430,14 +433,23 @@ The JavaScript SDK does it for you. The response has a result for each range. Se
   `filters`.
 - `measureFilter` on a calculated measure doesn't apply the filters of the measures
   it references. Repeat their conditions in `filters`.
-- A date range can't start or end partway through a relative period such as
-  `last week`, and covers that whole period instead. For example,
-  `from monday to friday last week` covers all of last week, and
-  `from now to start of next month` covers only next month. Pass the first and last
-  dates instead.
+- Cube recognizes a period such as `last week` only with `this`, `last` or `next`.
+  A number can follow only `last` or `next`, in digits. Other wording can cover a
+  single day: `last two weeks` and `past 2 weeks` cover only the day two weeks ago.
+  Write `last 2 weeks` instead.
 - Outside `from … to …`, Cube ignores the words around a period such as `yesterday`
   or `last week`. For example, `yesterday to now` covers only yesterday. Write
   `from yesterday to now` instead.
+- Inside `from … to …`, extra words next to a period such as `last week` can make
+  Cube cover one whole period and ignore the rest. For example,
+  `from friday last week to yesterday` covers all of last week, and
+  `from now to start of next month` covers only next month. Pass the first and last
+  dates instead.
+- Inside `from … to …`, extra words next to `today`, `yesterday` or `tomorrow` can
+  give wrong dates. For example, `from today to 2 weeks from today` covers only
+  today. Write `from today to 2 weeks from now`, or pass the first and last dates.
+- `from 2026-12-31 to 2 hours ago` starts at noon on December 31. Pass an array with
+  a start and an end time instead.
 
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-load]: /api-reference/data/json-query
