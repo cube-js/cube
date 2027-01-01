@@ -460,8 +460,6 @@ These queries fail:
 - Selecting a measure that returns a time, such as `max` over a time column. The
   status is `200`, with the message in `errors`. Use the REST (JSON) API instead
   ([#8153](https://github.com/cube-js/cube/issues/8153)).
-- `@include` and `@skip` with a literal `true` or `false` return `500`. Pass a
-  variable instead.
 - A filter whose variable isn't set or is `null` can return `500`, even if the
   variable is optional. Set every variable that a filter uses.
 - A query that takes too long returns `500` with the message `Continue wait`.

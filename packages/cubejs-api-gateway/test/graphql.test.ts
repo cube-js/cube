@@ -624,6 +624,29 @@ describe('getJsonQueryFromGraphQLQuery', () => {
     });
   });
 
+  it.each([
+    ['@include(if: true)', true],
+    ['@include(if: false)', false],
+    ['@skip(if: true)', false],
+    ['@skip(if: false)', true],
+  ])('applies %s the same way with a literal as with a variable', (directive, selected) => {
+    const expected = {
+      measures: ['Orders.count'],
+      ...(selected && { dimensions: ['Orders.status'] }),
+    };
+    const literal = directive.includes('true');
+
+    expect(getJsonQueryFromGraphQLQuery(
+      `{ cube { orders { count status ${directive} } } }`,
+      metaConfig
+    )).toEqual(expected);
+    expect(getJsonQueryFromGraphQLQuery(
+      `query ($flag: Boolean!) { cube { orders { count status ${directive.replace(/true|false/, () => '$flag')} } } }`,
+      metaConfig,
+      { flag: literal }
+    )).toEqual(expected);
+  });
+
   it('accepts a query wrapped in an array', () => {
     expect(getJsonQueryFromGraphQLQuery(['query { cube { orders { count } } }'], metaConfig)).toEqual({
       measures: ['Orders.count'],
