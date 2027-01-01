@@ -49,8 +49,8 @@ jobs:
       contents: read
       actions: read # find and download dependencies from earlier runs
     with:
-      # PRs only check that Cube Store builds and links there. cubestore_linux keeps full optimization here,
-      # and rust-cubestore-master.yml and publish.yml keep it for these targets.
+      # PRs only check that Cube Store builds and links there. cubestore_linux keeps full optimization here for
+      # one target, and rust-cubestore-master.yml and publish.yml keep it for all.
       opt-level: 0
 
   cubestore_linux:
@@ -58,3 +58,5 @@ jobs:
     permissions:
       contents: read
       actions: read # find and download dependencies from earlier runs
+    with:
+      opt-level: 0 # see cubestore above
