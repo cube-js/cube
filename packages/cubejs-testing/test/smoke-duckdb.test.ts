@@ -611,7 +611,7 @@ describe('duckdb', () => {
     ]);
   });
 
-  test('GraphQL applies a date range on another time dimension than the selected one', async () => {
+  async function graphqlRequest(query: string): Promise<any> {
     const baseUrl = birdbox.configuration.apiUrl.replace('/cubejs-api/v1', '');
     const res = await fetch(`${baseUrl}/cubejs-api/graphql`, {
       method: 'POST',
@@ -619,29 +619,42 @@ describe('duckdb', () => {
         'Content-Type': 'application/json',
         Authorization: DEFAULT_API_TOKEN,
       },
-      body: JSON.stringify({
-        query: `{
-          cube {
-            orders(
-              where: { completedAt: { inDateRange: ["2020-02-01", "2020-02-29"] } }
-              orderBy: { createdAt: asc }
-            ) {
-              count
-              createdAt { day }
-            }
-          }
-        }`,
-      }),
+      body: JSON.stringify({ query }),
     });
+    return res.json();
+  }
+
+  test('GraphQL applies a date range on another time dimension than the selected one', async () => {
+    const result = await graphqlRequest(`{
+      cube {
+        orders(
+          where: { completedAt: { inDateRange: ["2020-02-01", "2020-02-29"] } }
+          orderBy: { createdAt: asc }
+        ) {
+          count
+          createdAt { day }
+        }
+      }
+    }`);
 
     // Only orders 1 and 2 were completed in February
-    expect(await res.json()).toMatchObject({
+    expect(result).toMatchObject({
       data: {
         cube: [
           { orders: { count: 1, createdAt: { day: '2020-01-01T00:00:00.000Z' } } },
           { orders: { count: 1, createdAt: { day: '2020-01-02T00:00:00.000Z' } } },
         ],
       },
+    });
+  });
+
+  test.each([
+    ['notInDateRange', 'completedAt: { notInDateRange: "last year" }', 5],
+    ['OR', 'OR: [{ completedAt: { inDateRange: "from February 1 2020 to February 29 2020" } }]', 2],
+    ['a time measure', 'maxCreatedAt: { inDateRange: "from January 1 2020 to January 31 2020" }', 5],
+  ])('GraphQL relative date range in %s', async (_name, where, count) => {
+    expect(await graphqlRequest(`{ cube { orders(where: { ${where} }) { count } } }`)).toMatchObject({
+      data: { cube: [{ orders: { count } }] },
     });
   });
 });

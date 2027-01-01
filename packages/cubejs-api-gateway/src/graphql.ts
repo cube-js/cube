@@ -154,18 +154,18 @@ function mapWhereOperator(operator: string, value: any) {
   }
 }
 
-function mapWhereValue(operator: string, value: any): undefined | string | string[] {
-  value = Array.isArray(value) ? value.map(v => v.toString()) : [value.toString()];
+function mapWhereValue(operator: string, value: any): undefined | string[] {
+  const values = Array.isArray(value) ? value.map(v => v.toString()) : [value.toString()];
 
-  if (operator === 'set') {
-    return undefined;
-  } else if (['inDateRange', 'notInDateRange'].includes(operator)) {
-    if (value.length === 1 && !/^\d\d\d\d-\d\d-\d\d/.test(value[0])) {
-      return value[0].toString();
-    }
-  }
+  return operator === 'set' ? undefined : values;
+}
 
-  return value;
+/**
+ * A time dimension takes a relative date range, such as `last week`, as a string. In a filter it's
+ * the only element of `values`.
+ */
+function valuesToDateRange(values: string[]): string | string[] {
+  return values.length === 1 && !/^\d\d\d\d-\d\d-\d\d/.test(values[0]) ? values[0] : values;
 }
 
 function safeName(name: string) {
@@ -439,10 +439,10 @@ export function getJsonQuery(metaConfig: any, args: Record<string, any>, infos: 
     const [cubeName, memberName] = member.split('.');
     return getMemberType(metaConfig, cubeName, memberName) === MemberTypeEnum.MEASURES;
   };
-  const dateRanges = new Map<string, any>();
+  const dateRanges = new Map<string, string | string[]>();
   filters = filters.filter((f) => {
     if (f.operator === 'inDateRange' && !dateRanges.has(f.member) && !isMeasure(f.member)) {
-      dateRanges.set(f.member, f.values);
+      dateRanges.set(f.member, valuesToDateRange(f.values));
       return false;
     }
 

@@ -598,6 +598,30 @@ describe('getJsonQueryFromGraphQLQuery', () => {
         filters: [{ member: 'Orders.lastCompletedAt', operator: 'inDateRange', values: march }],
       });
     });
+
+    it('passes a relative range as a string in a time dimension and as an array in a filter', () => {
+      expect(getJsonQueryFromGraphQLQuery(`{
+        cube {
+          orders(where: {
+            createdAt: { inDateRange: "last month" }
+            lastCompletedAt: { inDateRange: "last week" }
+            completedAt: { notInDateRange: "yesterday" }
+            OR: [{ completedAt: { inDateRange: ["last year"] } }]
+          }) {
+            count
+            createdAt { day }
+          }
+        }
+      }`, metaWithTimes)).toEqual({
+        measures: ['Orders.count'],
+        timeDimensions: [{ dimension: 'Orders.createdAt', granularity: 'day', dateRange: 'last month' }],
+        filters: [
+          { member: 'Orders.lastCompletedAt', operator: 'inDateRange', values: ['last week'] },
+          { member: 'Orders.completedAt', operator: 'notInDateRange', values: ['yesterday'] },
+          { or: [{ member: 'Orders.completedAt', operator: 'inDateRange', values: ['last year'] }] },
+        ],
+      });
+    });
   });
 
   it('accepts a query wrapped in an array', () => {

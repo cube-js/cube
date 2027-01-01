@@ -423,6 +423,12 @@ The GraphQL API doesn't support these features. Use the
 
 These queries return a wrong result without an error:
 
+- In a query that has a [rolling window][ref-rolling-window] measure and selects no
+  time dimension, Cube applies the window to every `inDateRange` filter outside `AND`
+  and `OR`, even one on another time dimension. Put a filter on another time dimension
+  in `AND`:
+  `where: { AND: [{ completed_at: { inDateRange: ["2025-01-01", "2025-01-31"] } }] }`.
+  Leave the filter on the window's time dimension outside `AND`.
 - Several conditions in one object of `OR` match when any of them does, not when
   all of them do. Put them in `AND` instead.
 - A filter can be ignored if its variable isn't set or is `null`. Set every
@@ -448,12 +454,9 @@ These queries fail:
   `Cannot return null for non-nullable field`. The status is `200`, with the message
   in `errors`. List the granularity in the query instead
   ([#8717](https://github.com/cube-js/cube/issues/8717)).
-- A measure that returns a time, such as `max` over a time column. The status is
-  `200`, with the message in `errors`. Use the REST (JSON) API instead
+- Selecting a measure that returns a time, such as `max` over a time column. The
+  status is `200`, with the message in `errors`. Use the REST (JSON) API instead
   ([#8153](https://github.com/cube-js/cube/issues/8153)).
-- A [relative date range][ref-relative-date-range], such as `"last week"`, in
-  `notInDateRange`, or in `inDateRange` inside `OR` or `AND`. Pass the first and
-  the last date instead.
 - `@include` and `@skip` with a literal `true` or `false` return `500`. Pass a
   variable instead.
 - A filter whose variable isn't set or is `null` can return `500`, even if the
@@ -476,7 +479,7 @@ These queries fail:
 [ref-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-default-api-scopes]: /reference/configuration/environment-variables#cubejs_default_api_scopes
 [ref-rest-filters]: /reference/core-data-apis/rest-api/query-format#filters-format
-[ref-relative-date-range]: /reference/core-data-apis/rest-api/query-format#relative-date-range
+[ref-rolling-window]: /reference/data-modeling/measures#rolling_window
 [ref-joins]: /docs/data-modeling/joins
 [ref-join-hints]: /docs/data-modeling/joins#join-hints
 [ref-join-alias]: /reference/data-modeling/joins#querying-members-through-an-alias
