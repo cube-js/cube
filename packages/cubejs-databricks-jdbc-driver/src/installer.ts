@@ -38,7 +38,7 @@ async function fileExistsOr(
   return fn();
 }
 
-export async function resolveJDBCDriver(): Promise<string> {
+async function findOrDownloadJDBCDriver(): Promise<string> {
   return fileExistsOr(
     path.join(process.cwd(), JDBC_DRIVER_JAR_NAME),
     async () => fileExistsOr(
@@ -55,4 +55,20 @@ export async function resolveJDBCDriver(): Promise<string> {
       }
     )
   );
+}
+
+let resolving: Promise<string> | null = null;
+
+/**
+ * Connections that are opened at once share one download. A second one would overwrite the jar
+ * after the JVM has opened it, and every connection would then fail with "No suitable driver found".
+ */
+export async function resolveJDBCDriver(): Promise<string> {
+  if (!resolving) {
+    resolving = findOrDownloadJDBCDriver().finally(() => {
+      resolving = null;
+    });
+  }
+
+  return resolving;
 }
