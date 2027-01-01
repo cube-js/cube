@@ -289,7 +289,7 @@ export function OrdersByStatus() {
 | `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result. With `queries`, an object of result sets keyed by query name. |
 | `error` | `Error` \| `null` | The error of the last run. |
 | `loadingState` | `{ isLoading: boolean }` | Whether the query runs. |
-| `sqlQuery` | `SqlQuery` \| `null` | The generated SQL, with `loadSql`, in the same form as the `response` of [`useCubeSql`](#usecubesql). For a single query, call `sqlQuery.sql()` for the text. |
+| `sqlQuery` | `SqlQuery` \| `null` | The generated SQL, with `loadSql`, in the same form as the `response` of [`useCubeSql`](#usecubesql). When it's one `SqlQuery`, call `sqlQuery.sql()` for the text. |
 
 ## `QueryRendererWithTotals`
 
@@ -436,8 +436,8 @@ of `timeDimensions` lists the granularities you can offer in
   subscription: `resultSet` gets one more result, and then no updates until the
   query changes. Leave out the **Refresh** button in a component that subscribes.
 - In TypeScript, the `response` of `useCubeSql` is declared as a dry-run
-  response, not as the [generated SQL](#usecubesql) it holds. For a single query,
-  cast the hook's result: `useCubeSql(query) as unknown as UseCubeSqlResult`. For
+  response, not as the [generated SQL](#usecubesql) it holds. Cast the hook's
+  result: `useCubeSql(query) as unknown as UseCubeSqlResult`. For
   a data blending or a compare date range query, cast it to
   `UseCubeFetchResult<SqlQuery[]>` the same way, with `SqlQuery` from
   `@cubejs-client/core`.

@@ -81,12 +81,17 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
       this.queriesRequestId += 1;
     }
 
+    // `query` gives one result set and `queries` a map of them, so a switch
+    // drops the previous result even without `resetResultSetOnChange`
+    const resetResultSet = this.props.resetResultSetOnChange
+      || Boolean(prevProps.queries) !== Boolean(queries);
+
     if (areQueriesRemoved || !equals(prevProps.query, query)) {
-      this.load(query);
+      this.load(query, resetResultSet);
     }
 
     if (queries && !equals(prevProps.queries, queries)) {
-      this.loadQueries(queries);
+      this.loadQueries(queries, resetResultSet);
     }
   }
 
@@ -105,7 +110,7 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
     return this.props.cubeApi || this.context && this.context.cubeApi;
   }
 
-  load(query: Query | Query[]) {
+  load(query: Query | Query[], resetResultSet = this.props.resetResultSetOnChange) {
     const { resetResultSetOnChange, cache } = this.props;
     const isPresent = Boolean(query) && isQueryPresent(query);
 
@@ -116,7 +121,7 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
       isLoading: isPresent,
       error: null,
       sqlQuery: null,
-      ...(resetResultSetOnChange ? { resultSet: null } : {})
+      ...(resetResultSet ? { resultSet: null } : {})
     });
 
     if (!isPresent) {
@@ -160,7 +165,10 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
     }
   }
 
-  loadQueries(queries?: { [key: string]: Query }) {
+  loadQueries(
+    queries?: { [key: string]: Query },
+    resetResultSet = this.props.resetResultSetOnChange
+  ) {
     const cubeApi = this.cubeApi();
     const { resetResultSetOnChange, cache } = this.props;
 
@@ -169,7 +177,7 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
 
     this.setState({
       isLoading: true,
-      ...(resetResultSetOnChange ? { resultSet: null } : {}),
+      ...(resetResultSet ? { resultSet: null } : {}),
       error: null
     });
 

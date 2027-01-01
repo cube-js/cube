@@ -171,6 +171,21 @@ describe('loading state of QueryRenderer and QueryBuilder', () => {
     expect(lastRender().resultSet).toBeNull();
   });
 
+  // A single result and a map of results can't stand in for each other
+  it.each<[string, Partial<QueryRendererProps>, Partial<QueryRendererProps>]>([
+    ['queries to query', { queries: { main: query } }, { query }],
+    ['query to queries', { query }, { queries: { main: query } }],
+  ])('QueryRenderer drops the previous result on a switch from %s', async (_name, before, after) => {
+    await renderQuery({ ...before, resetResultSetOnChange: false });
+    await act(async () => pendingLoads[0].resolve(resultOf('previous')));
+    const { resultSet: previous } = lastRender();
+    await renderQuery({ ...after, resetResultSetOnChange: false });
+
+    expect(previous).toBeTruthy();
+    expect(lastRender().loadingState.isLoading).toBe(true);
+    expect(lastRender().resultSet).toBeNull();
+  });
+
   it('QueryBuilder is not loading without a default query', async () => {
     let renderProps!: QueryBuilderRenderProps;
 
