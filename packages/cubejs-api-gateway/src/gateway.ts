@@ -2606,6 +2606,9 @@ class ApiGateway {
     response.total = normalizedQuery.total
       ? Number(total.data[0][QueryAlias.TOTAL_COUNT])
       : undefined;
+    // The total is a part of the result, so a total served stale because its query
+    // was too slow makes the whole result slow
+    response.slowQuery = Boolean(response.slowQuery || total?.slowQuery);
 
     return this.wrapAdapterQueryResultIfNeeded(response);
   }
