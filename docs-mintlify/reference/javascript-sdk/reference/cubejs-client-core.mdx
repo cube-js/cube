@@ -56,7 +56,7 @@ Options of [`cube`](#cube).
 | `networkErrorRetries` | `number` | How many times a call retries after a [`network Error`](#requesterror) or an HTTP 502 response before it fails. `0` by default. All polls of a [`subscribe`](#subscribe) over HTTP share this number: once it's used up, `callback` gets each such error, and polling continues. [`cubeSqlStream`](#cubesqlstream) never retries. It has no effect with [`WebSocketTransport`][ref-ws-transport]: see [Requests and subscriptions](#requests-and-subscriptions). |
 | `pollInterval` | `number` | Seconds between polls when you [`subscribe`](#subscribe) over HTTP, and between retries. `5` by default. |
 | `castNumerics` | `boolean` | Default for the `castNumerics` option of [`load`](#load) and [`subscribe`](#subscribe). `false` by default. |
-| `parseDateMeasures` | `boolean` | Return the values of measures of the `time` type as `Date` objects in [`chartPivot`](#chartpivot) and [`series`](#series). Without it, these methods parse a date such as `2024-04-02T11:20:00.000` as the number `2024`. `false` by default. |
+| `parseDateMeasures` | `boolean` | Return the values of measures of the `time` type, and of `min` and `max` measures over a time column, as `Date` objects in [`chartPivot`](#chartpivot) and [`series`](#series). Without it, these methods parse a date such as `2024-04-02T11:20:00.000` as the number `2024`. `false` by default. |
 | `transport` | [`ITransport`](#custom-transports) | Transport for all requests, such as [`WebSocketTransport`][ref-ws-transport]. Requests go over HTTP by default. |
 
 ## `CubeApi`
@@ -996,6 +996,10 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 
 ### Tables and charts
 
+- In [`chartPivot`](#chartpivot) and [`series`](#series), a value of a `min` or `max`
+  measure over a text column is cut to the number it starts with, such as `2nd` to
+  `2`. Define the measure with the `string` type instead, and put the aggregate in its
+  `sql`, such as `MAX(level)`.
 - When a query with a `dateRange` returns no rows, `fillMissingDates` of
   [`PivotConfig`](#pivotconfig) adds the dates without values, even if you set
   `fillWithValue`. [`tablePivot`](#tablepivot) rows hold only the date,
