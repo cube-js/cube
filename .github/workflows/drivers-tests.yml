@@ -227,8 +227,9 @@ jobs:
           target: ${{ matrix.target }}
           profile: release
 
-  # Without the native module, so that it doesn't wait for it. The jobs that use the image add it.
   build:
+    # Without the native module, so that it doesn't wait for it. The jobs that use the image add it.
+    # Above `build:`, this comment would be part of native_linux for native-artifact.sh.
     needs: [latest-tag-sha]
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
     runs-on: ubuntu-24.04
@@ -282,12 +283,25 @@ jobs:
     needs: [latest-tag-sha, native_linux, build]
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       IMAGE: cubejs/cube:testing-drivers
     steps:
+      # A stalled download hangs until the job times out
       - name: Download native module and Docker image
+        id: download
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/download-artifact@v8
+        with:
+          pattern: '{docker-image,${{ needs.native_linux.outputs.artifact }}}'
+          path: image
+          merge-multiple: true
+      - name: Download native module and Docker image (retry)
+        if: steps.download.outcome != 'success'
+        # Some runners download at less than 1 MB/s
+        timeout-minutes: 15
         uses: actions/download-artifact@v8
         with:
           pattern: '{docker-image,${{ needs.native_linux.outputs.artifact }}}'
