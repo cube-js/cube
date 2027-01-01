@@ -258,19 +258,22 @@ option and job status.
 
 - Right after the data changes, a job with `"force": false` can report `done` without
   rebuilding the table, because it can use a `refresh_key` result that is up to an hour
-  old. To avoid this, leave out `"force": false`.
+  old, or up to `every` old if `every` is longer than an hour. To avoid this, leave out
+  `"force": false`.
 - A job for a pre-aggregation whose SQL reads [`WATERMARKS`][ref-watermarks] can build it for
   the previous load. This happens with or without `"force": false`, because the job can use a
-  `watermark` value that is up to an hour old. To build it for the new load, start a job more
-  than an hour after the load finishes.
+  `watermark` value that is up to an hour old, or up to `watermark.every` old if that's longer
+  than an hour. To build it for the new load, start a job after that time has passed since the
+  load finished.
 - A job for a rollup [built from an `original_sql` pre-aggregation][ref-use-original-sql]
   doesn't wait for that pre-aggregation to be rebuilt. If the `original_sql` pre-aggregation
   was already built with its current definition, the rollup is built from the existing table
   and the job reports `done`, even when the same request rebuilds the `original_sql`
   pre-aggregation. Otherwise, the request can fail with `Pre-aggregation table is not found`.
   To avoid both, start a job for the `original_sql` pre-aggregation first. If its SQL reads
-  `WATERMARKS`, start this job more than an hour after the load finishes. Once it's `done`,
-  start a job for the rollup, without `"force": false`.
+  `WATERMARKS`, start this job more than an hour after the load finishes, or more than
+  `watermark.every` if that's longer. Once it's `done`, start a job for the rollup, without
+  `"force": false`.
 - A job for a [partitioned][ref-partitioning] pre-aggregation can miss rows that your
   pipeline just loaded and still report `done`, with or without `"force": false`. Cube
   caches the pre-aggregation's [build range][ref-build-range] for up to 24 hours, and a job

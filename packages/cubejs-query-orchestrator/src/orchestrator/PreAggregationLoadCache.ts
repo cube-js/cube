@@ -1,7 +1,7 @@
 import { BaseDriver, QueryKey, QueryStageStateResponse, QueuePriority, TableStructure } from '@cubejs-backend/base-driver';
 import { DriverFactory } from './DriverFactory';
 import { QueryQueue } from './QueryQueue';
-import { QueryCache, QueryWithParams, REFRESH_KEY_CACHE_TTL_SECONDS } from './QueryCache';
+import { QueryCache, QueryWithParams } from './QueryCache';
 import {
   PreAggregationDescription,
   PreAggregations,
@@ -224,7 +224,7 @@ export class PreAggregationLoadCache {
     if (!this.queryResults[memoKey]) {
       this.queryResults[memoKey] = await this.queryCache.cacheRefreshKeyResult(
         sqlQuery,
-        REFRESH_KEY_CACHE_TTL_SECONDS,
+        this.queryCache.preAggregationRefreshKeyExpiration(sqlQuery),
         {
           waitForRenew,
           priority,

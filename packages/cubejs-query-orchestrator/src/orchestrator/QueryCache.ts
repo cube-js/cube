@@ -581,12 +581,23 @@ export class QueryCache {
     return this.cacheQueryResult(query, values, cacheKey, expiration, {
       ...options,
       fetchResult: localRefreshKey ? async () => evaluateLocalRefreshKey(localRefreshKey) : undefined,
-      renewalThreshold: this.options.refreshKeyRenewalThreshold
-        || queryOptions?.renewalThreshold || 2 * 60,
+      renewalThreshold: this.refreshKeyRenewalThreshold(sqlQuery),
       renewalKey: cacheKey,
       useInMemory: true,
       external: cacheKey[2],
     });
+  }
+
+  protected refreshKeyRenewalThreshold([, , queryOptions]: QueryWithParams): number {
+    return this.options.refreshKeyRenewalThreshold || queryOptions?.renewalThreshold || 2 * 60;
+  }
+
+  /**
+   * How long to cache the result of a pre-aggregation's refresh key or watermark query. An entry that
+   * expires before its renewal threshold makes the query run more often than its `every`.
+   */
+  public preAggregationRefreshKeyExpiration(sqlQuery: QueryWithParams): number {
+    return Math.max(REFRESH_KEY_CACHE_TTL_SECONDS, Math.ceil(this.refreshKeyRenewalThreshold(sqlQuery)));
   }
 
   public refreshKeyCacheKey(sqlQuery: QueryWithParams, dataSource: string): string {
