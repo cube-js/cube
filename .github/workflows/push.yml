@@ -846,7 +846,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: rust/cubestore/downloaded/latest/bin/
-          name: ${{ needs.build-cubestore.outputs.artifact }}
+          name: this-artifact-does-not-exist
       - name: Download cubestored-x86_64-unknown-linux-gnu-release artifact (retry)
         if: steps.download-cubestored.outcome != 'success'
         timeout-minutes: 10
