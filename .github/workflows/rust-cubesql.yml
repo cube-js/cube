@@ -146,6 +146,9 @@ jobs:
     # Please use minimal possible version of ubuntu, because it produces constraint on glibc
     runs-on: ubuntu-22.04
     timeout-minutes: 60
+    env:
+      # Nothing reads the debug info of variables and types. Panics still have file names and line numbers.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     permissions:
       contents: read
       actions: read # find and download dependencies from earlier runs
@@ -302,6 +305,9 @@ jobs:
   native_macos:
     runs-on: ${{ matrix.os-version }}
     timeout-minutes: 60
+    env:
+      # Nothing reads the debug info of variables and types. Panics still have file names and line numbers.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     permissions:
       contents: read
       actions: read # find and download dependencies from earlier runs
@@ -415,6 +421,9 @@ jobs:
   native_windows:
     runs-on: ${{ matrix.os-version }}
     timeout-minutes: 60
+    env:
+      # Nothing reads the debug info of variables and types. Panics still have file names and line numbers.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     permissions:
       contents: read
       actions: read # find and download dependencies from earlier runs
