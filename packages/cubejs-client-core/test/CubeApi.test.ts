@@ -1343,6 +1343,120 @@ describe('CubeApi meta onlyViews', () => {
   });
 });
 
+describe('CubeApi with a token function that throws', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const query: Query = { measures: ['Orders.count'] };
+  const tokenError = new Error('no token');
+
+  const mockRequest = () => vi.spyOn(HttpTransport.prototype, 'request').mockImplementation(() => ({
+    subscribe(cb) {
+      return Promise.resolve(cb({
+        status: 200,
+        text: () => Promise.resolve(JSON.stringify(DescriptiveQueryResponse)),
+      } as any, () => this.subscribe(cb)));
+    }
+  }));
+
+  const createApi = (token: () => Promise<string>, pollInterval = 0.01) => new CubeApi(token, {
+    apiUrl: 'http://localhost:4000/cubejs-api/v1',
+    pollInterval,
+  });
+
+  test.each<[string, (api: CubeApi, callback: any) => any]>([
+    ['load', (api, callback) => api.load(query, {}, callback)],
+    ['sql', (api, callback) => api.sql(query, {}, callback)],
+    ['meta', (api, callback) => api.meta({}, callback)],
+    ['dryRun', (api, callback) => api.dryRun(query, {}, callback)],
+    ['cubeSql', (api, callback) => api.cubeSql('SELECT 1', {}, callback)],
+  ])('%s passes the error to the callback once and sends no request', async (_name, run) => {
+    const request = mockRequest();
+    const callback = vi.fn();
+    const { unsubscribe } = run(createApi(async () => { throw tokenError; }), callback);
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalled());
+    await unsubscribe();
+    expect(callback.mock.calls).toEqual([[tokenError]]);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test('load without a callback rejects with the error', async () => {
+    mockRequest();
+    await expect(createApi(async () => { throw tokenError; }).load(query)).rejects.toBe(tokenError);
+  });
+
+  test('load does not report the error of a superseded request', async () => {
+    mockRequest();
+    const mutexObj = {};
+    const superseded = vi.fn();
+    const callback = vi.fn();
+    const api = createApi(async () => { throw tokenError; });
+    api.load(query, { mutexObj, mutexKey: 'query' }, superseded);
+    api.load(query, { mutexObj, mutexKey: 'query' }, callback);
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith(tokenError));
+    expect(superseded).not.toHaveBeenCalled();
+  });
+
+  test('subscribe tries again on the next poll when the first call fails', async () => {
+    mockRequest();
+    const token = vi.fn(async () => 'token').mockRejectedValueOnce(tokenError);
+    const callback = vi.fn();
+    const subscription = createApi(token).subscribe(query, {}, callback);
+
+    await vi.waitFor(() => expect(callback.mock.calls.length).toBeGreaterThanOrEqual(2));
+    await subscription.unsubscribe();
+    expect(callback.mock.calls[0]).toEqual([tokenError]);
+    expect(callback.mock.calls[1]).toEqual([null, expect.any(ResultSet)]);
+  });
+
+  test('subscribe reports the error of a later call, keeps the result and goes on polling', async () => {
+    mockRequest();
+    const token = vi.fn(async () => 'token')
+      .mockResolvedValueOnce('token')
+      .mockRejectedValueOnce(tokenError);
+    const callback = vi.fn();
+    const subscription = createApi(token).subscribe(query, {}, callback);
+
+    await vi.waitFor(() => expect(callback.mock.calls.length).toBeGreaterThanOrEqual(4));
+    await subscription.unsubscribe();
+    expect(callback.mock.calls.slice(0, 4)).toEqual([
+      [null, expect.any(ResultSet)],
+      [tokenError],
+      [null, expect.any(ResultSet)],
+      [null, expect.any(ResultSet)],
+    ]);
+  });
+
+  test('unsubscribe during the first call of the token function stops the subscription', async () => {
+    const request = mockRequest();
+    let failToken: (e: Error) => void = () => undefined;
+    const token = vi.fn(() => new Promise<string>((_resolve, reject) => { failToken = reject; }));
+    const callback = vi.fn();
+    const unsubscribed = createApi(token).subscribe(query, {}, callback).unsubscribe();
+
+    failToken(tokenError);
+    await unsubscribed;
+    expect(callback).not.toHaveBeenCalled();
+    expect(token).toHaveBeenCalledTimes(1);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test('unsubscribe stops the retries without waiting for the next poll', async () => {
+    const request = mockRequest();
+    const token = vi.fn(async () => { throw tokenError; });
+    const callback = vi.fn();
+    const subscription = createApi(token, 60).subscribe(query, {}, callback);
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1));
+    await subscription.unsubscribe();
+    expect(token).toHaveBeenCalledTimes(1);
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
 describe('CubeApi Mutex Cancellation', () => {
   afterEach(() => {
     vi.clearAllMocks();

@@ -86,6 +86,31 @@ describe('duckdb', () => {
     expect(error?.message).toContain('nope');
   });
 
+  test('subscribe passes a token function error to its callback and tries again', async () => {
+    let calls = 0;
+    const flakyClient = cubejs(async () => {
+      calls += 1;
+      if (calls === 1) {
+        throw new Error('no token');
+      }
+      return DEFAULT_API_TOKEN;
+    }, { apiUrl: birdbox.configuration.apiUrl, pollInterval: 1 });
+
+    const results: [Error | null, unknown][] = [];
+    await new Promise<void>((resolve) => {
+      const subscription = flakyClient.subscribe({ measures: ['Orders.count'] }, {}, (error, resultSet) => {
+        results.push([error, resultSet?.rawData()[0]['Orders.count']]);
+        if (results.length === 2) {
+          subscription.unsubscribe();
+          resolve();
+        }
+      });
+    });
+
+    expect(results[0][0]?.message).toBe('no token');
+    expect(results[1]).toEqual([null, '5']);
+  });
+
   test('numeric measure filter - uses CAST', async () => {
     const response = await client.load({
       measures: [

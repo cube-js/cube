@@ -413,20 +413,57 @@ class CubeApi {
       options.mutexObj[mutexKey] = mutexValue;
     }
 
-    const requestPromise = this
-      .updateTransportAuthorization()
-      .then(() => request());
-
     let skipAuthorizationUpdate = true;
     let unsubscribed = false;
+    let cancelAuthorizationRetry: (() => void) | null = null;
+
+    const isSuperseded = () => !!options?.mutexObj && options.mutexObj[mutexKey] !== mutexValue;
+
+    // Returns false if the token function failed and the callback took the error
+    const authorize = async () => {
+      try {
+        await this.updateTransportAuthorization();
+        return true;
+      } catch (e) {
+        if (!callback) {
+          throw e;
+        }
+        if (!unsubscribed && !isSuperseded()) {
+          callback(e);
+        }
+        return false;
+      }
+    };
+
+    // `unsubscribe()` ends this wait early
+    const waitForAuthorizationRetry = () => new Promise<void>(resolve => {
+      const timer = setTimeout(resolve, this.pollInterval * 1000);
+      cancelAuthorizationRetry = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+
+    // Resolves to null if there is no token to send the request with
+    const sendRequest = async () => {
+      while (!await authorize()) {
+        if (!options?.subscribe || unsubscribed || isSuperseded()) {
+          return null;
+        }
+        await waitForAuthorizationRetry();
+        if (unsubscribed) {
+          return null;
+        }
+      }
+      return request();
+    };
+
+    const requestPromise = sendRequest();
 
     const checkMutex = async () => {
       const requestInstance = await requestPromise;
 
-      if (options &&
-        options.mutexObj &&
-          options.mutexObj[mutexKey] !== mutexValue
-      ) {
+      if (isSuperseded()) {
         unsubscribed = true;
         if (requestInstance.unsubscribe) {
           await requestInstance.unsubscribe();
@@ -463,7 +500,8 @@ class CubeApi {
       };
 
       if (options?.subscribe && !skipAuthorizationUpdate) {
-        await this.updateTransportAuthorization();
+        // The response came with the previous token, so it's used even if there is no new one
+        await authorize();
       }
 
       skipAuthorizationUpdate = false;
@@ -538,15 +576,16 @@ class CubeApi {
     };
 
     const promise: Promise<any> = requestPromise
-      .then(requestInstance => mutexPromise(requestInstance.subscribe(loadImpl)));
+      .then(requestInstance => requestInstance && mutexPromise(requestInstance.subscribe(loadImpl)));
 
     if (callback) {
       return {
         unsubscribe: async () => {
-          const requestInstance = await requestPromise;
-
           unsubscribed = true;
-          if (requestInstance.unsubscribe) {
+          cancelAuthorizationRetry?.();
+
+          const requestInstance = await requestPromise;
+          if (requestInstance?.unsubscribe) {
             return requestInstance.unsubscribe();
           }
           return null;
