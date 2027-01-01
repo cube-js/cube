@@ -123,6 +123,8 @@ jobs:
           CUBESTORE_SKIP_POST_INSTALL: true
           # Nothing here runs Cypress
           CYPRESS_INSTALL_BINARY: 0
+          # In PRs, Yarn compares the whole yarn.lock with the registry, which takes 15 s. The lint job does it.
+          YARN_ENABLE_HARDENED_MODE: 0
         with:
           max_attempts: 3
           retry_on: error
