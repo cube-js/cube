@@ -387,6 +387,28 @@ describe('HttpTransport', () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
+    test('aborts the request when the reader stops early', async () => {
+      const transport = new HttpTransport({ authorization: 'token', apiUrl });
+      const { stream } = transport.requestStream('cubesql', { method: 'POST', fetchTimeout: 6000 });
+
+      // eslint-disable-next-line no-unreachable-loop
+      for await (const _chunk of await stream()) {
+        break;
+      }
+
+      expect(mockedFetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    test('aborts the request when it fails', async () => {
+      mockedFetch.mockImplementationOnce(() => Promise.resolve({ ok: false, status: 500, statusText: 'Error' } as Response));
+      const transport = new HttpTransport({ authorization: 'token', apiUrl });
+      const { stream } = transport.requestStream('cubesql', { method: 'POST', fetchTimeout: 6000 });
+
+      await expect(stream()).rejects.toThrow('HTTP 500');
+      expect(mockedFetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    });
+
     test('still aborts a request that outlives the timeout', async () => {
       mockedFetch.mockImplementationOnce(() => new Promise(() => undefined));
       const transport = new HttpTransport({ authorization: 'token', apiUrl });

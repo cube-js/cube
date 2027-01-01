@@ -221,12 +221,14 @@ export class HttpTransport implements ITransport<Response> {
       timeoutId = setTimeout(() => controller?.abort(), effectiveFetchTimeout);
     }
 
-    // A pending timer keeps a Node.js process alive, so clear it as soon as the stream ends.
-    const clearFetchTimeout = () => {
+    // A pending timer or an open request keeps a Node.js process alive, so release both as
+    // soon as the stream ends or the reader stops. Aborting after the body was read does nothing.
+    const release = () => {
       if (timeoutId !== undefined) {
         clearTimeout(timeoutId);
         timeoutId = undefined;
       }
+      controller?.abort();
     };
 
     const openStream = async () => {
@@ -258,7 +260,7 @@ export class HttpTransport implements ITransport<Response> {
       try {
         yield* responseChunks(response);
       } finally {
-        clearFetchTimeout();
+        release();
       }
     }
 
@@ -267,15 +269,12 @@ export class HttpTransport implements ITransport<Response> {
         try {
           return chunksUntilEnd(await openStream());
         } catch (error) {
-          clearFetchTimeout();
+          release();
           throw error;
         }
       },
       unsubscribe: async () => {
-        clearFetchTimeout();
-        if (controller) {
-          controller.abort();
-        }
+        release();
       },
     };
   }
