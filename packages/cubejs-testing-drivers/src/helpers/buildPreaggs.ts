@@ -54,6 +54,11 @@ export async function buildPreaggs(
   timeoutMs: number = 120 * 1000,
 ) {
   return new Promise((resolve, reject) => {
+    // Builds run in parallel, so every error names the pre-aggregations it is about.
+    const fail = (reason: string) => reject(
+      new Error(`Cube pre-aggregations build failed (${selector.preAggregations}): ${reason}`)
+    );
+
     postRequest(
       port,
       '/cubejs-api/v1/pre-aggregations/jobs',
@@ -71,7 +76,7 @@ export async function buildPreaggs(
       try {
         jobs = JSON.parse(body);
       } catch (e) {
-        reject(`Cube pre-aggregations build failed, response was not JSON: ${body}`);
+        fail(`response was not JSON: ${body}`);
         return;
       }
       // A rejected selector (e.g. naming a pre-aggregation the fixture does not
@@ -80,7 +85,7 @@ export async function buildPreaggs(
       // the build dies much later on an unrelated complaint about `tokens`, hiding
       // the selector that actually failed.
       if (!Array.isArray(jobs)) {
-        reject(`Cube pre-aggregations build failed: ${body}`);
+        fail(body);
         return;
       }
       if (jobs.length === 0) {
@@ -88,11 +93,12 @@ export async function buildPreaggs(
         return;
       }
       let timeout: NodeJS.Timeout;
+      let pending: string[] = jobs;
       // Every path that settles the outer promise goes through this, so neither the
       // poll nor the backstop outlives the result.
       let stop: () => void;
       const interval = setInterval(async () => {
-        const inProcess = [];
+        const inProcess: string[] = [];
         let statusBody = '';
         let statuses: any;
 
@@ -111,7 +117,7 @@ export async function buildPreaggs(
           statuses = JSON.parse(statusBody);
         } catch (e) {
           stop();
-          reject(`Cube pre-aggregations build failed: ${statusBody || e}`);
+          fail(statusBody || `${e}`);
           return;
         }
         // An error response ({"error": "..."}) has no per-token job objects, so
@@ -120,7 +126,7 @@ export async function buildPreaggs(
         // never surfacing. Reject with the body instead.
         if (statuses.error) {
           stop();
-          reject(`Cube pre-aggregations build failed: ${statusBody}`);
+          fail(statusBody);
           return;
         }
         // Checked before the tally rather than inside it: a `failure` status is
@@ -134,15 +140,16 @@ export async function buildPreaggs(
         );
         if (failed) {
           stop();
-          reject(`Cube pre-aggregations build failed: ${statuses[failed].table}: ${statuses[failed].status}`);
+          fail(`${statuses[failed].table}: ${statuses[failed].status}`);
           return;
         }
         Object.keys(statuses).forEach((t: string) => {
           const { status } = statuses[t];
           if (status !== 'done' && status !== 'missing_partition') {
-            inProcess.push(t);
+            inProcess.push(`${statuses[t].table}: ${status}`);
           }
         });
+        pending = inProcess;
         if (inProcess.length === 0) {
           stop();
           resolve(true);
@@ -155,9 +162,9 @@ export async function buildPreaggs(
       };
       timeout = setTimeout(() => {
         clearInterval(interval);
-        reject('Cube pre-aggregations build failed: timeout.');
+        fail(`timeout, still in process: ${pending.join(', ')}`);
       }, timeoutMs);
-    }).catch(reject);
+    }).catch((e) => fail(`${e}`));
   });
 }
 
