@@ -134,7 +134,6 @@ describe('MySqlDriver', () => {
   });
 
   describe('cancel', () => {
-    // Matched with LIKE, so the lookup doesn't find itself
     const runningQueries = async (marker: string): Promise<number> => (await mySqlDriver.query(
       'SELECT id FROM information_schema.processlist WHERE info LIKE ? AND id != connection_id()',
       [`%${marker}%`]
