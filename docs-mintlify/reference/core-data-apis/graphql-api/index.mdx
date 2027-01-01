@@ -509,10 +509,6 @@ These queries fail:
 - Selecting a measure that returns a time, such as `max` over a time column. The
   status is `200`, with the message in `errors`. Use the REST (JSON) API instead
   ([#8153](https://github.com/cube-js/cube/issues/8153)).
-- If `@include` or `@skip` leaves out every field of one cube or view, but not of the
-  others, a query whose result has any rows returns `500` with the message
-  `Cannot return null for non-nullable field`. Put the directive on the cube or view
-  instead: see [Include fields conditionally](#include-fields-conditionally).
 - If `@include` or `@skip` leaves out everything inside the outer `cube` field, the
   query returns `500` with the message
   `Query should contain either measures, dimensions or timeDimensions`. To skip the

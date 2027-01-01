@@ -737,4 +737,18 @@ describe('duckdb', () => {
       { orders: { count: 3 } },
     ]);
   });
+
+  test.each([
+    '@include(if: false)',
+    '@skip(if: true)',
+  ])('GraphQL %s on every field of a cube', async (directive) => {
+    const result = await graphqlRequest(birdbox, DEFAULT_API_TOKEN, `{
+      cube {
+        orders { count }
+        customers { city ${directive} }
+      }
+    }`);
+    expect(result.errors).toBeUndefined();
+    expect(result.data.cube).toEqual([{ orders: { count: 5 }, customers: {} }]);
+  });
 });
