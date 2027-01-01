@@ -46,7 +46,7 @@ jobs:
         if: matrix.shard == 'check'
         run: cargo fmt --check
         working-directory: rust/cubestore
-      # Compiling the dependencies is half of the job. They are reused until a Cargo profile, the Cargo configuration or this file changes.
+      # Compiling the dependencies is half of the job. They are reused until a setting that matters for them changes: see settings_of in cubestore-deps.sh.
       # Artifacts and no cargo cache: a PR can't read the cache of another PR, and at 2 GB it's usually evicted before the next run.
       # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
       - name: Hash dependencies
@@ -54,7 +54,7 @@ jobs:
         run: |
           # The checkout belongs to another user
           git config --global --add safe.directory "$PWD"
-          JOB="$(git rev-parse HEAD:.github/workflows/rust-cubestore-tests.yml)"
+          JOB="$(git show HEAD:.github/workflows/rust-cubestore-tests.yml)"
           DEPS="$(./.github/actions/cubestore-deps.sh key x86_64-unknown-linux-gnu "$JOB")"
           echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
       - name: Find dependencies of an earlier build

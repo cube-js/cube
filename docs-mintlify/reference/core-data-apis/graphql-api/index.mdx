@@ -236,9 +236,10 @@ several at once:
 }
 ```
 
-Time values are in UTC. If you set `timezone`, periods start at midnight in that
-time zone: with `America/Los_Angeles`, the day of January 2 is
-`2025-01-02T08:00:00.000Z`.
+Time values are in UTC. Periods follow the query's time zone: with
+`America/Los_Angeles`, the day of January 2 starts at `2025-01-02T08:00:00.000Z`.
+Without `timezone`, a query uses the [default time zone][ref-time-zone] of your
+deployment.
 
 If some rows have no time, the query fails. Leave them out with
 `where: { created_at: { set: true } }` (see [Limitations](#limitations)).
@@ -381,6 +382,29 @@ query Orders($byStatus: Boolean!) {
 }
 ```
 
+Put the directive on fields, not on a fragment. To leave out a time dimension,
+put the directive on the dimension, not on its granularity. See
+[Limitations](#limitations).
+
+To leave out every field you select from a cube, put the directive on the cube:
+
+```graphql
+query Orders($byCity: Boolean!) {
+  cube {
+    orders {
+      count
+    }
+    customers @include(if: $byCity) {
+      city
+    }
+  }
+}
+```
+
+This also leaves out the filters in the `where` of `customers`, which can change the
+order count. To keep the filters, set `where` on the outer
+[`cube`](#query-several-cubes) field instead.
+
 ## Control access
 
 The GraphQL API is on by default. To turn it off for everyone, leave `graphql`
@@ -423,15 +447,37 @@ The GraphQL API doesn't support these features. Use the
 
 These queries return a wrong result without an error:
 
-- In a query that has a [rolling window][ref-rolling-window] measure and selects no
-  granularity, Cube applies the window to every `inDateRange` filter outside `AND`
-  and `OR`, even one on another time dimension. This includes a query that selects
-  only the `value` of a time dimension. Put a filter on another time dimension in
-  `AND`:
-  `where: { AND: [{ completed_at: { inDateRange: ["2025-01-01", "2025-01-31"] } }] }`.
-  Leave the filter on the window's time dimension outside `AND`, and set `where` on
-  the cube or view. In a `where` on `cube`, Cube treats the filters next to `AND`
-  under a cube's name as part of `AND`.
+- A [rolling window][ref-rolling-window] measure can be wrong if the date filter for
+  the window is in `AND` or `OR`. The same goes for operators other than
+  `inDateRange`, such as `afterDate`. Use one `inDateRange` filter outside `AND` and
+  `OR`.
+- In a `where` on `cube`, a rolling window measure can also be wrong if its
+  `inDateRange` filter is next to `AND` or `OR` under the name of a cube or view.
+  Set `where` on the cube or view instead.
+- If a query selects no granularity, Cube applies the window of a rolling window
+  measure to the `inDateRange` filters of all time dimensions. Put the filters that
+  aren't for the window in `AND`. For example, if `orders` also has a `completed_at`
+  dimension and a `revenue_7d` measure with a 7-day window, this gets the revenue of
+  the last 7 days of February from orders completed by March 15:
+
+  ```graphql
+  {
+    cube {
+      orders(
+        where: {
+          created_at: { inDateRange: ["2025-02-01", "2025-02-28"] }
+          AND: [{ completed_at: { inDateRange: ["2025-02-01", "2025-03-15"] } }]
+        }
+      ) {
+        revenue_7d
+      }
+    }
+  }
+  ```
+
+- Selecting the `value` of the window's time dimension together with a rolling
+  window measure returns wrong values or extra rows, even next to a granularity.
+  Select one granularity instead.
 - Several conditions in one object of `OR` match when any of them does, not when
   all of them do. Put them in `AND` instead.
 - A filter can be ignored if its variable isn't set or is `null`. Set every
@@ -440,6 +486,9 @@ These queries return a wrong result without an error:
   follows the data model instead, with the measures of a cube or view before its
   dimensions. To choose the order, write `orderBy` in the query, on the cube or
   view. To sort by several cubes, select them in the order to sort by.
+- If `@include` or `@skip` leaves out every field of a time dimension, Cube still
+  groups the result by the original time. Put the directive on the time dimension
+  instead: `created_at @include(if: $byDay) { day }`.
 - Members in a fragment inside `cube` aren't queried, so they come back as `null`.
   If all the members you select from a cube or view are in fragments, the query
   fails. List the fields in the query instead
@@ -460,8 +509,14 @@ These queries fail:
 - Selecting a measure that returns a time, such as `max` over a time column. The
   status is `200`, with the message in `errors`. Use the REST (JSON) API instead
   ([#8153](https://github.com/cube-js/cube/issues/8153)).
-- `@include` and `@skip` with a literal `true` or `false` return `500`. Pass a
-  variable instead.
+- If `@include` or `@skip` leaves out every field of one cube or view, but not of the
+  others, a query whose result has any rows returns `500` with the message
+  `Cannot return null for non-nullable field`. Put the directive on the cube or view
+  instead: see [Include fields conditionally](#include-fields-conditionally).
+- If `@include` or `@skip` leaves out everything inside the outer `cube` field, the
+  query returns `500` with the message
+  `Query should contain either measures, dimensions or timeDimensions`. To skip the
+  whole query, put the directive on the outer `cube` field instead.
 - A filter whose variable isn't set or is `null` can return `500`, even if the
   variable is optional. Set every variable that a filter uses.
 - A query that takes too long returns `500` with the message `Continue wait`.
@@ -494,6 +549,7 @@ These queries fail:
 [ref-segments]: /reference/data-modeling/segments
 [ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
 [ref-default-order]: /reference/core-data-apis/queries#order
+[ref-time-zone]: /reference/core-data-apis/queries#time-zone
 [ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
 [ref-total-query]: /reference/core-data-apis/queries#total-query
 [ref-metadata]: /api-reference/data/load-metadata

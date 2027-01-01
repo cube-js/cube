@@ -6,7 +6,6 @@ import {
   ArgumentNode,
   DirectiveNode,
   FieldNode,
-  VariableNode,
   ValueNode,
   GraphQLSchema,
   DocumentNode,
@@ -195,11 +194,12 @@ function applyDirectives(
   return directives.reduce((result, directive) => {
     directive.arguments?.forEach((argument: ArgumentNode) => {
       if (argument.name.value === 'if') {
+        const condition = argument.value.kind === 'Variable'
+          ? values[argument.value.name.value]
+          : argument.value.kind === 'BooleanValue' && argument.value.value;
         if (
-          (directive.name.value === 'include' &&
-            !values[(argument.value as VariableNode).name.value]) ||
-          (directive.name.value === 'skip' &&
-            values[(argument.value as VariableNode).name.value])
+          (directive.name.value === 'include' && !condition) ||
+          (directive.name.value === 'skip' && condition)
         ) {
           result = false;
         }

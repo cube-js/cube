@@ -69,7 +69,7 @@ jobs:
           rustflags: ""
           components: rustfmt
           cache: false
-      # Compiling the dependencies is most of the build. They are reused until a Cargo profile, the Cargo configuration or this file changes.
+      # Compiling the dependencies is most of the build. They are reused until a setting that matters for them changes: see settings_of in cubestore-deps.sh.
       # Artifacts and no cargo cache: at 2 GB, the cache is usually evicted before the next run can use it.
       # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
       - name: Hash dependencies
@@ -79,7 +79,7 @@ jobs:
         run: |
           # The checkout belongs to another user, and the git of the older images ignores this setting in `-c`
           git config --global --add safe.directory "$PWD"
-          JOB="$(git rev-parse HEAD:.github/workflows/rust-cubestore-linux.yml)"
+          JOB="$(git show HEAD:.github/workflows/rust-cubestore-linux.yml)"
           DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$JOB")"
           echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
       - name: Find dependencies of an earlier build

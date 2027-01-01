@@ -16,10 +16,11 @@ order only if you opt in.
 ### Order
 
 By default, Cube orders a [REST (JSON) API][ref-rest-api] or
-[GraphQL API][ref-graphql-api] query that doesn't set `order`. Cube sorts by the first time dimension with a granularity,
-ascending. Otherwise, if the query has both measures and dimensions, it sorts by
-the first measure, descending. Otherwise, it sorts by the first dimension,
-ascending. You can opt out from default ordering by passing `[]` as `order`.
+[GraphQL API][ref-graphql-api] query that doesn't set a sort order. Cube sorts by
+the first time dimension with a granularity, ascending. Otherwise, if the query
+has both measures and dimensions, it sorts by the first measure, descending.
+Otherwise, it sorts by the first dimension, ascending. To turn off the default
+order in the REST (JSON) API, set `order` to `[]`.
 
 [SQL API][ref-sql-api] queries do not get a default ordering in case there's no
 `ORDER BY` clause in the query. You can opt in for default ordering for SQL API
@@ -61,7 +62,8 @@ filters) are in the [UTC time zone][wiki-utc-time-zone]. It uses
 the same time zone for time dimension values in result sets. To change it, set
 **Default time zone** in [Model configuration][ref-model-config] in Cube, or the
 [`CUBEJS_DEFAULT_TIMEZONE`](/reference/configuration/environment-variables#cubejs_default_timezone)
-environment variable in Cube Core.
+environment variable in Cube Core. The GraphQL API always returns time values in
+UTC, whatever the time zone of the query.
 
 You can also use the `timezone` option with [REST (JSON) API][ref-rest-api-query-format-options]
 or [GraphQL API][ref-ref-graphql-api-args] to specify the time zone for a query. In the

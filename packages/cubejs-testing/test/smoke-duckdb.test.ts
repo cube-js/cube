@@ -40,6 +40,39 @@ describe('duckdb', () => {
 
   test('query measure', () => testQueryMeasure(client));
 
+  test('drillDown with a named drill query', async () => {
+    const resultSet = await client.load({
+      measures: ['Orders.count'],
+      timeDimensions: [{ dimension: 'Orders.createdAt', granularity: 'month' }],
+    });
+    const meta = await client.meta();
+
+    expect(resultSet.annotation().measures['Orders.count'].drillQueries).toEqual(
+      meta.cubes.find(({ name }) => name === 'Orders')!.measures.find(({ name }) => name === 'Orders.count')!.drillQueries
+    );
+
+    const query = resultSet.drillDown(
+      { xValues: ['2020-01-01T00:00:00.000'], yValues: ['Orders.count'] },
+      undefined,
+      { drillQuery: 'by_status' }
+    )!;
+    expect(Object.entries(query.order!)).toEqual([['Orders.status', 'asc'], ['Orders.count', 'desc']]);
+
+    const response = await client.load(query);
+    expect(response.rawData()).toEqual([
+      { 'Orders.status': 'new', 'Orders.count': '1' },
+      { 'Orders.status': 'processed', 'Orders.count': '2' },
+    ]);
+  });
+
+  test('cubeSql passes a SQL API error to its callback', async () => {
+    const error = await new Promise<Error | null>((resolve) => {
+      client.cubeSql('SELECT nope FROM Orders', {}, (e) => resolve(e));
+    });
+
+    expect(error?.message).toContain('nope');
+  });
+
   test('numeric measure filter - uses CAST', async () => {
     const response = await client.load({
       measures: [
@@ -582,6 +615,23 @@ describe('duckdb', () => {
     expect(response.rawData()[0]['Orders.count']).toBe('4');
   });
 
+  test('relative date range with a named period on one side', async () => {
+    const response = await client.load({
+      measures: [
+        'Orders.count'
+      ],
+      timeDimensions: [
+        {
+          dimension: 'Orders.createdAt',
+          dateRange: 'from January 2 2020 to yesterday',
+        }
+      ]
+    });
+
+    // 4 of the 5 orders are on 2020-01-02 or later
+    expect(response.rawData()[0]['Orders.count']).toBe('4');
+  });
+
   test('custom time granularity with origin', async () => {
     const response = await client.load({
       measures: [
@@ -652,5 +702,28 @@ describe('duckdb', () => {
     }`);
     expect(result.errors).toBeUndefined();
     expect(result.data.cube).toEqual(cube);
+  });
+
+  test.each([
+    ['@include(if: true)', true],
+    ['@include(if: false)', false],
+    ['@skip(if: true)', false],
+    ['@skip(if: false)', true],
+  ])('GraphQL %s with a literal value', async (directive, selected) => {
+    const result = await graphqlRequest(birdbox, DEFAULT_API_TOKEN, `{
+      cube {
+        orders(where: { status: { in: ["new", "shipped"] } }, orderBy: { count: desc }) {
+          count
+          status ${directive}
+        }
+      }
+    }`);
+    expect(result.errors).toBeUndefined();
+    expect(result.data.cube).toEqual(selected ? [
+      { orders: { count: 2, status: 'new' } },
+      { orders: { count: 1, status: 'shipped' } },
+    ] : [
+      { orders: { count: 3 } },
+    ]);
   });
 });
