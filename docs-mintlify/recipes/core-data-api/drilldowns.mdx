@@ -230,7 +230,7 @@ List their titles in your UI from the annotation of the result set:
 ```javascript
 // [{ name: "latest_orders", title: "Latest orders", ... },
 //  { name: "by_city", title: "By City", ... }]  (a title made from the name)
-const { drillQueries } = resultSet.annotation().measures["orders.count"]
+const { drillQueries = [] } = resultSet.annotation().measures["orders.count"]
 
 const byCityQuery = resultSet.drillDown(
   { xValues, yValues },
@@ -241,9 +241,11 @@ const byCityQuery = resultSet.drillDown(
 
 Offer only the drill queries in the annotation: `drillDown()` throws an error for
 any other name. The annotation leaves out a drill query when an [access
-policy][ref-access-policies] hides one of its members from the user. The default
-drilldown stays available, but its query fails or returns no rows when a policy hides
-one of its members.
+policy][ref-access-policies] hides one of its members from the user. When no drill
+queries are left, the measure's annotation has no `drillQueries`, so the example
+defaults to an empty list.
+The default drilldown stays available, but its query fails or returns no rows when a
+policy hides one of its members.
 
 ## Result
 
