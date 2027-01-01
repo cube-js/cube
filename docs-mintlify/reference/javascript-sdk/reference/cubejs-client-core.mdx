@@ -29,7 +29,8 @@ const cubeApi = cube(CUBE_API_TOKEN, {
 
 When your token can expire, pass an async function that returns a fresh one
 instead of a string. The client gets a token from it at the start of each method
-call, except [`cubeSqlStream`](#cubesqlstream). Retries and the wait for a slow query
+call, except [`cubeSqlStream`](#cubesqlstream) (see
+[Requests and subscriptions](#requests-and-subscriptions)). Retries and the wait for a slow query
 reuse that token, so return one that stays valid longer than your slowest query takes.
 A [`subscribe`](#subscribe) also gets a token between requests (see
 [Requests and subscriptions](#requests-and-subscriptions)):
@@ -240,7 +241,8 @@ array of rows. When Cube can't run the query, you get `{ type: 'error', error }`
 Wrap the loop in `try`, because `cubeSqlStream` throws an error when:
 
 - Cube responds with an HTTP error. The `message` starts with the status, such as
-  `HTTP 403`.
+  `HTTP 403`. If your token is a function, a stream can fail with this status: see
+  [Requests and subscriptions](#requests-and-subscriptions).
 - `timeout` or `fetchTimeout` runs out. Either one covers the whole stream, so it
   can end a stream that is still sending rows. The `message` is `aborted`.
 - You abort its `signal`, or an `AbortSignal.timeout()` in it runs out. After an
