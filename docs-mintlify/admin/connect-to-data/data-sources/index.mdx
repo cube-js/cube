@@ -313,6 +313,10 @@ You can also write a new driver or improve an
   timeout. When a query runs longer than
   [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout], Cube returns an error, but
   the query keeps running.
+- The MySQL driver doesn't stop two kinds of queries at the query timeout:
+  queries that load a pre-aggregation's rows from MySQL into Cube Store, and
+  queries that [lambda pre-aggregations][ref-lambda] send to MySQL. Cube returns
+  an error at the timeout, but the query can keep running until it finishes.
 - The Databricks, Microsoft Fabric and generic JDBC (`jdbc`) drivers stop a query
   after 10 minutes, whatever the value of `CUBEJS_DB_QUERY_TIMEOUT`. With a lower
   value, Cube returns an error at the timeout, but the query keeps running until
@@ -341,6 +345,7 @@ You can also write a new driver or improve an
 [ref-env-cubestore-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
 [ref-cube-store-builds]: /admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies
 [ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
+[ref-lambda]: /docs/pre-aggregations/lambda-pre-aggregations
 [ref-dependencies]: /admin#runtimes-and-dependencies
 [ref-postgres-form]: /admin/connect-to-data/data-sources/postgres#connection-form
 [ref-postgres-env]: /admin/connect-to-data/data-sources/postgres#environment-variables

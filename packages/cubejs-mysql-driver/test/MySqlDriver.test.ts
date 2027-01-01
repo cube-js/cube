@@ -163,9 +163,28 @@ describe('MySqlDriver', () => {
       await promise.cancel!();
       await result;
       await waitForRunning(marker, 0);
+    });
 
-      // The killed connection doesn't come back from the pool
-      expect(await mySqlDriver.query('SELECT 1 AS one', [])).toEqual([{ one: 1 }]);
+    test('with a full pool, which then drops the killed connection', async () => {
+      const driver = createDriver(container, 'mysql', { maxPoolSize: 1 });
+
+      try {
+        const promise: MaybeCancelablePromise<unknown> = driver.query('SELECT sleep(20) AS cancel_full_pool', []);
+        const result = expect(promise).rejects.toThrow('Query cancelled');
+
+        await waitForRunning('cancel_full_pool', 1);
+        const cancelledAt = Date.now();
+        await promise.cancel!();
+        await result;
+
+        // Well before the query would finish, or the wait for a free connection would time out
+        expect(Date.now() - cancelledAt).toBeLessThan(5000);
+        await waitForRunning('cancel_full_pool', 0);
+        expect(driver.poolSize).toBe(0);
+        expect(await driver.query('SELECT 1 AS one', [])).toEqual([{ one: 1 }]);
+      } finally {
+        await driver.release();
+      }
     });
 
     test('before the query has a connection', async () => {
