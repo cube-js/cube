@@ -17,12 +17,18 @@ const momentFromResult = (result: ParsedComponents, timezone: string): moment.Mo
   return dateMoment;
 };
 
+const formatRange = (range: moment.Moment[]): string[] => range.map(d => d.format(moment.HTML5_FMT.DATETIME_LOCAL_MS));
+
 const exactGranularity = (text: string): moment.unitOfTime.StartOf => (
   (['second', 'minute', 'hour'] as const).find(g => text.includes(g)) || 'day'
 );
 
-// A whole side of `from … to …`. Chrono parses a side with any other words, such as `3 days before yesterday`
-const NAMED_PERIOD = /^(today|yesterday|tomorrow|(this|last|next)\s+(\d+\s+)?(day|week|month|year|quarter|hour|minute|second)s?)$/;
+const RELATIVE_PERIOD = '(this|last|next)\\s+(\\d+\\s+)?(day|week|month|year|quarter|hour|minute|second)';
+const NAMED_PERIOD = `(the\\s+)?(today|yesterday|tomorrow|${RELATIVE_PERIOD}s?)`;
+
+// Whole sides of `from … to …`
+const FROM_PERIOD = new RegExp(`^((the\\s+)?(start|beginning)\\s+of\\s+)?${NAMED_PERIOD}$`);
+const TO_PERIOD = new RegExp(`^((the\\s+)?end\\s+of\\s+)?${NAMED_PERIOD}$`);
 
 /**
  * Range of a period with a name, such as `today` or `last 3 months`, or null if the text has none.
@@ -105,8 +111,15 @@ export function dateParser(dateString: string, timezone: string, now: Date = new
     from = from.trim();
     to = to.trim();
 
-    const fromPeriod = NAMED_PERIOD.test(from) ? parseNamedPeriod(from, timezone) : null;
-    const toPeriod = NAMED_PERIOD.test(to) ? parseNamedPeriod(to, timezone) : null;
+    const fromPeriod = FROM_PERIOD.test(from) ? parseNamedPeriod(from, timezone) : null;
+    const toPeriod = TO_PERIOD.test(to) ? parseNamedPeriod(to, timezone) : null;
+
+    // Chrono misreads a relative period with other words, such as `friday last week`, so the range is that whole period
+    const misread = [!fromPeriod && from, !toPeriod && to].some(side => side && new RegExp(RELATIVE_PERIOD).test(side));
+    const wholePeriod = misread ? parseNamedPeriod(dateString, timezone) : null;
+    if (wholePeriod) {
+      return formatRange(wholePeriod);
+    }
 
     const current = moment(now).tz(timezone);
     const reference = new Date(current.format(moment.HTML5_FMT.DATETIME_LOCAL_MS));
@@ -149,5 +162,5 @@ export function dateParser(dateString: string, timezone: string, now: Date = new
     momentRange = [momentRange[0].startOf(granularity), momentRange[1].endOf(granularity)];
   }
 
-  return momentRange.map(d => d.format(moment.HTML5_FMT.DATETIME_LOCAL_MS));
+  return formatRange(momentRange);
 }
