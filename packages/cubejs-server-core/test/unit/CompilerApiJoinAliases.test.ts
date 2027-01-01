@@ -175,6 +175,17 @@ describe('CompilerApi row level security through join aliases', () => {
     expect(rendered).not.toContain('"users.city"');
   });
 
+  test('constrains the cube read on its own next to an instance of it', async () => {
+    const { query, denied } = await applyRls({
+      measures: [{ cubeName: 'users', name: 'expr', expressionName: 'expr', expression: () => 'COUNT(*)' }],
+      dimensions: ['orders.customer.city'],
+    });
+    expect(denied).toBe(false);
+    const rendered = JSON.stringify(query.filters);
+    expect(rendered).toContain('"member":"orders.customer.city","operator":"equals","values":["Berlin"]');
+    expect(rendered).toContain('"member":"users.city","operator":"equals","values":["Berlin"]');
+  });
+
   test('masks a member of an instance under its path', async () => {
     const { query, denied } = await applyRls({
       dimensions: ['orders.customer.email'],
