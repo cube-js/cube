@@ -5,43 +5,25 @@ on:
   push:
     paths:
       - '.github/workflows/bridge-tests.yml'
-      - 'rust/cube/cubesqlplanner/**'
-      - 'rust/cube/cubenativeutils/**'
-      - 'packages/cubejs-backend-native/src/bridge_test_exports.rs'
-      - 'packages/cubejs-backend-native/test/bridge/**'
-      - 'packages/cubejs-backend-native/jest-bridge.config.js'
-      # What the compiled dependencies are made from
-      - 'packages/cubejs-backend-native/Cargo.lock'
-      - 'packages/cubejs-backend-native/Cargo.toml'
-      - 'packages/cubejs-backend-native/.cargo/**'
-      - 'packages/cubejs-backend-native/rust-toolchain.toml'
-      - 'rust/cube/**/Cargo.toml'
-      - 'rust/cubesql/**/Cargo.toml'
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
       - '.github/actions/deps-archive.sh'
       - '.github/actions/find-artifact/**'
+      - 'packages/cubejs-backend-native/**'
+      - 'rust/cube/**'
+      - 'rust/cubesql/**'
     branches:
       - master
   pull_request:
     paths:
       - '.github/workflows/bridge-tests.yml'
-      - 'rust/cube/cubesqlplanner/**'
-      - 'rust/cube/cubenativeutils/**'
-      - 'packages/cubejs-backend-native/src/bridge_test_exports.rs'
-      - 'packages/cubejs-backend-native/test/bridge/**'
-      - 'packages/cubejs-backend-native/jest-bridge.config.js'
-      # What the compiled dependencies are made from
-      - 'packages/cubejs-backend-native/Cargo.lock'
-      - 'packages/cubejs-backend-native/Cargo.toml'
-      - 'packages/cubejs-backend-native/.cargo/**'
-      - 'packages/cubejs-backend-native/rust-toolchain.toml'
-      - 'rust/cube/**/Cargo.toml'
-      - 'rust/cubesql/**/Cargo.toml'
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
       - '.github/actions/deps-archive.sh'
       - '.github/actions/find-artifact/**'
+      - 'packages/cubejs-backend-native/**'
+      - 'rust/cube/**'
+      - 'rust/cubesql/**'
 
 permissions:
   contents: read
