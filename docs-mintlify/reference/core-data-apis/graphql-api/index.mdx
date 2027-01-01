@@ -403,9 +403,15 @@ out of a view, leave it out of the view's [`includes`][ref-view-includes].
 
 ## Limitations
 
-These features need the [REST (JSON) API][ref-rest-api]:
+The GraphQL API doesn't support these features. Use the
+[REST (JSON) API][ref-rest-api] instead:
 
 - [Segments][ref-segments] and [custom granularities][ref-custom-granularities].
+- [Join hints][ref-join-hints]. To choose the join path in GraphQL, query a
+  [view][ref-views] that sets it.
+- Members reached through a [join alias][ref-join-alias], such as
+  `orders.manager.city`. To get them in GraphQL, query a view that includes them.
+- The [`measureFilter`][ref-measure-filter] operator.
 - [Compare date range queries][ref-compare-date-range] and
   [total queries][ref-total-query].
 - [WebSocket][ref-websockets] and its subscriptions to changes.
@@ -417,10 +423,14 @@ These features need the [REST (JSON) API][ref-rest-api]:
 
 These queries return a wrong result without an error:
 
-- An `inDateRange` filter outside `AND` and `OR` can be ignored when the query has
-  another `inDateRange` filter, or a granularity of another time dimension. Put the
-  filter in `AND`, even if it's the only one:
+- Cube can ignore an `inDateRange` filter outside `AND` and `OR` when the query has
+  another `inDateRange` filter or uses more than one time dimension. To avoid this,
+  put the filter in `AND`, even if it's the only one:
   `where: { AND: [{ completed_at: { inDateRange: ["2025-01-01", "2025-01-31"] } }] }`.
+  In a query with a [rolling window][ref-rolling-window] measure, `AND` can make the
+  query fail or change the measure's value. In such a query, set `where` on the cube
+  or view, and leave the window's date range outside `AND`. Put only the other
+  `inDateRange` filters in `AND`.
 - Several conditions in one object of `OR` match when any of them does, not when
   all of them do. Put them in `AND` instead.
 - A filter can be ignored if its variable isn't set or is `null`. Set every
@@ -429,18 +439,23 @@ These queries return a wrong result without an error:
   follows the data model instead, with the measures of a cube or view before its
   dimensions. To choose the order, write `orderBy` in the query, on the cube or
   view. To sort by several cubes, select them in the order to sort by.
+- Members in a fragment inside `cube` aren't queried, so they come back as `null`.
+  If all the members you select from a cube or view are in fragments, the query
+  fails. List the fields in the query instead
+  ([#8717](https://github.com/cube-js/cube/issues/8717)).
 
 These queries fail:
 
 - `orderBy` on `cube` fails with `Cannot resolve` if the name of the cube or view
   starts with a lowercase letter. Set `orderBy` on the cube or view instead
   ([#11700](https://github.com/cube-js/cube/issues/11700)).
-- Members in a fragment inside `cube` aren't queried: they come back as `null`, or the query
-  fails. List the fields in the query instead
-  ([#8717](https://github.com/cube-js/cube/issues/8717)).
 - A time dimension with empty values: `Cannot return null for non-nullable field`.
   The status is `200`, with the message in `errors`. Filter the empty values out
   with `set: true` ([#6972](https://github.com/cube-js/cube/issues/6972)).
+- A granularity in a fragment inside a time dimension:
+  `Cannot return null for non-nullable field`. The status is `200`, with the message
+  in `errors`. List the granularity in the query instead
+  ([#8717](https://github.com/cube-js/cube/issues/8717)).
 - A measure that returns a time, such as `max` over a time column. The status is
   `200`, with the message in `errors`. Use the REST (JSON) API instead
   ([#8153](https://github.com/cube-js/cube/issues/8153)).
@@ -470,7 +485,12 @@ These queries fail:
 [ref-default-api-scopes]: /reference/configuration/environment-variables#cubejs_default_api_scopes
 [ref-rest-filters]: /reference/core-data-apis/rest-api/query-format#filters-format
 [ref-relative-date-range]: /reference/core-data-apis/rest-api/query-format#relative-date-range
+[ref-rolling-window]: /reference/data-modeling/measures#rolling_window
 [ref-joins]: /docs/data-modeling/joins
+[ref-join-hints]: /docs/data-modeling/joins#join-hints
+[ref-join-alias]: /reference/data-modeling/joins#querying-members-through-an-alias
+[ref-views]: /docs/data-modeling/views
+[ref-measure-filter]: /reference/core-data-apis/rest-api/query-format#measurefilter
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-public]: /reference/data-modeling/dimensions#public
 [ref-view-includes]: /reference/data-modeling/view#includes-and-excludes
