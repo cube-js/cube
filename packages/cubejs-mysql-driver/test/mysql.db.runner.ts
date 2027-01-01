@@ -7,6 +7,10 @@ export class TestMySqlDriver extends MySqlDriver {
     return this.pool.size;
   }
 
+  public override killQuery(connectionId: number, sql: string) {
+    return super.killQuery(connectionId, sql);
+  }
+
   /**
    * Sends new connections to another server, as a load-balanced endpoint can.
    */
@@ -15,21 +19,11 @@ export class TestMySqlDriver extends MySqlDriver {
   }
 }
 
-/**
- * Connects to a database that can't tell its hostname.
- */
-export class NoHostnameMySqlDriver extends TestMySqlDriver {
-  protected override serverHostnameQuery(): string {
-    return 'SELECT * FROM performance_schema.no_such_table';
-  }
-}
-
 export const createDriver = (
   c: StartedTestContainer,
   database: string = 'mysql',
-  config: MySqlDriverConfiguration & { maxPoolSize?: number } = {},
-  DriverClass: typeof TestMySqlDriver = TestMySqlDriver
-) => new DriverClass({
+  config: MySqlDriverConfiguration & { maxPoolSize?: number } = {}
+) => new TestMySqlDriver({
   host: c.getHost(),
   user: 'root',
   password: process.env.TEST_DB_PASSWORD || 'Test1test',

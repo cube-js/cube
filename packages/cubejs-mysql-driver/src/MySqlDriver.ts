@@ -71,6 +71,17 @@ const MySqlToGenericType: Record<string, GenericDataBaseType> = {
   'tinyint unsigned': 'int',
 };
 
+/**
+ * The process list shows a statement without the whitespace around it and the semicolons after it.
+ */
+const trimStatement = (sql: string) => {
+  let end = sql.length;
+  while (end > 0 && /[;\s]/.test(sql[end - 1])) {
+    end--;
+  }
+  return sql.slice(0, end).trimStart();
+};
+
 export interface MySqlDriverConfiguration extends ConnectionOptions {
   readOnly?: boolean,
   loadPreAggregationWithoutMetaLock?: boolean,
@@ -85,11 +96,7 @@ interface MySQLConnection {
   connect: any;
   on: any;
   destroy: any;
-  /**
-   * The server behind the connection, which an endpoint that balances over several can pick.
-   * Not set if the server doesn't tell.
-   */
-  serverHostname?: string;
+  format: (sql: string, values?: unknown[]) => string;
 }
 
 /**
@@ -175,7 +182,6 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
         conn.execute = promisify(conn.query.bind(conn));
 
         await connect();
-        conn.serverHostname = await this.readServerHostname(conn);
 
         return conn;
       },
@@ -242,12 +248,15 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
     return !!this.config.readOnly;
   }
 
-  protected withConnection<T>(fn: (conn: MySQLConnection) => Promise<T>): CancelablePromise<T> {
+  /**
+   * Runs `query` with `fn`, which must send it as the only statement. Cancelling stops it in MySQL.
+   */
+  protected withCancel<T>(query: string, values: unknown[], fn: (conn: MySQLConnection) => Promise<T>): CancelablePromise<T> {
     let cancelled = false;
     let settled = false;
-    let connectionId: number | undefined;
-    let serverHostname: string | undefined;
-    let killed: Promise<void> | undefined;
+    let running: { connectionId: number, sql: string } | undefined;
+    let killing: Promise<void> | undefined;
+    let mayBeKilled = false;
 
     const throwIfCancelled = () => {
       if (cancelled) {
@@ -260,11 +269,12 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
 
       try {
         throwIfCancelled();
-        const [row] = await conn.execute('select connection_id() as connectionId');
+        const [{ connectionId }] = await conn.execute('select connection_id() as connectionId');
         throwIfCancelled();
-        connectionId = row.connectionId;
-        serverHostname = conn.serverHostname;
+        await this.setTimeZone(conn);
+        throwIfCancelled();
 
+        running = { connectionId, sql: conn.format(query, values) };
         const result = await fn(conn);
         throwIfCancelled();
         return result;
@@ -274,8 +284,8 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
       } finally {
         settled = true;
         // The next query on this connection must not be the one that a late KILL hits
-        await killed?.catch(() => undefined);
-        await (killed ? this.pool.destroy(conn) : this.pool.release(conn));
+        await killing?.catch(() => undefined);
+        await (mayBeKilled ? this.pool.destroy(conn) : this.pool.release(conn));
       }
     };
 
@@ -286,41 +296,33 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
       }
 
       cancelled = true;
-      if (connectionId !== undefined) {
-        killed ??= this.killConnection(connectionId, serverHostname);
-        await killed;
+      if (running) {
+        mayBeKilled = true;
+        // The queue cancels again after a failure, which then needs a new attempt
+        killing ??= this.killQuery(running.connectionId, running.sql).catch((e) => {
+          killing = undefined;
+          throw e;
+        });
+        await killing;
       }
     });
-  }
-
-  protected async readServerHostname(conn: MySQLConnection): Promise<string | undefined> {
-    try {
-      const [variable] = await conn.execute(this.serverHostnameQuery());
-      return variable?.Value || undefined;
-    } catch {
-      // Only cancelling needs it, and a database that can't answer this can still run queries
-      return undefined;
-    }
-  }
-
-  protected serverHostnameQuery(): string {
-    return 'SHOW VARIABLES LIKE \'hostname\'';
   }
 
   /**
    * Uses a connection of its own: the pool may have none left because of the queries to cancel.
    */
-  protected async killConnection(connectionId: number, serverHostname?: string): Promise<void> {
+  protected async killQuery(connectionId: number, sql: string): Promise<void> {
     // eslint-disable-next-line no-underscore-dangle
     const conn: MySQLConnection = await (<any> this.pool)._factory.create();
 
     try {
-      // The same id on another server belongs to an unrelated query
-      if (!serverHostname || conn.serverHostname !== serverHostname) {
-        throw new Error(
-          `Can't stop the query on ${serverHostname || 'an unknown server'}: ` +
-          `the connection to stop it reached ${conn.serverHostname || 'an unknown server'}`
-        );
+      // Behind a load balancer or a proxy, the id can belong to somebody else's query
+      const [process] = await conn.execute(
+        'SELECT info AS info FROM information_schema.processlist WHERE id = ?',
+        [connectionId]
+      );
+      if (trimStatement(process?.info || '') !== trimStatement(sql)) {
+        throw new Error(`Can't stop the query: connection ${connectionId} doesn't run it`);
       }
       await conn.execute(`KILL ${connectionId}`);
     } finally {
@@ -351,11 +353,7 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
 
   // Not `async`: QueryCache registers the returned promise's `cancel`, which a new promise would drop
   public query(query: string, values: unknown[]): Promise<any> {
-    return this.withConnection(async (conn) => {
-      await this.setTimeZone(conn);
-
-      return conn.execute(query, values);
-    });
+    return this.withCancel(query, values, (conn) => conn.execute(query, values));
   }
 
   protected setTimeZone(conn: MySQLConnection) {
@@ -454,22 +452,18 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
       return this.stream(query, values, options);
     }
 
-    return this.withConnection(async (conn) => {
-      await this.setTimeZone(conn);
-
-      return new Promise((resolve, reject) => {
-        conn.query(query, values, (err: any, rows: any, fields: any) => {
-          if (err) {
-            reject(err);
-          } else {
-            resolve({
-              rows,
-              types: this.mapFieldsToGenericTypes(fields as mysql.FieldPacket[]),
-            });
-          }
-        });
+    return this.withCancel(query, values, (conn) => new Promise((resolve, reject) => {
+      conn.query(query, values, (err: any, rows: any, fields: any) => {
+        if (err) {
+          reject(err);
+        } else {
+          resolve({
+            rows,
+            types: this.mapFieldsToGenericTypes(fields as mysql.FieldPacket[]),
+          });
+        }
       });
-    });
+    }));
   }
 
   public toColumnValue(value: any, genericType: GenericDataBaseType) {

@@ -2,7 +2,7 @@ import { MaybeCancelablePromise, pausePromise } from '@cubejs-backend/shared';
 import { MysqlDBRunner } from '@cubejs-backend/testing-shared';
 
 import { StartedTestContainer } from 'testcontainers';
-import { createDriver, NoHostnameMySqlDriver } from './mysql.db.runner';
+import { createDriver } from './mysql.db.runner';
 
 import { MySqlDriver } from '../src';
 
@@ -186,40 +186,58 @@ describe('MySqlDriver', () => {
       }
     });
 
-    test('sends no KILL to another server', async () => {
+    test('sends no KILL to another server, and can be tried again', async () => {
       const otherContainer = await MysqlDBRunner.startContainer({});
       const driver = createDriver(container);
 
       try {
-        const promise: MaybeCancelablePromise<unknown> = driver.query('SELECT sleep(3) AS cancel_other_server', []);
+        const promise: MaybeCancelablePromise<unknown> = driver.query('SELECT sleep(20) AS cancel_other_server', []);
         const result = expect(promise).rejects.toThrow('Query cancelled');
 
         await waitForRunning('cancel_other_server', 1);
         driver.connectTo(otherContainer);
-        await expect(promise.cancel!()).rejects.toThrow('Can\'t stop the query on');
+        await expect(promise.cancel!()).rejects.toThrow('Can\'t stop the query');
+        expect(await runningQueries('cancel_other_server')).toBe(1);
+
+        driver.connectTo(container);
+        await promise.cancel!();
         await result;
+        await waitForRunning('cancel_other_server', 0);
       } finally {
         await driver.release();
         await otherContainer.stop();
       }
     });
 
-    test('sends no KILL when the server is unknown, and still runs queries', async () => {
-      const driver = createDriver(container, 'mysql', {}, NoHostnameMySqlDriver);
+    test('sends no KILL to a connection that runs another query', async () => {
+      const driver = createDriver(container);
 
       try {
-        expect(await driver.query('SELECT 1 AS one', [])).toEqual([{ one: 1 }]);
+        const other = mySqlDriver.query('SELECT sleep(2) AS cancel_somebody_else', []);
+        await waitForRunning('cancel_somebody_else', 1);
+        const [{ id }] = await mySqlDriver.query(
+          'SELECT id AS id FROM information_schema.processlist WHERE info LIKE ? AND id != connection_id()',
+          ['%cancel_somebody_else%']
+        );
 
-        const promise: MaybeCancelablePromise<unknown> = driver.query('SELECT sleep(2) AS cancel_unknown', []);
-        const result = expect(promise).rejects.toThrow('Query cancelled');
-
-        await waitForRunning('cancel_unknown', 1);
-        await expect(promise.cancel!()).rejects.toThrow('an unknown server');
-        expect(await runningQueries('cancel_unknown')).toBe(1);
-        await result;
+        await expect(driver.killQuery(id, 'SELECT sleep(20) AS cancel_mine')).rejects.toThrow('Can\'t stop the query');
+        expect(await other).toEqual([{ cancel_somebody_else: 0 }]);
       } finally {
         await driver.release();
       }
+    });
+
+    test('with values, a semicolon and whitespace around', async () => {
+      const promise: MaybeCancelablePromise<unknown> = mySqlDriver.query(
+        '\n  SELECT sleep(20) AS cancel_values, ? AS text, ? AS number;\n',
+        ['it\'s "ö" \\ ?', 1.5]
+      );
+      const result = expect(promise).rejects.toThrow('Query cancelled');
+
+      await waitForRunning('cancel_values', 1);
+      await promise.cancel!();
+      await result;
+      await waitForRunning('cancel_values', 0);
     });
 
     test('before the query has a connection', async () => {
