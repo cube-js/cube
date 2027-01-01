@@ -8,6 +8,21 @@ function largeParams(): Array<string> {
   return new Array(65536).fill('foo');
 }
 
+async function withTimeout<T>(promise: Promise<T>, message: string, ms = 10 * 1000): Promise<T> {
+
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 describe('PostgresDriver', () => {
   let container: StartedTestContainer;
   let driver: PostgresDriver;
@@ -205,6 +220,38 @@ describe('PostgresDriver', () => {
       expect(e.message).toEqual(
         'relation "test.random_name_for_table_that_doesnot_exist_sql_must_fail" does not exist'
       );
+    }
+  });
+
+  // https://github.com/cube-js/cube/issues/15024
+  test('stream (unknown column type) leaves the connection usable', async () => {
+    await driver.query('CREATE TYPE CUBEJS_TEST_PAIR AS (city text, zip text);', []);
+
+    // One connection, so the query after the failed stream gets the same one.
+    const singleConnDriver = new PostgresDriver({
+      host: container.getHost(),
+      port: container.getMappedPort(5432),
+      user: 'test',
+      password: 'test',
+      database: 'test',
+      maxPoolSize: 1,
+    });
+
+    try {
+      // More rows than highWaterMark, so the portal is still open when the types fail to map.
+      await expect(singleConnDriver.stream(
+        'SELECT CAST(ROW(\'x\', \'1\') AS CUBEJS_TEST_PAIR) AS addr FROM generate_series(1, 100000)',
+        [],
+        { highWaterMark: 1000 }
+      )).rejects.toThrow('Unable to detect type for field "addr"');
+
+      expect(await withTimeout(
+        singleConnDriver.query('SELECT 1 AS one', []),
+        'query after failed stream did not finish in 10s'
+      )).toEqual([{ one: 1 }]);
+    } finally {
+      // The pool drains only once the connection is back, which never happens when it hangs.
+      await withTimeout(singleConnDriver.release(), 'driver release did not finish in 10s').catch(() => undefined);
     }
   });
 
