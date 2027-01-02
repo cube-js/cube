@@ -25,10 +25,10 @@ const REMOVE_ABOVE: u64 = 95;
 const REMOVE_DOWN_TO: u64 = 90;
 const WARM_UP_TO: u64 = 80;
 /// Parts of the disk that are free, in percent, for the same. Kept Iceberg files go at 20 already,
-/// and Kubernetes evicts pods at 10.
+/// so the warmup goes on below that, and Kubernetes evicts pods at 10.
 const REMOVE_BELOW_FREE: u64 = 15;
 const REMOVE_UP_TO_FREE: u64 = 17;
-const WARM_UP_ABOVE_FREE: u64 = 20;
+const WARM_UP_ABOVE_FREE: u64 = 18;
 
 /// Files say when they were used with this precision, to not write for every query.
 const TOUCH_INTERVAL: Duration = Duration::from_secs(60);
@@ -165,7 +165,7 @@ impl LocalDisk {
             return Ok(usage);
         }
         let usage = self.measure()?;
-        write_shared_usage(&mut file, &usage)?;
+        write_shared_usage(&mut file, &usage);
         Ok(usage)
     }
 
@@ -265,7 +265,7 @@ impl LocalDisk {
         }
         let mut usage = self.measure()?;
         let removed = self.make_room_in(&mut usage)?;
-        write_shared_usage(&mut file, &usage)?;
+        write_shared_usage(&mut file, &usage);
         Ok(removed)
     }
 
@@ -346,10 +346,16 @@ impl LocalDisk {
     }
 }
 
-fn write_shared_usage(file: &mut File, usage: &Usage) -> std::io::Result<()> {
-    file.set_len(0)?;
-    file.rewind()?;
-    file.write_all(&serde_json::to_vec(usage)?)
+/// Others look for themselves if this fails, for example because the disk is full.
+fn write_shared_usage(file: &mut File, usage: &Usage) {
+    let mut write = || {
+        file.set_len(0)?;
+        file.rewind()?;
+        file.write_all(&serde_json::to_vec(usage)?)
+    };
+    if let Err(e) = write() {
+        log::debug!("Can't write {}: {}", SHARED_USAGE, e);
+    }
 }
 
 /// Returns false if the file is in use or gone.
@@ -597,6 +603,13 @@ mod tests {
         assert_eq!(files.each_ref().map(|f| f.exists()), [true, true, false]);
     }
 
+    #[test]
+    fn a_failed_write_of_the_usage_is_no_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write(dir.path().join(SHARED_USAGE), 0);
+        write_shared_usage(&mut File::open(path).unwrap(), &Usage::default());
+    }
+
     #[tokio::test]
     async fn warmup_stops_before_the_limit() {
         let dir = tempfile::tempdir().unwrap();
@@ -617,7 +630,7 @@ mod tests {
         disk.disk_space = |_| {
             Ok(DiskSpace {
                 total: 100,
-                available: 19,
+                available: 17,
             })
         };
         assert!(!Arc::new(disk).has_room_for_warmup().await);

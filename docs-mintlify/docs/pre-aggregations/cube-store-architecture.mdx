@@ -396,18 +396,21 @@ worker. `CUBESTORE_MAX_DISK_SPACE_GB` still limits what is stored in total.
   router, the metastore and the cache and queue store count too, and are never removed.
   Temporary files that [`CUBESTORE_ICEBERG_SPILL_DIR`](/reference/configuration/environment-variables#cubestore_iceberg_spill_dir)
   places elsewhere don't count.
-- **When copies are removed:** files of Iceberg tables go first, because they can only use
-  what all other files leave of the limit. When the other files take more than 95% of the
-  limit, Cube Store removes copies of partitions and kept results until the other files
-  take 90%. With or without a limit, it also removes these copies when less than 15% of the
+- **When copies are removed:** files of Iceberg tables go first. They can only use what all
+  other files leave of the limit, and Cube Store already removes them when
+  [less than 20% of the disk is free](/docs/pre-aggregations/iceberg-query-performance#keep-files-on-local-disks).
+  When the other files take more than 95% of the limit, Cube Store removes copies of
+  partitions and kept results until the other files take 90%. With or without a limit, it also removes these copies when less than 15% of the
   disk is free, until 17% is free.
-- **What stays:** temporary files, and files used within the longer of
+- **What stays:** temporary files, and copies of partitions and kept results used within
+  the longer of
   [`CUBESTORE_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubestore_query_timeout)
   and [`CUBESTORE_IMPORT_JOB_TIMEOUT`](/reference/configuration/environment-variables#cubestore_import_job_timeout),
   because a query or job can still read them. So a node can go over the limit for a while
   when queries and jobs need more space than the limit at once.
 - **After a restart:** workers download the newest partitions first. They stop when files
-  other than those of Iceberg tables take more than 80% of the limit, or when less than 20% of the disk is free.
+  other than those of Iceberg tables take more than 80% of the limit, or when less
+  than 18% of the disk is free.
 
 ## Query planning
 

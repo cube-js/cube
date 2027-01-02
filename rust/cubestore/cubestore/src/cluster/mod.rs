@@ -2395,7 +2395,7 @@ impl ClusterImpl {
         }
 
         log::debug!("Requesting partitions for startup warmup");
-        let mut partitions = match self.meta_store.get_warmup_partitions().await {
+        let partitions = match self.meta_store.get_warmup_partitions().await {
             Ok(p) => p,
             Err(e) => {
                 log::error!("Failed to get warmup partitions: {}", e);
@@ -2403,11 +2403,19 @@ impl ClusterImpl {
             }
         };
         log::debug!("Got {} partitions, running the warmup", partitions.len());
-
         let config = self.config_obj.as_ref();
         let disk = config
             .evicts_local_files()
             .then(|| Arc::new(LocalDisk::new(config)));
+        self.warm_up(partitions, disk).await;
+    }
+
+    /// With a disk, files are removed from it to make room.
+    async fn warm_up(
+        &self,
+        mut partitions: Vec<(IdRow<Partition>, Vec<IdRow<Chunk>>)>,
+        disk: Option<Arc<LocalDisk>>,
+    ) {
         // From the most to the least wanted.
         let mut downloaded = Vec::new();
         if disk.is_some() {
@@ -2453,7 +2461,6 @@ impl ClusterImpl {
             }
         }
         log::debug!("Startup warmup finished");
-        return;
     }
 
     /// Returns the local path of a file that was downloaded. Where files are removed to make room,
@@ -2676,6 +2683,7 @@ mod tests {
     use super::*;
     use crate::config::{Config, CubeServices};
     use std::fs;
+    use std::path::PathBuf;
 
     #[tokio::test]
     async fn files_deleted_before_the_read_are_moved_rows() {
@@ -2731,6 +2739,52 @@ mod tests {
             Ok(())
         };
         config.start_test(test).await;
+    }
+
+    #[tokio::test]
+    async fn the_warmup_keeps_the_newest_files_the_longest() {
+        let test = async move |services: CubeServices| {
+            let sql = &services.sql_service;
+            sql.exec_query("CREATE SCHEMA s").await?;
+            for i in 0..3 {
+                let create = format!("CREATE TABLE s.t{} (a int)", i);
+                sql.exec_query(&create).await?;
+                let insert = format!("INSERT INTO s.t{} (a) VALUES (1)", i);
+                sql.exec_query(&insert).await?;
+            }
+            let cluster = &services.cluster;
+            let partitions = services.meta_store.get_warmup_partitions().await?;
+            let mut files = Vec::new();
+            for (partition, chunks) in &partitions {
+                for c in chunks {
+                    let file = chunk_file_name(c.get_id(), c.get_row().suffix());
+                    let file = cluster.remote_fs.local_file(file).await?;
+                    files.push((partition.get_id(), PathBuf::from(file)));
+                }
+            }
+            files.sort();
+            let files = files.into_iter().map(|(_, file)| file).collect::<Vec<_>>();
+            let [oldest, middle, newest] = files.as_slice() else {
+                panic!("one file for each table: {:?}", files);
+            };
+            let used_at = SystemTime::now() - Duration::from_secs(5000);
+            let file = fs::File::options().write(true).open(oldest)?;
+            file.set_modified(used_at)?;
+            fs::remove_file(middle)?;
+            fs::remove_file(newest)?;
+
+            let data_dir = cluster.config_obj.data_dir();
+            let disk = |max_size| Some(Arc::new(LocalDisk::of(data_dir, max_size)));
+            cluster.warm_up(partitions.clone(), disk(Some(1))).await;
+            assert!(!newest.exists() && !middle.exists());
+
+            cluster.warm_up(partitions, disk(None)).await;
+            let modified = |path: &PathBuf| fs::metadata(path)?.modified();
+            assert!(modified(newest)? > modified(middle)?);
+            assert_eq!(modified(oldest)?, used_at);
+            Ok(())
+        };
+        Config::test("warmup_order").start_test(test).await;
     }
 
     /// The wire shape a node that predates the planning flags writes.

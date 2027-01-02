@@ -3633,7 +3633,7 @@ have less disk space than the pre-aggregations need. See
 
 If you set [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb),
 it then limits what a node has in its data directory, and builds don't fail when more is
-stored. Set each variable that you use on the router and every worker.
+stored.
 
 It has no effect:
 
@@ -4666,10 +4666,12 @@ doesn't keep those results for later queries. If one of them is a result that th
 more than once, Cube Store runs the query again and computes this result each time. If the
 query has already returned rows by then, it fails.
 
-With [`CUBESTORE_LOCAL_FILES_EVICTION`](#cubestore_local_files_eviction), Cube Store lowers this
-value to [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb) if that
-limit is set and smaller, unless [`CUBESTORE_ICEBERG_SPILL_DIR`](#cubestore_iceberg_spill_dir) is
-outside the data directory.
+With [`CUBESTORE_LOCAL_FILES_EVICTION`](#cubestore_local_files_eviction), this value can't be higher
+than the limit in
+[`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb), if you set one.
+Cube Store lowers a higher value to that limit. This doesn't apply if
+[`CUBESTORE_ICEBERG_SPILL_DIR`](#cubestore_iceberg_spill_dir) is outside
+[`CUBESTORE_DATA_DIR`](#cubestore_data_dir).
 
 | Possible values                  | Default  |
 | -------------------------------- | -------- |
