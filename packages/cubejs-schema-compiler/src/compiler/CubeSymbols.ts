@@ -993,9 +993,8 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
   protected buildLinkSqlWithParams(cubeName: string, baseSql: any, params: Array<any>) {
     const resolvedParams = params.map((param) => {
-      const rawKey = typeof param.key === 'function' ? param.key() : param.key;
-      const encodedKey = encodeURIComponent(rawKey).replace(/'/g, "''");
-      return { encodedKey, valueFn: param.value };
+      const key = typeof param.key === 'function' ? param.key() : param.key;
+      return { key, valueFn: param.value };
     });
 
     // Extract argument names from baseSql and each param value function
@@ -1024,14 +1023,13 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
     const allArgs = [cubeName, 'SQL_UTILS', ...extraArgs];
 
+    // The dialect isn't known at compile time, so SQL_UTILS builds the address SQL.
+    const paramsCode = resolvedParams.map((p, idx) => (
+      `{ key: ${JSON.stringify(p.key)}, value: (${p.valueFn.toString()})(${paramArgSets[idx].join(', ')}) }`
+    ));
     const body = `
       var base = \`\${(${baseSql.toString()})(${baseSqlArgs.join(', ')})}\`;
-      ${resolvedParams.map((p, idx) => {
-        const sep = idx === 0 ? '?' : '&';
-        const paramArgs = paramArgSets[idx].join(', ');
-        return `base += " || '${sep}${p.encodedKey}=' || " + SQL_UTILS.urlEncode((${p.valueFn.toString()})(${paramArgs}));`;
-      }).join('\n      ')}
-      return base;
+      return ${paramsCode.length ? `SQL_UTILS.linkUrl(base, [${paramsCode.join(', ')}])` : 'base'};
     `;
 
     // eslint-disable-next-line no-new-func

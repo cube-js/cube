@@ -105,6 +105,11 @@ export class MssqlQuery extends BaseQuery {
     return strings.join(' + ');
   }
 
+  // castToString's VARCHAR without a length truncates to 30 characters.
+  public urlEncode(sql: string): string {
+    return this.escapeUrlCharsSql(`CAST(${sql} AS NVARCHAR(MAX))`);
+  }
+
   public convertTz(field: string) {
     if (this.useNamedTimezones) {
       const windowsTz = resolveWindowsTimezone(this.timezone);
