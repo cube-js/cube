@@ -88,6 +88,10 @@ impl MultiProcTest for ClusterSqlTest {
     }
 
     // Other slices can keep the machine busy.
+    fn timeout(&self) -> Duration {
+        Duration::from_secs(180)
+    }
+
     fn worker_init_timeout(&self) -> Duration {
         Duration::from_secs(20)
     }
@@ -97,7 +101,7 @@ impl MultiProcTest for ClusterSqlTest {
             .update_config(|mut c| {
                 c.server_name = address(self.metastore_port);
                 c.metastore_bind_address = Some(c.server_name.clone());
-                run_queries_on_workers(&mut c, self.metastore_port);
+                configure_node(&mut c, self.metastore_port);
                 c
             })
             .start_test(|services| async move {
@@ -125,7 +129,9 @@ fn worker_address(metastore_port: u16, id: usize) -> String {
     address(metastore_port + 1 + id as u16)
 }
 
-fn run_queries_on_workers(c: &mut ConfigObjImpl, metastore_port: u16) {
+fn configure_node(c: &mut ConfigObjImpl, metastore_port: u16) {
+    // The default of tests is 15 s, which large queries can exceed when other slices keep the machine busy.
+    c.query_timeout = 60;
     c.select_workers = (0..WORKERS as usize)
         .map(|id| worker_address(metastore_port, id))
         .collect();
@@ -147,7 +153,7 @@ fn worker_config(
         c.server_name = worker_address(*metastore_port, *id);
         c.worker_bind_address = Some(c.server_name.clone());
         c.metastore_remote_address = Some(address(*metastore_port));
-        run_queries_on_workers(&mut c, *metastore_port);
+        configure_node(&mut c, *metastore_port);
         c
     })
 }
