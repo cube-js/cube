@@ -642,6 +642,7 @@ export class PostgresDriver<Config extends PostgresDriverConfiguration = Postgre
     PostgresDriver.checkValuesLimit(values);
 
     const conn = await this.pool.acquire();
+    let opened = false;
 
     try {
       await this.prepareConnection(conn);
@@ -654,6 +655,7 @@ export class PostgresDriver<Config extends PostgresDriverConfiguration = Postgre
       });
       const rowStream: QueryStream = await conn.query(queryStream);
       const fields = await rowStream.fields();
+      opened = true;
 
       return {
         rowStream,
@@ -663,7 +665,12 @@ export class PostgresDriver<Config extends PostgresDriverConfiguration = Postgre
         }
       };
     } catch (e) {
-      await this.pool.release(conn);
+      if (opened) {
+        // The cursor is still open: a query sent to this connection would wait for it forever
+        await this.pool.destroy(conn);
+      } else {
+        await this.pool.release(conn);
+      }
 
       throw e;
     }

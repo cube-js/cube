@@ -114,6 +114,32 @@ describe('PostgresDriver', () => {
     }
   });
 
+  test('stream (unknown type) does not leave a blocked connection in the pool', async () => {
+    const single = new PostgresDriver({
+      host: container.getHost(),
+      port: container.getMappedPort(5432),
+      user: 'test',
+      password: 'test',
+      database: 'test',
+      maxPoolSize: 1,
+    });
+
+    try {
+      await single.query('CREATE TYPE test.pair AS (city text, zip text)', []);
+      await expect(
+        single.stream(
+          'SELECT ROW(\'x\', \'1\')::test.pair AS addr FROM generate_series(1, 100000)',
+          [],
+          { highWaterMark: 1000 }
+        )
+      ).rejects.toThrow('Unable to detect type for field "addr"');
+
+      expect(await single.query('SELECT 1 AS one', [])).toEqual([{ one: 1 }]);
+    } finally {
+      await single.release();
+    }
+  });
+
   test('stream (array-typed columns)', async () => {
     // Streaming must not fail when a query returns array-typed columns.
     // Array types are reported as `text` and node-postgres parses them into
