@@ -566,8 +566,7 @@ With `--json`, `dev-mode` prints `branchName` (the `dev-…` branch), `parentBra
 
 Commits the changes on one of your `dev-…` branches to the branch it was forked from. If
 that's the deploy branch, the commit rebuilds production, except on a deployment that
-[deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli). The
-command doesn't report a conflict: see [Limitations](#limitations).
+[deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli).
 
 With `--branch`, you can commit any of your `dev-…` branches, even if you aren't in
 development mode on it. If you're in development mode on another branch, you stay there,
@@ -655,12 +654,28 @@ branch. On a deployment that deploys with the CLI, it doesn't rebuild production
 [`data-model merge`](#data-model-merge) for how to ship the merge. Without `-m`, Cube writes
 the commit message from the changes.
 
-If the deploy branch takes changes only through a pull request, the command fails: see
-[`data-model merge`](#data-model-merge).
-
 ```bash
 cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders cube"
 ```
+
+The most common reasons for the command to fail, with nothing merged:
+
+- **A shared branch conflicts with the deploy branch.** The error names the files and suggests
+  making the change again on a new branch. If the branch was created from the deploy branch,
+  you can keep it instead. In the Cube UI, enter development mode on the branch, click
+  [**Pull from …**](/docs/data-modeling/dev-mode#updating-the-branch) and [resolve the
+  conflict](/docs/data-modeling/dev-mode#resolve-conflicts). Then run the command again. If
+  the branch was created from another shared branch, pulling doesn't bring in the deploy
+  branch, so follow the error.
+- **A `dev-…` branch conflicts with the deploy branch.** Run
+  [`data-model commit`](#data-model-commit) on it, which fails and adds conflict markers to
+  the files. Then sign in to the Cube UI as the user who ran the command, enter development
+  mode on the deploy branch, and [resolve the
+  conflict](/docs/data-modeling/dev-mode#resolve-conflicts). This also lands your changes on
+  the deploy branch, so you don't need to merge again.
+- **An agent is editing the branch.** Wait until its turn ends, then run the command again.
+- **The deploy branch takes changes only through a pull request.** [Open a pull
+  request](/docs/data-modeling/dev-mode#open-a-pull-request) instead.
 
 | Option | Description |
 | --- | --- |
@@ -670,10 +685,6 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders
 
 ## Limitations
 
-- `data-model commit` reports success even if your changes conflict with the branch they go
-  to, and doesn't commit them there. In a script that commits to a branch others change,
-  run [`data-model merge`](#data-model-merge) with `--branch` set to your `dev-…` branch
-  instead: it lands the same changes, but fails on a conflict.
 - `data-model merge-to-default --keep-branch` still deletes the merged branch. To keep a
   branch that was created from the deploy branch, merge it with
   [`data-model merge`](#data-model-merge) instead, without `--delete-branch`.
