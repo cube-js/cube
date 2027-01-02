@@ -194,7 +194,10 @@ differs from the last one it sent, so your callback runs only on a change.
 While the query fails, your callback gets the error on every run.
 
 By default, the query goes through the regular cache, so an update can lag a
-data change by the refresh key's `every` plus the subscription interval. To skip
+data change by the refresh key's `every` plus about three subscription
+intervals, or more when the queries are slow. Cube refreshes the key on one run
+and the result on the next one, both in the background, and sends the new result
+on the run after that. To skip
 the in-memory cache on every run, pass [`cache: 'no-cache'`][ref-load-options] in
 the options of `subscribe()` or `useCubeQuery`. Each run then queries your
 database, unless a pre-aggregation serves the query. If the subscribed queries

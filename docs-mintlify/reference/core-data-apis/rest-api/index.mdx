@@ -159,7 +159,7 @@ the [`refresh_key`][ref-schema-ref-cube-refresh-key] changes, so set
 `refresh_key` to how fresh the updates must be. To use another
 [cache strategy](#cache-control), set `cache`. Cube replies with the first
 result, then each time the result changes, and on every run while the query
-fails. Until the first result, and after an error until the next one, it also
+fails. Until the first result, and after an error until the next result, it also
 replies on every run that hits [`Continue wait`](#continue-wait).
 
 To stop the updates, send `unsubscribe` with the `messageId` of the `subscribe`
