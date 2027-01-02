@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **client-ngx:** Apply QueryBuilderService heuristics and restore dry runs in enableHeuristics ([#14932](https://github.com/cube-js/cube/issues/14932)) ([c27068d](https://github.com/cube-js/cube/commit/c27068d74cec56e43f9b9295c5f1a17bafe53bcf)), closes [#13677](https://github.com/cube-js/cube/issues/13677) [#13555](https://github.com/cube-js/cube/issues/13555)
+- **client-ngx:** Report metadata errors and keep the order of QueryBuilderService queries ([#15070](https://github.com/cube-js/cube/issues/15070)) ([7ea54c4](https://github.com/cube-js/cube/commit/7ea54c404f104cec141c6c40d76ea4b861ceaad9)), closes [#14932](https://github.com/cube-js/cube/issues/14932) [#13677](https://github.com/cube-js/cube/issues/13677) [#13555](https://github.com/cube-js/cube/issues/13555) [#6736](https://github.com/cube-js/cube/issues/6736)
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-client/ngx

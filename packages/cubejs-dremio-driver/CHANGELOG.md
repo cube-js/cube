@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **dremio-driver:** Render intervals in days ([#14367](https://github.com/cube-js/cube/issues/14367)) ([50b17a4](https://github.com/cube-js/cube/commit/50b17a448946b1bbe7a76fb224c96c76887c222f))
+- **dremio-driver:** Render the rolling window time series without Postgres casts ([#14371](https://github.com/cube-js/cube/issues/14371)) ([a336ec8](https://github.com/cube-js/cube/commit/a336ec815c27f694f83f1387d9decd84f0ba3554))
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-backend/dremio-driver

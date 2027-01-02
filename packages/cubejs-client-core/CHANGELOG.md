@@ -3,6 +3,22 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **client-core:** Apply currency and locale to custom numeric formats ([#15064](https://github.com/cube-js/cube/issues/15064)) ([f982b42](https://github.com/cube-js/cube/commit/f982b42bc5905eccd52a5f749be495a20cc0f678))
+- **client-core:** Count HTTP 502 responses against networkErrorRetries ([#14897](https://github.com/cube-js/cube/issues/14897)) ([e9db5cb](https://github.com/cube-js/cube/commit/e9db5cb6d0289b638bd0cc6ee9620ec8a97867b9))
+- **client-core:** Fill measures on added dates when a query returns no rows ([#15068](https://github.com/cube-js/cube/issues/15068)) ([ce8dbeb](https://github.com/cube-js/cube/commit/ce8dbeb32c35b117c24a73329c0584caa16615ff))
+- **client-core:** Filter by `notSet` in `drillDown` when the clicked date is empty ([#15046](https://github.com/cube-js/cube/issues/15046)) ([b214be1](https://github.com/cube-js/cube/commit/b214be1984d9131b91dd5f1f855371a3f8d93e8a))
+- **client-core:** Keep string measure values in chartPivot and series ([#15050](https://github.com/cube-js/cube/issues/15050)) ([646c7f1](https://github.com/cube-js/cube/commit/646c7f1077e236c1b35e65c5e7950078db27bd6f))
+- **client-core:** Let a Node.js process exit when cubeSqlStream ends before its timeout ([#15034](https://github.com/cube-js/cube/issues/15034)) ([6045b09](https://github.com/cube-js/cube/commit/6045b09e0a87550ce660a8361b89c3c39fc7c2a4))
+- **client-core:** Pass SQL API errors to the callback of `cubeSql` ([#15040](https://github.com/cube-js/cube/issues/15040)) ([fbc7a3f](https://github.com/cube-js/cube/commit/fbc7a3f84211db098184ff0333941f6cd19760e0))
+- **client-core:** Pass token function errors to the callback ([#15054](https://github.com/cube-js/cube/issues/15054)) ([0614123](https://github.com/cube-js/cube/commit/06141237785acfdbc2646feb4d7e91a33804ff77))
+- **client-core:** Send the second request of a subscription with a new token ([#15072](https://github.com/cube-js/cube/issues/15072)) ([27fbc7e](https://github.com/cube-js/cube/commit/27fbc7ef31f33709b9068c2fb2bf46719ebf653a))
+- **client-core:** Start custom granularities in weeks on Monday ([#15056](https://github.com/cube-js/cube/issues/15056)) ([381067c](https://github.com/cube-js/cube/commit/381067ce73df9f64713e15bfae9a46035932cc85))
+- **client-core:** Stop a subscription over HTTP when its signal is aborted ([#15077](https://github.com/cube-js/cube/issues/15077)) ([ee46bf7](https://github.com/cube-js/cube/commit/ee46bf7c4b1fa2ae7ed2a8f3bc065031622c5ce9))
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-client/core

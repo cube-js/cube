@@ -3,6 +3,25 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **cubestore:** Count distinct values of many Iceberg groups within the memory limit ([#14916](https://github.com/cube-js/cube/issues/14916)) ([f172913](https://github.com/cube-js/cube/commit/f172913129d021a6b7bd56161c970d6f51ba2e96)), closes [cube-js/arrow-datafusion#256](https://github.com/cube-js/arrow-datafusion/issues/256)
+- **cubestore:** Divide decimals as Postgres does in the Postgres dialect ([#14907](https://github.com/cube-js/cube/issues/14907)) ([731ab70](https://github.com/cube-js/cube/commit/731ab70ad2d0998f0d4bd417e38d34f3c6fade8c))
+- **cubestore:** Keep compaction of long texts within its memory limit ([#14900](https://github.com/cube-js/cube/issues/14900)) ([a76fe01](https://github.com/cube-js/cube/commit/a76fe01af9820edfbc63f7ef9e7096072399b988))
+- **cubestore:** Keep connections to busy nodes in Iceberg queries ([#14950](https://github.com/cube-js/cube/issues/14950)) ([a55d84a](https://github.com/cube-js/cube/commit/a55d84ab89de7eb59b2607935ddc5560518053c8))
+- **cubestore:** Keep the last CSV row without a line break and types of a UNION ([#15078](https://github.com/cube-js/cube/issues/15078)) ([35fd6ae](https://github.com/cube-js/cube/commit/35fd6ae508e9f27ea9c0b1db0aecf5d96a39bd82))
+- **cubestore:** Let one of the main nodes that start at once own the metastore ([#14914](https://github.com/cube-js/cube/issues/14914)) ([0c39b25](https://github.com/cube-js/cube/commit/0c39b250a5c93fbdc3a860c36c2f24d65a6e5011))
+- **cubestore:** Limit memory of Iceberg queries on long texts ([#14927](https://github.com/cube-js/cube/issues/14927)) ([e07b0a8](https://github.com/cube-js/cube/commit/e07b0a87e3d8aed41e6c8672a7d44b1d3bc7879f))
+- **cubestore:** Wait longer for storage in Iceberg queries on busy nodes ([#14959](https://github.com/cube-js/cube/issues/14959)) ([d380690](https://github.com/cube-js/cube/commit/d380690b07137a8638363386f8dbd217ed828e98))
+
+### Features
+
+- **cubestore:** Let short Iceberg queries go before long ones ([#14993](https://github.com/cube-js/cube/issues/14993)) ([5664b20](https://github.com/cube-js/cube/commit/5664b2088b25a66d0cb54cfe3670bbe4bdee86bb))
+- **cubestore:** Report the disk space of temporary files of Iceberg queries ([#14978](https://github.com/cube-js/cube/issues/14978)) ([9db540d](https://github.com/cube-js/cube/commit/9db540d25d9114fbef7893f25d9dbc6a056c4851))
+- **cubestore:** Run Iceberg queries in select workers after selects, and writes as jobs ([#14980](https://github.com/cube-js/cube/issues/14980)) ([7100c2d](https://github.com/cube-js/cube/commit/7100c2d15e36634a22657e33984691519492500b))
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 ### Bug Fixes

@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Performance Improvements
+
+- **cubesql:** Search only classes with the operator of a rule when planning a query ([#15066](https://github.com/cube-js/cube/issues/15066)) ([de6465d](https://github.com/cube-js/cube/commit/de6465d2a9ac4eb8b94f070f422b65a21d9e7b22))
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-backend/cubesql

@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **api-gateway:** Accept literal values in [@include](https://github.com/include) and [@skip](https://github.com/skip) of a GraphQL query ([#15027](https://github.com/cube-js/cube/issues/15027)) ([feb1295](https://github.com/cube-js/cube/commit/feb1295162aca5b1cec6ef1ec528a30fd3eba2c9))
+- **api-gateway:** Apply every inDateRange filter of a GraphQL query ([#15020](https://github.com/cube-js/cube/issues/15020)) ([700e850](https://github.com/cube-js/cube/commit/700e8507dd0777a9e93ce39a3ecc352b6b26b509))
+- **api-gateway:** Apply limit: 0 in GraphQL queries ([#15005](https://github.com/cube-js/cube/issues/15005)) ([be864a5](https://github.com/cube-js/cube/commit/be864a5791091c0c1b001539c57f322011a65459))
+- **api-gateway:** Await async scheduledRefreshTimeZones in the time zones endpoint ([#14434](https://github.com/cube-js/cube/issues/14434)) ([526a395](https://github.com/cube-js/cube/commit/526a395605bc91a673d98c00927403eb2262d2f5))
+- **api-gateway:** Parse named periods inside `from … to …` date ranges ([#15033](https://github.com/cube-js/cube/issues/15033)) ([24659b2](https://github.com/cube-js/cube/commit/24659b2111b00260c2e75c33636420a3b6d070bf))
+- **api-gateway:** Parse relative date ranges that end in October ([#15004](https://github.com/cube-js/cube/issues/15004)) ([35b4ef7](https://github.com/cube-js/cube/commit/35b4ef7f4d7cb86f22ed37a24666c574ff4fb21b))
+- **api-gateway:** Report a slow result in the top-level slowQuery of a multi-query response ([#15017](https://github.com/cube-js/cube/issues/15017)) ([fd22fb7](https://github.com/cube-js/cube/commit/fd22fb73da9e392beea1e15098c3d140209616eb))
+- **api-gateway:** Report a slow total query in slowQuery ([#15062](https://github.com/cube-js/cube/issues/15062)) ([6731f90](https://github.com/cube-js/cube/commit/6731f90e24c99a6dc2b2df89faf1d2739991ce84))
+- **api-gateway:** Return an empty object for a cube when [@include](https://github.com/include) or [@skip](https://github.com/skip) leaves out all its fields ([#15049](https://github.com/cube-js/cube/issues/15049)) ([a255914](https://github.com/cube-js/cube/commit/a2559147c9b7902f60a217d1b85690bfe215fd32))
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-backend/api-gateway

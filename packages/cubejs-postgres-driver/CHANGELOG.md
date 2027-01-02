@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **postgres-driver:** Include materialized views in the schema listing ([#12838](https://github.com/cube-js/cube/issues/12838)) ([d21a8f4](https://github.com/cube-js/cube/commit/d21a8f424e025fa8c8851abc5a1fd8b850da1f2f)), closes [#8337](https://github.com/cube-js/cube/issues/8337)
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-backend/postgres-driver

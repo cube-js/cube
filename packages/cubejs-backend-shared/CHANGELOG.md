@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **databricks-jdbc-driver:** Download the JDBC driver once for concurrent connections ([#15014](https://github.com/cube-js/cube/issues/15014)) ([f1679a6](https://github.com/cube-js/cube/commit/f1679a6753e4a5a70ee257f14539376a8d3accf9))
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-backend/shared

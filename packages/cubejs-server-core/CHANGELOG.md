@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **cubestore:** Divide decimals as Postgres does in the Postgres dialect ([#14907](https://github.com/cube-js/cube/issues/14907)) ([731ab70](https://github.com/cube-js/cube/commit/731ab70ad2d0998f0d4bd417e38d34f3c6fade8c))
+
+### Features
+
+- **cubestore-driver:** Load CSV files of the project with initSql ([#15076](https://github.com/cube-js/cube/issues/15076)) ([22f39a2](https://github.com/cube-js/cube/commit/22f39a2f33e7fcb29585318289ad18e5bd294f77))
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-backend/server-core
