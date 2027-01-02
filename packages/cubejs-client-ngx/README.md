@@ -13,4 +13,4 @@ Cube Angular is an Angular Module for Angular 20+.
 
 ### License
 
-Cube React is [MIT licensed](./LICENSE).
+Cube Angular is [MIT licensed](./LICENSE).
