@@ -505,7 +505,7 @@ describe('ResultSet', () => {
           },
         } as any);
 
-        const [row] = compare.chartPivot({ x: ['measures'], y: ['compareDateRange', 'Foo.name'], joinDateRange: true as any });
+        const [row] = compare.chartPivot({ x: ['measures'], y: ['compareDateRange', 'Foo.name'], joinDateRange: true });
         const values = Object.entries(row).filter(([key]) => !['x', 'xValues'].includes(key)).map(([, value]) => value);
         expect(values).toEqual(['2nd', '-5 kg']);
       });

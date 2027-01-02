@@ -626,6 +626,7 @@ values of a dimension into columns of a table or series of a chart.
 | `fillMissingDates` | `boolean` | Add the dates with no data when the `x` axis holds only the query's time dimension with a granularity, so a chart has no gaps. That time dimension must be the first one in the query's `timeDimensions`. `true` by default. While it applies, rows come in ascending date order, whatever the query's `order`. Set it to `false` to keep the query's order. Filling dates can lose rows: see [Tables and charts](#tables-and-charts). |
 | `fillWithValue` | `string \| number` | Value of every empty cell: on the added dates, for dimension values with no data, and where a measure is `null`. The number `0` by default, so a `null` measure shows as `0` even where the other values are strings. It can have no effect when a query returns no rows: see [Tables and charts](#tables-and-charts). |
 | `aliasSeries` | `string[]` | Prefixes of the series, one per series in order, such as `['all', 'completed']`. Use it to tell apart the same measure from different queries of a data blending query in [`chartPivot`](#chartpivot), [`series`](#series) and [`seriesNames`](#seriesnames). [`tablePivot`](#tablepivot) and [`tableColumns`](#tablecolumns) ignore it: see [Tables and charts](#tables-and-charts). |
+| `joinDateRange` | `boolean` | Label each row of a compare date range query with the dates of all the date ranges, such as `2024-01-01T00:00:00.000, 2024-02-01T00:00:00.000`, so a chart shows which dates it compares. `false` by default: the label is the date of only one of the ranges. Use it with only the time dimension on `x`, because all members on `x` are joined into one label. |
 
 To place the measures, add `measures` to either axis, as its last item. Elsewhere
 on an axis, it mislabels the columns of [`tablePivot`](#tablepivot) and
@@ -1074,8 +1075,6 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 
 ### TypeScript types
 
-- The TypeScript type of `joinDateRange` in [`PivotConfig`](#pivotconfig) accepts a
-  function, but the client never calls it. Leave it as `false`.
 - The TypeScript type of a `data` chunk of [`cubeSqlStream`](#cubesqlstream)
   declares one row, while `data` holds an array of rows.
 - The TypeScript type of [`sql`](#sql) declares one `SqlQuery`, while a data
