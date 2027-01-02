@@ -537,17 +537,20 @@ export class DevServer {
           // parameter to the driver instance to read an appropriate set of
           // driver configuration parameters. It can be undefined if multiple
           // data source is disabled.
-          driver = CubejsServerCore.createDriver(
-            <DatabaseType>variables[type],
-            { dataSource },
-          );
-
-          // Restore original env values
-          for (const [envName, envValue] of Object.entries(backup)) {
-            if (envValue === undefined) {
-              delete process.env[envName];
-            } else {
-              process.env[envName] = envValue;
+          try {
+            driver = CubejsServerCore.createDriver(
+              <DatabaseType>variables[type],
+              { dataSource },
+            );
+          } finally {
+            // Driver creation throws on an unknown type or an invalid config,
+            // and the request's variables must not outlive the request.
+            for (const [envName, envValue] of Object.entries(backup)) {
+              if (envValue === undefined) {
+                delete process.env[envName];
+              } else {
+                process.env[envName] = envValue;
+              }
             }
           }
 
