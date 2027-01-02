@@ -1310,6 +1310,11 @@ impl ListNodeSearcher {
 }
 
 impl Searcher<LogicalPlanLanguage, LogicalPlanAnalysis> for ListNodeSearcher {
+    /// The pattern at the root of every match, by which `IncrementalScheduler` chooses the classes to search
+    fn get_pattern_ast(&self) -> Option<&PatternAst<LogicalPlanLanguage>> {
+        Some(&self.list_pattern.ast)
+    }
+
     fn search_eclass_with_limit(
         &self,
         egraph: &CubeEGraph,
@@ -2693,6 +2698,11 @@ pub struct ChainSearcher {
 }
 
 impl Searcher<LogicalPlanLanguage, LogicalPlanAnalysis> for ChainSearcher {
+    /// The pattern at the root of every match, by which `IncrementalScheduler` chooses the classes to search
+    fn get_pattern_ast(&self) -> Option<&PatternAst<LogicalPlanLanguage>> {
+        Some(&self.main.ast)
+    }
+
     fn search_eclasses_with_limit(
         &self,
         egraph: &CubeEGraph,
