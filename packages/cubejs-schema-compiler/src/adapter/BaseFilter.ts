@@ -104,6 +104,10 @@ export class BaseFilter extends BaseDimension {
     }
   }
 
+  public override isLocalTime(): boolean {
+    return !this.measure && super.isLocalTime();
+  }
+
   public cube() {
     return this.query.cubeEvaluator.cubeFromPath(this.measure || this.dimension);
   }
@@ -175,7 +179,16 @@ export class BaseFilter extends BaseDimension {
   }
 
   public allocateTimestampParam(param: unknown): string {
-    return this.query.paramAllocator.allocateParamsForQuestionString(this.query.timeStampParam(this), [param]);
+    const allocated = this.query.paramAllocator.allocateParamsForQuestionString(this.query.timeStampParam(this), [param]);
+    return this.isLocalTimeUtcBound(param) ? this.query.timeStampInClientTz(allocated) : allocated;
+  }
+
+  /**
+   * Whether the bound is a partition placeholder of a local-time dimension: the
+   * orchestrator binds those in UTC, while the column holds local time.
+   */
+  public isLocalTimeUtcBound(value: unknown): boolean {
+    return this.isLocalTime() && (value === FROM_PARTITION_RANGE || value === TO_PARTITION_RANGE);
   }
 
   public allocateTimestampParams() {
@@ -433,6 +446,9 @@ export class BaseFilter extends BaseDimension {
     if (date && (date === FROM_PARTITION_RANGE || date === TO_PARTITION_RANGE)) {
       return date;
     }
+    if (this.isLocalTime()) {
+      return this.query.formatTimestamp(this.formatFromDate(date));
+    }
 
     return this.query.inDbTimeZone(this.formatFromDate(date));
   }
@@ -472,6 +488,9 @@ export class BaseFilter extends BaseDimension {
   public inDbTimeZoneDateTo(date: string) {
     if (date && (date === FROM_PARTITION_RANGE || date === TO_PARTITION_RANGE)) {
       return date;
+    }
+    if (this.isLocalTime()) {
+      return this.query.formatTimestamp(this.formatToDate(date));
     }
     return this.query.inDbTimeZone(this.formatToDate(date));
   }

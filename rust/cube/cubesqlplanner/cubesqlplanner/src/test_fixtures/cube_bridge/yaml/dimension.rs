@@ -64,6 +64,7 @@ pub struct YamlDimensionDefinition {
     primary_key: Option<bool>,
     #[serde(default)]
     field_type: Option<String>,
+    local_time: Option<bool>,
     #[serde(default)]
     sql: Option<String>,
     #[serde(default)]
@@ -148,6 +149,7 @@ impl YamlDimensionDefinition {
             .values(self.values)
             .primary_key(self.primary_key)
             .field_type(self.field_type)
+            .local_time(self.local_time)
             .sql_opt(self.sql)
             .case(case)
             .latitude_opt(self.latitude.map(YamlGeoItem::into_sql))

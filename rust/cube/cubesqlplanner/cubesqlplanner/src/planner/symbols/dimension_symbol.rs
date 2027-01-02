@@ -35,6 +35,7 @@ pub struct DimensionSymbol {
     pub(super) propagate_filters_to_sub_query: bool,
     pub(super) mask_sql: Option<Rc<SqlCall>>,
     pub(super) field_type: Option<String>,
+    pub(super) local_time: bool,
 }
 
 symbol_deps! {
@@ -51,6 +52,7 @@ symbol_deps! {
         is_sub_query: skip,
         propagate_filters_to_sub_query: skip,
         field_type: skip,
+        local_time: skip,
     }
 }
 
@@ -68,6 +70,7 @@ impl DimensionSymbol {
         propagate_filters_to_sub_query: bool,
         mask_sql: Option<Rc<SqlCall>>,
         field_type: Option<String>,
+        local_time: bool,
     ) -> Rc<Self> {
         Rc::new(Self {
             compiled_path,
@@ -82,6 +85,7 @@ impl DimensionSymbol {
             propagate_filters_to_sub_query,
             mask_sql,
             field_type,
+            local_time,
         })
     }
 
@@ -179,6 +183,10 @@ impl DimensionSymbol {
 
     pub fn dimension_type(&self) -> &str {
         self.kind.dimension_type_str()
+    }
+
+    pub fn local_time(&self) -> bool {
+        self.local_time
     }
 
     /// Direct mapping from the `field_type` field of the dimension

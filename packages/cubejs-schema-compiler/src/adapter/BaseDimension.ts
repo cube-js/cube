@@ -148,6 +148,13 @@ export class BaseDimension {
     return this.dimensionDefinition().fieldType;
   }
 
+  /**
+   * Whether the dimension holds wall-clock local time, which no query time zone converts.
+   */
+  public isLocalTime(): boolean {
+    return !this.expression && !!(this.dimensionDefinition() as DimensionDefinition).localTime;
+  }
+
   public path(): string[] | null {
     if (this.expression) {
       return null;

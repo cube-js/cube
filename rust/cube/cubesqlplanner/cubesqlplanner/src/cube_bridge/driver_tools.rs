@@ -25,6 +25,8 @@ pub trait DriverTools {
     fn time_stamp_cast(&self, field: String) -> Result<String, CubeError>; //TODO move to templates
     fn date_time_cast(&self, field: String) -> Result<String, CubeError>; //TODO move to templates
     fn in_db_time_zone(&self, date: String) -> Result<String, CubeError>;
+    /// A local timestamp in the dialect's timestamp format, not moved to UTC.
+    fn format_timestamp(&self, date: String) -> Result<String, CubeError>;
     fn get_allocated_params(&self) -> Result<Vec<String>, CubeError>;
     /// The dialect's own answer to whether one param may back several
     /// placeholders. It is an opt-in, not a property of the rendered

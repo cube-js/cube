@@ -1608,6 +1608,67 @@ A pre-aggregation serves an overridden granularity only if that is the only
 granularity it stores the time dimension at. See [pre-aggregations for overridden
 granularities][ref-calendar-cubes-pre-aggregations].
 
+### `local_time`
+
+Whether a [`time` dimension](#type) holds wall-clock local time rather than an
+instant in UTC. Defaults to `false`: Cube reads the column as UTC and converts it
+to the query's time zone, as [Time zone](/reference/core-data-apis/queries#time-zone)
+describes. With `local_time: true`, Cube groups by the value that `sql` returns and compares
+filter bounds, such as `2025-01-02`, with it directly instead of moving them to
+UTC. Relative date ranges, such as `today`, still resolve in the query's time
+zone.
+
+Use it for business dates stored as `DATE`, or for a local time that the
+dimension's `sql` already computes, for example from a per-row offset:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    dimensions:
+      - name: business_date
+        sql: "CAST({CUBE}.business_date AS TIMESTAMP)"
+        type: time
+        local_time: true
+
+      - name: local_created_at
+        sql: "{CUBE}.created_at + {CUBE}.utc_offset_seconds * INTERVAL '1 second'"
+        type: time
+        local_time: true
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  dimensions: {
+    business_date: {
+      sql: `CAST(${CUBE}.business_date AS TIMESTAMP)`,
+      type: `time`,
+      local_time: true
+    },
+
+    local_created_at: {
+      sql: `${CUBE}.created_at + ${CUBE}.utc_offset_seconds * INTERVAL '1 second'`,
+      type: `time`,
+      local_time: true
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+A rollup partitioned by this dimension still gets a copy for each time zone in
+[`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones),
+because Cube reads its partition bounds in the query's time zone. List every time
+zone your queries use.
+
+A view that includes the dimension keeps `local_time`.
+
 ### `time_shift`
 
 Maps each date of a time dimension in a [calendar cube][ref-calendar-cubes] to

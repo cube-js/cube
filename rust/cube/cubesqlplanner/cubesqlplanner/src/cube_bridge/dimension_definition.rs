@@ -34,6 +34,9 @@ pub struct DimensionDefinitionStatic {
     pub primary_key: Option<bool>,
     #[serde(rename = "fieldType")]
     pub field_type: Option<String>,
+    /// The column holds wall-clock local time, which no query timezone converts.
+    #[serde(rename = "localTime")]
+    pub local_time: Option<bool>,
     /// Re-exported by a view from its `includes`, rather than declared by it.
     pub included: Option<bool>,
     /// A view dimension each include of the view remaps to a dimension of its own.
