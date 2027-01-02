@@ -53,7 +53,7 @@ jobs:
       actions: read # find and download dependencies from earlier runs
     with:
       # PRs only check that Cube Store builds and links there. cubestore_linux keeps full optimization here for
-      # one target, and rust-cubestore-master.yml and publish.yml keep it for all.
+      # one target, without ThinLTO. rust-cubestore-master.yml and publish.yml build all targets like a release.
       opt-level: 0
 
   cubestore_linux:

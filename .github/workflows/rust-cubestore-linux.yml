@@ -6,7 +6,7 @@ on:
   workflow_call:
     inputs:
       opt-level:
-        description: 'Optimization level of the crates of this repository, except for x86_64-unknown-linux-gnu. Dependencies always get the full one.'
+        description: 'Optimization level of the crates of this repository. x86_64-unknown-linux-gnu always gets 3, but any other level turns off ThinLTO there too. Dependencies always get the full optimization.'
         type: number
         default: 3
 
