@@ -147,7 +147,8 @@ jobs:
               --ignore @cubejs-backend/server --ignore @cubejs-backend/api-gateway --ignore @cubejs-backend/model-schema) ;;
             *) echo "Unknown shard: $SHARD"; exit 1 ;;
           esac
-          yarn lerna run --concurrency 1 --stream --no-prefix "${FILTER[@]}" unit
+          # Two packages at once: server-core and query-orchestrator run their tests one after another, and mostly wait
+          yarn lerna run --concurrency 2 --stream --no-prefix "${FILTER[@]}" unit
         env:
           SHARD: ${{ matrix.shard }}
           # Coverage is only uploaded from the 24.x leg
