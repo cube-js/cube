@@ -1,5 +1,6 @@
 import { Injectable, Inject } from '@angular/core';
-import { Observable, from, BehaviorSubject } from 'rxjs';
+import { Observable, from, BehaviorSubject, defer } from 'rxjs';
+import { finalize, switchMap } from 'rxjs/operators';
 import cube, {
   CubeApi,
   CubeApiOptions,
@@ -85,16 +86,24 @@ export class CubeClient {
     return from(this.apiInstance().meta(options));
   }
 
-  public watch(query, params = {}): Observable<ResultSet<any>> {
-    return new Observable((observer) => query.subscribe({
-      next: async (currentQuery) => {
-        try {
-          const resultSet = await this.apiInstance().load(currentQuery, params);
-          observer.next(resultSet);
-        } catch (err) {
-          observer.error(err);
-        }
-      },
-    }));
+  /**
+   * Loads each query that `query` emits and emits only the latest query's
+   * result. A failed load ends the stream, which completes after `query` does.
+   */
+  public watch(query, params: any = {}): Observable<ResultSet<any>> {
+    return defer(() => {
+      // An earlier load stops polling for its result once a newer load, or the
+      // end of the subscription, replaces its value under the key.
+      const mutexObj: Record<string, number> = {};
+      const options = { ...params, mutexObj: params.mutexObj || mutexObj, mutexKey: params.mutexKey || 'watch' };
+
+      // Takes any object with a `subscribe` method, not only an Observable.
+      return new Observable<any>((subscriber) => query.subscribe(subscriber)).pipe(
+        switchMap((currentQuery) => this.load(currentQuery, options)),
+        finalize(() => {
+          mutexObj[options.mutexKey] = 0;
+        })
+      );
+    });
   }
 }
