@@ -21,7 +21,8 @@ they need no activation.
   Cube Store.
 - Tables to query: Iceberg or Hive tables in a [catalog connected to Cube Store][ref-iceberg-catalog],
   [Iceberg tables in the storage of Cube Store](/docs/pre-aggregations/iceberg-external-tables)
-  or, in Cube Core only, other tables that are in Cube Store.
+  or [CSV files](#load-csv-files) to load into Cube Store. In Cube Core, also other tables that are
+  in Cube Store.
 - In Cube, a deployment without
   [encryption keys](/admin/deployment/encryption-keys#how-cube-store-uses-the-keys), because Iceberg
   and Hive tables in Cube Store don't work in a deployment that has a key.
@@ -114,6 +115,81 @@ CUBEJS_DS_CUBE_STORE_DB_PORT=3030
 Cube uses the address only if a variable sets the type to `cubestore`, as in these examples. If
 [`driver_factory`][ref-driver-factory] sets the type instead, return the `host` and `port`
 from it too.
+
+### Load CSV files
+
+To build cubes on CSV files without a database, keep the files in your project and let Cube load them
+into Cube Store. Return the statements that create the tables in `initSql` from
+[`driver_factory`][ref-driver-factory], and write `file://` and the path from the root of the project
+as the location of a file:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+INIT_SQL = """
+CREATE SCHEMA IF NOT EXISTS files;
+
+CREATE TABLE IF NOT EXISTS files.orders (id int, customer_id int, amount double, created_at timestamp)
+  WITH (input_format = 'csv')
+  INDEX by_customer (customer_id)
+  LOCATION 'file://data/orders.csv';
+
+CREATE TABLE IF NOT EXISTS files.customers (id int, city text)
+  WITH (input_format = 'csv')
+  LOCATION 'file://data/customers.csv';
+"""
+
+@config('driver_factory')
+def driver_factory(ctx: dict) -> dict:
+  return {
+    'type': 'cubestore',
+    'initSql': INIT_SQL
+  }
+```
+
+```javascript title="JavaScript"
+const initSql = `
+CREATE SCHEMA IF NOT EXISTS files;
+
+CREATE TABLE IF NOT EXISTS files.orders (id int, customer_id int, amount double, created_at timestamp)
+  WITH (input_format = 'csv')
+  INDEX by_customer (customer_id)
+  LOCATION 'file://data/orders.csv';
+
+CREATE TABLE IF NOT EXISTS files.customers (id int, city text)
+  WITH (input_format = 'csv')
+  LOCATION 'file://data/customers.csv';
+`
+
+module.exports = {
+  driverFactory: () => ({
+    type: 'cubestore',
+    initSql
+  })
+}
+```
+
+</CodeGroup>
+
+You can then use the tables in your cubes, as in `sql_table: files.orders`. When you write the
+statements:
+
+- Name the columns as in the header of the file. In double quotes, a name can have uppercase letters
+  and spaces.
+- Add an index for each column that joins the table with another one. See
+  [Join tables](#join-tables).
+- A value that isn't a number becomes `NULL` in a column of whole numbers, with no error. Give a
+  column with such values the type `text`.
+- Files compressed with gzip work too, if their names end in `.gz`. Cube Store can also load a file
+  from an `https://` address.
+
+Cube runs the statements before the first query of the data source, one by one. If one fails, queries
+fail with `Statement 2 of initSql failed` and the reason, and the next query runs the statements again.
+
+With `IF NOT EXISTS`, Cube loads each file once, and not again when the file changes. To load a
+changed file, give its table a new name, such as `files.orders_2`, in `initSql` and in the cube.
 
 ## Write SQL for your cubes
 

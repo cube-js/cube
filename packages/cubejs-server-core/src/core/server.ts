@@ -1094,7 +1094,7 @@ export class CubejsServerCore {
       return val instanceof CubeStoreDriver ? val.asDataSource() : <BaseDriver>val;
     } else {
       const { type, ...rest } = <DriverConfig>val;
-      const { url, host, port, user, password } = rest as Record<string, unknown>;
+      const { url, host, port, user, password, initSql } = rest as Record<string, unknown>;
       const preAggregations = context.preAggregations || false;
 
       if (
@@ -1102,7 +1102,7 @@ export class CubejsServerCore {
         !CubeStoreDriver.hasDataSourceConnection(assertDataSource(context.dataSource), preAggregations)
       ) {
         const driver = await cubeStoreDriver();
-        return driver instanceof CubeStoreDriver ? driver.asDataSource() : driver;
+        return driver instanceof CubeStoreDriver ? driver.asDataSource({ initSql: initSql as string | undefined }) : driver;
       }
 
       const opts = Object.keys(rest).length

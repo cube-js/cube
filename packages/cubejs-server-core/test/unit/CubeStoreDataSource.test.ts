@@ -70,6 +70,15 @@ describe('Cube Store data source connection', () => {
     expect(testConnection).toHaveBeenCalledTimes(1);
   });
 
+  test('passes initSql on to the connection of pre-aggregations', async () => {
+    const core = await createCore({ driverFactory: () => ({ type: 'cubestore', initSql: 'SELECT 1' }) });
+    const [source, external] = await Promise.all([core.dataSourceDriver('default'), core.externalDriver()]);
+
+    expectSharedConnection(source, external);
+    expect(source.initSql).toEqual('SELECT 1');
+    expect(external.initSql).toBeUndefined();
+  });
+
   test('is the one of pre-aggregations for the schema of the Playground', async () => {
     const context = <any>{ requestId: 'test', securityContext: {}, dataSource: 'default' };
 
