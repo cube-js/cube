@@ -1,6 +1,8 @@
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { S3, GetObjectCommand, S3ClientConfig } from '@aws-sdk/client-s3';
 
+import { isMarkerFile } from './marker-files';
+
 export type S3StorageClientConfig = S3ClientConfig;
 
 /**
@@ -84,7 +86,7 @@ export async function extractUnloadedFilesFromS3(
       return [];
     } else {
       const csvFiles = await Promise.all(
-        list.Contents.map(async (file) => {
+        list.Contents.filter((file) => !isMarkerFile(file.Key || '')).map(async (file) => {
           const command = new GetObjectCommand({
             Bucket: bucketName,
             Key: file.Key,
