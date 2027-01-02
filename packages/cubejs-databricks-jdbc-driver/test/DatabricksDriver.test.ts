@@ -110,6 +110,19 @@ describe('DatabricksDriver', () => {
     });
   });
 
+  describe('poll interval', () => {
+    afterEach(() => {
+      delete process.env.CUBEJS_DB_POLL_MAX_INTERVAL;
+    });
+
+    // JDBC queries block until they return, so the driver has nothing to poll.
+    test('does not read CUBEJS_DB_POLL_MAX_INTERVAL', () => {
+      process.env.CUBEJS_DB_POLL_MAX_INTERVAL = 'abc';
+
+      expect(new TestDatabricksDriver().testConfig).not.toHaveProperty('pollInterval');
+    });
+  });
+
   describe('connection properties', () => {
     const baseUrl = 'jdbc:databricks://adb-123456789.10.azuredatabricks.net:443;httpPath=/sql/1.0/warehouses/abc123def456';
 
