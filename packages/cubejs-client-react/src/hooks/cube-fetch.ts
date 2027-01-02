@@ -1,8 +1,9 @@
 import { useContext, useEffect, useState, useRef } from 'react';
 import { isQueryPresent } from '@cubejs-client/core';
-import type { MetaMethodOptions, Query } from '@cubejs-client/core';
+import type { MetaMethodOptions } from '@cubejs-client/core';
 
 import CubeContext from '../CubeContext';
+import { orderKeys } from '../utils';
 import useDeepCompareMemoize from './deep-compare-memoize';
 import type {
   CubeFetchArgs,
@@ -96,9 +97,8 @@ export function useCubeFetch<T>(
 
   useEffect(() => {
     load();
-    // `order` is read off a single query; an array of queries does not carry it
   }, useDeepCompareMemoize([
-    Object.keys((options.query as Query | undefined)?.order || {}),
+    orderKeys(options.query),
     options,
     context,
   ]));

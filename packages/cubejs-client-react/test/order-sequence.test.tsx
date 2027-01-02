@@ -4,7 +4,7 @@ import type { Root } from 'react-dom/client';
 import cube, { Meta } from '@cubejs-client/core';
 import type { Query } from '@cubejs-client/core';
 
-import { QueryBuilder, QueryRenderer } from '../src';
+import { QueryBuilder, QueryRenderer, useCubeQuery, useCubeSql, useDryRun } from '../src';
 import type { QueryBuilderRenderProps, QueryRendererProps } from '../src';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean })
@@ -20,10 +20,13 @@ describe('a new key sequence in an order object', () => {
 
   const cubeApi = cube('token', { apiUrl: 'http://localhost/cubejs-api/v1' });
   const load = jest.fn();
+  const sql = jest.fn();
+  const dryRun = jest.fn();
   Object.assign(cubeApi, {
     load,
     meta: async () => new Meta({ cubes: [] }),
-    dryRun: () => new Promise(() => undefined),
+    dryRun,
+    sql,
   });
 
   async function renderQuery(props: Partial<QueryRendererProps>) {
@@ -39,8 +42,10 @@ describe('a new key sequence in an order object', () => {
   );
 
   beforeEach(() => {
-    load.mockReset();
-    load.mockImplementation(() => new Promise(() => undefined));
+    [load, sql, dryRun].forEach((method) => {
+      method.mockReset();
+      method.mockImplementation(() => new Promise(() => undefined));
+    });
     root = createRoot(document.createElement('div'));
   });
 
@@ -63,6 +68,30 @@ describe('a new key sequence in an order object', () => {
       await renderQuery({ ...propsOf(byCount), updateOnlyOnStateChange });
       expect(load).toHaveBeenCalledTimes(requestCount * 2);
       expect(sentOrders().pop()!.pop()).toEqual(['Orders.count', 'Orders.status']);
+    });
+  });
+
+  describe.each([
+    ['useCubeQuery', useCubeQuery, load],
+    ['useCubeSql', useCubeSql, sql],
+    ['useDryRun', useDryRun, dryRun],
+  ])('%s', (_hook, useHook, method) => {
+    it.each<[string, (query: Query) => Query | Query[]]>([
+      ['a query', (query) => query],
+      ['an array of queries', (query) => [base, query]],
+    ])('runs %s again', async (_name, inputOf) => {
+      const Hook = ({ query }: { query: Query | Query[] }) => {
+        useHook(query as Query, { cubeApi });
+        return null;
+      };
+      const renderHook = (query: Query) => act(async () => root.render(<Hook query={inputOf(query)} />));
+
+      await renderHook(byStatus);
+      await renderHook({ ...byStatus });
+      expect(method).toHaveBeenCalledTimes(1);
+
+      await renderHook(byCount);
+      expect(method).toHaveBeenCalledTimes(2);
     });
   });
 
