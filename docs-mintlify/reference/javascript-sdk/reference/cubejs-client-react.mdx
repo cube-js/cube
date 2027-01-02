@@ -128,7 +128,7 @@ in the wrong row (see [Tables and charts][ref-core-tables-limitations]).
 | `subscribe` | `boolean` | If `true`, the hook subscribes to the query and keeps `resultSet` up to date. Over HTTP, the client polls the API every `pollInterval` seconds of the `CubeApi` instance (default: 5). With the [WebSocket transport][ref-ws-transport], the server pushes the updates instead. The hook unsubscribes when the component unmounts. |
 | `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` while a changed query loads. If `false`, the previous result stays while it loads. Default: `true`. |
 | `castNumerics` | `boolean` | If `true`, numeric values come back as JavaScript numbers instead of strings. A number outside `Number.MIN_SAFE_INTEGER` to [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] loses precision. Default: the `CubeProvider` option, or `false`. See [Limitations](#hooks). |
-| `cache` | [`CacheMode`][ref-core-cachemode] | How the server uses its cache for this query. See [Cache control][ref-cache-control]. It has no effect if `subscribe` is `true`. It doesn't control any client-side caching. |
+| `cache` | [`CacheMode`][ref-core-cachemode] | How the server uses its cache for this query. See [Cache control][ref-cache-control]. If `subscribe` is `true`, it applies each time the query runs. It doesn't control any client-side caching. |
 
 ### `UseCubeQueryResult`
 

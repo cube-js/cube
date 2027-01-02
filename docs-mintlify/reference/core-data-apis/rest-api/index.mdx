@@ -130,7 +130,7 @@ methods, and put its parameters in `params`:
 | `method` | Parameters |
 | --- | --- |
 | [`load`][ref-ref-load] | `query`, `queryType`, `cache` |
-| `subscribe` | `query`, `queryType` |
+| `subscribe` | `query`, `queryType`, `cache` |
 | [`sql`][ref-ref-sql], [`dry-run`][ref-ref-dry-run] | `query` |
 | [`meta`][ref-ref-meta] | `onlyViews` |
 | `unsubscribe` | None |
@@ -156,10 +156,11 @@ Cube runs the query right away, then checks its result every
 [`process_subscriptions_interval`][ref-process-subscriptions-interval]
 milliseconds (5000 by default). By default, the result comes from the cache until
 the [`refresh_key`][ref-schema-ref-cube-refresh-key] changes, so set
-`refresh_key` to how fresh the updates must be. For other cache strategies, see
-[Limitations](#limitations). Cube replies with the first result, then each
-time the result changes, and on every run while the query fails or hits
-[`Continue wait`](#continue-wait).
+`refresh_key` to how fresh the updates must be. To use another
+[cache strategy](#cache-control), set `cache`. Cube replies with the first
+result, then each time the result changes, and on every run while the query
+fails. Until the first result, and after an error until the next one, it also
+replies on every run that hits [`Continue wait`](#continue-wait).
 
 To stop the updates, send `unsubscribe` with the `messageId` of the `subscribe`
 request:
@@ -319,12 +320,15 @@ request with an invalid request ID with `400`.
 
 ## Cache control
 
-Set the `cache` parameter of [`/v1/load`][ref-ref-load] or
-[`/v1/cubesql`][ref-ref-cubesql] to choose how a query uses the
-[in-memory cache][ref-in-memory-cache]. For `/v1/load`, you can set `cache`
-[in the query][ref-rest-query-format] instead, for example to give each query
-in an array its own strategy. For WebSocket subscriptions, see
-[Limitations](#limitations). The strategy is `stale-if-slow` by default:
+Set the `cache` parameter of [`/v1/load`][ref-ref-load],
+[`/v1/subscribe`][ref-ref-load] or [`/v1/cubesql`][ref-ref-cubesql] to choose how
+a query uses the [in-memory cache][ref-in-memory-cache]. Except for
+`/v1/cubesql`, you can set `cache` [in the query][ref-rest-query-format] instead,
+for example to give each query in an array its own strategy. A
+[WebSocket subscription](#websocket-transport) uses the strategy on every run.
+With `no-cache`, it runs its query every
+[`process_subscriptions_interval`][ref-process-subscriptions-interval], even when
+the `refresh_key` hasn't changed. The strategy is `stale-if-slow` by default:
 
 | Strategy | Description |
 | --- | --- |
@@ -375,8 +379,8 @@ Send the same request again until you get the result, with the same `spanId` in
 Over [WebSocket](#websocket-transport), a slow `load` gets a reply whose
 `message` has `"error": "Continue wait"`. Send the same message again, with
 the same `messageId` and `requestId`, until you get the result. A subscription
-gets the same reply, but you don't need to send it again: Cube keeps re-running
-it and sends the result when it's ready.
+gets the same reply until its first result, but you don't need to send it again:
+Cube keeps re-running it and sends the result when it's ready.
 
 The [JavaScript SDK][ref-javascript-sdk] handles `Continue wait` for you.
 `/graphql` returns it with `500`: see [Limitations](#limitations).
@@ -531,11 +535,6 @@ policies still apply to queries.
 
 ## Limitations
 
-- Over WebSocket, `subscribe` ignores `cache` in `params`. To use a
-  [cache strategy](#cache-control) other than `stale-if-slow`, set `cache` in
-  `query`. With `no-cache`, a subscription runs its query every
-  [`process_subscriptions_interval`][ref-process-subscriptions-interval], even
-  when the `refresh_key` hasn't changed.
 - Some rejected requests get `500` instead of `403`: a query to a hidden member
   ([#11769](https://github.com/cube-js/cube/issues/11769)), a request without
   the `meta` scope to `/v1/convert-query` or to `/v1/sql` with `format=sql`,
