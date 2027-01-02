@@ -63,7 +63,7 @@ runs:
         create-storage-record: false
 
     # Syft takes most of a minute to download cubejs/cube itself, and crane takes seconds.
-    # If this fails, Syft downloads the image itself. Like Syft, it takes linux/amd64 from an index.
+    # If this fails, Syft downloads the image itself. The limit is short, because callers give the action only 4 minutes. Like Syft, it takes linux/amd64 from an index.
     - name: Download image
       id: download
       if: steps.resolve.outputs.digest != ''
@@ -74,7 +74,7 @@ runs:
       run: |
         DIR="${RUNNER_TEMP}/attest-image"
         rm -rf "$DIR"
-        timeout 180 crane pull --format=oci --platform linux/amd64 "$IMAGE" "$DIR"
+        timeout 45 crane pull --format=oci --platform linux/amd64 "$IMAGE" "$DIR"
         echo "source=oci-dir:${DIR}" >> "$GITHUB_OUTPUT"
 
     - name: Generate SBOM
