@@ -53,6 +53,10 @@ echo "::group::Materialize"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:materialize
 echo "::endgroup::"
 
+echo "::group::ClickHouse"
+yarn lerna run --concurrency 1 --stream --no-prefix smoke:clickhouse
+echo "::endgroup::"
+
 fi
 
 if [[ "$SHARD" == 3 || "$SHARD" == all ]]; then

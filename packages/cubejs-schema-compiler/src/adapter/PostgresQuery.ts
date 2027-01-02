@@ -28,6 +28,10 @@ export class PostgresQuery extends BaseQuery {
     return `(${field}::timestamptz AT TIME ZONE '${this.timezone}')`;
   }
 
+  public override partitionBoundPrecision(): number {
+    return 6;
+  }
+
   public timeGroupedColumn(granularity: string, dimension: string): string {
     return `date_trunc('${GRANULARITY_TO_INTERVAL[granularity]}', ${dimension})`;
   }

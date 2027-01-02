@@ -582,6 +582,14 @@ export class PreAggregations {
     return merged;
   }
 
+  protected partitionBoundPrecision({ references }: PreAggregationForDescription, queryForSqlEvaluation: BaseQuery): number {
+    const [timeDimension] = references.timeDimensions;
+    // Bounds of a text column can be compared as text, where `.999Z` is after `.999999Z`
+    return timeDimension && this.query.newDimension(timeDimension.dimension).dateFieldType() === 'string' ?
+      queryForSqlEvaluation.timestampPrecision() :
+      queryForSqlEvaluation.partitionBoundPrecision();
+  }
+
   protected preAggregationDescriptionFor(
     cube: string,
     foundPreAggregation: PreAggregationForDescription,
@@ -614,12 +622,15 @@ export class PreAggregations {
     const matchedTimeDimensionDateRange = this.matchedTimeDimensionDateRangeFor(foundPreAggregation);
 
     const aggregationsColumns = this.aggregationsColumns(preAggregation, queryForSqlEvaluation);
+    const loadSql = queryForSqlEvaluation.preAggregationLoadSql(cube, preAggregation, tableName);
+    const structureVersionSql = loadSql && queryForSqlEvaluation.preAggregationStructureVersionSql(loadSql[0] as string);
 
     const description: FullPreAggregationDescription = {
       preAggregationId: `${cube}.${preAggregationName}`,
       timezone: this.query.options?.timezone,
       timestampFormat: queryForSqlEvaluation.timestampFormat(),
       timestampPrecision: queryForSqlEvaluation.timestampPrecision(),
+      partitionBoundPrecision: this.partitionBoundPrecision(foundPreAggregation, queryForSqlEvaluation),
       tableName,
       invalidateKeyQueries,
       partitionInvalidateKeyQueries,
@@ -629,7 +640,8 @@ export class PreAggregations {
       preAggregationsSchema: queryForSqlEvaluation.preAggregationSchemaFor(cube, preAggregation.sqlAlias || preAggregationName),
       sourcePreAggregationsSchema: queryForSqlEvaluation.preAggregationSchema(),
       cubeStorePreAggregationsSchema: queryForSqlEvaluation.cubeStorePreAggregationSchema(),
-      loadSql: queryForSqlEvaluation.preAggregationLoadSql(cube, preAggregation, tableName),
+      loadSql,
+      ...(loadSql && structureVersionSql !== loadSql[0] ? { structureVersionLoadSql: [structureVersionSql, ...loadSql.slice(1)] } : {}),
       sql: queryForSqlEvaluation.preAggregationSql(cube, preAggregation),
       outputColumnTypes: queryForSqlEvaluation.preAggregationOutputColumnTypes(cube, preAggregation),
       uniqueKeyColumns,

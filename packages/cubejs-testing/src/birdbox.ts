@@ -50,7 +50,7 @@ interface Args {
   log: Log,
 }
 
-export type DriverType = 'postgresql' | 'postgres' | 'multidb' | 'materialize' | 'crate' | 'bigquery' | 'athena' | 'postgresql-cubestore' | 'firebolt' | 'questdb' | 'redshift' | 'databricks-jdbc' | 'prestodb' | 'mssql' | 'trino' | 'oracle' | 'duckdb' | 'snowflake' | 'vertica';
+export type DriverType = 'postgresql' | 'postgres' | 'multidb' | 'materialize' | 'crate' | 'bigquery' | 'athena' | 'postgresql-cubestore' | 'firebolt' | 'questdb' | 'redshift' | 'databricks-jdbc' | 'prestodb' | 'mssql' | 'trino' | 'oracle' | 'duckdb' | 'snowflake' | 'vertica' | 'clickhouse';
 
 export type Schemas = string[];
 
@@ -108,6 +108,7 @@ const driverNameToFolderNameMapper: Record<DriverType, string> = {
   prestodb: 'postgresql',
   mssql: 'mssql',
   trino: 'postgresql',
+  clickhouse: 'postgresql',
   oracle: 'oracle',
   duckdb: 'postgresql',
   snowflake: 'snowflake',

@@ -41,6 +41,13 @@ describe('QuestQuery', () => {
     });
     `, []);
 
+  it('keeps microseconds in the bounds of partitions', async () => {
+    await compilers.compile();
+
+    const query = compilers.createQuery(QuestQuery, { measures: ['visitors.count'], timezone: 'UTC' });
+    expect(query.partitionBoundPrecision()).toBe(6);
+  });
+
   it('test equal filters', async () => {
     await compilers.compile();
 

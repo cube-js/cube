@@ -4790,6 +4790,28 @@ export class BaseQuery {
     return 3;
   }
 
+  /**
+   * Fractional digits the dialect's SQL keeps in the bounds of a partition. With 6, a partition
+   * includes the rows in its last millisecond. Unlike `timestampPrecision()`, it isn't a part of the
+   * structure version, so tables keep their names when it's raised.
+   */
+  public partitionBoundPrecision(): number {
+    return this.timestampPrecision();
+  }
+
+  /**
+   * The SQL of a pre-aggregation as its structure version reads it. A dialect whose generated SQL
+   * changed without changing the table maps it back to the earlier SQL, so tables keep their names.
+   */
+  public preAggregationStructureVersionSql(sql: string): string {
+    return sql;
+  }
+
+  /** Whether `value` is a parameter: `?`, or numbered by `ParamAllocator` (`$0$`) or Tesseract (`$_0_$`) */
+  protected isParamPlaceholder(value: string): boolean {
+    return value === '?' || /^\$(\d+|_\d+_)\$$/.test(value);
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   public convertTz(field: string): string {
     throw new Error('Not implemented');

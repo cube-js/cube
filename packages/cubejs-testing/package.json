@@ -74,6 +74,7 @@
     "smoke:links": "jest --verbose -i dist/test/smoke-links.test.js",
     "smoke:cubesql": "TZ=UTC jest --verbose --forceExit -i dist/test/smoke-cubesql.test.js",
     "smoke:cubesql:snapshot": "TZ=UTC jest --verbose --forceExit --updateSnapshot -i dist/test/smoke-cubesql.test.js",
+    "smoke:clickhouse": "jest --verbose -i dist/test/smoke-clickhouse.test.js",
     "smoke:trino": "jest --verbose -i dist/test/smoke-trino.test.js",
     "smoke:trino:snapshot": "jest --verbose --forceExit --updateSnapshot -i dist/test/smoke-trino.test.js",
     "smoke:trino-iceberg": "jest --verbose -i dist/test/smoke-trino-iceberg.test.js",
