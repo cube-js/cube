@@ -103,15 +103,11 @@ jobs:
           TMPDIR: /__w/tmp
           SHARD: ${{ matrix.shard }}
         run: |
-          # Split by the name of the test and not with -p, which can change the features of the dependencies and compile them again.
-          # The shards use the same patterns, so that a new test always runs in one of them.
+          # Split by the name of the test and not with -p, which can change the features of the dependencies and compile them again
           case "$SHARD" in
-            unit-iceberg) ../../.github/actions/cubestore-tests.sh unit-iceberg ;;
-            check) cargo test --lib --bins -- --test-threads=1 sql:: metastore:: --skip iceberg:: ;;
-            unit) cargo test --lib --bins -- --test-threads=1 --skip iceberg:: --skip sql:: --skip metastore:: ;;
-            *) echo "Unknown shard: $SHARD" >&2; exit 1 ;;
+            check) ./.github/actions/cubestore-tests.sh unit-sql ;;
+            *) ./.github/actions/cubestore-tests.sh "$SHARD" ;;
           esac
-        working-directory: rust/cubestore
       - name: Run integration tests
         if: startsWith(matrix.shard, 'integration')
         env:
