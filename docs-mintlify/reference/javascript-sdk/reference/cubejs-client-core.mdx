@@ -1019,9 +1019,10 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
     has rows for it. The results that may have lost it get `null` there, not
     `fillWithValue`.
 
-  Dates with no data can be left out too, because a result with as many rows as its
-  `limit` may be complete. To get every date, set a `limit` higher than the number of
-  rows, or set `total: true` in the query, so the client knows when the result is complete.
+  Dates with no data can be left out too, because the client can't tell them from the
+  dates that are cut off. To get every date, use no `offset`, and set a `limit` higher
+  than the number of rows. If the rows exactly fill the `limit`, you can set
+  `total: true` in the query instead, so the client knows that the result is complete.
 - When `y` has dimensions and the [row limit][ref-row-limit] or an `offset` cuts off some
   rows of a returned date, their series show `0` or your `fillWithValue` on that date. To
   avoid it, get every row in one query, with no `offset`.

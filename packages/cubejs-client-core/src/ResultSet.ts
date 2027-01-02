@@ -71,7 +71,7 @@ export type ResultSetOptions = {
   parseDateMeasures?: boolean;
 };
 
-type FilledDate = {
+export type FilledDate = {
   date: string;
   /** The `limit` or `offset` of the query may have cut off the rows of this date */
   isCutOff: boolean;
@@ -702,7 +702,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
    * them would show `0` for dates that have data. Results are merged by position, so a date stays
    * in all of them when any result has rows at its position, and has no value where it may be cut off.
    */
-  private withoutCutOffDates(dates: string[], resultIndex: number): FilledDate[] {
+  protected withoutCutOffDates(dates: string[], resultIndex: number): FilledDate[] {
     const cutOffDates = this.loadResponses.map((_, index) => this.cutOffDates(index));
 
     if (cutOffDates.every(isCutOff => !isCutOff)) {
@@ -728,7 +728,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
       .map(({ date, isCutOff }) => ({ date, isCutOff }));
   }
 
-  private returnedDates(resultIndex: number): Set<string> {
+  protected returnedDates(resultIndex: number): Set<string> {
     const member = ResultSet.timeDimensionMember(this.loadResponses[resultIndex].query.timeDimensions![0]);
 
     return new Set(
@@ -739,7 +739,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
   /**
    * Tells whether the rows of a date may be cut off from a result, or `null` if the result is complete.
    */
-  private cutOffDates(resultIndex: number): ((date: string) => boolean) | null {
+  protected cutOffDates(resultIndex: number): ((date: string) => boolean) | null {
     const { query, data, total } = this.loadResponses[resultIndex];
     const limit = query.limit ?? query.rowLimit;
     const offset = query.offset ?? 0;
@@ -770,7 +770,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
   /**
    * The direction in which the rows of a query go through the dates, or `null` if they don't go in date order.
    */
-  private dateOrder(query: Query, timeDimension: TimeDimension): 'asc' | 'desc' | null {
+  protected dateOrder(query: Query, timeDimension: TimeDimension): 'asc' | 'desc' | null {
     if (!query.order) {
       // The default order of the API
       return 'asc';
