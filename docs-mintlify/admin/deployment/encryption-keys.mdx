@@ -163,8 +163,11 @@ While the deployment has a key, `CREATE TABLE ... AS` fails. To create a
 [copy of another table][ref-copy-table] again, list its columns in `CREATE TABLE`
 instead, and insert its rows.
 
-If a table that you created without a key has rows that you have no other source for, you
-have to [stop using encryption](#drop-a-key) to read them.
+If a table that you created without a key has rows that you have no other source for,
+switch the [Cube Store Worker size](#prerequisites) to Standard, and wait a few minutes.
+You can then read the rows and save them outside of Cube Store, but queries that need
+encrypted data fail. To continue with encryption, switch back, and follow the steps for
+that in [Troubleshooting](#troubleshooting).
 
 ## Rebuild partitions
 
@@ -254,6 +257,11 @@ click the delete button in the key's row.
 Cube deletes the key at once, without asking you to confirm, and keeps no copy.
 Queries that need data encrypted with it fail. To fix them, see
 [Troubleshooting](#troubleshooting).
+
+If you created tables yourself, check before you delete the key that you can
+[create them again](#create-your-own-tables-again) from rows outside of Cube Store, or
+that you have a copy of the key. Otherwise, you lose the rows of those tables that are
+encrypted with it.
 
 </Warning>
 

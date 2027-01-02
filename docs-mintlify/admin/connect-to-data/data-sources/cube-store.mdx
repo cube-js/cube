@@ -592,18 +592,20 @@ and don't use `original_sql` pre-aggregations.
   [Write the cubes](/docs/pre-aggregations/iceberg-data-models#write-a-cube) instead.
 - In Cube, a change of the [encryption keys](/admin/deployment/encryption-keys), or of the Cube Store
   Worker size of a deployment that has a key, can make tables that
-  [`initSql` loaded](#load-csv-files) unreadable. Deployments that never had a key
-  aren't affected, whatever their Cube Store Worker size. Queries of a table fail if:
-  - The table was loaded without a key, and the deployment now uses one. Tables are loaded without a
+  [`initSql` loaded](#load-csv-files), or that you [created yourself](#copy-a-table), unreadable.
+  Deployments that never had a key aren't affected, whatever their Cube Store Worker size. Queries of
+  a table fail if:
+  - The table was written without a key, and the deployment now uses one. Tables are written without a
     key while the deployment has no keys, and while the worker size is Standard.
   - You deleted the key that the table was encrypted with.
   - The table was encrypted, and you switched the worker size to Standard.
 
-  Rebuilding pre-aggregations doesn't load these tables again, and fails if it has to read one. Once
-  the change takes effect, give each table a new name in `initSql` and in the cube. Then
-  [rebuild the pre-aggregations](/admin/deployment/encryption-keys#rebuild-partitions) that read it,
-  and [drop the old tables](#load-csv-files). When you rotate a key, do all of this before you delete
-  the old one.
+  Rebuilding pre-aggregations doesn't fix these tables, and fails if it has to read one. Once the
+  change takes effect, give each table that `initSql` loads a new name in `initSql` and in the cube,
+  and [create your own tables again](/admin/deployment/encryption-keys#create-your-own-tables-again).
+  Then [rebuild the pre-aggregations](/admin/deployment/encryption-keys#rebuild-partitions) that read
+  these tables, and [drop the old tables](#load-csv-files). When you rotate a key, do all of this
+  before you delete the old one.
 - A statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a row fails. For how
   Cube Store counts them and what to do instead, see
   [Limitations of Iceberg queries](/docs/pre-aggregations/iceberg-queries#limits-of-statements).
