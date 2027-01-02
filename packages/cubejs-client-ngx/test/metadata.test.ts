@@ -144,6 +144,62 @@ describe('QueryBuilderService metadata', () => {
     await expectLoaded();
   });
 
+  const countEmissions = (change: () => unknown) => {
+    let count = -1; // `state` replays its current value to a new subscriber
+    const subscription = service.state.subscribe(() => {
+      count++;
+    });
+    change();
+    subscription.unsubscribe();
+
+    return count;
+  };
+
+  test('state emits once per change after a setCubeClient call that retries', async () => {
+    const client = new CubeClient(config);
+    service.setCubeClient(client);
+    await flush();
+    await transport.requests[0].fail('Invalid token');
+    service.setCubeClient(client);
+    await flush();
+    await transport.requests[1].respond();
+    await expectLoaded();
+    const query = await service.query;
+
+    expect(countEmissions(() => query.setLimit(5))).toBe(1);
+    expect(countEmissions(() => service.chartType.set('bar'))).toBe(1);
+    expect(service.state.getValue()).toMatchObject({ query: { limit: 5 }, chartType: 'bar' });
+  });
+
+  test('state emits once per change after a setCubeClient call that follows the metadata', async () => {
+    const client = new CubeClient(config);
+    service.setCubeClient(client);
+    await flush();
+    await transport.requests[0].respond();
+    const replacedChartType = service.chartType;
+
+    service.setCubeClient(client);
+    await flush();
+    await transport.requests[1].respond();
+    const query = await service.query;
+
+    expect(countEmissions(() => query.setLimit(5))).toBe(1);
+    expect(countEmissions(() => service.chartType.set('bar'))).toBe(1);
+    expect(countEmissions(() => replacedChartType.set('table'))).toBe(0);
+    expect(service.state.getValue()).toMatchObject({ query: { limit: 5 }, chartType: 'bar' });
+  });
+
+  test('state emits once per change after deserialize', async () => {
+    service.setCubeClient({ meta: () => of(createMeta()), dryRun: () => of(null) } as unknown as CubeClient);
+    await service.deserialize({ query: { limit: 10 }, chartType: 'bar' });
+    await flush();
+    const query = await service.query;
+
+    expect(countEmissions(() => query.setLimit(5))).toBe(1);
+    expect(countEmissions(() => service.chartType.set('table'))).toBe(1);
+    expect(service.state.getValue()).toEqual({ query: { limit: 5 }, chartType: 'table', pivotConfig: null });
+  });
+
   test('a config that arrives after the metadata does not load it again', async () => {
     const config$ = new BehaviorSubject(config);
     service.setCubeClient(new CubeClient(config$));
