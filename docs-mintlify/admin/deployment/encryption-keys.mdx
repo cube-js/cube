@@ -68,7 +68,9 @@ Changes to the keys take a few minutes to take effect.
 After you add the first key, queries that need existing partitions fail until
 you rebuild those partitions. Add it when you have time to
 [rebuild all of them](#rebuild-partitions). Iceberg and Hive tables in Cube Store also
-[don't work](#how-cube-store-uses-the-keys) while the deployment has a key.
+[don't work](#how-cube-store-uses-the-keys) while the deployment has a key. If your project
+[loads CSV files][ref-csv-files] into Cube Store, you have to
+[load them again][ref-cube-store-limitations] too.
 
 </Warning>
 
@@ -91,8 +93,10 @@ Keep a copy of the key in your key management system, then add the key:
      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0fb88b74-0241-4ff2-81dc-b3bfaf56ae11/-/format/auto/-/quality/smart/create-encryption-key-dark.png" alt="Create encryption key dialog with the Name and Value fields" />
    </Frame>
 
-4. Wait a few minutes for the key to take effect, then
-   [rebuild all partitions](#rebuild-partitions).
+4. Wait a few minutes for the key to take effect. If your project
+   [loads CSV files][ref-csv-files] into Cube Store,
+   [load them again][ref-cube-store-limitations].
+5. [Rebuild all partitions](#rebuild-partitions).
 
 Each key you add or delete is recorded in [Audit Log][ref-audit-log], without
 its value.
@@ -119,7 +123,8 @@ While the deployment has a key, you can't rebuild pre-aggregations that are buil
 ## Rotate a key
 
 To rotate a key, [add a new key](#add-a-key) and rebuild all partitions, so
-Cube Store encrypts them with the new key. Then
+Cube Store encrypts them with the new key. If your project [loads CSV files][ref-csv-files] into
+Cube Store, [load them again][ref-cube-store-limitations] too. Then
 [check that no partition uses the old key](#check-which-key-a-partition-uses),
 and [delete it](#drop-a-key).
 
@@ -154,7 +159,8 @@ that version for one day by default (see
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`][ref-env-touch-timeout]), then drops it the next
 time a pre-aggregation build finishes. If the query still lists tables after
 that, [rebuild](#rebuild-partitions) their pre-aggregations for every security
-context and time zone.
+context and time zone. If the query lists a table that your project loaded from a
+[CSV file][ref-csv-files], [load the file again][ref-cube-store-limitations] and drop the old table.
 
 ## Delete a key {#drop-a-key}
 
@@ -166,11 +172,14 @@ click the delete button in the key's row.
 
 Cube deletes the key at once, without asking you to confirm, and keeps no copy.
 Queries that need partitions encrypted with it fail. To fix them,
-[rebuild those partitions](#rebuild-partitions).
+[rebuild those partitions](#rebuild-partitions). If your project [loads CSV files][ref-csv-files] into Cube Store,
+[load them again][ref-cube-store-limitations] too.
 
 </Warning>
 
-To stop using encryption, delete all keys, wait a few minutes, then
+To stop using encryption, delete all keys and wait a few minutes. If your
+project [loads CSV files][ref-csv-files] into Cube Store,
+[load them again][ref-cube-store-limitations]. Then
 [rebuild all partitions](#rebuild-partitions). Cube Store builds them without a
 key. Until then, queries that need the encrypted partitions fail.
 
@@ -184,7 +193,8 @@ Invalid Parquet file in encrypted mode.  File (or at least the Parquet footer) i
 
 The query needs a partition that was built before the deployment had a key, or
 while its Cube Store Worker size was Standard.
-[Rebuild the pre-aggregation's partitions](#rebuild-partitions).
+[Rebuild the pre-aggregation's partitions](#rebuild-partitions). If the query reads a table that your project loaded from a [CSV file][ref-csv-files],
+[load the file again][ref-cube-store-limitations] instead.
 
 ### Create fails with "The value must be 32 bytes in size and encoded in Base64"
 
@@ -202,12 +212,17 @@ The query needs a partition that was encrypted with a key, but Cube Store no
 longer gets any keys. What to do depends on the cause:
 
 - **You deleted all keys.**
-  [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
+  [Rebuild the pre-aggregation's partitions](#rebuild-partitions). If the query
+  reads a table that your project loaded from a [CSV file][ref-csv-files],
+  [load the file again][ref-cube-store-limitations] instead.
 - **You switched the Cube Store Worker size to Standard.** To keep the data
-  encrypted, switch back to Large or a larger size, then
-  [rebuild](#rebuild-partitions) the partitions that were built on Standard:
-  they [have no key](#check-which-key-a-partition-uses). To stay on Standard,
-  rebuild the encrypted partitions, which leaves them unencrypted.
+  encrypted, switch back to Large or a larger size. Then
+  [rebuild](#rebuild-partitions) the partitions that were built on Standard, as
+  they [have no key](#check-which-key-a-partition-uses), and
+  [load again][ref-cube-store-limitations] the [CSV files][ref-csv-files] that
+  your project loaded on Standard. To stay on Standard, rebuild the encrypted
+  partitions and load again the CSV files that were loaded before the switch,
+  which leaves the data unencrypted.
 
 ### Queries fail with "Parquet file is encrypted with an unknown or out-of-rotation key"
 
@@ -216,12 +231,15 @@ Parquet file is encrypted with an unknown or out-of-rotation key
 ```
 
 You deleted a key while a partition still used it, and the deployment has other
-keys. [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
+keys. [Rebuild the pre-aggregation's partitions](#rebuild-partitions). If the query reads a table that your project loaded from a [CSV file][ref-csv-files],
+[load the file again][ref-cube-store-limitations] instead.
 
 [link-base64]: https://datatracker.ietf.org/doc/html/rfc4648#section-4
 [ref-pre-aggs-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-pre-aggs-build-manually]: /admin/monitoring/pre-aggregations#rebuild-partitions
 [ref-iceberg]: /docs/pre-aggregations/iceberg-tables
+[ref-csv-files]: /admin/connect-to-data/data-sources/cube-store#load-csv-files
+[ref-cube-store-limitations]: /admin/connect-to-data/data-sources/cube-store#limitations
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-env-touch-timeout]: /reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout
