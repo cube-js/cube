@@ -438,11 +438,18 @@ deployment. See
   named data source. Set the variable for each named data source in **Settings
   → Environment variables**. See [Query
   timeout](/docs/data-modeling/configuration#limitations).
+- Cube can't stop [queries whose rows it
+  streams](/admin/connect-to-data/data-sources#limitations) at the query timeout,
+  such as the ones that load a pre-aggregation's rows into Cube Store. To limit
+  them, set [`max_execution_time`][clickhouse-max-execution-time], in seconds, for
+  the ClickHouse user that Cube connects with. It applies to every query of that
+  user.
 - Unlike with other data sources, a pre-aggregation built from ClickHouse and
   stored in Cube Store also needs at least one [index][ref-preaggs-indexes], or
   the query fails with the error under [Indexes](#indexes).
 
 [clickhouse-docs-users]: https://clickhouse.com/docs/en/operations/access-rights
+[clickhouse-max-execution-time]: https://clickhouse.com/docs/reference/settings/session-settings/max-execution#max_execution_time
 [clickhouse-readonly]: https://clickhouse.com/docs/en/operations/settings/permissions-for-queries#readonly
 [ref-app-id]: /reference/configuration/config#context_to_app_id
 [ref-multitenancy]: /embedding/multitenancy

@@ -149,6 +149,14 @@ For a new connection, select your data source in the list of data source types:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-dark.png" alt="Set up a database connection step of the deployment wizard with the grid of data source types" />
 </Frame>
 
+<Note>
+
+ksqlDB, SingleStore, Microsoft Fabric, Dremio, Elasticsearch and OpenSearch are
+available on the [Enterprise plan](https://cube.dev/pricing). On other plans,
+you can't select them in the list.
+
+</Note>
+
 Then fill in its form. Each data source page above lists the settings its
 connection takes. For example, this is the **PostgreSQL** form:
 
@@ -206,11 +214,6 @@ instead.
   />
 </Frame>
 
-Some data sources are available only on some plans: ksqlDB, SingleStore,
-Microsoft Fabric, Dremio, Elasticsearch and OpenSearch. If your plan doesn't
-include one, you can't select it in the list. Hover its lock icon to see which
-plan includes it.
-
 ## Set up a connection in Cube Core
 
 In Cube Core, you connect a data source with environment variables, in a
@@ -257,11 +260,13 @@ The CrateDB and Dremio drivers are community-supported.
   `CUBEJS_DB_HOST`, `CUBEJS_DB_PORT` and `CUBEJS_DB_SSL`.
 - **Elasticsearch and OpenSearch.** Available in Cube only: select
   **Elasticsearch** or **OpenSearch** in the connection form and fill in
-  **URL**, **Username** and **Password**.
+  **URL**, **Username** and **Password**. Connect it as the default data source,
+  because the driver [doesn't read the variables of a named
+  one](/admin/connect-to-data/multiple-data-sources#limitations).
 
   <Frame>
-    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/43946c30-7e26-4ffa-b6f9-69cc3da554e4/-/format/auto/-/quality/smart/elasticsearch-connection-form-light.png" alt="Elasticsearch connection form with the URL, Username and Password fields and the Test &amp; create button" />
-    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5e8d9923-89f6-4b1c-ba84-7c7c98717bca/-/format/auto/-/quality/smart/elasticsearch-connection-form-dark.png" alt="Elasticsearch connection form with the URL, Username and Password fields and the Test &amp; create button" />
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/796b2d9d-fc61-4d88-bec8-578fa016aaf9/-/format/auto/-/quality/smart/elasticsearch-connection-form-light.png" alt="Elasticsearch connection form with the URL, Username and Password fields and the Test &amp; create button" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5e92c0cc-bfa9-4945-a9a1-216da26f7631/-/format/auto/-/quality/smart/elasticsearch-connection-form-dark.png" alt="Elasticsearch connection form with the URL, Username and Password fields and the Test &amp; create button" />
   </Frame>
 
 ## Driver support
@@ -308,25 +313,24 @@ You can also write a new driver or improve an
 
 ## Limitations
 
-- The CrateDB, Dremio, Druid, DuckDB, Hive, Materialize, MongoDB, Oracle, QuestDB,
+- The CrateDB, Dremio, Druid, DuckDB, Hive, Materialize, MongoDB, Oracle,
   SingleStore, SQLite and Vertica drivers don't stop a query at the query
   timeout. When a query runs longer than
   [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout], Cube returns an error, but
   the query keeps running.
-- The MySQL driver doesn't stop queries whose rows it streams: queries that load
-  a pre-aggregation's rows from MySQL into Cube Store, queries that
-  [lambda pre-aggregations][ref-lambda] send to MySQL, and
+- The ClickHouse and MySQL drivers don't stop queries whose rows they stream:
+  queries that load a pre-aggregation's rows into Cube Store, queries that
+  [lambda pre-aggregations][ref-lambda] send to the data source, and
   [streamed SQL API queries][ref-sql-api-streaming]. Cube returns an error at the
-  timeout, but the query can keep running until it finishes. For streamed SQL API
-  queries, the timeout is
-  [`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`][ref-env-stream-idle-timeout].
-- The MySQL driver can't always stop a query sent through a proxy that shares
-  server connections between clients, or through an endpoint that balances
-  connections over several servers, such as an Aurora reader endpoint. To stop a
-  query, Cube opens a new connection and looks the query up by its connection ID,
-  and it may not find the query there. Cube still returns an error at
-  [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout], but the query keeps running
-  until it finishes. To avoid this, connect Cube directly to a single server.
+  timeout, but the query can keep running until it finishes. For the timeout
+  of streamed SQL API queries, see
+  [`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`][ref-env-stream-idle-timeout]. To limit
+  these queries, set a timeout in [ClickHouse][ref-clickhouse-limitations] or
+  [MySQL][ref-mysql-limitations].
+- The MySQL driver can't always stop a query sent through a
+  [proxy or a load-balanced endpoint][ref-mysql-limitations].
+- QuestDB stops a query at [its own limit][ref-questdb-limitations], 1 minute by
+  default, whatever the value of `CUBEJS_DB_QUERY_TIMEOUT`.
 - The Databricks, Microsoft Fabric and generic JDBC (`jdbc`) drivers stop a query
   after 10 minutes, whatever the value of `CUBEJS_DB_QUERY_TIMEOUT`. With a lower
   value, Cube returns an error at the timeout, but the query keeps running until
@@ -361,4 +365,7 @@ You can also write a new driver or improve an
 [ref-dependencies]: /admin#runtimes-and-dependencies
 [ref-postgres-form]: /admin/connect-to-data/data-sources/postgres#connection-form
 [ref-postgres-env]: /admin/connect-to-data/data-sources/postgres#environment-variables
+[ref-clickhouse-limitations]: /admin/connect-to-data/data-sources/clickhouse#limitations
+[ref-mysql-limitations]: /admin/connect-to-data/data-sources/mysql#limitations
+[ref-questdb-limitations]: /admin/connect-to-data/data-sources/questdb#limitations
 [link-github-packages]: https://github.com/cube-js/cube/tree/master/packages

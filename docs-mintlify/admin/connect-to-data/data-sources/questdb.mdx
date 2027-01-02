@@ -157,6 +157,12 @@ source][ref-recipe-enable-ssl].
 
 ## Limitations
 
+- QuestDB stops a query at its own [`query.timeout`][questdb-query-timeout],
+  1 minute by default. A higher
+  [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout] doesn't let the query run
+  longer: raise `query.timeout` in QuestDB's `server.conf` and restart QuestDB.
+  With a lower `CUBEJS_DB_QUERY_TIMEOUT`, Cube returns an error at the timeout,
+  but the query keeps running until it finishes or reaches QuestDB's limit.
 - With the default [`driver_factory`](/reference/configuration/config#driver_factory),
   or one that returns only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at
   twice the sum of the query and pre-aggregation queue concurrency. To set the pool size,
@@ -164,6 +170,7 @@ source][ref-recipe-enable-ssl].
 
 [docker]: https://docs.docker.com/get-docker/
 [questdb]: https://questdb.com/
+[questdb-query-timeout]: https://questdb.com/docs/configuration/cairo-engine/
 [questdb-quick-start]: https://questdb.com/docs/getting-started/quick-start/
 [questdb-slack]: https://slack.questdb.io/
 [questdb-tls]: https://questdb.com/docs/operations/tls/
@@ -174,6 +181,7 @@ source][ref-recipe-enable-ssl].
 [ref-env-max-pool]: /reference/configuration/environment-variables#cubejs_db_max_pool
 [ref-env-name]: /reference/configuration/environment-variables#cubejs_db_name
 [ref-env-pass]: /reference/configuration/environment-variables#cubejs_db_pass
+[ref-env-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
 [ref-env-port]: /reference/configuration/environment-variables#cubejs_db_port
 [ref-env-ssl]: /reference/configuration/environment-variables#cubejs_db_ssl
 [ref-env-ssl-ca]: /reference/configuration/environment-variables#cubejs_db_ssl_ca
