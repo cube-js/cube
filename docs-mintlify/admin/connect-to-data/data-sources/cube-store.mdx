@@ -186,7 +186,8 @@ statements:
 
 - List every column of the file, with its name from the header, in any order. Put a name in double
   quotes if it has uppercase letters or spaces.
-- Add an index for each column that joins the table with another one. See
+- For each join, add an index that starts with the table's columns in that join. A table needs no
+  index if these columns come first in its column list, as `id` does in `files.customers`. See
   [Join tables](#join-tables).
 - Use `int` only for whole numbers. Any other value, such as `7.5` or `n/a`, becomes `NULL` in an
   `int` column, with no error. Use `double` for numbers with a decimal point, and `text` for a column
@@ -197,8 +198,12 @@ statements:
 Cube runs the statements before the first query of the data source, one by one. If one fails, queries
 fail with `Statement 2 of initSql failed` and the reason, and the next query runs the statements again.
 
-With `IF NOT EXISTS`, Cube loads each file once, and not again when the file changes. To load a
-changed file, give its table a new name, such as `files.orders_2`, in `initSql` and in the cube.
+With `IF NOT EXISTS`, Cube creates and loads each table once. It doesn't load the table again when you
+change the file, or the columns or indexes in the statement. To apply any of these changes, give the
+table a new name, such as `files.orders_2`, in `initSql` and in the cube.
+
+If you return different files for different tenants, use a schema or table name of its own for each
+tenant. Tenants that share a Cube Store and a table name all read the file that was loaded first.
 
 ## Write SQL for your cubes
 
@@ -332,8 +337,9 @@ API, a join of two subqueries can also return a wrong result, with no error. See
 [Limitations](#limitations).
 
 Create the indexes together with the tables, because Cube Store can't add an index to a table
-that has data. If a table with data lacks the index, [copy it](#copy-a-table) into a table that
-has the index. To run these statements, [connect to Cube Store][ref-sql-connecting] with a
+that has data. For a table that `initSql` loads, add the index to its `CREATE TABLE` statement and
+[give the table a new name](#load-csv-files). If another table with data lacks the index,
+[copy it](#copy-a-table) into a table that has the index. To run these statements, [connect to Cube Store][ref-sql-connecting] with a
 MySQL client:
 
 ```sql
@@ -559,6 +565,12 @@ differently. They stay in the Cube Store that has the tables, which builds them 
   and [**Generate Cube**](/docs/data-modeling/visual-modeler#add-a-cube) can't list tables in
   Cube Store yet, Iceberg and Hive tables included.
   [Write the cubes](/docs/pre-aggregations/iceberg-data-models#write-a-cube) instead.
+- In Cube, queries of tables that [`initSql` loaded](#load-csv-files) fail after you
+  [add the first encryption key](/admin/deployment/encryption-keys#add-a-key), or
+  [delete the key](/admin/deployment/encryption-keys#drop-a-key) that the tables were encrypted with.
+  Rebuilding pre-aggregations doesn't load these tables again. Once the change to the keys takes
+  effect, give each table a new name in `initSql` and in the cube. When you rotate a key, do this
+  before you delete the old one.
 - A statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a row fails. For how
   Cube Store counts them and what to do instead, see
   [Limitations of Iceberg queries](/docs/pre-aggregations/iceberg-queries#limits-of-statements).

@@ -68,7 +68,9 @@ Changes to the keys take a few minutes to take effect.
 After you add the first key, queries that need existing partitions fail until
 you rebuild those partitions. Add it when you have time to
 [rebuild all of them](#rebuild-partitions). Iceberg and Hive tables in Cube Store also
-[don't work](#how-cube-store-uses-the-keys) while the deployment has a key.
+[don't work](#how-cube-store-uses-the-keys) while the deployment has a key. If your project
+[loads CSV files][ref-csv-files] into Cube Store, you have to
+[load them again][ref-cube-store-limitations] too.
 
 </Warning>
 
@@ -119,7 +121,8 @@ While the deployment has a key, you can't rebuild pre-aggregations that are buil
 ## Rotate a key
 
 To rotate a key, [add a new key](#add-a-key) and rebuild all partitions, so
-Cube Store encrypts them with the new key. Then
+Cube Store encrypts them with the new key. If your project [loads CSV files][ref-csv-files] into
+Cube Store, [load them again][ref-cube-store-limitations] too. Then
 [check that no partition uses the old key](#check-which-key-a-partition-uses),
 and [delete it](#drop-a-key).
 
@@ -222,6 +225,8 @@ keys. [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
 [ref-pre-aggs-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-pre-aggs-build-manually]: /admin/monitoring/pre-aggregations#rebuild-partitions
 [ref-iceberg]: /docs/pre-aggregations/iceberg-tables
+[ref-csv-files]: /admin/connect-to-data/data-sources/cube-store#load-csv-files
+[ref-cube-store-limitations]: /admin/connect-to-data/data-sources/cube-store#limitations
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-env-touch-timeout]: /reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout
