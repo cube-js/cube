@@ -630,7 +630,8 @@ When a query has several [multi-stage measures][ref-multi-stage-calculations] th
 computed in separate subqueries, Tesseract combines their results by the query
 dimensions. If `true`, queries to Cube Store combine them with `UNION ALL` and
 `GROUP BY`, which reads each subquery once. Set to `false` to combine them with joins
-instead.
+instead. [Ungrouped queries][ref-ungrouped-query] always use joins, because the `GROUP BY`
+would merge rows that have the same dimensions.
 
 | Possible values | Default |
 | --------------- | ------- |

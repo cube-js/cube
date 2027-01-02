@@ -752,23 +752,16 @@ async fn test_multi_stage_union_combine_on_data_source_matches_join() {
 }
 
 #[test]
-fn test_ungrouped_query_is_combined_by_join() {
-    // The union groups by the dimensions, which would merge rows that share them.
-    let schema =
-        MockSchema::from_yaml_file("common/integration_multi_stage_value_types_pre_agg.yaml")
-            .only_pre_aggregations(&[]);
-    let ctx = TestContext::new_with_union_full_key_aggregate(schema).unwrap();
-
-    let sql = ctx
-        .build_sql(&union_combine_query("ungrouped: true"))
-        .unwrap();
-    let join_sql = ctx
-        .build_sql(&union_combine_query(
-            "ungrouped: true\nunion_full_key_aggregate: false",
-        ))
-        .unwrap();
-    assert!(sql.contains("JOIN"), "{sql}");
-    assert_eq!(sql, join_sql);
+fn test_ungrouped_query_is_not_served_by_rollup_of_multi_stage() {
+    // So Cube Store combines the branches of an ungrouped query only as a data source.
+    let yaml = "common/integration_multi_stage_value_types_pre_agg.yaml";
+    let ctx = TestContext::new_with_external_cubestore(MockSchema::from_yaml_file(yaml)).unwrap();
+    let served = |options| {
+        let sql = ctx.build_sql(&union_combine_query(options)).unwrap();
+        sql.contains("orders_by_status_size_day")
+    };
+    assert!(served(""));
+    assert!(!served("ungrouped: true"));
 }
 
 #[test]

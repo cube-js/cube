@@ -122,19 +122,16 @@ pub async fn create_table_as_select(service: Box<dyn SqlClient>) -> TestResult {
     assert_eq!(query(service, sql).await, rows(&[4]));
 
     // Columns have the types of all branches of a union, not of the first one.
-    run(
-        service,
-        &["CREATE TABLE pre.union_types AS (SELECT city, NULL AS orders, CAST(1 AS decimal(10, 1)) AS amount FROM pre.cities WHERE city = 'Oslo' UNION ALL SELECT city, count(*), CAST(1.25 AS decimal(10, 2)) FROM pre.cities WHERE city = 'Rome' GROUP BY 1)"],
-    )
-    .await;
-    let sql = "SELECT sum(orders), CAST(sum(amount) AS text) FROM pre.union_types";
-    assert_eq!(
-        query(service, sql).await,
-        vec![vec![
+    for table in ["pre.union_types", "lake.db.union_types"] {
+        let create = format!("CREATE TABLE {table} AS (SELECT city, NULL AS orders, CAST(1 AS decimal(10, 1)) AS amount FROM pre.cities WHERE city = 'Oslo' UNION ALL SELECT city, count(*), CAST(1.25 AS decimal(10, 2)) FROM pre.cities WHERE city = 'Rome' GROUP BY 1)");
+        run(service, &[&create]).await;
+        let sql = format!("SELECT sum(orders), CAST(sum(amount) AS text) FROM {table}");
+        let sums = vec![vec![
             TableValue::Int(1),
-            TableValue::String("2.25".to_string())
-        ]]
-    );
+            TableValue::String("2.25".to_string()),
+        ]];
+        assert_eq!(query(service, &sql).await, sums);
+    }
 
     // No rows, a limited number of rows, and one row that needs no table.
     for (select, expected) in [
