@@ -267,13 +267,13 @@ parameters with the same key add one control, from the first.
 A link can open a control cleared, so it shows no value instead of its
 default:
 
-- **A filter:** an empty `value` and no `type`, such as
+- **A filter:** an empty `value` with no `type` or `filterIds`, such as
   `f_orders.status={"value":[]}`. Every enabled filter on the field opens
   cleared, except those [in closed tabs](#filters-on-one-field-in-different-tabs).
 - **A time granularity switcher:** an empty value, such as
   `tg_orders.created_at=`.
 
-With a `type`, an empty value clears only the filters the value [lands
+With a `type` or `filterIds`, an empty value clears only the filters the value [lands
 on](#several-filters-on-one-field). For a range, the empty value is two empty
 bounds: `{"type":"between","value":["",""]}`. On a field with `is` and
 `contains` filters, `{"type":"equals","value":[]}` clears the `is` filters and
@@ -447,8 +447,8 @@ When a published dashboard opens from a link, the value lands on the filters
 below. Filters [in closed tabs](#filters-on-one-field-in-different-tabs) don't
 count, even if only they have the link's operator:
 
-- **A link without a `type`** lands on every enabled filter whose own operator
-  can take the value. `{"value":"processing"}` gives `is processing` on the two
+- **A link without a `type` or `filterIds`** lands on every enabled filter whose own
+  operator can take the value. `{"value":"processing"}` gives `is processing` on the two
   `is` filters and `contains processing` on the `contains` one. A filter whose
   operator can't take the value keeps its own. For example, a list of two or more
   lands only on the filters [that take a list](#several-values), and one date
@@ -468,8 +468,8 @@ count, even if only they have the link's operator:
   and the `not_in_…` types as `is not`. With two `is` filters limited to
   `completed` and an `is not` filter, `{"type":"equals","value":"processing"}`
   gives `is processing` on the third filter, and the two `is` filters open empty.
-- **A link with `filterIds`** lands only on the enabled filters it names, and they
-  switch to the link's operator:
+- **A link with `filterIds`** lands only on the enabled filters it names. If the link
+  also has a `type`, those filters switch to its operator:
   `{"type":"starts_with","value":"sh","filterIds":["<filter ID>"]}`. If they can't
   keep the value, it doesn't land on another filter. If no enabled filter has one of
   those IDs, the value lands as if the link had no `filterIds`.
@@ -498,10 +498,12 @@ don't count.
 - **No other filter has a value:** the link records `{"value":[]}`.
 - **Another enabled filter still holds its default value:** the link records the
   operator the filter had when it was cleared: `{"type":"equals","value":[]}`, or
-  `{"type":"between","value":["",""]}` for a range. For an operator that takes no
-  value, such as `is null`, it records the one the filter was published with. When a
-  reload would otherwise empty other filters, the link also has
-  [`filterIds`](#filters), so the reload empties only the filters that were cleared.
+  `{"type":"between","value":["",""]}` for a range. When a reload would otherwise
+  empty other filters, the link also has [`filterIds`](#filters), so the reload
+  empties only the filters that were cleared.
+  - **If the viewer had switched the filter to an operator that takes no value, such
+    as `is null`,** the link records the IDs of the cleared filters instead of an
+    operator: `{"value":[],"filterIds":["<filter ID>"]}`.
 
 For the cases where a reload can bring a cleared filter back, see
 [Limitations](#limitations).
@@ -583,11 +585,6 @@ With filters in tabs:
   goes for `is not null`, `is empty` and `is not empty`. These operators have no
   empty form, so the link can't always record that the filter was cleared. After a
   reload, the filter can be back on the operator it was published with.
-- **If you switch several filters to `is null` and then clear them, only one may stay
-  cleared after a reload.** This happens when the filters were published with
-  different operators, and another filter on the field, outside closed tabs, has a
-  value. The other cleared filters open on their defaults. The same goes for
-  `is not null`, `is empty` and `is not empty`.
 - **After you switch a filter's operator, its value can still land on another filter
   on the field.** Your filter can then open on its default. If you cleared your
   filter, the other one can open empty. Changing between a date and a whole period,
