@@ -62,13 +62,32 @@ runs:
         push-to-registry: true
         create-storage-record: false
 
+    # Syft takes most of a minute to download cubejs/cube itself, and crane takes seconds.
+    # If this fails, Syft downloads the image itself. Like Syft, it takes linux/amd64 from an index.
+    - name: Download image
+      id: download
+      if: steps.resolve.outputs.digest != ''
+      continue-on-error: true
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}@${{ steps.resolve.outputs.digest }}
+      run: |
+        DIR="${RUNNER_TEMP}/attest-image"
+        rm -rf "$DIR"
+        timeout 180 crane pull --format=oci --platform linux/amd64 "$IMAGE" "$DIR"
+        echo "source=oci-dir:${DIR}" >> "$GITHUB_OUTPUT"
+
     - name: Generate SBOM
       id: sbom
       if: steps.resolve.outputs.digest != ''
       continue-on-error: true
       uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      env:
+        # Otherwise, the SBOM names the folder, and for an index the digest of its linux/amd64 image
+        SYFT_SOURCE_NAME: ${{ inputs.image }}
+        SYFT_SOURCE_VERSION: ${{ steps.resolve.outputs.digest }}
       with:
-        image: ${{ inputs.image }}@${{ steps.resolve.outputs.digest }}
+        image: ${{ steps.download.outputs.source || format('{0}@{1}', inputs.image, steps.resolve.outputs.digest) }}
         format: spdx-json
         output-file: ${{ steps.resolve.outputs.sbom }}
         upload-artifact: false
