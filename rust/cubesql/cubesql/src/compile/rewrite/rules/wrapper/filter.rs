@@ -444,6 +444,7 @@ impl WrapperRules {
                 "CubeScanWrapperFinalized:false",
             ),
             self.transform_filter_subquery(
+                "?types",
                 "?input_data_source",
                 "?push_to_cube",
                 "?ungrouped_scan",
@@ -734,12 +735,14 @@ impl WrapperRules {
 
     fn transform_filter_subquery(
         &self,
+        types_var: &'static str,
         input_data_source_var: &'static str,
         push_to_cube_var: &'static str,
         ungrouped_scan_var: &'static str,
         select_push_to_cube_var: &'static str,
         select_ungrouped_scan_var: &'static str,
     ) -> impl Fn(&mut CubeEGraph, &mut Subst) -> bool {
+        let types_var = var!(types_var);
         let input_data_source_var = var!(input_data_source_var);
         let push_to_cube_var = var!(push_to_cube_var);
         let ungrouped_scan_var = var!(ungrouped_scan_var);
@@ -747,7 +750,13 @@ impl WrapperRules {
         let select_ungrouped_scan_var = var!(select_ungrouped_scan_var);
         let meta = self.meta_context.clone();
         move |egraph, subst| {
-            if Self::transform_check_subquery_allowed(egraph, subst, &meta, input_data_source_var) {
+            if Self::transform_check_subquery_allowed(
+                egraph,
+                subst,
+                &meta,
+                input_data_source_var,
+                types_var,
+            ) {
                 Self::transform_filter_impl(
                     egraph,
                     subst,

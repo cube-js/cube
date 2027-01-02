@@ -3791,3 +3791,37 @@ async fn test_pg_like_operator() -> Result<(), CubeError> {
 
     Ok(())
 }
+
+// Appsmith reads the keys of each table for its schema panel with lateral joins over
+// the constraint column arrays.
+#[tokio::test]
+async fn appsmith_constraint_keys_query() -> Result<(), CubeError> {
+    init_testing_logger();
+
+    insta::assert_snapshot!(
+        "appsmith_constraint_keys_query",
+        execute_query(
+            r#"select c.conname as constraint_name, c.contype as constraint_type, sch.nspname as self_schema, tbl.relname as self_table,
+                   array_agg(col.attname order by u.attposition) as self_columns,
+                   f_sch.nspname as foreign_schema, f_tbl.relname as foreign_table,
+                   array_agg(f_col.attname order by f_u.attposition) as foreign_columns,
+                   pg_get_constraintdef(c.oid) as definition
+            from pg_constraint c
+                     left join lateral unnest(c.conkey) with ordinality as u(attnum, attposition) on true
+                     left join lateral unnest(c.confkey) with ordinality as f_u(attnum, attposition) on f_u.attposition = u.attposition
+                     join pg_class tbl on tbl.oid = c.conrelid
+                     join pg_namespace sch on sch.oid = tbl.relnamespace
+                     left join pg_attribute col on (col.attrelid = tbl.oid and col.attnum = u.attnum)
+                     left join pg_class f_tbl on f_tbl.oid = c.confrelid
+                     left join pg_namespace f_sch on f_sch.oid = f_tbl.relnamespace
+                     left join pg_attribute f_col on (f_col.attrelid = f_tbl.oid and f_col.attnum = f_u.attnum)
+            group by constraint_name, constraint_type, self_schema, self_table, definition, foreign_schema, foreign_table
+            order by self_schema, self_table;"#
+                .to_string(),
+            DatabaseProtocol::PostgreSQL
+        )
+        .await?
+    );
+
+    Ok(())
+}

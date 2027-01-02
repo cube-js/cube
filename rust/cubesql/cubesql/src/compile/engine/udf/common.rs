@@ -2728,11 +2728,8 @@ pub fn create_unnest_udtf() -> TableUDF {
 
                 for row in rows.iter() {
                     match row {
-                        None => {
-                            result = concat(&[&result, &new_null_array(field.data_type(), 1)])?;
-
-                            section_sizes.push(1);
-                        }
+                        // a NULL array has no elements, as in PostgreSQL
+                        None => section_sizes.push(0),
                         Some(column_array) => {
                             result = concat(&[&result, &column_array])?;
 

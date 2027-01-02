@@ -414,3 +414,64 @@ async fn test_interval_cast_to_text() {
     .await
     .unwrap());
 }
+
+const LATERAL_ARRAYS: &str = r#"(
+    SELECT 1 AS id, ARRAY[10, 20, 30] AS arr
+    UNION ALL SELECT 2 AS id, ARRAY[40] AS arr
+    UNION ALL SELECT 3 AS id, (SELECT ARRAY[0] LIMIT 0) AS arr
+) AS t"#;
+
+#[tokio::test]
+async fn test_lateral_unnest_with_ordinality() {
+    init_testing_logger();
+
+    insta::assert_snapshot!(execute_query(
+        format!(
+            "SELECT t.id, u.v, u.o FROM {LATERAL_ARRAYS} \
+            LEFT JOIN LATERAL unnest(t.arr) WITH ORDINALITY AS u(v, o) ON true \
+            ORDER BY t.id, u.o"
+        ),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await
+    .unwrap());
+}
+
+#[tokio::test]
+async fn test_lateral_unnest_inner_join() {
+    init_testing_logger();
+
+    insta::assert_snapshot!(execute_query(
+        format!(
+            "SELECT t.id, u.v FROM {LATERAL_ARRAYS} \
+            JOIN LATERAL unnest(t.arr) AS u(v) ON u.v > 10 * t.id \
+            ORDER BY t.id, u.v"
+        ),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await
+    .unwrap());
+}
+
+// Two arrays zipped by position, as PostgreSQL clients read the columns of a
+// constraint and of the constraint it references
+#[tokio::test]
+async fn test_lateral_unnest_zipped_by_ordinality() {
+    init_testing_logger();
+
+    insta::assert_snapshot!(execute_query(
+        format!(
+            "SELECT t.id, \
+                array_agg(u.v ORDER BY u.o) AS u_v, \
+                array_agg(f.v ORDER BY f.o) AS f_v \
+            FROM {LATERAL_ARRAYS} \
+            LEFT JOIN LATERAL unnest(t.arr) WITH ORDINALITY AS u(v, o) ON true \
+            LEFT JOIN LATERAL unnest(ARRAY[1, 2]) WITH ORDINALITY AS f(v, o) ON f.o = u.o \
+            GROUP BY t.id \
+            ORDER BY t.id"
+        ),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await
+    .unwrap());
+}

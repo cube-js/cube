@@ -1,0 +1,11 @@
+---
+source: cubesql/src/compile/test/test_df_execution.rs
+expression: "execute_query(format!(\"SELECT t.id, u.v FROM {LATERAL_ARRAYS} \\\n            JOIN LATERAL unnest(t.arr) AS u(v) ON u.v > 10 * t.id \\\n            ORDER BY t.id, u.v\"),\nDatabaseProtocol::PostgreSQL,).await.unwrap()"
+---
++----+----+
+| id | v  |
++----+----+
+| 1  | 20 |
+| 1  | 30 |
+| 2  | 40 |
++----+----+
