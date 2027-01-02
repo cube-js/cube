@@ -1,0 +1,230 @@
+cubes:
+  - name: dates
+    sql_table: dates_dim
+    dimensions:
+      - name: dt_ts
+        sql: dt_ts
+        type: time
+        primary_key: true
+        granularities:
+          - name: month
+            sql: "{CUBE}.month_begin"
+      - name: month_begin
+        sql: month_begin
+        type: time
+      - name: dt_year
+        sql: dt_year
+        type: string
+
+  - name: carts
+    sql_table: carts
+    joins:
+      - name: dates
+        relationship: many_to_one
+        sql: "{CUBE}.created_date = CAST({dates.dt_ts} AS DATE)"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: created_at
+        sql: created_at
+        type: time
+    measures:
+      - name: count
+        type: count
+
+  - name: visits
+    sql_table: visits
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: cart_id
+        sql: cart_id
+        type: number
+      - name: visited_at
+        sql: visited_at
+        type: time
+    measures:
+      - name: first_visited_at_via_dimension
+        sql: "{CUBE.visited_at}"
+        type: min
+      - name: first_visit_day
+        sql: "CAST({CUBE.visited_at} AS DATE)"
+        type: min
+
+  - name: visit_carts_via_dimension
+    sql_table: carts
+    joins:
+      - name: visits
+        relationship: one_to_many
+        sql: "{CUBE}.id = {visits.cart_id}"
+      - name: dates
+        relationship: many_to_one
+        sql: "CAST({CUBE.first_visit_at} AS DATE) = CAST({dates.dt_ts} AS DATE)"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: first_visit_at
+        sql: "{visits.first_visited_at_via_dimension}"
+        type: time
+        sub_query: true
+    measures:
+      - name: count
+        type: count
+
+  - name: visit_carts_indirect
+    sql_table: carts
+    joins:
+      - name: visits
+        relationship: one_to_many
+        sql: "{CUBE}.id = {visits.cart_id}"
+      - name: dates
+        relationship: many_to_one
+        sql: "CAST({CUBE.visit_day} AS DATE) = CAST({dates.dt_ts} AS DATE)"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: first_visit_at
+        sql: "{visits.first_visited_at_via_dimension}"
+        type: time
+        sub_query: true
+      - name: visit_day
+        sql: "{CUBE.first_visit_at}"
+        type: time
+    measures:
+      - name: count
+        type: count
+
+  - name: timed_carts
+    sql_table: carts
+    joins:
+      - name: visits
+        relationship: one_to_many
+        sql: "{CUBE}.id = {visits.cart_id}"
+      - name: dates
+        relationship: many_to_one
+        sql: "CAST({CUBE.first_visit_at} AS DATE) = CAST({dates.dt_ts} AS DATE)"
+    dimensions:
+      - name: created_at
+        sql: created_at
+        type: time
+        primary_key: true
+      - name: first_visit_at
+        sql: "{visits.first_visited_at_via_dimension}"
+        type: time
+        sub_query: true
+    measures:
+      - name: count
+        type: count
+
+  - name: visit_carts_granular
+    sql_table: carts
+    joins:
+      - name: visits
+        relationship: one_to_many
+        sql: "{CUBE}.id = {visits.cart_id}"
+      - name: dates
+        relationship: many_to_one
+        sql: "CAST({CUBE.first_visit_at.day} AS DATE) = CAST({dates.dt_ts} AS DATE)"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: first_visit_at
+        sql: "{visits.first_visited_at_via_dimension}"
+        type: time
+        sub_query: true
+    measures:
+      - name: count
+        type: count
+
+  - name: day_carts
+    sql_table: carts
+    joins:
+      - name: dates
+        relationship: many_to_one
+        sql: "DATE_TRUNC('day', {CUBE.created_at}) = {dates.dt_ts.day}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: created_at
+        sql: created_at
+        type: time
+    measures:
+      - name: count
+        type: count
+
+  - name: month_carts
+    sql_table: carts
+    joins:
+      - name: dates
+        relationship: many_to_one
+        sql: "DATE_TRUNC('month', {CUBE.created_at}) = {dates.dt_ts.month} AND {dates.dt_ts} = {dates.month_begin}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: created_at
+        sql: created_at
+        type: time
+    measures:
+      - name: count
+        type: count
+
+  - name: visit_carts_day_key
+    sql_table: carts
+    joins:
+      - name: visits
+        relationship: one_to_many
+        sql: "{CUBE}.id = {visits.cart_id}"
+      - name: dates
+        relationship: many_to_one
+        sql: "{CUBE.first_visit_day} = CAST({dates.dt_ts} AS DATE)"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: first_visit_day
+        sql: "{visits.first_visit_day}"
+        type: string
+        sub_query: true
+    measures:
+      - name: count
+        type: count
+
+  - name: visit_carts_calendar
+    sql_table: carts
+    joins:
+      - name: visits
+        relationship: one_to_many
+        sql: "{CUBE}.id = {visits.cart_id}"
+      - name: dates
+        relationship: many_to_one
+        sql: "{CUBE.first_visit_at.month} = DATE_TRUNC('month', {dates.dt_ts}) AND {dates.dt_ts} = {dates.month_begin}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: first_visit_at
+        sql: "{visits.first_visited_at_via_dimension}"
+        type: time
+        sub_query: true
+        granularities:
+          - name: month
+            sql: "{CUBE}.created_month"
+    measures:
+      - name: count
+        type: count

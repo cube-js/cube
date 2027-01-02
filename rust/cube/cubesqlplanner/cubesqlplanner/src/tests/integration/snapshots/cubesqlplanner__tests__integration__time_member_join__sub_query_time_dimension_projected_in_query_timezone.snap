@@ -1,0 +1,9 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/time_member_join.rs
+expression: result
+---
+visit_carts_via_dimension__id | visit_carts_via_dimension__first_visit_at
+------------------------------+------------------------------------------
+1                             | 2025-12-30 20:00:00                      
+2                             | 2025-12-31 20:00:00                      
+3                             | 2026-01-30 20:00:00

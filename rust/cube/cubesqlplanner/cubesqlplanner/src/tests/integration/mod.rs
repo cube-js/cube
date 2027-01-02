@@ -33,6 +33,7 @@ mod subquery_in_join;
 mod subquery_join_filter;
 mod switch_values_column_collision;
 mod time_dimensions;
+mod time_member_join;
 mod transitive_joins;
 mod ungrouped_forms;
 mod view_default_filters;

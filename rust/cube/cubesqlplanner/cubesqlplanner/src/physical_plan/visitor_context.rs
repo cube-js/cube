@@ -147,8 +147,14 @@ pub fn evaluate_sql_call_with_context(
     sql_call: &Rc<SqlCall>,
     context: Rc<VisitorContext>,
     templates: &PlanSqlTemplates,
+    reads_stored_time: bool,
 ) -> Result<String, CubeError> {
     let visitor = context.make_visitor(context.query_tools());
+    let visitor = if reads_stored_time {
+        visitor.with_ignore_tz_convert()
+    } else {
+        visitor
+    };
     let node_processor = context.node_processor();
     sql_call.eval(&visitor, node_processor, context.query_tools(), templates)
 }
