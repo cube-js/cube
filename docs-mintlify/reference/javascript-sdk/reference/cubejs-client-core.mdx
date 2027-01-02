@@ -603,9 +603,9 @@ const restored = ResultSet.deserialize(JSON.parse(stored))
 ResultSet.getNormalizedPivotConfig(query?: PivotQuery, pivotConfig?: PivotConfig): PivotConfig
 ```
 
-Returns `pivotConfig` with the defaults for `query` filled in: `x`, `y` and
-`fillMissingDates`. Use it to show the current axes in a pivot editor. Pass the
-query the client pivots: `resultSet.pivotQuery()`, or the `pivotQuery` of a
+Returns `pivotConfig` with the defaults for `query` filled in: `x`, `y`,
+`fillMissingDates` and `joinDateRange`. Use it to show the current axes in a pivot
+editor. Pass the query the client pivots: `resultSet.pivotQuery()`, or the `pivotQuery` of a
 [`dryRun`](#dryrun) result. For a query of `orders.count` by `orders.status`:
 
 ```javascript
