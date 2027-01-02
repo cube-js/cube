@@ -602,7 +602,8 @@ jobs:
   integration:
     needs: [latest-tag-sha, build-native-linux]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Firebolt runs its tests three times in one job
+    timeout-minutes: ${{ matrix.db == 'firebolt' && 180 || 60 }}
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
     env:
       CLOUD_DATABASES: >
@@ -778,47 +779,40 @@ jobs:
       # On master, only one job at a time can use the Firebolt engine. In jobs of their own, these runs would
       # wait for each other's checkout, install and compilation too. They run even if the tests above fail.
       - name: Install Node.js 26.x for Firebolt
-        if: ${{ !cancelled() && matrix.db == 'firebolt' && steps.tests.outcome != 'skipped' }}
+        if: &more-firebolt ${{ !cancelled() && matrix.db == 'firebolt' && steps.tests.outcome != 'skipped' }}
         uses: actions/setup-node@v7
         with:
           node-version: 26.x
       - name: Run Integration tests for firebolt on Node.js 26.x
-        if: ${{ !cancelled() && matrix.db == 'firebolt' && steps.tests.outcome != 'skipped' }}
+        if: *more-firebolt
         uses: nick-fields/retry@v4
         with:
           max_attempts: 3
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 30
-          command: node --version && ./.github/actions/integration/firebolt.sh
-        env:
-          CUBEJS_TESSERACT_SQL_PLANNER: true
+          command: node --version && CUBEJS_TESSERACT_SQL_PLANNER=true ./.github/actions/integration/firebolt.sh
+        env: &firebolt-env
           DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ENGINE_NAME: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ENGINE_NAME }}
           DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_NAME: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_NAME }}
           DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ACCOUNT: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ACCOUNT }}
           DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_USER: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_USER }}
           DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_PASS: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_PASS }}
       - name: Install Node.js 22.x for Firebolt
-        if: ${{ !cancelled() && matrix.db == 'firebolt' && steps.tests.outcome != 'skipped' }}
+        if: *more-firebolt
         uses: actions/setup-node@v7
         with:
           node-version: 22.x
       - name: Run Integration tests for firebolt on Node.js 22.x with the legacy planner
-        if: ${{ !cancelled() && matrix.db == 'firebolt' && steps.tests.outcome != 'skipped' }}
+        if: *more-firebolt
         uses: nick-fields/retry@v4
         with:
           max_attempts: 3
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 30
-          command: node --version && ./.github/actions/integration/firebolt.sh
-        env:
-          CUBEJS_TESSERACT_SQL_PLANNER: false
-          DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ENGINE_NAME: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ENGINE_NAME }}
-          DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_NAME: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_NAME }}
-          DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ACCOUNT: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ACCOUNT }}
-          DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_USER: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_USER }}
-          DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_PASS: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_PASS }}
+          command: node --version && CUBEJS_TESSERACT_SQL_PLANNER=false ./.github/actions/integration/firebolt.sh
+        env: *firebolt-env
 
   integration-smoke:
     needs: [latest-tag-sha, build-cubestore, build-native-linux]
