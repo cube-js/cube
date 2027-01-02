@@ -123,6 +123,39 @@ describe('Reconnect', () => {
     await expect.poll(() => results, { timeout: 800 }).toEqual(['result']);
   }, 10000);
 
+  it('keeps a connecting socket when the token changes, and sends the new token', async () => {
+    const tokens: string[] = [];
+    let upgrades = 0;
+    let accept: (() => void) | undefined;
+    server = new WebSocket.Server({
+      port: 0,
+      verifyClient: (_info: unknown, callback: (accepted: boolean) => void) => {
+        upgrades++;
+        accept = () => callback(true);
+      },
+    });
+    server.on('connection', (socket) => {
+      socket.on('message', (data) => {
+        const message = JSON.parse(data.toString());
+        if ('authorization' in message) {
+          tokens.push(message.authorization);
+        }
+        respond(socket, message);
+      });
+    });
+    await new Promise(resolve => server!.once('listening', resolve));
+
+    const { transport, results } = start((server.address() as AddressInfo).port);
+    await expect.poll(() => upgrades).toBe(1);
+    transport.authorization = 'new token';
+    await sleep(100);
+    accept!();
+
+    await expect.poll(() => results).toEqual(['result']);
+    expect(tokens).toEqual(['new token']);
+    expect(upgrades).toBe(1);
+  });
+
   it('reconnects right away after a connection that worked', async () => {
     const port = await listen(0, respond);
 

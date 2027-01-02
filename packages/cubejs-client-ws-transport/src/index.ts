@@ -93,12 +93,10 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
   public set authorization(token) {
     this.token = token;
 
-    if (this.ws) {
-      if (this.ws.readyState === WebSocket.OPEN) {
-        // Closing a working connection on purpose isn't a failed attempt
-        this.reconnectAttempts = 0;
-      }
-
+    // A connecting socket sends the current token once it opens
+    if (this.ws && this.ws.readyState !== WebSocket.CONNECTING) {
+      // Closing a connection on purpose isn't a failed attempt
+      this.reconnectAttempts = 0;
       this.ws.close();
     }
   }
