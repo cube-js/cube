@@ -287,11 +287,9 @@ impl Granularity {
         Ok(on_grain(start)? && on_grain(end)?)
     }
 
-    /// Whether the buckets that start within `[from, to]` stand for that range
-    /// in `tz`. Buckets of up to a day always do. Coarser ones do when each
-    /// bound is a bucket start or falls short of one by less than
-    /// `COARSE_BUCKET_TOLERANCE_HOURS`, or when the range ends on the day of
-    /// `now` or later: an open bucket holds nothing past it.
+    /// Whether the buckets that start within `[from, to]` stand for that range.
+    /// One that ends on the day of `now` or later may end inside a bucket,
+    /// which is still open and holds nothing past it.
     pub fn bucket_starts_cover_range(
         &self,
         from: &str,
@@ -474,6 +472,20 @@ mod tests {
         let two_weeks = custom("2 weeks", Some("2025-01-06"), None);
         assert!(covers(&two_weeks, "UTC", "2025-01-06", "2025-01-19", now));
         assert!(!covers(&two_weeks, "UTC", "2025-01-06", "2025-01-12", now));
+        for interval in ["36 hours", "1 day 12 hours"] {
+            let grain = custom(interval, Some("2025-01-01"), None);
+            assert!(!covers(&grain, "UTC", "2025-01-01", "2025-01-01", now));
+            assert!(!covers(&grain, "UTC", "2025-01-02", "2025-01-02", now));
+            assert!(covers(&grain, "UTC", "2025-01-01", "2025-01-03", now));
+        }
+        let day = custom("24 hours", Some("2025-01-01"), None);
+        assert!(covers(
+            &day,
+            "UTC",
+            "2025-01-01T03:00:00",
+            "2025-01-02T03:00:00",
+            now
+        ));
         let half_day = custom("12 hours", Some("2025-01-01"), None);
         assert!(covers(
             &half_day,

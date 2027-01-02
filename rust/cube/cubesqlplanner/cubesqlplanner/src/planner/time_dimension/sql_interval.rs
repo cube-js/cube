@@ -34,7 +34,16 @@ impl SqlInterval {
     }
 
     pub fn is_longer_than_day(&self) -> bool {
-        self.year != 0 || self.quarter != 0 || self.month != 0 || self.week != 0 || self.day > 1
+        const HOUR: i64 = 60 * 60;
+        let seconds = self.day as i64 * 24 * HOUR
+            + self.hour as i64 * HOUR
+            + self.minute as i64 * 60
+            + self.second as i64;
+        self.year != 0
+            || self.quarter != 0
+            || self.month != 0
+            || self.week != 0
+            || seconds > 24 * HOUR
     }
 
     pub fn new(

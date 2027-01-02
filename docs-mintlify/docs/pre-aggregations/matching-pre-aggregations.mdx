@@ -186,25 +186,28 @@ only sets how Cube splits the rollup into partitions, so a rollup with
 
 #### Date range
 
-By default, the date range doesn't have to line up with the rollup's periods:
-Cube reads the stored periods that start within it. So a `day` rollup answers
-10:00 on January 1 to 10:00 on January 31 with the whole days from January 2 to
-January 31.
+By default, a rollup whose periods are a day or shorter serves any date range,
+even one that doesn't line up with its periods: Cube reads the stored periods
+that start within the range. So a `day` rollup answers 10:00 on January 1 to
+10:00 on January 31 with the whole days from January 2 to January 31.
 
-A rollup whose periods are longer than a day, such as `week`, `month`, `quarter`
-or `year`, doesn't serve a range that covers only part of a period. A `month`
-rollup serves `2024-01-01` to `2024-01-31`, but not `2024-01-01` to
-`2024-01-16`. Such a query uses a rollup with a finer granularity or runs on the
-data source. There are two exceptions:
+A rollup with longer periods, such as `week`, `month`, `quarter` or `year`,
+doesn't serve a range that covers only part of a period. A `month` rollup serves
+`2024-01-01` to `2024-01-31`, but not `2024-01-01` to `2024-01-16`. Such a query
+uses a rollup with a finer granularity or runs on the data source. There are two
+exceptions:
 
 - A start or an end that falls short of a period boundary by less than 12 hours
-  counts as aligned, e.g., an end at 23:59:00 on January 31.
+  counts as aligned, e.g., an end at 23:59:00 on January 31. An end past the
+  boundary doesn't: `2024-02-01T00:00:00.000` is already in February, so end the
+  range at `2024-01-31` instead.
 - The end can be anywhere in a period if it's today or later, so a `month` rollup
-  serves a range from January 1 to today. Rows dated after the end of the range
-  are counted if they're in the same period.
+  serves a range from January 1 to today. If your table has rows with future
+  dates, see [Limitations](#limitations).
 
-These rules don't apply to a granularity defined with `sql`, because Cube can't
-tell where its periods start.
+A rollup at a granularity defined with `sql` serves any range by default, because
+Cube can't tell where its periods start. If the range covers only part of a
+period, the result can include rows outside it or miss rows inside it.
 
 When results must match the range exactly, set
 [`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] to
@@ -488,6 +491,10 @@ shows this in its toolbar.
 
 ## Limitations
 
+- When a rollup with periods longer than a day serves a range that ends today or
+  later, it also counts rows dated after the end of the range in the same period,
+  e.g., bookings for later this month. If your table has such rows, set
+  `allow_non_strict_date_range_match` to `false` for that rollup.
 - With `allow_non_strict_date_range_match` set to `false`, a `quarter` rollup
   serves a query by quarter or by year only when the date range covers whole
   years. Use a `month` rollup instead.

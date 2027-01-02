@@ -27,7 +27,7 @@ import { GraphQLSchema } from 'graphql';
 import { parse as uuidParse, v4 as uuidv4 } from 'uuid';
 import { LRUCache } from 'lru-cache';
 import { NativeInstance } from '@cubejs-backend/native';
-import { disposedProxy, getEnv, memoizeByObject } from '@cubejs-backend/shared';
+import { disposedProxy, getEnv, memoizeByObject, utcToLocalTimeZone } from '@cubejs-backend/shared';
 import type { SchemaFileRepository, WatermarkScope } from '@cubejs-backend/shared';
 import { NormalizedQuery, MemberExpression } from '@cubejs-backend/api-gateway';
 import { DriverCapabilities } from '@cubejs-backend/base-driver';
@@ -473,7 +473,11 @@ export class CompilerApi {
       const { requestId, ...keyOptions } = query;
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { requestId: optionsRequestId, ...keyGetSqlOptions } = options;
-      const key = { query: keyOptions, options: keyGetSqlOptions };
+      // A rollup by week or longer serves a range that ends inside a period only through its last day
+      const day = query.timeDimensions?.some(({ dateRange }) => dateRange)
+        ? utcToLocalTimeZone(query.timezone || 'UTC', 'YYYY-MM-DD', new Date(Date.now()).toISOString())
+        : undefined;
+      const key = { query: keyOptions, options: keyGetSqlOptions, day };
       const sql = await compilers.compilerCache.getQueryCache(key).cache(['sql'], getSqlFn);
       // Relative date ranges in the data model resolve to the current time, so
       // SQL reaching a cube with one is reused within the minute only.

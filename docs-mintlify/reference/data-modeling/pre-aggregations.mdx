@@ -1672,11 +1672,11 @@ rollup. Defaults to `true`, unless
 [`CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH`][ref-env-allow-non-strict]
 is `false`.
 
-With `true`, BI tools whose date ranges are off by a millisecond still get
-results from the pre-aggregation, and Cube reads the periods that start within
-the range. A pre-aggregation with periods longer than a day, such as a month,
-still doesn't serve a range that covers only part of a period. Set the parameter
-to `false` when results must match the date range exactly.
+With `true`, Cube reads the periods that start within the range, so BI tools whose
+date ranges start or end a millisecond early still get results from the
+pre-aggregation. One with periods longer than a day, such as a month, still
+doesn't serve a range that covers only part of a period. Set the parameter to
+`false` when results must match the date range exactly.
 See [matching time dimensions][ref-matching-date-range].
 
 <CodeGroup>
