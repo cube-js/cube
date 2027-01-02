@@ -20,8 +20,7 @@ hand, use the [role builder][ref-custom-roles].
 - An admin account. Only admins can manage roles this way. [Log the CLI
   in][ref-cli-login] as an admin, or use an admin's [API key][ref-api-keys] with
   **All deployments**: a key limited to specific deployments gets `403`.
-- [`jq`](https://jqlang.org), for the CLI examples that read IDs from the
-  output.
+- [`jq`](https://jqlang.org), for the CLI examples that read or edit the output.
 
 ## How the API represents a role
 
@@ -73,9 +72,10 @@ The API takes a flat list of policies instead of the role builder's cards:
     You get the new deployment with its numeric `id`, such as `1734`.
   </Step>
   <Step title="Create a role scoped to it">
-    Give the role a Base role and `SignIn`. Without `SignIn`, a user whose only
-    role this is can't [sign in to Cube][ref-console-access]. Without a Base role,
-    they can sign in but can't use the product.
+    Give the role a [Base role][ref-base-role], which sets its license tier, and
+    `SignIn`. Without `SignIn`, a user whose only role this is can't [sign in to
+    Cube][ref-console-access]. Leave out `SignIn` for a role whose users should
+    reach Cube only through the API, such as a service account's.
 
     To let the role's users chat with the agent in Cube, also grant `UIChatUse`
     globally and `DeploymentAgentRead` on the deployment. Leave
@@ -83,10 +83,9 @@ The API takes a flat list of policies instead of the role builder's cards:
     Cube][ref-ai-without-chat].
 
     In the CLI, `--tier` grants the Base role and `SignIn`, and `--data` adds the
-    other global actions. For a role whose users should reach Cube only through
-    the API, such as a service account's, add `--no-sign-in`. The API adds
-    nothing for you: put the Base role, `SignIn` and the other global actions in
-    one `Global` policy.
+    other global actions. To leave out `SignIn`, add `--no-sign-in`. The API
+    doesn't add the Base role or `SignIn` for you: put them and the other global
+    actions in one `Global` policy.
 
     <Tabs>
       <Tab title="CLI">
@@ -166,7 +165,8 @@ The API takes a flat list of policies instead of the role builder's cards:
 The API checks the request, not the role builder's rules:
 
 - **Base role:** not required. A role with no Base role is valid beside another
-  role that carries one.
+  role that carries one. A user who gets no tier from any of their roles can't
+  view dashboards shared with them or chat with the agent in Cube.
 - **Tier:** not checked against the actions when you save the role. A lower
   tier gates features but not most of the actions a policy grants (see [Base
   role][ref-base-role]). Send `AIBIDevelop` when the role
@@ -194,11 +194,11 @@ The API checks the request, not the role builder's rules:
 | Take a role away from a user | `cube roles unassign "$ROLE_ID" "$USER_ID"` | [`DELETE /api/v1/roles/{roleId}/users/{userId}`][ref-api-unassign-role] |
 
 - **Updating** changes only the fields you send. Sending policies replaces all
-  of the role's policies, including the Base role, `SignIn` and `UIChatUse`. So
-  read the role first and send the full set, as in [Adding a deployment to a
-  role][ref-cli-add-deployment]. With the CLI, `--tier`, `--deployment` and policies in
-  `--data` each send policies, and `--tier` also grants `SignIn` unless you pass
-  `--no-sign-in`.
+  of the role's policies, including the Base role, `SignIn` and `UIChatUse`. With
+  the CLI, `--tier`, `--deployment` and policies in `--data` each send policies.
+  To keep the policies the role has, read the role first and send the full set, as
+  in [Changing the Base role](#changing-the-base-role) and [Adding a deployment to
+  a role][ref-cli-add-deployment].
 - **Assigning** and taking a role away are idempotent, so a script can re-run
   them after a failure.
 - **Taking a role away** removes only a direct assignment. A user who holds the
@@ -212,6 +212,37 @@ The API checks the request, not the role builder's rules:
   assigning a role and taking one away also work with built-in roles, by their
   [fixed IDs][ref-built-in-role-ids]. Admin is the exception: its ID gets `404`
   when you list its holders, and it can't be assigned this way.
+
+### Changing the Base role
+
+To move a role to another license tier, such as from Developer to Explorer, read
+the role, replace its Base role action and send all the policies back.
+`cube roles update "$ROLE_ID" --tier explore` alone leaves the role with only the
+Base role and `SignIn`, even if the role didn't have `SignIn`.
+
+Check first that the new Base role suits the role's deployment actions: see **Tier**
+in [What the API checks](#what-the-api-checks). This example sets it to Explorer
+(`AIBIExplore`):
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    cube roles get "$ROLE_ID" \
+      | jq '{policies: (
+          [.policies[] | .actions -= ["AIBIView", "AIBIExplore", "AIBIDevelop"] | select(.actions != [])]
+          + [{resourceType: "Global", actions: ["AIBIExplore"], resources: ["All"]}]
+        )}' \
+      | cube roles update "$ROLE_ID" --data -
+    ```
+  </Tab>
+  <Tab title="API">
+    Take `policies` from [`GET /api/v1/roles/{roleId}`][ref-api-get-role]. Replace
+    the [Base role action](#base-role-actions-global), such as `AIBIDevelop`, with
+    the new one, or add it to a `Global` policy if the role has no Base role. Then
+    send the full `policies` list with [`PUT
+    /api/v1/roles/{roleId}`][ref-api-update-role].
+  </Tab>
+</Tabs>
 
 [ref-cli-roles]: /reference/cli/users-and-access#roles
 [ref-cli-add-deployment]: /reference/cli/users-and-access#adding-a-deployment-to-a-role
