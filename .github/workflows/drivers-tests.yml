@@ -203,7 +203,15 @@ jobs:
         if: steps.reuse.outcome != 'success' && matrix.python-version == 'fallback'
         env:
           CARGO_BUILD_TARGET: ${{ matrix.target }}
-        run: cd packages/cubejs-backend-native && npm run native:build-release
+        working-directory: packages/cubejs-backend-native
+        # Only tests of this workflow run this module. The crates of this repository are compiled in every build, so they
+        # are built without optimization. The dependencies, which are reused, are optimized as in a release.
+        run: |
+          # Only dependencies have a source
+          CRATES="$(awk 'BEGIN { RS = "" } /^\[\[package\]\]/ && !/\nsource = / { gsub(/"/, "", $4); print $4 }' Cargo.lock)"
+          test -n "$CRATES"
+          # shellcheck disable=SC2046,SC2086 # one argument per word
+          npm run native:build-release -- $(printf -- '--config profile.release.package.%s.opt-level=0 ' $CRATES)
       - name: Setup cross compilation
         if: steps.reuse.outcome != 'success' && matrix.target == 'aarch64-unknown-linux-gnu'
         run: echo "PYO3_CROSS_PYTHON_VERSION=${{ matrix.python-version }}" >> "$GITHUB_ENV"
