@@ -221,6 +221,7 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
             });
 
             this.messageIdToSubscription = {};
+            this.resetReconnectIfIdle();
 
             return;
           }
@@ -244,13 +245,28 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
   }
 
   /**
+   * With nothing pending, an outage mustn't delay a later request or keep a timer running.
+   */
+  protected resetReconnectIfIdle(): boolean {
+    if (Object.keys(this.messageIdToSubscription).length) {
+      return false;
+    }
+
+    this.reconnectAttempts = 0;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+
+    return true;
+  }
+
+  /**
    * Reconnects if anything is pending: right away after a connection that stayed up, and with
    * a growing delay while connections keep failing.
    */
   protected reconnect() {
-    if (!Object.keys(this.messageIdToSubscription).length) {
-      // Nothing waits for this outage, so it mustn't delay a later request
-      this.reconnectAttempts = 0;
+    if (this.resetReconnectIfIdle()) {
       return;
     }
 
@@ -263,12 +279,7 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
     const delay = Math.min(RECONNECT_BASE_DELAY_MS * 2 ** (attempt - 1), RECONNECT_MAX_DELAY_MS);
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      // Everything could have been unsubscribed during the delay
-      if (Object.keys(this.messageIdToSubscription).length) {
-        this.initSocket();
-      } else {
-        this.reconnectAttempts = 0;
-      }
+      this.initSocket();
       // Jitter, so that clients don't all come back at the same moment
     }, delay * (0.5 + Math.random() / 2));
   }
@@ -281,10 +292,17 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
     }
 
     setTimeout(async () => {
-      // Only a new request doesn't wait for the delay. A subscription sends its message again
-      // after each result, which would otherwise connect again at once
-      if (this.reconnectTimer && !isNewRequest) {
-        return;
+      if (!this.ws && !isNewRequest) {
+        // What's left in the queue is for a connection that is gone
+        if (!Object.keys(this.messageIdToSubscription).length) {
+          this.messageQueue = [];
+          return;
+        }
+
+        // A subscription sends its message again after each result, which mustn't skip the delay
+        if (this.reconnectTimer) {
+          return;
+        }
       }
 
       await this.initSocket();
@@ -355,6 +373,7 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
         // they reply to it with a 500
         transport.sendMessage({ unsubscribe: message.messageId });
         delete transport.messageIdToSubscription[message.messageId];
+        transport.resetReconnectIfIdle();
       }
     };
   }

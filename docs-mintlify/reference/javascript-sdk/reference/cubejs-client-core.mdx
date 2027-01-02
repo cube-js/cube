@@ -978,8 +978,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   the delay between attempts grows to 10 seconds, and calls stay pending until an
   attempt succeeds.
   The exception is a query larger than
-  [`CUBEJS_MAX_REQUEST_SIZE`][ref-max-request-size]: all pending calls and active
-  subscriptions of the transport then fail with status `413`.
+  [`CUBEJS_MAX_REQUEST_SIZE`][ref-max-request-size]: all pending calls of the
+  transport then fail with status `413`. The `callback` of each active subscription gets
+  this error once, and no more results after it.
 - `stage()` and `timeElapsed()` of [`ProgressResult`](#progressresult) return
   `undefined`, because Cube doesn't send the progress of the query. To show the elapsed
   time, measure it from when you call [`load`](#load).

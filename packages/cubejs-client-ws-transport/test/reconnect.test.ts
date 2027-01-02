@@ -45,8 +45,6 @@ describe('Reconnect', () => {
   class CountingTransport extends WebSocketTransport {
     public sockets = 0;
 
-    public reconnectAttempts = 0;
-
     protected initSocket() {
       if (!this.ws) {
         this.sockets++;
@@ -128,15 +126,40 @@ describe('Reconnect', () => {
   });
 
   it('does not carry the delay over to a request made after everything was unsubscribed', async () => {
+    withoutJitter();
     const port = await listen(0, respond);
     await stop();
 
     const { transport } = start(port);
     await sleep(2000);
     await unsubscribe!();
-    await sleep(2500);
-    expect(transport.reconnectAttempts).toBe(0);
+    const socketsBefore = transport.sockets;
+    await sleep(2000);
+    // The next attempt would have been 1500 ms later
+    expect(transport.sockets).toBe(socketsBefore);
+
+    const request = transport.request('load', { query });
+    unsubscribe = async () => request.unsubscribe!();
+    request.subscribe(async () => undefined);
+    // After 100, 100 and 600 ms, and only the first of them if the delay were still 4000 ms
+    await sleep(900);
+    expect(transport.sockets).toBe(socketsBefore + 3);
   }, 10000);
+
+  it('does not connect again after a message that was too big', async () => {
+    const port = await listen(0, (socket, message) => {
+      if ('method' in message) {
+        socket.close(1009, 'Max payload size exceeded');
+      } else {
+        respond(socket, message);
+      }
+    });
+
+    const { results } = start(port, 'subscribe');
+    await sleep(1000);
+    expect(results).toEqual([{ error: 'Max payload size exceeded' }]);
+    expect(connections).toBe(1);
+  });
 
   it('reconnects right away with a new token after an outage', async () => {
     withoutJitter();
