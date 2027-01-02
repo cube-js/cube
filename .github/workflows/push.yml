@@ -162,7 +162,20 @@ jobs:
         with:
           # pulls all commits (needed for codecov)
           fetch-depth: 2
-      - name: Download backend-native artifact
+      # Without a second attempt, one connection error fails the job
+      - &download-native
+        name: Download backend-native artifact
+        id: download-native
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build-native-linux.outputs.artifact }}
+          path: ./packages/cubejs-backend-native/
+      - &download-native-again
+        name: Download backend-native artifact (retry)
+        if: steps.download-native.outcome != 'success'
+        timeout-minutes: 10
         uses: actions/download-artifact@v8
         with:
           name: ${{ needs.build-native-linux.outputs.artifact }}
@@ -314,7 +327,19 @@ jobs:
           build-warnings: warn
       # cubesqlplanner pre-aggregation tests run against this binary; the
       # resolver picks up target/release first (see cubestore_service.rs).
-      - name: Download cubestored artifact
+      - &download-cubestored
+        name: Download cubestored artifact
+        id: download-cubestored
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/download-artifact@v8
+        with:
+          path: ./rust/cubestore/target/release/
+          name: ${{ needs.build-cubestore.outputs.artifact }}
+      - &download-cubestored-again
+        name: Download cubestored artifact (retry)
+        if: steps.download-cubestored.outcome != 'success'
+        timeout-minutes: 10
         uses: actions/download-artifact@v8
         with:
           path: ./rust/cubestore/target/release/
@@ -591,16 +616,10 @@ jobs:
       - *download-compiled-tests
       - *download-compiled-tests-again
       - *unpack-compiled-tests
-      - name: Download backend-native artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.build-native-linux.outputs.artifact }}
-          path: ./packages/cubejs-backend-native/
-      - name: Download cubestored artifact
-        uses: actions/download-artifact@v8
-        with:
-          path: ./rust/cubestore/target/release/
-          name: ${{ needs.build-cubestore.outputs.artifact }}
+      - *download-native
+      - *download-native-again
+      - *download-cubestored
+      - *download-cubestored-again
       # Without this binary, the next two steps download the one of the latest release, which
       # doesn't exist yet while that release is being built.
       - name: Install cubestored for the JS wrapper
@@ -692,11 +711,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Download backend-native artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.build-native-linux.outputs.artifact }}
-          path: ./packages/cubejs-backend-native/
+      - *download-native
+      - *download-native-again
       - name: Install Python
         uses: actions/setup-python@v7
         with:
@@ -821,11 +837,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Download backend-native artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.build-native-linux.outputs.artifact }}
-          path: ./packages/cubejs-backend-native/
+      - *download-native
+      - *download-native-again
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
         with:
@@ -1052,11 +1065,8 @@ jobs:
             if pull_image; then RESULT=0; else RESULT=1; fi
             echo "$RESULT" > "${RUNNER_TEMP}/pull-image.result"
           } > "${RUNNER_TEMP}/pull-image.log" 2>&1 < /dev/null &
-      - name: Download backend-native artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.build-native-linux.outputs.artifact }}
-          path: ./packages/cubejs-backend-native/
+      - *download-native
+      - *download-native-again
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
         with:
@@ -1084,10 +1094,20 @@ jobs:
           set -o pipefail
           zstd -dc "$RUNNER_TEMP/compiled-tests/compiled-tests.tar.zst" | tar -xf -
       - name: Download cubestored artifact
+        id: download-cubestored
+        continue-on-error: true
+        timeout-minutes: 1
         uses: actions/download-artifact@v8
         with:
-          name: ${{ needs.build-cubestore.outputs.artifact }}
           path: ${{ runner.temp }}/cubestored
+          name: ${{ needs.build-cubestore.outputs.artifact }}
+      - name: Download cubestored artifact (retry)
+        if: steps.download-cubestored.outcome != 'success'
+        timeout-minutes: 10
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/cubestored
+          name: ${{ needs.build-cubestore.outputs.artifact }}
       # Symbols are half of its 480 MB. Without them, it's added to the image in half the time.
       - name: Strip cubestored
         run: strip "${RUNNER_TEMP}/cubestored/cubestored"
