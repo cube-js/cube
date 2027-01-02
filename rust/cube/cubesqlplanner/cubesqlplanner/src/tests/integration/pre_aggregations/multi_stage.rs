@@ -752,6 +752,26 @@ async fn test_multi_stage_union_combine_on_data_source_matches_join() {
 }
 
 #[test]
+fn test_ungrouped_query_is_combined_by_join() {
+    // The union groups by the dimensions, which would merge rows that share them.
+    let schema =
+        MockSchema::from_yaml_file("common/integration_multi_stage_value_types_pre_agg.yaml")
+            .only_pre_aggregations(&[]);
+    let ctx = TestContext::new_with_union_full_key_aggregate(schema).unwrap();
+
+    let sql = ctx
+        .build_sql(&union_combine_query("ungrouped: true"))
+        .unwrap();
+    let join_sql = ctx
+        .build_sql(&union_combine_query(
+            "ungrouped: true\nunion_full_key_aggregate: false",
+        ))
+        .unwrap();
+    assert!(sql.contains("JOIN"), "{sql}");
+    assert_eq!(sql, join_sql);
+}
+
+#[test]
 fn test_multi_stage_union_combine_switches_are_independent() {
     let yaml = "common/integration_multi_stage_value_types_pre_agg.yaml";
 

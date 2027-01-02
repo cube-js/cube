@@ -144,7 +144,7 @@ use crate::sql::{InlineTables, QueryResult};
 use crate::store::{ChunkDataStore, DataFrame};
 use crate::sys::process::renice_thread;
 use crate::table::{Row, TableValue};
-use crate::util::stack::poll_on_large_stack;
+use crate::util::stack::{on_large_stack, poll_on_large_stack};
 use crate::{metastore, CubeError};
 use async_trait::async_trait;
 use chrono::Utc;
@@ -155,7 +155,7 @@ use datafusion::catalog::{
     SchemaProvider,
 };
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
-use datafusion::common::{Column, TableReference};
+use datafusion::common::{Column, DFSchemaRef, TableReference};
 use datafusion::datasource::{provider_as_source, source_as_provider, TableProvider};
 use datafusion::error::DataFusionError;
 use datafusion::execution::memory_pool::{
@@ -1074,6 +1074,23 @@ impl IcebergServiceImpl {
         task.await?.map_err(query_error)
     }
 
+    /// The columns of the rows that the query returns. Until the plan is analyzed, a `UNION` has the
+    /// types of its first branch, even if that one has only a `NULL` for a column.
+    async fn stored_rows(&self, query: &PlannedQuery) -> Result<DFSchemaRef, CubeError> {
+        let engine = self.engine().await?;
+        let PlannedQuery { state, logical, .. } = query.clone();
+        let task = engine.runtime.spawn(async move {
+            on_large_stack(|| {
+                let options = state.config_options();
+                let analyzed = state
+                    .analyzer()
+                    .execute_and_check(logical, options, |_, _| {})?;
+                Ok::<_, DataFusionError>(analyzed.schema().clone())
+            })
+        })?;
+        task.await?.map_err(query_error)
+    }
+
     async fn query_workers(
         &self,
         query: &Arc<str>,
@@ -1443,10 +1460,14 @@ impl IcebergServiceImpl {
             Some(query) => Some(Box::pin(self.plan(Statement::Query(query), inline_tables)).await?),
             None => None,
         };
+        let rows = match &query {
+            Some(query) => Some(Box::pin(self.stored_rows(query)).await?),
+            None => None,
+        };
         let creation = ddl::table_creation(
             &statement,
             ident.name().to_string(),
-            query.as_ref().map(|q| q.logical.schema().as_arrow()),
+            rows.as_ref().map(|rows| rows.as_arrow()),
         )?;
         let created = if creation.location.is_some() {
             let namespace = ident.namespace().clone();
@@ -2619,9 +2640,9 @@ impl IcebergService for IcebergServiceImpl {
         // to one node.
         drop_order(&mut query);
         let planned = self.plan(Statement::Query(query), inline_tables).await?;
-        let rows = planned.logical.schema().as_arrow();
+        let rows = self.stored_rows(&planned).await?;
         Ok(NewTableQuery {
-            columns: table_columns(rows, self.config.allow_decimal128())?,
+            columns: table_columns(rows.as_arrow(), self.config.allow_decimal128())?,
             planned,
         })
     }

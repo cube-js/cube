@@ -121,6 +121,21 @@ pub async fn create_table_as_select(service: Box<dyn SqlClient>) -> TestResult {
     let sql = "SELECT cardinality(merge(ids)) FROM pre.rollup_2";
     assert_eq!(query(service, sql).await, rows(&[4]));
 
+    // Columns have the types of all branches of a union, not of the first one.
+    run(
+        service,
+        &["CREATE TABLE pre.union_types AS (SELECT city, NULL AS orders, CAST(1 AS decimal(10, 1)) AS amount FROM pre.cities WHERE city = 'Oslo' UNION ALL SELECT city, count(*), CAST(1.25 AS decimal(10, 2)) FROM pre.cities WHERE city = 'Rome' GROUP BY 1)"],
+    )
+    .await;
+    let sql = "SELECT sum(orders), CAST(sum(amount) AS text) FROM pre.union_types";
+    assert_eq!(
+        query(service, sql).await,
+        vec![vec![
+            TableValue::Int(1),
+            TableValue::String("2.25".to_string())
+        ]]
+    );
+
     // No rows, a limited number of rows, and one row that needs no table.
     for (select, expected) in [
         ("SELECT city, amount FROM lake.db.orders WHERE id > 10", 0),
