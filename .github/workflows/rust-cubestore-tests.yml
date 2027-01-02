@@ -33,6 +33,8 @@ jobs:
       image: cubejs/rust-builder:trixie-llvm-22
     env:
       DEPS_PROFILE: dev
+      # Only for the crates of the workspace, so it doesn't change the compiled dependencies
+      RUSTC_WORKSPACE_WRAPPER: /__w/cube/cube/.github/actions/rustc-parallel-frontend.sh
     steps:
       - name: Prepare directories
         # See TMPDIR comment below
