@@ -175,12 +175,12 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      # It takes seconds, but a stalled download hangs until the job times out
+      # It takes seconds, but some connections get less than 1 MB/s or stall. A new one can be faster.
       - &download-compiled-tests
         name: Download compiled tests
         id: download-tests
         continue-on-error: true
-        timeout-minutes: 2
+        timeout-minutes: 1
         uses: actions/download-artifact@v8
         with:
           name: compiled-tests-node-${{ matrix.node-version }}
