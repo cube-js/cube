@@ -30,8 +30,9 @@ The `orders` table records when each order was created and last updated:
 | 4   | completed  | 2021-09-20 10:27:38 | 2021-09-20 10:27:38 |
 
 The `orders_by_status` pre-aggregation counts orders by status per day, in
-monthly partitions by `created_at`. Its refresh key returns the latest
-`updated_at` among the orders in a partition:
+monthly partitions by `created_at`. Its [`build_range_end`][ref-build-range] is
+two days ahead, so that Cube builds each new month's partition on time. Its
+refresh key returns the latest `updated_at` among the orders in a partition:
 
 <CodeGroup>
 
@@ -71,6 +72,8 @@ cubes:
         time_dimension: created_at
         granularity: day
         partition_granularity: month
+        build_range_end:
+          sql: SELECT CURRENT_DATE + INTERVAL '2 day'
         refresh_key:
           every: 1 hour
           sql: >
@@ -119,6 +122,9 @@ cube(`orders`, {
       time_dimension: CUBE.created_at,
       granularity: `day`,
       partition_granularity: `month`,
+      build_range_end: {
+        sql: `SELECT CURRENT_DATE + INTERVAL '2 day'`
+      },
       refresh_key: {
         every: `1 hour`,
         sql: `
@@ -145,7 +151,7 @@ WHERE ((created_at >= '2021-08-01T00:00:00.000Z'::timestamptz AND created_at <= 
 
 Once an hour, as set by [`every`][ref-refresh-key-every], Cube runs this query
 for every partition and rebuilds the partitions whose result changed. Without
-`every`, it runs them every 10 seconds.
+`every`, Cube runs the query much more often (see [`sql`][ref-refresh-key-sql]).
 
 A refresh key with `sql` can't also be [`incremental`][ref-incremental], so
 Cube checks the partitions of past months too.
@@ -208,6 +214,7 @@ response then shows order 1 as shipped:
 ]
 ```
 
+[ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
 [ref-filter-params]: /reference/data-modeling/context-variables#filter_params
 [ref-incremental]: /reference/data-modeling/pre-aggregations#incremental
 [ref-load]: /api-reference/data/json-query
