@@ -328,8 +328,6 @@ class CubeApi {
 
   private readonly networkErrorRetries: number;
 
-  protected readonly signal: AbortSignal | undefined;
-
   private updateAuthorizationPromise: Promise<any> | null;
 
   public constructor(apiToken: string | (() => Promise<string>) | undefined, options: CubeApiOptions);
@@ -390,7 +388,6 @@ class CubeApi {
     this.parseDateMeasures = options.parseDateMeasures;
     this.castNumerics = typeof options.castNumerics === 'boolean' ? options.castNumerics : false;
     this.networkErrorRetries = options.networkErrorRetries || 0;
-    this.signal = options.signal;
 
     this.updateAuthorizationPromise = null;
   }
@@ -421,7 +418,7 @@ class CubeApi {
     let cancelAuthorizationRetry: (() => void) | null = null;
 
     // The same precedence as in HttpTransport
-    const signal = options.signal || this.signal;
+    const signal = options.signal || this.transport.signal;
 
     const isSuperseded = () => !!options?.mutexObj && options.mutexObj[mutexKey] !== mutexValue;
 

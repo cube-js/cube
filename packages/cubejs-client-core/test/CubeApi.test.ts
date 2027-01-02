@@ -1727,11 +1727,16 @@ describe('CubeApi subscribe with a signal over HTTP', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  test('aborting the signal of the client stops polling', async () => {
+  test.each([
+    ['client', (signal: AbortSignal) => ({ signal })],
+    ['transport', (signal: AbortSignal) => ({
+      transport: new HttpTransport({ authorization: 'token', apiUrl: 'http://localhost:4000/cubejs-api/v1', signal }),
+    })],
+  ])('aborting the signal of the %s stops polling', async (_name, createOptions) => {
     const fetchMock = mockFetch(1);
     const controller = new AbortController();
     const callback = vi.fn();
-    createApi({ signal: controller.signal }).subscribe(query, {}, callback);
+    createApi(createOptions(controller.signal)).subscribe(query, {}, callback);
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     controller.abort();
