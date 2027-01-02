@@ -437,14 +437,11 @@ For time dimensions, pass `{ dimension, granularity, dateRange }`, where
 `compareDateRange`, an array of date ranges, instead of `dateRange`. For filters,
 pass `{ member, operator, values }`, where `member` is a member name.
 
-For a granularity picker, take the built-in granularities from
-`dimension.granularities` of an item of `timeDimensions`. The first one has no
-`name` and stands for no grouping: when the user picks it, leave `granularity`
-out. Take the [custom granularities][ref-custom-granularities] from
-`granularities` of the `availableTimeDimensions` item whose `name` equals the
-`dimension.name` of the `timeDimensions` item. `granularities` is `undefined` if
-the dimension has no custom ones. Skip the names that are also built-in, such as
-an overridden `month`.
+For a granularity picker, use `dimension.granularities` of an item of
+`timeDimensions`. It lists the built-in granularities, then the
+[custom granularities][ref-custom-granularities] of the dimension. The first one
+has no `name` and stands for no grouping: when the user picks it, leave
+`granularity` out.
 
 ## Types
 
