@@ -4,6 +4,7 @@ import { isQueryPresent } from '@cubejs-client/core';
 import type { CubeApi, LoadMethodOptions, Query, ResultSet } from '@cubejs-client/core';
 
 import CubeContext from './CubeContext';
+import { areSameQueries, isSameQuery } from './utils';
 import type {
   MutexObj,
   QueryRendererLoadState,
@@ -63,8 +64,8 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
     if (!updateOnlyOnStateChange) {
       return true;
     }
-    return !equals(nextProps.query, query)
-      || !equals(nextProps.queries, queries)
+    return !isSameQuery(nextProps.query, query)
+      || !areSameQueries(nextProps.queries, queries)
       || ((nextProps.render == null || render == null) && nextProps.render !== render)
       || nextProps.cubeApi !== cubeApi
       || nextProps.loadSql !== loadSql
@@ -86,11 +87,11 @@ export default class QueryRenderer extends React.Component<QueryRendererProps, Q
     const resetResultSet = this.props.resetResultSetOnChange
       || Boolean(prevProps.queries) !== Boolean(queries);
 
-    if (areQueriesRemoved || !equals(prevProps.query, query)) {
+    if (areQueriesRemoved || !isSameQuery(prevProps.query, query)) {
       this.load(query, resetResultSet);
     }
 
-    if (queries && !equals(prevProps.queries, queries)) {
+    if (queries && !areSameQueries(prevProps.queries, queries)) {
       this.loadQueries(queries, resetResultSet);
     }
   }
