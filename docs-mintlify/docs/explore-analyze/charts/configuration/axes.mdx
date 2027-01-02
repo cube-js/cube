@@ -26,10 +26,10 @@ mark a target or a range. Heatmap and boxplot charts have their own axis setting
 
 The Style tab has one section for each axis the chart draws, named after the edge it sits on:
 
-- **Y-axis** holds the measures, and **X-axis** holds the dimension. On a horizontal bar chart,
+- **Y-axis** holds the measures, and **X-axis** holds the dimension. On a horizontal chart,
   the two swap: the measures are on the **X-axis**.
 - When some measures are on a second axis, the measure sections are **Left Y-axis** and
-  **Right Y-axis**, or **Bottom X-axis** and **Top X-axis** on a horizontal bar chart (see
+  **Right Y-axis**, or **Bottom X-axis** and **Top X-axis** on a horizontal chart (see
   [Plot measures on two axes](#plot-measures-on-two-axes)).
 - On a scatter chart, the **X-axis** holds the other measure, so it has the same scale settings
   as the **Y-axis**.
@@ -61,7 +61,7 @@ on a time axis.
 | **Tick labels** | Draws the values along the axis. On by default. |
 | **Label angle** | Turns the tick labels horizontal, to 45°, or vertical, so long category names fit. |
 | **Label format** | Formats the tick labels as **Number**, **Percentage** or **Currency** on a measure axis, or as **Date** on a time axis. See [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting). |
-| **Thin out overlapping labels** | On by default: labels that would overlap are skipped, so a crowded time axis shows every other month. Turn it off to draw every label, even when they overlap. |
+| **Thin out overlapping labels** | Skips labels that would overlap, so a crowded axis of months shows every other month. Turn it on when long names run into each other, or off to draw every label. On by default for measures and dates, and for numeric dimensions on a line or area chart. Off by default for categories, such as countries, and for numeric dimensions on other charts. On a bar chart, also off for dates sorted by the measure or grouped by a [custom granularity](/docs/data-modeling/dimensions#custom-granularities). |
 | **Logarithmic scale** | Draws a measure axis on a logarithmic scale. Not available when the data has values of zero or below. |
 | **Start axis at zero** | Keeps zero in view. On by default. Turn it off to fit the axis to the data, for example when a line moves between 150k and 240k. Always on for an axis with bars, because a bar's length is its value. Not available with **Logarithmic scale** or a **Min** value. |
 | **Min** / **Max** | Fixes where a measure axis starts and ends. Leave a field empty to keep that end automatic. |
@@ -90,7 +90,7 @@ On a 100% stacked chart, the measure axis always runs from 0% to 100%, so **Loga
 
 Put a measure on a second axis when it has a different unit or magnitude from the others, for
 example order count on the left axis and revenue on the right. To move a measure, pick
-**Right axis** in its axis-side switch on the Fields tab (**Top axis** on a horizontal bar chart,
+**Right axis** in its axis-side switch on the Fields tab (**Top axis** on a horizontal chart,
 see [Series mapping](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis)).
 
 The Style tab then has a section for each side, with its own title, scale, labels and reference
