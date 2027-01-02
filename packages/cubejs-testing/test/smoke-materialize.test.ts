@@ -52,6 +52,24 @@ describe('materialize', () => {
 
   test('query measure', () => testQueryMeasure(client));
 
+  test('custom granularity with an interval in weeks', async () => {
+    const response = await client.load({
+      measures: ['Orders.count'],
+      timeDimensions: [{
+        dimension: 'Orders.createdAt',
+        granularity: 'twoWeeks',
+        dateRange: ['2024-01-01', '2024-01-31'],
+      }],
+      order: { 'Orders.createdAt': 'asc' },
+    });
+
+    expect(response.rawData()).toEqual([
+      { 'Orders.createdAt.twoWeeks': '2024-01-01T00:00:00.000', 'Orders.createdAt': '2024-01-01T00:00:00.000', 'Orders.count': '2' },
+      { 'Orders.createdAt.twoWeeks': '2024-01-15T00:00:00.000', 'Orders.createdAt': '2024-01-15T00:00:00.000', 'Orders.count': '2' },
+      { 'Orders.createdAt.twoWeeks': '2024-01-29T00:00:00.000', 'Orders.createdAt': '2024-01-29T00:00:00.000', 'Orders.count': '1' },
+    ]);
+  });
+
   test('query dimensions', async () => {
     const queryDimensions = async () => {
       const response = await client.load({

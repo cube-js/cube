@@ -71,11 +71,17 @@ export class PostgresQuery extends BaseQuery {
     return isMonthBased ? totalMonths : null;
   }
 
+  // Postgres has no `quarter` interval unit. Materialize and RisingWave, which use this dialect,
+  // also reject `week`.
   public override intervalString(interval: string): string {
     const parsed = parseSqlInterval(interval);
     if (parsed.quarter) {
       parsed.month = (parsed.month || 0) + parsed.quarter * 3;
       delete parsed.quarter;
+    }
+    if (parsed.week) {
+      parsed.day = (parsed.day || 0) + parsed.week * 7;
+      delete parsed.week;
     }
     const normalized = Object.entries(parsed)
       .map(([unit, value]) => `${value} ${unit}${value !== 1 ? 's' : ''}`)
