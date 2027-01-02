@@ -513,9 +513,7 @@ export type UseCubeSqlResponse = {
 };
 
 /**
- * What `useCubeSql` resolves with. Its declared `response` is a
- * `DryRunResponse` for backwards compatibility; cast to this to get at the
- * `SqlQuery` it actually resolves with.
+ * The result of `useCubeSql`, whose `response` is an `SqlQuery`.
  */
 export type UseCubeSqlResult = UseCubeFetchResult<SqlQuery>;
 
