@@ -72,6 +72,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("logical_alias", logical_alias),
         t("float_decimal_scale", float_decimal_scale),
         t("float_merge", float_merge),
+        t("cast_to_float_is_double", cast_to_float_is_double),
         t("join", join),
         t("filtered_join", filtered_join),
         t("cross_join_empty_sort_on", cross_join_empty_sort_on),
@@ -1180,6 +1181,31 @@ async fn float_decimal_scale(service: Box<dyn SqlClient>) -> Result<(), CubeErro
     assert_eq!(
         result.get_rows(),
         &vec![Row::new(vec![TableValue::Float(7456503871042.786.into())])]
+    );
+    Ok(())
+}
+
+/// `FLOAT` and `FLOAT(53)` are double precision in Postgres, SQL Server and MySQL, and member SQL
+/// written for the source database runs unchanged in Cube Store when a rollup serves the query.
+/// See https://github.com/cube-js/cube/issues/12087.
+async fn cast_to_float_is_double(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    let r = service
+        .exec_query(
+            "SELECT CAST(16777217 AS float) a, \
+             CAST(1188.123456789 AS float) b, \
+             CAST(1188.123456789 AS float(53)) c, \
+             CAST(1188.123456789 AS double precision) d",
+        )
+        .await?;
+
+    assert_eq!(
+        to_rows(&r),
+        vec![vec![
+            TableValue::Float(16777217.0.into()),
+            TableValue::Float(1188.123456789.into()),
+            TableValue::Float(1188.123456789.into()),
+            TableValue::Float(1188.123456789.into()),
+        ]]
     );
     Ok(())
 }
